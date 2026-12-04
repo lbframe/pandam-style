@@ -10,23 +10,18 @@
 # The browser keeps its sandbox. It is not root, and SYS_ADMIN is added to the
 # container only so that Docker's seccomp filter allows the unprivileged
 # user-namespace system calls the sandbox makes; the command itself holds no
-# capability.
+# capability. Observed on the Ubuntu 24.04 runners: without the option the
+# browser aborts with "No usable sandbox!". Unconfining the container's
+# AppArmor profile as well makes it abort again, because Ubuntu's restriction
+# on unprivileged user namespaces then applies to it.
 #
 # Usage: run.sh <command> [argument...]
 set -euo pipefail
 
-if [ "${PMS_CI_BROWSER:-}" = host ]; then
-  exec "$@"
-fi
-
 WORK="$(dirname "$RUNNER_TEMP")"
 ENVIRONMENT=()
 for name in $(compgen -e); do
-  case "$name" in
-    CI | HOME | LANG | PATH | USER | LOGNAME | GITHUB_* | RUNNER_* | PMS_* | YARN_* | NODE_* | COREPACK_* | npm_config_*)
-      ENVIRONMENT+=(--env "$name")
-      ;;
-  esac
+  ENVIRONMENT+=(--env "$name")
 done
 
 exec docker run --rm --init \

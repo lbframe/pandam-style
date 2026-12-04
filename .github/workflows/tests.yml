@@ -16,6 +16,8 @@ jobs:
   # reports when an earlier one fails.
   static:
     runs-on: [self-hosted, lbframe-ci]
+    # The runner pool requires a timeout on every job.
+    timeout-minutes: 30
     # Draft PRs are verified locally; CI runs once they are ready for review.
     # Fork PRs never run on the self-hosted runners (this repository is public).
     if: >-
@@ -64,16 +66,26 @@ jobs:
       - name: lint
         if: ${{ !cancelled() }}
         run: yarn lint:report
-      # Pin the release that reported and verified the inherited findings;
-      # the floating `v1` tag is deprecated.
+      # Pin the release that reported and verified the inherited findings.
+      # The `crate-ci/typos` action downloads it with wget, which the runner
+      # does not have: the same release archive is fetched here and verified
+      # against the SHA-256 GitHub publishes for it.
       - name: spelling
         if: ${{ !cancelled() }}
-        uses: crate-ci/typos@v1.50.2
-        with:
-          config: .github/workflows/typos.toml
+        env:
+          TYPOS_URL: https://github.com/crate-ci/typos/releases/download/v1.50.2/typos-v1.50.2-x86_64-unknown-linux-musl.tar.gz
+          TYPOS_SHA256: abcb3e257c7c2abeff4d903f7fe68071357637605bdb283ce2251f44bc70dc09
+        run: |
+          curl --fail --location --silent --show-error --retry 3 \
+            --output "$RUNNER_TEMP/typos.tar.gz" "$TYPOS_URL"
+          echo "$TYPOS_SHA256  $RUNNER_TEMP/typos.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/typos.tar.gz" -C "$RUNNER_TEMP" ./typos
+          "$RUNNER_TEMP/typos" --config .github/workflows/typos.toml
 
   pandamstyle:
     runs-on: [self-hosted, Linux, X64, ci-heavy]
+    # The runner pool requires a timeout on every job.
+    timeout-minutes: 90
     # Draft PRs are verified locally; CI runs once they are ready for review.
     # Fork PRs never run on the self-hosted runners (this repository is public).
     if: >-
@@ -82,32 +94,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository)
     env:
       # The runner image has no browser. The job installs the Chrome for
-      # Testing build pinned by tools/pms/ci-browser.json at this path; see
-      # "Qualification browser" in tools/README.md.
+      # Testing build pinned by tools/pms/ci-browser.json at this path, in a
+      # local image; see "CI browser" in tools/README.md.
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      # The browser keeps its sandbox on Ubuntu 24.04 either through an
-      # AppArmor profile loaded with sudo, or in a container.
-      - name: sudo
-        run: |
-          sudo -n true && echo SUDO_OK || echo NO_SUDO
-          if sudo -n true; then
-            echo "PMS_CI_BROWSER=host" >> "$GITHUB_ENV"
-          else
-            echo "PMS_CI_BROWSER=container" >> "$GITHUB_ENV"
-          fi
-      # Temporary: facts about the new runners, removed before merge.
-      - name: runner facts (temporary)
-        run: |
-          id
-          head -2 /etc/os-release
-          uname -r
-          nproc
-          free -m
-          df -h / | tail -1
-          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns || true
-          docker info --format '{{.ServerVersion}} {{.Driver}} {{json .SecurityOptions}}' || true
-          docker buildx ls || true
       - uses: actions/checkout@v6
         with:
           # The floor check materializes the frozen CE-00.3 workloads from
@@ -130,52 +120,49 @@ jobs:
         with:
           path: ${{ runner.temp }}/pms-ci-browser
           key: pms-ci-browser-linux64-${{ hashFiles('tools/pms/ci-browser.json', 'tools/pms/ci-browser/chrome-linux64.zip.sha256') }}
-      - name: browser (host)
-        if: env.PMS_CI_BROWSER == 'host'
-        run: tools/pms/ci-browser/install-host.sh "$RUNNER_TEMP/pms-ci-browser"
-      - name: browser (container)
-        if: env.PMS_CI_BROWSER == 'container'
+      # The runner user cannot install packages (no sudo), so the browser and
+      # its libraries go in a local image. The step ends with a check that the
+      # browser runs sandboxed in it.
+      - name: browser
         run: tools/pms/ci-browser/build-image.sh "$RUNNER_TEMP/pms-ci-browser"
-      # Temporary: which container options the sandbox needs, removed before
-      # merge.
-      - name: container sandbox options (temporary)
-        if: ${{ !cancelled() && env.PMS_CI_BROWSER == 'container' }}
+      # Temporary: why Next's webpack cache is not reused on this runner,
+      # removed before merge.
+      - name: filesystem facts (temporary)
         run: |
-          for options in "" "--cap-add SYS_ADMIN" "--security-opt seccomp=unconfined" \
-            "--cap-add SYS_ADMIN --security-opt apparmor=unconfined" \
-            "--security-opt seccomp=unconfined --security-opt apparmor=unconfined"; do
-            echo "::group::docker run $options"
-            # shellcheck disable=SC2086
-            if docker run --rm --init $options --ipc host \
-              --user "$(id -u):$(id -g)" --env HOME=/tmp \
-              --volume "$PWD/tools/pms/ci-browser:/scripts:ro" pms-ci-browser \
-              /scripts/sandbox-check.sh /opt/pms-ci-browser/chrome-linux64/chrome; then
-              result=ok
-            else
-              result=failed
-            fi
-            echo "::endgroup::"
-            echo "RESULT $result: docker run $options"
-          done
-      # The steps that launch the browser run where it is installed: their
-      # shell is started through run.sh.
+          tools/pms/ci-browser/run.sh sh -c 'df -T /tmp "$PWD" "$HOME"; touch /tmp/probe "$PWD/.probe"; stat -c "%n %y" /tmp/probe "$PWD/.probe"; rm /tmp/probe "$PWD/.probe"; date +%s.%N'
+          df -T /tmp "$PWD"
+          date +%s.%N
+      # The steps that launch the browser start their shell in that image.
       - run: ./verify-pms.sh
         shell: bash tools/pms/ci-browser/run.sh bash -e {0}
+        # Temporary, removed before merge.
+        env:
+          NEXT_WEBPACK_LOGGING: infrastructure
       # CE-01.1: the bundled compat data, the frozen default profile and the
       # built-in profile resolutions are generated; each must re-derive byte
       # for byte from its pinned inputs (verify-pms.sh installed and built,
       # and its compiler step ran the target suites).
       - run: node tools/targets/build-compat-data.mjs --check
+        # Temporary, removed before merge.
+        if: ${{ !cancelled() }}
       - run: node tools/targets/measure-floor.mjs --check
+        # Temporary, removed before merge.
+        if: ${{ !cancelled() }}
       - run: node tools/targets/build-builtin-resolutions.mjs --check
+        # Temporary, removed before merge.
+        if: ${{ !cancelled() }}
       # CE-02.1: the recognized property names re-derive from the CE-00.1
       # registry byte for byte.
       - run: node tools/policy/build-recognized.mjs --check
+        # Temporary, removed before merge.
+        if: ${{ !cancelled() }}
       # Host DX runtime: the Vite and Rsbuild (`@rsbuild/core` 2.2.11, a root
       # devDependency) plugins forwarding `targets`, the Next semantic-dev
       # suites and the source-map type check.
       - run: node tools/pms/verify-dx-runtime.mjs
         shell: bash tools/pms/ci-browser/run.sh bash -e {0}
+        # Temporary, removed before merge.
+        if: ${{ !cancelled() }}
       # The runner VM is discarded after the job, so this upload is the only
       # copy of the run's evidence: keep it on every run, passed or failed.
       # Regenerated build artifacts and the pilot work tree are left out; the
@@ -194,6 +181,8 @@ jobs:
 
   agentic-corpus:
     runs-on: [self-hosted, Linux, X64, ci-heavy]
+    # The runner pool requires a timeout on every job.
+    timeout-minutes: 45
     # Draft PRs are verified locally; CI runs once they are ready for review.
     # Fork PRs never run on the self-hosted runners (this repository is public).
     if: >-
