@@ -115,8 +115,10 @@ jobs:
           corepack enable && corepack prepare yarn@1.22.22 --activate
           echo "YARN_CACHE_FOLDER=$RUNNER_TOOL_CACHE/yarn-cache" >> "$GITHUB_ENV"
       # The archive is verified against its committed SHA-256 on every run,
-      # restored from this cache or downloaded.
-      - uses: actions/cache@v6
+      # restored from this cache or downloaded. A downloaded archive is saved
+      # right after the browser step, whatever the later steps do.
+      - id: browser-archive
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/pms-ci-browser
           key: pms-ci-browser-linux64-${{ hashFiles('tools/pms/ci-browser.json', 'tools/pms/ci-browser/chrome-linux64.zip.sha256') }}
@@ -125,44 +127,29 @@ jobs:
       # browser runs sandboxed in it.
       - name: browser
         run: tools/pms/ci-browser/build-image.sh "$RUNNER_TEMP/pms-ci-browser"
-      # Temporary: why Next's webpack cache is not reused on this runner,
-      # removed before merge.
-      - name: filesystem facts (temporary)
-        run: |
-          tools/pms/ci-browser/run.sh sh -c 'df -T /tmp "$PWD" "$HOME"; touch /tmp/probe "$PWD/.probe"; stat -c "%n %y" /tmp/probe "$PWD/.probe"; rm /tmp/probe "$PWD/.probe"; date +%s.%N'
-          df -T /tmp "$PWD"
-          date +%s.%N
+      - if: steps.browser-archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: ${{ steps.browser-archive.outputs.cache-primary-key }}
       # The steps that launch the browser start their shell in that image.
       - run: ./verify-pms.sh
         shell: bash tools/pms/ci-browser/run.sh bash -e {0}
-        # Temporary, removed before merge.
-        env:
-          NEXT_WEBPACK_LOGGING: infrastructure
       # CE-01.1: the bundled compat data, the frozen default profile and the
       # built-in profile resolutions are generated; each must re-derive byte
       # for byte from its pinned inputs (verify-pms.sh installed and built,
       # and its compiler step ran the target suites).
       - run: node tools/targets/build-compat-data.mjs --check
-        # Temporary, removed before merge.
-        if: ${{ !cancelled() }}
       - run: node tools/targets/measure-floor.mjs --check
-        # Temporary, removed before merge.
-        if: ${{ !cancelled() }}
       - run: node tools/targets/build-builtin-resolutions.mjs --check
-        # Temporary, removed before merge.
-        if: ${{ !cancelled() }}
       # CE-02.1: the recognized property names re-derive from the CE-00.1
       # registry byte for byte.
       - run: node tools/policy/build-recognized.mjs --check
-        # Temporary, removed before merge.
-        if: ${{ !cancelled() }}
       # Host DX runtime: the Vite and Rsbuild (`@rsbuild/core` 2.2.11, a root
       # devDependency) plugins forwarding `targets`, the Next semantic-dev
       # suites and the source-map type check.
       - run: node tools/pms/verify-dx-runtime.mjs
         shell: bash tools/pms/ci-browser/run.sh bash -e {0}
-        # Temporary, removed before merge.
-        if: ${{ !cancelled() }}
       # The runner VM is discarded after the job, so this upload is the only
       # copy of the run's evidence: keep it on every run, passed or failed.
       # Regenerated build artifacts and the pilot work tree are left out; the
