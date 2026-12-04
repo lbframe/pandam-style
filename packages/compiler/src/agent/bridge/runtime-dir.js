@@ -148,28 +148,21 @@ export function openRuntimeDir(dir, { create = false, protectedRoots = [] }) {
   let fd = null;
   try {
     if (!anchorHolds(parent)) return { refused: 'anchoring-unavailable' };
-    // Every refusal is decided before any mutation (R2, fix round 2 R4): the
-    // parent's placement and the leaf's prospective placement come first.
+    // Every placement refusal is decided before any mutation (R2, fix round 2
+    // R4): the parent's placement and the leaf's prospective placement come
+    // first, so a directory refused for its placement is never created.
     const leaf = path.basename(dir);
     const prospective =
       placementOf(parent, protectedRoots) ??
       placementOf(parent, protectedRoots, leaf);
     if (prospective != null) return { refused: prospective };
-    let created = false;
-    const refuse = (reason) => {
-      // Only a directory this call created is removed, and only if empty.
-      if (created)
-        try {
-          fs.rmdirSync(anchored(parent, leaf));
-        } catch {
-          /* not empty, or gone */
-        }
-      return { refused: reason };
-    };
+    // Nothing is removed on a refusal (BV1). `mkdir` returns no descriptor, so
+    // no later check proves that the entry at this name is still the directory
+    // this call created, and the directory is shared by every owner of this
+    // user. A refusal after the creation leaves it in place, empty.
     if (create) {
       try {
         fs.mkdirSync(anchored(parent, leaf), { mode: 0o700 });
-        created = true;
       } catch (error) {
         if (error?.code !== 'EEXIST') return { refused: 'runtime-dir-unsafe' };
       }
@@ -182,9 +175,12 @@ export function openRuntimeDir(dir, { create = false, protectedRoots = [] }) {
         O_PATH | C.O_DIRECTORY | C.O_NOFOLLOW,
       );
     } catch (error) {
-      return refuse(
-        error?.code === 'ENOENT' ? 'runtime-dir-missing' : 'runtime-dir-unsafe',
-      );
+      return {
+        refused:
+          error?.code === 'ENOENT'
+            ? 'runtime-dir-missing'
+            : 'runtime-dir-unsafe',
+      };
     }
     try {
       const stat = fs.fstatSync(pin);
@@ -194,28 +190,28 @@ export function openRuntimeDir(dir, { create = false, protectedRoots = [] }) {
         stat.uid !== process.getuid() ||
         (stat.mode & 0o077) !== 0
       )
-        return refuse('runtime-dir-unsafe');
+        return { refused: 'runtime-dir-unsafe' };
       // The pinned directory's own placement and anchor, before its mode is
       // touched: a refused directory keeps its mode (fix round 2, R4).
-      if (!anchorHolds(pin)) return refuse('anchoring-unavailable');
+      if (!anchorHolds(pin)) return { refused: 'anchoring-unavailable' };
       const placement = placementOf(pin, protectedRoots);
-      if (placement != null) return refuse(placement);
+      if (placement != null) return { refused: placement };
       // The owner sets the directory's mode; a client only verifies it (R1).
       if (
         create
           ? !enforceMode(pin, 'isDirectory', MODES.directory)
           : permissions(stat) !== MODES.directory
       )
-        return refuse('runtime-dir-unsafe');
+        return { refused: 'runtime-dir-unsafe' };
       fd = fs.openSync(`/proc/self/fd/${pin}`, C.O_RDONLY | C.O_DIRECTORY);
       if (fs.fstatSync(fd).ino !== stat.ino)
-        return refuse('runtime-dir-unsafe');
+        return { refused: 'runtime-dir-unsafe' };
     } catch {
-      return refuse('runtime-dir-unsafe');
+      return { refused: 'runtime-dir-unsafe' };
     } finally {
       fs.closeSync(pin);
     }
-    if (!anchorHolds(fd)) return refuse('anchoring-unavailable');
+    if (!anchorHolds(fd)) return { refused: 'anchoring-unavailable' };
     const handle = createHandle(fd, protectedRoots);
     fd = null;
     return { handle };

@@ -362,3 +362,251 @@ describe('AG-02.1 R2: runtime storage inside a protected tree fails closed befor
     opened.handle.close();
   });
 });
+
+// BV1 (bounded verification): start-up removes nothing. `mkdir` returns no
+// descriptor, so no later check proves that the entry at the runtime
+// directory's name is still the directory this call created, and the directory
+// is shared by every owner of the user. A placement refusal is decided before
+// the creation (the tests above); the refusals that can follow a creation leave
+// the directory in place, as a successful start does.
+describe('AG-02.1 BV1: a start-up refusal removes nothing', () => {
+  const BUNDLE = path.resolve(
+    __dirname,
+    '../../../../.pms-test-support/compiler-inspection.cjs',
+  );
+  const O_PATH = 0o10000000;
+  const NAME = 'aaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb';
+  const REMOVALS = ['rmdirSync', 'rmSync', 'unlinkSync', 'renameSync'];
+  const noDescriptor = () =>
+    Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' });
+  const exhausted = {
+    'at the pin': (target, flags) => (flags & O_PATH) !== 0,
+    'at the last open': (target, flags) =>
+      (flags & O_PATH) === 0 && /^\/proc\/self\/fd\/\d+$/.test(target),
+  };
+
+  /**
+   * Opens `dir` as an owner. `hooks.created` runs once after the directory is
+   * created and `hooks.pinned` once after it is pinned; `hooks.exhaust` makes
+   * an open fail with `EMFILE`. Returns the result and every removal or rename
+   * the start-up made itself.
+   */
+  function observedOpen(runtime, dir, protectedRoots, hooks = {}) {
+    const removals = [];
+    const spies = [];
+    let inHook = false;
+    const once = (hook) => {
+      let ran = false;
+      return () => {
+        if (ran || hook == null) return;
+        ran = true;
+        inHook = true;
+        try {
+          hook();
+        } finally {
+          inHook = false;
+        }
+      };
+    };
+    const created = once(hooks.created);
+    const pinned = once(hooks.pinned);
+    const wrap = (method, around) => {
+      const real = fs[method];
+      spies.push(
+        jest
+          .spyOn(fs, method)
+          .mockImplementation((...args) =>
+            inHook ? real(...args) : around(real, args),
+          ),
+      );
+    };
+    wrap('mkdirSync', (real, args) => {
+      const value = real(...args);
+      created();
+      return value;
+    });
+    wrap('openSync', (real, args) => {
+      if (hooks.exhaust?.(String(args[0]), args[1]) === true)
+        throw noDescriptor();
+      const fd = real(...args);
+      if ((args[1] & O_PATH) !== 0) pinned();
+      return fd;
+    });
+    for (const method of REMOVALS)
+      wrap(method, (real, args) => {
+        removals.push(method);
+        return real(...args);
+      });
+    try {
+      const result = runtime.openRuntimeDir(dir, {
+        create: true,
+        protectedRoots,
+      });
+      return { result, removals };
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  }
+
+  // The created directory moves into the project, and a different, empty
+  // directory takes its name.
+  const swaps = [
+    { at: 'pinned', mode: 0o700, refused: 'runtime-dir-overlap' },
+    { at: 'pinned', mode: 0o755, refused: 'runtime-dir-overlap' },
+    { at: 'created', mode: 0o755, refused: 'runtime-dir-unsafe' },
+    // Pinned in place of the created one, it is an existing runtime directory.
+    { at: 'created', mode: 0o700, refused: undefined },
+  ];
+  function swapped(runtime, { at, mode }) {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-bv1-'));
+    onCleanup(() => fs.rmSync(base, { recursive: true, force: true }));
+    const project = path.join(base, 'project');
+    const dir = path.join(base, 'pandamstyle');
+    const moved = path.join(project, 'moved');
+    fs.mkdirSync(project);
+    let foreign = null;
+    const { result, removals } = observedOpen(runtime, dir, [project], {
+      [at]: () => {
+        fs.renameSync(dir, moved);
+        fs.mkdirSync(dir);
+        fs.chmodSync(dir, mode);
+        foreign = fs.lstatSync(dir);
+      },
+    });
+    result.handle?.close();
+    const entry = fs.lstatSync(dir, { throwIfNoEntry: false });
+    return {
+      refused: result.refused,
+      removals,
+      // The swapped-in directory: same inode, mode, mtime and (no) entries.
+      foreign:
+        entry != null &&
+        entry.ino === foreign.ino &&
+        (entry.mode & 0o777) === mode &&
+        entry.mtimeMs === foreign.mtimeMs &&
+        fs.readdirSync(dir).length === 0,
+      created: fs.existsSync(moved) && fs.readdirSync(moved).length === 0,
+    };
+  }
+
+  /** A second start pins the directory the first created; the first is refused. */
+  function shared(runtime) {
+    const dir = makeRuntimeDir();
+    let second = null;
+    const { result, removals } = observedOpen(runtime, dir, [], {
+      pinned: () => {
+        second = runtime.openRuntimeDir(dir, {
+          create: true,
+          protectedRoots: [],
+        });
+      },
+      exhaust: exhausted['at the last open'],
+    });
+    let write = 'written';
+    try {
+      second.handle.write(`${NAME}.key`, 'k');
+    } catch (error) {
+      write = error.code;
+    }
+    second.handle.close();
+    return { refused: result.refused, removals, write };
+  }
+
+  test('a swapped-in directory is never removed: swapped after the pin, or between the creation and the pin', () => {
+    for (const item of swaps)
+      expect([item, swapped(bridgeRuntimeDir, item)]).toEqual([
+        item,
+        { refused: item.refused, removals: [], foreign: true, created: true },
+      ]);
+  });
+
+  // Why a directory of ours can remain: a refusal follows the creation only
+  // when descriptors run out (below), when the filesystem does not keep the
+  // created mode or owner, or when another process changes the entry (above).
+  // None of them proves which directory this call created, so nothing is
+  // removed; the next start uses the directory.
+  test('a refusal after the creation leaves the created directory in place, and the next start uses it', () => {
+    for (const [label, exhaust] of Object.entries(exhausted)) {
+      const dir = makeRuntimeDir();
+      const seen = observedOpen(bridgeRuntimeDir, dir, [], { exhaust });
+      expect([label, seen]).toEqual([
+        label,
+        { result: { refused: 'runtime-dir-unsafe' }, removals: [] },
+      ]);
+      const left = fs.lstatSync(dir);
+      expect([label, left.isDirectory(), fs.readdirSync(dir)]).toEqual([
+        label,
+        true,
+        [],
+      ]);
+      const next = bridgeRuntimeDir.openRuntimeDir(dir, {
+        create: true,
+        protectedRoots: [],
+      });
+      const used = fs.fstatSync(next.handle.fd);
+      next.handle.close();
+      expect([label, used.ino, used.mode & 0o777]).toEqual([
+        label,
+        left.ino,
+        0o700,
+      ]);
+    }
+  });
+
+  test('a refused start leaves the directory that a concurrent start holds', () => {
+    expect(shared(bridgeRuntimeDir)).toEqual({
+      refused: 'runtime-dir-unsafe',
+      removals: [],
+      write: 'written',
+    });
+  });
+
+  test('mutation check: a cleanup by name of the created directory fails each assertion', () => {
+    const from = 'function openRuntimeDir(dir, {';
+    const source = fs.readFileSync(BUNDLE, 'utf8');
+    expect(source.split(from).length).toBe(2);
+    const file = path.join(
+      path.dirname(BUNDLE),
+      `compiler-inspection.bv1-cleanup-by-name.${process.pid}.cjs`,
+    );
+    // The BV1 defect: a refused start removes, by name, what it created.
+    fs.writeFileSync(
+      file,
+      source.replace(
+        from,
+        `function openRuntimeDir(dir, options) {
+  const existed = require('node:fs').existsSync(dir);
+  const result = openRuntimeDirChecked(dir, options);
+  if (result.refused != null && options.create && !existed)
+    try {
+      require('node:fs').rmdirSync(dir);
+    } catch {}
+  return result;
+}
+function openRuntimeDirChecked(dir, {`,
+      ),
+    );
+    let mutant;
+    try {
+      // eslint-disable-next-line
+      mutant = require(file).bridgeRuntimeDir;
+    } finally {
+      fs.rmSync(file, { force: true });
+    }
+    for (const item of swaps.filter((swap) => swap.refused != null))
+      expect([item, swapped(mutant, item)]).toEqual([
+        item,
+        {
+          refused: item.refused,
+          removals: ['rmdirSync'],
+          foreign: false,
+          created: true,
+        },
+      ]);
+    expect(shared(mutant)).toEqual({
+      refused: 'runtime-dir-unsafe',
+      removals: ['rmdirSync'],
+      write: 'ENOENT',
+    });
+  });
+});
