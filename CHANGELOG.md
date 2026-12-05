@@ -46,6 +46,16 @@
   `internal-error: owner-close-failed` when the close fails.
   `protocol.operations` reports both `denied` in that state, with the check
   that refuses the request.
+- Next (webpack, default PostCSS pipeline): the delivered stylesheet no longer
+  depends on the application's browserslist. Next's PostCSS stage ran
+  Autoprefixer on `styles.css` and removed `-webkit-user-select` when the
+  application's targets did not need it (for example
+  `browserslist: ['chrome 100']`). The adapter now keeps the stylesheet out of
+  that stage, so the application's PostCSS plugins no longer run on it. Next
+  still minifies it.
+- Next (webpack): `experimental.useLightningcss` is not qualified. Next then
+  runs its Lightning CSS loader on the stylesheet with the application's
+  browserslist, and the adapter does not change that loader.
 
 ## 0.1.0-alpha.1
 

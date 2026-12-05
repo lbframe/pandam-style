@@ -23,6 +23,7 @@ const os = require('node:os');
 const { builtinModules } = require('node:module');
 const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
+const { qualifyProductionTree } = require('./optional-orphans.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
@@ -2536,76 +2537,32 @@ async function runExternalConsumer(
     exitCode: 0,
     durationMs: productionPrune.durationMs,
   });
-  const productionTree = requireSuccess(
-    'npm',
-    ['ls', '--omit=dev', '--all', '--json', '--long'],
-    { cwd: consumerDir },
-  );
-  let npmTree = JSON.parse(productionTree.stdout);
-  // npm 11 leaves children of platform-skipped Sharp optional parents after
-  // prune. Remove only the two observed unreachable orphan packages in this
-  // disposable consumer, then require the original strict zero-problem gate.
-  // Never remove a package reachable from the installed production closure.
-  const optionalOrphanCleanup = [];
-  const reachable = new Set(
-    dependencyGraph.packages.map((item) => item.realpath),
-  );
-  function cleanOptionalOrphans(tree) {
-    for (const [name, item] of Object.entries(tree.dependencies ?? {})) {
-      if (
-        ['@img/sharp-wasm32', '@emnapi/runtime'].includes(name) &&
-        item.extraneous === true &&
-        item.problems?.every((problem) => problem.startsWith('extraneous: '))
-      ) {
-        const target = item.path;
-        assert(
-          target && inside(path.join(consumerDir, 'node_modules'), target),
-        );
-        const real = fs.realpathSync(target);
-        assert(
-          !reachable.has(real),
-          `refusing to remove reachable dependency ${name}`,
-        );
-        optionalOrphanCleanup.push({
-          name,
-          version: item.version,
-          path: real,
-          manifestSha256: sha256(
-            fs.readFileSync(path.join(real, 'package.json')),
-          ),
-          reason:
-            'npm reported extraneous; absent from the full production dependency closure',
-        });
-        fs.rmSync(target, { recursive: true, force: true });
-      } else cleanOptionalOrphans(item);
-    }
-  }
-  cleanOptionalOrphans(npmTree);
-  if (optionalOrphanCleanup.length > 0) {
-    npmTree = JSON.parse(
-      requireSuccess('npm', ['ls', '--omit=dev', '--all', '--json'], {
-        cwd: consumerDir,
-      }).stdout,
-    );
+  // The production tree must have no npm problem. The one accepted cleanup is
+  // an optional orphan: an extraneous package whose lockfile entry, at its
+  // exact location and with its exact name and version, npm marked optional
+  // (optional-orphans.js). It is removed from this disposable consumer; any
+  // other extraneous package stays a problem. A package reachable from the
+  // installed production closure is never removed.
+  const productionTree = qualifyProductionTree({
+    consumerDir,
+    reachable: new Set(dependencyGraph.packages.map((item) => item.realpath)),
+    npmLs: (extra) =>
+      JSON.parse(
+        requireSuccess(
+          'npm',
+          ['ls', '--omit=dev', '--all', '--json', ...extra],
+          {
+            cwd: consumerDir,
+          },
+        ).stdout,
+      ),
+  });
+  const optionalOrphanCleanup = productionTree.cleanup;
+  if (optionalOrphanCleanup.length > 0)
     assertNoRepositoryLeak(consumerDir, REPO);
-  }
-  const npmPackages = [];
-  function collectNpmTree(node) {
-    for (const [name, value] of Object.entries(node.dependencies ?? {})) {
-      npmPackages.push({
-        name,
-        version: value.version ?? null,
-        problems: value.problems ?? [],
-      });
-      collectNpmTree(value);
-    }
-  }
-  collectNpmTree(npmTree);
+  const npmPackages = productionTree.packages;
   assert(!npmPackages.some((item) => DONOR_RE.test(item.name)));
-  assert(
-    !npmPackages.some((item) => item.problems.length > 0),
-    JSON.stringify(npmPackages.filter((item) => item.problems.length > 0)),
-  );
+  assert.deepEqual(productionTree.problems, []);
 
   const compilerPackage = packages['@pandamstyle/compiler'].first;
   const compiledImports = [

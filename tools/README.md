@@ -47,7 +47,8 @@ The semantic oracle and the Next and Rsbuild qualifications launch a system
 browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
 
 - `PMS_CHROMIUM` names the browser executable. It defaults to
-  `/opt/google/chrome/chrome`.
+  `/opt/google/chrome/chrome`. The `pandamstyle` CI job sets it to the browser
+  it installs; see [CI browser](#ci-browser).
 - `PMS_NEXT_CHROMIUM` overrides it for the Next qualification only, for
   example with a profile-storage wrapper.
 - The tooling reads the browser identity from `<executable> --version` and
@@ -55,12 +56,9 @@ browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
   semantic oracle in `semantic-oracle.json`, the Next and Rsbuild
   qualifications in their `report.json`.
 - [`pms/ci-browser.json`](pms/ci-browser.json) commits the expected CI browser
-  product and full version. The CI host manages that browser, outside this
-  repository. When `CI` is set, the semantic oracle and the Next and Rsbuild
-  qualifications fail before any case or build runs if the browser reports another
-  identity. Locally, they only print a warning. After a deliberate browser
-  upgrade on the CI host, update `product` and `version` in that file from the
-  host's `--version` output.
+  product and full version. When `CI` is set, the semantic oracle and the Next
+  and Rsbuild qualifications fail before any case or build runs if the browser
+  reports another identity. Locally, they only print a warning.
 - `PMS_BROWSER_PIN` names another committed pin, as a path inside this
   repository (relative paths resolve from its root). The pin replaces the CI
   pin, and a browser with another identity fails even outside CI.
@@ -79,6 +77,50 @@ browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
   to exist. A persistent 5xx, another status or an element that never appears
   fails with the page URL, the document's HTTP status and a body excerpt. Steps
   that expect a failure never re-navigate.
+
+### CI browser
+
+The CI runners have no browser. The `pandamstyle` job installs one with the
+scripts in [`pms/ci-browser/`](pms/ci-browser/):
+
+- The browser is Chrome for Testing, at the `version` of
+  [`pms/ci-browser.json`](pms/ci-browser.json), from Google's archive
+  (`chrome-for-testing-public`). [`fetch.sh`](pms/ci-browser/fetch.sh) accepts
+  the archive only if it matches the SHA-256 committed in
+  [`chrome-linux64.zip.sha256`](pms/ci-browser/chrome-linux64.zip.sha256). The
+  job caches the archive; a cached archive is verified like a downloaded one.
+  The cache key is exact, so a corrupt entry is evicted by bumping the key in
+  the workflow.
+- The runner user cannot install packages, so
+  [`build-image.sh`](pms/ci-browser/build-image.sh) builds a local image from
+  the [`Dockerfile`](pms/ci-browser/Dockerfile): a digest-pinned Ubuntu 24.04
+  base, the browser at `/opt/pms-ci-browser/chrome-linux64/chrome`, and the
+  packages the archive's own `deb.deps` file lists. The packages come from the
+  Ubuntu archive and are not pinned.
+- The workflow steps that launch the browser start their shell through
+  [`run.sh`](pms/ci-browser/run.sh), which runs it in that image as the runner
+  user, with the runner's work tree, home, tool cache, network and environment.
+- The browser keeps its sandbox. `run.sh` explains the one container option
+  the sandbox needs. The guarantee rests on three things:
+  - A static rule on launch options. A tooling test
+    (`pms/__tests__/browser-test.js`) parses every tracked browser launch.
+    A Playwright launch must pass a literal `chromiumSandbox: true`, because
+    Playwright turns the sandbox off by default. No launch, and no tracked
+    script, workflow, Dockerfile or `package.json`, may pass a switch that
+    turns the sandbox off. Options the test cannot read fail it.
+  - Chrome's own start. When its sandbox is unavailable and no disabling
+    switch is passed, Chrome aborts with "No usable sandbox!".
+  - A check when the image is built.
+    [`sandbox-check.sh`](pms/ci-browser/sandbox-check.sh) fails the job unless
+    a renderer runs in another user namespace than its browser process, and
+    under more seccomp filters (`Seccomp_filters`, Linux 5.9 and later). The
+    container filters every process in it, so an inherited filter is not
+    evidence. The check ends with a negative control: a browser launched on
+    `about:blank` without its own seccomp filter must be rejected.
+
+To change the CI browser, update `version` in `pms/ci-browser.json` and the
+archive checksum together. Update `product` only if the new binary's
+`--version` output names another product.
 
 Run the full required qualification from the repository root with
 `./verify-pms.sh`. Package publication is handled only after the later release

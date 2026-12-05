@@ -16,8 +16,8 @@
 // `yarn bench:agentic:runner:docker-test`. Needs Docker 28 or later (isolated
 // gateway mode) and the pinned node base image.
 //
-// Concurrent runs share one Docker daemon (CI jobs on the self-hosted
-// runner). With the containerd image store, `docker build -t <tag>` deletes
+// Concurrent runs on one machine share one Docker daemon (a CI job has its
+// own). With the containerd image store, `docker build -t <tag>` deletes
 // the image the tag pointed to, and every rebuild yields a new image id, so a
 // fixed tag lets another run delete the images this run uses by id. Every
 // image tag and Docker name the suite creates is therefore unique to the run,
