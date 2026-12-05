@@ -23,6 +23,10 @@ const os = require('node:os');
 const { builtinModules } = require('node:module');
 const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
+const {
+  classifyOptionalOrphans,
+  currentPlatform,
+} = require('./optional-orphans.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
@@ -2542,25 +2546,37 @@ async function runExternalConsumer(
     { cwd: consumerDir },
   );
   let npmTree = JSON.parse(productionTree.stdout);
-  // npm 11 leaves children of platform-skipped Sharp optional parents after
-  // prune. Remove only the two observed unreachable orphan packages in this
-  // disposable consumer, then require the original strict zero-problem gate.
-  // Never remove a package reachable from the installed production closure.
+  // npm leaves on disk a dependency shared by two or more platform-skipped
+  // optional packages, and `npm ls` then reports it extraneous. Membership of
+  // that class is proven from this consumer's lockfile (optional-orphans.js),
+  // never from a package name or version. Remove the proven orphans in this
+  // disposable consumer, then require the original strict zero-problem gate:
+  // any other extraneous package still fails it. Never remove a package
+  // reachable from the installed production closure.
   const optionalOrphanCleanup = [];
   const reachable = new Set(
     dependencyGraph.packages.map((item) => item.realpath),
   );
+  const modulesDir = path.join(consumerDir, 'node_modules');
+  const optionalOrphans = classifyOptionalOrphans({
+    packages: readJson(path.join(consumerDir, 'package-lock.json')).packages,
+    isInstalled: (location) =>
+      fs.existsSync(path.join(consumerDir, location, 'package.json')),
+    platform: currentPlatform(),
+  });
   function cleanOptionalOrphans(tree) {
     for (const [name, item] of Object.entries(tree.dependencies ?? {})) {
+      const location =
+        item.extraneous === true && item.path && inside(modulesDir, item.path)
+          ? path.relative(consumerDir, item.path).split(path.sep).join('/')
+          : null;
+      const proof =
+        location == null ? null : optionalOrphans.orphans.get(location);
       if (
-        ['@img/sharp-wasm32', '@emnapi/runtime'].includes(name) &&
-        item.extraneous === true &&
+        proof != null &&
         item.problems?.every((problem) => problem.startsWith('extraneous: '))
       ) {
         const target = item.path;
-        assert(
-          target && inside(path.join(consumerDir, 'node_modules'), target),
-        );
         const real = fs.realpathSync(target);
         assert(
           !reachable.has(real),
@@ -2574,7 +2590,13 @@ async function runExternalConsumer(
             fs.readFileSync(path.join(real, 'package.json')),
           ),
           reason:
-            'npm reported extraneous; absent from the full production dependency closure',
+            'npm reported extraneous; the lockfile shows only platform-skipped optional packages or other such orphans depend on it; absent from the full production dependency closure',
+          // Each dependent with its own proof: a platform mismatch, the
+          // dependents that are all skipped, or another orphan.
+          dependents: proof.dependents.map((dependent) => ({
+            location: dependent,
+            ...(optionalOrphans.skipped.get(dependent) ?? { orphan: true }),
+          })),
         });
         fs.rmSync(target, { recursive: true, force: true });
       } else cleanOptionalOrphans(item);
