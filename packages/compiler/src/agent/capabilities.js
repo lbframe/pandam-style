@@ -70,6 +70,29 @@ export function capabilityDenial(capability, binding, grant) {
   return null;
 }
 
+/**
+ * The grant that `entry` needs now and `grants` lacks, or `null`: the one
+ * authority check of an operation. An entry needs its own grant and, for each
+ * conditional effect that `happens` in the binding's present state, the grant
+ * which that effect names (§3.2.3, rule 3). A binding with no such state
+ * counts every conditional effect.
+ *
+ * A binding refuses a request with this function and `protocol.operations`
+ * reports `availability` with it, so the two cannot disagree.
+ */
+export function missingGrant(entry, grants, happens = () => true) {
+  const needed = [
+    entry.requires.grant,
+    ...entry.effects
+      .filter((effect) => effect.grant !== undefined && happens(effect))
+      .map((effect) => effect.grant),
+  ];
+  return (
+    needed.find((grant) => grant != null && grants?.includes(grant) !== true) ??
+    null
+  );
+}
+
 export function grantsOf(capability, binding) {
   if (capability == null || typeof capability !== 'object') return null;
   const authority = authorities.get(capability);
