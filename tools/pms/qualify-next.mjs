@@ -422,6 +422,9 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
         ms: tested.ms,
       });
     }
+    // Cold, also in a reused app directory: no earlier `.next` output or
+    // webpack cache takes part in the build the identity is read from.
+    await fs.rm(path.join(app, '.next'), { recursive: true, force: true });
     const built = await run(
       app,
       process.execPath,
@@ -854,19 +857,6 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
       await server.stop();
       server = null;
       for (let sample = 0; sample < 2; sample++) {
-        // CE-01.2 (AC3): a host browserslist on the second repeat changes no
-        // canonical byte and no target resolution.
-        const packageFile = path.join(app, 'package.json');
-        const packageBytes = await fs.readFile(packageFile, 'utf8');
-        if (sample === 1) {
-          await fs.writeFile(
-            packageFile,
-            JSON.stringify({
-              ...JSON.parse(packageBytes),
-              browserslist: ['chrome 100'],
-            }),
-          );
-        }
         const repeated = await run(
           app,
           process.execPath,
@@ -880,35 +870,73 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
           code: repeated.code,
         });
         assert.equal(repeated.code, 0, repeated.text);
-        if (sample === 1) {
+      }
+      // CE-01.2 (AC3): a host browserslist changes no canonical byte, no
+      // target resolution and no declaration of the delivered stylesheet.
+      //
+      // The build under the knob is cold: `.next` is removed first. Next's
+      // webpack cache version does not include the browserslist, so a build
+      // that restores the cache delivers the CSS module compiled under the
+      // previous browserslist, and the comparison would then read stale
+      // output. (Whether Next restores that cache also depends on the
+      // machine: in a container it never does.)
+      {
+        const packageFile = path.join(app, 'package.json');
+        const packageBytes = await fs.readFile(packageFile, 'utf8');
+        await fs.writeFile(
+          packageFile,
+          JSON.stringify({
+            ...JSON.parse(packageBytes),
+            browserslist: ['chrome 100'],
+          }),
+        );
+        let knob;
+        try {
+          await fs.rm(path.join(app, '.next'), {
+            recursive: true,
+            force: true,
+          });
+          knob = await run(
+            app,
+            process.execPath,
+            ['node_modules/next/dist/bin/next', 'build', '--webpack'],
+            'production-host-browserslist',
+          );
+        } finally {
           await fs.writeFile(packageFile, packageBytes);
-          assert.equal(
-            await fs.readFile(
-              path.join(app, '.pandamstyle/styles.css'),
-              'utf8',
-            ),
-            canonicalBeforeKnob.css,
-          );
-          assert.equal(
-            await fs.readFile(
-              path.join(app, '.pandamstyle/manifest.json'),
-              'utf8',
-            ),
-            canonicalBeforeKnob.manifest,
-          );
-          report.hostTargetsKnob = {
-            option: 'package.json#browserslist',
-            value: ['chrome 100'],
-            canonicalUnchanged: true,
-            cssIdentity: await deliveredCssIdentity(
-              'webpack-production-host-browserslist',
-            ),
-          };
-          assert.deepEqual(
-            cssIdentityProblems(report.hostTargetsKnob.cssIdentity),
-            [],
-          );
         }
+        report.production.push({
+          case: 'host-browserslist-cold',
+          ms: knob.ms,
+          code: knob.code,
+        });
+        assert.equal(knob.code, 0, knob.text);
+        assert.equal(
+          await fs.readFile(path.join(app, '.pandamstyle/styles.css'), 'utf8'),
+          canonicalBeforeKnob.css,
+        );
+        assert.equal(
+          await fs.readFile(
+            path.join(app, '.pandamstyle/manifest.json'),
+            'utf8',
+          ),
+          canonicalBeforeKnob.manifest,
+        );
+        report.hostTargetsKnob = {
+          option: 'package.json#browserslist',
+          value: ['chrome 100'],
+          coldBuild: true,
+          canonicalUnchanged: true,
+          cssIdentity: await deliveredCssIdentity(
+            'webpack-production-host-browserslist',
+          ),
+        };
+        // Nothing later reads output or a cache built under the knob.
+        await fs.rm(path.join(app, '.next'), { recursive: true, force: true });
+        assert.deepEqual(
+          cssIdentityProblems(report.hostTargetsKnob.cssIdentity),
+          [],
+        );
       }
       const minimumNode = path.join(app, 'node_modules/node22-next/bin/node');
       const nodeVersion = await run(
