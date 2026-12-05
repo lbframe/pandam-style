@@ -15,16 +15,18 @@
 // exits 1 unless the request was measured completely and nothing fails.
 //
 // `ledgerSchema` derives what the results must be from the request, the
-// committed plan of this checkout and the budgets at BUDGETS_REV, never from
-// what the job happens to have produced. `validateLedger` checks every file
-// against that schema:
+// committed plan and workloads record of this checkout and, when a gate mode
+// is requested, the budgets at BUDGETS_REV, never from what the job happens
+// to have produced. `validateLedger` checks every file against that schema:
 //
 //   - the ledger: one block per requested workload and mode, in the planned
 //     order, plus the warm-up when requested, each once with exit 0;
 //   - each raw.json: the committed plan, the expected epochs and workloads,
 //     every planned sample once, interleaved in the order measure.mjs runs
-//     them, each successful and holding every budgeted metric, with times
-//     that increase from the start of the block to its end;
+//     them, each successful and of the planned shape (`sampleShape`: the
+//     edits and iterations of the plan, every metric of its kind with a
+//     value of its type), each lying whole, from its start to the end of its
+//     recorded duration, between its neighbours and inside the block;
 //   - each measured block's load: the sampler's trace (loadavg.tsv) covering
 //     that interval, the block snapshots and the readings around each sample,
 //     none above the limit;
@@ -179,22 +181,79 @@ function readBudgets(rev) {
 
 // ------------------------------------------------------------------- schema
 
+// A per-call time is null when sample.mjs recorded nothing to replay: the
+// count it is null with, by metric.
+const REPLAYED = {
+  'runtime.propsNsPerCall': 'recordedPropsCalls',
+  'runtime.recipeSelectNsPerCall': 'recordedRecipeSelections',
+  'runtime.renderNsPerCall': 'renders',
+};
+const isPositive = (value) =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+// The type of one metric's value, by its class: a string for an identity, a
+// count or a size for a deterministic output, a positive number for a time
+// or a memory size, which the summary and the gate form ratios of.
+function validFor(metric) {
+  // A getter that turns a missing field into a string yields 'undefined'.
+  if (metric.class === 'identity')
+    return (v) => typeof v === 'string' && v !== '' && v !== 'undefined';
+  if (metric.class === 'deterministic') return isReading;
+  const count = REPLAYED[metric.id];
+  return count == null
+    ? isPositive
+    : (v, result) => (result[count] === 0 ? v == null : isPositive(v));
+}
+
+// What one successful sample of a workload and kind must hold, from the plan
+// and the workloads record as measure.mjs hands them to sample.mjs: the
+// edits, the iterations of each, and every metric summarize.mjs reads from a
+// sample of that kind, the per-edit ones included. All of them are required:
+// the A/B summary reports them and the budgets are rows of them.
+function sampleShape(plan, workload, kind) {
+  const compiles = kind === 'compile' || kind === 'consistency';
+  const edits = compiles ? list(workload?.edits).map((edit) => edit.id) : [];
+  const iterations =
+    kind === 'consistency'
+      ? 2
+      : (plan.incrementalIterationsByWorkload?.[workload?.id] ??
+        plan.incrementalIterations);
+  const planned = {
+    kind: 'compile',
+    result: { ok: true, incremental: edits.map((id) => ({ id })) },
+  };
+  const metrics = metricsFor([planned])
+    .filter((metric) => metric.kind === kind)
+    .map((metric) => ({ ...metric, valid: validFor(metric) }));
+  return { kind, compiles, edits, iterations, metrics };
+}
+
 // What the results of this request must be: the blocks the Measure step runs
 // (the warm-up first, then per workload every mode, rotated by workload), the
-// sample cells and budget rows of each, and the gate report of each side.
+// sample cells, sample shapes and budget rows of each, and the gate report of
+// each side. A/B applies no budget: the rows exist with a gate mode only.
 function ledgerSchema(request, record, budgets) {
   const { workloads, modes, warmup, run } = request;
   const rows = list(budgets?.budgets);
   const block = (mode, planId, ids, epochs) => {
     const plan = { id: planId, ...record.plans[planId] };
     const cells = [];
+    const shapes = [];
+    for (const workload of ids)
+      for (const kind of Object.keys(plan.repetitions?.[workload] ?? {}))
+        shapes.push({
+          workload,
+          planned: plan.repetitions[workload][kind],
+          ...sampleShape(
+            plan,
+            record.workloads.find((w) => w.id === workload),
+            kind,
+          ),
+        });
     for (const epoch of epochs)
-      for (const workload of ids)
-        for (const [kind, count] of Object.entries(
-          plan.repetitions?.[workload] ?? {},
-        ))
-          for (let round = 0; round < count; round++)
-            cells.push(cellKey({ epoch, workload, kind, round }));
+      for (const { workload, kind, planned } of shapes)
+        for (let round = 0; round < planned; round++)
+          cells.push(cellKey({ epoch, workload, kind, round }));
     return {
       mode,
       // The warm-up follows the installs: its load is shown, not judged.
@@ -205,6 +264,7 @@ function ledgerSchema(request, record, budgets) {
       ledgerWorkloads: ids.join(','),
       label: `pg-${run}-${mode}-${ids.join('+')}`,
       cells,
+      shapes,
       rows: rows.filter((row) => ids.includes(row.workload)),
     };
   };
@@ -236,14 +296,6 @@ function ledgerSchema(request, record, budgets) {
 
 // --------------------------------------------------------------- validation
 
-// A valid value of one budgeted metric, as budgets.mjs requires it.
-function validFor(row) {
-  if (row.class === 'identity') return (v) => typeof v === 'string';
-  if (row.limit?.mode === 'paired-ratio' || row.limit?.mode === 'absolute')
-    return (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
-  return isReading;
-}
-
 function valueOf(metric, result) {
   try {
     const value = metric.get(result);
@@ -251,6 +303,49 @@ function valueOf(metric, result) {
   } catch {
     return null;
   }
+}
+
+// How the inner structure of one result differs from its shape: one entry
+// per planned edit in the record's order, each with the planned iterations
+// in order, alternately forward and back, and timed; for a consistency
+// sample, the comparison of every edit too.
+function structureError(shape, result) {
+  if (!shape.compiles) return null;
+  const edits = list(result.incremental);
+  if (
+    !Array.isArray(result.incremental) ||
+    !same(
+      edits.map((edit) => edit?.id),
+      shape.edits,
+    )
+  )
+    return `holds the edits ${edits.map((edit) => edit?.id)}, not ${shape.edits}`;
+  for (const edit of edits) {
+    const iterations = list(edit.iterations);
+    const planned = iterations.filter(
+      (item, k) =>
+        k < shape.iterations &&
+        item?.iteration === k &&
+        item.direction === (k % 2 === 0 ? 'forward' : 'back') &&
+        isPositive(item.totalMs) &&
+        isPositive(item.toDiagnosticsMs),
+    ).length;
+    if (planned !== shape.iterations || iterations.length !== planned)
+      return `edit ${edit.id} holds ${planned} of ${shape.iterations} planned iterations${
+        iterations.length > planned
+          ? ` and ${iterations.length - planned} others`
+          : ''
+      }`;
+  }
+  if (
+    shape.kind === 'consistency' &&
+    !same(
+      list(result.canonical).map((edit) => edit?.id),
+      shape.edits,
+    )
+  )
+    return 'does not compare every planned edit';
+  return null;
 }
 
 // Checks the ledger and every file it names against the schema. Returns the
@@ -362,9 +457,9 @@ function validateLedger(schema, context) {
         );
     }
 
-    // The observations: every sample successful and of its kind; per epoch
-    // and workload, a budgeted metric valid in every planned sample, any
-    // other metric in all of them or in none.
+    // The observations: every sample successful, of its kind and of the
+    // planned shape, its inner structure and every metric of the shape with a
+    // valid value; every budget row a metric of those shapes.
     const failed = samples.filter((s) => s?.result?.ok !== true);
     view.failed = failed.length;
     if (failed.length > 0)
@@ -379,61 +474,73 @@ function validateLedger(schema, context) {
         `${mistyped.length} samples hold a result of another kind (${some(mistyped.map(cellKey))})`,
       );
     if (cellErrors.length === 0 && failed.length + mistyped.length === 0) {
-      let metrics = null;
-      try {
-        metrics = metricsFor(samples);
-      } catch {
-        problems.push('the observations cannot be read');
-      }
+      const misshapen = [];
       const incomplete = [];
       for (const row of block.rows)
-        if (metrics != null && !metrics.some((m) => m.id === row.metric))
+        if (
+          !block.shapes.some(
+            (shape) =>
+              shape.workload === row.workload &&
+              shape.metrics.some((metric) => metric.id === row.metric),
+          )
+        )
           incomplete.push(`${rowKey(row)}: not measured`);
       for (const epoch of block.epochs)
-        for (const workload of block.workloads)
-          for (const metric of metrics ?? []) {
-            const planned =
-              block.plan.repetitions?.[workload]?.[metric.kind] ?? 0;
-            if (planned === 0) continue;
-            const row = block.rows.find(
-              (r) => r.workload === workload && r.metric === metric.id,
-            );
-            const valid = row == null ? (v) => v != null : validFor(row);
-            const found = samples.filter(
-              (s) =>
-                s.epoch === epoch &&
-                s.workload === workload &&
-                s.kind === metric.kind &&
-                valid(valueOf(metric, s.result)),
+        for (const shape of block.shapes) {
+          const group = samples.filter(
+            (s) =>
+              s.epoch === epoch &&
+              s.workload === shape.workload &&
+              s.kind === shape.kind,
+          );
+          for (const s of group) {
+            const error = structureError(shape, s.result);
+            if (error != null) misshapen.push(`${cellKey(s)} ${error}`);
+          }
+          for (const metric of shape.metrics) {
+            const found = group.filter((s) =>
+              metric.valid(valueOf(metric, s.result), s.result),
             ).length;
-            if (
-              row == null ? found !== 0 && found !== planned : found !== planned
-            )
+            if (found !== shape.planned)
               incomplete.push(
-                `${epoch} ${workload} ${metric.id}: ${found} of ${planned}`,
+                `${epoch} ${shape.workload} ${metric.id}: ${found} of ${shape.planned}`,
               );
           }
+        }
+      if (misshapen.length > 0)
+        problems.push(
+          `${misshapen.length} samples do not have the planned structure (${some(misshapen)})`,
+        );
       if (incomplete.length > 0)
         problems.push(
           `${incomplete.length} metrics are not observed in every planned sample (${some(incomplete)})`,
         );
     }
 
-    // The times: start of the block, load snapshots before, every sample in
-    // order, load snapshot after, end of the block, never going back.
+    // The times: start of the block, load snapshots before, every sample
+    // from its start to the end of its recorded duration, in order, load
+    // snapshot after, end of the block, never going back. A failed sample
+    // records no duration; it is reported above.
+    const instant = (value) =>
+      typeof value === 'string' ? Date.parse(value) / 1000 : NaN;
     const times = [
-      ['the start of the block', raw.startedAt],
+      ['the start of the block', instant(raw.startedAt)],
       ...list(raw.load?.before).map((snapshot, i) => [
         `load snapshot ${i} before the block`,
-        snapshot?.at,
+        instant(snapshot?.at),
       ]),
-      ...samples.map((s, i) => [`sample ${i}`, s?.startedAt]),
-      ['the load snapshot after the block', raw.load?.after?.at],
-      ['the end of the block', raw.finishedAt],
-    ].map(([name, value]) => ({
-      name,
-      at: typeof value === 'string' ? Date.parse(value) / 1000 : NaN,
-    }));
+      ...samples.flatMap((s, i) => {
+        const at = instant(s?.startedAt);
+        const wall = s?.result?.wallMs;
+        const end = isPositive(wall) ? at + wall / 1000 : NaN;
+        return [
+          [`sample ${i}`, at],
+          [`the end of sample ${i}`, s?.result?.ok === true ? end : at],
+        ];
+      }),
+      ['the load snapshot after the block', instant(raw.load?.after?.at)],
+      ['the end of the block', instant(raw.finishedAt)],
+    ].map(([name, at]) => ({ name, at }));
     const start = times[0].at;
     const finish = times[times.length - 1].at;
     let timeError =
@@ -633,7 +740,10 @@ function main() {
 
   let checked = { blocks: [], sides: [] };
   if (request.errors.length === 0) {
-    const budgets = readBudgets(request.budgetsRev);
+    // A/B applies no budget: BUDGETS_REV is read for a gate mode only.
+    const budgets = request.modes.some((mode) => mode in GATE_SIDES)
+      ? readBudgets(request.budgetsRev)
+      : { prepared: null, problems: [] };
     red.push(
       ...budgets.problems.map(
         (problem) => `budgets at ${request.budgetsRev}: ${problem}`,

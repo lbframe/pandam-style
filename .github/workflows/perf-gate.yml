@@ -19,13 +19,16 @@ run-name: perf-gate of ${{ inputs.candidate_ref }}
 # separate blocks. Their order rotates from one workload to the next.
 #
 # The report (tools/baselines/ci/perf-gate-report.mjs) derives what the results
-# must be from the dispatch inputs, the committed plan and the budgets at
-# `budgets_rev`, and checks every file against it. The job is red when:
+# must be from the dispatch inputs, the committed plan and, for a gate mode,
+# the budgets at `budgets_rev`, and checks every file against it. The job is
+# red when:
 #
 #   - a requested block is absent, ran twice or exited non-zero, or its raw
 #     file is missing or does not hold exactly the planned workload, epochs
 #     and samples: each sample once, interleaved in the planned order,
-#     successful, with every budgeted metric and with increasing times;
+#     successful, of the planned shape (edits, iterations and every metric),
+#     and lying whole, up to the end of its recorded duration, between its
+#     neighbours and inside the block;
 #   - `summary.json` or a gate report is not what the tooling computes from
 #     those raw files, or a gate report does not hold every budget row once;
 #   - a requested gate side (candidate or baseline) fails a budget cell,
