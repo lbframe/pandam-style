@@ -32,6 +32,8 @@ import {
   CHUNK_PAGE_INPUT,
   constant,
   DESIGN_SYSTEM_OUTPUT,
+  DISCOVER_FACTS,
+  DISCOVER_OUTPUT,
   enumOf,
   IDENTITIES_OUTPUT,
   int,
@@ -318,7 +320,11 @@ const OWNER_REASONS = Object.freeze(['owner-absent', 'owner-closed']);
  * already is the owner, so it refuses them with `unsupported-capability:
  * binding`.
  */
-export const WORKSPACE_OPERATIONS = Object.freeze(['session.attach']);
+export const WORKSPACE_OPERATIONS = Object.freeze([
+  'session.attach',
+  'session.open',
+  'discover',
+]);
 
 const SAFE = Object.freeze({ idempotent: true, policy: 'safe' });
 const NEVER = Object.freeze({ idempotent: false, policy: 'never' });
@@ -609,26 +615,24 @@ const ENTRIES = [
   }),
   define({
     name: 'discover',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      'Reports observed facts with their freshness: versions, hosts, roots, config files and artifacts. Config files are read as text, never executed.',
+      'Reports what a workspace binding can observe without executing anything, each fact with its label: installed versions, hosts, config files (path, size and SHA-256; never interpreted), the default output directory and its state file with unverified freshness, and advertised owners (unverified; nothing is connected to). Roots are unknown without the configuration. Live facts come from session-bound operations.',
     requires: { grant: 'consult', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'reads-sources' },
       { kind: 'reads-generated' },
       { kind: 'computes' },
+      { kind: 'reads-owner-descriptors' },
     ],
     input: obj({
-      include: arr(
-        enumOf(['versions', 'hosts', 'roots', 'config-files', 'artifacts']),
-        5,
-      ),
+      include: arr(enumOf(DISCOVER_FACTS), DISCOVER_FACTS.length),
     }),
-    output: obj({ page: AGENT_PAGE }),
+    output: DISCOVER_OUTPUT,
     errors: [
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
-        'owner-absent',
+        'binding',
       ]),
     ],
     retry: SAFE,
@@ -872,14 +876,15 @@ const ENTRIES = [
   }),
   define({
     name: 'session.open',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      'Opens a standalone session from a config file, which it executes under the load-config grant, and returns the binding identities or a structured bootstrap failure.',
+      "Opens a standalone session in the workspace binding's own process from a config file, which it executes under the load-config grant, and returns the session identities or a structured bootstrap failure. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by this session.",
     requires: { grant: 'load-config', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'executes-config' },
       { kind: 'reads-sources' },
+      { kind: 'reads-owner-descriptors' },
       { kind: 'session-lifecycle', detail: 'opens-session' },
       { kind: 'session-lifecycle', detail: 'acquires-output-lease' },
     ],
@@ -894,8 +899,8 @@ const ENTRIES = [
       ]),
       contract(
         'constraint-violation',
-        null,
-        ['config-threw', 'config-not-object'],
+        AgentCodes.CONFIG_LOAD,
+        ['config-threw', 'config-not-object', 'config-invalid'],
         ['effect:executes-config'],
       ),
       contract(
@@ -904,6 +909,20 @@ const ENTRIES = [
         ['output-owned'],
         ['effect:session-lifecycle'],
       ),
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['owner-present']),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+        'anchoring-unavailable',
+      ]),
+      // The bootstrap of the session it creates (AG-01.1 §3.7).
+      contract('constraint-violation', null, ['validation-errors']),
+      contract('internal-error', 'PMS_SESSION_INTERNAL', ['compiler-fault']),
+      contract('internal-error', Codes.ABI_MISMATCH, ['compiler-fault']),
+      contract('internal-error', Codes.GENERATED_ARTIFACT_MISMATCH, [
+        'compiler-fault',
+      ]),
+      // The workspace binding was disposed while the session opened.
+      contract('owner-required', AgentCodes.OWNER_REQUIRED, ['owner-closed']),
     ],
     retry: NEVER,
   }),
@@ -1222,6 +1241,8 @@ const REFERENCE_TARGETS = [
   'diagnostics.affected',
   'records.read',
   'protocol.operations',
+  // AG-02.1 §3.10: `session.open` refers an attachable owner's agent to it.
+  'session.attach',
 ];
 
 /**

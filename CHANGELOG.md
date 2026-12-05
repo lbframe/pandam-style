@@ -31,6 +31,14 @@
   pre-publication staging branch, used by the CLI, is unchanged.
 - The agent layer implements `audit.read`, `audit.compute` and
   `audit.materialize` (private compiler source, no package export).
+- The agent layer (AG-02.1, #11) implements `discover` and the standalone
+  `session.open` on the workspace binding (private compiler source, no package
+  export). `discover` reports labelled observations and executes nothing.
+  `session.open` loads a configuration only under the `load-config` grant, is
+  refused while an owner is attachable (`denied-access: owner-present`) and
+  lets the unchanged output lease decide ownership (`output-owned`). A
+  configuration that cannot be loaded fails with the new `PMS_CONFIG_LOAD`
+  (reasons `config-threw`, `config-not-object`, `config-invalid`).
 
 ## 0.1.0-alpha.1
 

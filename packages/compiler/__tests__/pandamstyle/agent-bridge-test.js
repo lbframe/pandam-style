@@ -13,7 +13,6 @@
 
 'use strict';
 
-const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const {
@@ -24,6 +23,7 @@ const {
   expectDeclared,
   frames,
   hashTree,
+  importGraphs,
   leaseNames,
   makeRuntimeDir,
   openHost,
@@ -581,47 +581,26 @@ describe('AG-02.1 structural invariants', () => {
   });
 
   test('I9: the attach path imports no session code and no lease', () => {
-    const script = `
-import path from 'node:path';
-import { rollup } from 'rollup';
-import json from '@rollup/plugin-json';
-const [compiler, ...entries] = process.argv.slice(1);
-const src = path.join(compiler, 'src') + path.sep;
-const out = {};
-for (const entry of entries) {
-  const bundle = await rollup({ input: path.join(compiler, entry), external: (id) => !id.startsWith('.') && !path.isAbsolute(id), plugins: [json()], onwarn() {} });
-  const { output } = await bundle.generate({ format: 'es', inlineDynamicImports: true });
-  await bundle.close();
-  out[entry] = output.flatMap((chunk) => Object.keys(chunk.modules ?? {})).filter((id) => id.startsWith(src)).map((id) => path.relative(compiler, id));
-}
-process.stdout.write(JSON.stringify(out));`;
-    const graphs = JSON.parse(
-      execFileSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-e',
-          script,
-          COMPILER,
-          'src/agent/workspace.js',
-          'src/agent/bridge/client.js',
-          'src/agent/handlers/session-attach.js',
-        ],
-        { cwd: COMPILER, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
-      ),
-    );
-    for (const [entry, modules] of Object.entries(graphs)) {
-      expect([entry, modules.length > 0]).toEqual([entry, true]);
-      for (const module of modules) {
+    // Static imports only: `session.open` alone reaches the standalone
+    // module, through a dynamic `import()` (agent-standalone-test.js).
+    const graphs = importGraphs([
+      'src/agent/workspace.js',
+      'src/agent/bridge/client.js',
+      'src/agent/handlers/session-attach.js',
+    ]);
+    for (const [entry, graph] of Object.entries(graphs)) {
+      expect([entry, graph.static.length > 0]).toEqual([entry, true]);
+      for (const module of graph.static) {
         expect([entry, module]).not.toEqual([entry, 'src/api/project.js']);
         expect([entry, module]).not.toEqual([entry, 'src/api/output-lease.js']);
+        expect([entry, module]).not.toEqual([entry, 'src/agent/standalone.js']);
         expect([entry, module.startsWith('src/project/')]).toEqual([
           entry,
           false,
         ]);
       }
     }
-    expect(graphs['src/agent/workspace.js']).toContain(
+    expect(graphs['src/agent/workspace.js'].static).toContain(
       'src/agent/bridge/client.js',
     );
   });
