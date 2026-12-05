@@ -1,0 +1,359 @@
+name: perf-gate
+run-name: perf-gate of ${{ inputs.candidate_ref }}
+
+# CE-00.3 performance gate, on demand, on a dedicated `ci-heavy` runner.
+#
+# It runs the existing tooling unchanged (tools/baselines): `measure.mjs`
+# interleaves two epochs sample by sample and alternates their order between
+# rounds; `budgets.mjs gate` judges a candidate against the unchanged Alpha 1
+# control measured in the same run. Three kinds of block exist:
+#
+#   ab             baseline and candidate interleaved. The summary gives the
+#                  median of per-round ratios candidate/baseline with its
+#                  bootstrap interval. No budget applies.
+#   gate           alpha1 and candidate interleaved: the input of the gate.
+#   gate-baseline  alpha1 and baseline interleaved: the same gate applied to
+#                  the baseline, to tell the candidate from the host.
+#
+# The gate accepts a run of exactly two epochs, so the three comparisons are
+# separate blocks. Their order rotates from one workload to the next.
+#
+# The report (tools/baselines/ci/perf-gate-report.mjs) derives what the results
+# must be from the dispatch inputs, the committed plan and, for a gate mode,
+# the budgets at `budgets_rev`, and checks every file against it. The job is
+# red when:
+#
+#   - a requested block is absent, ran twice or exited non-zero, or its raw
+#     file is missing or does not hold exactly the planned workload, epochs
+#     and samples: each sample once, interleaved in the planned order,
+#     successful, of the planned shape (edits, iterations and every metric),
+#     and lying whole, up to the end of its recorded duration, between its
+#     neighbours and inside the block;
+#   - `summary.json` or a gate report is not what the tooling computes from
+#     those raw files, or a gate report does not hold every budget row once;
+#   - a requested gate side (candidate or baseline) fails a budget cell,
+#     reports a problem or a refusal, or leaves a cell of a requested workload
+#     unevaluated;
+#   - the 1-minute load average goes above 2 during a measured block (rerun in
+#     that case), or part of the block has no reading. A background sampler
+#     reads it every two seconds for the whole block; the block snapshots and
+#     the readings around each sample count too.
+#
+# An `inconclusive` cell is listed and does not turn the job red when its
+# reason is statistical. With a subset of the workloads the tool's own verdict
+# cannot be `pass`: the cells are what counts.
+#
+# The final plan is fixed by the workloads record. Its two large synthetic
+# workloads do not fit in this job together with the small ones: dispatch them
+# alone, with `modes: gate`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline_ref:
+        description: Baseline ref (branch, tag or commit of this repository)
+        type: string
+        default: main
+      candidate_ref:
+        description: Candidate ref (branch, tag or commit of this repository)
+        type: string
+        required: true
+      workloads:
+        description: CE-00.3 workload ids of the final plan, comma-separated
+        type: string
+        default: ce-corpus,alpha1-valid-fixture
+      modes:
+        description: Blocks to run, comma-separated (ab, gate, gate-baseline)
+        type: string
+        default: ab,gate
+      warmup:
+        description: Run the pilot plan once before the measured blocks
+        type: boolean
+        default: true
+      budgets_rev:
+        description: Revision of this repository whose budgets the gate applies
+        type: string
+        default: HEAD
+
+permissions:
+  contents: read
+
+jobs:
+  perf-gate:
+    runs-on: [self-hosted, Linux, X64, ci-heavy]
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      BASELINE_REF: ${{ inputs.baseline_ref }}
+      CANDIDATE_REF: ${{ inputs.candidate_ref }}
+      WORKLOADS: ${{ inputs.workloads }}
+      MODES: ${{ inputs.modes }}
+      WARMUP: ${{ inputs.warmup }}
+      BUDGETS_REV: ${{ inputs.budgets_rev }}
+      # The gate pins this version and the digest of the official binary.
+      NODE_VERSION: 22.22.0
+    steps:
+      - name: Validate the inputs and prepare private directories
+        run: |
+          ref='^[A-Za-z0-9][A-Za-z0-9._/-]*$'
+          for value in "$BASELINE_REF" "$CANDIDATE_REF" "$BUDGETS_REV"; do
+            [[ $value =~ $ref ]] || { echo "::error::refused ref: $value"; exit 1; }
+          done
+          [[ $WORKLOADS =~ ^[a-z0-9-]+(,[a-z0-9-]+)*$ ]] ||
+            { echo "::error::refused workloads: $WORKLOADS"; exit 1; }
+          [[ $MODES =~ ^(ab|gate|gate-baseline)(,(ab|gate|gate-baseline))*$ ]] ||
+            { echo "::error::refused modes: $MODES"; exit 1; }
+          root="$RUNNER_TEMP/perf-gate"
+          mkdir -p "$root"/{results,work,closures/alpha1,node,tmp}
+          need_baseline=false
+          need_alpha1=false
+          if [[ ,$MODES, == *,ab,* || ,$MODES, == *,gate-baseline,* ]]; then
+            need_baseline=true
+          fi
+          if [[ ,$MODES, == *,gate,* || ,$MODES, == *,gate-baseline,* ]]; then
+            need_alpha1=true
+          fi
+          # Caches and temporary files stay inside this job's directory.
+          {
+            echo "PERF_ROOT=$root"
+            echo "YARN_CACHE_FOLDER=$root/yarn-cache"
+            echo "npm_config_cache=$root/npm-cache"
+            echo "COREPACK_HOME=$root/corepack"
+            echo "TMPDIR=$root/tmp"
+            echo "NEED_BASELINE=$need_baseline"
+            echo "NEED_ALPHA1=$need_alpha1"
+          } >> "$GITHUB_ENV"
+
+      - name: Host at start
+        run: |
+          {
+            date -u +%FT%TZ
+            echo "nproc: $(nproc)"
+            echo "loadavg: $(cat /proc/loadavg)"
+            lscpu | head -n 20
+          } | tee "$PERF_ROOT/results/host-start.txt"
+
+      - name: Check out the harness (the commit of this workflow)
+        uses: actions/checkout@v6
+        with:
+          path: harness
+          # The gate reads the budgets from Git history, and the workloads are
+          # materialized from Git objects at their pinned commits.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the baseline
+        if: env.NEED_BASELINE == 'true'
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.baseline_ref }}
+          path: baseline
+          persist-credentials: false
+
+      - name: Check out the candidate
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.candidate_ref }}
+          path: candidate
+          persist-credentials: false
+
+      - name: Install the pinned Node.js binary and yarn
+        run: |
+          file="node-v$NODE_VERSION-linux-x64.tar.xz"
+          cd "$PERF_ROOT/node"
+          curl -sSfL -O "https://nodejs.org/dist/v$NODE_VERSION/$file"
+          curl -sSfL -o SHASUMS256.txt "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt"
+          grep "  $file\$" SHASUMS256.txt | sha256sum -c -
+          tar -xJf "$file"
+          bin="$PERF_ROOT/node/node-v$NODE_VERSION-linux-x64/bin"
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "MEASURE_NODE=$bin/node" >> "$GITHUB_ENV"
+          export PATH="$bin:$PATH"
+          corepack enable
+          corepack prepare yarn@1.22.22 --activate
+          echo "node $(node --version), yarn $(yarn --version), npm $(npm --version)"
+          sha256sum "$bin/node"
+
+      - name: Record the refs and check the workload ids
+        run: |
+          {
+            echo "harness:   $(git -C harness rev-parse HEAD)"
+            if [[ $NEED_BASELINE == true ]]; then
+              echo "baseline:  $(git -C baseline rev-parse HEAD) ($BASELINE_REF)"
+            fi
+            echo "candidate: $(git -C candidate rev-parse HEAD) ($CANDIDATE_REF)"
+            echo "workloads: $WORKLOADS"
+            echo "modes:     $MODES (warm-up: $WARMUP)"
+            echo "budgets:   $BUDGETS_REV = $(git -C harness rev-parse "$BUDGETS_REV^{commit}")"
+          } | tee "$PERF_ROOT/results/refs.txt"
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const record = JSON.parse(
+            fs.readFileSync(
+              'harness/benchmarks/core-evolution/workloads.v1.json',
+              'utf8',
+            ),
+          );
+          const planned = Object.keys(record.plans.final.repetitions);
+          for (const name of ['WORKLOADS', 'MODES']) {
+            const items = process.env[name].split(',');
+            if (new Set(items).size !== items.length) {
+              console.log(`::error::${name} repeats an item`);
+              process.exitCode = 1;
+            }
+          }
+          for (const id of process.env.WORKLOADS.split(','))
+            if (!planned.includes(id)) {
+              console.log(
+                `::error::${id} is not in the final plan (${planned.join(', ')})`,
+              );
+              process.exitCode = 1;
+            }
+          EOF
+
+      # The same install as step 4 of `archive.mjs build`. The gate checks the
+      # result against the committed manifest: lockfile, installed tree,
+      # package integrity and host versions.
+      - name: Install the Alpha 1 control closure
+        if: env.NEED_ALPHA1 == 'true'
+        run: |
+          source=harness/benchmarks/core-evolution/epochs/alpha1/closure
+          cp "$source/package.json" "$source/package-lock.json" "$PERF_ROOT/closures/alpha1/"
+          cd "$PERF_ROOT/closures/alpha1"
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Pack the baseline and install its closure
+        if: env.NEED_BASELINE == 'true'
+        working-directory: baseline
+        run: |
+          node tools/baselines/archive.mjs candidate-pack \
+            --dest "$PERF_ROOT/closures/baseline"
+
+      - name: Pack the candidate and install its closure
+        working-directory: candidate
+        run: |
+          node tools/baselines/archive.mjs candidate-pack \
+            --dest "$PERF_ROOT/closures/candidate"
+
+      - name: Measure
+        working-directory: harness
+        run: |
+          closure_of() {
+            if [[ $1 == alpha1 ]]; then echo "$PERF_ROOT/closures/alpha1"
+            else echo "$PERF_ROOT/closures/$1/closure"; fi
+          }
+          # sample_load <file>: appends "<epoch seconds> TAB <1-minute load>"
+          # every two seconds until it is terminated.
+          sample_load() {
+            local load pause=
+            trap '[[ -z $pause ]] || kill "$pause" 2> /dev/null; exit 0' TERM
+            while :; do
+              read -r load _ < /proc/loadavg
+              printf '%s\t%s\n' "$EPOCHSECONDS" "$load" >> "$1"
+              sleep 2 &
+              pause=$!
+              wait "$pause"
+            done
+          }
+          # block <plan> <mode> <workloads> <epoch>...
+          block() {
+            local plan=$1 mode=$2 only=$3 epochs=() name code=0 sampler
+            shift 3
+            local label="pg-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$mode-${only//,/+}"
+            for name in "$@"; do epochs+=(--epoch "$name=$(closure_of "$name")"); done
+            echo "::group::$label ($*), load $(cut -d' ' -f1-3 /proc/loadavg)"
+            mkdir -p "$PERF_ROOT/results/$label"
+            # The load is read for the whole block, not only around samples.
+            sample_load "$PERF_ROOT/results/$label/loadavg.tsv" &
+            sampler=$!
+            node tools/baselines/measure.mjs --plan "$plan" --only "$only" \
+              --label "$label" "${epochs[@]}" --node "$MEASURE_NODE" \
+              --work "$PERF_ROOT/work/$label" --out "$PERF_ROOT/results/$label" || code=$?
+            kill "$sampler" 2> /dev/null || true
+            wait "$sampler" 2> /dev/null || true
+            echo "::endgroup::"
+            printf '%s\t%s\t%s\t%s\n' "$mode" "$only" "$label" "$code" \
+              >> "$PERF_ROOT/results/blocks.tsv"
+            rm -rf "$PERF_ROOT/work/$label"
+          }
+          IFS=, read -r -a workloads <<< "$WORKLOADS"
+          IFS=, read -r -a modes <<< "$MODES"
+          : > "$PERF_ROOT/results/blocks.tsv"
+
+          # The installs above leave load behind: wait for it, five minutes at most.
+          for _ in $(seq 30); do
+            awk '{ exit !($1 < 1) }' /proc/loadavg && break
+            sleep 10
+          done
+          echo "load before measuring: $(cat /proc/loadavg)"
+
+          if [[ $WARMUP == true ]]; then
+            warm=(candidate)
+            if [[ $NEED_BASELINE == true ]]; then warm=(baseline "${warm[@]}"); fi
+            if [[ $NEED_ALPHA1 == true ]]; then warm=(alpha1 "${warm[@]}"); fi
+            block pilot warmup "$WORKLOADS" "${warm[@]}"
+          fi
+
+          for i in "${!workloads[@]}"; do
+            for j in "${!modes[@]}"; do
+              mode=${modes[$(( (i + j) % ${#modes[@]} ))]}
+              case $mode in
+                ab) block final ab "${workloads[$i]}" baseline candidate ;;
+                gate) block final gate-candidate "${workloads[$i]}" alpha1 candidate ;;
+                gate-baseline) block final gate-baseline "${workloads[$i]}" alpha1 baseline ;;
+              esac
+            done
+          done
+
+      - name: Apply the budgets
+        if: ${{ !cancelled() }}
+        working-directory: harness
+        run: |
+          IFS=, read -r -a workloads <<< "$WORKLOADS"
+          for side in candidate baseline; do
+            mode=gate-$side
+            if [[ $side == candidate ]]; then mode=gate; fi
+            [[ ,$MODES, == *,$mode,* ]] || continue
+            # The input is the block of every requested workload, from the
+            # request and not from what was produced: the gate refuses a
+            # block it cannot read.
+            results=()
+            for workload in "${workloads[@]}"; do
+              label="pg-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-gate-$side-$workload"
+              results+=(--results "$PERF_ROOT/results/$label/raw.json")
+            done
+            # The tool exits 1 unless every budget of every workload passes.
+            # The report step judges its output, for both sides alike.
+            node tools/baselines/budgets.mjs gate --rev "$BUDGETS_REV" \
+              "${results[@]}" --candidate "$side" \
+              > "$PERF_ROOT/results/gate-$side.json" || true
+          done
+
+      - name: Host at end
+        if: ${{ always() }}
+        run: |
+          {
+            date -u +%FT%TZ
+            echo "nproc: $(nproc)"
+            echo "loadavg: $(cat /proc/loadavg)"
+            lscpu | head -n 20
+          } | tee "$PERF_ROOT/results/host-end.txt"
+
+      # Completeness, load and budgets, from the dispatch inputs and the
+      # committed plan. The script's header lists what makes the job red.
+      - name: Report
+        if: ${{ !cancelled() }}
+        run: |
+          node harness/tools/baselines/ci/perf-gate-report.mjs |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the raw results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/perf-gate/results/
+          if-no-files-found: warn
+          retention-days: 30
