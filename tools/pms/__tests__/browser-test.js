@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const babel = require('@babel/core');
 const {
   DEFAULT_BROWSER,
   STDERR_LIMIT,
@@ -473,22 +474,232 @@ test('no harness resolves the browser outside the shared helper', () => {
   expect(offenders).toEqual([]);
 });
 
-// Every way this repository's code could turn the browser sandbox off, in
-// whole or in part: Chrome switches, and the launcher options of Puppeteer
-// and Playwright.
-const SANDBOX_OFF = [
-  /--(?:no-sandbox|no-zygote|single-process|disable-[a-z-]*sandbox[a-z-]*)/g,
-  // Playwright's option, unless it is literally `chromiumSandbox: true`.
-  /chromiumSandbox(?!['"]?\s*:\s*true\b)/g,
-  // Dropping a launcher's default arguments can drop its sandbox ones.
-  /ignore(?:All)?DefaultArgs/g,
-];
+// --- The browser sandbox stays on ---
+//
+// Two rules, over every tracked script, workflow, Dockerfile and package.json:
+//   - no text passes a Chrome switch that turns the sandbox off, in whole or in
+//     part, and none drops a launcher's default arguments;
+//   - every browser launch states its sandbox in options a parser can read.
+// Chrome keeps its sandbox unless a switch turns it off. Playwright passes
+// `--no-sandbox` itself unless `chromiumSandbox: true` is passed, so a launch
+// is held to Playwright's rule unless its launcher is named as Puppeteer.
 
-function sandboxOff(text) {
-  return SANDBOX_OFF.flatMap((pattern) => text.match(pattern) ?? []);
+const SANDBOX_SWITCH =
+  /--(?:no-sandbox|no-zygote|single-process|disable-[a-z-]*sandbox[a-z-]*)/g;
+const DEFAULT_ARGS_DROPPED = /ignore(?:All)?DefaultArgs/g;
+// The Playwright option, where no parser reads it (shell, YAML, JSON).
+const UNPARSED_OPTION = /chromiumSandbox/g;
+
+const SCRIPT = /\.(?:[cm]?jsx?|[cm]?tsx?)$/;
+const TRACKED_CODE =
+  /(?:\.(?:[cm]?jsx?|[cm]?tsx?|py|sh|ya?ml|toml)|(?:^|\/)(?:Dockerfile|package\.json))$/;
+
+function sandboxOffText(file, text) {
+  const patterns = [SANDBOX_SWITCH, DEFAULT_ARGS_DROPPED];
+  if (!SCRIPT.test(file)) patterns.push(UNPARSED_OPTION);
+  return patterns.flatMap((pattern) => text.match(pattern) ?? []);
 }
 
-test('the sandbox scan recognizes each way to turn the sandbox off', () => {
+// The launch methods of Playwright and Puppeteer, with the position of their
+// options argument.
+const LAUNCH_METHODS = {
+  launch: 0,
+  launchServer: 0,
+  launchPersistentContext: 1,
+};
+// The repository's one function that forwards options to a launcher: a call to
+// it is a launch, with the launcher first and the options at this position.
+const LAUNCH_FORWARDERS = { launchWithNextBrowserProfile: 2 };
+// Calls of a method with a launcher's name that are not a library's launch,
+// by their exact source.
+const NOT_A_LIBRARY_LAUNCH = {
+  // The forwarder itself: it adds the profile to the options it was given.
+  'tools/pms/next-browser-profile.js': [
+    'launcher.launch({ ...options, userDataDir: profile.userDataDir })',
+  ],
+  // BrowserProbe's own method, which launches through the forwarder.
+  'tools/pms/qualify-next-semantic-dev.mjs': [
+    'this.browser.launch()',
+    'browser.launch()',
+  ],
+};
+
+// The name a key, a member or an array element states literally, or null.
+function literalName(node, computed) {
+  if (node == null) return null;
+  if (!computed && node.type === 'Identifier') return node.name;
+  if (node.type === 'StringLiteral') return node.value;
+  if (node.type === 'TemplateLiteral' && node.expressions.length === 0)
+    return node.quasis[0].value.cooked;
+  return null;
+}
+
+function isSandboxOn(property) {
+  return (
+    property.type === 'ObjectProperty' &&
+    literalName(property.key, property.computed) === 'chromiumSandbox' &&
+    property.value.type === 'BooleanLiteral' &&
+    property.value.value === true
+  );
+}
+
+function walk(node, parent, visit) {
+  visit(node, parent);
+  for (const key of babel.types.VISITOR_KEYS[node.type] ?? []) {
+    for (const child of [node[key]].flat())
+      if (child != null) walk(child, node, visit);
+  }
+}
+
+// Reads every browser launch of a script. Returns the launches it judged, the
+// calls it excused as NOT_A_LIBRARY_LAUNCH, and what is wrong.
+function readLaunches(file, source) {
+  const launches = [];
+  const excused = [];
+  const findings = [];
+  const report = (node, problem) =>
+    findings.push(`${file}:${node.loc.start.line}: ${problem}`);
+  const text = (node) => source.slice(node.start, node.end);
+  const typed = /\.[cm]?tsx?$/.test(file);
+  let ast;
+  try {
+    ast = babel.parseSync(source, {
+      babelrc: false,
+      configFile: false,
+      sourceType: /\.m[jt]s$/.test(file) ? 'module' : 'unambiguous',
+      parserOpts: {
+        allowReturnOutsideFunction: true,
+        allowAwaitOutsideFunction: true,
+        plugins: typed
+          ? ['typescript', ...(file.endsWith('x') ? ['jsx'] : [])]
+          : ['jsx', 'flow'],
+      },
+    });
+  } catch (error) {
+    return {
+      launches,
+      excused,
+      findings: [`${file}: cannot be parsed: ${error.message}`],
+    };
+  }
+
+  function judge(call, launcher, optionsIndex) {
+    const library =
+      launcher?.type === 'ObjectExpression'
+        ? 'test double'
+        : launcher != null && /puppeteer/i.test(text(launcher))
+          ? 'puppeteer'
+          : 'playwright';
+    launches.push(`${file}: ${library} ${text(call.callee)}`);
+    if (
+      call.arguments
+        .slice(0, optionsIndex + 1)
+        .some((argument) => argument.type === 'SpreadElement')
+    )
+      return report(call, 'the arguments are spread');
+    const options = call.arguments[optionsIndex];
+    if (options == null) {
+      if (library === 'playwright')
+        report(
+          call,
+          'no options: Playwright turns the sandbox off unless `chromiumSandbox: true` is passed',
+        );
+      return;
+    }
+    if (options.type !== 'ObjectExpression')
+      return report(call, 'the options are not an object literal');
+    for (const property of options.properties) {
+      if (property.type === 'SpreadElement') {
+        report(property, 'the options spread another object');
+        continue;
+      }
+      const name = literalName(property.key, property.computed);
+      if (name == null && property.computed)
+        report(property, 'the options have a computed key');
+      if (name !== 'args') continue;
+      if (
+        property.type !== 'ObjectProperty' ||
+        property.value.type !== 'ArrayExpression'
+      ) {
+        report(property, '`args` is not an array literal');
+        continue;
+      }
+      for (const element of property.value.elements) {
+        const argument = literalName(element, true);
+        if (argument == null)
+          report(
+            property,
+            '`args` has an element that is not a string literal',
+          );
+        else
+          for (const off of argument.match(SANDBOX_SWITCH) ?? [])
+            report(property, `\`args\` passes ${off}`);
+      }
+    }
+    if (library === 'playwright' && !options.properties.some(isSandboxOn))
+      report(call, 'the options have no literal `chromiumSandbox: true`');
+  }
+
+  walk(ast.program, null, (node, parent) => {
+    const isCall =
+      node.type === 'CallExpression' || node.type === 'OptionalCallExpression';
+    const isMember =
+      node.type === 'MemberExpression' ||
+      node.type === 'OptionalMemberExpression';
+    const name = isMember ? literalName(node.property, node.computed) : null;
+    if (isMember && Object.hasOwn(LAUNCH_METHODS, name)) {
+      const called =
+        (parent.type === 'CallExpression' ||
+          parent.type === 'OptionalCallExpression') &&
+        parent.callee === node;
+      if (!called) {
+        // `typeof launcher.launch` launches nothing.
+        if (parent.type !== 'UnaryExpression' || parent.operator !== 'typeof')
+          report(
+            node,
+            `\`${text(node)}\` is not called in place, so its options cannot be read`,
+          );
+      } else if ((NOT_A_LIBRARY_LAUNCH[file] ?? []).includes(text(parent)))
+        excused.push(`${file}: ${text(parent)}`);
+      else judge(parent, node.object, LAUNCH_METHODS[name]);
+    }
+    if (isCall) {
+      const callee =
+        node.callee.type === 'MemberExpression' ||
+        node.callee.type === 'OptionalMemberExpression'
+          ? literalName(node.callee.property, node.callee.computed)
+          : literalName(node.callee, false);
+      if (Object.hasOwn(LAUNCH_FORWARDERS, callee))
+        judge(node, node.arguments[0], LAUNCH_FORWARDERS[callee]);
+    }
+    if (node.type === 'ObjectPattern')
+      for (const property of node.properties)
+        if (
+          property.type === 'ObjectProperty' &&
+          Object.hasOwn(
+            LAUNCH_METHODS,
+            literalName(property.key, property.computed),
+          )
+        )
+          report(
+            property,
+            'a launch method is destructured, so its options cannot be read',
+          );
+    // The option, wherever it is written, is the literal `true` or a finding.
+    if (isMember && name === 'chromiumSandbox')
+      report(node, '`chromiumSandbox` is set outside an object literal');
+    if (
+      (node.type === 'ObjectProperty' || node.type === 'ObjectMethod') &&
+      parent.type === 'ObjectExpression' &&
+      literalName(node.key, node.computed) === 'chromiumSandbox' &&
+      !isSandboxOn(node)
+    )
+      report(node, '`chromiumSandbox` is not the literal `true`');
+  });
+  return { launches, excused, findings };
+}
+
+test('the text scan recognizes each switch that turns the sandbox off', () => {
   for (const [source, found] of [
     ["args: ['--no-sandbox']", ['--no-sandbox']],
     ['chrome --disable-setuid-sandbox', ['--disable-setuid-sandbox']],
@@ -499,44 +710,224 @@ test('the sandbox scan recognizes each way to turn the sandbox off', () => {
       "args: ['--no-zygote', '--single-process']",
       ['--no-zygote', '--single-process'],
     ],
-    ['chromiumSandbox: false', ['chromiumSandbox']],
-    ['"chromiumSandbox": process.env.SANDBOX', ['chromiumSandbox']],
-    ['launch({ chromiumSandbox })', ['chromiumSandbox']],
     ["ignoreDefaultArgs: ['--enable-automation']", ['ignoreDefaultArgs']],
     ['ignoreAllDefaultArgs: true', ['ignoreAllDefaultArgs']],
   ])
-    expect([source, sandboxOff(source)]).toEqual([source, found]);
+    for (const file of ['run.sh', 'launch.mjs'])
+      expect([source, sandboxOffText(file, source)]).toEqual([source, found]);
   for (const source of [
-    'chromiumSandbox: true,',
-    "'chromiumSandbox' : true }",
     "args: ['--disable-dev-shm-usage', '--disable-gpu', '--headless']",
     '--dangerously-bypass-approvals-and-sandbox',
   ])
-    expect([source, sandboxOff(source)]).toEqual([source, []]);
+    expect([source, sandboxOffText('run.sh', source)]).toEqual([source, []]);
+  // Outside a script no parser reads the Playwright option: naming it fails.
+  expect(sandboxOffText('ci.yml', 'chromiumSandbox: true')).toEqual([
+    'chromiumSandbox',
+  ]);
+  expect(sandboxOffText('launch.mjs', 'chromiumSandbox: true')).toEqual([]);
 });
 
-test('no tracked code turns the browser sandbox off', () => {
-  // Class-level: tooling, launchers, scripts, workflows and package scripts.
-  // Documents and recorded evidence are not code and are not scanned.
+test('a Playwright launch must pass a literal chromiumSandbox: true', () => {
+  const judged = (launch) =>
+    readLaunches(
+      'case.mjs',
+      `import { chromium } from 'playwright-core';\n${launch}\n`,
+    ).findings.map((finding) => finding.replace(/^case\.mjs:\d+: /, ''));
+  const missing = 'the options have no literal `chromiumSandbox: true`';
+  const notTrue = '`chromiumSandbox` is not the literal `true`';
+
+  for (const launch of [
+    'await chromium.launch({ chromiumSandbox: true });',
+    // The literal on its own line, a quoted key, other options around it.
+    'await chromium.launch({\n  chromiumSandbox:\n    true,\n});',
+    "await chromium.launch({ headless: true, 'chromiumSandbox': true });",
+    "await chromium.launch({ chromiumSandbox: true, args: ['--disable-gpu'] });",
+    'await chromium.launchServer({ chromiumSandbox: true });',
+    'await chromium.launchPersistentContext(dir, { chromiumSandbox: true });',
+    'await chromium?.launch({ chromiumSandbox: true });',
+  ])
+    expect([launch, judged(launch)]).toEqual([launch, []]);
+
+  for (const [launch, findings] of [
+    [
+      'await chromium.launch();',
+      [
+        'no options: Playwright turns the sandbox off unless `chromiumSandbox: true` is passed',
+      ],
+    ],
+    ['await chromium.launch({});', [missing]],
+    ['await chromium.launch({ headless: true });', [missing]],
+    ['await chromium.launch({ chromiumSandbox: false });', [missing, notTrue]],
+    [
+      'await chromium.launch({ chromiumSandbox: true && false });',
+      [missing, notTrue],
+    ],
+    ['await chromium.launch({ chromiumSandbox: !0 });', [missing, notTrue]],
+    ['await chromium.launch({ chromiumSandbox });', [missing, notTrue]],
+    [
+      'await chromium.launch({ chromiumSandbox: process.env.SANDBOX });',
+      [missing, notTrue],
+    ],
+    // A later key wins: every one must be the literal.
+    [
+      'await chromium.launch({ chromiumSandbox: true, chromiumSandbox: false });',
+      [notTrue],
+    ],
+    [
+      "await chromium.launch({ chromiumSandbox: true, ['chromium' + 'Sandbox']: false });",
+      ['the options have a computed key'],
+    ],
+    [
+      'await chromium.launch({ chromiumSandbox: true, ...rest });',
+      ['the options spread another object'],
+    ],
+    [
+      'await chromium.launch(options);',
+      ['the options are not an object literal'],
+    ],
+    ['await chromium.launch(...parameters);', ['the arguments are spread']],
+    [
+      "await chromium.launch({ chromiumSandbox: true, args: ['--no-sandbox'] });",
+      ['`args` passes --no-sandbox'],
+    ],
+    [
+      "await chromium.launch({ chromiumSandbox: true, args: [\n  '--disable-setuid-sandbox',\n] });",
+      ['`args` passes --disable-setuid-sandbox'],
+    ],
+    [
+      'await chromium.launch({ chromiumSandbox: true, args: [flag] });',
+      ['`args` has an element that is not a string literal'],
+    ],
+    [
+      "await chromium.launch({ chromiumSandbox: true, args: ['--no-' + 'sandbox'] });",
+      ['`args` has an element that is not a string literal'],
+    ],
+    [
+      'await chromium.launch({ chromiumSandbox: true, args });',
+      ['`args` is not an array literal'],
+    ],
+    // The options of a persistent context are its second argument.
+    [
+      'await chromium.launchPersistentContext({ chromiumSandbox: true });',
+      [
+        'no options: Playwright turns the sandbox off unless `chromiumSandbox: true` is passed',
+      ],
+    ],
+    ['await chromium.launchServer();', [expect.stringMatching(/^no options/)]],
+    ["await chromium['launch']();", [expect.stringMatching(/^no options/)]],
+    // A launch that is not called in place hides its options.
+    [
+      'await chromium.launch.call(chromium, { chromiumSandbox: true });',
+      [
+        '`chromium.launch` is not called in place, so its options cannot be read',
+      ],
+    ],
+    [
+      'const { launch } = chromium;',
+      ['a launch method is destructured, so its options cannot be read'],
+    ],
+    [
+      'options.chromiumSandbox = false;',
+      ['`chromiumSandbox` is set outside an object literal'],
+    ],
+    ['const use = { chromiumSandbox: false };', [notTrue]],
+  ])
+    expect([launch, judged(launch)]).toEqual([launch, findings]);
+
+  // A launcher that is not named as Puppeteer is held to the same rule.
+  expect(
+    readLaunches(
+      'case.mjs',
+      'export const start = (engine) => engine.launch();',
+    ),
+  ).toMatchObject({
+    launches: ['case.mjs: playwright engine.launch'],
+    findings: [expect.stringMatching(/^case\.mjs:1: no options/)],
+  });
+  expect(readLaunches('case.mjs', 'chromium.launch({').findings).toEqual([
+    expect.stringMatching(/^case\.mjs: cannot be parsed: /),
+  ]);
+});
+
+test('a Puppeteer launch must not pass a switch that turns the sandbox off', () => {
+  const judged = (launch) =>
+    readLaunches('case.mjs', `${launch}\n`).findings.map((finding) =>
+      finding.replace(/^case\.mjs:\d+: /, ''),
+    );
+  for (const launch of [
+    'await puppeteer.launch();',
+    'await puppeteer.default.launch({ headless: true });',
+    "await puppeteer.launch({ args: ['--disable-dev-shm-usage'] });",
+    'await launchWithNextBrowserProfile(puppeteer.default, profile);',
+    "await launchWithNextBrowserProfile(puppeteer.default, profile, {\n  args: ['--disable-dev-shm-usage'],\n});",
+    // A launcher written in place is a test double.
+    'await launchWithNextBrowserProfile({ async launch() {} }, profile, { headless: true });',
+  ])
+    expect([launch, judged(launch)]).toEqual([launch, []]);
+  for (const [launch, findings] of [
+    [
+      "await puppeteer.launch({ args: ['--no-sandbox'] });",
+      ['`args` passes --no-sandbox'],
+    ],
+    [
+      "await puppeteer.launch({ args: [\n  '--disable-dev-shm-usage',\n  '--disable-setuid-sandbox',\n] });",
+      ['`args` passes --disable-setuid-sandbox'],
+    ],
+    [
+      'await puppeteer.launch({ args: [...flags] });',
+      ['`args` has an element that is not a string literal'],
+    ],
+    [
+      'await puppeteer.launch({ args: flags });',
+      ['`args` is not an array literal'],
+    ],
+    [
+      'await puppeteer.launch(options);',
+      ['the options are not an object literal'],
+    ],
+    [
+      'await puppeteer.launch({ ...options });',
+      ['the options spread another object'],
+    ],
+    [
+      "await launchWithNextBrowserProfile(puppeteer.default, profile, { args: ['--no-sandbox'] });",
+      ['`args` passes --no-sandbox'],
+    ],
+    [
+      'await launchWithNextBrowserProfile(puppeteer.default, profile, options);',
+      ['the options are not an object literal'],
+    ],
+    // The forwarder gives no cover to a Playwright launcher.
+    [
+      'await launchWithNextBrowserProfile(chromium, profile, { headless: true });',
+      ['the options have no literal `chromiumSandbox: true`'],
+    ],
+  ])
+    expect([launch, judged(launch)]).toEqual([launch, findings]);
+});
+
+function trackedCode() {
   const tracked = execFileSync('git', ['ls-files'], {
     cwd: ROOT,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   })
     .split('\n')
-    .filter((file) =>
-      /(?:\.(?:[cm]?js|jsx|[cm]?tsx?|py|sh|ya?ml|toml)|(?:^|\/)(?:Dockerfile|package\.json))$/.test(
-        file,
-      ),
-    );
+    .filter((file) => TRACKED_CODE.test(file));
   expect(tracked.length).toBeGreaterThan(100);
+  return tracked;
+}
+
+test('no tracked code passes a switch that turns the browser sandbox off', () => {
+  // Class-level: tooling, launchers, scripts, workflows and package scripts.
+  // Documents and recorded evidence are not code and are not scanned.
   const found = [];
-  for (const file of tracked) {
+  for (const file of trackedCode()) {
     // This suite quotes the forms it recognizes.
     if (file === 'tools/pms/__tests__/browser-test.js') continue;
     const lines = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n');
     lines.forEach((line, index) => {
-      for (const match of sandboxOff(line))
+      for (const match of sandboxOffText(file, line))
         found.push(`${file}:${index + 1}: ${match}`);
     });
   }
@@ -546,4 +937,38 @@ test('no tracked code turns the browser sandbox off', () => {
   expect(found.map((entry) => entry.replace(/:\d+:/, ':'))).toEqual([
     'tools/pms/ci-browser/sandbox-check.sh: --disable-seccomp-filter-sandbox',
   ]);
+});
+
+test('every tracked browser launch states its sandbox in options a parser can read', () => {
+  const launches = [];
+  const excused = [];
+  const findings = [];
+  for (const file of trackedCode()) {
+    if (!SCRIPT.test(file)) continue;
+    const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    // Only a script that names a launch or the option is parsed.
+    if (!/launch|chromiumSandbox/i.test(source)) continue;
+    const read = readLaunches(file, source);
+    launches.push(...read.launches);
+    excused.push(...read.excused);
+    findings.push(...read.findings);
+  }
+  expect(findings).toEqual([]);
+  // Every launch judged, so that a new one is a reviewed change and the scan
+  // cannot pass by seeing nothing.
+  expect(launches).toEqual([
+    'tests/core-evolution/check-references.mjs: playwright chromium.launch',
+    'tools/pilot/qualify-rsbuild.mjs: playwright chromium.launch',
+    'tools/pilot/rsbuild-start-boundary.mjs: playwright chromium.launch',
+    'tools/pms/__tests__/next-browser-profile-test.js: test double launchWithNextBrowserProfile',
+    'tools/pms/qualify-next-semantic-dev.mjs: puppeteer launchWithNextBrowserProfile',
+    'tools/pms/qualify-next.mjs: puppeteer puppeteer.launch',
+    'tools/pms/semantic-dev-probes.mjs: puppeteer puppeteer.default.launch',
+  ]);
+  // No exception outlives the call it names.
+  expect(excused).toEqual(
+    Object.entries(NOT_A_LIBRARY_LAUNCH).flatMap(([file, calls]) =>
+      calls.map((call) => `${file}: ${call}`),
+    ),
+  );
 });

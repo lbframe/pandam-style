@@ -11,28 +11,20 @@
 # so `Seccomp: 2` alone shows nothing. The renderer must have installed the
 # browser's own filter on top of what it inherited.
 #
-# Usage:
-#   sandbox-check.sh <chrome>
-#     Launch the browser and require a sandboxed renderer. Then run the
-#     negative control: launch it with its seccomp filter turned off, so the
-#     renderer keeps the namespace layer and the inherited filter only, and
-#     require this check to reject that renderer.
-#   sandbox-check.sh --audit <command> [argument...]
-#     Run the command and judge every renderer that appears meanwhile, from
-#     any browser. Exits with the command's status if it failed. Otherwise
-#     fails if a renderer ran unsandboxed, or if no sandboxed renderer was
-#     seen: an audit that saw nothing proves nothing.
+# Usage: sandbox-check.sh <chrome>
+#   Launch the browser and require a sandboxed renderer. Then run the negative
+#   control: launch it with its seccomp filter turned off, so the renderer
+#   keeps the namespace layer and the inherited filter only, and require this
+#   check to reject that renderer.
 #
 # A renderer is forked inside the namespace, so one seen outside it is
 # rejected at once. It installs its filter a moment after it starts, so one
-# seen without it is judged again for GRACE_SECONDS before it is rejected. The
-# audit counts a renderer that ends within that time, never seen with its
-# filter, as ended before a verdict: it is not reported as sandboxed.
+# seen without it is judged again for GRACE_SECONDS before it is rejected.
 set -euo pipefail
 
 GRACE_SECONDS=10
 
-# --- /proc readers. Builtins only: the audit scans every process. ---
+# --- /proc readers ---
 
 # Sets FIELD to a field of /proc/<pid>/status.
 status_field() {
@@ -136,97 +128,9 @@ if ! status_field self Seccomp_filters; then
 fi
 echo "kernel $(uname -r); this process runs under $FIELD seccomp filter(s)"
 
-# --- sandbox-check.sh --audit <command> [argument...] ---
+# --- The check ---
 
-if [ "${1:-}" = --audit ]; then
-  shift
-  [ "$#" -ge 1 ] || {
-    echo "usage: sandbox-check.sh --audit <command> [argument...]" >&2
-    exit 2
-  }
-  RESULTS="$(mktemp)"
-  trap 'rm -f "$RESULTS"' EXIT
-
-  # One verdict per renderer, keyed by process id and start time.
-  watch() {
-    local stopping= proc pid key stat fields seen
-    local -A settled=() first_seen=()
-    trap 'stopping=1' TERM
-    while :; do
-      for proc in /proc/[0-9]*; do
-        pid="${proc#/proc/}"
-        command_line "$pid" || continue
-        case "$CMDLINE" in
-          *" --type=renderer"*) ;;
-          *) continue ;;
-        esac
-        read -r stat 2> /dev/null < "$proc/stat" || continue
-        # Field 22, the start time, counted after the parenthesised name.
-        read -r -a fields <<< "${stat##*) }"
-        key="$pid:${fields[19]:-}"
-        [ -z "${settled[$key]:-}" ] || continue
-        seen="${first_seen[$key]:-$SECONDS}"
-        first_seen[$key]="$seen"
-        judge "$pid"
-        if [ "$VERDICT" = starting ]; then
-          [ $((SECONDS - seen)) -ge "$GRACE_SECONDS" ] || continue
-          VERDICT=unsandboxed
-        fi
-        echo "$VERDICT $EVIDENCE"
-        settled[$key]=1
-      done
-      for key in "${!first_seen[@]}"; do
-        [ -z "${settled[$key]:-}" ] || continue
-        [ -d "/proc/${key%%:*}" ] && [ -z "$stopping" ] && continue
-        # Gone, or still starting when the command ended.
-        echo "exited renderer ${key%%:*}"
-        settled[$key]=1
-      done
-      [ -z "$stopping" ] || break
-      sleep 0.5
-    done
-  }
-  watch >> "$RESULTS" &
-  WATCHER=$!
-
-  COMMAND_STATUS=0
-  "$@" || COMMAND_STATUS=$?
-  kill -TERM "$WATCHER" 2> /dev/null || true
-  wait "$WATCHER" || true
-
-  SANDBOXED=0
-  UNSANDBOXED=0
-  EXITED=0
-  while read -r verdict evidence; do
-    case "$verdict" in
-      sandboxed)
-        SANDBOXED=$((SANDBOXED + 1))
-        echo "sandbox audit: $evidence"
-        ;;
-      unsandboxed)
-        UNSANDBOXED=$((UNSANDBOXED + 1))
-        echo "SANDBOX_MISSING: $evidence" >&2
-        ;;
-      exited) EXITED=$((EXITED + 1)) ;;
-    esac
-  done < "$RESULTS"
-  echo "sandbox audit: $SANDBOXED renderer(s) sandboxed, $UNSANDBOXED not sandboxed, $EXITED ended before a verdict"
-  [ "$COMMAND_STATUS" = 0 ] || exit "$COMMAND_STATUS"
-  if [ "$UNSANDBOXED" != 0 ]; then
-    echo "SANDBOX_MISSING: $UNSANDBOXED renderer(s) ran without the sandbox" >&2
-    exit 1
-  fi
-  if [ "$SANDBOXED" = 0 ]; then
-    echo "SANDBOX_AUDIT_EMPTY: no sandboxed renderer was seen" >&2
-    exit 1
-  fi
-  echo "SANDBOX_AUDIT_OK: every renderer judged ran sandboxed"
-  exit 0
-fi
-
-# --- sandbox-check.sh <chrome> ---
-
-CHROME="${1:?usage: sandbox-check.sh <chrome> | sandbox-check.sh --audit <command> [argument...]}"
+CHROME="${1:?usage: sandbox-check.sh <chrome>}"
 "$CHROME" --version
 PROFILE=
 LOG="$(mktemp)"

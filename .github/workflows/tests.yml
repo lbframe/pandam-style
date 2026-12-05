@@ -133,9 +133,7 @@ jobs:
           path: ${{ runner.temp }}/pms-ci-browser
           key: ${{ steps.browser-archive.outputs.cache-primary-key }}
       # The steps that launch the browser start their shell in that image.
-      # The audit judges every renderer the qualifications start, and fails
-      # the step if one ran without the sandbox.
-      - run: tools/pms/ci-browser/sandbox-check.sh --audit ./verify-pms.sh
+      - run: ./verify-pms.sh
         shell: bash tools/pms/ci-browser/run.sh bash -e {0}
       # CE-01.1: the bundled compat data, the frozen default profile and the
       # built-in profile resolutions are generated; each must re-derive byte

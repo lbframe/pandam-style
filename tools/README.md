@@ -100,21 +100,23 @@ scripts in [`pms/ci-browser/`](pms/ci-browser/):
 - The workflow steps that launch the browser start their shell through
   [`run.sh`](pms/ci-browser/run.sh), which runs it in that image as the runner
   user, with the runner's work tree, home, tool cache, network and environment.
-- The browser keeps its sandbox, and no launcher in this repository turns it
-  off: a tooling test (`pms/__tests__/browser-test.js`) fails on any switch or
-  launcher option that does. `run.sh` explains the one container option the
-  sandbox needs.
-- [`sandbox-check.sh`](pms/ci-browser/sandbox-check.sh) fails the job unless a
-  renderer runs in another user namespace than its browser process, and under
-  more seccomp filters (`Seccomp_filters`, Linux 5.9 and later). The container
-  filters every process in it, so an inherited filter is not evidence. The
-  check ends with a negative control: a browser launched on `about:blank`
-  without its own seccomp filter must be rejected.
-- The job runs `verify-pms.sh` under `sandbox-check.sh --audit`, which judges
-  every renderer the qualifications start in the same way and fails the step
-  if one ran without the sandbox, or if it saw none. A renderer that ends
-  within ten seconds, before it was seen with its filter, is counted apart and
-  is not reported as sandboxed.
+- The browser keeps its sandbox. `run.sh` explains the one container option
+  the sandbox needs. The guarantee rests on three things:
+  - A static rule on launch options. A tooling test
+    (`pms/__tests__/browser-test.js`) parses every tracked browser launch.
+    A Playwright launch must pass a literal `chromiumSandbox: true`, because
+    Playwright turns the sandbox off by default. No launch, and no tracked
+    script, workflow, Dockerfile or `package.json`, may pass a switch that
+    turns the sandbox off. Options the test cannot read fail it.
+  - Chrome's own start. When its sandbox is unavailable and no disabling
+    switch is passed, Chrome aborts with "No usable sandbox!".
+  - A check when the image is built.
+    [`sandbox-check.sh`](pms/ci-browser/sandbox-check.sh) fails the job unless
+    a renderer runs in another user namespace than its browser process, and
+    under more seccomp filters (`Seccomp_filters`, Linux 5.9 and later). The
+    container filters every process in it, so an inherited filter is not
+    evidence. The check ends with a negative control: a browser launched on
+    `about:blank` without its own seccomp filter must be rejected.
 
 To change the CI browser, update `version` in `pms/ci-browser.json` and the
 archive checksum together. Update `product` only if the new binary's
