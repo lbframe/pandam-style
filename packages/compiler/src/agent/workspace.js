@@ -17,8 +17,8 @@ import {
 import { createDispatchCore } from './dispatch.js';
 import {
   advertisedOwners,
+  attachableOwner,
   connectOwner,
-  ownerPresent,
 } from './bridge/client.js';
 import { capabilityDenial, grantsOf, mintCapability } from './capabilities.js';
 import { REGISTRY } from './registry.js';
@@ -55,6 +55,26 @@ const ownerRequired = (reason) =>
     reason,
     stage: 'request',
   });
+
+/**
+ * Replacing a live standalone owner closes its session and releases its
+ * output lease: effects of `manage-session` alone (AG-01.1 §3.2.2). `null`
+ * when `grants` may replace `current`, else the refusal. A closed subject has
+ * nothing left to close, and an attached one is a connection: the session
+ * behind it is its host's.
+ */
+function retirementDenial(current, grants) {
+  if (current == null || current.kind !== 'standalone' || current.closed())
+    return null;
+  if (grants?.includes('manage-session') === true) return null;
+  return new AgentError({
+    outcome: 'denied-access',
+    code: AgentCodes.ACCESS_DENIED,
+    reason: 'missing-grant',
+    stage: 'execution',
+    capability: 'grant:manage-session',
+  });
+}
 
 /** The subject of an authenticated bridge connection (§3.9). */
 function attachedSubject(connection) {
@@ -147,17 +167,42 @@ export function createWorkspaceBinding({
   };
 
   /**
-   * Makes `next` the subject and closes the one it replaces. A replaced
-   * session's revisions are answered `stale-revision: session-changed`.
-   * Returns the replaced session's id, or `null` when it is the same session.
+   * Makes `next` the subject. Returns the replaced session's id, or `null`
+   * when there was none or it is the same session.
+   *
+   * The replaced subject is closed first. While that runs the workspace is
+   * detached: a session-bound request is `owner-required: owner-closed`, so
+   * none is served by an owner that is going away or by one that is not
+   * installed yet. Then the swap and the retirement of the replaced session
+   * are one synchronous step: no request can meet the new subject before the
+   * old session's revisions are `stale-revision: session-changed`.
+   *
+   * If the close fails, nothing is installed: `next` is closed, the workspace
+   * stays detached and the request is `internal-error: owner-close-failed`.
    */
   async function replaceSubject(next) {
     const previous = subject;
+    if (previous != null && !previous.closed()) {
+      try {
+        await previous.close();
+      } catch {
+        await next.close().catch(() => undefined);
+        throw new AgentError({
+          outcome: 'internal-error',
+          code: AgentCodes.INTERNAL,
+          reason: 'owner-close-failed',
+          stage: 'execution',
+        });
+      }
+    }
+    if (disposed) {
+      // Disposed while the replaced subject closed.
+      await next.close();
+      throw ownerRequired('owner-closed');
+    }
     subject = next;
     previousSessions.delete(next.sessionId);
-    if (previous == null) return null;
-    await previous.close();
-    if (previous.sessionId === next.sessionId) return null;
+    if (previous == null || previous.sessionId === next.sessionId) return null;
     previousSessions.add(previous.sessionId);
     return previous.sessionId;
   }
@@ -175,8 +220,10 @@ export function createWorkspaceBinding({
           },
     /** The advertised owners of the project; nothing is connected to. */
     advertisedOwners: () => advertisedOwners({ projectDir, ...runtime }),
-    attach: (input) =>
+    attach: (input, { grants }) =>
       exclusive(async () => {
+        const denial = retirementDenial(subject, grants);
+        if (denial != null) throw denial;
         const connection = await connectOwner({
           projectDir,
           projectId: input.projectId ?? null,
@@ -201,12 +248,16 @@ export function createWorkspaceBinding({
         };
       }),
     /** `session.open` (§3.10): explicit, lease-protected standalone owner. */
-    open: (input, { view, maxResponseBytes }) =>
+    open: (input, { view, maxResponseBytes, grants }) =>
       exclusive(async () => {
+        const denial = retirementDenial(subject, grants);
+        if (denial != null) throw denial;
         // (1) An attachable owner is used, never doubled. Nothing has been
-        // executed, and the standalone module is not even loaded.
-        const configDir = path.dirname(path.resolve(projectDir, input.config));
-        if (await ownerPresent({ projectDir: configDir, ...runtime }))
+        // executed, and the standalone module is not even loaded. The probe
+        // is `session.attach`'s own search, from the same directory, and the
+        // reference is the input that reached the owner.
+        const owner = await attachableOwner({ projectDir, ...runtime });
+        if (owner != null)
           return {
             classified: classifyError(
               new AgentError({
@@ -220,7 +271,10 @@ export function createWorkspaceBinding({
               {
                 operation: 'session.attach',
                 view,
-                input: { protocolVersions: [AGENT_PROTOCOL_VERSION] },
+                input: {
+                  protocolVersions: [AGENT_PROTOCOL_VERSION],
+                  ...owner,
+                },
               },
             ],
           };
@@ -311,6 +365,29 @@ export function createWorkspaceBinding({
     return core.finish({ entry, requestId, view, classified });
   }
 
+  /** The request binds a revision of a session this workspace replaced. */
+  const retired = (value) => {
+    const bound = value.input?.rev ?? value.input?.baseRevision;
+    return (
+      bound != null &&
+      typeof bound === 'object' &&
+      previousSessions.has(bound.sessionId)
+    );
+  };
+  const sessionChanged = (entry, value) =>
+    local(
+      entry,
+      value,
+      classifyError(
+        new AgentError({
+          outcome: 'stale-revision',
+          code: Codes.STALE_REVISION,
+          reason: 'session-changed',
+          stage: 'request',
+        }),
+      ),
+    );
+
   /** The subject's answer, or `null` when the workspace answers itself. */
   async function forward(to, request, options) {
     const snapshot = snapshotRequest(request, {
@@ -361,27 +438,21 @@ export function createWorkspaceBinding({
           ),
         );
     }
-    // A revision of a session that this workspace replaced (§3.9).
-    const bound = value.input?.rev ?? value.input?.baseRevision;
-    if (
-      bound != null &&
-      typeof bound === 'object' &&
-      previousSessions.has(bound.sessionId)
-    )
-      return local(
-        entry,
-        value,
-        classifyError(
-          new AgentError({
-            outcome: 'stale-revision',
-            code: Codes.STALE_REVISION,
-            reason: 'session-changed',
-            stage: 'request',
-          }),
-        ),
-      );
     const answer = await to.send(value, options);
-    return answer.envelope ?? local(entry, value, classifyError(answer.error));
+    if (answer.envelope == null)
+      return local(entry, value, classifyError(answer.error));
+    // The owner's binding has applied the whole AG-01.1 order to the
+    // request: protocol, operation, capability and input schema come first.
+    // Only a revision it then refuses as another session's is classified
+    // here, when that session is one this workspace replaced (§3.9): the
+    // agent's request is not to blame for an owner change.
+    if (
+      answer.envelope.outcome === 'invalid-input' &&
+      answer.envelope.failure?.reason === 'foreign-identity' &&
+      retired(value)
+    )
+      return sessionChanged(entry, value);
+    return answer.envelope;
   }
 
   return Object.freeze({

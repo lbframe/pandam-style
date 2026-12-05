@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { types } from 'node:util';
 import { createProjectSession } from '../api/project.js';
 import { AgentCodes, AgentError } from '../protocol/envelope.js';
 import { createAgentBinding } from './binding.js';
@@ -82,23 +83,50 @@ function regularFileInside(file, boundary) {
 let opens = 0;
 
 /**
- * `pms-build`'s loader (`api/cli.js`): one `import()`, the default export when
- * the module has one. Each explicit open sees the file as it is now: the
- * query gives an ES module a new instance, and a CommonJS file, which Node
- * caches by file name whatever the query (observed on Node 22.22.0), leaves
- * its own cache record first. Modules that the file imports are not reloaded.
+ * One `import()` of a file, as `pms-build` does (`api/cli.js`); returns the
+ * module namespace. Each explicit open sees the file as it is now: the query
+ * gives an ES module a new instance, and a CommonJS file, which Node caches
+ * by file name whatever the query (observed on Node 22.22.0), leaves its own
+ * cache record first. Modules that the file imports are not reloaded.
  */
-async function loadModule(file) {
+async function importModule(file) {
   opens += 1;
   delete createRequire(file).cache[file];
   const url = pathToFileURL(file);
   url.searchParams.set('pms-open', `${process.pid}-${opens}`);
-  const namespace = await import(url.href);
-  return Object.hasOwn(namespace, 'default') ? namespace.default : namespace;
+  return import(url.href);
 }
 
-const isPlainObject = (value) =>
-  value != null && typeof value === 'object' && !Array.isArray(value);
+/** `pms-build`'s rule: the default export when the module has one. */
+const hasDefault = (namespace) => Object.hasOwn(namespace, 'default');
+
+/**
+ * What a config module exports, in the forms `pms-build` accepts:
+ *
+ * - a default export (`export default`, or a CommonJS `module.exports`): that
+ *   value, which is a plain object or a function that returns one;
+ * - named exports only: those exports, as the fields of a plain object. The
+ *   module namespace is an exotic object and is never the configuration.
+ */
+const exportedConfig = (namespace) =>
+  hasDefault(namespace) ? namespace.default : { ...namespace };
+
+/**
+ * A plain object (§3.10 step 2): its prototype is `Object.prototype` or
+ * `null`, and it is not a module namespace. A class instance, an array, a
+ * built-in such as a `Map` or a `Date`, and a function are not.
+ */
+function isPlainObject(value) {
+  if (value === null || typeof value !== 'object') return false;
+  if (types.isModuleNamespaceObject(value)) return false;
+  try {
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
+  } catch {
+    // A proxy whose trap throws.
+    return false;
+  }
+}
 
 /**
  * Step 2 of §3.10: loads the config file and its definition, and returns the
@@ -112,7 +140,7 @@ export async function loadStandaloneConfig({ projectDir, config }) {
     throw configError('invalid-input', 'config-not-found', 'config');
   let loaded;
   try {
-    loaded = await loadModule(configPath);
+    loaded = exportedConfig(await importModule(configPath));
     if (typeof loaded === 'function') loaded = await loaded();
   } catch (error) {
     throw configError('constraint-violation', 'config-threw', 'config', error);
@@ -133,7 +161,9 @@ export async function loadStandaloneConfig({ projectDir, config }) {
       if (definitionPath == null)
         throw configError('invalid-input', 'config-not-found', 'definition');
       try {
-        definition = await loadModule(definitionPath);
+        // The definition's shape is the compiler's to judge.
+        const namespace = await importModule(definitionPath);
+        definition = hasDefault(namespace) ? namespace.default : namespace;
       } catch (error) {
         throw configError(
           'constraint-violation',

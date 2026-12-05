@@ -38,7 +38,12 @@
   refused while an owner is attachable (`denied-access: owner-present`) and
   lets the unchanged output lease decide ownership (`output-owned`). A
   configuration that cannot be loaded fails with the new `PMS_CONFIG_LOAD`
-  (reasons `config-threw`, `config-not-object`, `config-invalid`).
+  (reasons `config-threw`, `config-not-object`, `config-invalid`); it must be
+  a plain object. Replacing a live standalone owner, by `session.open` or
+  `session.attach`, closes it and releases its lease: both operations declare
+  those effects under the `manage-session` grant and answer
+  `denied-access: missing-grant` without it, and
+  `internal-error: owner-close-failed` when the close fails.
 
 ## 0.1.0-alpha.1
 

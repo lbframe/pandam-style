@@ -220,8 +220,8 @@ export {
 } from '../../packages/compiler/src/agent/bridge/server.js';
 export {
   advertisedOwners,
+  attachableOwner,
   connectOwner,
-  ownerPresent,
 } from '../../packages/compiler/src/agent/bridge/client.js';
 // AG-02.1 standalone ownership. `workspace.js` reaches this module through a
 // dynamic `import()` only; exporting it here keeps this bundle one chunk.

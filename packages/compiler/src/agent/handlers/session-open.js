@@ -25,6 +25,7 @@ export async function sessionOpen(ctx) {
   ctx.beforeStart?.();
   return ctx.workspace.open(ctx.input, {
     view: ctx.view,
+    grants: ctx.grants,
     // The request's own ceiling: the budget is what remains above the frame.
     maxResponseBytes: ctx.budget.remaining + ctx.viewLimits.frameMax,
   });

@@ -15,7 +15,7 @@ import {
   AGENT_PROTOCOL_VERSION,
 } from '../../protocol/envelope.js';
 import { REGISTRY } from '../registry.js';
-import { stringBytes } from '../schema.js';
+import { stringBytes, validateSchema } from '../schema.js';
 import {
   keyIdOf,
   readDescriptor,
@@ -53,6 +53,9 @@ const DESCRIPTOR_NAME = /^[0-9a-f]{16}-[0-9a-f]{16}\.json$/;
 /** What this client offers and accepts in a negotiation (R2). */
 const OFFERED_BRIDGE_VERSIONS = Object.freeze([BRIDGE_VERSION]);
 const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([AGENT_PROTOCOL_VERSION]);
+// The schema `session.attach` itself applies to an `outDir` (§3.9).
+const ATTACH_OUT_DIR =
+  REGISTRY.byName['session.attach'].input.properties.outDir;
 /** The largest limits this client accepts from an owner: its own. */
 const CLIENT_CAPS = Object.freeze({
   maxRequestBytes: REGISTRY.request.maxRequestBytes,
@@ -187,7 +190,6 @@ function findOwners({
   projectDir,
   projectId,
   outDir,
-  name = null,
   runtimeDir,
   env,
   tmpdir,
@@ -202,7 +204,6 @@ function findOwners({
     outDir == null ? null : canonicalPath(path.resolve(project, outDir));
   const valid = listed.valid.filter(
     (candidate) =>
-      (name == null || candidate.name === name) &&
       (projectId == null || candidate.descriptor.projectId === projectId) &&
       (wantedOutDir == null || candidate.descriptor.outDir === wantedOutDir),
   );
@@ -234,14 +235,12 @@ function findOwners({
 
 /**
  * Connects to the owner of `projectDir` and authenticates both sides. Returns
- * a connection; throws an `AgentError` with the outcome of §3.12. `name`
- * selects one advertised owner by its derived name (the standalone probe).
+ * a connection; throws an `AgentError` with the outcome of §3.12.
  */
 export async function connectOwner({
   projectDir,
   projectId = null,
   outDir = null,
-  name = null,
   protocolVersions = [1],
   runtimeDir = null,
   env = process.env,
@@ -252,7 +251,6 @@ export async function connectOwner({
       projectDir,
       projectId,
       outDir,
-      name,
       runtimeDir,
       env,
       tmpdir,
@@ -288,13 +286,32 @@ export async function connectOwner({
 }
 
 /**
- * The standalone probe (§3.10 step 1): `true` when an advertised owner of
- * `projectDir` or of one of its ancestors completes the handshake. Every
- * candidate is tried, so a stale descriptor never hides a live owner. An
- * owner that cannot be reached or authenticated does not count: the output
- * lease then decides. The probing connection is closed at once.
+ * The `session.attach` input that names one advertised owner: its
+ * `projectId` and, when its `outDir` can be written as a path inside the
+ * project (the only form that input accepts), its `outDir`.
  */
-export async function ownerPresent({
+function selectorOf(project, descriptor) {
+  const outDir = path.relative(project, descriptor.outDir);
+  return {
+    projectId: descriptor.projectId,
+    ...(validateSchema(ATTACH_OUT_DIR, outDir) == null ? { outDir } : {}),
+  };
+}
+
+/**
+ * The standalone probe (§3.10 step 1). Returns the `session.attach` input
+ * that reaches an owner of `projectDir` or of one of its ancestors, or `null`.
+ *
+ * Each advertised owner is tried through `connectOwner` itself, with the
+ * input that names it. So an owner counts exactly when `session.attach` with
+ * the returned input, from the same `projectDir`, completes the handshake:
+ * the search scope and the selection are those of attach by construction.
+ * Every candidate is tried, so a stale descriptor never hides a live owner.
+ * An owner that cannot be reached, authenticated or told apart by that input
+ * does not count: the output lease then decides. The probing connection is
+ * closed at once.
+ */
+export async function attachableOwner({
   projectDir,
   runtimeDir = null,
   env = process.env,
@@ -302,23 +319,24 @@ export async function ownerPresent({
 } = {}) {
   const listed = advertisedOwners({ projectDir, runtimeDir, env, tmpdir });
   listed.handle?.close();
-  for (const { name } of listed.valid) {
+  for (const { descriptor } of listed.valid) {
+    const selector = selectorOf(listed.project, descriptor);
     try {
       const connection = await connectOwner({
         projectDir,
-        name,
+        ...selector,
         runtimeDir,
         env,
         tmpdir,
       });
       connection.close();
-      return true;
+      return selector;
     } catch (error) {
       // An outcome of §3.12 is "not attachable"; anything else is a fault.
       if (!(error instanceof AgentError)) throw error;
     }
   }
-  return false;
+  return null;
 }
 
 /**

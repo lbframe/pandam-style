@@ -28,6 +28,8 @@ const {
 
 const DRIVER = path.join(__dirname, 'agent-standalone-driver.cjs');
 const ALL_GRANTS = ['consult', 'load-config'];
+/** With the grant that replacing a live standalone owner needs. */
+const REPLACE_GRANTS = [...ALL_GRANTS, 'manage-session'];
 
 /**
  * Starts a tooling process over `project`. With `open`, it dispatches
@@ -184,6 +186,7 @@ module.exports = {
   makeMarkerDir,
   markerCount,
   plantDescriptor,
+  REPLACE_GRANTS,
   startDriver,
   writeMarkerConfig,
 };

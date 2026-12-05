@@ -13,13 +13,17 @@
  *
  * State transitions under test: no owner to standalone owner, lease refused
  * (another process, this workspace), lease released (dispose, crash), session
- * replaced (standalone, attached, in both directions) and a failed open.
+ * replaced (standalone, attached, detached, in both directions, with and
+ * without `manage-session`, in overlapping requests and with a failing
+ * close) and a failed open.
  */
 
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
+const { parse } = require('@babel/parser');
+const traverse = require('@babel/traverse').default;
 const {
   cleanup,
   compiler,
@@ -35,6 +39,7 @@ const {
 const {
   makeMarkerDir,
   plantDescriptor,
+  REPLACE_GRANTS,
   startDriver,
   writeMarkerConfig,
 } = require('./agent-standalone-support');
@@ -49,18 +54,28 @@ const failureOf = (envelope) => [envelope.outcome, envelope.failure?.reason];
 const real = (dir) => fs.realpathSync(dir);
 const outDirOf = (project, name = 'generated') =>
   path.join(real(project), name);
+/** Dispatches a reference exactly as an envelope emitted it. */
+const follow = (tooling, reference, grants) =>
+  tooling.send('dispatch', {
+    grants,
+    request: { protocolVersion: 1, ...reference },
+  });
 
 /** A second config of the fixture, publishing to another output directory. */
-function writeAltConfig(project, outDir = './generated-alt') {
+function writeAltConfig(
+  project,
+  outDir = './generated-alt',
+  name = 'alt.config.mjs',
+) {
   fs.writeFileSync(
-    path.join(project, 'alt.config.mjs'),
+    path.join(project, name),
     `export default ${JSON.stringify({
       definition: '../_shared/design.pms.config.mjs',
       roots: ['./src'],
       outDir,
     })};\n`,
   );
-  return 'alt.config.mjs';
+  return name;
 }
 
 function setup() {
@@ -213,7 +228,7 @@ describe('AG-02.1 session.open: no owner to standalone owner (AC3)', () => {
 });
 
 describe('AG-02.1 session.open: an attachable owner is never doubled (A8)', () => {
-  test('owner-present: nothing is executed, the reference attaches, and a stale descriptor never hides the live owner', async () => {
+  test('owner-present: nothing is executed, the reference attaches as emitted, and a stale descriptor never hides the live owner', async () => {
     const host = await openHost();
     const { project, runtimeDir } = host;
     const out = outDirOf(project);
@@ -233,18 +248,25 @@ describe('AG-02.1 session.open: an attachable owner is never doubled (A8)', () =
     const before = fs.readdirSync(runtimeDir).sort();
     const tooling = await startDriver(project, runtimeDir);
 
+    const references = [];
     for (const view of ['compact', 'detail']) {
       const refused = await tooling.open(marker.name, { view });
       expect(failureOf(refused)).toEqual(['denied-access', 'owner-present']);
       expect(refused.failure.stage).toBe('execution');
       expectDeclared(refused);
+      // The reference selects the owner that the probe reached.
       expect(refused.references).toEqual([
         {
           operation: 'session.attach',
           view,
-          input: { protocolVersions: [1] },
+          input: {
+            protocolVersions: [1],
+            projectId: host.session.projectId,
+            outDir: 'generated',
+          },
         },
       ]);
+      references.push(refused.references[0]);
     }
     // A config below the owner's root is the owner's project too, and the
     // file is not even looked for before the probe.
@@ -258,17 +280,18 @@ describe('AG-02.1 session.open: an attachable owner is never doubled (A8)', () =
     // The probe removed nothing, not even the stale entries.
     expect(fs.readdirSync(runtimeDir).sort()).toEqual(before);
 
-    // The reference is a request that works: two descriptors, so it chooses.
+    // Two descriptors: an attach that selects nothing is ambiguous. Each
+    // reference is dispatched as it was emitted, and attaches.
     const ambiguous = await tooling.dispatch('session.attach', {
       protocolVersions: [1],
     });
     expect(failureOf(ambiguous)).toEqual(['invalid-input', 'owner-ambiguous']);
-    const attached = await tooling.dispatch('session.attach', {
-      protocolVersions: [1],
-      outDir: 'generated',
-    });
-    expect(attached.outcome).toBe('success');
-    expect(attached.identities.sessionId).toBe(host.session.sessionId);
+    expect(await tooling.subject()).toBe(null);
+    for (const reference of references) {
+      const attached = await follow(tooling, reference, ['consult']);
+      expect(attached.outcome).toBe('success');
+      expect(attached.identities.sessionId).toBe(host.session.sessionId);
+    }
     // Attached, the workspace still refuses to open a second owner.
     expect(failureOf(await tooling.open(marker.name))).toEqual([
       'denied-access',
@@ -315,6 +338,50 @@ describe('AG-02.1 session.open: an attachable owner is never doubled (A8)', () =
         .outcome,
     ).toBe('success');
     expect((await tooling.subject()).kind).toBe('standalone');
+  });
+
+  test('a workspace below the project root: the reference leaves out an outDir it cannot name, and attaches as emitted', async () => {
+    const host = await openHost();
+    const { project, runtimeDir } = host;
+    // From `src`, the owner's output directory is `../generated`: not a
+    // project-relative path, so `session.attach` could not take it.
+    const tooling = await startDriver(path.join(project, 'src'), runtimeDir);
+    const refused = await tooling.open('missing.config.mjs');
+    expect(failureOf(refused)).toEqual(['denied-access', 'owner-present']);
+    expect(refused.references).toEqual([
+      {
+        operation: 'session.attach',
+        view: 'compact',
+        input: { protocolVersions: [1], projectId: host.session.projectId },
+      },
+    ]);
+    const attached = await follow(tooling, refused.references[0], ['consult']);
+    expect(attached.outcome).toBe('success');
+    expect(attached.identities.sessionId).toBe(host.session.sessionId);
+  });
+
+  test('the probe is the search of session.attach: an owner that attach cannot reach from this workspace is not owner-present, and the lease decides', async () => {
+    const host = await openHost();
+    const { project, runtimeDir } = host;
+    const out = outDirOf(project);
+    // The workspace is the directory above the owner's project: the owner
+    // is advertised for a root that is no ancestor of the workspace.
+    const tooling = await startDriver(path.dirname(real(project)), runtimeDir);
+    expect(
+      failureOf(
+        await tooling.dispatch('session.attach', { protocolVersions: [1] }),
+      ),
+    ).toEqual(['owner-required', 'owner-absent']);
+    const config = `${path.basename(real(project))}/${CONFIG}`;
+    const refused = await tooling.open(config);
+    // Not `owner-present`: its reference could not attach. The config was
+    // loaded, and the lease refused the second writer.
+    expect(failureOf(refused)).toEqual(['denied-access', 'output-owned']);
+    expect(refused.references).toEqual([]);
+    expectDeclared(refused);
+    expect(await tooling.subject()).toBe(null);
+    expect(leaseNames(out)).toBe(1);
+    expect(await tooling.stats()).toEqual({ activePublisherLeases: 0 });
   });
 });
 
@@ -378,7 +445,7 @@ describe('AG-02.1 session.open: the lease decides (AC3, AC4)', () => {
     const tooling = await startDriver(project, runtimeDir);
     const opened = await tooling.open(CONFIG);
     const subject = await tooling.subject();
-    const again = await tooling.open(CONFIG);
+    const again = await tooling.open(CONFIG, { grants: REPLACE_GRANTS });
     expect(failureOf(again)).toEqual(['denied-access', 'output-owned']);
     expectDeclared(again);
     expect(await tooling.subject()).toEqual(subject);
@@ -460,13 +527,72 @@ describe('AG-02.1 session.open: the lease decides (AC3, AC4)', () => {
 });
 
 describe('AG-02.1 session.open: a replaced session is never continued silently (A12)', () => {
-  test('standalone to standalone: the replaced session is closed, its lease released, its revisions session-changed', async () => {
+  test('without manage-session a live standalone owner is not replaced: session.open and session.attach are denied, and nothing changes', async () => {
+    const { project, runtimeDir, out } = setup();
+    const alt = writeAltConfig(project);
+    const altOut = outDirOf(project, 'generated-alt');
+    const marker = writeMarkerConfig(project, makeMarkerDir(), {
+      outDir: './generated-marker',
+    });
+    const tooling = await startDriver(project, runtimeDir);
+    const standalone = await tooling.open(alt);
+    const subject = await tooling.subject();
+    const denied = (envelope) => {
+      expect([
+        ...failureOf(envelope),
+        envelope.failure.capability,
+        envelope.failure.stage,
+      ]).toEqual([
+        'denied-access',
+        'missing-grant',
+        'grant:manage-session',
+        'execution',
+      ]);
+      expectDeclared(envelope);
+    };
+    const unchanged = async () => {
+      expect(await tooling.subject()).toEqual(subject);
+      expect(leaseNames(altOut)).toBe(1);
+      expect(await tooling.stats()).toEqual({ activePublisherLeases: 1 });
+      const status = await tooling.dispatch('session.status', {});
+      expect(status.identities.revision).toEqual(
+        standalone.identities.revision,
+      );
+    };
+
+    // session.open: denied before the config is looked for or executed.
+    denied(await tooling.open(marker.name));
+    denied(await tooling.open('missing.config.mjs'));
+    expect(marker.executed()).toEqual([0, 0]);
+    expect(leaseNames(outDirOf(project, 'generated-marker'))).toBe(0);
+    await unchanged();
+
+    // session.attach: denied before an owner is looked for, and with a
+    // live owner to attach to.
+    denied(await tooling.dispatch('session.attach', { protocolVersions: [1] }));
+    const owner = await startChildOwner(project, runtimeDir);
+    expect(owner.owner).toBe(true);
+    for (const grants of [['consult'], ['consult', 'load-config', 'publish']])
+      denied(
+        await tooling.dispatch(
+          'session.attach',
+          { protocolVersions: [1] },
+          { grants },
+        ),
+      );
+    denied(await tooling.open(marker.name));
+    expect(marker.executed()).toEqual([0, 0]);
+    expect(leaseNames(out)).toBe(1);
+    await unchanged();
+  });
+
+  test('standalone to standalone, with manage-session: the replaced session is closed, its lease released, its revisions session-changed', async () => {
     const { project, runtimeDir, out } = setup();
     const alt = writeAltConfig(project);
     const altOut = outDirOf(project, 'generated-alt');
     const tooling = await startDriver(project, runtimeDir);
     const first = await tooling.open(CONFIG);
-    const second = await tooling.open(alt);
+    const second = await tooling.open(alt, { grants: REPLACE_GRANTS });
     expect(second.outcome).toBe('success');
     expect(second.identities.sessionId).not.toBe(first.identities.sessionId);
     expect([leaseNames(out), leaseNames(altOut)]).toEqual([0, 1]);
@@ -511,8 +637,8 @@ describe('AG-02.1 session.open: a replaced session is never continued silently (
     const alt = writeAltConfig(project);
     const tooling = await startDriver(project, runtimeDir);
     const [first, second] = await Promise.all([
-      tooling.open('slow.config.mjs'),
-      tooling.open(alt),
+      tooling.open('slow.config.mjs', { grants: REPLACE_GRANTS }),
+      tooling.open(alt, { grants: REPLACE_GRANTS }),
     ]);
     expect([first.outcome, second.outcome]).toEqual(['success', 'success']);
     expect((await tooling.subject()).sessionId).toBe(
@@ -530,7 +656,7 @@ describe('AG-02.1 session.open: a replaced session is never continued silently (
     ).toEqual(['stale-revision', 'session-changed']);
   });
 
-  test('standalone to attached: session.attach replaces the standalone owner and releases its lease', async () => {
+  test('standalone to attached, with manage-session: session.attach replaces the standalone owner and releases its lease; the repeated attach closes nothing', async () => {
     const { project, runtimeDir, out } = setup();
     const alt = writeAltConfig(project);
     const altOut = outDirOf(project, 'generated-alt');
@@ -540,9 +666,11 @@ describe('AG-02.1 session.open: a replaced session is never continued silently (
     // A host starts on the project's other output directory, and advertises.
     const owner = await startChildOwner(project, runtimeDir);
     expect(owner.owner).toBe(true);
-    const attached = await tooling.dispatch('session.attach', {
-      protocolVersions: [1],
-    });
+    const attached = await tooling.dispatch(
+      'session.attach',
+      { protocolVersions: [1] },
+      { grants: ['consult', 'manage-session'] },
+    );
     expect(attached.outcome).toBe('success');
     expect(attached.identities.sessionId).toBe(owner.sessionId);
     expect(attached.result.previousSessionId).toBe(
@@ -562,6 +690,298 @@ describe('AG-02.1 session.open: a replaced session is never continued silently (
       (await tooling.dispatch('check', { rev: attached.identities.revision }))
         .outcome,
     ).toBe('success');
+
+    // The repeated attach (the registry's retry evidence, rule 6): the same
+    // owner, no session replaced, nothing closed. No standalone owner is
+    // left to close, so `consult` alone is enough.
+    for (const grants of [['consult', 'manage-session'], ['consult']]) {
+      const again = await tooling.dispatch(
+        'session.attach',
+        { protocolVersions: [1] },
+        { grants },
+      );
+      expect(again.outcome).toBe('success');
+      expect(again.identities).toEqual(attached.identities);
+      expect(again.result.previousSessionId).toBe(null);
+      expect([leaseNames(out), leaseNames(altOut)]).toEqual([1, 0]);
+      expect(await tooling.stats()).toEqual({ activePublisherLeases: 0 });
+      expect(
+        failureOf(
+          await tooling.dispatch('check', {
+            rev: standalone.identities.revision,
+          }),
+        ),
+      ).toEqual(['stale-revision', 'session-changed']);
+    }
+  });
+
+  test('an attach and an open that overlap run in request order: each is answered as if it ran alone', async () => {
+    const start = async () => {
+      const { project, runtimeDir } = setup();
+      const alt = writeAltConfig(project);
+      const marker = writeMarkerConfig(project, makeMarkerDir(), {
+        outDir: './generated-marker',
+      });
+      const tooling = await startDriver(project, runtimeDir);
+      const standalone = await tooling.open(alt);
+      const owner = await startChildOwner(project, runtimeDir);
+      const attach = () =>
+        tooling.dispatch(
+          'session.attach',
+          { protocolVersions: [1] },
+          { grants: ['consult', 'manage-session'] },
+        );
+      // Without manage-session: its answer says what the subject was.
+      const open = () => tooling.open(marker.name);
+      const settled = async () => {
+        expect(marker.executed()).toEqual([0, 0]);
+        expect(await tooling.subject()).toEqual({
+          kind: 'attached',
+          sessionId: owner.sessionId,
+          closed: false,
+        });
+        expect(leaseNames(outDirOf(project, 'generated-alt'))).toBe(0);
+        expect(
+          failureOf(
+            await tooling.dispatch('check', {
+              rev: standalone.identities.revision,
+            }),
+          ),
+        ).toEqual(['stale-revision', 'session-changed']);
+      };
+      return { attach, open, settled, standalone };
+    };
+
+    // Attach, then open: the open meets the attached owner.
+    const one = await start();
+    const [attached, afterAttach] = await Promise.all([
+      one.attach(),
+      one.open(),
+    ]);
+    expect(attached.result.previousSessionId).toBe(
+      one.standalone.identities.sessionId,
+    );
+    expect(failureOf(afterAttach)).toEqual(['denied-access', 'owner-present']);
+    await one.settled();
+
+    // Open, then attach: the open meets the standalone owner it may not
+    // replace, and the attach then replaces it.
+    const two = await start();
+    const [beforeAttach, later] = await Promise.all([two.open(), two.attach()]);
+    expect([
+      ...failureOf(beforeAttach),
+      beforeAttach.failure.capability,
+    ]).toEqual(['denied-access', 'missing-grant', 'grant:manage-session']);
+    expect(later.result.previousSessionId).toBe(
+      two.standalone.identities.sessionId,
+    );
+    await two.settled();
+  });
+
+  test('while the replaced owner closes the workspace is detached: no request meets the new owner before the old session is retired', async () => {
+    const { project, runtimeDir, out } = setup();
+    const alt = writeAltConfig(project);
+    const altOut = outDirOf(project, 'generated-alt');
+    const tooling = await startDriver(project, runtimeDir);
+    const first = await tooling.open(CONFIG);
+    const rev = first.identities.revision;
+    // The release of the replaced owner's lease waits until `resume`.
+    await tooling.send('fault', { release: 'hold' });
+    const opening = tooling.open(alt, { grants: REPLACE_GRANTS });
+    await tooling.send('held');
+    expect(await tooling.subject()).toEqual({
+      kind: 'standalone',
+      sessionId: first.identities.sessionId,
+      closed: true,
+    });
+    for (const [operation, input] of [
+      ['check', { rev }],
+      ['session.status', {}],
+    ]) {
+      const answer = await tooling.dispatch(operation, input);
+      expect([operation, ...failureOf(answer)]).toEqual([
+        operation,
+        'owner-required',
+        'owner-closed',
+      ]);
+      expectDeclared(answer);
+    }
+    // The new owner exists and holds its lease, and is not served yet.
+    expect([leaseNames(out), leaseNames(altOut)]).toEqual([1, 1]);
+
+    await tooling.send('resume');
+    const second = await opening;
+    expect(second.outcome).toBe('success');
+    expect(await tooling.subject()).toEqual({
+      kind: 'standalone',
+      sessionId: second.identities.sessionId,
+      closed: false,
+    });
+    expect([leaseNames(out), leaseNames(altOut)]).toEqual([0, 1]);
+    expect(failureOf(await tooling.dispatch('check', { rev }))).toEqual([
+      'stale-revision',
+      'session-changed',
+    ]);
+  });
+
+  test('dispose while the replaced owner closes: the owner about to be installed is closed too, and no lease is left', async () => {
+    const { project, runtimeDir, out } = setup();
+    const alt = writeAltConfig(project);
+    const altOut = outDirOf(project, 'generated-alt');
+    const tooling = await startDriver(project, runtimeDir);
+    await tooling.open(CONFIG);
+    await tooling.send('fault', { release: 'hold' });
+    const opening = tooling.open(alt, { grants: REPLACE_GRANTS });
+    await tooling.send('held');
+    const disposing = tooling.dispose();
+    await tooling.send('resume');
+    const answer = await opening;
+    expect(failureOf(answer)).toEqual(['owner-required', 'owner-closed']);
+    expectDeclared(answer);
+    await disposing;
+    expect([leaseNames(out), leaseNames(altOut)]).toEqual([0, 0]);
+    expect(await tooling.stats()).toEqual({ activePublisherLeases: 0 });
+  });
+
+  test.each([['session.open'], ['session.attach']])(
+    'the replaced owner fails to close: %s installs nothing, the workspace is detached, and the next owner retires the failed session',
+    async (operation) => {
+      const { project, runtimeDir, out } = setup();
+      const alt = writeAltConfig(project);
+      const altOut = outDirOf(project, 'generated-alt');
+      const beta = writeAltConfig(
+        project,
+        './generated-beta',
+        'beta.config.mjs',
+      );
+      const betaOut = outDirOf(project, 'generated-beta');
+      const tooling = await startDriver(project, runtimeDir);
+      const first = await tooling.open(alt);
+      const rev = first.identities.revision;
+      const owner =
+        operation === 'session.attach'
+          ? await startChildOwner(project, runtimeDir)
+          : null;
+      const replace = (grants) =>
+        operation === 'session.attach'
+          ? tooling.dispatch(
+              'session.attach',
+              { protocolVersions: [1] },
+              { grants },
+            )
+          : tooling.open(beta, { grants });
+
+      await tooling.send('fault', { release: 'throw' });
+      const failed = await replace(REPLACE_GRANTS);
+      expect([...failureOf(failed), failed.failure.stage]).toEqual([
+        'internal-error',
+        'owner-close-failed',
+        'execution',
+      ]);
+      expectDeclared(failed);
+      // Nothing is installed: the candidate is closed (a standalone one
+      // released its lease), and the workspace has no live subject.
+      expect(leaseNames(betaOut)).toBe(0);
+      expect(await tooling.subject()).toEqual({
+        kind: 'standalone',
+        sessionId: first.identities.sessionId,
+        closed: true,
+      });
+      expect(failureOf(await tooling.dispatch('check', { rev }))).toEqual([
+        'owner-required',
+        'owner-closed',
+      ]);
+
+      // Detached to owner: nothing is left to close, so no manage-session;
+      // the failed session is retired like any replaced one.
+      const next = await replace(
+        operation === 'session.attach'
+          ? ['consult']
+          : ['consult', 'load-config'],
+      );
+      expect(next.outcome).toBe('success');
+      if (owner == null) expect(leaseNames(betaOut)).toBe(1);
+      else {
+        expect(next.identities.sessionId).toBe(owner.sessionId);
+        expect(next.result.previousSessionId).toBe(first.identities.sessionId);
+        expect(leaseNames(out)).toBe(1);
+      }
+      expect((await tooling.subject()).closed).toBe(false);
+      expect(failureOf(await tooling.dispatch('check', { rev }))).toEqual([
+        'stale-revision',
+        'session-changed',
+      ]);
+      // What the injected failure left behind dies with the process.
+      await tooling.kill();
+      expect(leaseNames(altOut)).toBe(0);
+    },
+  );
+
+  test('a retired revision is classified after the ordered checks: protocol, operation, capability and input schema come first', async () => {
+    const { project, runtimeDir } = setup();
+    const alt = writeAltConfig(project);
+    const tooling = await startDriver(project, runtimeDir);
+    const first = await tooling.open(CONFIG);
+    const second = await tooling.open(alt, { grants: REPLACE_GRANTS });
+    expect(second.outcome).toBe('success');
+    const rev = first.identities.revision;
+    const check = (input, extra) => tooling.dispatch('check', input, extra);
+    const cases = [
+      [
+        'protocol version',
+        await check({ rev }, { protocolVersion: 2 }),
+        ['unsupported-capability', 'protocol-version'],
+      ],
+      [
+        'unknown operation',
+        await tooling.dispatch('check.everything', { rev }),
+        ['invalid-input', 'unknown-operation'],
+      ],
+      [
+        'no capability',
+        await check({ rev }, { grants: null }),
+        ['denied-access', 'no-capability'],
+      ],
+      [
+        'missing grant',
+        await check({ rev }, { grants: ['load-config'] }),
+        ['denied-access', 'missing-grant'],
+      ],
+      [
+        'unknown input field',
+        await check({ rev, extra: true }),
+        ['invalid-input', 'schema-additional-properties'],
+      ],
+      [
+        'malformed revision',
+        await check({ rev: { ...rev, revisionId: 'one' } }),
+        ['invalid-input', 'schema-type'],
+      ],
+      [
+        'incomplete revision',
+        await check({ rev: { sessionId: rev.sessionId } }),
+        ['invalid-input', 'schema-required'],
+      ],
+      // Past every ordered check, the retired session is the cause.
+      [
+        'well-formed',
+        await check({ rev }),
+        ['stale-revision', 'session-changed'],
+      ],
+      // A session this workspace never had stays the request's own fault.
+      [
+        'unknown session',
+        await check({
+          rev: { ...rev, sessionId: '00000000-0000-4000-8000-000000000000' },
+        }),
+        ['invalid-input', 'foreign-identity'],
+      ],
+    ];
+    for (const [label, answer, expected] of cases) {
+      expect([label, ...failureOf(answer)]).toEqual([label, ...expected]);
+      // An unknown operation has no entry to declare it.
+      if (label !== 'unknown operation') expectDeclared(answer, 'check');
+    }
   });
 
   test('a failed attach leaves the standalone owner in place', async () => {
@@ -571,7 +991,11 @@ describe('AG-02.1 session.open: a replaced session is never continued silently (
     const subject = await tooling.subject();
     expect(
       failureOf(
-        await tooling.dispatch('session.attach', { protocolVersions: [1] }),
+        await tooling.dispatch(
+          'session.attach',
+          { protocolVersions: [1] },
+          { grants: REPLACE_GRANTS },
+        ),
       ),
     ).toEqual(['owner-required', 'owner-absent']);
     expect(await tooling.subject()).toEqual(subject);
@@ -610,6 +1034,36 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     write(project, 'number.config.mjs', 'export default 42;\n');
     write(project, 'null.config.mjs', 'export default null;\n');
     write(project, 'array.config.mjs', 'export default [];\n');
+    // Objects that are not plain (§3.10 step 2), each carrying the fields of
+    // a valid configuration: the shape is refused, whatever it holds.
+    const fields = JSON.stringify(base);
+    const instance = `new (class Config { constructor() { Object.assign(this, ${fields}); } })()`;
+    const notPlain = {
+      'class-instance.config.mjs': `export default ${instance};\n`,
+      'class-instance.config.cjs': `module.exports = ${instance};\n`,
+      'map.config.mjs': `export default new Map(Object.entries(${fields}));\n`,
+      'date.config.mjs': `export default Object.assign(new Date(0), ${fields});\n`,
+      'error.config.mjs': `export default Object.assign(new Error('SECRET-TEXT'), ${fields});\n`,
+      'inherited.config.mjs': `export default Object.create(${fields});\n`,
+      'proxy.config.mjs':
+        "export default new Proxy({}, { getPrototypeOf() { throw new Error('SECRET-TEXT'); } });\n",
+      // A module namespace is exotic, as a default export too.
+      'namespace.config.mjs':
+        "import * as config from './named.config.mjs';\nexport default config;\n",
+      'function-instance.config.mjs': `export default () => ${instance};\n`,
+      'function-map.config.mjs': 'export default async () => new Map();\n',
+      'function-array.config.mjs': `export default () => [${fields}];\n`,
+      'function-null.config.mjs': 'export default async () => null;\n',
+      // Called once: a function it returns is not called again.
+      'function-function.config.mjs': `export default () => () => (${fields});\n`,
+    };
+    write(
+      project,
+      'named.config.mjs',
+      `export const definition = ${JSON.stringify(base.definition)};\nexport const roots = ['./src'];\nexport const outDir = './generated';\n`,
+    );
+    for (const [name, text] of Object.entries(notPlain))
+      write(project, name, text);
     write(
       project,
       'function-string.config.mjs',
@@ -722,6 +1176,12 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
         'config-not-object',
         'config',
       ],
+      ...Object.keys(notPlain).map((name) => [
+        name,
+        'constraint-violation',
+        'config-not-object',
+        'config',
+      ]),
       [
         'roots-string.config.mjs',
         'constraint-violation',
@@ -809,7 +1269,9 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     // With a live subject: the failed open leaves it as it is.
     const opened = await tooling.open(CONFIG);
     const subject = await tooling.subject();
-    const hot = await tooling.open('no-start.config.mjs');
+    const hot = await tooling.open('no-start.config.mjs', {
+      grants: REPLACE_GRANTS,
+    });
     expect(failureOf(hot)).toEqual(['internal-error', 'unclassified']);
     expect(hot.identities.sessionId).not.toBe(opened.identities.sessionId);
     expect(await tooling.subject()).toEqual(subject);
@@ -916,6 +1378,35 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     });
   });
 
+  test('the export forms of a config: a default export, a CommonJS module.exports or exports, named exports alone and a null-prototype object', async () => {
+    const { project, runtimeDir } = setup();
+    const fields = (outDir) => ({ ...base, outDir });
+    const forms = {
+      'default.config.mjs': `export default ${JSON.stringify(fields('./out-default'))};\n`,
+      'module-exports.config.cjs': `module.exports = ${JSON.stringify(fields('./out-module-exports'))};\n`,
+      'exports.config.cjs': Object.entries(fields('./out-exports'))
+        .map(([key, value]) => `exports.${key} = ${JSON.stringify(value)};\n`)
+        .join(''),
+      // Named exports alone: the exports are the fields.
+      'named.config.mjs': Object.entries(fields('./out-named'))
+        .map(
+          ([key, value]) => `export const ${key} = ${JSON.stringify(value)};\n`,
+        )
+        .join(''),
+      'null-prototype.config.mjs': `export default Object.assign(Object.create(null), ${JSON.stringify(fields('./out-null-prototype'))});\n`,
+      'function.config.mjs': `export default async () => (${JSON.stringify(fields('./out-function'))});\n`,
+    };
+    const tooling = await startDriver(project, runtimeDir);
+    for (const [name, text] of Object.entries(forms)) {
+      write(project, name, text);
+      const opened = await tooling.open(name, { grants: REPLACE_GRANTS });
+      expect([name, opened.outcome]).toEqual([name, 'success']);
+      const outDir = `out-${name.slice(0, name.indexOf('.'))}`;
+      expect([name, leaseNames(outDirOf(project, outDir))]).toEqual([name, 1]);
+    }
+    expect(await tooling.stats()).toEqual({ activePublisherLeases: 1 });
+  });
+
   test.each([
     [
       'an ES module',
@@ -939,7 +1430,7 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
       // Same file, same process, new contents: a stale module would open
       // `generated-a` again and meet this workspace's own lease.
       write(project, name, config('./generated-b'));
-      const reopened = await tooling.open(name);
+      const reopened = await tooling.open(name, { grants: REPLACE_GRANTS });
       expect(reopened.outcome).toBe('success');
       expect([
         leaseNames(outDirOf(project, 'generated-a')),
@@ -950,6 +1441,12 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
 });
 
 describe('AG-02.1 structural invariants of standalone ownership (I9, A8)', () => {
+  /** A compiler module, parsed: comments and strings are not code. */
+  const parseSource = (file) =>
+    parse(fs.readFileSync(path.join(COMPILER, file), 'utf8'), {
+      sourceType: 'module',
+    });
+
   test('only session.open reaches the standalone module, through one dynamic import in workspace.js', () => {
     const entries = [
       'src/agent/workspace.js',
@@ -979,38 +1476,96 @@ describe('AG-02.1 structural invariants of standalone ownership (I9, A8)', () =>
     for (const entry of entries.slice(1))
       expect([entry, graphs[entry].dynamic]).toEqual([entry, []]);
 
-    // That import sits in `open`, after the owner probe.
-    const source = fs.readFileSync(
-      path.join(COMPILER, 'src/agent/workspace.js'),
-      'utf8',
-    );
-    expect(source.match(/import\(/g)).toHaveLength(1);
-    const open = source.slice(
-      source.indexOf('open: (input'),
-      source.indexOf('const core = createDispatchCore'),
-    );
-    expect(open.indexOf('ownerPresent(')).toBeGreaterThan(0);
-    expect(open.indexOf('import(')).toBeGreaterThan(
-      open.indexOf('ownerPresent('),
-    );
-    expect(open.indexOf('import(')).toBeGreaterThan(open.indexOf('return {'));
+    // That import is the module's only one (parsed: a comment or a string
+    // that spells `import()` is none), it loads the standalone module, and it
+    // sits in `open`, in the block that has returned `owner-present` before.
+    const dynamic = [];
+    const probes = [];
+    traverse(parseSource('src/agent/workspace.js'), {
+      Import(found) {
+        dynamic.push(found.parentPath);
+      },
+      CallExpression(found) {
+        if (found.node.callee.name === 'attachableOwner') probes.push(found);
+      },
+    });
+    expect(dynamic).toHaveLength(1);
+    expect(probes).toHaveLength(1);
+    const [load] = dynamic;
+    const [probe] = probes;
+    expect(load.node.arguments.map((argument) => argument.value)).toEqual([
+      './standalone.js',
+    ]);
+    const methodOf = (found) =>
+      found.findParent((parent) => parent.isObjectProperty()).node.key.name;
+    expect([methodOf(load), methodOf(probe)]).toEqual(['open', 'open']);
+    // `const owner = await attachableOwner(...)`, then at once
+    // `if (owner != null) return {...}`, and the import later in that block.
+    const probed = probe.getStatementParent();
+    const guard = probed.getNextSibling();
+    expect(probed.node.declarations[0].id.name).toBe('owner');
+    expect(guard.isIfStatement()).toBe(true);
+    expect(guard.node.test).toMatchObject({
+      type: 'BinaryExpression',
+      operator: '!=',
+      left: { type: 'Identifier', name: 'owner' },
+      right: { type: 'NullLiteral' },
+    });
+    expect(guard.get('consequent').isReturnStatement()).toBe(true);
+    const loaded = load.getStatementParent();
+    expect(loaded.parentPath.node).toBe(guard.parentPath.node);
+    expect(loaded.key).toBeGreaterThan(guard.key);
   });
 
   test('the output lease is reused as it is: the standalone module names no socket, no lease file and no timer', () => {
-    const source = fs.readFileSync(
-      path.join(COMPILER, 'src/agent/standalone.js'),
-      'utf8',
-    );
-    expect(source).not.toMatch(
-      /node:net|acquireProcessOutputLease|setInterval|setTimeout|writeFile|mkdir|unlink/,
-    );
-    const imports = [...source.matchAll(/from '([^']+)'/g)].map((m) => m[1]);
-    expect(imports.filter((specifier) => specifier.startsWith('.'))).toEqual([
+    // Parsed, so only code counts: what the module imports, and every name
+    // it uses.
+    const sources = [];
+    const names = new Set();
+    const dynamic = [];
+    traverse(parseSource('src/agent/standalone.js'), {
+      ImportDeclaration(found) {
+        sources.push(found.node.source.value);
+      },
+      'ExportNamedDeclaration|ExportAllDeclaration'(found) {
+        if (found.node.source != null) sources.push(found.node.source.value);
+      },
+      Import(found) {
+        dynamic.push(found.parentPath.node.arguments[0].type);
+      },
+      Identifier(found) {
+        names.add(found.node.name);
+      },
+    });
+    expect(sources).toEqual([
+      'node:fs',
+      'node:module',
+      'node:path',
+      'node:url',
+      'node:util',
       '../api/project.js',
       '../protocol/envelope.js',
       './binding.js',
       './bridge/runtime-dir.js',
     ]);
+    // Its one `import()` loads a project file by URL, never a module by name.
+    expect(dynamic).toEqual(['MemberExpression']);
+    for (const name of [
+      'acquireProcessOutputLease',
+      'net',
+      'require',
+      'setInterval',
+      'setTimeout',
+      'writeFile',
+      'writeFileSync',
+      'appendFileSync',
+      'mkdir',
+      'mkdirSync',
+      'unlink',
+      'unlinkSync',
+      'rmSync',
+    ])
+      expect([name, names.has(name)]).toEqual([name, false]);
   });
 
   test('an in-process workspace over a live host: session.open is refused before the standalone path', async () => {

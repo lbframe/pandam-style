@@ -400,6 +400,50 @@ describe('AG-02.1 descriptor lifecycle and identity (AC4)', () => {
       'session-changed',
     ]);
     expectDeclared(old);
+    // The ordered checks come first (AG-01.1): a retired revision does not
+    // hide a request that is invalid or not permitted.
+    const combined = [
+      [
+        await remote.dispatch('check', { rev: oldRev }, { protocolVersion: 2 }),
+        ['unsupported-capability', 'protocol-version'],
+      ],
+      [
+        await remote.dispatch(
+          'check',
+          { rev: oldRev },
+          {},
+          { capability: undefined },
+        ),
+        ['denied-access', 'no-capability'],
+      ],
+      [
+        await remote.dispatch(
+          'check',
+          { rev: oldRev },
+          {},
+          {
+            capability: remote.workspace.mintCapability({
+              grants: ['load-config'],
+            }),
+          },
+        ),
+        ['denied-access', 'missing-grant'],
+      ],
+      [
+        await remote.dispatch('check', { rev: oldRev, extra: true }),
+        ['invalid-input', 'schema-additional-properties'],
+      ],
+      [
+        await remote.dispatch('check', {
+          rev: { ...oldRev, revisionId: 'one' },
+        }),
+        ['invalid-input', 'schema-type'],
+      ],
+    ];
+    for (const [answer, expected] of combined) {
+      expect([answer.outcome, answer.failure.reason]).toEqual(expected);
+      expectDeclared(answer, 'check');
+    }
     const current = await remote.dispatch('check', {
       rev: again.identities.revision,
     });

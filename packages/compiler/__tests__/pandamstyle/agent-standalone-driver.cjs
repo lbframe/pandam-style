@@ -20,10 +20,15 @@
  *   { cmd: 'stats' }                      `projectServiceResourceStats()`
  *   { cmd: 'dispose' }                    disposes the workspace
  *   { cmd: 'exit' }                       exits without disposing
+ *   { cmd: 'fault', release }             the next output-lease release
+ *                                         ('throw': fails; 'hold': waits)
+ *   { cmd: 'held' }                       resolves once that release began
+ *   { cmd: 'resume' }                     lets a held release finish
  */
 
 'use strict';
 
+const net = require('net');
 const path = require('path');
 const readline = require('readline');
 
@@ -47,6 +52,26 @@ function capabilityOf(grants) {
   return capabilities.get(key);
 }
 
+/**
+ * Fault injection for one lease release. The lease is released by closing
+ * its listening socket (`api/output-lease.js`), and this process listens on
+ * nothing else: the next `net.Server#close` is that release.
+ */
+let fault = null;
+function faultNextRelease(release) {
+  const original = net.Server.prototype.close;
+  let began;
+  fault = { began: new Promise((resolve) => (began = resolve)), resume: null };
+  net.Server.prototype.close = function close(...args) {
+    net.Server.prototype.close = original;
+    began(true);
+    if (release === 'throw') throw new Error('injected release failure');
+    fault.resume = () => original.apply(this, args);
+    return this;
+  };
+  return true;
+}
+
 const COMMANDS = {
   dispatch: ({ grants, request }) =>
     workspace.dispatch(request, { capability: capabilityOf(grants) }),
@@ -57,6 +82,12 @@ const COMMANDS = {
     return true;
   },
   exit: () => process.exit(0),
+  fault: ({ release }) => faultNextRelease(release),
+  held: () => fault.began,
+  resume: () => {
+    fault.resume();
+    return true;
+  },
 };
 
 (async () => {

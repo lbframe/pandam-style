@@ -326,6 +326,30 @@ export const WORKSPACE_OPERATIONS = Object.freeze([
   'discover',
 ]);
 
+/**
+ * AG-02.1 §3.10: `session.attach` and `session.open` replace the workspace's
+ * subject. When that subject is a live standalone owner, replacing it closes
+ * its session and releases its output lease: effects of `manage-session`
+ * alone. The workspace refuses the request without that grant
+ * (`denied-access: missing-grant`, `grant:manage-session`), before anything
+ * else happens.
+ */
+const REPLACES_STANDALONE_OWNER = Object.freeze([
+  Object.freeze({
+    kind: 'session-lifecycle',
+    detail: 'closes-session',
+    grant: 'manage-session',
+  }),
+  Object.freeze({
+    kind: 'session-lifecycle',
+    detail: 'releases-output-lease',
+    grant: 'manage-session',
+  }),
+]);
+
+/** The replaced owner could not be closed: nothing is installed. */
+const OWNER_CLOSE_FAILED = Object.freeze(['owner-close-failed']);
+
 const SAFE = Object.freeze({ idempotent: true, policy: 'safe' });
 const NEVER = Object.freeze({ idempotent: false, policy: 'never' });
 
@@ -879,7 +903,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      "Opens a standalone session in the workspace binding's own process from a config file, which it executes under the load-config grant, and returns the session identities or a structured bootstrap failure. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by this session.",
+      "Opens a standalone session in the workspace binding's own process from a config file, which it executes under the load-config grant, and returns the session identities or a structured bootstrap failure. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by this session. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
     requires: { grant: 'load-config', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'executes-config' },
@@ -887,6 +911,7 @@ const ENTRIES = [
       { kind: 'reads-owner-descriptors' },
       { kind: 'session-lifecycle', detail: 'opens-session' },
       { kind: 'session-lifecycle', detail: 'acquires-output-lease' },
+      ...REPLACES_STANDALONE_OWNER,
     ],
     input: obj({
       config: { type: 'string', format: 'project-relative-path' },
@@ -923,6 +948,9 @@ const ENTRIES = [
       ]),
       // The workspace binding was disposed while the session opened.
       contract('owner-required', AgentCodes.OWNER_REQUIRED, ['owner-closed']),
+      contract('internal-error', AgentCodes.INTERNAL, OWNER_CLOSE_FAILED, [
+        'effect:session-lifecycle',
+      ]),
     ],
     retry: NEVER,
   }),
@@ -931,11 +959,12 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      'Attaches a workspace binding to the authenticated owner of its project through the owner bridge, and returns the owner identities and the granted capabilities. Session-bound operations are then served by that owner.',
+      'Attaches a workspace binding to the authenticated owner of its project through the owner bridge, and returns the owner identities and the granted capabilities. Session-bound operations are then served by that owner. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.',
     requires: { grant: 'consult', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'session-state', detail: 'binds-client' },
       { kind: 'reads-owner-descriptors' },
+      ...REPLACES_STANDALONE_OWNER,
     ],
     input: obj(
       {
@@ -974,8 +1003,17 @@ const ENTRIES = [
         'owner-ambiguous',
       ]),
       contract('internal-error', AgentCodes.INTERNAL, ['owner-protocol-error']),
+      contract('internal-error', AgentCodes.INTERNAL, OWNER_CLOSE_FAILED, [
+        'effect:session-lifecycle',
+      ]),
     ],
-    retry: SAFE,
+    // The lifecycle effect happens at most once: a repeated attach finds the
+    // workspace attached to the same owner and closes nothing.
+    retry: Object.freeze({
+      ...SAFE,
+      evidence:
+        'agent-standalone-test.js: standalone to attached, with manage-session (the repeated attach)',
+    }),
   }),
   sessionEntry({
     name: 'session.close',
@@ -1352,6 +1390,9 @@ const ENTRY_KEYS = [
   'retry',
 ];
 
+/** `grant`: the one other grant a conditional effect needs (rule 3). */
+const EFFECT_KEYS = Object.freeze(['kind', 'detail', 'grant']);
+
 function effectKey(effect) {
   return effect.detail == null
     ? effect.kind
@@ -1409,18 +1450,32 @@ function checkEntry(entry, handlers) {
 
   if (!Array.isArray(entry.effects) || entry.effects.length === 0)
     refuse(name, 'effects must be non-empty');
-  const allowed = own(GRANT_EFFECTS, grant ?? 'none');
   for (const effect of entry.effects) {
     if (!EFFECT_KINDS.includes(effect?.kind))
       refuse(name, 'effect kind is closed');
+    for (const key of Object.keys(effect)) {
+      if (!EFFECT_KEYS.includes(key))
+        refuse(name, `effect field ${key} is closed`);
+    }
     const details = own(EFFECT_DETAILS, effect.kind);
     if (
       details == null ? effect.detail != null : !details.includes(effect.detail)
     )
       refuse(name, `effect ${effect.kind} detail is closed`);
-    // Rule 3: one grant, one effect class.
-    if (!allowed.includes(effectKey(effect)))
-      refuse(name, `effect ${effectKey(effect)} is outside grant ${grant}`);
+    // Rule 3: one grant, one effect class. An effect that names a grant of
+    // its own is conditional: it happens only under a capability that holds
+    // that grant too, and the binding refuses the request without it.
+    if (
+      effect.grant !== undefined &&
+      (!GRANTS.includes(effect.grant) || effect.grant === grant)
+    )
+      refuse(name, `effect ${effectKey(effect)} grant is closed`);
+    const effectGrant = effect.grant ?? grant;
+    if (!own(GRANT_EFFECTS, effectGrant ?? 'none').includes(effectKey(effect)))
+      refuse(
+        name,
+        `effect ${effectKey(effect)} is outside grant ${effectGrant}`,
+      );
   }
   if (!Array.isArray(entry.preconditions))
     refuse(name, 'preconditions is a list');
