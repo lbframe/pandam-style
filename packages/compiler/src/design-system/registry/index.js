@@ -25,7 +25,7 @@ import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
 import { validateRecipeDefinition } from '../recipes/validate';
 import { PATTERN_IDS } from '../patterns/compile';
 import { buildSemantics } from '../semantics/build';
-import { vocabularyOf } from '../semantics/references';
+import { vocabularyShapeOf } from '../semantics/references';
 
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -511,7 +511,7 @@ export function buildRegistry(definition) {
   // the digest payload below: no compiled record holds metadata (design note
   // §3.1, I2).
   const semanticPolicy = buildSemantics(definition, () =>
-    vocabularyOf({
+    vocabularyShapeOf({
       tokens: tokensOut,
       themeNames,
       conditionNames: conditionOrder,

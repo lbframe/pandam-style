@@ -105,6 +105,13 @@ const RESERVED = Object.freeze({
   parse_cache_hits: 0,
   unreadable_modules: 0,
   semantic_builds: 0,
+  // AG-03.1 metadata side table, per registry build: the definition holds no
+  // `meta` key (nothing read), its `meta` positions were read, a clean table
+  // was reused, the metadata was validated.
+  metadata_skips: 0,
+  metadata_reads: 0,
+  metadata_reuses: 0,
+  metadata_validations: 0,
   validity_checks: 0,
   validity_input_hashes: 0,
   files_invalidated: 0,

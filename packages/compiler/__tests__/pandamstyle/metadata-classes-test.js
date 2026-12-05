@@ -806,3 +806,483 @@ describe('CE owner: definition.shape and PMS_INVALID_PROPERTY_DOMAIN never compe
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// AG-03.1 perf: a definition without `meta` is never read by the semantics
+// build, and metadata that validated without any issue is reused while its
+// inputs stay the same. Neither changes a result: every case below is held
+// against the build of the same definition given directly to the compiler,
+// which takes neither shortcut.
+
+describe('perf: no meta is not read, unchanged meta is not validated again', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+
+  const COUNTERS = [
+    'metadata_skips',
+    'metadata_reads',
+    'metadata_reuses',
+    'metadata_validations',
+  ];
+
+  /** Installs a counter of the metadata build's steps; returns `{ counts, stop }`. */
+  function counting() {
+    const counts = Object.fromEntries(COUNTERS.map((name) => [name, 0]));
+    const stop = compiler.installPerfCollector({
+      addDuration() {},
+      addParse() {},
+      sampleMemory() {},
+      reset() {},
+      snapshot() {
+        return {};
+      },
+      addCount(name, n = 1) {
+        if (Object.hasOwn(counts, name)) counts[name] += n;
+      },
+    });
+    return { counts, stop };
+  }
+
+  async function withSession(definition, run) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-perf-'));
+    fs.mkdirSync(path.join(root, 'src'));
+    fs.writeFileSync(path.join(root, 'src/a.js'), 'export const a = 1;\n');
+    const session = compiler.createPublicProjectSession({
+      rootDir: root,
+      roots: [path.join(root, 'src')],
+      outDir: fs.mkdtempSync(path.join(os.tmpdir(), 'pms-perf-out-')),
+      definition,
+    });
+    const { counts, stop } = counting();
+    try {
+      const init = await session.initialize();
+      let revision = (await session.validate(init.revision)).revision;
+      const edit = async (next) => {
+        const applied = await session.applyChanges({
+          baseRevision: revision,
+          mode: 'verified-explicit',
+          changed: [],
+          added: [],
+          removed: [],
+          renamed: [],
+          definition: next,
+        });
+        const checked = await session.validate(applied.revision);
+        revision = checked.revision;
+        return checked;
+      };
+      await run({ counts, edit });
+    } finally {
+      stop();
+      await session.close();
+    }
+  }
+
+  /** What a build shows of the metadata: the side table, or the diagnostics. */
+  const outcome = (result) =>
+    result.ds != null
+      ? { semantics: JSON.stringify(result.ds.registry.semantics) }
+      : { diagnostics: result.diagnostics };
+
+  /**
+   * Builds `definition` as public input does (ingress copy, both shortcuts)
+   * and holds the outcome against the build of the definition given directly
+   * (no ingress copy: always read, always validated). Returns the result.
+   */
+  function sameAsDirect(definition) {
+    const built = publicBuild(definition);
+    expect(outcome(built)).toEqual(outcome(attempt(definition)));
+    return built;
+  }
+
+  const META = { description: 'Described.' };
+  // Every position the metadata reader looks at, supported or not.
+  const POSITIONS = {
+    system: (d) => {
+      d.meta = META;
+    },
+    'token leaf': (d) => {
+      d.tokens.colors.paper.meta = META;
+    },
+    'token group': (d) => {
+      d.tokens.colors.text.meta = META;
+    },
+    'token category': (d) => {
+      d.tokens.meta = META;
+    },
+    theme: (d) => {
+      d.themes.dark.meta = META;
+    },
+    'theme override leaf': (d) => {
+      d.themes.dark.tokens = {
+        colors: { paper: { value: '#000000', meta: META } },
+      };
+    },
+    'theme override group': (d) => {
+      d.themes.dark.tokens = { colors: { meta: META } };
+    },
+    condition: (d) => {
+      d.conditions.wide.meta = META;
+    },
+    recipe: (d) => {
+      d.recipes.button.meta = META;
+    },
+    'property domain': (d) => {
+      d.propertyDomains.width.meta = META;
+    },
+  };
+
+  test('a definition without meta is never read by the semantics build, across edits', async () => {
+    await withSession(baseDefinition(), async ({ counts, edit }) => {
+      for (const value of ['#fefefe', '#ffffff']) {
+        const d = baseDefinition();
+        d.tokens.colors.paper.value = value;
+        expect((await edit(d)).ok).toBe(true);
+      }
+      expect(counts.metadata_skips).toBeGreaterThanOrEqual(3);
+      expect(counts.metadata_reads).toBe(0);
+      expect(counts.metadata_reuses).toBe(0);
+      expect(counts.metadata_validations).toBe(0);
+    });
+  });
+
+  test.each(Object.keys(POSITIONS))(
+    'a `meta` key at the %s position is read: the build equals the direct one',
+    (position) => {
+      const definition = baseDefinition();
+      POSITIONS[position](definition);
+      const { counts, stop } = counting();
+      try {
+        const built = sameAsDirect(definition);
+        // The ingress build was not skipped, and the metadata shows.
+        expect(counts.metadata_skips).toBe(0);
+        expect(counts.metadata_reads).toBe(2);
+        expect(outcome(built)).not.toEqual(
+          outcome(publicBuild(baseDefinition())),
+        );
+      } finally {
+        stop();
+      }
+    },
+  );
+
+  test('an entity or a variant value named `meta` is read, and is no metadata', () => {
+    const definition = baseDefinition();
+    definition.themes.meta = { tokens: {} };
+    definition.conditions.meta = { atRule: '@media (min-width: 64rem)' };
+    definition.recipes.meta = { base: {} };
+    definition.recipes.button.variants.tone.meta = {};
+    const { counts, stop } = counting();
+    try {
+      const built = sameAsDirect(definition);
+      expect(built.ds).toBeDefined();
+      expect(counts.metadata_skips).toBe(0);
+      expect(counts.metadata_validations).toBe(0);
+      expect(outcome(built)).toEqual(outcome(publicBuild(baseDefinition())));
+    } finally {
+      stop();
+    }
+  });
+
+  test('unchanged meta is reused across a token-value edit; changed meta is validated again', async () => {
+    const withMeta = (description, value = '#ffffff') => {
+      const d = baseDefinition();
+      d.tokens.colors.paper.value = value;
+      d.tokens.colors.paper.meta = { description };
+      d.recipes.button.meta = {
+        relations: [{ relation: 'related', target: { recipe: 'card' } }],
+      };
+      return d;
+    };
+    await withSession(withMeta('Paper.'), async ({ counts, edit }) => {
+      const validated = counts.metadata_validations;
+      expect(validated).toBeGreaterThanOrEqual(1);
+      // An unrelated token-value edit: the metadata inputs are the same.
+      const reused = counts.metadata_reuses;
+      expect((await edit(withMeta('Paper.', '#fefefe'))).ok).toBe(true);
+      expect(counts.metadata_validations).toBe(validated);
+      expect(counts.metadata_reuses).toBeGreaterThan(reused);
+      // A metadata edit is validated.
+      expect((await edit(withMeta('Paper, edited.', '#fefefe'))).ok).toBe(true);
+      expect(counts.metadata_validations).toBeGreaterThan(validated);
+      // Invalid metadata is reported on the revision that introduces it ...
+      const before = counts.metadata_validations;
+      const invalid = await edit(withMeta('', '#fefefe'));
+      expect(invalid.ok).toBe(false);
+      expect(rules(invalid.diagnostics)).toEqual(['metadata.text']);
+      expect(counts.metadata_validations).toBeGreaterThan(before);
+      // ... and on every later one: a failed validation is never reused.
+      const again = counts.metadata_validations;
+      const later = await edit(withMeta('', '#ffffff'));
+      expect(later.ok).toBe(false);
+      expect(rules(later.diagnostics)).toEqual(['metadata.text']);
+      expect(counts.metadata_validations).toBeGreaterThan(again);
+      // The valid metadata is accepted again afterwards.
+      expect((await edit(withMeta('Paper.', '#ffffff'))).ok).toBe(true);
+    });
+  });
+
+  test('a reused side table is the same table; a changed one is another table', () => {
+    const make = (description, value) => {
+      const d = baseDefinition();
+      d.tokens.colors.paper.value = value;
+      d.tokens.colors.paper.meta = { description };
+      return d;
+    };
+    const { counts, stop } = counting();
+    try {
+      const first = publicBuild(make('Paper.', '#ffffff')).ds;
+      const second = publicBuild(make('Paper.', '#fefefe')).ds;
+      const third = publicBuild(make('Paper, edited.', '#fefefe')).ds;
+      expect(counts).toMatchObject({
+        metadata_reads: 3,
+        metadata_validations: 2,
+        metadata_reuses: 1,
+      });
+      expect(second.registry.semantics).toBe(first.registry.semantics);
+      expect(second.registry.registryDigest).not.toBe(
+        first.registry.registryDigest,
+      );
+      expect(third.registry.semantics).not.toBe(first.registry.semantics);
+      expect(third.registry.semantics.tokens['colors.paper']).toEqual({
+        description: 'Paper, edited.',
+      });
+    } finally {
+      stop();
+    }
+  });
+
+  // The key covers the vocabulary: each case keeps every `meta` value and
+  // changes one vocabulary fact that validation reads.
+  const VOCABULARY_CHANGES = {
+    'a referenced recipe is removed': {
+      meta: (d) => {
+        d.recipes.button.meta = {
+          relations: [{ relation: 'related', target: { recipe: 'card' } }],
+        };
+      },
+      change: (d) => {
+        delete d.recipes.card;
+      },
+      rule: 'metadata.unknown-reference',
+    },
+    'a referenced token becomes private': {
+      meta: (d) => {
+        d.recipes.button.meta = {
+          relations: [{ relation: 'related', target: { token: 'spacing.sm' } }],
+        };
+      },
+      change: (d) => {
+        d.tokens.spacing.sm.visibility = 'private';
+      },
+      rule: 'metadata.private-reference',
+    },
+    'a replacement token is removed': {
+      meta: (d) => {
+        d.tokens.spacing.sm.meta = {
+          deprecated: {
+            reason: 'Use the other step.',
+            replacement: { token: 'spacing.md' },
+          },
+        };
+      },
+      change: (d) => {
+        delete d.tokens.spacing.md;
+      },
+      rule: 'metadata.unknown-reference',
+    },
+    'a referenced recipe becomes private': {
+      meta: (d) => {
+        d.recipes.button.meta = {
+          relations: [{ relation: 'related', target: { recipe: 'card' } }],
+        };
+      },
+      change: (d) => {
+        d.recipes.card.visibility = 'private';
+      },
+      rule: 'metadata.private-reference',
+    },
+    'a slot named by a child key is removed': {
+      meta: (d) => {
+        d.recipes.card.meta = { slots: { label: { description: 'Label.' } } };
+      },
+      change: (d) => {
+        d.recipes.card.slots = ['root'];
+        d.recipes.card.base = { root: {} };
+      },
+      rule: 'metadata.unknown-child',
+    },
+    'a variant value named by a child key is removed': {
+      meta: (d) => {
+        d.recipes.button.meta = {
+          variants: {
+            tone: { values: { danger: { description: 'Destructive.' } } },
+          },
+        };
+      },
+      change: (d) => {
+        delete d.recipes.button.variants.tone.danger;
+      },
+      rule: 'metadata.unknown-child',
+    },
+    'a referenced theme is removed': {
+      meta: (d) => {
+        d.recipes.button.meta = {
+          relations: [{ relation: 'related', target: { theme: 'contrast' } }],
+        };
+      },
+      change: (d) => {
+        delete d.themes.contrast;
+      },
+      rule: 'metadata.unknown-reference',
+    },
+    'a referenced condition is removed': {
+      meta: (d) => {
+        d.recipes.button.meta = {
+          relations: [{ relation: 'related', target: { condition: 'wide' } }],
+        };
+      },
+      change: (d) => {
+        delete d.conditions.wide;
+      },
+      rule: 'metadata.unknown-reference',
+    },
+    'a referenced property domain is removed': {
+      meta: (d) => {
+        d.recipes.button.meta = {
+          relations: [{ relation: 'related', target: { property: 'width' } }],
+        };
+      },
+      change: (d) => {
+        delete d.propertyDomains.width;
+      },
+      rule: 'metadata.unknown-reference',
+    },
+    'a token named in public text becomes private': {
+      meta: (d) => {
+        d.recipes.button.meta = { description: 'Pairs with spacing sm.' };
+      },
+      change: (d) => {
+        d.tokens.spacing.sm.visibility = 'private';
+      },
+      rule: 'metadata.private-identifier',
+    },
+  };
+
+  test.each(Object.keys(VOCABULARY_CHANGES))(
+    'unchanged meta is validated again when %s',
+    (name) => {
+      const { meta, change, rule } = VOCABULARY_CHANGES[name];
+      const make = (changed) => {
+        const d = baseDefinition();
+        meta(d);
+        if (changed) change(d);
+        return d;
+      };
+      // The clean build is kept alive, so its table is there to be reused.
+      const clean = sameAsDirect(make(false));
+      expect(clean.ds).toBeDefined();
+      const changed = sameAsDirect(make(true));
+      expect(rules(changed.diagnostics)).toContain(rule);
+      // And back: the clean table again, the failure not remembered.
+      expect(sameAsDirect(make(false)).ds).toBeDefined();
+      expect(rules(sameAsDirect(make(true)).diagnostics)).toContain(rule);
+    },
+  );
+
+  // The key is exact: each pair serializes to the same JSON, the first is
+  // valid and the second is not.
+  const JSON_TWINS = {
+    'an undefined property': [
+      { description: 'Paper.' },
+      { description: 'Paper.', usage: undefined },
+      'undefined',
+    ],
+    'a token mark for an empty object': [
+      { slots: { label: {} } },
+      { slots: { label: compiler.token('spacing.sm') } },
+      'symbol-key',
+    ],
+  };
+
+  test.each(Object.keys(JSON_TWINS))(
+    'the reuse key keeps %s apart from its JSON twin',
+    (name) => {
+      const [valid, invalid, reason] = JSON_TWINS[name];
+      expect(JSON.stringify(invalid)).toBe(JSON.stringify(valid));
+      const make = (meta) => {
+        const d = baseDefinition();
+        d.recipes.card.meta = meta;
+        return d;
+      };
+      const clean = sameAsDirect(make(valid));
+      expect(clean.ds).toBeDefined();
+      const refused = sameAsDirect(make(invalid));
+      expect(
+        refused.diagnostics.map((d) => [d.rule, d.context.reason]),
+      ).toEqual([['metadata.malformed', reason]]);
+      expect(sameAsDirect(make(valid)).ds).toBeDefined();
+    },
+  );
+
+  test.each([
+    ['an array hole', () => ({ terms: new Array(1) })],
+    ['a non-finite number', () => ({ terms: [NaN] })],
+    ['negative zero', () => ({ terms: [-0] })],
+    [
+      'a cycle',
+      () => {
+        const meta = { description: 'Paper.' };
+        meta.usage = [meta];
+        return meta;
+      },
+    ],
+  ])(
+    'metadata holding %s is validated on every build, never reused',
+    (_, meta) => {
+      const make = () => {
+        const d = baseDefinition();
+        d.recipes.card.meta = meta();
+        return d;
+      };
+      const { counts, stop } = counting();
+      try {
+        const first = sameAsDirect(make());
+        expect(rules(first.diagnostics)).toEqual(['metadata.malformed']);
+        expect(outcome(sameAsDirect(make()))).toEqual(outcome(first));
+        expect(counts.metadata_reuses).toBe(0);
+        expect(counts.metadata_validations).toBe(4);
+      } finally {
+        stop();
+      }
+    },
+  );
+
+  test('the build leaves the copy it is given as ingress made it', () => {
+    // The ingress marks describe the copy: a build that wrote to it would
+    // make them stale. A deep-frozen copy makes any write throw.
+    const deepFreeze = (value) => {
+      if (value !== null && typeof value === 'object') {
+        for (const key of Reflect.ownKeys(value)) deepFreeze(value[key]);
+        Object.freeze(value);
+      }
+      return value;
+    };
+    const withMeta = () => {
+      const d = baseDefinition();
+      Object.values(POSITIONS)[1](d);
+      d.recipes.card.meta = { slots: { label: { description: 'Label.' } } };
+      return d;
+    };
+    for (const make of [baseDefinition, withMeta]) {
+      const frozen = attempt(deepFreeze(compiler.snapshotDefinition(make())));
+      expect(frozen.ds).toBeDefined();
+      expect(outcome(frozen)).toEqual(outcome(publicBuild(make())));
+      const copy = compiler.snapshotDefinition(make());
+      const before = JSON.stringify(copy);
+      expect(attempt(copy).ds).toBeDefined();
+      expect(JSON.stringify(copy)).toBe(before);
+    }
+  });
+});

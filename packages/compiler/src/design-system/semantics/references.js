@@ -21,7 +21,18 @@ import { isPlain, kindOfAddress, stringClassOf } from './schema';
  * The declared vocabulary the metadata may name, from the normalized
  * registry data. `recipes` maps an id to `{ visibility, slots, axes }`.
  */
-export function vocabularyOf({
+export function vocabularyOf(registryData) {
+  return vocabularyFromShape(vocabularyShapeOf(registryData));
+}
+
+/**
+ * Everything the vocabulary takes from the normalized registry data, as
+ * arrays of plain values: ids, visibility, token categories, recipe slots,
+ * axes and values. It holds no token value and no style. The vocabulary is
+ * built from this shape alone (`vocabularyFromShape`), so a key computed from
+ * the shape covers every registry fact metadata validation can read.
+ */
+export function vocabularyShapeOf({
   tokens,
   themeNames,
   conditionNames,
@@ -30,28 +41,43 @@ export function vocabularyOf({
   propertyKeys,
 }) {
   return {
+    tokens: Object.values(tokens).map((t) => [
+      t.tokenId,
+      t.visibility,
+      t.category,
+    ]),
+    themes: [...themeNames],
+    conditions: [...conditionNames],
+    recipes: Object.entries(recipes).map(([recipeId, r]) => [
+      recipeId,
+      r.visibility,
+      r.slots ?? [],
+      r.axisOrder.map((axis) => [axis, Object.keys(r.variants[axis])]),
+    ]),
+    patterns: [...patternIds],
+    properties: [...propertyKeys],
+  };
+}
+
+/** The vocabulary of a `vocabularyShapeOf` shape. */
+export function vocabularyFromShape(shape) {
+  return {
     tokens: new Map(
-      Object.values(tokens).map((t) => [
-        t.tokenId,
-        { visibility: t.visibility, category: t.category },
+      shape.tokens.map(([tokenId, visibility, category]) => [
+        tokenId,
+        { visibility, category },
       ]),
     ),
-    themes: new Set(themeNames),
-    conditions: new Set(conditionNames),
+    themes: new Set(shape.themes),
+    conditions: new Set(shape.conditions),
     recipes: new Map(
-      Object.entries(recipes).map(([recipeId, r]) => [
+      shape.recipes.map(([recipeId, visibility, slots, axes]) => [
         recipeId,
-        {
-          visibility: r.visibility,
-          slots: r.slots ?? [],
-          axes: Object.fromEntries(
-            r.axisOrder.map((axis) => [axis, Object.keys(r.variants[axis])]),
-          ),
-        },
+        { visibility, slots, axes: Object.fromEntries(axes) },
       ]),
     ),
-    patterns: new Set(patternIds),
-    properties: new Set(propertyKeys),
+    patterns: new Set(shape.patterns),
+    properties: new Set(shape.properties),
   };
 }
 

@@ -360,7 +360,7 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
       text.split('\n')[line - 1].trim(),
     );
     expect(lines).toEqual([
-      'if (isEmptySemantics(registry.semantics)) return [];',
+      'if (!declaresExamples(registry.semantics)) return [];',
       'const entities = semanticEntities(registry.semantics, vocabulary);',
     ]);
   });

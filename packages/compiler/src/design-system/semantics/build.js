@@ -15,6 +15,11 @@
  * semantic unit or generated artifact can see it (I2). Every issue is
  * reported, in safe form (§3.9.1); an entity whose `meta` fails its snapshot
  * or schema gets no further check (no cascades).
+ *
+ * Two shortcuts change no result (AG-03.1 perf): a definition known at
+ * ingress to hold no `meta` key is not read at all, and a side table that
+ * validated without any issue is reused while the inputs it was built from
+ * stay the same (see `buildSemantics`).
  */
 
 import {
@@ -36,7 +41,10 @@ import {
   privateNameMatcher,
   replacementCycles,
   resolveAddress,
+  vocabularyFromShape,
 } from './references';
+import { isIngressCopy, isMetalessCopy } from '../registry/ingress';
+import { count } from '../../observability/metrics';
 
 const nullRecord = () => Object.create(null);
 
@@ -44,10 +52,6 @@ const nullRecord = () => Object.create(null);
 export const isPrivateIn = (vocabulary) => (address) =>
   resolveAddress(vocabulary, address)?.visibility === 'private';
 
-/**
- * `{ semantics, diagnostics }` for `definition`; `vocabularyOf()` returns the
- * registry's vocabulary (see references.js `vocabularyOf`).
- */
 // The side table of a definition without metadata: one shared frozen value,
 // so the common case allocates nothing on the session path.
 const EMPTY_SEMANTICS = deepFreezeTable({
@@ -69,7 +73,101 @@ export function isEmptySemantics(semantics) {
   );
 }
 
-export function buildSemantics(definition, vocabularyOf) {
+// Side tables that validated without any issue, by `reuseKeyOf` key, most
+// recently used last. The index holds each table weakly: the design system
+// built from a table owns it, so the index keeps no table alive, and at most
+// `REUSABLE_LIMIT` keys. A failed validation is never entered, so invalid
+// metadata is validated and reported again on every build.
+const REUSABLE = new Map();
+const REUSABLE_LIMIT = 8;
+
+function reusableTable(key) {
+  const table = REUSABLE.get(key)?.deref();
+  // Most recently used last; an entry whose table is gone is dropped.
+  REUSABLE.delete(key);
+  if (table !== undefined) REUSABLE.set(key, new WeakRef(table));
+  return table;
+}
+
+function rememberTable(key, table) {
+  for (const [other, ref] of REUSABLE)
+    if (other === key || ref.deref() === undefined) REUSABLE.delete(other);
+  if (REUSABLE.size >= REUSABLE_LIMIT)
+    REUSABLE.delete(REUSABLE.keys().next().value);
+  REUSABLE.set(key, new WeakRef(table));
+}
+
+// More levels than any input of a clean validation has (`META_CAPS.depth`
+// levels of `meta` under an entity); a cycle runs out of levels.
+const KEY_DEPTH = META_CAPS.depth + 12;
+
+/**
+ * Whether `JSON.stringify` keeps `value` apart from every other value of the
+ * same kind of data. `value` is made of the plain data of a
+ * `snapshotDefinition` copy (objects with enumerable string keys, arrays,
+ * frozen token marks, primitives) and of plain objects and arrays built
+ * here. In such data JSON loses exactly: `undefined` (a property or an array
+ * hole), a non-finite number, `-0`, the symbol key of a token mark and a
+ * cycle. Each is refused; a mark as a frozen object, a cycle by depth.
+ */
+function serializesExactly(value, depth) {
+  const type = typeof value;
+  if (type === 'string' || type === 'boolean') return true;
+  if (type === 'number') return Number.isFinite(value) && !Object.is(value, -0);
+  if (type !== 'object') return false;
+  if (value === null) return true;
+  if (depth === 0) return false;
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++)
+      if (!serializesExactly(value[i], depth - 1)) return false;
+    return true;
+  }
+  if (Object.isFrozen(value)) return false;
+  // Own keys, and inherited ones if a realm added any: never fewer than JSON
+  // writes.
+  for (const key in value)
+    if (!serializesExactly(value[key], depth - 1)) return false;
+  return true;
+}
+
+/**
+ * The key of one validation: everything `validateMetadata` is given (the
+ * metadata inputs, the unsupported positions, the vocabulary shape),
+ * serialized as it stands. Two validations with the same key have the same
+ * inputs, so the same result. Null when the serialization would not be exact
+ * (`serializesExactly`): then the metadata is validated and not remembered.
+ *
+ * Only called for a `snapshotDefinition` copy: plain data, so reading and
+ * serializing it runs no author code (I6).
+ */
+function reuseKeyOf(inputs, positions, vocabularyShape) {
+  const record = [inputs, positions, vocabularyShape];
+  return serializesExactly(record, KEY_DEPTH) ? JSON.stringify(record) : null;
+}
+
+/**
+ * `{ semantics, diagnostics }` for `definition`. `vocabularyShape()` returns
+ * the shape of the registry's vocabulary (references.js `vocabularyShapeOf`);
+ * it is called only when the definition declares metadata.
+ *
+ * - A `snapshotDefinition` copy that holds no `meta` key is not read: every
+ *   position this build reads is an own `meta` key.
+ * - Validation (`validateMetadata`) is given the metadata inputs, the
+ *   unsupported positions and the vocabulary built from the shape, and reads
+ *   nothing else. For an ingress copy, a table that validated without any
+ *   issue is reused when the key of those three inputs is the same: an edit
+ *   that changes no `meta` value and no vocabulary fact (a token value)
+ *   validates nothing, and any change to either validates again.
+ * - Issues become diagnostics here, in safe form; that step reads the
+ *   definition again for private ordinals and runs only when there are
+ *   issues, which are never remembered.
+ */
+export function buildSemantics(definition, vocabularyShape) {
+  if (isMetalessCopy(definition)) {
+    count('metadata_skips');
+    return { semantics: EMPTY_SEMANTICS, diagnostics: [] };
+  }
+  count('metadata_reads');
   const {
     entities: inputs,
     positions,
@@ -85,22 +183,49 @@ export function buildSemantics(definition, vocabularyOf) {
       diagnostics: [
         diagnose('metadata.malformed', null, [], { reason: 'unreadable' }),
       ],
-      entities: [],
     };
   }
   if (inputs.length === 0 && positions.length === 0)
-    return { semantics: EMPTY_SEMANTICS, diagnostics: [], entities: [] };
-  // `vocabularyOf` is a thunk: the vocabulary is built only when needed.
-  const vocabulary = vocabularyOf();
+    return { semantics: EMPTY_SEMANTICS, diagnostics: [] };
+  const shape = vocabularyShape();
+  const key = isIngressCopy(definition)
+    ? reuseKeyOf(inputs, positions, shape)
+    : null;
+  if (key !== null) {
+    const reused = reusableTable(key);
+    if (reused !== undefined) {
+      count('metadata_reuses');
+      return { semantics: reused, diagnostics: [] };
+    }
+  }
+  count('metadata_validations');
+  const vocabulary = vocabularyFromShape(shape);
+  const { semantics, issues } = validateMetadata(inputs, positions, vocabulary);
+  if (issues.length === 0) {
+    if (key !== null) rememberTable(key, semantics);
+    return { semantics, diagnostics: [] };
+  }
   const diagnose = createMetadataReporter({
     order: privateEntityOrder(definition),
     isPrivate: isPrivateIn(vocabulary),
   });
-  const diagnostics = [];
+  return {
+    semantics,
+    diagnostics: issues.map(([rule, address, field, extra]) =>
+      diagnose(rule, address, field, extra),
+    ),
+  };
+}
+
+/**
+ * `{ semantics, issues }` of the metadata inputs of a definition
+ * (`collectMetaInputs`) against a vocabulary. An issue is `[rule, address,
+ * field, extra]`, in report order. A function of its three arguments only.
+ */
+function validateMetadata(inputs, positions, vocabulary) {
+  const issues = [];
   for (const { reason, field } of positions) {
-    diagnostics.push(
-      diagnose('metadata.unsupported-position', null, field, { reason }),
-    );
+    issues.push(['metadata.unsupported-position', null, field, { reason }]);
   }
 
   const semantics = {
@@ -125,7 +250,7 @@ export function buildSemantics(definition, vocabularyOf) {
     // CE-02.1, not here.
     if (resolveAddress(vocabulary, address) == null) continue;
     const report = (rule, field, extra) =>
-      diagnostics.push(diagnose(rule, address, field, extra));
+      issues.push([rule, address, field, extra]);
     if (slot.accessor || slot.unreadable) {
       report('metadata.malformed', [], {
         reason: slot.accessor ? 'accessor' : 'unreadable',
@@ -141,7 +266,7 @@ export function buildSemantics(definition, vocabularyOf) {
     }
     const recipe =
       kind === 'recipe' ? vocabulary.recipes.get(address.recipe) : null;
-    let before = diagnostics.length;
+    let before = issues.length;
     const checked = validateEntityMeta(kind, snapshot.value, report, recipe);
     if (checked == null) continue;
     const family = [
@@ -150,14 +275,14 @@ export function buildSemantics(definition, vocabularyOf) {
         address,
         visibility,
         own: checked.own,
-        ok: diagnostics.length === before,
+        ok: issues.length === before,
       },
     ];
     for (const child of checked.children) {
       const childAddr = childAddress(address, child);
       const childReport = (rule, field, extra) =>
-        diagnostics.push(diagnose(rule, childAddr, field, extra));
-      before = diagnostics.length;
+        issues.push([rule, childAddr, field, extra]);
+      before = issues.length;
       const result = validateEntityMeta(child.kind, child.value, childReport);
       if (result != null)
         family.push({
@@ -165,19 +290,19 @@ export function buildSemantics(definition, vocabularyOf) {
           address: childAddr,
           visibility,
           own: result.own,
-          ok: diagnostics.length === before,
+          ok: issues.length === before,
         });
     }
     for (const member of family) {
       const size = canonicalSize(member.own);
       total += size;
       if (size > META_CAPS.entityBytes) {
-        diagnostics.push(
-          diagnose('metadata.too-large', member.address, [], {
-            bytes: size,
-            limit: META_CAPS.entityBytes,
-          }),
-        );
+        issues.push([
+          'metadata.too-large',
+          member.address,
+          [],
+          { bytes: size, limit: META_CAPS.entityBytes },
+        ]);
       }
     }
     if (kind === 'system') semantics.system = snapshot.value;
@@ -185,19 +310,19 @@ export function buildSemantics(definition, vocabularyOf) {
     for (const { ok, ...member } of family) if (ok) valid.push(member);
   }
   if (total > META_CAPS.totalBytes) {
-    diagnostics.push(
-      diagnose('metadata.total-too-large', null, [], {
-        bytes: total,
-        limit: META_CAPS.totalBytes,
-      }),
-    );
+    issues.push([
+      'metadata.total-too-large',
+      null,
+      [],
+      { bytes: total, limit: META_CAPS.totalBytes },
+    ]);
   }
 
   const matcher = privateNameMatcher(vocabulary);
   const edges = [];
   for (const entity of valid) {
     const report = (rule, field, extra) =>
-      diagnostics.push(diagnose(rule, entity.address, field, extra));
+      issues.push([rule, entity.address, field, extra]);
     const edge = checkReferences(entity, vocabulary, report);
     if (edge != null) edges.push(edge);
     if (entity.visibility === 'public')
@@ -205,23 +330,14 @@ export function buildSemantics(definition, vocabularyOf) {
   }
   for (const cycle of replacementCycles(edges)) {
     const addresses = cycle.map((key) => JSON.parse(key));
-    diagnostics.push(
-      diagnose(
-        'metadata.replacement-cycle',
-        addresses[0],
-        ['deprecated', 'replacement'],
-        {
-          cycleLength: cycle.length,
-          cycle: addresses.slice(0, 16),
-        },
-      ),
-    );
+    issues.push([
+      'metadata.replacement-cycle',
+      addresses[0],
+      ['deprecated', 'replacement'],
+      { cycleLength: cycle.length, cycle: addresses.slice(0, 16) },
+    ]);
   }
-  return {
-    semantics: deepFreezeTable(semantics),
-    diagnostics,
-    entities: valid,
-  };
+  return { semantics: deepFreezeTable(semantics), issues };
 }
 
 function deepFreezeTable(table) {
@@ -285,6 +401,36 @@ export function semanticEntities(semantics, vocabulary) {
     const y = addressKey(b.address);
     return x < y ? -1 : x > y ? 1 : 0;
   });
+}
+
+// Whether a side table declares an example, by table: a table built here is
+// deep-frozen, and one that is reused across rebuilds is asked once.
+const DECLARES_EXAMPLES = new WeakMap();
+const NO_VOCABULARY = vocabularyFromShape({
+  tokens: [],
+  themes: [],
+  conditions: [],
+  recipes: [],
+  patterns: [],
+  properties: [],
+});
+
+/**
+ * Whether any entity of a side table declares `examples`. A function of the
+ * table only: the vocabulary gives `semanticEntities` each entity's
+ * visibility, which this answer does not read.
+ */
+export function declaresExamples(semantics) {
+  let declares = DECLARES_EXAMPLES.get(semantics);
+  if (declares === undefined) {
+    declares =
+      !isEmptySemantics(semantics) &&
+      semanticEntities(semantics, NO_VOCABULARY).some(
+        (entity) => entity.own.examples !== undefined,
+      );
+    if (Object.isFrozen(semantics)) DECLARES_EXAMPLES.set(semantics, declares);
+  }
+  return declares;
 }
 
 /** An entity's own fields: its `meta` without child containers. */

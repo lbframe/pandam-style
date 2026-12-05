@@ -29,7 +29,7 @@ import { tokenGrammars } from '../../targets/catalog';
 import { PmsError } from '../../protocol/diagnostics';
 import { checkExamples } from '../semantics/examples';
 import {
-  isEmptySemantics,
+  declaresExamples,
   isPrivateIn,
   semanticEntities,
 } from '../semantics/build';
@@ -192,10 +192,9 @@ function metadataExampleDiagnostics(
   recipes,
   options,
 ) {
-  if (isEmptySemantics(registry.semantics)) return [];
+  if (!declaresExamples(registry.semantics)) return [];
   const vocabulary = snapshotVocabulary({ registry });
   const entities = semanticEntities(registry.semantics, vocabulary);
-  if (!entities.some((entity) => entity.own.examples !== undefined)) return [];
   const diagnose = createMetadataReporter({
     order: privateEntityOrder(definition),
     isPrivate: isPrivateIn(vocabulary),
