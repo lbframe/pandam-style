@@ -1612,11 +1612,14 @@ describe('AG-02.1 structural invariants of standalone ownership (I9, A8)', () =>
    * nothing. Returns the events of creating the binding and, for each
    * dispatched step, its outcome, its reason and its events. `loaded` lists,
    * for the creation and then for each step, every `src/` module that the
-   * hook saw the process load meanwhile, a recorder's own module included.
+   * process loaded meanwhile, a recorder's own module included: an `import`
+   * as the hook saw it, and a `require` (`createRequire`, `Module._load`) as
+   * the CommonJS loader did. `control` is what the same recorders report for
+   * a synchronous load of the lease module, made last.
    */
   function runWorkspaceSource(scenario) {
     const script = `
-import { register } from 'node:module';
+import Module, { createRequire, register } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { MessageChannel, receiveMessageOnPort } from 'node:worker_threads';
@@ -1650,7 +1653,7 @@ const hooks = [
   '    : next(url, context);',
   '}',
 ].join('\\n');
-// Every module the process loads goes through the hook, which reports its
+// Every module the process imports goes through the hook, which reports its
 // URL before the module is evaluated.
 const { port1, port2 } = new MessageChannel();
 port1.unref();
@@ -1658,13 +1661,24 @@ register('data:text/javascript,' + encodeURIComponent(hooks), {
   data: { stubs, port: port2 },
   transferList: [port2],
 });
+// The hook sees no synchronous load. A \`require\`, from \`createRequire\` or
+// \`Module._load\` too, loads a file that \`require.cache\` does not hold
+// through \`Module.prototype.load\`, an ES module included: the file is
+// reported there, before it is read.
+const required = [];
+const loadFile = Module.prototype.load;
+Module.prototype.load = function (filename) {
+  required.push(pathToFileURL(filename).href);
+  return Reflect.apply(loadFile, this, [filename]);
+};
 const src = url('src/');
 const loadedSince = () => {
-  const modules = [];
+  const urls = required.splice(0);
   for (let next = receiveMessageOnPort(port1); next != null; next = receiveMessageOnPort(port1))
-    if (next.message.startsWith(src))
-      modules.push(path.relative(compiler, fileURLToPath(next.message.split('?')[0])));
-  return modules;
+    urls.push(next.message);
+  return urls
+    .filter((loaded) => loaded.startsWith(src))
+    .map((loaded) => path.relative(compiler, fileURLToPath(loaded.split('?')[0])));
 };
 const { createWorkspaceBinding } = await import(url('src/agent/workspace.js'));
 const workspace = createWorkspaceBinding({
@@ -1688,7 +1702,11 @@ for (const { operation, input, grants } of scenario.steps) {
   loaded.push(loadedSince());
 }
 await workspace.dispose();
-process.stdout.write(JSON.stringify({ created, steps, loaded }));`;
+// Control of the CommonJS recorder, last: the lease module is loaded
+// synchronously, as \`createRequire\` would load it from \`workspace.js\`.
+createRequire(url('src/agent/workspace.js'))('../api/output-lease.js');
+const control = loadedSince();
+process.stdout.write(JSON.stringify({ created, steps, loaded, control }));`;
     return JSON.parse(
       execFileSync(
         process.execPath,
@@ -1831,7 +1849,7 @@ process.stdout.write(JSON.stringify({ created, steps, loaded }));`;
       module === 'src/api/output-lease.js' ||
       module === 'src/agent/standalone.js' ||
       module.startsWith('src/project/');
-    const { created, steps, loaded } = runWorkspaceSource({
+    const { created, steps, loaded, control } = runWorkspaceSource({
       projectDir: project,
       runtimeDir,
       // The probe finds no owner, so the last step can reach the import.
@@ -1862,8 +1880,8 @@ process.stdout.write(JSON.stringify({ created, steps, loaded }));`;
     expect(loaded[0]).toContain('src/agent/workspace.js');
     expect(loaded[0].filter(sessionCode)).toEqual([]);
     // The attach succeeds, twice, and the owner answers in between. No
-    // module at all is loaded meanwhile: not the standalone module, not the
-    // session, not the lease, nothing else.
+    // module at all is loaded meanwhile, by `import` or by `require`: not
+    // the standalone module, not the session, not the lease, nothing else.
     expect(steps.slice(0, 3)).toEqual([
       { outcome: 'success', reason: null, events: [] },
       { outcome: 'success', reason: null, events: [] },
@@ -1874,6 +1892,9 @@ process.stdout.write(JSON.stringify({ created, steps, loaded }));`;
     // recorder, and both channels report it.
     expect(steps[3].events).toEqual(['probe', 'import', 'load']);
     expect(loaded[4]).toEqual(['src/agent/standalone.js']);
+    // Control of the synchronous loads, which the module hook does not see:
+    // a `require` of the lease module, in this very process, is reported.
+    expect(control).toEqual(['src/api/output-lease.js']);
   });
 
   test('the output lease is reused as it is: the standalone module names no socket, no lease file and no timer', () => {
