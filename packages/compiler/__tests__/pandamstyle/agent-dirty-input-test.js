@@ -20,6 +20,12 @@
  * assertion here is accompanied by an equality assertion, and the adversarial
  * cases are the interesting ones: an addition that repairs a negative
  * resolution, a deletion, a rename, and an incomplete mutation set.
+ *
+ * (1) is asserted as WORK, never as elapsed time: the counters the compiler
+ * emits, and the reads and directory listings the process really made. A
+ * duration measures the runner as much as the session, and on a fixture this
+ * small a bound loose enough to survive a shared runner also accepts the
+ * whole-project scan it was meant to exclude.
  */
 
 'use strict';
@@ -81,9 +87,51 @@ function agentRevision(h, mutation) {
   return {
     validation: seen.value,
     counters: seen.counters,
-    durationsMs: seen.durationsMs,
     published: h.published(),
   };
+}
+
+/**
+ * Runs `fn` and returns what it read and listed under the project directory,
+ * as project-relative paths, in call order.
+ *
+ * This is the witness the counters cannot be. The compiler increments those
+ * itself, so a scan reintroduced without its `count()` would leave them where
+ * they were. A file cannot be read, and a directory cannot be walked, without
+ * one of these calls.
+ *
+ * It observes `fs` from outside and filters on the path, so the compiler runs
+ * its real reads. The full-discovery control asserts that the same observer
+ * sees the walk and the reads: a compiler that moved to another `fs` entry
+ * point would fail the control instead of passing the zero below.
+ */
+function projectIo(h, fn) {
+  const reads = [];
+  const listings = [];
+  const observe = (method, calls) => {
+    const real = fs[method];
+    return jest.spyOn(fs, method).mockImplementation(function observed(
+      target,
+      ...rest
+    ) {
+      if (typeof target === 'string') {
+        const rel = path.relative(h.project, path.resolve(target));
+        if (!rel.startsWith('..') && !path.isAbsolute(rel)) calls.push(rel);
+      }
+      return real.call(this, target, ...rest);
+    });
+  };
+  const spies = [
+    observe('readFileSync', reads),
+    observe('openSync', reads),
+    observe('readdirSync', listings),
+    observe('opendirSync', listings),
+  ];
+  try {
+    return { value: fn(), reads, listings };
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
 }
 
 const SOLE = "outlineColor: token('colors.action.primaryHover')";
@@ -126,8 +174,15 @@ describe('Spike 4 Phase A: an explicit mutation set does not cause a project sca
     // ever seen, which at 10,000 files is 10,003 reads for a one-line edit.
     expect(result.counters.project_files_scanned).toBe(0);
 
-    // And the effect is visible in the phase timings, not only in the counters.
-    expect(result.durationsMs.session_scan_ms).toBeLessThan(5);
+    // And the effect is visible where the bytes are read, not only in the
+    // counters the scan keeps for itself. `read_calls` and `read_bytes` are
+    // emitted by the read site for every source file the session reads, so one
+    // declared file is one read of exactly its bytes, through validation and
+    // publication included. A full discovery of this project is ten.
+    expect(result.counters.read_calls).toBe(1);
+    expect(result.counters.read_bytes).toBe(
+      Buffer.byteLength(fs.readFileSync(file, 'utf8'), 'utf8'),
+    );
   });
 
   test('the discovery scan disappears from the analysis entirely', () => {
@@ -139,13 +194,18 @@ describe('Spike 4 Phase A: an explicit mutation set does not cause a project sca
       "gap: token('spacing.sm')",
       "gap: token('spacing.lg')",
     );
-    const seen = measure(() => {
-      h.session.applyAgentChanges({ changed: [file] });
-      h.session.validate();
-    });
-    // The read phase is the discovery, and a declared path is one read.
-    expect(seen.durationsMs.io_ms).toBeLessThan(5);
-    expect(seen.durationsMs.session_scan_ms).toBeLessThan(5);
+    const io = projectIo(h, () =>
+      measure(() => {
+        h.session.applyAgentChanges({ changed: [file] });
+        h.session.validate();
+      }),
+    );
+    // Discovery is a walk of the roots and a read of every file they hold. A
+    // declared path is one read and no walk: these are the calls the process
+    // made, whatever the session counted.
+    expect(io.reads).toEqual([path.relative(h.project, file)]);
+    expect(io.listings).toEqual([]);
+    expect(io.value.counters.read_calls).toBe(1);
   });
 
   test('a full-discovery session still reads the whole project', () => {
@@ -159,13 +219,25 @@ describe('Spike 4 Phase A: an explicit mutation set does not cause a project sca
       "gap: token('spacing.sm')",
       "gap: token('spacing.lg')",
     );
-    const seen = measure(() => {
-      h.session.applyChanges({});
-      h.session.validate();
-    });
+    const io = projectIo(h, () =>
+      measure(() => {
+        h.session.applyChanges({});
+        h.session.validate();
+      }),
+    );
+    const seen = io.value;
     expect(seen.counters.dirty_input_mode_full_discovery).toBe(1);
     expect(seen.counters.project_files_scanned).toBeGreaterThan(0);
     expect(seen.counters.dirty_files_read).toBeGreaterThan(1);
+    expect(seen.counters.read_calls).toBeGreaterThan(1);
+    // The same holds for the observer: it sees the walk of every root and the
+    // reads of files nobody declared, so an empty observation above is a fact
+    // about the session and not about the observer.
+    expect(io.listings).toEqual(
+      expect.arrayContaining(h.roots.map((r) => path.relative(h.project, r))),
+    );
+    expect(io.reads).toContain(path.relative(h.project, file));
+    expect(io.reads.length).toBeGreaterThan(1);
     expect(file).toBeTruthy();
   });
 
