@@ -162,6 +162,9 @@ the design module or its declarations changes.
   Rsbuild adapter therefore keeps the stylesheet out of Lightning CSS and
   PostCSS target transforms and out of the CSS minifier. Other CSS bundled in
   the same asset is no longer minified.
+  The Next adapter (webpack) keeps the stylesheet out of Next's PostCSS
+  stage, so an application's PostCSS plugins and browserslist do not apply to
+  it; Next still minifies it.
 
 During migration, record the new declaration as an expected CSS byte change.
 Do not add or remove `userSelect` to change a migration result.

@@ -16,6 +16,52 @@ const require = createRequire(import.meta.url);
 const loader = fileURLToPath(new URL('./loader.cjs', import.meta.url));
 const adapter = fileURLToPath(new URL('./adapter.js', import.meta.url));
 
+// CE-01.2 (AC3): the canonical stylesheet must reach the page with the
+// declarations the compiler emitted. Next's `.css` branches run its
+// `postcss-loader` with the application's browserslist: postcss-preset-env
+// and Autoprefixer by default, or the application's own PostCSS
+// configuration. Autoprefixer removes the prefixes those targets no longer
+// need (`-webkit-user-select` under `chrome 100`): that would let a host
+// redefine targets.
+// The stylesheet gets its own `oneOf` branch before each of them, a copy
+// without that loader, so CSS loading, extraction and minification stay
+// Next's. This holds whatever browserslist the application declares.
+const TARGET_TRANSFORM_LOADER = /[\\/]postcss-loader[\\/]/;
+
+function loaderOf(use) {
+  return typeof use === 'string' ? use : (use?.loader ?? '');
+}
+
+function matchesFileName(test, name) {
+  return Array.isArray(test)
+    ? test.some((item) => matchesFileName(item, name))
+    : test instanceof RegExp && test.test(name);
+}
+
+/** `oneOf` branches for the stylesheet: the `.css` branches, minus PostCSS. */
+function excludeFromTargetLoaders(config, isStylesheet) {
+  for (const rule of config.module?.rules ?? []) {
+    if (rule == null || !Array.isArray(rule.oneOf)) continue;
+    rule.oneOf = rule.oneOf.flatMap((branch) =>
+      branch != null &&
+      Array.isArray(branch.use) &&
+      matchesFileName(branch.test, 'styles.css') &&
+      branch.use.some((use) => TARGET_TRANSFORM_LOADER.test(loaderOf(use)))
+        ? [
+            {
+              ...branch,
+              resource: isStylesheet,
+              use: branch.use.filter(
+                (use) => !TARGET_TRANSFORM_LOADER.test(loaderOf(use)),
+              ),
+            },
+            branch,
+          ]
+        : [branch],
+    );
+  }
+}
+
 export function withPandamStyle(options) {
   if (!['webpack', 'turbopack'].includes(options?.backend)) {
     throw unsupported(
@@ -160,13 +206,11 @@ export function withPandamStyle(options) {
                 path.basename(file) === 'design.js',
             }),
           );
-          result.module.rules.push(
-            sdkRule('css', {
-              test: (file) =>
-                file.startsWith(owner.hostDir + path.sep) &&
-                path.basename(file) === 'styles.css',
-            }),
-          );
+          const isStylesheet = (file) =>
+            file.startsWith(owner.hostDir + path.sep) &&
+            path.basename(file) === 'styles.css';
+          result.module.rules.push(sdkRule('css', { test: isStylesheet }));
+          excludeFromTargetLoaders(result, isStylesheet);
           result.plugins.push(
             new webpackContext.webpack.NormalModuleReplacementPlugin(
               /\.[cm]?[jt]sx?$/,
