@@ -655,7 +655,6 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
         executablePath: browserIdentity.executable,
         headless: true,
         userDataDir: browserProfile.userDataDir,
-        args: ['--no-sandbox'],
       });
       report.browserProfile.browserProcess = {
         pid: browser.process()?.pid ?? null,

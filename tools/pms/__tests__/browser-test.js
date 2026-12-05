@@ -472,3 +472,78 @@ test('no harness resolves the browser outside the shared helper', () => {
   }
   expect(offenders).toEqual([]);
 });
+
+// Every way this repository's code could turn the browser sandbox off, in
+// whole or in part: Chrome switches, and the launcher options of Puppeteer
+// and Playwright.
+const SANDBOX_OFF = [
+  /--(?:no-sandbox|no-zygote|single-process|disable-[a-z-]*sandbox[a-z-]*)/g,
+  // Playwright's option, unless it is literally `chromiumSandbox: true`.
+  /chromiumSandbox(?!['"]?\s*:\s*true\b)/g,
+  // Dropping a launcher's default arguments can drop its sandbox ones.
+  /ignore(?:All)?DefaultArgs/g,
+];
+
+function sandboxOff(text) {
+  return SANDBOX_OFF.flatMap((pattern) => text.match(pattern) ?? []);
+}
+
+test('the sandbox scan recognizes each way to turn the sandbox off', () => {
+  for (const [source, found] of [
+    ["args: ['--no-sandbox']", ['--no-sandbox']],
+    ['chrome --disable-setuid-sandbox', ['--disable-setuid-sandbox']],
+    ['--disable-seccomp-filter-sandbox', ['--disable-seccomp-filter-sandbox']],
+    ['"--disable-namespace-sandbox"', ['--disable-namespace-sandbox']],
+    ['--disable-gpu-sandbox', ['--disable-gpu-sandbox']],
+    [
+      "args: ['--no-zygote', '--single-process']",
+      ['--no-zygote', '--single-process'],
+    ],
+    ['chromiumSandbox: false', ['chromiumSandbox']],
+    ['"chromiumSandbox": process.env.SANDBOX', ['chromiumSandbox']],
+    ['launch({ chromiumSandbox })', ['chromiumSandbox']],
+    ["ignoreDefaultArgs: ['--enable-automation']", ['ignoreDefaultArgs']],
+    ['ignoreAllDefaultArgs: true', ['ignoreAllDefaultArgs']],
+  ])
+    expect([source, sandboxOff(source)]).toEqual([source, found]);
+  for (const source of [
+    'chromiumSandbox: true,',
+    "'chromiumSandbox' : true }",
+    "args: ['--disable-dev-shm-usage', '--disable-gpu', '--headless']",
+    '--dangerously-bypass-approvals-and-sandbox',
+  ])
+    expect([source, sandboxOff(source)]).toEqual([source, []]);
+});
+
+test('no tracked code turns the browser sandbox off', () => {
+  // Class-level: tooling, launchers, scripts, workflows and package scripts.
+  // Documents and recorded evidence are not code and are not scanned.
+  const tracked = execFileSync('git', ['ls-files'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+    .split('\n')
+    .filter((file) =>
+      /(?:\.(?:[cm]?js|jsx|[cm]?tsx?|py|sh|ya?ml|toml)|(?:^|\/)(?:Dockerfile|package\.json))$/.test(
+        file,
+      ),
+    );
+  expect(tracked.length).toBeGreaterThan(100);
+  const found = [];
+  for (const file of tracked) {
+    // This suite quotes the forms it recognizes.
+    if (file === 'tools/pms/__tests__/browser-test.js') continue;
+    const lines = fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n');
+    lines.forEach((line, index) => {
+      for (const match of sandboxOff(line))
+        found.push(`${file}:${index + 1}: ${match}`);
+    });
+  }
+  // The one exception is the negative control of the CI sandbox check: a
+  // browser on about:blank, launched without its seccomp filter to show that
+  // the check rejects it. It must stay exactly one launch.
+  expect(found.map((entry) => entry.replace(/:\d+:/, ':'))).toEqual([
+    'tools/pms/ci-browser/sandbox-check.sh: --disable-seccomp-filter-sandbox',
+  ]);
+});

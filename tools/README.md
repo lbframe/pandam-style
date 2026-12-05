@@ -89,6 +89,8 @@ scripts in [`pms/ci-browser/`](pms/ci-browser/):
   the archive only if it matches the SHA-256 committed in
   [`chrome-linux64.zip.sha256`](pms/ci-browser/chrome-linux64.zip.sha256). The
   job caches the archive; a cached archive is verified like a downloaded one.
+  The cache key is exact, so a corrupt entry is evicted by bumping the key in
+  the workflow.
 - The runner user cannot install packages, so
   [`build-image.sh`](pms/ci-browser/build-image.sh) builds a local image from
   the [`Dockerfile`](pms/ci-browser/Dockerfile): a digest-pinned Ubuntu 24.04
@@ -98,10 +100,21 @@ scripts in [`pms/ci-browser/`](pms/ci-browser/):
 - The workflow steps that launch the browser start their shell through
   [`run.sh`](pms/ci-browser/run.sh), which runs it in that image as the runner
   user, with the runner's work tree, home, tool cache, network and environment.
-- The browser keeps its sandbox. `run.sh` explains the one container option
-  this needs. [`sandbox-check.sh`](pms/ci-browser/sandbox-check.sh) fails the
-  job unless a renderer runs in its own user namespace with a seccomp-bpf
-  filter.
+- The browser keeps its sandbox, and no launcher in this repository turns it
+  off: a tooling test (`pms/__tests__/browser-test.js`) fails on any switch or
+  launcher option that does. `run.sh` explains the one container option the
+  sandbox needs.
+- [`sandbox-check.sh`](pms/ci-browser/sandbox-check.sh) fails the job unless a
+  renderer runs in another user namespace than its browser process, and under
+  more seccomp filters (`Seccomp_filters`, Linux 5.9 and later). The container
+  filters every process in it, so an inherited filter is not evidence. The
+  check ends with a negative control: a browser launched on `about:blank`
+  without its own seccomp filter must be rejected.
+- The job runs `verify-pms.sh` under `sandbox-check.sh --audit`, which judges
+  every renderer the qualifications start in the same way and fails the step
+  if one ran without the sandbox, or if it saw none. A renderer that ends
+  within ten seconds, before it was seen with its filter, is counted apart and
+  is not reported as sandboxed.
 
 To change the CI browser, update `version` in `pms/ci-browser.json` and the
 archive checksum together. Update `product` only if the new binary's
