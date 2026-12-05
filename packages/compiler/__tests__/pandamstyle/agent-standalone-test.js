@@ -1610,13 +1610,16 @@ describe('AG-02.1 structural invariants of standalone ownership (I9, A8)', () =>
    * `scenario.owner`. `./standalone.js` records `import` when it is
    * evaluated and `load` or `open` when its functions are called, and opens
    * nothing. Returns the events of creating the binding and, for each
-   * dispatched step, its outcome, its reason and its events.
+   * dispatched step, its outcome, its reason and its events. `loaded` lists,
+   * for the creation and then for each step, every `src/` module that the
+   * hook saw the process load meanwhile, a recorder's own module included.
    */
   function runWorkspaceSource(scenario) {
     const script = `
 import { register } from 'node:module';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MessageChannel, receiveMessageOnPort } from 'node:worker_threads';
 const [compiler, scenarioText] = process.argv.slice(1);
 const scenario = JSON.parse(scenarioText);
 const url = (file) => pathToFileURL(path.join(compiler, file)).href;
@@ -1638,20 +1641,38 @@ const stubs = {
 };
 const hooks = [
   'let stubs;',
-  'export function initialize(data) { stubs = data; }',
+  'let port;',
+  'export function initialize(data) { ({ stubs, port } = data); }',
   'export function load(url, context, next) {',
+  '  port.postMessage(url);',
   '  return Object.hasOwn(stubs, url)',
   '    ? { format: "module", shortCircuit: true, source: stubs[url] }',
   '    : next(url, context);',
   '}',
 ].join('\\n');
-register('data:text/javascript,' + encodeURIComponent(hooks), { data: stubs });
+// Every module the process loads goes through the hook, which reports its
+// URL before the module is evaluated.
+const { port1, port2 } = new MessageChannel();
+port1.unref();
+register('data:text/javascript,' + encodeURIComponent(hooks), {
+  data: { stubs, port: port2 },
+  transferList: [port2],
+});
+const src = url('src/');
+const loadedSince = () => {
+  const modules = [];
+  for (let next = receiveMessageOnPort(port1); next != null; next = receiveMessageOnPort(port1))
+    if (next.message.startsWith(src))
+      modules.push(path.relative(compiler, fileURLToPath(next.message.split('?')[0])));
+  return modules;
+};
 const { createWorkspaceBinding } = await import(url('src/agent/workspace.js'));
 const workspace = createWorkspaceBinding({
   projectDir: scenario.projectDir,
   runtimeDir: scenario.runtimeDir,
 });
 const created = [...events];
+const loaded = [loadedSince()];
 const steps = [];
 for (const { operation, input, grants } of scenario.steps) {
   const before = events.length;
@@ -1664,9 +1685,10 @@ for (const { operation, input, grants } of scenario.steps) {
     reason: envelope.failure?.reason ?? null,
     events: events.slice(before),
   });
+  loaded.push(loadedSince());
 }
 await workspace.dispose();
-process.stdout.write(JSON.stringify({ created, steps }));`;
+process.stdout.write(JSON.stringify({ created, steps, loaded }));`;
     return JSON.parse(
       execFileSync(
         process.execPath,
@@ -1798,6 +1820,60 @@ process.stdout.write(JSON.stringify({ created, steps }));`;
       ['success', null],
       ['owner-required', 'owner-absent'],
     ]);
+  });
+
+  test('a successful session.attach loads nothing: under the recorder, in a fresh process and before any session.open, attaching to a live owner imports neither the standalone module nor any session code', async () => {
+    const { project, runtimeDir } = setup();
+    const owner = await startChildOwner(project, runtimeDir);
+    expect(owner.owner).toBe(true);
+    const sessionCode = (module) =>
+      module === 'src/api/project.js' ||
+      module === 'src/api/output-lease.js' ||
+      module === 'src/agent/standalone.js' ||
+      module.startsWith('src/project/');
+    const { created, steps, loaded } = runWorkspaceSource({
+      projectDir: project,
+      runtimeDir,
+      // The probe finds no owner, so the last step can reach the import.
+      owner: null,
+      steps: [
+        {
+          operation: 'session.attach',
+          input: { protocolVersions: [1] },
+          grants: ['consult'],
+        },
+        // Served by the owner: the attach did succeed.
+        { operation: 'session.status', input: {}, grants: ['consult'] },
+        {
+          operation: 'session.attach',
+          input: { protocolVersions: [1] },
+          grants: ['consult'],
+        },
+        // Control, last: the recorder sees a load in this very process.
+        {
+          operation: 'session.open',
+          input: { config: CONFIG, mode: 'standalone' },
+          grants: ['consult', 'load-config'],
+        },
+      ],
+    });
+    // Loading `workspace.js` and creating the binding reach no session code.
+    expect(created).toEqual([]);
+    expect(loaded[0]).toContain('src/agent/workspace.js');
+    expect(loaded[0].filter(sessionCode)).toEqual([]);
+    // The attach succeeds, twice, and the owner answers in between. No
+    // module at all is loaded meanwhile: not the standalone module, not the
+    // session, not the lease, nothing else.
+    expect(steps.slice(0, 3)).toEqual([
+      { outcome: 'success', reason: null, events: [] },
+      { outcome: 'success', reason: null, events: [] },
+      { outcome: 'success', reason: null, events: [] },
+    ]);
+    expect(loaded.slice(1, 4)).toEqual([[], [], []]);
+    // Control: `session.open` then loads the standalone module, here its
+    // recorder, and both channels report it.
+    expect(steps[3].events).toEqual(['probe', 'import', 'load']);
+    expect(loaded[4]).toEqual(['src/agent/standalone.js']);
   });
 
   test('the output lease is reused as it is: the standalone module names no socket, no lease file and no timer', () => {
