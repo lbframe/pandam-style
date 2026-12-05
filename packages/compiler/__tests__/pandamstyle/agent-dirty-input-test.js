@@ -22,7 +22,7 @@
  * resolution, a deletion, a rename, and an incomplete mutation set.
  *
  * (1) is asserted as WORK, never as elapsed time: the counters the compiler
- * emits, and the reads and directory listings the process really made. A
+ * emits, and the reads, listings and metadata calls the process really made. A
  * duration measures the runner as much as the session, and on a fixture this
  * small a bound loose enough to survive a shared runner also accepts the
  * whole-project scan it was meant to exclude.
@@ -33,6 +33,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { fileURLToPath, pathToFileURL } = require('url');
 
 jest.autoMockOff();
 
@@ -92,46 +93,104 @@ function agentRevision(h, mutation) {
 }
 
 /**
- * Runs `fn` and returns what it read and listed under the project directory,
- * as project-relative paths, in call order.
+ * The `fs` calls the observer watches: what each one is, the object it is
+ * called on, and its name.
+ *
+ * These are the synchronous calls that take a path and read from it, which is
+ * every way the session and the module graph reach a source file or a
+ * directory: content, listing, and metadata. A `stat` of every known file is a
+ * visit of every known file, whether or not a byte is read afterwards.
+ * `realpathSync.native` is watched where it lives, on the function, because
+ * that is how the compiler calls it.
+ */
+const WATCHED = [
+  ['reads', () => fs, 'readFileSync'],
+  ['reads', () => fs, 'openSync'],
+  ['listings', () => fs, 'readdirSync'],
+  ['listings', () => fs, 'opendirSync'],
+  ['metadata', () => fs, 'statSync'],
+  ['metadata', () => fs, 'lstatSync'],
+  ['metadata', () => fs, 'existsSync'],
+  ['metadata', () => fs, 'accessSync'],
+  ['metadata', () => fs.realpathSync, 'native'],
+];
+
+/**
+ * The project-relative path a call was made on, or null when the call is not
+ * about the project.
+ *
+ * `fs` takes a path as a string, as bytes or as a `file:` URL, and all three
+ * name the same file. A file descriptor is not a path: the `openSync` that
+ * produced it was observed with one.
+ */
+function projectPath(h, target) {
+  let file = target;
+  if (ArrayBuffer.isView(file)) {
+    file = Buffer.from(
+      file.buffer,
+      file.byteOffset,
+      file.byteLength,
+    ).toString();
+  } else if (file != null && file.protocol === 'file:') {
+    file = fileURLToPath(file.href);
+  }
+  if (typeof file !== 'string') return null;
+  const rel = path.relative(h.project, path.resolve(file));
+  return rel.startsWith('..') || path.isAbsolute(rel) ? null : rel;
+}
+
+/**
+ * Runs `fn` and returns what it read, listed and examined under the project
+ * directory, as project-relative paths, in call order.
  *
  * This is the witness the counters cannot be. The compiler increments those
  * itself, so a scan reintroduced without its `count()` would leave them where
- * they were. A file cannot be read, and a directory cannot be walked, without
- * one of these calls.
+ * they were. A file cannot be read or examined, and a directory cannot be
+ * walked, without one of these calls.
  *
  * It observes `fs` from outside and filters on the path, so the compiler runs
- * its real reads. The full-discovery control asserts that the same observer
- * sees the walk and the reads: a compiler that moved to another `fs` entry
- * point would fail the control instead of passing the zero below.
+ * its real calls. Two controls keep a zero honest. The full-discovery test
+ * asserts the observer sees the compiler's own walk, reads and root checks.
+ * The observer test makes every watched call in every path form and asserts
+ * each one is recorded, then that every original function is back in place.
+ *
+ * Only the outermost watched call is recorded. Node implements some of these
+ * calls with others - a `readFileSync` of bytes opens the file through
+ * `openSync` - and which ones do so is Node's business and changes between
+ * releases. One call by the code under observation is one visit.
  */
 function projectIo(h, fn) {
-  const reads = [];
-  const listings = [];
-  const observe = (method, calls) => {
-    const real = fs[method];
-    return jest.spyOn(fs, method).mockImplementation(function observed(
+  const seen = { reads: [], listings: [], metadata: [] };
+  let depth = 0;
+  const spies = WATCHED.map(([kind, owner, name]) => {
+    const real = owner()[name];
+    return jest.spyOn(owner(), name).mockImplementation(function observed(
       target,
       ...rest
     ) {
-      if (typeof target === 'string') {
-        const rel = path.relative(h.project, path.resolve(target));
-        if (!rel.startsWith('..') && !path.isAbsolute(rel)) calls.push(rel);
+      const rel = depth === 0 ? projectPath(h, target) : null;
+      if (rel != null) seen[kind].push(rel);
+      depth += 1;
+      try {
+        return real.call(this, target, ...rest);
+      } finally {
+        depth -= 1;
       }
-      return real.call(this, target, ...rest);
     });
-  };
-  const spies = [
-    observe('readFileSync', reads),
-    observe('openSync', reads),
-    observe('readdirSync', listings),
-    observe('opendirSync', listings),
-  ];
+  });
   try {
-    return { value: fn(), reads, listings };
+    return { value: fn(), ...seen };
   } finally {
     for (const spy of spies) spy.mockRestore();
   }
+}
+
+/** The observed paths that are a declared root or lie under one. */
+function underRoots(h, paths) {
+  const roots = h.roots.map((root) => path.relative(h.project, root));
+  return paths.filter((p) =>
+    roots.some((root) => p === root || p.startsWith(root + path.sep)),
+  );
 }
 
 const SOLE = "outlineColor: token('colors.action.primaryHover')";
@@ -203,8 +262,15 @@ describe('Spike 4 Phase A: an explicit mutation set does not cause a project sca
     // Discovery is a walk of the roots and a read of every file they hold. A
     // declared path is one read and no walk: these are the calls the process
     // made, whatever the session counted.
-    expect(io.reads).toEqual([path.relative(h.project, file)]);
+    const declared = path.relative(h.project, file);
+    expect(io.reads).toEqual([declared]);
     expect(io.listings).toEqual([]);
+    // Examining a file is visiting it. The resolver may probe the import this
+    // edit touched, which lies outside the roots; under a root, nothing but
+    // the declared file is looked at, and no root is.
+    expect(underRoots(h, io.metadata).filter((p) => p !== declared)).toEqual(
+      [],
+    );
     expect(io.value.counters.read_calls).toBe(1);
   });
 
@@ -230,15 +296,56 @@ describe('Spike 4 Phase A: an explicit mutation set does not cause a project sca
     expect(seen.counters.project_files_scanned).toBeGreaterThan(0);
     expect(seen.counters.dirty_files_read).toBeGreaterThan(1);
     expect(seen.counters.read_calls).toBeGreaterThan(1);
-    // The same holds for the observer: it sees the walk of every root and the
-    // reads of files nobody declared, so an empty observation above is a fact
-    // about the session and not about the observer.
-    expect(io.listings).toEqual(
-      expect.arrayContaining(h.roots.map((r) => path.relative(h.project, r))),
-    );
+    // The same holds for the observer: it sees every root examined and walked,
+    // and the reads of files nobody declared, so an empty observation above is
+    // a fact about the session and not about the observer.
+    const roots = h.roots.map((r) => path.relative(h.project, r));
+    expect(io.metadata).toEqual(expect.arrayContaining(roots));
+    expect(io.listings).toEqual(expect.arrayContaining(roots));
     expect(io.reads).toContain(path.relative(h.project, file));
     expect(io.reads.length).toBeGreaterThan(1);
     expect(file).toBeTruthy();
+  });
+
+  test('the observer sees every call it watches, in every form a path takes', () => {
+    // The control of the observer itself. The compiler passes strings today, so
+    // the full-discovery control above cannot show that a `Buffer` or a `file:`
+    // URL would be seen, nor that a metadata call the scan does not make would
+    // be. These are the calls, made directly.
+    const h = openProject('valid', D);
+    const file = h.src('src/page.js');
+    const root = h.roots[0];
+    const forms = (p) => [p, Buffer.from(p), pathToFileURL(p)];
+    const current = () => WATCHED.map(([, owner, name]) => owner()[name]);
+    const originals = current();
+
+    const io = projectIo(h, () => {
+      for (const [kind, owner, name] of WATCHED) {
+        for (const target of forms(kind === 'listings' ? root : file)) {
+          const result = owner()[name](target);
+          if (typeof result === 'number') fs.closeSync(result);
+          else if (typeof result?.closeSync === 'function') result.closeSync();
+        }
+      }
+    });
+    const times = (kind, rel) =>
+      WATCHED.filter(([k]) => k === kind).flatMap(() => [rel, rel, rel]);
+    expect(io.reads).toEqual(times('reads', path.relative(h.project, file)));
+    expect(io.listings).toEqual(
+      times('listings', path.relative(h.project, root)),
+    );
+    expect(io.metadata).toEqual(
+      times('metadata', path.relative(h.project, file)),
+    );
+
+    // Nothing stays hooked, whether the observed function returns or throws.
+    expect(current()).toEqual(originals);
+    expect(() =>
+      projectIo(h, () => {
+        throw new Error('thrown while observed');
+      }),
+    ).toThrow('thrown while observed');
+    expect(current()).toEqual(originals);
   });
 
   test('five changed paths read five files and no unrelated ones', () => {
