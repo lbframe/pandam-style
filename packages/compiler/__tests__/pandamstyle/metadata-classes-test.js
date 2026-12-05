@@ -1820,6 +1820,65 @@ describe('perf: no meta is not read, unchanged meta is not validated again', () 
     },
   );
 
+  // Bounded verification of 3fd5ef9e. The validator's fold names no `admit`
+  // and no `again`: read through the prototype, an inherited one would refuse
+  // valid metadata that the key, which names its own, lets through.
+  test('an inherited `admit` or `again` is no step of the fold that names none', () => {
+    // One object named twice: a fold with `again` is asked about it.
+    const target = { recipe: 'button' };
+    const make = onCardOnly({
+      relations: [related(target), related(target, 'pairs-with')],
+    });
+    const { counts, stop } = counting();
+    let clean;
+    let cached;
+    let direct;
+    let reuses;
+    try {
+      // Kept alive, so its table is there to be reused.
+      clean = publicBuild(make());
+      reuses = -counts.metadata_reuses;
+      // Both restored in a `finally` (`withInherited`).
+      withInherited('admit', { value: () => false, writable: true }, () =>
+        withInherited(
+          'again',
+          { value: () => undefined, writable: true },
+          () => {
+            cached = publicBuild(make());
+            reuses += counts.metadata_reuses;
+            direct = attempt(make());
+          },
+        ),
+      );
+    } finally {
+      stop();
+    }
+    expect(clean.ds).toBeDefined();
+    expect(reuses).toBe(1);
+    for (const built of [cached, direct]) {
+      expect(rules(built.diagnostics)).not.toContain('metadata.malformed');
+      expect(outcome(built)).toEqual(outcome(clean));
+    }
+  });
+
+  // Bounded verification of 3fd5ef9e. The key checks its bound on a string
+  // before it joins the string to its length: at the longest string the
+  // engine allows, the join itself would throw.
+  test('a string of the longest length the engine allows has no key and keeps its diagnostic', () => {
+    const longest = 'x'.repeat(require('buffer').constants.MAX_STRING_LENGTH);
+    const make = () => onCardOnly({ description: longest, terms: [-0] })();
+    const { counts, stop } = counting();
+    try {
+      for (const built of [publicBuild(make()), attempt(make())])
+        expect(reasons(built)).toEqual([
+          ['metadata.malformed', 'negative-zero'],
+        ]);
+      expect(counts.metadata_reuses).toBe(0);
+    } finally {
+      stop();
+    }
+  });
+
   test('whether a table declares examples is read from the table alone', () => {
     // Not frozen, so the answer is computed on every call.
     const table = (conditions = {}) => ({

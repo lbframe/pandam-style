@@ -293,11 +293,16 @@ export function readPlainData(input, fold, maxDepth) {
     });
   };
   const kept = (result) => (result === undefined ? fail('refused') : result);
+  // The optional steps, taken once and as own properties: a step the fold
+  // does not define is absent, whatever `Object.prototype` holds, so every
+  // fold is given exactly the steps it names.
+  const admit = Object.hasOwn(fold, 'admit') ? fold.admit : undefined;
+  const again = Object.hasOwn(fold, 'again') ? fold.again : undefined;
   const onPath = new Set();
   // With `again`: the result of each object read, and the levels of objects
   // it spans, so a later occurrence is refused at the depth where reading it
   // again would be.
-  const read = fold.again === undefined ? null : new Map();
+  const read = again === undefined ? null : new Map();
   let height = 0; // of the value `walk` has just returned
   const walk = (value, level) => {
     const type = typeof value;
@@ -327,7 +332,7 @@ export function readPlainData(input, fold, maxDepth) {
       if (first !== undefined) {
         if (level + first.height - 1 > maxDepth) fail('depth');
         height = first.height;
-        return kept(fold.again(first.result));
+        return kept(again(first.result));
       }
     }
     let proto;
@@ -349,8 +354,7 @@ export function readPlainData(input, fold, maxDepth) {
     const lengthSlot = array ? descriptorOf(value, 'length') : null;
     if (array && lengthSlot === undefined) fail('unreadable');
     const length = array ? lengthSlot.value : 0;
-    if (array && fold.admit !== undefined && !fold.admit(length))
-      fail('refused');
+    if (array && admit !== undefined && !admit(length)) fail('refused');
     let keys;
     try {
       keys = Reflect.ownKeys(value);
@@ -379,7 +383,7 @@ export function readPlainData(input, fold, maxDepth) {
         path.pop();
       }
     } else {
-      if (fold.admit !== undefined && !fold.admit(keys.length)) fail('refused');
+      if (admit !== undefined && !admit(keys.length)) fail('refused');
       for (let index = 0; index < keys.length; index++) {
         const key = keys[index];
         if (typeof key === 'symbol') fail('symbol-key');

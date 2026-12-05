@@ -146,11 +146,20 @@ function reuseKeyOf(inputs, positions, vocabularyShape) {
     size += text.length;
     return text;
   };
+  // `s<length>:<units>`, counted the same way. The bound is checked on the
+  // two lengths before the text is built: a string near the longest the
+  // engine allows cannot be joined to its prefix.
+  const string = (value) => {
+    const prefix = `s${value.length}:`;
+    if (prefix.length + value.length > KEY_LIMIT - size) return undefined;
+    size += prefix.length + value.length;
+    return prefix + value;
+  };
   const read = readPlainData(
     [inputs, positions, vocabularyShape],
     {
       leaf(value) {
-        if (typeof value === 'string') return take(`s${value.length}:${value}`);
+        if (typeof value === 'string') return string(value);
         // Number to string is exact: the reading has refused `-0`.
         if (typeof value === 'number') return take(`n${value};`);
         return take(value === null ? 'z' : value ? 't' : 'f');
@@ -165,7 +174,7 @@ function reuseKeyOf(inputs, positions, vocabularyShape) {
         if (take('{}') === undefined) return undefined;
         let text = '';
         for (let index = 0; index < keys.length; index++) {
-          const name = take(`s${keys[index].length}:${keys[index]}`);
+          const name = string(keys[index]);
           if (name === undefined) return undefined;
           text += name + items[index];
         }
