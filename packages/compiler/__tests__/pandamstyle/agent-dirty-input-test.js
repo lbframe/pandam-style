@@ -93,27 +93,42 @@ function agentRevision(h, mutation) {
 }
 
 /**
- * The `fs` calls the observer watches: what each one is, the object it is
- * called on, and its name.
+ * The `fs` calls the observer watches: what each one is, and its name.
  *
  * These are the synchronous calls that take a path and read from it, which is
  * every way the session and the module graph reach a source file or a
  * directory: content, listing, and metadata. A `stat` of every known file is a
  * visit of every known file, whether or not a byte is read afterwards.
- * `realpathSync.native` is watched where it lives, on the function, because
- * that is how the compiler calls it.
  */
 const WATCHED = [
-  ['reads', () => fs, 'readFileSync'],
-  ['reads', () => fs, 'openSync'],
-  ['listings', () => fs, 'readdirSync'],
-  ['listings', () => fs, 'opendirSync'],
-  ['metadata', () => fs, 'statSync'],
-  ['metadata', () => fs, 'lstatSync'],
-  ['metadata', () => fs, 'existsSync'],
-  ['metadata', () => fs, 'accessSync'],
-  ['metadata', () => fs.realpathSync, 'native'],
+  ['reads', 'readFileSync'],
+  ['reads', 'openSync'],
+  ['listings', 'readdirSync'],
+  ['listings', 'opendirSync'],
+  ['metadata', 'statSync'],
+  ['metadata', 'lstatSync'],
+  ['metadata', 'existsSync'],
+  ['metadata', 'accessSync'],
+  ['metadata', 'realpathSync'],
 ];
+
+/**
+ * The variants a function carries as its own properties.
+ *
+ * `fs.realpathSync.native` is one, and it is the one the compiler calls. A
+ * variant is the same call by another name, so watching a function means
+ * watching its variants: they are found here, not listed, so that none can be
+ * left out.
+ */
+const variantsOf = (fn) =>
+  Object.keys(fn).filter((key) => typeof fn[key] === 'function');
+
+/** Every function the observer replaces: each watched call, then its variants. */
+const watchedFunctions = () =>
+  WATCHED.flatMap(([, name]) => [
+    fs[name],
+    ...variantsOf(fs[name]).map((key) => fs[name][key]),
+  ]);
 
 /**
  * The project-relative path a call was made on, or null when the call is not
@@ -162,9 +177,9 @@ function projectPath(h, target) {
 function projectIo(h, fn) {
   const seen = { reads: [], listings: [], metadata: [] };
   let depth = 0;
-  const spies = WATCHED.map(([kind, owner, name]) => {
-    const real = owner()[name];
-    return jest.spyOn(owner(), name).mockImplementation(function observed(
+  const observe = (owner, name, kind) => {
+    const real = owner[name];
+    return jest.spyOn(owner, name).mockImplementation(function observed(
       target,
       ...rest
     ) {
@@ -177,11 +192,22 @@ function projectIo(h, fn) {
         depth -= 1;
       }
     });
-  });
+  };
+  const spies = [];
+  for (const [kind, name] of WATCHED) {
+    // A variant is hooked on the original function, then carried onto the hook
+    // that replaces that function: `fs.realpathSync.native` stays reachable,
+    // and observed, while `fs.realpathSync` is.
+    const real = fs[name];
+    const variants = variantsOf(real);
+    for (const key of variants) spies.push(observe(real, key, kind));
+    spies.push(observe(fs, name, kind));
+    for (const key of variants) fs[name][key] = real[key];
+  }
   try {
     return { value: fn(), ...seen };
   } finally {
-    for (const spy of spies) spy.mockRestore();
+    for (const spy of spies.reverse()) spy.mockRestore();
   }
 }
 
@@ -311,25 +337,47 @@ describe('Spike 4 Phase A: an explicit mutation set does not cause a project sca
     // The control of the observer itself. The compiler passes strings today, so
     // the full-discovery control above cannot show that a `Buffer` or a `file:`
     // URL would be seen, nor that a metadata call the scan does not make would
-    // be. These are the calls, made directly.
+    // be. These are the calls, made directly and written out here, not derived
+    // from the list the observer hooks: a call missing from that list is a
+    // call this test still makes, and finds unrecorded.
     const h = openProject('valid', D);
     const file = h.src('src/page.js');
     const root = h.roots[0];
     const forms = (p) => [p, Buffer.from(p), pathToFileURL(p)];
-    const current = () => WATCHED.map(([, owner, name]) => owner()[name]);
+    const calls = {
+      reads: [
+        (p) => fs.readFileSync(p),
+        (p) => fs.closeSync(fs.openSync(p, 'r')),
+      ],
+      listings: [
+        (p) => fs.readdirSync(p),
+        (p) => fs.opendirSync(p).closeSync(),
+      ],
+      metadata: [
+        (p) => fs.statSync(p),
+        (p) => fs.lstatSync(p),
+        (p) => fs.existsSync(p),
+        (p) => fs.accessSync(p),
+        (p) => fs.realpathSync(p),
+        (p) => fs.realpathSync.native(p),
+      ],
+    };
+    const current = watchedFunctions;
     const originals = current();
+    // And the reverse: nothing is hooked, variants included, that is not
+    // called below.
+    expect(originals.length).toBe(Object.values(calls).flat().length);
 
     const io = projectIo(h, () => {
-      for (const [kind, owner, name] of WATCHED) {
-        for (const target of forms(kind === 'listings' ? root : file)) {
-          const result = owner()[name](target);
-          if (typeof result === 'number') fs.closeSync(result);
-          else if (typeof result?.closeSync === 'function') result.closeSync();
+      for (const [kind, made] of Object.entries(calls)) {
+        for (const call of made) {
+          for (const target of forms(kind === 'listings' ? root : file)) {
+            call(target);
+          }
         }
       }
     });
-    const times = (kind, rel) =>
-      WATCHED.filter(([k]) => k === kind).flatMap(() => [rel, rel, rel]);
+    const times = (kind, rel) => calls[kind].flatMap(() => [rel, rel, rel]);
     expect(io.reads).toEqual(times('reads', path.relative(h.project, file)));
     expect(io.listings).toEqual(
       times('listings', path.relative(h.project, root)),
