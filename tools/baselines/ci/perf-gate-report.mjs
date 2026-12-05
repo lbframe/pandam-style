@@ -10,30 +10,38 @@
 //   node tools/baselines/ci/perf-gate-report.mjs
 //
 // It reads the dispatch request from the environment (WORKLOADS, MODES,
-// WARMUP, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT) and the job's results from
-// $PERF_ROOT/results, writes report.md there, prints it, and exits 1 unless
-// the request was measured completely and nothing fails.
+// WARMUP, BUDGETS_REV, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT) and the job's
+// results from $PERF_ROOT/results, writes report.md there, prints it, and
+// exits 1 unless the request was measured completely and nothing fails.
 //
-// What must be present comes from the request and from the committed plan of
-// this checkout, never from what the job happens to have produced:
+// `ledgerSchema` derives what the results must be from the request, the
+// committed plan of this checkout and the budgets at BUDGETS_REV, never from
+// what the job happens to have produced. `validateLedger` checks every file
+// against that schema:
 //
-//   - the blocks: one per requested workload and mode, in the planned order,
-//     plus the warm-up when requested, each in the ledger once with exit 0;
-//   - per block: raw.json of the committed plan with exactly the expected
-//     workloads, epochs and sample cells, every sample successful;
-//   - per measured block: 1-minute load readings covering the whole block
-//     (loadavg.tsv, written by the workflow's sampler), the block snapshots
-//     and the readings around each sample, none above the limit;
-//   - per requested gate side: a report of `budgets.mjs gate` on exactly that
-//     side's blocks, with no problem, no refusal, no failing cell, and every
-//     cell of the requested workloads evaluated.
+//   - the ledger: one block per requested workload and mode, in the planned
+//     order, plus the warm-up when requested, each once with exit 0;
+//   - each raw.json: the committed plan, the expected epochs and workloads,
+//     every planned sample once, interleaved in the order measure.mjs runs
+//     them, each successful and holding every budgeted metric, with times
+//     that increase from the start of the block to its end;
+//   - each measured block's load: the sampler's trace (loadavg.tsv) covering
+//     that interval, the block snapshots and the readings around each sample,
+//     none above the limit;
+//   - the derived files: summary.json and each requested side's gate report
+//     must be what summarize.mjs and budgets.mjs compute from those raw files,
+//     and a gate report holds every budget row of BUDGETS_REV exactly once.
 //
-// An `inconclusive` cell is listed and stays green when its reason is
-// statistical. The warm-up's load is shown and not judged.
+// A requested gate side is red on a problem, a refusal, a failing cell or an
+// unevaluated cell of a requested workload. An `inconclusive` cell is listed
+// and stays green when its reason is statistical. The warm-up's load is shown
+// and not judged.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { judge, prepareGate } from '../budgets.mjs';
 import { BENCH, fileSha256, readJson } from '../lib.mjs';
+import { metricsFor, summarizeRun } from '../summarize.mjs';
 
 const RAW_KIND = 'pandamstyle-ce003-raw-results';
 const GATE_KIND = 'pandamstyle-ce003-gate';
@@ -76,11 +84,46 @@ const num = (value, digits = 4) =>
     ? value.toFixed(digits)
     : 'n/a';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// A computed value as it reads back from the file it was written to.
+const asWritten = (value) => JSON.parse(JSON.stringify(value));
 const list = (value) => (Array.isArray(value) ? value : []);
+const isReading = (value) =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const some = (items, limit = 3) =>
   items.length <= limit
     ? items.join('; ')
     : `${items.slice(0, limit).join('; ')}; and ${items.length - limit} more`;
+const cellKey = (s) =>
+  `${s?.epoch} ${s?.workload} ${s?.kind} round ${s?.round}`;
+const rowKey = (row) => `${row?.workload} ${row?.metric}`;
+
+// Every expected key exactly once and no other key; with `ordered`, in the
+// expected order too. The one cardinality rule of the schema: it applies to
+// the blocks of the ledger, the epochs, workloads and samples of a raw file,
+// the runs and the budget rows of a gate report.
+function keyErrors(expected, actual, noun, { ordered = false } = {}) {
+  const errors = [];
+  const counts = new Map(expected.map((key) => [key, 0]));
+  const unexpected = [];
+  for (const key of actual)
+    if (counts.has(key)) counts.set(key, counts.get(key) + 1);
+    else unexpected.push(key);
+  const missing = expected.filter((key) => counts.get(key) === 0);
+  const repeated = expected.filter((key) => counts.get(key) > 1);
+  if (missing.length > 0)
+    errors.push(
+      `${missing.length} of ${expected.length} expected ${noun} are missing (${some(missing)})`,
+    );
+  if (repeated.length > 0)
+    errors.push(`${repeated.length} ${noun} are repeated (${some(repeated)})`);
+  if (unexpected.length > 0)
+    errors.push(
+      `${unexpected.length} ${noun} are not expected (${some(unexpected)})`,
+    );
+  if (ordered && errors.length === 0 && !same(expected, actual))
+    errors.push(`the ${noun} are not in the expected order`);
+  return errors;
+}
 
 // ------------------------------------------------------------------ request
 
@@ -104,7 +147,12 @@ function readRequest(record) {
   }
   if (!['true', 'false'].includes(process.env.WARMUP))
     errors.push('WARMUP must be true or false');
-  for (const name of ['PERF_ROOT', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT'])
+  for (const name of [
+    'PERF_ROOT',
+    'BUDGETS_REV',
+    'GITHUB_RUN_ID',
+    'GITHUB_RUN_ATTEMPT',
+  ])
     if (!process.env[name]) errors.push(`${name} is not set`);
   return {
     errors,
@@ -112,20 +160,54 @@ function readRequest(record) {
     modes,
     warmup: process.env.WARMUP === 'true',
     run: `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`,
+    budgetsRev: process.env.BUDGETS_REV,
   };
 }
 
-// The blocks the Measure step must have run for this request, in its order:
-// the warm-up first, then per workload every mode, rotated by workload.
-function expectedBlocks({ workloads, modes, warmup, run }) {
-  const block = (mode, plan, ids, epochs) => ({
-    mode,
-    plan,
-    workloads: ids,
-    epochs,
-    ledgerWorkloads: ids.join(','),
-    label: `pg-${run}-${mode}-${ids.join('+')}`,
-  });
+// The budgets, plan and manifest of BUDGETS_REV, as the gate reads them.
+function readBudgets(rev) {
+  try {
+    const prepared = prepareGate({ rev });
+    const problems = [...prepared.provenance.problems];
+    if (prepared.budgets == null || prepared.expected == null)
+      problems.push('budgets, manifest or workloads record unavailable');
+    return { prepared, problems };
+  } catch (error) {
+    return { prepared: null, problems: [error.message] };
+  }
+}
+
+// ------------------------------------------------------------------- schema
+
+// What the results of this request must be: the blocks the Measure step runs
+// (the warm-up first, then per workload every mode, rotated by workload), the
+// sample cells and budget rows of each, and the gate report of each side.
+function ledgerSchema(request, record, budgets) {
+  const { workloads, modes, warmup, run } = request;
+  const rows = list(budgets?.budgets);
+  const block = (mode, planId, ids, epochs) => {
+    const plan = { id: planId, ...record.plans[planId] };
+    const cells = [];
+    for (const epoch of epochs)
+      for (const workload of ids)
+        for (const [kind, count] of Object.entries(
+          plan.repetitions?.[workload] ?? {},
+        ))
+          for (let round = 0; round < count; round++)
+            cells.push(cellKey({ epoch, workload, kind, round }));
+    return {
+      mode,
+      // The warm-up follows the installs: its load is shown, not judged.
+      loadJudged: mode !== 'warmup',
+      plan,
+      workloads: ids,
+      epochs,
+      ledgerWorkloads: ids.join(','),
+      label: `pg-${run}-${mode}-${ids.join('+')}`,
+      cells,
+      rows: rows.filter((row) => ids.includes(row.workload)),
+    };
+  };
   const blocks = [];
   if (warmup) {
     const epochs = ['candidate'];
@@ -141,262 +223,400 @@ function expectedBlocks({ workloads, modes, warmup, run }) {
       blocks.push(block(mode.block, 'final', [workload], mode.epochs));
     }),
   );
-  return blocks;
+  const sides = Object.entries(GATE_SIDES)
+    .filter(([mode]) => modes.includes(mode))
+    .map(([mode, side]) => ({
+      side,
+      labels: blocks
+        .filter((b) => b.mode === MODES[mode].block)
+        .map((b) => b.label),
+    }));
+  return { blocks, sides, rows, workloads };
 }
 
-// ------------------------------------------------------------------- ledger
+// --------------------------------------------------------------- validation
 
-function readLedger() {
+// A valid value of one budgeted metric, as budgets.mjs requires it.
+function validFor(row) {
+  if (row.class === 'identity') return (v) => typeof v === 'string';
+  if (row.limit?.mode === 'paired-ratio' || row.limit?.mode === 'absolute')
+    return (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+  return isReading;
+}
+
+function valueOf(metric, result) {
+  try {
+    const value = metric.get(result);
+    return typeof value === 'number' && Number.isNaN(value) ? null : value;
+  } catch {
+    return null;
+  }
+}
+
+// Checks the ledger and every file it names against the schema. Returns the
+// errors, and per block and per gate side what the report shows.
+function validateLedger(schema, context) {
   const errors = [];
+
+  // The ledger: every expected block once, in order, as requested, exit 0.
+  const ledger = [];
   const content = text('blocks.tsv');
-  if (content == null) return { errors: ['blocks.tsv is missing'], rows: [] };
-  const rows = [];
-  for (const line of content.split('\n').filter(Boolean)) {
+  if (content == null) errors.push('blocks.tsv is missing');
+  for (const line of (content ?? '').split('\n').filter(Boolean)) {
     const fields = line.split('\t');
     if (fields.length !== 4 || !/^\d+$/.test(fields[3]))
       errors.push(`unreadable ledger line: ${line}`);
     else {
       const [mode, workloads, label, exit] = fields;
-      rows.push({ mode, workloads, label, exit: Number(exit) });
+      ledger.push({ mode, workloads, label, exit: Number(exit) });
     }
   }
-  return { errors, rows };
-}
+  errors.push(
+    ...keyErrors(
+      schema.blocks.map((block) => block.label),
+      ledger.map((row) => row.label),
+      'blocks',
+      { ordered: true },
+    ).map((error) => `ledger: ${error}`),
+  );
 
-// Each expected block is in the ledger once, as requested, and nothing else.
-function reconcileLedger(expected, ledger) {
-  const errors = [...ledger.errors];
-  for (const block of expected) {
-    const rows = ledger.rows.filter((row) => row.label === block.label);
-    if (rows.length === 0) errors.push(`block ${block.label} did not run`);
-    else if (rows.length > 1)
-      errors.push(`block ${block.label} is in the ledger ${rows.length} times`);
-    else if (
-      rows[0].mode !== block.mode ||
-      rows[0].workloads !== block.ledgerWorkloads
-    )
+  const blocks = schema.blocks.map((block) => {
+    const problems = [];
+    const view = { block, samples: null, failed: null, sampled: 0, max: null };
+    for (const row of ledger.filter((r) => r.label === block.label)) {
+      if (row.mode !== block.mode || row.workloads !== block.ledgerWorkloads)
+        problems.push(`ran as ${row.mode} of ${row.workloads}`);
+      if (row.exit !== 0) problems.push(`exited ${row.exit}`);
+    }
+    const raw = json(`${block.label}/raw.json`);
+    if (raw == null || typeof raw !== 'object') {
       errors.push(
-        `block ${block.label} ran as ${rows[0].mode} of ${rows[0].workloads}`,
+        ...[...problems, 'raw.json is missing or unreadable'].map(
+          (problem) => `block ${block.label}: ${problem}`,
+        ),
       );
-    else if (rows[0].exit !== 0)
-      errors.push(`block ${block.label} exited ${rows[0].exit}`);
-  }
-  const labels = expected.map((block) => block.label);
-  for (const row of ledger.rows)
-    if (!labels.includes(row.label))
-      errors.push(`block ${row.label} was not requested`);
-  if (
-    errors.length === 0 &&
-    !same(
-      ledger.rows.map((row) => row.label),
-      labels,
-    )
-  )
-    errors.push('the blocks did not run in the planned order');
-  return errors;
-}
-
-// ---------------------------------------------------------------- raw files
-
-// Reconciles one block's raw.json with the request and the committed plan.
-function reconcileRaw(block, raw, record, recordSha256) {
-  if (raw == null) return { errors: ['raw.json is missing or unreadable'] };
-  const errors = [];
-  if (raw.schemaVersion !== 1 || raw.kind !== RAW_KIND)
-    errors.push('raw.json is not a CE-00.3 raw result');
-  if (raw.label !== block.label)
-    errors.push(`raw.json is labelled ${raw.label}`);
-  const plan = { id: block.plan, ...record.plans[block.plan] };
-  if (!same(raw.plan, plan))
-    errors.push(`raw.json does not carry the committed ${block.plan} plan`);
-  if (raw.workloadsRecord?.sha256 !== recordSha256)
-    errors.push('raw.json was measured with another workloads record');
-  if (Number.isNaN(Date.parse(raw.startedAt ?? '')))
-    errors.push('raw.json has no start time');
-  if (Number.isNaN(Date.parse(raw.finishedAt ?? '')))
-    errors.push('the run did not finish');
-  const epochs = list(raw.epochs).map((epoch) => epoch?.name);
-  if (!same(epochs, block.epochs))
-    errors.push(`epochs are ${epochs}, not ${block.epochs}`);
-  const workloads = list(raw.workloads).map((workload) => workload?.id);
-  if (!same([...workloads].sort(), [...block.workloads].sort()))
-    errors.push(`workloads are ${workloads}, not ${block.workloads}`);
-
-  // Sample cells: every planned (epoch, workload, kind, round) once, each
-  // successful, and no other sample.
-  const cells = new Map();
-  for (const epoch of block.epochs)
-    for (const workload of block.workloads)
-      for (const [kind, count] of Object.entries(
-        plan.repetitions?.[workload] ?? {},
-      ))
-        for (let round = 0; round < count; round++)
-          cells.set(`${epoch} ${workload} ${kind} round ${round}`, []);
-  const unplanned = [];
-  const samples = list(raw.samples);
-  if (!Array.isArray(raw.samples)) errors.push('raw.json has no sample list');
-  for (const sample of samples) {
-    const key = `${sample?.epoch} ${sample?.workload} ${sample?.kind} round ${sample?.round}`;
-    if (cells.has(key)) cells.get(key).push(sample);
-    else unplanned.push(key);
-  }
-  const keysWhere = (test) =>
-    [...cells].filter(([, found]) => test(found)).map(([key]) => key);
-  const missing = keysWhere((found) => found.length === 0);
-  const repeated = keysWhere((found) => found.length > 1);
-  const failed = keysWhere((found) =>
-    found.some((sample) => sample?.result?.ok !== true),
-  );
-  if (cells.size === 0) errors.push('the plan gives this block no sample');
-  if (missing.length > 0)
-    errors.push(
-      `${missing.length} of ${cells.size} planned samples are missing (${some(missing)})`,
-    );
-  if (repeated.length > 0)
-    errors.push(`${repeated.length} samples are repeated (${some(repeated)})`);
-  if (unplanned.length > 0)
-    errors.push(
-      `${unplanned.length} samples are not planned (${some(unplanned)})`,
-    );
-  if (failed.length > 0)
-    errors.push(`${failed.length} samples failed (${some(failed)})`);
-  return {
-    errors,
-    planned: cells.size,
-    samples: samples.length,
-    failed: failed.length,
-  };
-}
-
-// --------------------------------------------------------------------- load
-
-// Every 1-minute load reading of one block: the sampler's file, the block
-// snapshots of measure.mjs and the readings around each sample.
-function readLoad(block, raw) {
-  const errors = [];
-  const readings = [];
-  const add = (value, source) => {
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 0)
-      readings.push(value);
-    else errors.push(`${source} has no 1-minute load reading`);
-  };
-  const before = list(raw?.load?.before);
-  if (before.length === 0) errors.push('no load snapshot before the block');
-  before.forEach((snapshot, i) =>
-    add(snapshot?.loadavg?.[0], `load snapshot ${i} before the block`),
-  );
-  add(raw?.load?.after?.loadavg?.[0], 'the load snapshot after the block');
-  const unread = [];
-  for (const sample of list(raw?.samples))
-    for (const side of ['loadavgBefore', 'loadavgAfter']) {
-      const value = sample?.load?.[side]?.[0];
-      if (typeof value === 'number' && Number.isFinite(value) && value >= 0)
-        readings.push(value);
-      else unread.push(`sample ${sample?.index} ${side}`);
+      return view;
     }
-  if (unread.length > 0)
-    errors.push(
-      `${unread.length} sample load readings are missing (${some(unread)})`,
+
+    // The run: the committed plan and record, the expected epochs in order,
+    // the expected workloads.
+    if (raw.schemaVersion !== 1 || raw.kind !== RAW_KIND)
+      problems.push('raw.json is not a CE-00.3 raw result');
+    if (raw.label !== block.label)
+      problems.push(`raw.json is labelled ${raw.label}`);
+    if (!same(raw.plan, block.plan))
+      problems.push(
+        `raw.json does not carry the committed ${block.plan.id} plan`,
+      );
+    if (raw.workloadsRecord?.sha256 !== context.recordSha256)
+      problems.push('raw.json was measured with another workloads record');
+    problems.push(
+      ...keyErrors(
+        block.epochs,
+        list(raw.epochs).map((epoch) => epoch?.name),
+        'epochs',
+        { ordered: true },
+      ),
+      ...keyErrors(
+        block.workloads,
+        list(raw.workloads).map((workload) => workload?.id),
+        'workloads',
+      ),
     );
 
-  // The sampler: `<epoch seconds>\t<1-minute load>` per line.
-  const content = text(`${block.label}/loadavg.tsv`);
-  const sampled = [];
-  if (content == null) errors.push('loadavg.tsv is missing');
-  else
-    for (const line of content.split('\n')) {
-      const match = /^(\d+)\t(\d+(?:\.\d+)?)$/.exec(line);
-      if (match == null) {
-        errors.push(`loadavg.tsv has an unreadable line: ${line}`);
-        break;
+    // The samples: every planned cell once, at its own index, in groups of
+    // one sample per epoch for the same workload, kind and round, the epoch
+    // order reversed on odd rounds, rounds never decreasing.
+    const samples = list(raw.samples);
+    view.samples = samples.length;
+    if (!Array.isArray(raw.samples)) problems.push('raw.json has no samples');
+    const cellErrors = keyErrors(block.cells, samples.map(cellKey), 'samples');
+    problems.push(...cellErrors);
+    if (cellErrors.length === 0) {
+      const width = block.epochs.length;
+      let round = 0;
+      let misplaced = null;
+      for (let i = 0; i < samples.length && misplaced == null; i += width) {
+        const group = samples.slice(i, i + width);
+        const [first] = group;
+        const order =
+          first.round % 2 === 0 ? block.epochs : [...block.epochs].reverse();
+        if (
+          !Number.isInteger(first.round) ||
+          first.round < round ||
+          group.some(
+            (s, j) =>
+              s.index !== i + j ||
+              s.round !== first.round ||
+              s.workload !== first.workload ||
+              s.kind !== first.kind ||
+              s.epoch !== order[j],
+          )
+        )
+          misplaced = i;
+        round = first.round;
       }
-      sampled.push({ at: Number(match[1]), load: Number(match[2]) });
-    }
-  readings.push(...sampled.map((reading) => reading.load));
-  const start = Date.parse(raw?.startedAt ?? '') / 1000;
-  const finish = Date.parse(raw?.finishedAt ?? '') / 1000;
-  if (content != null && errors.length === 0) {
-    if (Number.isNaN(start) || Number.isNaN(finish))
-      errors.push('the sampled load cannot be placed: the block has no times');
-    else {
-      let gap = Math.max(
-        sampled[0].at - start,
-        finish - sampled[sampled.length - 1].at,
-      );
-      for (let i = 1; i < sampled.length; i++)
-        gap = Math.max(gap, sampled[i].at - sampled[i - 1].at);
-      if (gap > LOAD_MAX_GAP_SECONDS)
-        errors.push(
-          `the sampled load leaves ${Math.round(gap)} s of the block unobserved`,
+      if (misplaced != null)
+        problems.push(
+          `the samples are not interleaved as planned, from sample ${misplaced} (${cellKey(samples[misplaced])})`,
         );
     }
-  }
-  return {
-    errors,
-    sampled: sampled.length,
-    max: readings.length === 0 ? null : Math.max(...readings),
-  };
-}
 
-// --------------------------------------------------------------------- gate
+    // The observations: every sample successful and of its kind; per epoch
+    // and workload, a budgeted metric valid in every planned sample, any
+    // other metric in all of them or in none.
+    const failed = samples.filter((s) => s?.result?.ok !== true);
+    view.failed = failed.length;
+    if (failed.length > 0)
+      problems.push(
+        `${failed.length} samples failed (${some(failed.map(cellKey))})`,
+      );
+    const mistyped = samples.filter(
+      (s) => s?.result?.ok === true && s.result.kind !== s.kind,
+    );
+    if (mistyped.length > 0)
+      problems.push(
+        `${mistyped.length} samples hold a result of another kind (${some(mistyped.map(cellKey))})`,
+      );
+    if (cellErrors.length === 0 && failed.length + mistyped.length === 0) {
+      let metrics = null;
+      try {
+        metrics = metricsFor(samples);
+      } catch {
+        problems.push('the observations cannot be read');
+      }
+      const incomplete = [];
+      for (const row of block.rows)
+        if (metrics != null && !metrics.some((m) => m.id === row.metric))
+          incomplete.push(`${rowKey(row)}: not measured`);
+      for (const epoch of block.epochs)
+        for (const workload of block.workloads)
+          for (const metric of metrics ?? []) {
+            const planned =
+              block.plan.repetitions?.[workload]?.[metric.kind] ?? 0;
+            if (planned === 0) continue;
+            const row = block.rows.find(
+              (r) => r.workload === workload && r.metric === metric.id,
+            );
+            const valid = row == null ? (v) => v != null : validFor(row);
+            const found = samples.filter(
+              (s) =>
+                s.epoch === epoch &&
+                s.workload === workload &&
+                s.kind === metric.kind &&
+                valid(valueOf(metric, s.result)),
+            ).length;
+            if (
+              row == null ? found !== 0 && found !== planned : found !== planned
+            )
+              incomplete.push(
+                `${epoch} ${workload} ${metric.id}: ${found} of ${planned}`,
+              );
+          }
+      if (incomplete.length > 0)
+        problems.push(
+          `${incomplete.length} metrics are not observed in every planned sample (${some(incomplete)})`,
+        );
+    }
 
-// Checks one side's gate report against the request. Returns the errors and
-// the evaluated cells.
-function reconcileGate(side, report, request, labels) {
-  if (
-    report == null ||
-    typeof report !== 'object' ||
-    report.kind !== GATE_KIND ||
-    !Array.isArray(report.results) ||
-    !Array.isArray(report.problems) ||
-    !Array.isArray(report.refusals)
-  )
-    return { errors: ['the gate produced no valid report'], cells: [] };
-  const errors = [];
-  if (report.candidate !== side || report.reference !== 'alpha1')
-    errors.push(
-      `the gate judged ${report.candidate} against ${report.reference}`,
+    // The times: start of the block, load snapshots before, every sample in
+    // order, load snapshot after, end of the block, never going back.
+    const times = [
+      ['the start of the block', raw.startedAt],
+      ...list(raw.load?.before).map((snapshot, i) => [
+        `load snapshot ${i} before the block`,
+        snapshot?.at,
+      ]),
+      ...samples.map((s, i) => [`sample ${i}`, s?.startedAt]),
+      ['the load snapshot after the block', raw.load?.after?.at],
+      ['the end of the block', raw.finishedAt],
+    ].map(([name, value]) => ({
+      name,
+      at: typeof value === 'string' ? Date.parse(value) / 1000 : NaN,
+    }));
+    const start = times[0].at;
+    const finish = times[times.length - 1].at;
+    let timeError =
+      times.find((time) => Number.isNaN(time.at)) != null
+        ? `${times.find((time) => Number.isNaN(time.at)).name} has no time`
+        : null;
+    for (let i = 1; i < times.length && timeError == null; i++)
+      if (times[i].at < times[i - 1].at)
+        timeError = `${times[i].name} is before ${times[i - 1].name}`;
+    if (timeError == null && !(start < finish))
+      timeError = 'the block has no duration';
+    if (timeError != null)
+      problems.push(`times are out of order: ${timeError}`);
+
+    // The summary is a function of raw.json: the file must be that summary.
+    if (problems.length === 0) {
+      try {
+        view.summary = asWritten(summarizeRun(raw));
+      } catch (error) {
+        problems.push(`the summary cannot be computed: ${error.message}`);
+      }
+      if (
+        view.summary != null &&
+        !same(view.summary, json(`${block.label}/summary.json`))
+      )
+        problems.push('summary.json is not the summary of this raw.json');
+    }
+
+    // The load: the snapshots, the readings around each sample, and the
+    // sampler's trace, which must cover the validated interval of the block.
+    const load = [];
+    const readings = [];
+    const unread = [];
+    const read = (value, source) => {
+      if (isReading(value)) readings.push(value);
+      else unread.push(source);
+    };
+    const before = list(raw.load?.before);
+    if (before.length === 0) load.push('no load snapshot before the block');
+    before.forEach((snapshot, i) =>
+      read(snapshot?.loadavg?.[0], `load snapshot ${i} before the block`),
     );
-  const judged = list(report.load).map((run) => run?.label);
-  if (!same([...judged].sort(), [...labels].sort()))
-    errors.push("the gate did not read exactly this side's blocks");
-  if (report.problems.length > 0)
-    errors.push(`the gate reports ${report.problems.length} problems`);
-  if (report.refusals.length > 0)
-    errors.push(`the gate refuses its input (${report.refusals.length})`);
-  const cells = report.results.filter((cell) => cell?.status !== 'not-run');
-  const count = (status) =>
-    cells.filter((cell) => cell.status === status).length;
-  if (count('fail') > 0) errors.push(`${count('fail')} budget cells fail`);
-  if (report.verdict === 'fail' && errors.length === 0)
-    errors.push('the verdict of the gate is fail');
-  // Requested workloads are evaluated in full, other workloads not at all.
-  for (const workload of request.workloads) {
-    const all = report.results.filter((cell) => cell?.workload === workload);
-    const skipped = all.filter((cell) => cell.status === 'not-run').length;
-    if (all.length === 0) errors.push(`no budget cell for ${workload}`);
-    else if (skipped > 0)
-      errors.push(`${skipped} budget cells of ${workload} were not evaluated`);
-  }
-  const foreign = cells.filter(
-    (cell) => !request.workloads.includes(cell.workload),
-  );
-  if (foreign.length > 0)
-    errors.push(`${foreign.length} cells of workloads that were not requested`);
-  const unknown = cells.filter(
-    (cell) => !['pass', 'fail', 'inconclusive'].includes(cell.status),
-  );
-  if (unknown.length > 0)
-    errors.push(`${unknown.length} cells have an unknown status`);
-  const unjudged = cells.filter(
-    (cell) =>
-      cell.status === 'inconclusive' && !STATISTICAL_REASONS.has(cell.reason),
-  );
-  if (unjudged.length > 0)
-    errors.push(
-      `${unjudged.length} cells are inconclusive for a reason that is not statistical (${some([...new Set(unjudged.map((cell) => cell.reason))])})`,
+    read(raw.load?.after?.loadavg?.[0], 'the load snapshot after the block');
+    samples.forEach((s, i) => {
+      read(s?.load?.loadavgBefore?.[0], `sample ${i} before`);
+      read(s?.load?.loadavgAfter?.[0], `sample ${i} after`);
+    });
+    if (unread.length > 0)
+      load.push(
+        `${unread.length} 1-minute load readings are missing (${some(unread)})`,
+      );
+    const trace = text(`${block.label}/loadavg.tsv`);
+    const sampled = [];
+    let traceError = trace == null ? 'loadavg.tsv is missing' : null;
+    for (const line of trace == null ? [] : trace.split('\n')) {
+      // `<epoch seconds>\t<1-minute load>` per line, in time order.
+      const match = /^(\d+)\t(\d+(?:\.\d+)?)$/.exec(line);
+      if (match == null)
+        traceError = `loadavg.tsv has an unreadable line: ${line}`;
+      else if (sampled.length > 0 && Number(match[1]) < sampled.at(-1).at)
+        traceError = 'loadavg.tsv is not in time order';
+      if (traceError != null) break;
+      sampled.push({ at: Number(match[1]), load: Number(match[2]) });
+    }
+    view.sampled = sampled.length;
+    readings.push(...sampled.map((reading) => reading.load));
+    if (traceError == null && timeError == null) {
+      // The sampler starts before measure.mjs and stops after it.
+      let gap = finish - sampled.at(-1).at;
+      for (let i = 1; i < sampled.length; i++)
+        gap = Math.max(gap, sampled[i].at - sampled[i - 1].at);
+      if (sampled.length < 2)
+        traceError = 'the sampled load has fewer than two readings';
+      else if (sampled[0].at > start)
+        traceError = 'the sampled load starts after the block';
+      else if (gap > LOAD_MAX_GAP_SECONDS)
+        traceError = `the sampled load leaves ${Math.round(gap)} s of the block unobserved`;
+    }
+    if (traceError != null) load.push(traceError);
+    view.max = readings.length === 0 ? null : Math.max(...readings);
+    if (view.max != null && view.max > LOAD_LIMIT)
+      load.push(
+        `the 1-minute load average reached ${num(view.max, 2)}, above ${LOAD_LIMIT}: rerun`,
+      );
+    if (block.loadJudged) problems.push(...load);
+
+    view.complete = problems.length === 0;
+    errors.push(...problems.map((p) => `block ${block.label}: ${p}`));
+    return view;
+  });
+
+  // The gate reports: of each requested side, on exactly its blocks, with
+  // every budget row of the revision once, and equal to what the gate
+  // computes from those raw files.
+  const sides = schema.sides.map(({ side, labels }) => {
+    const problems = [];
+    const report = json(`gate-${side}.json`);
+    const view = { side, report: null, cells: [] };
+    if (
+      report == null ||
+      typeof report !== 'object' ||
+      report.kind !== GATE_KIND ||
+      !Array.isArray(report.results) ||
+      !Array.isArray(report.problems) ||
+      !Array.isArray(report.refusals)
+    ) {
+      errors.push(`budgets of the ${side}: the gate produced no valid report`);
+      return view;
+    }
+    view.report = report;
+    if (report.candidate !== side || report.reference !== 'alpha1')
+      problems.push(
+        `the gate judged ${report.candidate} against ${report.reference}`,
+      );
+    problems.push(
+      ...keyErrors(
+        labels,
+        list(report.load).map((run) => `${run?.label}`),
+        'runs',
+        { ordered: true },
+      ),
+      ...keyErrors(
+        schema.rows.map(rowKey),
+        report.results.map(rowKey),
+        'budget rows',
+      ),
     );
-  return { errors, cells, count };
+    if (report.problems.length > 0)
+      problems.push(`the gate reports ${report.problems.length} problems`);
+    if (report.refusals.length > 0)
+      problems.push(`the gate refuses its input (${report.refusals.length})`);
+    // Requested workloads are evaluated in full, other workloads not at all.
+    const requested = (cell) => schema.workloads.includes(cell?.workload);
+    const evaluated = ['pass', 'fail', 'inconclusive'];
+    const skipped = report.results.filter(
+      (cell) => requested(cell) && !evaluated.includes(cell?.status),
+    );
+    if (skipped.length > 0)
+      problems.push(
+        `${skipped.length} budget rows of the requested workloads were not evaluated (${some(skipped.map(rowKey))})`,
+      );
+    const foreign = report.results.filter(
+      (cell) => !requested(cell) && cell?.status !== 'not-run',
+    );
+    if (foreign.length > 0)
+      problems.push(
+        `${foreign.length} budget rows of workloads that were not requested`,
+      );
+    view.cells = report.results.filter((cell) => cell?.status !== 'not-run');
+    const failing = view.cells.filter((cell) => cell.status === 'fail');
+    if (failing.length > 0)
+      problems.push(`${failing.length} budget cells fail`);
+    const unjudged = view.cells.filter(
+      (cell) =>
+        cell.status === 'inconclusive' && !STATISTICAL_REASONS.has(cell.reason),
+    );
+    if (unjudged.length > 0)
+      problems.push(
+        `${unjudged.length} cells are inconclusive for a reason that is not statistical (${some([...new Set(unjudged.map((cell) => cell.reason))])})`,
+      );
+    if (report.verdict === 'fail' && problems.length === 0)
+      problems.push('the verdict of the gate is fail');
+    let again = null;
+    try {
+      again = asWritten(
+        judge(
+          context.prepared,
+          labels.map((label) => json(`${label}/raw.json`)),
+          { candidate: side },
+        ),
+      );
+    } catch {
+      // No budgets to judge with: the request is already red.
+    }
+    if (!same(again, report))
+      problems.push(
+        `gate-${side}.json is not the gate's report on this side's raw files`,
+      );
+    errors.push(...problems.map((p) => `budgets of the ${side}: ${p}`));
+    return view;
+  });
+
+  return { errors, blocks, sides };
 }
 
 // ------------------------------------------------------------------- report
@@ -411,11 +631,22 @@ function main() {
   out.push('--- start', head('host-start.txt'));
   out.push('--- end', head('host-end.txt'), '```', '');
 
-  const blocks = request.errors.length > 0 ? [] : expectedBlocks(request);
+  let checked = { blocks: [], sides: [] };
   if (request.errors.length === 0) {
-    if (blocks.filter((block) => block.mode !== 'warmup').length === 0)
+    const budgets = readBudgets(request.budgetsRev);
+    red.push(
+      ...budgets.problems.map(
+        (problem) => `budgets at ${request.budgetsRev}: ${problem}`,
+      ),
+    );
+    const schema = ledgerSchema(request, record, budgets.prepared?.budgets);
+    if (schema.blocks.every((block) => block.mode === 'warmup'))
       red.push('no measured block was requested');
-    red.push(...reconcileLedger(blocks, readLedger()));
+    checked = validateLedger(schema, {
+      recordSha256: fileSha256(recordFile),
+      prepared: budgets.prepared,
+    });
+    red.push(...checked.errors);
   }
 
   out.push('### Blocks', '');
@@ -423,45 +654,30 @@ function main() {
     '| Block | Workload | Samples | Planned | Failed | Load readings | Max 1-minute load | Complete |',
   );
   out.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
-  for (const block of blocks) {
-    const raw = json(`${block.label}/raw.json`);
-    const result = reconcileRaw(block, raw, record, fileSha256(recordFile));
-    const load = readLoad(block, raw);
-    const errors = [...result.errors];
-    // The warm-up follows the installs: its load is shown, not judged. A
-    // block without raw.json is already red: its load cannot be placed.
-    if (block.mode !== 'warmup' && raw != null) {
-      errors.push(...load.errors);
-      if (load.max != null && load.max > LOAD_LIMIT)
-        errors.push(
-          `the 1-minute load average reached ${num(load.max, 2)}, above ${LOAD_LIMIT}: rerun`,
-        );
-    }
-    red.push(...errors.map((error) => `block ${block.label}: ${error}`));
+  for (const view of checked.blocks) {
+    const { block } = view;
     out.push(
-      `| ${block.mode} | ${block.ledgerWorkloads} | ${result.samples ?? 'n/a'} | ${result.planned ?? 'n/a'} | ${result.failed ?? 'n/a'} | ${load.sampled} | ${num(load.max, 2)} | ${errors.length === 0 ? 'yes' : 'no'} |`,
+      `| ${block.mode} | ${block.ledgerWorkloads} | ${view.samples ?? 'n/a'} | ${block.cells.length} | ${view.failed ?? 'n/a'} | ${view.sampled} | ${num(view.max, 2)} | ${view.complete ? 'yes' : 'no'} |`,
     );
   }
 
-  for (const block of blocks.filter((b) => b.mode === 'ab')) {
-    const comparisons = list(json(`${block.label}/summary.json`)?.comparisons);
-    const ratios = comparisons.filter(
-      (c) =>
-        c?.pairedRatio != null &&
-        c.reference === 'baseline' &&
-        c.candidate === 'candidate',
-    );
-    if (ratios.length === 0)
-      red.push(
-        `block ${block.label}: summary.json has no candidate/baseline ratio`,
-      );
+  for (const view of checked.blocks.filter((v) => v.block.mode === 'ab')) {
+    const { block } = view;
     out.push(
       '',
       `### Candidate against baseline: ${block.ledgerWorkloads}`,
       '',
     );
+    if (view.summary == null) {
+      out.push('Not shown: the block is not valid.');
+      continue;
+    }
+    const comparisons = list(view.summary.comparisons);
+    const ratios = comparisons.filter((c) => c?.pairedRatio != null);
+    if (ratios.length === 0)
+      red.push(`block ${block.label}: no candidate/baseline ratio`);
     out.push(
-      'Median of per-round ratios candidate/baseline and its 95% bootstrap interval, from `summary.json`.',
+      'Median of per-round ratios candidate/baseline and its 95% bootstrap interval, as `summary.json` holds them.',
       '',
     );
     out.push('| Metric | Pairs | Ratio | Interval | Interleaved | Reading |');
@@ -489,24 +705,14 @@ function main() {
     );
   }
 
-  for (const [mode, side] of Object.entries(GATE_SIDES)) {
-    if (request.errors.length > 0 || !request.modes.includes(mode)) continue;
-    const report = json(`gate-${side}.json`);
-    const labels = blocks
-      .filter((block) => block.mode === MODES[mode].block)
-      .map((block) => block.label);
-    const { errors, cells, count } = reconcileGate(
-      side,
-      report,
-      request,
-      labels,
-    );
-    red.push(...errors.map((error) => `budgets of the ${side}: ${error}`));
+  for (const { side, report, cells } of checked.sides) {
     out.push('', `### Budgets: ${side} against alpha1`, '');
-    if (count == null) {
+    if (report == null) {
       out.push('The gate produced no valid report.');
       continue;
     }
+    const count = (status) =>
+      cells.filter((cell) => cell.status === status).length;
     out.push(
       `Budgets at \`${report.provenance?.commit}\` (${report.provenance?.mode}). Verdict of the tool: \`${report.verdict}\`. Measured cells: ${count('pass')} pass, ${count('fail')} fail, ${count('inconclusive')} inconclusive.`,
       '',

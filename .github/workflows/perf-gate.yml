@@ -18,15 +18,19 @@ run-name: perf-gate of ${{ inputs.candidate_ref }}
 # The gate accepts a run of exactly two epochs, so the three comparisons are
 # separate blocks. Their order rotates from one workload to the next.
 #
-# The report (tools/baselines/ci/perf-gate-report.mjs) derives what must be
-# present from the dispatch inputs and the committed plan. The job is red when:
+# The report (tools/baselines/ci/perf-gate-report.mjs) derives what the results
+# must be from the dispatch inputs, the committed plan and the budgets at
+# `budgets_rev`, and checks every file against it. The job is red when:
 #
 #   - a requested block is absent, ran twice or exited non-zero, or its raw
 #     file is missing or does not hold exactly the planned workload, epochs
-#     and samples, every sample successful;
-#   - a requested gate side (candidate or baseline) has no valid report, fails
-#     a budget cell, reports a problem or a refusal, or leaves a cell of a
-#     requested workload unevaluated;
+#     and samples: each sample once, interleaved in the planned order,
+#     successful, with every budgeted metric and with increasing times;
+#   - `summary.json` or a gate report is not what the tooling computes from
+#     those raw files, or a gate report does not hold every budget row once;
+#   - a requested gate side (candidate or baseline) fails a budget cell,
+#     reports a problem or a refusal, or leaves a cell of a requested workload
+#     unevaluated;
 #   - the 1-minute load average goes above 2 during a measured block (rerun in
 #     that case), or part of the block has no reading. A background sampler
 #     reads it every two seconds for the whole block; the block snapshots and
