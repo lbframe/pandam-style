@@ -1259,6 +1259,316 @@ describe('perf: no meta is not read, unchanged meta is not validated again', () 
     },
   );
 
+  // -------------------------------------------------------------------------
+  // Fix round on the reuse key (review of a6970cdb). R1: the key reads what
+  // validation reads, own data properties by descriptor, and nothing
+  // inherited. R2: the key is bounded, and a key that is not built changes no
+  // diagnostic.
+
+  const reasons = (result) =>
+    (result.diagnostics ?? []).map((d) => [d.rule, d.context.reason]);
+
+  test('a hole the prototype fills is validated, not reused from the dense array', () => {
+    const text = (index) => `Use it in case ${index}.`;
+    const make = (sparse) => {
+      const d = baseDefinition();
+      const usage = [0, 1, 2, 3, 4, 5, 6, 7].map(text);
+      if (sparse) delete usage[7];
+      d.recipes.card.meta = { usage };
+      return d;
+    };
+    const { counts, stop } = counting();
+    let dense;
+    let sparse;
+    let direct;
+    try {
+      // Kept alive, so its table is there to be reused.
+      dense = publicBuild(make(false));
+      // The missing index reads as the dense array's value through `[[Get]]`.
+      // The prototype is extended on purpose, and restored below.
+      // eslint-disable-next-line no-extend-native
+      Object.defineProperty(Array.prototype, 7, {
+        value: text(7),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+      try {
+        sparse = publicBuild(make(true));
+        direct = attempt(make(true));
+      } finally {
+        delete Array.prototype[7];
+      }
+    } finally {
+      stop();
+    }
+    expect(dense.ds).toBeDefined();
+    expect(reasons(sparse)).toEqual([['metadata.malformed', 'hole']]);
+    expect(outcome(sparse)).toEqual(outcome(direct));
+    expect(counts.metadata_reuses).toBe(0);
+    expect(counts.metadata_validations).toBe(3);
+  });
+
+  test('an inherited toJSON hook takes no part in the key', () => {
+    const make = (description) => {
+      const d = baseDefinition();
+      d.recipes.card.meta = { description };
+      return d;
+    };
+    // A hook that leaves every value as it is, except a record of metadata
+    // inputs (`[inputs, positions, vocabulary]`), which it makes constant.
+    // The prototype is extended on purpose, and restored below.
+    let rewritten = 0;
+    // eslint-disable-next-line no-extend-native
+    Object.defineProperty(Object.prototype, 'toJSON', {
+      configurable: true,
+      writable: true,
+      enumerable: false,
+      value() {
+        if (
+          Array.isArray(this) &&
+          this.length === 3 &&
+          Array.isArray(this[0]) &&
+          this[0][0] != null &&
+          this[0][0].slot !== undefined
+        ) {
+          rewritten += 1;
+          return 'constant';
+        }
+        return this;
+      },
+    });
+    let clean;
+    let invalid;
+    try {
+      clean = publicBuild(make('Card.'));
+      invalid = publicBuild(make(''));
+    } finally {
+      delete Object.prototype.toJSON;
+    }
+    expect(clean.ds).toBeDefined();
+    expect(rules(invalid.diagnostics)).toEqual(['metadata.text']);
+    expect(outcome(invalid)).toEqual(outcome(attempt(make(''))));
+    expect(rewritten).toBe(0);
+  });
+
+  // Shapes ingress refuses, so no public input holds them. The key does not
+  // rely on that: each is placed in an ingress copy after the copy was made,
+  // next to a remembered table whose JSON is the same.
+  const AFTER_INGRESS = {
+    'an accessor': [
+      (recipe) => {
+        Object.defineProperty(recipe.meta, 'description', {
+          get: () => 'Card.',
+          enumerable: true,
+          configurable: true,
+        });
+      },
+      'accessor',
+    ],
+    'a non-enumerable property': [
+      (recipe) => {
+        Object.defineProperty(recipe.meta, 'usage', {
+          value: ['Use it.'],
+          enumerable: false,
+        });
+      },
+      'non-enumerable',
+    ],
+    'a property made non-enumerable': [
+      (recipe) => {
+        Object.defineProperty(recipe.meta, 'description', {
+          enumerable: false,
+        });
+      },
+      'non-enumerable',
+    ],
+    'a symbol key': [
+      (recipe) => {
+        recipe.meta[Symbol('extra')] = 'Card.';
+      },
+      'symbol-key',
+    ],
+    'an object of another prototype': [
+      (recipe) => {
+        recipe.meta = Object.assign(new (class Meta {})(), recipe.meta);
+      },
+      'prototype',
+    ],
+    'an array of another prototype': [
+      (recipe) => {
+        Object.setPrototypeOf(
+          recipe.meta.terms,
+          Object.create(Array.prototype),
+        );
+      },
+      'prototype',
+    ],
+    'an array with a named property': [
+      (recipe) => {
+        recipe.meta.terms.extra = 'alpha';
+      },
+      'array-shape',
+    ],
+    'an array accessor': [
+      (recipe) => {
+        Object.defineProperty(recipe.meta.terms, 0, {
+          get: () => 'alpha',
+          enumerable: true,
+          configurable: true,
+        });
+      },
+      'accessor',
+    ],
+  };
+
+  test.each(Object.keys(AFTER_INGRESS))(
+    '%s in an ingress copy is validated, not reused from its plain twin',
+    (name) => {
+      const [alter, reason] = AFTER_INGRESS[name];
+      const make = () => {
+        const d = baseDefinition();
+        d.recipes.card.meta = { description: 'Card.', terms: ['alpha'] };
+        return d;
+      };
+      const { counts, stop } = counting();
+      try {
+        // Kept alive, so its table is there to be reused.
+        const clean = publicBuild(make());
+        expect(clean.ds).toBeDefined();
+        const reused = counts.metadata_reuses;
+        const copy = compiler.snapshotDefinition(make());
+        alter(copy.recipes.card);
+        const keyed = attempt(copy);
+        const definition = make();
+        alter(definition.recipes.card);
+        expect(reasons(keyed)).toEqual([['metadata.malformed', reason]]);
+        expect(outcome(keyed)).toEqual(outcome(attempt(definition)));
+        expect(counts.metadata_reuses).toBe(reused);
+        // The plain twin is still reused afterwards.
+        expect(publicBuild(make()).ds.registry.semantics).toBe(
+          clean.ds.registry.semantics,
+        );
+        expect(counts.metadata_reuses).toBe(reused + 1);
+      } finally {
+        stop();
+      }
+    },
+  );
+
+  // Each value is written with its type and its extent: pairs a looser
+  // encoding would join. Every build is held against the direct one, so a
+  // shared key shows as the other value's table.
+  const onCard = (d, meta) => {
+    d.recipes.card.meta = meta;
+  };
+  const onCondition = (d, meta) => {
+    d.conditions.wide.meta = meta;
+  };
+  const opacity = (value) => ({ examples: [{ property: 'opacity', value }] });
+  const KEPT_APART = {
+    'a number and its digits': [onCondition, opacity(1), opacity('1')],
+    'two strings cut elsewhere': [
+      onCard,
+      { terms: ['ab', 'c'] },
+      { terms: ['a', 'bc'] },
+    ],
+    'one string and its two halves': [
+      onCard,
+      { terms: ['ab'] },
+      { terms: ['a', 'b'] },
+    ],
+    'an array and the array around it': [
+      onCard,
+      { terms: ['a'] },
+      { terms: [['a']] },
+    ],
+    'zero and negative zero': [onCondition, opacity(0), opacity(-0)],
+  };
+
+  test.each(Object.keys(KEPT_APART))('the reuse key keeps %s apart', (name) => {
+    const [place, first, second] = KEPT_APART[name];
+    const make = (meta) => {
+      const d = baseDefinition();
+      place(d, meta);
+      return d;
+    };
+    // The first is valid, so its table is remembered while `kept` lives.
+    const kept = sameAsDirect(make(first));
+    expect(kept.ds).toBeDefined();
+    const other = sameAsDirect(make(second));
+    expect(outcome(other)).not.toEqual(outcome(kept));
+    expect(outcome(sameAsDirect(make(first)))).toEqual(outcome(kept));
+    expect(outcome(sameAsDirect(make(second)))).toEqual(outcome(other));
+  });
+
+  test('an unsupported position added next to unchanged meta is reported', () => {
+    const make = (unsupported) => {
+      const d = baseDefinition();
+      d.meta = META;
+      if (unsupported) d.tokens.meta = META;
+      return d;
+    };
+    const clean = sameAsDirect(make(false));
+    expect(clean.ds).toBeDefined();
+    const refused = sameAsDirect(make(true));
+    expect(reasons(refused)).toEqual([
+      ['metadata.unsupported-position', 'token-category'],
+    ]);
+    expect(sameAsDirect(make(false)).ds).toBeDefined();
+  });
+
+  /** `levels` nested objects, each naming the next one twice, over `leaf`. */
+  const shared = (levels, leaf) => {
+    let node = leaf;
+    for (let i = 0; i < levels; i++) node = { first: node, second: node };
+    return node;
+  };
+
+  // A small graph whose expansion is far beyond any string: the key is not
+  // built, and the diagnostic is the one of the validation.
+  const BEYOND_THE_KEY = {
+    // The review's case: deeper than the metadata depth cap.
+    'twenty shared levels over a 1 KiB string': [
+      () => shared(20, 'x'.repeat(1024)),
+      'depth',
+    ],
+    // Within the depth cap, so only the size bound stops the key; the issue
+    // comes after the graph in validation order.
+    'ten shared levels over a 1 MiB string': [
+      () => ({ usage: shared(10, 'x'.repeat(1024 * 1024)), terms: [-0] }),
+      'negative-zero',
+    ],
+  };
+
+  test.each(Object.keys(BEYOND_THE_KEY))(
+    'metadata of %s keeps its diagnostic',
+    async (name) => {
+      const [meta, reason] = BEYOND_THE_KEY[name];
+      const make = () => {
+        const d = baseDefinition();
+        d.recipes.card.meta = meta();
+        return d;
+      };
+      const { counts, stop } = counting();
+      try {
+        const first = sameAsDirect(make());
+        expect(reasons(first)).toEqual([['metadata.malformed', reason]]);
+        expect(outcome(sameAsDirect(make()))).toEqual(outcome(first));
+        expect(counts.metadata_reuses).toBe(0);
+        expect(counts.metadata_validations).toBe(4);
+      } finally {
+        stop();
+      }
+      // The public session reports it under the metadata code.
+      const session = await sessionResult(make());
+      expect(session.ok).toBe(false);
+      expect(
+        session.diagnostics.map((d) => [d.code, d.rule, d.context.reason]),
+      ).toEqual([['PMS_INVALID_METADATA', 'metadata.malformed', reason]]);
+    },
+  );
+
   test('the build leaves the copy it is given as ingress made it', () => {
     // The ingress marks describe the copy: a build that wrote to it would
     // make them stale. A deep-frozen copy makes any write throw.

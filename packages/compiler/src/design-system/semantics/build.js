@@ -97,52 +97,101 @@ function rememberTable(key, table) {
   REUSABLE.set(key, new WeakRef(table));
 }
 
-// More levels than any input of a clean validation has (`META_CAPS.depth`
-// levels of `meta` under an entity); a cycle runs out of levels.
-const KEY_DEPTH = META_CAPS.depth + 12;
+// The levels of the keyed record down to the deepest object a clean
+// validation reads: the record, the inputs, an entity and its slot, then
+// `META_CAPS.depth` levels of `meta`. A deeper value is refused, so a cycle
+// runs out of levels.
+const KEY_DEPTH = META_CAPS.depth + 4;
 
-/**
- * Whether `JSON.stringify` keeps `value` apart from every other value of the
- * same kind of data. `value` is made of the plain data of a
- * `snapshotDefinition` copy (objects with enumerable string keys, arrays,
- * frozen token marks, primitives) and of plain objects and arrays built
- * here. In such data JSON loses exactly: `undefined` (a property or an array
- * hole), a non-finite number, `-0`, the symbol key of a token mark and a
- * cycle. Each is refused; a mark as a frozen object, a cycle by depth.
- */
-function serializesExactly(value, depth) {
-  const type = typeof value;
-  if (type === 'string' || type === 'boolean') return true;
-  if (type === 'number') return Number.isFinite(value) && !Object.is(value, -0);
-  if (type !== 'object') return false;
-  if (value === null) return true;
-  if (depth === 0) return false;
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i++)
-      if (!serializesExactly(value[i], depth - 1)) return false;
-    return true;
-  }
-  if (Object.isFrozen(value)) return false;
-  // Own keys, and inherited ones if a realm added any: never fewer than JSON
-  // writes.
-  for (const key in value)
-    if (!serializesExactly(value[key], depth - 1)) return false;
-  return true;
-}
+// The longest key, in UTF-16 units. A longer one is not built: the metadata
+// is validated on every build. The bound also limits the work spent on a key,
+// since every value visited adds at least one unit, so a small graph that
+// names the same child many times cannot expand without limit.
+const KEY_LIMIT = 4 * META_CAPS.totalBytes;
+
+const OBJECT_PROTOTYPE = Object.prototype;
+const ARRAY_PROTOTYPE = Array.prototype;
 
 /**
  * The key of one validation: everything `validateMetadata` is given (the
- * metadata inputs, the unsupported positions, the vocabulary shape),
- * serialized as it stands. Two validations with the same key have the same
- * inputs, so the same result. Null when the serialization would not be exact
- * (`serializesExactly`): then the metadata is validated and not remembered.
+ * metadata inputs, the unsupported positions, the vocabulary shape), encoded
+ * as it stands. Null when no faithful key exists within the bounds: then the
+ * metadata is validated and not remembered.
  *
- * Only called for a `snapshotDefinition` copy: plain data, so reading and
- * serializing it runs no author code (I6).
+ * The encoding reads what validation reads and nothing else: prototypes, own
+ * keys and own property descriptors. It performs no `[[Get]]` and calls no
+ * serializer, so no inherited value, accessor or `toJSON` hook can take part.
+ * Each value is written with its type, and a string with its length, so every
+ * encoding is self-delimiting and two different values never share one:
+ *
+ *   string  `s<length>:<units>`     true `t`, false `f`, null `z`
+ *   number  `n<digits>;`            (not `-0`)
+ *   array   `[` elements `]`        (every index an own data property)
+ *   object  `{` (key, value)* `}`   (own keys in order, keys as strings)
+ *
+ * Refused, because validation would see it and the encoding would not, or
+ * because validation refuses it anyway: `undefined`, a function, a symbol, a
+ * bigint, `-0`; an object whose prototype is not this realm's
+ * `Object.prototype`, an array whose prototype is not its `Array.prototype`;
+ * a symbol key (a `token()` mark), an accessor, a non-enumerable property; an
+ * array hole or an array key that is not one of its indexes; more than
+ * `KEY_DEPTH` levels; more than `KEY_LIMIT` units.
+ *
+ * Only called for a `snapshotDefinition` copy.
  */
 function reuseKeyOf(inputs, positions, vocabularyShape) {
-  const record = [inputs, positions, vocabularyShape];
-  return serializesExactly(record, KEY_DEPTH) ? JSON.stringify(record) : null;
+  let key = '';
+  // Appends `text` unless the key would pass the bound.
+  const put = (text) => {
+    if (text.length > KEY_LIMIT - key.length) return false;
+    key += text;
+    return true;
+  };
+  const encode = (value, depth) => {
+    const type = typeof value;
+    if (type === 'string') return put(`s${value.length}:`) && put(value);
+    if (type === 'boolean') return put(value ? 't' : 'f');
+    // Number to string is exact for every number but `-0`, written as `0`.
+    if (type === 'number') return !Object.is(value, -0) && put(`n${value};`);
+    if (type !== 'object') return false;
+    if (value === null) return put('z');
+    if (depth === 0) return false;
+    const keys = Reflect.ownKeys(value);
+    if (Array.isArray(value)) {
+      if (Object.getPrototypeOf(value) !== ARRAY_PROTOTYPE) return false;
+      const length = Object.getOwnPropertyDescriptor(value, 'length').value;
+      // `length` and one key per index: with every index present below, the
+      // array has no hole and no other key.
+      if (keys.length !== length + 1 || !put('[')) return false;
+      for (let index = 0; index < length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, index);
+        if (
+          descriptor === undefined ||
+          !('value' in descriptor) ||
+          !encode(descriptor.value, depth - 1)
+        )
+          return false;
+      }
+      return put(']');
+    }
+    if (Object.getPrototypeOf(value) !== OBJECT_PROTOTYPE || !put('{'))
+      return false;
+    for (const name of keys) {
+      if (typeof name !== 'string') return false;
+      const descriptor = Object.getOwnPropertyDescriptor(value, name);
+      if (
+        descriptor === undefined ||
+        !('value' in descriptor) ||
+        !descriptor.enumerable ||
+        !put(`s${name.length}:`) ||
+        !put(name) ||
+        !encode(descriptor.value, depth - 1)
+      )
+        return false;
+    }
+    return put('}');
+  };
+  return encode([inputs, positions, vocabularyShape], KEY_DEPTH) ? key : null;
 }
 
 /**
