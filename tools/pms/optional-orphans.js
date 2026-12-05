@@ -46,14 +46,30 @@ const MODULES = 'node_modules';
 
 /**
  * The package name the lockfile gives the entry at a location: the entry's
- * `name` for an alias, otherwise what follows the last `node_modules` path
- * segment. Only a complete segment counts: `node_modules/@node_modules/leaf`
- * is the scoped package `@node_modules/leaf`.
+ * `name` for an alias, otherwise the name its path spells. Null when the
+ * location is not a package path.
+ *
+ * The path is read from left to right, as npm nests packages: a
+ * `node_modules` segment, then a package name, which is two segments when
+ * the first starts with `@` and one otherwise; then the same again for a
+ * package nested inside. A segment `node_modules` in the place of a scope or
+ * of a name is part of the name: `node_modules/@node_modules/leaf` is
+ * `@node_modules/leaf`, and `node_modules/@scope/node_modules` is
+ * `@scope/node_modules`.
  */
 function lockedName(location, entry) {
   if (entry.name != null) return entry.name;
   const segments = location.split('/');
-  return segments.slice(segments.lastIndexOf(MODULES) + 1).join('/');
+  let name = null;
+  for (let index = 0; index < segments.length; ) {
+    if (segments[index] !== MODULES) return null;
+    const length = segments[index + 1]?.startsWith('@') ? 2 : 1;
+    const parts = segments.slice(index + 1, index + 1 + length);
+    if (parts.length !== length || parts.includes('')) return null;
+    name = parts.join('/');
+    index += 1 + length;
+  }
+  return name;
 }
 
 /**
@@ -65,6 +81,7 @@ function optionalOrphanRefusal({ packages, location, manifest }) {
     return 'no lockfile entry at this location';
   const entry = packages[location];
   const name = lockedName(location, entry);
+  if (name == null) return 'the lockfile location is not a package path';
   if (manifest?.name !== name || manifest?.version !== entry.version)
     return `installed ${manifest?.name}@${manifest?.version} is not the locked ${name}@${entry.version}`;
   if (entry.optional !== true) return 'the lockfile entry is not optional';

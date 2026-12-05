@@ -148,7 +148,12 @@ const SKIPPED_CYCLE_PARENTS = {
     'cycle-b': null,
   },
 };
-const SCOPED = '@node_modules/leaf';
+// Names with a segment `node_modules`: as the scope, and as the name in a scope.
+// Each is the shared dependency of its two platform-skipped parents.
+const NAMED_LIKE_THE_DIRECTORY = [
+  ['@node_modules/leaf', ['scoped-a', 'scoped-b']],
+  ['@scope/node_modules', ['named-a', 'named-b']],
+];
 const withTarballs = (manifest) =>
   Object.fromEntries(
     Object.entries(manifest).map(([group, dependencies]) => [
@@ -174,14 +179,15 @@ beforeAll(() => {
     pack({ name, cpu: ['wasm32'], dependencies: { child: tarball('child') } });
   for (const name of ['glibc-a', 'glibc-b'])
     pack({ name, libc: ['glibc'], dependencies: { leaf: tarball('leaf') } });
-  // A scope that contains the text `node_modules`.
-  pack({ name: SCOPED });
-  for (const name of ['scoped-a', 'scoped-b'])
-    pack({
-      name,
-      cpu: ['wasm32'],
-      dependencies: { [SCOPED]: tarball(SCOPED) },
-    });
+  for (const [shared, parents] of NAMED_LIKE_THE_DIRECTORY) {
+    pack({ name: shared });
+    for (const name of parents)
+      pack({
+        name,
+        cpu: ['wasm32'],
+        dependencies: { [shared]: tarball(shared) },
+      });
+  }
 });
 
 afterAll(() => {
@@ -215,27 +221,34 @@ describe('accepted: npm left an optional dependency of skipped packages', () => 
     expect(result.passes).toBe(true);
   });
 
-  test('a scoped dependency whose scope contains `node_modules`', () => {
-    const app = install(
-      withTarballs({
-        optionalDependencies: { 'scoped-a': null, 'scoped-b': null },
-      }),
-    );
-    const location = `node_modules/${SCOPED}`;
-    expect(fs.existsSync(path.join(app, location, 'package.json'))).toBe(true);
-    expect(lock(app)[location]).toMatchObject({
-      version: '1.0.0',
-      optional: true,
-    });
-    // npm records no `name`: the location alone names the package.
-    expect(lock(app)[location].name).toBeUndefined();
-    const result = gate(app);
-    expect(result.cleanup).toMatchObject([
-      { name: SCOPED, version: '1.0.0', location },
-    ]);
-    expect(result.passes).toBe(true);
-    expect(fs.existsSync(path.join(app, location))).toBe(false);
-  });
+  test.each(NAMED_LIKE_THE_DIRECTORY)(
+    'the scoped dependency %s',
+    (shared, parents) => {
+      const app = install(
+        withTarballs({
+          optionalDependencies: Object.fromEntries(
+            parents.map((name) => [name, null]),
+          ),
+        }),
+      );
+      const location = `node_modules/${shared}`;
+      expect(fs.existsSync(path.join(app, location, 'package.json'))).toBe(
+        true,
+      );
+      expect(lock(app)[location]).toMatchObject({
+        version: '1.0.0',
+        optional: true,
+      });
+      // npm records no `name`: the location alone names the package.
+      expect(lock(app)[location].name).toBeUndefined();
+      const result = gate(app);
+      expect(result.cleanup).toMatchObject([
+        { name: shared, version: '1.0.0', location },
+      ]);
+      expect(result.passes).toBe(true);
+      expect(fs.existsSync(path.join(app, location))).toBe(false);
+    },
+  );
 
   test('a dependency of two packages skipped for their libc', () => {
     // npm refuses a libc-restricted package where it finds no such libc. It
@@ -380,8 +393,16 @@ describe('the three conditions', () => {
       version: '3.0.0',
       optional: true,
     },
-    // Scopes that contain the text `node_modules`.
+    // Names with a segment `node_modules`.
     'node_modules/@node_modules/leaf': { version: '4.0.0', optional: true },
+    'node_modules/@scope/node_modules': { version: '6.0.0', optional: true },
+    'node_modules/@scope/node_modules/node_modules/leaf': {
+      version: '7.0.0',
+      optional: true,
+    },
+    // Not package paths.
+    'node_modules/@scope': { version: '8.0.0', optional: true },
+    'packages/leaf': { version: '9.0.0', optional: true },
     'node_modules/a/node_modules/@my-node_modules/leaf': {
       version: '5.0.0',
       optional: true,
@@ -401,10 +422,22 @@ describe('the three conditions', () => {
     expect(lockedName('node_modules/kid', { name: 'leaf' })).toBe('leaf');
   });
 
-  test('only a complete `node_modules` path segment ends the name', () => {
+  test('a location is read from the left: directory, then name', () => {
     expect(lockedName('node_modules/@node_modules/leaf', {})).toBe(
       '@node_modules/leaf',
     );
+    expect(lockedName('node_modules/@scope/node_modules', {})).toBe(
+      '@scope/node_modules',
+    );
+    expect(
+      lockedName('node_modules/@scope/node_modules/node_modules/leaf', {}),
+    ).toBe('leaf');
+    expect(
+      lockedName(
+        'node_modules/@node_modules/node_modules/node_modules/@scope/node_modules',
+        {},
+      ),
+    ).toBe('@scope/node_modules');
     expect(
       lockedName('node_modules/a/node_modules/@my-node_modules/leaf', {}),
     ).toBe('@my-node_modules/leaf');
@@ -414,11 +447,25 @@ describe('the three conditions', () => {
   });
 
   test.each([
+    '',
+    'node_modules',
+    'node_modules/@scope',
+    'node_modules/leaf/lib',
+    'node_modules/leaf/node_modules',
+    'node_modules//leaf',
+    'packages/leaf',
+  ])('%j is not a package path', (location) => {
+    expect(lockedName(location, {})).toBe(null);
+  });
+
+  test.each([
     ['node_modules/leaf', 'leaf', '1.0.0'],
     ['node_modules/kid', 'leaf', '2.0.0'],
     ['node_modules/a/node_modules/@scope/leaf', '@scope/leaf', '3.0.0'],
     ['node_modules/tool', 'tool', '1.0.0'],
     ['node_modules/@node_modules/leaf', '@node_modules/leaf', '4.0.0'],
+    ['node_modules/@scope/node_modules', '@scope/node_modules', '6.0.0'],
+    ['node_modules/@scope/node_modules/node_modules/leaf', 'leaf', '7.0.0'],
     [
       'node_modules/a/node_modules/@my-node_modules/leaf',
       '@my-node_modules/leaf',
@@ -434,6 +481,10 @@ describe('the three conditions', () => {
     ['node_modules/leaf', 'review-extra', '99.0.0', /is not the locked/],
     ['node_modules/leaf', 'leaf', '1.0.1', /is not the locked/],
     ['node_modules/@node_modules/leaf', 'leaf', '4.0.0', /is not the locked/],
+    ['node_modules/@scope/node_modules', '', '6.0.0', /is not the locked/],
+    ['node_modules/@scope', '@scope', '8.0.0', /not a package path/],
+    ['node_modules/@scope', undefined, '8.0.0', /not a package path/],
+    ['packages/leaf', 'leaf', '9.0.0', /not a package path/],
     ['node_modules/kid', 'kid', '2.0.0', /is not the locked leaf@2\.0\.0/],
     ['node_modules/leaf', undefined, undefined, /is not the locked/],
     ['node_modules/plain', 'plain', '1.0.0', /not optional/],
