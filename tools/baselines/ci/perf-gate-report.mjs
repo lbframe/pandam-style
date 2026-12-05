@@ -188,12 +188,24 @@ const REPLAYED = {
   'runtime.recipeSelectNsPerCall': 'recordedRecipeSelections',
   'runtime.renderNsPerCall': 'renders',
 };
+// The projections sample.mjs compares between the incremental and the
+// canonical output of an edit, in a consistency sample.
+const PROJECTIONS = [
+  'css',
+  'designModule',
+  'declarations',
+  'manifest',
+  'artifacts',
+  'compiledModules',
+];
 const isPositive = (value) =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 // The type of one metric's value, by its class: a string for an identity, a
 // count or a size for a deterministic output, a positive number for a time
-// or a memory size, which the summary and the gate form ratios of.
+// or a memory size, which the summary and the gate form ratios of. Every
+// field is present: a per-call time is null, never absent, and only when
+// the count it replays is zero.
 function validFor(metric) {
   // A getter that turns a missing field into a string yields 'undefined'.
   if (metric.class === 'identity')
@@ -202,7 +214,7 @@ function validFor(metric) {
   const count = REPLAYED[metric.id];
   return count == null
     ? isPositive
-    : (v, result) => (result[count] === 0 ? v == null : isPositive(v));
+    : (v, result) => (result[count] === 0 ? v === null : isPositive(v));
 }
 
 // What one successful sample of a workload and kind must hold, from the plan
@@ -296,19 +308,21 @@ function ledgerSchema(request, record, budgets) {
 
 // --------------------------------------------------------------- validation
 
+// The value of one metric in a result as it is, null included; undefined
+// when the field, or what holds it, is absent.
 function valueOf(metric, result) {
   try {
-    const value = metric.get(result);
-    return typeof value === 'number' && Number.isNaN(value) ? null : value;
+    return metric.get(result);
   } catch {
-    return null;
+    return undefined;
   }
 }
 
 // How the inner structure of one result differs from its shape: one entry
 // per planned edit in the record's order, each with the planned iterations
 // in order, alternately forward and back, and timed; for a consistency
-// sample, the comparison of every edit too.
+// sample, the comparison of every edit too, each with one boolean per
+// projection.
 function structureError(shape, result) {
   if (!shape.compiles) return null;
   const edits = list(result.incremental);
@@ -337,14 +351,26 @@ function structureError(shape, result) {
           : ''
       }`;
   }
+  if (shape.kind !== 'consistency') return null;
+  const compared = list(result.canonical);
   if (
-    shape.kind === 'consistency' &&
     !same(
-      list(result.canonical).map((edit) => edit?.id),
+      compared.map((edit) => edit?.id),
       shape.edits,
     )
   )
     return 'does not compare every planned edit';
+  for (const edit of compared) {
+    const equal =
+      edit.equal != null && typeof edit.equal === 'object' ? edit.equal : {};
+    const [error] = [
+      ...keyErrors(PROJECTIONS, Object.keys(equal), 'projections'),
+      ...PROJECTIONS.filter((key) => typeof equal[key] !== 'boolean').map(
+        (key) => `projection ${key} is not a boolean`,
+      ),
+    ];
+    if (error != null) return `comparison of edit ${edit.id}: ${error}`;
+  }
   return null;
 }
 
@@ -520,9 +546,11 @@ function validateLedger(schema, context) {
     // The times: start of the block, load snapshots before, every sample
     // from its start to the end of its recorded duration, in order, load
     // snapshot after, end of the block, never going back. A failed sample
-    // records no duration; it is reported above.
+    // records no duration; it is reported above. Every instant is a whole
+    // number of milliseconds, so that an end that meets the next start
+    // compares equal: the recorded times as they are, a duration rounded up.
     const instant = (value) =>
-      typeof value === 'string' ? Date.parse(value) / 1000 : NaN;
+      typeof value === 'string' ? Date.parse(value) : NaN;
     const times = [
       ['the start of the block', instant(raw.startedAt)],
       ...list(raw.load?.before).map((snapshot, i) => [
@@ -532,7 +560,7 @@ function validateLedger(schema, context) {
       ...samples.flatMap((s, i) => {
         const at = instant(s?.startedAt);
         const wall = s?.result?.wallMs;
-        const end = isPositive(wall) ? at + wall / 1000 : NaN;
+        const end = isPositive(wall) ? at + Math.ceil(wall) : NaN;
         return [
           [`sample ${i}`, at],
           [`the end of sample ${i}`, s?.result?.ok === true ? end : at],
@@ -598,12 +626,13 @@ function validateLedger(schema, context) {
     for (const line of trace == null ? [] : trace.split('\n')) {
       // `<epoch seconds>\t<1-minute load>` per line, in time order.
       const match = /^(\d+)\t(\d+(?:\.\d+)?)$/.exec(line);
+      const at = match == null ? NaN : Number(match[1]) * 1000;
       if (match == null)
         traceError = `loadavg.tsv has an unreadable line: ${line}`;
-      else if (sampled.length > 0 && Number(match[1]) < sampled.at(-1).at)
+      else if (sampled.length > 0 && at < sampled.at(-1).at)
         traceError = 'loadavg.tsv is not in time order';
       if (traceError != null) break;
-      sampled.push({ at: Number(match[1]), load: Number(match[2]) });
+      sampled.push({ at, load: Number(match[2]) });
     }
     view.sampled = sampled.length;
     readings.push(...sampled.map((reading) => reading.load));
@@ -616,8 +645,8 @@ function validateLedger(schema, context) {
         traceError = 'the sampled load has fewer than two readings';
       else if (sampled[0].at > start)
         traceError = 'the sampled load starts after the block';
-      else if (gap > LOAD_MAX_GAP_SECONDS)
-        traceError = `the sampled load leaves ${Math.round(gap)} s of the block unobserved`;
+      else if (gap > LOAD_MAX_GAP_SECONDS * 1000)
+        traceError = `the sampled load leaves ${Math.round(gap / 1000)} s of the block unobserved`;
     }
     if (traceError != null) load.push(traceError);
     view.max = readings.length === 0 ? null : Math.max(...readings);
