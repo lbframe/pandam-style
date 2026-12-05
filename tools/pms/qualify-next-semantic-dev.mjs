@@ -869,7 +869,7 @@ export class BrowserProbe {
         {
           executablePath: nextBrowserExecutable(),
           protocolTimeout: 60_000,
-          args: ['--no-sandbox', '--disable-dev-shm-usage'],
+          args: ['--disable-dev-shm-usage'],
         },
       );
       this.browserProfileReport.browserProcess = {
