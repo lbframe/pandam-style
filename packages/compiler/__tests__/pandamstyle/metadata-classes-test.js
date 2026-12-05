@@ -824,6 +824,7 @@ describe('perf: no meta is not read, unchanged meta is not validated again', () 
     'metadata_reads',
     'metadata_reuses',
     'metadata_validations',
+    'metadata_key_entries',
   ];
 
   /** Installs a counter of the metadata build's steps; returns `{ counts, stop }`. */
@@ -1484,6 +1485,24 @@ describe('perf: no meta is not read, unchanged meta is not validated again', () 
       { terms: [['a']] },
     ],
     'zero and negative zero': [onCondition, opacity(0), opacity(-0)],
+    // Fix round 2: an encoding that marks where a string starts or ends
+    // without its length, or that writes an object key without its length,
+    // would join these.
+    'a string and the same text cut at a type mark': [
+      onCard,
+      { usage: ['asb'] },
+      { usage: ['a', 'b'] },
+    ],
+    'a string and the same text cut at a separator': [
+      onCard,
+      { usage: ['a;s:b'] },
+      { usage: ['a', 'b'] },
+    ],
+    'an object key and the key that takes the start of its value': [
+      onCard,
+      { examples: [{ select: { density: 'compact' } }] },
+      { examples: [{ select: { 'densitys7:compac': true } }] },
+    ],
   };
 
   test.each(Object.keys(KEPT_APART))('the reuse key keeps %s apart', (name) => {
@@ -1594,5 +1613,519 @@ describe('perf: no meta is not read, unchanged meta is not validated again', () 
       expect(attempt(copy).ds).toBeDefined();
       expect(JSON.stringify(copy)).toBe(before);
     }
+  });
+
+  // -------------------------------------------------------------------------
+  // Fix round 2 on the reuse key (review of 70350c6d). R1: validation reads
+  // what the key encodes, own data only. One reading (`readPlainData`) serves
+  // the key and the validator's copy, and no serializer hook or inherited
+  // property takes part in validation. Follow-up: the key reads each object
+  // once, and refuses a container before it reads its entries.
+
+  /** Runs `run` with `Object.prototype[name]` defined, then removes it. */
+  function withInherited(name, descriptor, run) {
+    // The prototype is extended on purpose, and restored below.
+    // eslint-disable-next-line no-extend-native
+    Object.defineProperty(Object.prototype, name, {
+      ...descriptor,
+      configurable: true,
+    });
+    try {
+      return run();
+    } finally {
+      delete Object.prototype[name];
+    }
+  }
+
+  /**
+   * Builds `make()` three times: clean; then, with `Object.prototype[name]`
+   * in place, as public input does (the clean table is there to be reused)
+   * and directly (everything is validated). The three outcomes must be one.
+   * `inside` runs with the property in place; its result is returned.
+   */
+  function sameWithInherited(make, name, descriptor, inside = () => null) {
+    const { counts, stop } = counting();
+    let clean;
+    let cached;
+    let direct;
+    let seen;
+    let reuses;
+    try {
+      // Kept alive, so its table is there to be reused.
+      clean = publicBuild(make());
+      reuses = -counts.metadata_reuses;
+      withInherited(name, descriptor, () => {
+        cached = publicBuild(make());
+        reuses += counts.metadata_reuses;
+        direct = attempt(make());
+        seen = inside();
+      });
+    } finally {
+      stop();
+    }
+    // Compared once the prototype is restored: `outcome` serializes.
+    expect(clean.ds).toBeDefined();
+    expect(reuses).toBe(1);
+    expect(outcome(cached)).toEqual(outcome(clean));
+    expect(outcome(direct)).toEqual(outcome(clean));
+    return seen;
+  }
+
+  const onCardOnly = (meta) => () => {
+    const d = baseDefinition();
+    d.recipes.card.meta = meta;
+    return d;
+  };
+  const related = (target, relation = 'related') => ({ relation, target });
+
+  // Each hook rewrites one thing validation used to serialize. `probe` shows
+  // the hook at work on `JSON.stringify`.
+  const SERIALIZED = {
+    // The review's case: the valid `card` -> `button` relation becomes a
+    // self-reference when the `button` address is written as `card`.
+    'the address of a relation target': {
+      meta: { relations: [related({ recipe: 'button' })] },
+      toJSON() {
+        return Object.keys(this).join() === 'recipe' && this.recipe === 'button'
+          ? { recipe: 'card' }
+          : this;
+      },
+      probe: [{ recipe: 'button' }, '{"recipe":"card"}'],
+    },
+    // Two relations to one target become duplicates.
+    'the identity of a relation': {
+      meta: {
+        relations: [
+          related({ recipe: 'button' }),
+          related({ recipe: 'button' }, 'pairs-with'),
+        ],
+      },
+      toJSON() {
+        return Array.isArray(this) &&
+          this.length === 2 &&
+          typeof this[1] === 'string' &&
+          this[1].startsWith('{')
+          ? 'same'
+          : this;
+      },
+      probe: [['related', '{}'], '"same"'],
+    },
+    // A small entity becomes larger than the entity cap.
+    'the own fields of an entity': {
+      meta: { description: 'Card.' },
+      toJSON() {
+        return Object.keys(this).join() === 'description'
+          ? 'x'.repeat(5000)
+          : this;
+      },
+      probe: [{ description: '' }, JSON.stringify('x'.repeat(5000))],
+    },
+  };
+
+  test.each(Object.keys(SERIALIZED))(
+    'an inherited toJSON that rewrites %s changes no result, reused or validated',
+    (name) => {
+      const { meta, toJSON, probe } = SERIALIZED[name];
+      const written = sameWithInherited(
+        onCardOnly(meta),
+        'toJSON',
+        { value: toJSON, writable: true },
+        () => JSON.stringify(probe[0]),
+      );
+      expect(written).toBe(probe[1]);
+    },
+  );
+
+  // Each property is one validation reads from an object that may lack it.
+  // Defined on `Object.prototype`, it must stay unread: the reused table, the
+  // validated one and the clean one are the same.
+  const INHERITED = {
+    'relations, on an entity without any': [
+      'relations',
+      { value: [related({ recipe: 'card' })], writable: true },
+      onCardOnly({ description: 'Card.' }),
+    ],
+    'deprecated, on an entity that is not': [
+      'deprecated',
+      { value: { replacement: { recipe: 'nowhere' } }, writable: true },
+      onCardOnly({ description: 'Card.' }),
+    ],
+    'replacement, on a deprecation without one': [
+      'replacement',
+      { value: { recipe: 'nowhere' }, writable: true },
+      onCardOnly({ deprecated: { reason: 'Use the button.' } }),
+    ],
+    'accessor, on a slot that holds a value': [
+      'accessor',
+      { value: true, writable: true },
+      onCardOnly({ description: 'Card.' }),
+    ],
+    'unreadable, on a slot that holds a value': [
+      'unreadable',
+      { value: true, writable: true },
+      onCardOnly({ description: 'Card.' }),
+    ],
+    'issue, on a snapshot that holds a value': [
+      'issue',
+      { value: { reason: 'depth', field: [] }, writable: true },
+      onCardOnly({ description: 'Card.' }),
+    ],
+    'child keys, for a kind that has none': [
+      'theme',
+      { value: ['description'], writable: true },
+      () => {
+        const d = baseDefinition();
+        d.themes.dark.meta = { description: 'Dark.' };
+        return d;
+      },
+    ],
+    'examples, where no entity declares any': [
+      'examples',
+      { value: [{ slot: 'nowhere' }], writable: true },
+      onCardOnly({ description: 'Card.' }),
+    ],
+    'examples, next to an entity that declares one': [
+      'examples',
+      { value: [{ slot: 'nowhere' }], writable: true },
+      () => {
+        const d = baseDefinition();
+        d.conditions.wide.meta = {
+          examples: [{ property: 'opacity', value: 1 }],
+        };
+        d.recipes.card.meta = { description: 'Card.' };
+        return d;
+      },
+    ],
+    'system, on a table without system metadata': [
+      'system',
+      { value: { examples: [{ slot: 'nowhere' }] }, writable: true },
+      onCardOnly({ description: 'Card.' }),
+    ],
+    'system, read-only, on a table with system metadata': [
+      'system',
+      { value: undefined, writable: false },
+      () => {
+        const d = baseDefinition();
+        d.meta = { description: 'The system.' };
+        return d;
+      },
+    ],
+  };
+
+  test.each(Object.keys(INHERITED))(
+    'an inherited %s is not read: the result is the clean one, reused or validated',
+    (name) => {
+      const [property, descriptor, make] = INHERITED[name];
+      sameWithInherited(make, property, descriptor);
+    },
+  );
+
+  test('whether a table declares examples is read from the table alone', () => {
+    // Not frozen, so the answer is computed on every call.
+    const table = (conditions = {}) => ({
+      tokens: {},
+      themes: {},
+      conditions,
+      recipes: { card: { description: 'Card.' } },
+      propertyDomains: {},
+    });
+    const examples = [{ property: 'opacity', value: 1 }];
+    expect(compiler.declaresExamples(table())).toBe(false);
+    expect(compiler.declaresExamples(table({ wide: { examples } }))).toBe(true);
+    // Nor is an empty table given metadata it does not hold.
+    const empty = { ...table(), recipes: {} };
+    expect(compiler.isEmptySemantics(empty)).toBe(true);
+    expect(
+      withInherited('system', { value: {}, writable: true }, () =>
+        compiler.isEmptySemantics(empty),
+      ),
+    ).toBe(true);
+    for (const [name, value] of [
+      ['examples', examples],
+      ['system', { examples }],
+    ]) {
+      expect([
+        name,
+        withInherited(name, { value, writable: true }, () =>
+          compiler.declaresExamples(table()),
+        ),
+      ]).toEqual([name, false]);
+    }
+  });
+
+  test('an inherited `value` does not turn an accessor into data', () => {
+    // Built before the property is inherited: a descriptor would inherit it.
+    const getter = { get: () => 'Card.', enumerable: true, configurable: true };
+    const object = Object.defineProperty({}, 'description', getter);
+    const array = Object.defineProperty([], 0, getter);
+    const d = baseDefinition();
+    Object.defineProperty(d.recipes.zzsecret, 'meta', getter);
+    const inherited = { slots: { inner: { description: 'Inherited.' } } };
+    const read = withInherited(
+      'value',
+      { value: inherited, writable: true },
+      () => ({
+        object: compiler.snapshotMetadata(object),
+        array: compiler.snapshotMetadata(array),
+        slots: compiler
+          .collectMetaInputs(d)
+          .entities.map((entity) => [entity.kind, Object.keys(entity.slot)]),
+        order: [...compiler.privateEntityOrder(d).keys()],
+      }),
+    );
+    expect(read.object).toEqual({
+      issue: { reason: 'accessor', field: [{ index: 0 }] },
+    });
+    expect(read.array).toEqual({ issue: { reason: 'accessor', field: [0] } });
+    expect(read.slots).toEqual([['recipe', ['accessor']]]);
+    // The accessor slot has no value, so no child of it is ranked.
+    expect(read.order).toEqual(['{"recipe":"zzsecret"}']);
+  });
+
+  test('an inherited `issue` hides no child from the private order', () => {
+    const d = baseDefinition();
+    d.recipes.zzsecret.meta = { slots: { inner: { description: 'Inner.' } } };
+    const clean = [...compiler.privateEntityOrder(d).keys()];
+    expect(clean).toEqual([
+      '{"recipe":"zzsecret","slot":"inner"}',
+      '{"recipe":"zzsecret"}',
+    ]);
+    expect(
+      withInherited('issue', { value: {}, writable: true }, () => [
+        ...compiler.privateEntityOrder(d).keys(),
+      ]),
+    ).toEqual(clean);
+  });
+
+  test('plainJson is the JSON text of plain data, and reads nothing else', () => {
+    // Built from code units, so the source stays ASCII.
+    const u = (...codes) => String.fromCharCode(...codes);
+    const sparse = [1, 2, 3];
+    delete sparse[1];
+    const corpus = [
+      'text',
+      '',
+      `q"\\${u(0x01, 0x0a, 0x7f, 0xe9, 0x2028, 0x4e2d)}`,
+      `lone ${u(0xd800)} and pair ${u(0xd83d, 0xde00)}`,
+      0,
+      -0,
+      1.5,
+      1e21,
+      1e-7,
+      -12,
+      NaN,
+      Infinity,
+      true,
+      false,
+      null,
+      undefined,
+      () => {},
+      [],
+      {},
+      [undefined, () => {}, null, 'x'],
+      { a: undefined, b: () => {}, c: 1 },
+      sparse,
+      { 'a"b': [u(0x2029), { nested: [1, [2, { three: null }]] }] },
+      { b: 1, a: { d: [true, false], c: '' } },
+      withKey('__proto__', { toJSON: 'not a function' }),
+      { recipe: 'card', component: { module: 'ui/card', export: 'Card' } },
+    ];
+    const expected = corpus.map((value) => JSON.stringify(value));
+    expect(corpus.map(compiler.plainJson)).toEqual(expected);
+    // No serializer hook is looked up.
+    expect(
+      withInherited('toJSON', { value: () => 'hooked', writable: true }, () =>
+        corpus.map(compiler.plainJson),
+      ),
+    ).toEqual(expected);
+    // A hole is not read from the prototype, as `JSON.stringify` reads it.
+    const filled = (run) => {
+      // eslint-disable-next-line no-extend-native
+      Object.defineProperty(Array.prototype, 1, {
+        value: 'inherited',
+        writable: true,
+        configurable: true,
+      });
+      try {
+        return run();
+      } finally {
+        delete Array.prototype[1];
+      }
+    };
+    expect(filled(() => JSON.stringify(sparse))).toBe('[1,"inherited",3]');
+    expect(filled(() => compiler.plainJson(sparse))).toBe('[1,null,3]');
+  });
+
+  test('an address has one key, whatever Object.prototype holds', () => {
+    const addresses = [
+      { system: true },
+      { recipe: 'card', slot: 'label' },
+      { value: 'danger', variant: 'tone', recipe: 'button' },
+      { component: { export: 'Card', module: 'ui/card' } },
+      { token: 'colors.paper' },
+    ];
+    const keys = addresses.map(compiler.addressKey);
+    expect(keys).toEqual(
+      addresses.map((address) =>
+        JSON.stringify(compiler.canonicalAddress(address)),
+      ),
+    );
+    expect(keys[2]).toBe(
+      '{"recipe":"button","variant":"tone","value":"danger"}',
+    );
+    expect(
+      withInherited('toJSON', { value: () => 'hooked', writable: true }, () =>
+        addresses.map(compiler.addressKey),
+      ),
+    ).toEqual(keys);
+    // An inherited setter takes no field of the canonical form.
+    expect(
+      withInherited('recipe', { get: () => undefined, set() {} }, () =>
+        addresses.map(compiler.addressKey),
+      ),
+    ).toEqual(keys);
+  });
+
+  /** The entries the reuse key reads for `meta` on the card recipe. */
+  function keyEntries(meta) {
+    const { counts, stop } = counting();
+    try {
+      sameAsDirect(onCardOnly(meta)());
+      // One key for the public build; the direct build has none.
+      return counts.metadata_key_entries;
+    } finally {
+      stop();
+    }
+  }
+
+  test('the key reads an object once, however many paths lead to it', () => {
+    // `levels` nested objects with two entries each, the next one named once.
+    const chain = (levels, leaf) => {
+      let node = leaf;
+      for (let i = 0; i < levels; i++) node = { first: node, second: 'x' };
+      return node;
+    };
+    // Ten distinct objects either way; the shared graph has 2^10 paths.
+    expect(keyEntries(shared(10, 'leaf'))).toBe(keyEntries(chain(10, 'leaf')));
+    // Each further object adds its own entries, and nothing else.
+    expect(keyEntries(shared(10, 'leaf'))).toBe(
+      keyEntries(shared(5, 'leaf')) + 2 * 5,
+    );
+  });
+
+  const WIDE = 20001;
+  const WIDE_CONTAINERS = {
+    array: () => new Array(WIDE).fill(0),
+    object: () =>
+      Object.fromEntries(Array.from({ length: WIDE }, (_, i) => [`k${i}`, 0])),
+  };
+
+  test.each(Object.keys(WIDE_CONTAINERS))(
+    'a wide %s is refused by its entry count when the key has less room left',
+    (name) => {
+      const wide = WIDE_CONTAINERS[name];
+      // Alone, the container fits: every entry is read.
+      expect(keyEntries({ usage: [wide()] })).toBeGreaterThan(WIDE);
+      // After a string that leaves fewer units than it has entries, none is.
+      const filler = 'x'.repeat(4 * compiler.META_CAPS.totalBytes - WIDE);
+      expect(keyEntries({ usage: [filler, wide()] })).toBeLessThan(100);
+    },
+  );
+
+  test('a refused container is not listed: an array by its length, an object before its entries', () => {
+    const traced = (target) => {
+      const operations = [];
+      const proxy = new Proxy(target, {
+        ownKeys(inner) {
+          operations.push('ownKeys');
+          return Reflect.ownKeys(inner);
+        },
+        getOwnPropertyDescriptor(inner, key) {
+          operations.push(`descriptor ${String(key)}`);
+          return Reflect.getOwnPropertyDescriptor(inner, key);
+        },
+      });
+      return { proxy, operations };
+    };
+    const fold = (admit) => ({
+      leaf: () => 0,
+      array: () => 0,
+      object: () => 0,
+      admit,
+    });
+    const array = traced(WIDE_CONTAINERS.array());
+    expect(
+      compiler.readPlainData(
+        [array.proxy],
+        fold((n) => n < WIDE),
+        4,
+      ),
+    ).toEqual({ issue: { reason: 'refused', field: [0] } });
+    expect(array.operations).toEqual(['descriptor length']);
+    const object = traced(WIDE_CONTAINERS.object());
+    expect(
+      compiler.readPlainData(
+        { wide: object.proxy },
+        fold((n) => n < WIDE),
+        4,
+      ),
+    ).toEqual({ issue: { reason: 'refused', field: [{ index: 0 }] } });
+    expect(object.operations).toEqual(['ownKeys']);
+    // Admitted, the same containers are read in full.
+    expect(
+      compiler.readPlainData(
+        [array.proxy, object.proxy],
+        fold(() => true),
+        4,
+      ),
+    ).toEqual({ value: 0 });
+    expect(array.operations).toHaveLength(1 + 2 + WIDE);
+    expect(object.operations).toHaveLength(1 + 1 + WIDE);
+  });
+
+  test('with `again`, an object is read once and the depth bound holds', () => {
+    const counted = () => {
+      const seen = { objects: 0, repeats: 0 };
+      const fold = {
+        leaf: (value) => value,
+        array: (items) => items,
+        object(keys, items) {
+          seen.objects += 1;
+          return items;
+        },
+        again(result) {
+          seen.repeats += 1;
+          return result;
+        },
+      };
+      return { seen, fold };
+    };
+    const graph = shared(10, { text: 'leaf' });
+    const once = counted();
+    expect(compiler.readPlainData(graph, once.fold, 11).value).toBeDefined();
+    expect(once.seen).toEqual({ objects: 11, repeats: 10 });
+    // Without `again`, every path is read: the validator's copy.
+    const every = counted();
+    delete every.fold.again;
+    expect(compiler.readPlainData(graph, every.fold, 11).value).toBeDefined();
+    expect(every.seen).toEqual({ objects: 2 ** 11 - 1, repeats: 0 });
+    // An object of three levels, first read within the bound, then one level
+    // lower: the second occurrence is refused as its first reading would be.
+    const three = { a: { b: {} } };
+    const deep = { near: three, far: { lower: three } };
+    for (const { fold } of [counted(), every]) {
+      expect(compiler.readPlainData(deep, fold, 5).value).toBeDefined();
+      expect(compiler.readPlainData(deep, fold, 4).issue.reason).toBe('depth');
+      expect(
+        compiler.readPlainData({ near: three }, fold, 4).value,
+      ).toBeDefined();
+    }
+    // The two folds of the build are that one reading.
+    expect(compiler.snapshotMetadata(deep, { depth: 4 })).toEqual({
+      issue: {
+        reason: 'depth',
+        field: [{ index: 1 }, { index: 0 }, { index: 0 }, { index: 0 }],
+      },
+    });
   });
 });

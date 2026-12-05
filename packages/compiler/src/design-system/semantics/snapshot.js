@@ -11,9 +11,11 @@
  * `collectMetaInputs` is the single reader of `meta` positions in a
  * definition: the registry, the ordinals of private entities and
  * `resolvePrivateEntity` all use it, so a position cannot be read in one place
- * and missed in another. `snapshotMetadata` copies one `meta` value into
- * frozen plain data, reading descriptors before values, so the compiler never
- * invokes an author accessor (I6).
+ * and missed in another. `readPlainData` is the single reading of a value:
+ * prototypes, own keys and own property descriptors, so the compiler never
+ * invokes an author accessor (I6) and never reads through a prototype.
+ * `snapshotMetadata` (the validator's frozen copy) and the reuse key of
+ * build.js are two folds of that one reading.
  */
 
 import { PATTERN_IDS } from '../patterns/compile';
@@ -53,7 +55,7 @@ export function metaSlotOf(record) {
     return { unreadable: true };
   }
   if (descriptor === undefined) return undefined;
-  return 'value' in descriptor
+  return Object.hasOwn(descriptor, 'value')
     ? { value: descriptor.value }
     : { accessor: true };
 }
@@ -93,10 +95,14 @@ export function collectMetaInputs(definition) {
   }
 }
 
+// `unreadable` is an own property of every result, so a reader of it never
+// reaches `Object.prototype`.
+
 function collectMetaInputsUnguarded(definition) {
   const entities = [];
   const positions = [];
-  if (!isCollection(definition)) return { entities, positions };
+  if (!isCollection(definition))
+    return { entities, positions, unreadable: false };
   const own = (record, key) =>
     isCollection(record) && Object.hasOwn(record, key)
       ? record[key]
@@ -231,111 +237,11 @@ function collectMetaInputsUnguarded(definition) {
       });
     }
   }
-  return { entities, positions };
+  return { entities, positions, unreadable: false };
 }
 
 /** The pattern ids a system `meta.patterns` map may name. */
 export const PATTERN_ID_SET = new Set(PATTERN_IDS);
-
-/**
- * Copies one `meta` value into frozen plain data, or reports why it cannot.
- * Returns `{ value }` or `{ issue: { reason, field } }`. Strings are kept by
- * reference: nothing is measured or copied twice.
- */
-export function snapshotMetadata(input, caps = META_CAPS) {
-  const onPath = new Set();
-  // Every reflective operation on an author object is guarded: a throwing or
-  // lying Proxy trap becomes the closed reason `unreadable`, never a raw
-  // error carrying author text (fix round 1, B5).
-  const guard = (op, field) => {
-    try {
-      return op();
-    } catch (error) {
-      if (error instanceof MetaIssue) throw error;
-      throw issue('unreadable', field);
-    }
-  };
-  const describe = (value, key, field) => {
-    const descriptor = guard(
-      () => Object.getOwnPropertyDescriptor(value, key),
-      field,
-    );
-    if (descriptor === undefined) throw issue('unreadable', field);
-    return descriptor;
-  };
-  const walk = (value, field, depth) => {
-    const type = typeof value;
-    if (type === 'string' || type === 'boolean') return value;
-    if (type === 'number') {
-      if (!Number.isFinite(value)) throw issue('non-finite', field);
-      if (Object.is(value, -0)) throw issue('negative-zero', field);
-      return value;
-    }
-    if (value === null) return null;
-    if (type === 'undefined') throw issue('undefined', field);
-    if (type === 'function') throw issue('function', field);
-    if (type !== 'object') throw issue(type, field);
-    if (depth > caps.depth) throw issue('depth', field);
-    if (onPath.has(value)) throw issue('cycle', field);
-    const proto = guard(() => Object.getPrototypeOf(value), field);
-    const array = guard(() => Array.isArray(value), field);
-    if (
-      array
-        ? proto !== Array.prototype
-        : proto !== Object.prototype && proto !== null
-    ) {
-      throw issue('prototype', field);
-    }
-    onPath.add(value);
-    const keys = guard(() => Reflect.ownKeys(value), field);
-    let out;
-    if (array) {
-      const length = describe(value, 'length', field).value;
-      for (const key of keys) {
-        if (key === 'length') continue;
-        if (
-          typeof key !== 'string' ||
-          !/^(?:0|[1-9][0-9]*)$/.test(key) ||
-          Number(key) >= length
-        )
-          throw issue('array-shape', field);
-      }
-      out = [];
-      for (let i = 0; i < length; i++) {
-        const descriptor = guard(
-          () => Object.getOwnPropertyDescriptor(value, String(i)),
-          [...field, i],
-        );
-        if (descriptor === undefined) throw issue('hole', [...field, i]);
-        if (!('value' in descriptor)) throw issue('accessor', [...field, i]);
-        out.push(walk(descriptor.value, [...field, i], depth + 1));
-      }
-    } else {
-      out = {};
-      keys.forEach((key, index) => {
-        if (typeof key === 'symbol') throw issue('symbol-key', field);
-        const at = [...field, { index }];
-        const descriptor = describe(value, key, at);
-        if (!('value' in descriptor)) throw issue('accessor', at);
-        if (!descriptor.enumerable) throw issue('non-enumerable', at);
-        Object.defineProperty(out, key, {
-          value: walk(descriptor.value, at, depth + 1),
-          enumerable: true,
-          writable: true,
-          configurable: true,
-        });
-      });
-    }
-    onPath.delete(value);
-    return Object.freeze(out);
-  };
-  try {
-    return { value: walk(input, [], 1) };
-  } catch (error) {
-    if (error instanceof MetaIssue) return { issue: error.detail };
-    throw error;
-  }
-}
 
 class MetaIssue extends Error {
   constructor(detail) {
@@ -343,7 +249,232 @@ class MetaIssue extends Error {
     this.detail = detail;
   }
 }
-const issue = (reason, field) => new MetaIssue({ reason, field });
+
+const INDEX_KEY = /^(?:0|[1-9][0-9]*)$/;
+
+/**
+ * The single reading of a value as plain data. The validator's copy
+ * (`snapshotMetadata`) and the reuse key (build.js `reuseKeyOf`) are folds of
+ * this one walk, so neither can read something the other does not.
+ *
+ * It reads prototypes, own keys and own property descriptors, and takes a
+ * value from a data descriptor only. It performs no `[[Get]]`, so no accessor,
+ * no inherited property and no serializer hook takes part. Every reflective
+ * operation is guarded: a throwing or lying Proxy trap becomes the closed
+ * reason `unreadable`, never a raw error carrying author text (fix round 1,
+ * B5).
+ *
+ * `fold` builds the result from the leaves up:
+ *
+ *   leaf(value)          a string, a boolean, null, a finite number but `-0`
+ *   array(items)         the results of the elements, in index order
+ *   object(keys, items)  the own keys in order, and the results of their values
+ *   admit(count)         optional: false refuses a container of `count`
+ *                        entries before any entry is read (for an array,
+ *                        before its keys are listed)
+ *   again(result)        optional: with it, an object is read once, and each
+ *                        later occurrence is given the result of the first
+ *
+ * A step that returns `undefined`, or an `admit` that returns false, ends the
+ * reading with the reason `refused`.
+ *
+ * Returns `{ value }` or `{ issue: { reason, field } }`, `field` in index
+ * form (§3.9). An object below `maxDepth` levels is the issue `depth`, with
+ * or without `again`.
+ */
+export function readPlainData(input, fold, maxDepth) {
+  // The position being read: an index for an array element, `~index` for the
+  // key of an object at that rank.
+  const path = [];
+  const fail = (reason) => {
+    throw new MetaIssue({
+      reason,
+      field: path.map((step) => (step < 0 ? { index: ~step } : step)),
+    });
+  };
+  const kept = (result) => (result === undefined ? fail('refused') : result);
+  const onPath = new Set();
+  // With `again`: the result of each object read, and the levels of objects
+  // it spans, so a later occurrence is refused at the depth where reading it
+  // again would be.
+  const read = fold.again === undefined ? null : new Map();
+  let height = 0; // of the value `walk` has just returned
+  const walk = (value, level) => {
+    const type = typeof value;
+    if (type === 'number') {
+      if (!Number.isFinite(value)) fail('non-finite');
+      if (Object.is(value, -0)) fail('negative-zero');
+    } else if (type === 'object') {
+      if (value !== null) return walkObject(value, level);
+    } else if (type !== 'string' && type !== 'boolean') {
+      fail(type); // undefined, function, symbol, bigint
+    }
+    height = 0;
+    return kept(fold.leaf(value));
+  };
+  const descriptorOf = (value, key) => {
+    try {
+      return Object.getOwnPropertyDescriptor(value, key);
+    } catch {
+      return fail('unreadable');
+    }
+  };
+  const walkObject = (value, level) => {
+    if (level > maxDepth) fail('depth');
+    if (onPath.has(value)) fail('cycle');
+    if (read !== null) {
+      const first = read.get(value);
+      if (first !== undefined) {
+        if (level + first.height - 1 > maxDepth) fail('depth');
+        height = first.height;
+        return kept(fold.again(first.result));
+      }
+    }
+    let proto;
+    let array;
+    try {
+      proto = Object.getPrototypeOf(value);
+      array = Array.isArray(value);
+    } catch {
+      fail('unreadable');
+    }
+    if (
+      array
+        ? proto !== Array.prototype
+        : proto !== Object.prototype && proto !== null
+    )
+      fail('prototype');
+    onPath.add(value);
+    // An array gives its entry count without listing its keys.
+    const lengthSlot = array ? descriptorOf(value, 'length') : null;
+    if (array && lengthSlot === undefined) fail('unreadable');
+    const length = array ? lengthSlot.value : 0;
+    if (array && fold.admit !== undefined && !fold.admit(length))
+      fail('refused');
+    let keys;
+    try {
+      keys = Reflect.ownKeys(value);
+    } catch {
+      fail('unreadable');
+    }
+    const items = [];
+    let tall = 0;
+    if (array) {
+      for (const key of keys) {
+        if (key === 'length') continue;
+        if (
+          typeof key !== 'string' ||
+          !INDEX_KEY.test(key) ||
+          Number(key) >= length
+        )
+          fail('array-shape');
+      }
+      for (let index = 0; index < length; index++) {
+        path.push(index);
+        const descriptor = descriptorOf(value, index);
+        if (descriptor === undefined) fail('hole');
+        if (!Object.hasOwn(descriptor, 'value')) fail('accessor');
+        items.push(walk(descriptor.value, level + 1));
+        if (height > tall) tall = height;
+        path.pop();
+      }
+    } else {
+      if (fold.admit !== undefined && !fold.admit(keys.length)) fail('refused');
+      for (let index = 0; index < keys.length; index++) {
+        const key = keys[index];
+        if (typeof key === 'symbol') fail('symbol-key');
+        path.push(~index);
+        const descriptor = descriptorOf(value, key);
+        if (descriptor === undefined) fail('unreadable');
+        if (!Object.hasOwn(descriptor, 'value')) fail('accessor');
+        if (!descriptor.enumerable) fail('non-enumerable');
+        items.push(walk(descriptor.value, level + 1));
+        if (height > tall) tall = height;
+        path.pop();
+      }
+    }
+    onPath.delete(value);
+    const result = kept(array ? fold.array(items) : fold.object(keys, items));
+    height = tall + 1;
+    if (read !== null) read.set(value, { result, height });
+    return result;
+  };
+  try {
+    return { value: walk(input, 1) };
+  } catch (error) {
+    if (error instanceof MetaIssue) return { issue: error.detail };
+    throw error;
+  }
+}
+
+// The validator's fold: a frozen copy. Strings are kept by reference: nothing
+// is measured or copied twice.
+const FROZEN_COPY = {
+  leaf: (value) => value,
+  array: (items) => Object.freeze(items),
+  object(keys, items) {
+    const out = {};
+    for (let index = 0; index < keys.length; index++) {
+      Object.defineProperty(out, keys[index], {
+        value: items[index],
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return Object.freeze(out);
+  },
+};
+
+/**
+ * Copies one `meta` value into frozen plain data, or reports why it cannot:
+ * `readPlainData` with the copy as its fold. Returns `{ value }` or
+ * `{ issue: { reason, field } }`.
+ */
+export function snapshotMetadata(input, caps = META_CAPS) {
+  return readPlainData(input, FROZEN_COPY, caps.depth);
+}
+
+/**
+ * The text `JSON.stringify(value)` gives for plain data, built without the
+ * two things that function reads beyond the data: it looks up no `toJSON`,
+ * and it reads own properties only (`Object.keys`, own indexes). So an
+ * inherited serializer hook or an inherited property changes neither an
+ * address key nor a size. `JSON.stringify` is applied to strings alone, where
+ * it consults nothing. `undefined` for a value JSON has no text for.
+ */
+export function plainJson(value) {
+  switch (typeof value) {
+    case 'string':
+      return JSON.stringify(value);
+    case 'number':
+      return Number.isFinite(value) ? String(value) : 'null';
+    case 'boolean':
+      return value ? 'true' : 'false';
+    case 'object':
+      break;
+    default:
+      return undefined;
+  }
+  if (value === null) return 'null';
+  if (Array.isArray(value)) {
+    let text = '[';
+    for (let index = 0; index < value.length; index++) {
+      const item = Object.hasOwn(value, index)
+        ? plainJson(value[index])
+        : undefined;
+      text += (index === 0 ? '' : ',') + (item ?? 'null');
+    }
+    return `${text}]`;
+  }
+  let text = '';
+  for (const key of Object.keys(value)) {
+    const item = plainJson(value[key]);
+    if (item === undefined) continue;
+    text += `${text === '' ? '' : ','}${JSON.stringify(key)}:${item}`;
+  }
+  return `{${text}}`;
+}
 
 // Built at run time: the bundle must stay one-byte source.
 const PROTOCOL_ESCAPED = new RegExp('[\\u007f-\\uffff]', 'g');
@@ -352,12 +483,13 @@ const PROTOCOL_ESCAPED = new RegExp('[\\u007f-\\uffff]', 'g');
  * Size in bytes of the AG-01.1 protocol serialization (`canonicalJson` in
  * protocol/envelope.js): `JSON.stringify`, then every UTF-16 unit in
  * U+007F..U+FFFF replaced by the six ASCII bytes of its `\\uXXXX` escape.
- * It is computed from the same `JSON.stringify` output and the same character
- * class, so it equals that serializer's byte count exactly (fix round 1, B6);
- * a differential test holds the two together. Key order does not change it.
+ * It is computed from the same text (`plainJson`, the `JSON.stringify` text
+ * of the own data) and the same character class, so it equals that
+ * serializer's byte count exactly (fix round 1, B6); a differential test
+ * holds the two together. Key order does not change it.
  */
 export function canonicalSize(value) {
-  const json = JSON.stringify(value);
+  const json = plainJson(value);
   if (json === undefined) return 0;
   const escaped = json.match(PROTOCOL_ESCAPED);
   return json.length + 5 * (escaped === null ? 0 : escaped.length);

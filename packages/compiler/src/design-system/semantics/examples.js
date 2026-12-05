@@ -63,7 +63,7 @@ export function checkExamples({
     });
   };
   for (const entity of entities) {
-    const examples = entity.own.examples;
+    const examples = ownValue(entity.own, 'examples');
     if (examples === undefined) continue;
     examples.forEach((example, i) => {
       const field = ['examples', i];

@@ -16,7 +16,7 @@
  * string fails closed.
  */
 
-import { META_CAPS, PATTERN_ID_SET } from './snapshot';
+import { META_CAPS, PATTERN_ID_SET, plainJson } from './snapshot';
 
 const COMMON = ['description', 'usage', 'restrictions', 'terms'];
 const DESCRIBED = [...COMMON, 'semanticRole', 'relations'];
@@ -41,11 +41,17 @@ export const FIELDS = Object.freeze({
   property: Object.freeze([...DESCRIBED, 'examples']),
 });
 
-/** Keys of a parent `meta` that hold child entities, by kind. */
-export const CHILD_KEYS = Object.freeze({
-  system: Object.freeze(['patterns']),
-  recipe: Object.freeze(['slots', 'variants']),
-});
+/**
+ * Keys of a parent `meta` that hold child entities, by kind. Most kinds have
+ * none, so the map has no prototype: a kind it lacks reads as `undefined`,
+ * never as a property of `Object.prototype`.
+ */
+export const CHILD_KEYS = Object.freeze(
+  Object.assign(Object.create(null), {
+    system: Object.freeze(['patterns']),
+    recipe: Object.freeze(['slots', 'variants']),
+  }),
+);
 
 export const RELATIONS = Object.freeze([
   'related',
@@ -129,19 +135,26 @@ export function canonicalAddress(address) {
   for (const key of ADDRESS_KEY_ORDER) {
     if (!Object.prototype.hasOwnProperty.call(address, key)) continue;
     const value = address[key];
-    out[key] =
+    defineOwn(
+      out,
+      key,
       key === 'component' && value !== null && typeof value === 'object'
         ? {
             module: ownValue(value, 'module'),
             export: ownValue(value, 'export'),
           }
-        : value;
+        : value,
+    );
   }
   return out;
 }
 
-export const addressKey = (address) =>
-  JSON.stringify(canonicalAddress(address));
+/**
+ * The identity of an address: the JSON text of its canonical form, written
+ * from its own data (`plainJson`). No `toJSON` hook and no inherited property
+ * takes part, so the same address has the same key in every build.
+ */
+export const addressKey = (address) => plainJson(canonicalAddress(address));
 
 export const isPlain = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -370,7 +383,7 @@ function validateField(kind, key, value, field, report) {
           });
         }
         referenceShape(relation.target, [...at, 'target'], report);
-        const identity = JSON.stringify([
+        const identity = plainJson([
           relation.relation,
           isPlain(relation.target) ? addressKey(relation.target) : null,
         ]);

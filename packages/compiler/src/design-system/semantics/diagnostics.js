@@ -100,9 +100,10 @@ function privateEntityOrderUnguarded(definition) {
   for (const entity of entities) {
     if (entity.visibility !== 'private') continue;
     found.push({ kind: entity.kind, address: entity.address });
-    if (entity.kind !== 'recipe' || !('value' in entity.slot)) continue;
+    if (entity.kind !== 'recipe' || !Object.hasOwn(entity.slot, 'value'))
+      continue;
     const snapshot = snapshotMetadata(entity.slot.value);
-    if (snapshot.issue != null || !isPlain(snapshot.value)) continue;
+    if (!Object.hasOwn(snapshot, 'value') || !isPlain(snapshot.value)) continue;
     const declared = declaredRecipe(ownValue(recipes, entity.address.recipe));
     for (const child of childEntities('recipe', snapshot.value, declared)) {
       found.push({

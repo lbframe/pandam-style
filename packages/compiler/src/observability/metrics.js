@@ -107,11 +107,13 @@ const RESERVED = Object.freeze({
   semantic_builds: 0,
   // AG-03.1 metadata side table, per registry build: the definition holds no
   // `meta` key (nothing read), its `meta` positions were read, a clean table
-  // was reused, the metadata was validated.
+  // was reused, the metadata was validated. `metadata_key_entries` is the
+  // work of the reuse key: the entries of the containers it read.
   metadata_skips: 0,
   metadata_reads: 0,
   metadata_reuses: 0,
   metadata_validations: 0,
+  metadata_key_entries: 0,
   validity_checks: 0,
   validity_input_hashes: 0,
   files_invalidated: 0,

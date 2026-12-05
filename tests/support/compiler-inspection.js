@@ -233,6 +233,8 @@ export {
   META_CAPS,
   canonicalSize,
   collectMetaInputs,
+  plainJson,
+  readPlainData,
   snapshotMetadata,
 } from '../../packages/compiler/src/design-system/semantics/snapshot.js';
 export {
@@ -249,8 +251,13 @@ export {
   resolvePrivateEntity,
 } from '../../packages/compiler/src/design-system/semantics/diagnostics.js';
 export {
+  declaresExamples,
+  isEmptySemantics,
   semanticEntities,
   ownFields,
 } from '../../packages/compiler/src/design-system/semantics/build.js';
 export { semanticsViewOf } from '../../packages/compiler/src/design-system/semantics/views.js';
-export { canonicalAddress } from '../../packages/compiler/src/design-system/semantics/schema.js';
+export {
+  addressKey,
+  canonicalAddress,
+} from '../../packages/compiler/src/design-system/semantics/schema.js';

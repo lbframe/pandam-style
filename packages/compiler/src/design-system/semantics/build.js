@@ -26,6 +26,7 @@ import {
   canonicalSize,
   collectMetaInputs,
   META_CAPS,
+  readPlainData,
   snapshotMetadata,
 } from './snapshot';
 import { CHILD_KEYS, defineOwn, ownValue, validateEntityMeta } from './schema';
@@ -66,7 +67,7 @@ const EMPTY_SEMANTICS = deepFreezeTable({
 export function isEmptySemantics(semantics) {
   return (
     semantics === EMPTY_SEMANTICS ||
-    (semantics.system === undefined &&
+    (ownValue(semantics, 'system') === undefined &&
       ['tokens', 'themes', 'conditions', 'recipes', 'propertyDomains'].every(
         (table) => Object.keys(semantics[table]).length === 0,
       ))
@@ -99,18 +100,12 @@ function rememberTable(key, table) {
 
 // The levels of the keyed record down to the deepest object a clean
 // validation reads: the record, the inputs, an entity and its slot, then
-// `META_CAPS.depth` levels of `meta`. A deeper value is refused, so a cycle
-// runs out of levels.
+// `META_CAPS.depth` levels of `meta`. A deeper value is refused.
 const KEY_DEPTH = META_CAPS.depth + 4;
 
 // The longest key, in UTF-16 units. A longer one is not built: the metadata
-// is validated on every build. The bound also limits the work spent on a key,
-// since every value visited adds at least one unit, so a small graph that
-// names the same child many times cannot expand without limit.
+// is validated on every build.
 const KEY_LIMIT = 4 * META_CAPS.totalBytes;
-
-const OBJECT_PROTOTYPE = Object.prototype;
-const ARRAY_PROTOTYPE = Array.prototype;
 
 /**
  * The key of one validation: everything `validateMetadata` is given (the
@@ -118,80 +113,75 @@ const ARRAY_PROTOTYPE = Array.prototype;
  * as it stands. Null when no faithful key exists within the bounds: then the
  * metadata is validated and not remembered.
  *
- * The encoding reads what validation reads and nothing else: prototypes, own
- * keys and own property descriptors. It performs no `[[Get]]` and calls no
- * serializer, so no inherited value, accessor or `toJSON` hook can take part.
- * Each value is written with its type, and a string with its length, so every
- * encoding is self-delimiting and two different values never share one:
+ * The key is a fold of `readPlainData`, the reading `snapshotMetadata` gives
+ * validation: one function reads for both, by prototype, own keys and own
+ * property descriptors, with no `[[Get]]` and no serializer. Whatever that
+ * reading refuses (an accessor, a hole, a symbol key such as a `token()`
+ * mark, another prototype, `undefined`, `-0`, a cycle, too many levels) has
+ * no key. Each value is written with its type, and a string with its length,
+ * so every encoding is self-delimiting and two different values never share
+ * one:
  *
  *   string  `s<length>:<units>`     true `t`, false `f`, null `z`
- *   number  `n<digits>;`            (not `-0`)
- *   array   `[` elements `]`        (every index an own data property)
+ *   number  `n<digits>;`
+ *   array   `[` elements `]`
  *   object  `{` (key, value)* `}`   (own keys in order, keys as strings)
  *
- * Refused, because validation would see it and the encoding would not, or
- * because validation refuses it anyway: `undefined`, a function, a symbol, a
- * bigint, `-0`; an object whose prototype is not this realm's
- * `Object.prototype`, an array whose prototype is not its `Array.prototype`;
- * a symbol key (a `token()` mark), an accessor, a non-enumerable property; an
- * array hole or an array key that is not one of its indexes; more than
- * `KEY_DEPTH` levels; more than `KEY_LIMIT` units.
+ * The work is bounded before it is done. An object is read once: where it
+ * occurs again its text is reused, so the reading is linear in the number of
+ * distinct objects and their entries, whatever the number of paths to them.
+ * A container with more entries than the key has units left is refused
+ * before any entry is read, and an array before its keys are listed, since
+ * each entry takes at least one unit. Every text, reused or not, counts
+ * against `KEY_LIMIT` before it is joined.
  *
  * Only called for a `snapshotDefinition` copy.
  */
 function reuseKeyOf(inputs, positions, vocabularyShape) {
-  let key = '';
-  // Appends `text` unless the key would pass the bound.
-  const put = (text) => {
-    if (text.length > KEY_LIMIT - key.length) return false;
-    key += text;
-    return true;
+  let size = 0; // units of the key so far
+  let entries = 0; // entries of the containers read
+  // `text`, counted, unless the key would pass the bound.
+  const take = (text) => {
+    if (text.length > KEY_LIMIT - size) return undefined;
+    size += text.length;
+    return text;
   };
-  const encode = (value, depth) => {
-    const type = typeof value;
-    if (type === 'string') return put(`s${value.length}:`) && put(value);
-    if (type === 'boolean') return put(value ? 't' : 'f');
-    // Number to string is exact for every number but `-0`, written as `0`.
-    if (type === 'number') return !Object.is(value, -0) && put(`n${value};`);
-    if (type !== 'object') return false;
-    if (value === null) return put('z');
-    if (depth === 0) return false;
-    const keys = Reflect.ownKeys(value);
-    if (Array.isArray(value)) {
-      if (Object.getPrototypeOf(value) !== ARRAY_PROTOTYPE) return false;
-      const length = Object.getOwnPropertyDescriptor(value, 'length').value;
-      // `length` and one key per index: with every index present below, the
-      // array has no hole and no other key.
-      if (keys.length !== length + 1 || !put('[')) return false;
-      for (let index = 0; index < length; index++) {
-        const descriptor = Object.getOwnPropertyDescriptor(value, index);
-        if (
-          descriptor === undefined ||
-          !('value' in descriptor) ||
-          !encode(descriptor.value, depth - 1)
-        )
-          return false;
-      }
-      return put(']');
-    }
-    if (Object.getPrototypeOf(value) !== OBJECT_PROTOTYPE || !put('{'))
-      return false;
-    for (const name of keys) {
-      if (typeof name !== 'string') return false;
-      const descriptor = Object.getOwnPropertyDescriptor(value, name);
-      if (
-        descriptor === undefined ||
-        !('value' in descriptor) ||
-        !descriptor.enumerable ||
-        !put(`s${name.length}:`) ||
-        !put(name) ||
-        !encode(descriptor.value, depth - 1)
-      )
-        return false;
-    }
-    return put('}');
-  };
-  return encode([inputs, positions, vocabularyShape], KEY_DEPTH) ? key : null;
+  const read = readPlainData(
+    [inputs, positions, vocabularyShape],
+    {
+      leaf(value) {
+        if (typeof value === 'string') return take(`s${value.length}:${value}`);
+        // Number to string is exact: the reading has refused `-0`.
+        if (typeof value === 'number') return take(`n${value};`);
+        return take(value === null ? 'z' : value ? 't' : 'f');
+      },
+      array(items) {
+        if (take('[]') === undefined) return undefined;
+        let text = '';
+        for (let index = 0; index < items.length; index++) text += items[index];
+        return `[${text}]`;
+      },
+      object(keys, items) {
+        if (take('{}') === undefined) return undefined;
+        let text = '';
+        for (let index = 0; index < keys.length; index++) {
+          const name = take(`s${keys[index].length}:${keys[index]}`);
+          if (name === undefined) return undefined;
+          text += name + items[index];
+        }
+        return `{${text}}`;
+      },
+      admit(count) {
+        if (count > KEY_LIMIT - size) return false;
+        entries += count;
+        return true;
+      },
+      again: take,
+    },
+    KEY_DEPTH,
+  );
+  count('metadata_key_entries', entries);
+  return Object.hasOwn(read, 'value') ? read.value : null;
 }
 
 /**
@@ -300,14 +290,16 @@ function validateMetadata(inputs, positions, vocabulary) {
     if (resolveAddress(vocabulary, address) == null) continue;
     const report = (rule, field, extra) =>
       issues.push([rule, address, field, extra]);
-    if (slot.accessor || slot.unreadable) {
+    // A slot and a snapshot are asked for the key they own: the key each
+    // lacks is never looked up, so nothing is read from `Object.prototype`.
+    if (!Object.hasOwn(slot, 'value')) {
       report('metadata.malformed', [], {
-        reason: slot.accessor ? 'accessor' : 'unreadable',
+        reason: Object.hasOwn(slot, 'accessor') ? 'accessor' : 'unreadable',
       });
       continue;
     }
     const snapshot = snapshotMetadata(slot.value);
-    if (snapshot.issue != null) {
+    if (!Object.hasOwn(snapshot, 'value')) {
       report('metadata.malformed', snapshot.issue.field, {
         reason: snapshot.issue.reason,
       });
@@ -354,7 +346,7 @@ function validateMetadata(inputs, positions, vocabulary) {
         ]);
       }
     }
-    if (kind === 'system') semantics.system = snapshot.value;
+    if (kind === 'system') defineOwn(semantics, 'system', snapshot.value);
     else semantics[TABLE[kind][0]][address[TABLE[kind][1]]] = snapshot.value;
     for (const { ok, ...member } of family) if (ok) valid.push(member);
   }
@@ -411,10 +403,11 @@ export function semanticEntities(semantics, vocabulary) {
       own: ownFields(kind, meta),
     });
   };
-  if (semantics.system !== undefined) {
-    push('system', { system: true }, semantics.system);
+  const system = ownValue(semantics, 'system');
+  if (system !== undefined) {
+    push('system', { system: true }, system);
     for (const [name, meta] of Object.entries(
-      ownValue(semantics.system, 'patterns') ?? {},
+      ownValue(system, 'patterns') ?? {},
     ))
       push('pattern', { pattern: name }, meta);
   }
@@ -475,7 +468,7 @@ export function declaresExamples(semantics) {
     declares =
       !isEmptySemantics(semantics) &&
       semanticEntities(semantics, NO_VOCABULARY).some(
-        (entity) => entity.own.examples !== undefined,
+        (entity) => ownValue(entity.own, 'examples') !== undefined,
       );
     if (Object.isFrozen(semantics)) DECLARES_EXAMPLES.set(semantics, declares);
   }

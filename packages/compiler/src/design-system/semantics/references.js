@@ -15,7 +15,7 @@
  */
 
 import { addressKey } from './diagnostics';
-import { isPlain, kindOfAddress, stringClassOf } from './schema';
+import { isPlain, kindOfAddress, ownValue, stringClassOf } from './schema';
 
 /**
  * The declared vocabulary the metadata may name, from the normalized
@@ -136,7 +136,9 @@ export function checkReferences(entity, vocabulary, report) {
   const { own, address, visibility } = entity;
   const self = addressKey(address);
   const source = visibility === 'public';
-  (own.relations ?? []).forEach((relation, i) => {
+  // Optional fields are read as own properties: one the entity lacks is
+  // absent, whatever `Object.prototype` holds.
+  (ownValue(own, 'relations') ?? []).forEach((relation, i) => {
     const field = ['relations', i, 'target'];
     const target = relation.target;
     const component = Object.hasOwn(target, 'component');
@@ -155,7 +157,7 @@ export function checkReferences(entity, vocabulary, report) {
       report('metadata.private-reference', field, {});
     return undefined;
   });
-  const replacement = own.deprecated?.replacement;
+  const replacement = ownValue(ownValue(own, 'deprecated'), 'replacement');
   if (replacement === undefined) return null;
   const field = ['deprecated', 'replacement'];
   const sourceKind = kindOfAddress(address);
