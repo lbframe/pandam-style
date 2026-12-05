@@ -7,316 +7,333 @@
 
 'use strict';
 
-// The package qualification removes a package `npm ls` reports extraneous
-// only when the consumer's lockfile proves it is an orphan of
-// platform-skipped optional packages. Every other extraneous package must
-// stay a failure.
+// The production-tree gate of the package qualification, on trees installed
+// by the real npm from local tarballs (offline, private cache).
+//
+// Accepted: an extraneous package npm left behind after skipping its optional
+// parents, where the lockfile entry at its location has its name and version
+// and npm marked it optional. Rejected: everything else `npm ls` reports.
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
 const {
-  classifyOptionalOrphans,
-  matchesPlatformList,
-  platformMismatch,
-  resolveLocation,
+  lockedName,
+  optionalOrphanRefusal,
+  qualifyProductionTree,
 } = require('../optional-orphans.js');
 
-const LINUX_X64 = { os: 'linux', cpu: 'x64', libc: 'glibc' };
+jest.setTimeout(120000);
 
-// The wasm part of the external consumer's lockfile on 2026-12-05 (Vite
-// 8.3.1 with rolldown 1.2.19, Next 16.3.8 with sharp 0.35.6, Rspack 2.2.8),
-// with the packages npm left on disk.
-const OBSERVED = {
-  '': { dependencies: { vite: '8.3.1', sharp: '0.35.6', '@rspack/core': '1' } },
-  'node_modules/vite': { dependencies: { rolldown: '~1.2.9' } },
-  'node_modules/rolldown': {
-    optionalDependencies: { '@rolldown/binding-wasm32-wasi': '1.2.19' },
-  },
-  'node_modules/sharp': {
-    optionalDependencies: {
-      '@img/sharp-freebsd-wasm32': '0.35.6',
-      '@img/sharp-webcontainers-wasm32': '0.35.6',
-    },
-  },
-  'node_modules/@rspack/core': {
-    optionalDependencies: { '@rspack/binding-wasm32-wasi': '2.2.8' },
-  },
-  'node_modules/tslib': {},
-  'node_modules/@img/sharp-freebsd-wasm32': {
-    optional: true,
-    os: ['freebsd'],
-    dependencies: { '@img/sharp-wasm32': '0.35.6' },
-  },
-  'node_modules/@img/sharp-webcontainers-wasm32': {
-    optional: true,
-    cpu: ['wasm32'],
-    dependencies: { '@img/sharp-wasm32': '0.35.6' },
-  },
-  'node_modules/@img/sharp-wasm32': {
-    optional: true,
-    dependencies: { '@emnapi/runtime': '^1.11.3' },
-  },
-  'node_modules/@rspack/binding-wasm32-wasi': {
-    optional: true,
-    cpu: ['wasm32'],
-    dependencies: {
-      '@emnapi/core': '1.11.3',
-      '@emnapi/runtime': '1.11.3',
-      '@napi-rs/wasm-runtime': '1.1.6',
-    },
-  },
-  'node_modules/@napi-rs/wasm-runtime': {
-    optional: true,
-    dependencies: { '@tybys/wasm-util': '^0.10.3' },
-    peerDependencies: { '@emnapi/core': '^1.7.1', '@emnapi/runtime': '^1.7.1' },
-  },
-  'node_modules/@emnapi/core': {
-    optional: true,
-    dependencies: { tslib: '^2.4.0' },
-  },
-  'node_modules/@emnapi/runtime': {
-    optional: true,
-    dependencies: { tslib: '^2.4.0' },
-  },
-  'node_modules/@rolldown/binding-wasm32-wasi': {
-    optional: true,
-    cpu: ['wasm32'],
-    dependencies: {
-      '@emnapi/runtime': '2.0.0-beta.2',
-      '@napi-rs/wasm-runtime': '1.2.6',
-    },
-  },
-  'node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/runtime': {
-    optional: true,
-    dependencies: { tslib: '^2.4.0' },
-  },
-  'node_modules/@rolldown/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime':
-    {
-      optional: true,
-      dependencies: { '@tybys/wasm-util': '^0.10.3' },
-      peerDependencies: { '@emnapi/runtime': '^1.7.1 || 2.0.0-beta.2' },
-    },
-  'node_modules/@tybys/wasm-util': {
-    optional: true,
-    dependencies: { tslib: '^2.4.0' },
-  },
-};
-const ON_DISK = [
-  'node_modules/vite',
-  'node_modules/rolldown',
-  'node_modules/sharp',
-  'node_modules/@rspack/core',
-  'node_modules/tslib',
-  'node_modules/@img/sharp-wasm32',
-  'node_modules/@emnapi/runtime',
-  'node_modules/@tybys/wasm-util',
-];
+let scratch;
+let tarballs;
+let apps = 0;
 
-function classify(packages, onDisk, platform = LINUX_X64) {
-  const result = classifyOptionalOrphans({
-    packages,
-    isInstalled: (location) => onDisk.includes(location),
-    platform,
+function npm(cwd, args, { allowFailure = false } = {}) {
+  // No inherited npm configuration: the registry is never contacted.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !key.toLowerCase().startsWith('npm_'),
+    ),
+  );
+  const result = spawnSync('npm', args, {
+    cwd,
+    encoding: 'utf8',
+    env: {
+      ...env,
+      npm_config_cache: path.join(scratch, 'npm-cache'),
+      npm_config_offline: 'true',
+      npm_config_audit: 'false',
+      npm_config_fund: 'false',
+      npm_config_update_notifier: 'false',
+    },
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0 && !allowFailure)
+    throw new Error(
+      `npm ${args.join(' ')} failed (${result.status}):\n${result.stderr}`,
+    );
+  return result;
+}
+
+function writePackage(directory, manifest) {
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(
+    path.join(directory, 'package.json'),
+    JSON.stringify(manifest, null, 2),
+  );
+  fs.writeFileSync(path.join(directory, 'index.js'), 'module.exports = 1;\n');
+}
+
+const tarball = (name, version = '1.0.0') =>
+  `file:${path.join(tarballs, `${name}-${version}.tgz`)}`;
+
+function pack(manifest) {
+  const source = path.join(scratch, 'src', manifest.name);
+  writePackage(source, { version: '1.0.0', ...manifest });
+  npm(source, ['pack', '--pack-destination', tarballs]);
+}
+
+/** Installs an app with the given root manifest fields; returns its path. */
+function install(manifest, installArgs = [], { prune = true } = {}) {
+  const app = path.join(scratch, `app-${apps++}`);
+  fs.mkdirSync(app, { recursive: true });
+  fs.writeFileSync(
+    path.join(app, 'package.json'),
+    JSON.stringify({
+      name: 'app',
+      version: '1.0.0',
+      private: true,
+      ...manifest,
+    }),
+  );
+  npm(app, ['install', '--ignore-scripts', ...installArgs]);
+  if (prune) npm(app, ['prune', '--omit=dev', ...installArgs]);
+  return app;
+}
+
+const installed = (app) =>
+  fs.existsSync(path.join(app, 'node_modules'))
+    ? fs
+        .readdirSync(path.join(app, 'node_modules'))
+        .filter((name) => !name.startsWith('.'))
+        .sort()
+    : [];
+
+const lock = (app) =>
+  JSON.parse(fs.readFileSync(path.join(app, 'package-lock.json'), 'utf8'))
+    .packages;
+
+/** The gate, as the package qualification runs it. */
+function gate(app, reachable = new Set()) {
+  let listingFailed = false;
+  const result = qualifyProductionTree({
+    consumerDir: app,
+    reachable,
+    npmLs: (extra) => {
+      const listing = npm(
+        app,
+        ['ls', '--omit=dev', '--all', '--json', ...extra],
+        { allowFailure: true },
+      );
+      // The qualification requires `npm ls` to succeed.
+      if (listing.status !== 0) listingFailed = true;
+      return JSON.parse(listing.stdout);
+    },
   });
   return {
     ...result,
-    orphanList: [...result.orphans.keys()].sort(),
-    skippedList: [...result.skipped.keys()].sort(),
+    removed: result.cleanup.map((item) => item.name).sort(),
+    passes: !listingFailed && result.problems.length === 0,
   };
 }
 
-/** A copy of the observed graph with one entry replaced or added. */
-function withEntry(location, entry) {
-  return { ...OBSERVED, [location]: entry };
-}
-
-describe('the observed consumer', () => {
-  test('its three orphans are proven, with their dependents', () => {
-    const result = classify(OBSERVED, ON_DISK);
-    expect(result.orphanList).toEqual([
-      'node_modules/@emnapi/runtime',
-      'node_modules/@img/sharp-wasm32',
-      'node_modules/@tybys/wasm-util',
-    ]);
-    // Shared by the Rspack and the rolldown wasm bindings' runtimes.
-    expect(result.orphans.get('node_modules/@tybys/wasm-util')).toEqual({
-      dependents: [
-        'node_modules/@napi-rs/wasm-runtime',
-        'node_modules/@rolldown/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime',
-      ],
-    });
-    // The rolldown binding resolves its own nested runtime, not this one;
-    // one dependent is itself an orphan.
-    expect(result.orphans.get('node_modules/@emnapi/runtime')).toEqual({
-      dependents: [
-        'node_modules/@img/sharp-wasm32',
-        'node_modules/@napi-rs/wasm-runtime',
-        'node_modules/@rspack/binding-wasm32-wasi',
-      ],
-    });
-    expect(
-      result.skipped.get('node_modules/@rspack/binding-wasm32-wasi'),
-    ).toEqual({
-      platform: { field: 'cpu', required: ['wasm32'], found: 'x64' },
-    });
-    expect(result.skipped.get('node_modules/@napi-rs/wasm-runtime')).toEqual({
-      dependents: ['node_modules/@rspack/binding-wasm32-wasi'],
-    });
-  });
-
-  test('before rolldown 1.2.19, @tybys/wasm-util had one skipped parent and npm removed it', () => {
-    const packages = { ...OBSERVED };
-    for (const location of Object.keys(packages))
-      if (location.startsWith('node_modules/@rolldown/'))
-        delete packages[location];
-    packages['node_modules/rolldown'] = {};
-    const result = classify(
-      packages,
-      ON_DISK.filter(
-        (location) => location !== 'node_modules/@tybys/wasm-util',
+// Two optional packages no machine installs, sharing one dependency.
+const SKIPPED_PARENTS = {
+  optionalDependencies: {
+    'parent-a': null,
+    'parent-b': null,
+  },
+};
+const withTarballs = (manifest) =>
+  Object.fromEntries(
+    Object.entries(manifest).map(([group, dependencies]) => [
+      group,
+      Object.fromEntries(
+        Object.keys(dependencies).map((name) => [name, tarball(name)]),
       ),
+    ]),
+  );
+
+beforeAll(() => {
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-optional-orphans-'));
+  tarballs = path.join(scratch, 'tarballs');
+  fs.mkdirSync(tarballs, { recursive: true });
+  pack({ name: 'leaf' });
+  pack({ name: 'plain' });
+  // `child` and `sibling` depend on each other.
+  pack({ name: 'sibling', dependencies: { child: tarball('child') } });
+  pack({ name: 'child', dependencies: { sibling: tarball('sibling') } });
+  for (const name of ['parent-a', 'parent-b'])
+    pack({ name, cpu: ['wasm32'], dependencies: { leaf: tarball('leaf') } });
+  for (const name of ['cycle-a', 'cycle-b'])
+    pack({ name, cpu: ['wasm32'], dependencies: { child: tarball('child') } });
+  for (const name of ['glibc-a', 'glibc-b'])
+    pack({ name, libc: ['glibc'], dependencies: { leaf: tarball('leaf') } });
+});
+
+afterAll(() => {
+  fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+describe('accepted: npm left an optional dependency of skipped packages', () => {
+  test('a dependency shared by two platform-skipped packages', () => {
+    const app = install(withTarballs(SKIPPED_PARENTS));
+    // npm skipped both parents and kept what they share.
+    expect(installed(app)).toEqual(['leaf']);
+    expect(lock(app)['node_modules/leaf'].optional).toBe(true);
+    const result = gate(app);
+    expect(result.removed).toEqual(['leaf']);
+    expect(result.cleanup[0]).toMatchObject({
+      name: 'leaf',
+      version: '1.0.0',
+      location: 'node_modules/leaf',
+    });
+    expect(result.passes).toBe(true);
+    expect(installed(app)).toEqual([]);
+  });
+
+  test('a dependency cycle under two platform-skipped packages', () => {
+    const app = install(
+      withTarballs({
+        optionalDependencies: { 'cycle-a': null, 'cycle-b': null },
+      }),
     );
-    expect(result.orphanList).toEqual([
-      'node_modules/@emnapi/runtime',
-      'node_modules/@img/sharp-wasm32',
+    expect(installed(app)).toEqual(['child', 'sibling']);
+    expect(lock(app)['node_modules/child'].optional).toBe(true);
+    expect(lock(app)['node_modules/sibling'].optional).toBe(true);
+    const result = gate(app);
+    expect(result.removed).toEqual(['child', 'sibling']);
+    expect(result.passes).toBe(true);
+  });
+
+  test('a dependency of two packages skipped for their libc', () => {
+    // npm refuses a libc-restricted package where it finds no such libc. It
+    // reads `libc` from the package, not from the lockfile it writes (npm
+    // 10.9.4 records none), so the state is the one a fresh install leaves.
+    const app = install(
+      withTarballs({
+        optionalDependencies: { 'glibc-a': null, 'glibc-b': null },
+      }),
+      ['--os=darwin', '--cpu=arm64'],
+      { prune: false },
+    );
+    expect(installed(app)).toEqual(['leaf']);
+    expect(lock(app)['node_modules/leaf'].optional).toBe(true);
+    const result = gate(app);
+    expect(result.removed).toEqual(['leaf']);
+    expect(result.passes).toBe(true);
+  });
+
+  test('beside an installed production dependency', () => {
+    const app = install(
+      withTarballs({ ...SKIPPED_PARENTS, dependencies: { plain: null } }),
+    );
+    expect(installed(app)).toEqual(['leaf', 'plain']);
+    const result = gate(app);
+    expect(result.removed).toEqual(['leaf']);
+    expect(result.passes).toBe(true);
+    expect(installed(app)).toEqual(['plain']);
+  });
+});
+
+describe('rejected: any other extraneous package', () => {
+  test('another package installed at the orphan’s lockfile location', () => {
+    const app = install(withTarballs(SKIPPED_PARENTS));
+    const location = path.join(app, 'node_modules/leaf');
+    fs.rmSync(location, { recursive: true });
+    writePackage(location, { name: 'review-extra', version: '99.0.0' });
+    const result = gate(app);
+    expect(result.removed).toEqual([]);
+    expect(result.passes).toBe(false);
+    expect(installed(app)).toEqual(['leaf']);
+  });
+
+  test('another version installed at the orphan’s lockfile location', () => {
+    const app = install(withTarballs(SKIPPED_PARENTS));
+    const location = path.join(app, 'node_modules/leaf');
+    fs.rmSync(location, { recursive: true });
+    writePackage(location, { name: 'leaf', version: '1.0.1' });
+    const result = gate(app);
+    expect(result.removed).toEqual([]);
+    expect(result.passes).toBe(false);
+  });
+
+  test('an extra package at a location of its own', () => {
+    const app = install(withTarballs(SKIPPED_PARENTS));
+    writePackage(path.join(app, 'node_modules/review-extra'), {
+      name: 'review-extra',
+      version: '99.0.0',
+    });
+    const result = gate(app);
+    // The real orphan is still removed; the extra one stays a problem.
+    expect(result.removed).toEqual(['leaf']);
+    expect(result.problems.map((item) => item.name)).toEqual(['review-extra']);
+    expect(result.passes).toBe(false);
+    expect(installed(app)).toEqual(['review-extra']);
+  });
+
+  test('a locked package npm did not mark optional', () => {
+    const app = install(withTarballs({ dependencies: { plain: null } }));
+    // No longer declared, still locked and installed.
+    fs.writeFileSync(
+      path.join(app, 'package.json'),
+      JSON.stringify({ name: 'app', version: '1.0.0', private: true }),
+    );
+    expect(lock(app)['node_modules/plain'].optional).toBeUndefined();
+    const result = gate(app);
+    expect(result.removed).toEqual([]);
+    expect(result.problems.map((item) => item.name)).toEqual(['plain']);
+    expect(result.passes).toBe(false);
+  });
+
+  test('an orphan the production closure reaches is never removed', () => {
+    const app = install(withTarballs(SKIPPED_PARENTS));
+    const reachable = new Set([
+      fs.realpathSync(path.join(app, 'node_modules/leaf')),
     ]);
-    expect(result.skippedList).toContain('node_modules/@tybys/wasm-util');
-  });
-
-  test('on a matching platform nothing is skipped, so nothing is an orphan', () => {
-    const result = classify(OBSERVED, ON_DISK, {
-      os: 'freebsd',
-      cpu: 'wasm32',
-      libc: undefined,
-    });
-    expect(result.skippedList).toEqual([]);
-    expect(result.orphanList).toEqual([]);
+    expect(() => gate(app, reachable)).toThrow(
+      'refusing to remove reachable dependency leaf',
+    );
+    expect(installed(app)).toEqual(['leaf']);
   });
 });
 
-describe('an extraneous package that is not an orphan stays a failure', () => {
-  test('a package absent from the lockfile', () => {
-    const result = classify(OBSERVED, [...ON_DISK, 'node_modules/stray']);
-    expect(result.orphans.has('node_modules/stray')).toBe(false);
-  });
-
-  test('a package the lockfile does not mark optional', () => {
-    const result = classify(
-      withEntry('node_modules/@tybys/wasm-util', {
-        dependencies: { tslib: '^2.4.0' },
-      }),
-      ON_DISK,
-    );
-    expect(result.orphans.has('node_modules/@tybys/wasm-util')).toBe(false);
-  });
-
-  test('a package an installed package depends on', () => {
-    const result = classify(
-      withEntry('node_modules/rolldown', {
-        dependencies: { '@tybys/wasm-util': '^0.10.3' },
-        optionalDependencies: { '@rolldown/binding-wasm32-wasi': '1.2.19' },
-      }),
-      ON_DISK,
-    );
-    expect(result.orphans.has('node_modules/@tybys/wasm-util')).toBe(false);
-    // Unrelated orphans keep their proof.
-    expect(result.orphans.has('node_modules/@img/sharp-wasm32')).toBe(true);
-  });
-
-  test.each(['dependencies', 'devDependencies', 'optionalDependencies'])(
-    'a package the consumer root lists in %s',
-    (group) => {
-      const result = classify(
-        withEntry('', {
-          ...OBSERVED[''],
-          [group]: { '@tybys/wasm-util': '0.10.5' },
-        }),
-        ON_DISK,
-      );
-      expect(result.orphans.has('node_modules/@tybys/wasm-util')).toBe(false);
+describe('the three conditions', () => {
+  const packages = {
+    '': {},
+    'node_modules/leaf': { version: '1.0.0', optional: true },
+    // `kid` is an npm alias of `leaf`.
+    'node_modules/kid': { name: 'leaf', version: '2.0.0', optional: true },
+    'node_modules/a/node_modules/@scope/leaf': {
+      version: '3.0.0',
+      optional: true,
     },
-  );
+    'node_modules/plain': { version: '1.0.0' },
+    'node_modules/tool': { version: '1.0.0', dev: true, optional: true },
+    'node_modules/either': { version: '1.0.0', devOptional: true },
+  };
+  const refusal = (location, name, version) =>
+    optionalOrphanRefusal({ packages, location, manifest: { name, version } });
 
-  test('a package whose absent parent matches the platform', () => {
-    // Absent for another reason (a failed or pruned install): no proof.
-    const result = classify(
-      withEntry('node_modules/@rolldown/binding-wasm32-wasi', {
-        ...OBSERVED['node_modules/@rolldown/binding-wasm32-wasi'],
-        cpu: ['x64'],
-      }),
-      ON_DISK,
+  test('an entry’s name is its location’s, or the alias target', () => {
+    expect(lockedName('node_modules/leaf', {})).toBe('leaf');
+    expect(lockedName('node_modules/a/node_modules/@scope/leaf', {})).toBe(
+      '@scope/leaf',
     );
-    expect(result.orphans.has('node_modules/@tybys/wasm-util')).toBe(false);
+    expect(lockedName('node_modules/kid', { name: 'leaf' })).toBe('leaf');
   });
 
-  test('a package whose absent parent is not optional', () => {
-    const result = classify(
-      withEntry('node_modules/@rolldown/binding-wasm32-wasi', {
-        ...OBSERVED['node_modules/@rolldown/binding-wasm32-wasi'],
-        optional: undefined,
-        dev: true,
-      }),
-      ON_DISK,
-    );
-    expect(result.orphans.has('node_modules/@tybys/wasm-util')).toBe(false);
-  });
-
-  test('a package nothing in the lockfile depends on', () => {
-    const result = classify(
-      withEntry('node_modules/lonely', { optional: true }),
-      [...ON_DISK, 'node_modules/lonely'],
-    );
-    expect(result.orphans.has('node_modules/lonely')).toBe(false);
-  });
-
-  test('a cycle with no platform mismatch proves nothing', () => {
-    const packages = {
-      '': {},
-      'node_modules/a': { optional: true, dependencies: { b: '1' } },
-      'node_modules/b': { optional: true, dependencies: { a: '1', c: '1' } },
-      'node_modules/c': { optional: true },
-    };
-    const result = classify(packages, ['node_modules/c']);
-    expect(result.skippedList).toEqual([]);
-    expect(result.orphanList).toEqual([]);
-  });
-});
-
-describe('npm platform lists', () => {
   test.each([
-    [undefined, 'linux', true],
-    [['linux'], 'linux', true],
-    [['darwin', 'linux'], 'linux', true],
-    [['freebsd'], 'linux', false],
-    ['freebsd', 'linux', false],
-    [['any'], 'linux', true],
-    [['!win32'], 'linux', true],
-    [['!linux'], 'linux', false],
-    [['!win32', 'darwin'], 'linux', false],
-    [['glibc'], undefined, false],
-  ])('%j against %j is %j', (list, value, expected) => {
-    expect(matchesPlatformList(list, value)).toBe(expected);
+    ['node_modules/leaf', 'leaf', '1.0.0'],
+    ['node_modules/kid', 'leaf', '2.0.0'],
+    ['node_modules/a/node_modules/@scope/leaf', '@scope/leaf', '3.0.0'],
+    ['node_modules/tool', 'tool', '1.0.0'],
+  ])('%s holding %s@%s is an optional orphan', (location, name, version) => {
+    expect(refusal(location, name, version)).toBe(null);
   });
 
-  test('libc is applied on Linux only', () => {
-    const entry = { os: ['linux', 'darwin'], libc: ['musl'] };
-    expect(platformMismatch(entry, LINUX_X64)).toEqual({
-      field: 'libc',
-      required: ['musl'],
-      found: 'glibc',
-    });
-    expect(
-      platformMismatch(entry, { os: 'darwin', cpu: 'arm64', libc: undefined }),
-    ).toBe(null);
+  test.each([
+    ['node_modules/absent', 'absent', '1.0.0', /no lockfile entry/],
+    ['', 'app', '1.0.0', /no lockfile entry/],
+    ['node_modules/leaf', 'review-extra', '99.0.0', /is not the locked/],
+    ['node_modules/leaf', 'leaf', '1.0.1', /is not the locked/],
+    ['node_modules/kid', 'kid', '2.0.0', /is not the locked leaf@2\.0\.0/],
+    ['node_modules/leaf', undefined, undefined, /is not the locked/],
+    ['node_modules/plain', 'plain', '1.0.0', /not optional/],
+    ['node_modules/either', 'either', '1.0.0', /not optional/],
+  ])('%j holding %s@%s is refused', (location, name, version, reason) => {
+    expect(refusal(location, name, version)).toMatch(reason);
   });
-});
-
-test('a dependency resolves to the nearest lockfile location', () => {
-  const from =
-    'node_modules/@rolldown/binding-wasm32-wasi/node_modules/@napi-rs/wasm-runtime';
-  expect(resolveLocation(OBSERVED, from, '@emnapi/runtime')).toBe(
-    'node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/runtime',
-  );
-  expect(resolveLocation(OBSERVED, from, '@tybys/wasm-util')).toBe(
-    'node_modules/@tybys/wasm-util',
-  );
-  expect(resolveLocation(OBSERVED, from, 'absent')).toBe(null);
 });

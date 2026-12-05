@@ -23,10 +23,7 @@ const os = require('node:os');
 const { builtinModules } = require('node:module');
 const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
-const {
-  classifyOptionalOrphans,
-  currentPlatform,
-} = require('./optional-orphans.js');
+const { qualifyProductionTree } = require('./optional-orphans.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
@@ -2540,94 +2537,32 @@ async function runExternalConsumer(
     exitCode: 0,
     durationMs: productionPrune.durationMs,
   });
-  const productionTree = requireSuccess(
-    'npm',
-    ['ls', '--omit=dev', '--all', '--json', '--long'],
-    { cwd: consumerDir },
-  );
-  let npmTree = JSON.parse(productionTree.stdout);
-  // npm leaves on disk a dependency shared by two or more platform-skipped
-  // optional packages, and `npm ls` then reports it extraneous. Membership of
-  // that class is proven from this consumer's lockfile (optional-orphans.js),
-  // never from a package name or version. Remove the proven orphans in this
-  // disposable consumer, then require the original strict zero-problem gate:
-  // any other extraneous package still fails it. Never remove a package
-  // reachable from the installed production closure.
-  const optionalOrphanCleanup = [];
-  const reachable = new Set(
-    dependencyGraph.packages.map((item) => item.realpath),
-  );
-  const modulesDir = path.join(consumerDir, 'node_modules');
-  const optionalOrphans = classifyOptionalOrphans({
-    packages: readJson(path.join(consumerDir, 'package-lock.json')).packages,
-    isInstalled: (location) =>
-      fs.existsSync(path.join(consumerDir, location, 'package.json')),
-    platform: currentPlatform(),
+  // The production tree must have no npm problem. The one accepted cleanup is
+  // an optional orphan: an extraneous package whose lockfile entry, at its
+  // exact location and with its exact name and version, npm marked optional
+  // (optional-orphans.js). It is removed from this disposable consumer; any
+  // other extraneous package stays a problem. A package reachable from the
+  // installed production closure is never removed.
+  const productionTree = qualifyProductionTree({
+    consumerDir,
+    reachable: new Set(dependencyGraph.packages.map((item) => item.realpath)),
+    npmLs: (extra) =>
+      JSON.parse(
+        requireSuccess(
+          'npm',
+          ['ls', '--omit=dev', '--all', '--json', ...extra],
+          {
+            cwd: consumerDir,
+          },
+        ).stdout,
+      ),
   });
-  function cleanOptionalOrphans(tree) {
-    for (const [name, item] of Object.entries(tree.dependencies ?? {})) {
-      const location =
-        item.extraneous === true && item.path && inside(modulesDir, item.path)
-          ? path.relative(consumerDir, item.path).split(path.sep).join('/')
-          : null;
-      const proof =
-        location == null ? null : optionalOrphans.orphans.get(location);
-      if (
-        proof != null &&
-        item.problems?.every((problem) => problem.startsWith('extraneous: '))
-      ) {
-        const target = item.path;
-        const real = fs.realpathSync(target);
-        assert(
-          !reachable.has(real),
-          `refusing to remove reachable dependency ${name}`,
-        );
-        optionalOrphanCleanup.push({
-          name,
-          version: item.version,
-          path: real,
-          manifestSha256: sha256(
-            fs.readFileSync(path.join(real, 'package.json')),
-          ),
-          reason:
-            'npm reported extraneous; the lockfile shows only platform-skipped optional packages or other such orphans depend on it; absent from the full production dependency closure',
-          // Each dependent with its own proof: a platform mismatch, the
-          // dependents that are all skipped, or another orphan.
-          dependents: proof.dependents.map((dependent) => ({
-            location: dependent,
-            ...(optionalOrphans.skipped.get(dependent) ?? { orphan: true }),
-          })),
-        });
-        fs.rmSync(target, { recursive: true, force: true });
-      } else cleanOptionalOrphans(item);
-    }
-  }
-  cleanOptionalOrphans(npmTree);
-  if (optionalOrphanCleanup.length > 0) {
-    npmTree = JSON.parse(
-      requireSuccess('npm', ['ls', '--omit=dev', '--all', '--json'], {
-        cwd: consumerDir,
-      }).stdout,
-    );
+  const optionalOrphanCleanup = productionTree.cleanup;
+  if (optionalOrphanCleanup.length > 0)
     assertNoRepositoryLeak(consumerDir, REPO);
-  }
-  const npmPackages = [];
-  function collectNpmTree(node) {
-    for (const [name, value] of Object.entries(node.dependencies ?? {})) {
-      npmPackages.push({
-        name,
-        version: value.version ?? null,
-        problems: value.problems ?? [],
-      });
-      collectNpmTree(value);
-    }
-  }
-  collectNpmTree(npmTree);
+  const npmPackages = productionTree.packages;
   assert(!npmPackages.some((item) => DONOR_RE.test(item.name)));
-  assert(
-    !npmPackages.some((item) => item.problems.length > 0),
-    JSON.stringify(npmPackages.filter((item) => item.problems.length > 0)),
-  );
+  assert.deepEqual(productionTree.problems, []);
 
   const compilerPackage = packages['@pandamstyle/compiler'].first;
   const compiledImports = [
