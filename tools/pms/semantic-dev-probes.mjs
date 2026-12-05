@@ -518,7 +518,7 @@ export default function Page() { return <main><p id="lazy" className={className}
       executablePath: report.browserExecutable,
       headless: true,
       protocolTimeout: 15000,
-      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+      args: ['--disable-dev-shm-usage'],
     });
     report.browserVersion = await browser.version();
     page = await browser.newPage();

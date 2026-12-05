@@ -157,8 +157,9 @@ before any case or build if the binary reports another identity.
   zygote_host_impl_linux.cc:128 No usable sandbox!`.
 - **Rsbuild qualification.** The run stops at its first browser launch
   (`chromiumSandbox: true`) with the same abort.
-- **Next qualification.** It launches with `--no-sandbox`, so it runs on the
-  archived engine. The production lanes passed. The Turbopack semantic-dev
+- **Next qualification.** At that commit it launched with `--no-sandbox`, so
+  it ran on the archived engine. It no longer does: its launchers keep the
+  sandbox. The production lanes passed. The Turbopack semantic-dev
   matrix failed in two runs, each time with "unobserved condition" browser
   timeouts on different rows: 2 of 80, then 10 of 80. A control run with the
   workstation's Google Chrome 145.0.7632.116 passed that matrix 80 of 80. It
@@ -337,9 +338,10 @@ recorded.
 
 The version 2 baseline was measured on a dedicated measurement host (AMD Ryzen 7
 9800X3D, 16 logical cores, Ubuntu 24.04.5, kernel 7.0.0-31), from a
-digest-identical copy of the Alpha 1 store, at harness commit `159f95c`. The
-host also runs the repository's self-hosted CI jobs, and other interactive
-sessions of the same account. Every attempt below used the final plan with the
+digest-identical copy of the Alpha 1 store, at harness commit `159f95c`. At
+that time the host also ran the repository's self-hosted CI jobs, which have
+since moved to other runners, and other interactive sessions of the same
+account. Every attempt below used the final plan with the
 `alpha1` and `alpha1-replay` epochs. A private process sampler logged, every 15
 s, each process using half a core or more, with its control group; only the
 counts below are published.
