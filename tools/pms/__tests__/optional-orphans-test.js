@@ -12,7 +12,8 @@
 //
 // Accepted: an extraneous package npm left behind after skipping its optional
 // parents, where the lockfile entry at its location has its name and version
-// and npm marked it optional. Rejected: everything else `npm ls` reports.
+// and npm marked it optional. Rejected: everything else `npm ls` reports,
+// wherever it is installed: no accepted package takes a refused one with it.
 
 const fs = require('fs');
 const os = require('os');
@@ -66,8 +67,12 @@ function writePackage(directory, manifest) {
   fs.writeFileSync(path.join(directory, 'index.js'), 'module.exports = 1;\n');
 }
 
+// `npm pack` names the tarball of `@scope/name` `scope-name-<version>.tgz`.
 const tarball = (name, version = '1.0.0') =>
-  `file:${path.join(tarballs, `${name}-${version}.tgz`)}`;
+  `file:${path.join(
+    tarballs,
+    `${name.replace(/^@/, '').replace('/', '-')}-${version}.tgz`,
+  )}`;
 
 function pack(manifest) {
   const source = path.join(scratch, 'src', manifest.name);
@@ -136,6 +141,14 @@ const SKIPPED_PARENTS = {
     'parent-b': null,
   },
 };
+// Two more, sharing the cycle `child ↔ sibling`.
+const SKIPPED_CYCLE_PARENTS = {
+  optionalDependencies: {
+    'cycle-a': null,
+    'cycle-b': null,
+  },
+};
+const SCOPED = '@node_modules/leaf';
 const withTarballs = (manifest) =>
   Object.fromEntries(
     Object.entries(manifest).map(([group, dependencies]) => [
@@ -161,6 +174,14 @@ beforeAll(() => {
     pack({ name, cpu: ['wasm32'], dependencies: { child: tarball('child') } });
   for (const name of ['glibc-a', 'glibc-b'])
     pack({ name, libc: ['glibc'], dependencies: { leaf: tarball('leaf') } });
+  // A scope that contains the text `node_modules`.
+  pack({ name: SCOPED });
+  for (const name of ['scoped-a', 'scoped-b'])
+    pack({
+      name,
+      cpu: ['wasm32'],
+      dependencies: { [SCOPED]: tarball(SCOPED) },
+    });
 });
 
 afterAll(() => {
@@ -185,17 +206,35 @@ describe('accepted: npm left an optional dependency of skipped packages', () => 
   });
 
   test('a dependency cycle under two platform-skipped packages', () => {
-    const app = install(
-      withTarballs({
-        optionalDependencies: { 'cycle-a': null, 'cycle-b': null },
-      }),
-    );
+    const app = install(withTarballs(SKIPPED_CYCLE_PARENTS));
     expect(installed(app)).toEqual(['child', 'sibling']);
     expect(lock(app)['node_modules/child'].optional).toBe(true);
     expect(lock(app)['node_modules/sibling'].optional).toBe(true);
     const result = gate(app);
     expect(result.removed).toEqual(['child', 'sibling']);
     expect(result.passes).toBe(true);
+  });
+
+  test('a scoped dependency whose scope contains `node_modules`', () => {
+    const app = install(
+      withTarballs({
+        optionalDependencies: { 'scoped-a': null, 'scoped-b': null },
+      }),
+    );
+    const location = `node_modules/${SCOPED}`;
+    expect(fs.existsSync(path.join(app, location, 'package.json'))).toBe(true);
+    expect(lock(app)[location]).toMatchObject({
+      version: '1.0.0',
+      optional: true,
+    });
+    // npm records no `name`: the location alone names the package.
+    expect(lock(app)[location].name).toBeUndefined();
+    const result = gate(app);
+    expect(result.cleanup).toMatchObject([
+      { name: SCOPED, version: '1.0.0', location },
+    ]);
+    expect(result.passes).toBe(true);
+    expect(fs.existsSync(path.join(app, location))).toBe(false);
   });
 
   test('a dependency of two packages skipped for their libc', () => {
@@ -264,6 +303,47 @@ describe('rejected: any other extraneous package', () => {
     expect(installed(app)).toEqual(['review-extra']);
   });
 
+  test('an extra package inside an orphan’s directory', () => {
+    const app = install(withTarballs(SKIPPED_CYCLE_PARENTS));
+    npm(app, ['ci', '--ignore-scripts']);
+    npm(app, ['prune', '--omit=dev']);
+    expect(installed(app)).toEqual(['child', 'sibling']);
+    const location = 'node_modules/child/node_modules/review-extra';
+    writePackage(path.join(app, location), {
+      name: 'review-extra',
+      version: '99.0.0',
+    });
+    expect(lock(app)[location]).toBeUndefined();
+    const result = gate(app);
+    // `child` qualifies on its own, and stays: removing its directory would
+    // erase the extra package. `sibling` holds nothing else and goes.
+    expect(result.removed).toEqual(['sibling']);
+    expect(result.problems.map((item) => item.name)).toEqual(
+      expect.arrayContaining(['child', 'review-extra']),
+    );
+    expect(result.passes).toBe(false);
+    expect(fs.existsSync(path.join(app, location, 'package.json'))).toBe(true);
+  });
+
+  test('an orphan is removed with the orphans inside its directory', () => {
+    const app = install(withTarballs(SKIPPED_CYCLE_PARENTS));
+    // The lockfile now also places `leaf`, optional, inside `child`.
+    const location = 'node_modules/child/node_modules/leaf';
+    const lockFile = path.join(app, 'package-lock.json');
+    const locked = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+    locked.packages[location] = { version: '1.0.0', optional: true };
+    fs.writeFileSync(lockFile, JSON.stringify(locked, null, 2));
+    writePackage(path.join(app, location), { name: 'leaf', version: '1.0.0' });
+    const result = gate(app);
+    expect(result.cleanup.map((item) => item.location).sort()).toEqual([
+      'node_modules/child',
+      location,
+      'node_modules/sibling',
+    ]);
+    expect(result.passes).toBe(true);
+    expect(installed(app)).toEqual([]);
+  });
+
   test('a locked package npm did not mark optional', () => {
     const app = install(withTarballs({ dependencies: { plain: null } }));
     // No longer declared, still locked and installed.
@@ -300,6 +380,12 @@ describe('the three conditions', () => {
       version: '3.0.0',
       optional: true,
     },
+    // Scopes that contain the text `node_modules`.
+    'node_modules/@node_modules/leaf': { version: '4.0.0', optional: true },
+    'node_modules/a/node_modules/@my-node_modules/leaf': {
+      version: '5.0.0',
+      optional: true,
+    },
     'node_modules/plain': { version: '1.0.0' },
     'node_modules/tool': { version: '1.0.0', dev: true, optional: true },
     'node_modules/either': { version: '1.0.0', devOptional: true },
@@ -315,11 +401,29 @@ describe('the three conditions', () => {
     expect(lockedName('node_modules/kid', { name: 'leaf' })).toBe('leaf');
   });
 
+  test('only a complete `node_modules` path segment ends the name', () => {
+    expect(lockedName('node_modules/@node_modules/leaf', {})).toBe(
+      '@node_modules/leaf',
+    );
+    expect(
+      lockedName('node_modules/a/node_modules/@my-node_modules/leaf', {}),
+    ).toBe('@my-node_modules/leaf');
+    expect(lockedName('node_modules/my-node_modules', {})).toBe(
+      'my-node_modules',
+    );
+  });
+
   test.each([
     ['node_modules/leaf', 'leaf', '1.0.0'],
     ['node_modules/kid', 'leaf', '2.0.0'],
     ['node_modules/a/node_modules/@scope/leaf', '@scope/leaf', '3.0.0'],
     ['node_modules/tool', 'tool', '1.0.0'],
+    ['node_modules/@node_modules/leaf', '@node_modules/leaf', '4.0.0'],
+    [
+      'node_modules/a/node_modules/@my-node_modules/leaf',
+      '@my-node_modules/leaf',
+      '5.0.0',
+    ],
   ])('%s holding %s@%s is an optional orphan', (location, name, version) => {
     expect(refusal(location, name, version)).toBe(null);
   });
@@ -329,6 +433,7 @@ describe('the three conditions', () => {
     ['', 'app', '1.0.0', /no lockfile entry/],
     ['node_modules/leaf', 'review-extra', '99.0.0', /is not the locked/],
     ['node_modules/leaf', 'leaf', '1.0.1', /is not the locked/],
+    ['node_modules/@node_modules/leaf', 'leaf', '4.0.0', /is not the locked/],
     ['node_modules/kid', 'kid', '2.0.0', /is not the locked leaf@2\.0\.0/],
     ['node_modules/leaf', undefined, undefined, /is not the locked/],
     ['node_modules/plain', 'plain', '1.0.0', /not optional/],

@@ -23,27 +23,37 @@
 // consumer's `package-lock.json`, `"optional": true` marks every package that
 // is reachable only through optional edges, whatever cycle it is part of and
 // whichever of `os`, `cpu` or `libc` made npm skip its parents. An extraneous
-// package is removed from this disposable consumer only if all of these hold:
+// package is an optional orphan only if all of these hold:
 //
 //   1. the lockfile has an entry at exactly its `node_modules/...` location;
 //   2. the installed manifest's name and version are that entry's (an npm
 //      alias carries the real name in the entry's `name`);
 //   3. that entry has `"optional": true`.
 //
-// Every other extraneous package stays, and so stays a problem of the gate.
+// The gate applies the three conditions to every extraneous path `npm ls`
+// reports, each on its own, before it deletes anything. It then removes an
+// optional orphan from this disposable consumer only if every extraneous path
+// inside its directory is an optional orphan too: deleting a directory never
+// erases a package the conditions refuse. Every other extraneous package
+// stays, and so stays a problem of the gate.
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const MODULES = 'node_modules/';
+const MODULES = 'node_modules';
 
-/** The package name the lockfile gives the entry at a location. */
+/**
+ * The package name the lockfile gives the entry at a location: the entry's
+ * `name` for an alias, otherwise what follows the last `node_modules` path
+ * segment. Only a complete segment counts: `node_modules/@node_modules/leaf`
+ * is the scoped package `@node_modules/leaf`.
+ */
 function lockedName(location, entry) {
-  return (
-    entry.name ?? location.slice(location.lastIndexOf(MODULES) + MODULES.length)
-  );
+  if (entry.name != null) return entry.name;
+  const segments = location.split('/');
+  return segments.slice(segments.lastIndexOf(MODULES) + 1).join('/');
 }
 
 /**
@@ -99,54 +109,81 @@ function listPackages(tree) {
  * of each optional orphan removed.
  */
 function qualifyProductionTree({ consumerDir, reachable, npmLs }) {
-  const modulesDir = path.join(consumerDir, 'node_modules');
+  const modulesDir = path.join(consumerDir, MODULES);
   const packages =
     readJson(path.join(consumerDir, 'package-lock.json')).packages ?? {};
-  const cleanup = [];
   let tree = npmLs(['--long']);
-  (function clean(node) {
+
+  // Why one extraneous package is not an optional orphan, or null.
+  function judge(item) {
+    if (!inside(modulesDir, item.path))
+      return { refusal: 'outside the consumer node_modules' };
+    if (!item.problems?.every((problem) => problem.startsWith('extraneous: ')))
+      return { refusal: 'npm reports another problem for it' };
+    const manifestFile = path.join(item.path, 'package.json');
+    if (!fs.existsSync(manifestFile)) return { refusal: 'no package.json' };
+    const location = path
+      .relative(consumerDir, item.path)
+      .split(path.sep)
+      .join('/');
+    const manifestBytes = fs.readFileSync(manifestFile);
+    const manifest = JSON.parse(manifestBytes);
+    return {
+      refusal: optionalOrphanRefusal({ packages, location, manifest }),
+      location,
+      version: manifest.version,
+      manifestSha256: crypto
+        .createHash('sha256')
+        .update(manifestBytes)
+        .digest('hex'),
+    };
+  }
+
+  // 1. Every extraneous path npm reports, each judged on its own. Nothing is
+  //    deleted yet. A path npm cannot locate blocks every removal.
+  const judged = new Map();
+  let unlocated = false;
+  (function collect(node) {
     for (const [name, item] of Object.entries(node.dependencies ?? {})) {
-      const manifestFile =
-        item.extraneous === true &&
-        item.problems?.every((problem) => problem.startsWith('extraneous: ')) &&
-        item.path &&
-        inside(modulesDir, item.path)
-          ? path.join(item.path, 'package.json')
-          : null;
-      if (manifestFile == null || !fs.existsSync(manifestFile)) {
-        clean(item);
-        continue;
+      if (item.extraneous === true) {
+        if (typeof item.path !== 'string' || item.path === '') unlocated = true;
+        else if (judged.get(item.path)?.refusal == null)
+          judged.set(item.path, { name, path: item.path, ...judge(item) });
       }
-      const location = path
-        .relative(consumerDir, item.path)
-        .split(path.sep)
-        .join('/');
-      const manifestBytes = fs.readFileSync(manifestFile);
-      const manifest = JSON.parse(manifestBytes);
-      if (optionalOrphanRefusal({ packages, location, manifest }) != null) {
-        clean(item);
-        continue;
-      }
-      const real = fs.realpathSync(item.path);
-      assert(
-        !reachable.has(real),
-        `refusing to remove reachable dependency ${name}`,
-      );
-      cleanup.push({
-        name,
-        version: manifest.version,
-        location,
-        path: real,
-        manifestSha256: crypto
-          .createHash('sha256')
-          .update(manifestBytes)
-          .digest('hex'),
-        reason:
-          'npm reported extraneous; the lockfile entry at this location has the installed name and version and is optional; absent from the full production dependency closure',
-      });
-      fs.rmSync(item.path, { recursive: true, force: true });
+      collect(item);
     }
   })(tree);
+
+  // 2. An optional orphan is removed only if no refused extraneous path lies
+  //    inside its directory.
+  const all = [...judged.values()];
+  const refused = all.filter((item) => item.refusal != null);
+  const removable = unlocated
+    ? []
+    : all.filter(
+        (item) =>
+          item.refusal == null &&
+          !refused.some((other) => inside(item.path, other.path)),
+      );
+  const cleanup = removable.map((item) => {
+    const real = fs.realpathSync(item.path);
+    assert(
+      !reachable.has(real),
+      `refusing to remove reachable dependency ${item.name}`,
+    );
+    return {
+      name: item.name,
+      version: item.version,
+      location: item.location,
+      path: real,
+      manifestSha256: item.manifestSha256,
+      reason:
+        'npm reported extraneous; the lockfile entry at this location has the installed name and version and is optional; so is every extraneous package inside its directory; absent from the full production dependency closure',
+    };
+  });
+  for (const item of removable)
+    fs.rmSync(item.path, { recursive: true, force: true });
+
   if (cleanup.length > 0) tree = npmLs([]);
   const listed = listPackages(tree);
   return {
