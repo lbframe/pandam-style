@@ -12,6 +12,7 @@ import {
   AGENT_PROTOCOL_VERSION,
   own,
 } from '../../protocol/envelope.js';
+import { missingGrant } from '../capabilities.js';
 import {
   agentPage,
   continuation,
@@ -51,20 +52,31 @@ export function describeOperation(entry, view, availability = null) {
 export function describeOperations(
   registry,
   view,
-  { grants = null, servedHere = () => true } = {},
+  {
+    grants = null,
+    servedHere = () => true,
+    missingGrantOf = missingGrant,
+  } = {},
 ) {
   return registry.entries.map((entry) =>
-    describeOperation(entry, view, availabilityOf(entry, grants, servedHere)),
+    describeOperation(
+      entry,
+      view,
+      availabilityOf(entry, grants, servedHere, missingGrantOf),
+    ),
   );
 }
 
-function availabilityOf(entry, grants, servedHere) {
+/**
+ * `missingGrantOf(entry, grants)` is the binding's own authority check, in
+ * its present state: the function its dispatch refuses a request with.
+ */
+function availabilityOf(entry, grants, servedHere, missingGrantOf) {
   if (grants == null) return null;
   if (entry.status === 'planned') return 'planned';
   // AG-02.1: a host binding is the owner; it serves no workspace operation.
   if (!servedHere(entry)) return 'unsupported';
-  if (entry.requires.grant == null) return 'available';
-  return grants.includes(entry.requires.grant) ? 'available' : 'denied';
+  return missingGrantOf(entry, grants) == null ? 'available' : 'denied';
 }
 
 export async function protocolOperations(ctx) {
@@ -99,7 +111,12 @@ export async function protocolOperations(ctx) {
     describeOperation(
       entry,
       view,
-      availabilityOf(entry, grants, ctx.servedHere ?? (() => true)),
+      availabilityOf(
+        entry,
+        grants,
+        ctx.servedHere ?? (() => true),
+        ctx.missingGrantOf ?? missingGrant,
+      ),
     ),
   );
   const { offset, limit } = pageWindow(ctx);

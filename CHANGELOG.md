@@ -44,6 +44,8 @@
   those effects under the `manage-session` grant and answer
   `denied-access: missing-grant` without it, and
   `internal-error: owner-close-failed` when the close fails.
+  `protocol.operations` reports both `denied` in that state, with the check
+  that refuses the request.
 
 ## 0.1.0-alpha.1
 

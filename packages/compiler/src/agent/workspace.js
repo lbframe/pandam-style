@@ -20,7 +20,12 @@ import {
   attachableOwner,
   connectOwner,
 } from './bridge/client.js';
-import { capabilityDenial, grantsOf, mintCapability } from './capabilities.js';
+import {
+  capabilityDenial,
+  grantsOf,
+  mintCapability,
+  missingGrant,
+} from './capabilities.js';
 import { REGISTRY } from './registry.js';
 import { validateSchema } from './schema.js';
 import { snapshotRequest } from './snapshot.js';
@@ -57,24 +62,14 @@ const ownerRequired = (reason) =>
   });
 
 /**
- * Replacing a live standalone owner closes its session and releases its
- * output lease: effects of `manage-session` alone (AG-01.1 §3.2.2). `null`
- * when `grants` may replace `current`, else the refusal. A closed subject has
- * nothing left to close, and an attached one is a connection: the session
- * behind it is its host's.
+ * The conditional effects of replacing a live standalone owner: its session
+ * is closed and its output lease released, under `manage-session` alone
+ * (AG-01.1 §3.2.2; `REPLACES_STANDALONE_OWNER` in the registry).
  */
-function retirementDenial(current, grants) {
-  if (current == null || current.kind !== 'standalone' || current.closed())
-    return null;
-  if (grants?.includes('manage-session') === true) return null;
-  return new AgentError({
-    outcome: 'denied-access',
-    code: AgentCodes.ACCESS_DENIED,
-    reason: 'missing-grant',
-    stage: 'execution',
-    capability: 'grant:manage-session',
-  });
-}
+const RETIREMENT_EFFECTS = Object.freeze([
+  'closes-session',
+  'releases-output-lease',
+]);
 
 /** The subject of an authenticated bridge connection (§3.9). */
 function attachedSubject(connection) {
@@ -155,6 +150,39 @@ export function createWorkspaceBinding({
   const key = Object.freeze({ revoked: () => disposed });
   const runtime = Object.freeze({ runtimeDir, env, tmpdir });
 
+  /**
+   * Whether a conditional effect of a workspace operation would happen in the
+   * workspace's present state. Replacing a live standalone owner retires it.
+   * A closed subject has nothing left to close, and an attached one is a
+   * connection: the session behind it is its host's. Any other conditional
+   * effect counts as happening, so its grant is always needed.
+   */
+  const happens = (effect) =>
+    effect.kind !== 'session-lifecycle' ||
+    !RETIREMENT_EFFECTS.includes(effect.detail) ||
+    (subject != null && subject.kind === 'standalone' && !subject.closed());
+
+  /**
+   * The workspace's authority check, in its present state (§3.10, "Replacing
+   * an owner"). `session.attach` and `session.open` refuse with it, and
+   * `protocol.operations` reports availability with it: one function.
+   */
+  const missingGrantOf = (entry, grants) =>
+    missingGrant(entry, grants, happens);
+
+  /** Refuses a transition that `grants` do not allow in the present state. */
+  function authorize(operation, grants) {
+    const missing = missingGrantOf(own(registry.byName, operation), grants);
+    if (missing == null) return;
+    throw new AgentError({
+      outcome: 'denied-access',
+      code: AgentCodes.ACCESS_DENIED,
+      reason: 'missing-grant',
+      stage: 'execution',
+      capability: `grant:${missing}`,
+    });
+  }
+
   // `session.attach` and `session.open` change the subject: one at a time.
   let transitions = Promise.resolve();
   const exclusive = (step) => {
@@ -222,8 +250,7 @@ export function createWorkspaceBinding({
     advertisedOwners: () => advertisedOwners({ projectDir, ...runtime }),
     attach: (input, { grants }) =>
       exclusive(async () => {
-        const denial = retirementDenial(subject, grants);
-        if (denial != null) throw denial;
+        authorize('session.attach', grants);
         const connection = await connectOwner({
           projectDir,
           projectId: input.projectId ?? null,
@@ -250,8 +277,7 @@ export function createWorkspaceBinding({
     /** `session.open` (§3.10): explicit, lease-protected standalone owner. */
     open: (input, { view, maxResponseBytes, grants }) =>
       exclusive(async () => {
-        const denial = retirementDenial(subject, grants);
-        if (denial != null) throw denial;
+        authorize('session.open', grants);
         // (1) An attachable owner is used, never doubled. Nothing has been
         // executed, and the standalone module is not even loaded. The probe
         // is `session.attach`'s own search, from the same directory, and the
@@ -350,6 +376,7 @@ export function createWorkspaceBinding({
       throw ownerRequired(subject == null ? 'owner-absent' : 'owner-closed');
     },
     workspace,
+    missingGrantOf,
   });
 
   function local(entry, value, classified) {

@@ -20,6 +20,7 @@
 
 'use strict';
 
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { parse } = require('@babel/parser');
@@ -143,7 +144,9 @@ describe('AG-02.1 session.open: no owner to standalone owner (AC3)', () => {
     const checked = await tooling.dispatch('check', { rev: revision });
     expect(checked.outcome).toBe('success');
     expect(checked.result.document.revision).toEqual(revision);
-    // The workspace describes its own operations to its own capability.
+    // The workspace describes its own operations to its own capability, in
+    // its present state: with a live standalone owner, `session.attach`
+    // would replace it, and `consult` alone does not allow that.
     const described = await tooling.dispatch(
       'protocol.operations',
       { names: ['session.open', 'session.attach', 'discover', 'check'] },
@@ -158,7 +161,7 @@ describe('AG-02.1 session.open: no owner to standalone owner (AC3)', () => {
       ['check', 'available'],
       ['discover', 'available'],
       ['session.open', 'denied'],
-      ['session.attach', 'available'],
+      ['session.attach', 'denied'],
     ]);
   });
 
@@ -584,6 +587,134 @@ describe('AG-02.1 session.open: a replaced session is never continued silently (
     expect(marker.executed()).toEqual([0, 0]);
     expect(leaseNames(out)).toBe(1);
     await unchanged();
+  });
+
+  test('protocol.operations and dispatch agree on authority: for every combination of grants, in every state of the workspace, an operation is available exactly when dispatch does not refuse it for a missing grant', async () => {
+    const { project, runtimeDir } = setup();
+    const alt = writeAltConfig(project);
+    const tooling = await startDriver(project, runtimeDir);
+    const GRANT_SETS = [
+      ['consult'],
+      ['load-config'],
+      ['manage-session'],
+      ['consult', 'load-config'],
+      ['consult', 'manage-session'],
+      ['load-config', 'manage-session'],
+      ['consult', 'load-config', 'manage-session'],
+    ];
+    // The two operations that replace the subject, with their own grant and
+    // an input that passes validation. Authorized, these requests change
+    // nothing: the config does not exist, and an attach finds no owner or
+    // the owner it already has.
+    const TRANSITIONS = {
+      'session.open': {
+        grant: 'load-config',
+        input: { config: 'missing.config.mjs', mode: 'standalone' },
+      },
+      'session.attach': { grant: 'consult', input: { protocolVersions: [1] } },
+    };
+    /** What a dispatch says about authority, in the words of availability. */
+    const authorityOf = (envelope) => {
+      const [outcome, reason] = failureOf(envelope);
+      if (outcome === 'unsupported-capability' && reason === 'planned')
+        return 'planned';
+      if (outcome === 'unsupported-capability' && reason === 'binding')
+        return 'unsupported';
+      if (outcome === 'denied-access' && reason === 'missing-grant')
+        return 'denied';
+      return 'available';
+    };
+    /**
+     * `replaces`: the subject is a live standalone owner, which a transition
+     * would close (§3.10, "Replacing an owner"). The rule is stated here, not
+     * read from the registry. `described`: the workspace answers
+     * `protocol.operations` itself.
+     */
+    const compare = async (state, { replaces, described = true }) => {
+      const subject = await tooling.subject();
+      for (const grants of GRANT_SETS) {
+        for (const entry of compiler.REGISTRY.entries) {
+          const transition = TRANSITIONS[entry.name];
+          if (!described && transition == null) continue;
+          const label = [state, grants.join('+'), entry.name];
+          const answer = await tooling.dispatch(
+            entry.name,
+            transition?.input ?? {},
+            { grants },
+          );
+          const authority = authorityOf(answer);
+          if (described) {
+            const listed = await tooling.dispatch(
+              'protocol.operations',
+              { names: [entry.name] },
+              { grants },
+            );
+            expect([
+              ...label,
+              listed.result.page.records[0].availability,
+            ]).toEqual([...label, authority]);
+          }
+          if (transition == null) continue;
+          const missing = [
+            transition.grant,
+            ...(replaces ? ['manage-session'] : []),
+          ].filter((grant) => !grants.includes(grant));
+          expect([
+            ...label,
+            authority,
+            authority === 'denied' ? answer.failure.capability : null,
+          ]).toEqual([
+            ...label,
+            missing.length > 0 ? 'denied' : 'available',
+            missing.length > 0 ? `grant:${missing[0]}` : null,
+          ]);
+        }
+      }
+      // No request of the comparison replaced or closed the subject.
+      expect([state, await tooling.subject()]).toEqual([state, subject]);
+    };
+
+    await compare('no subject', { replaces: false });
+
+    const first = await tooling.open(alt);
+    expect(first.outcome).toBe('success');
+    await compare('live standalone owner', { replaces: true });
+
+    // The standalone owner fails to close: the workspace is detached, and
+    // nothing is left to close.
+    await tooling.send('fault', { release: 'throw' });
+    expect(
+      failureOf(await tooling.open(CONFIG, { grants: REPLACE_GRANTS })),
+    ).toEqual(['internal-error', 'owner-close-failed']);
+    expect(await tooling.subject()).toEqual({
+      kind: 'standalone',
+      sessionId: first.identities.sessionId,
+      closed: true,
+    });
+    await compare('standalone owner that failed to close', {
+      replaces: false,
+    });
+
+    // An attached workspace forwards `protocol.operations`: its owner
+    // describes the owner's own binding (§3.8). The two transitions stay the
+    // workspace's own, and are checked against the rule.
+    const owner = await startChildOwner(project, runtimeDir);
+    expect(owner.owner).toBe(true);
+    const attached = await tooling.dispatch(
+      'session.attach',
+      { protocolVersions: [1] },
+      { grants: ['consult'] },
+    );
+    expect(attached.outcome).toBe('success');
+    await compare('live attached owner', { replaces: false, described: false });
+
+    owner.child.kill('SIGKILL');
+    await owner.exited;
+    for (let tries = 0; !(await tooling.subject()).closed; tries += 1) {
+      if (tries === 400) throw new Error('the attached subject never closed');
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    await compare('attached owner that is gone', { replaces: false });
   });
 
   test('standalone to standalone, with manage-session: the replaced session is closed, its lease released, its revisions session-changed', async () => {
@@ -1056,6 +1187,31 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
       'function-null.config.mjs': 'export default async () => null;\n',
       // Called once: a function it returns is not called again.
       'function-function.config.mjs': `export default () => () => (${fields});\n`,
+      // An array is an array whatever its prototype is, or says it is:
+      // exported or returned by a function, in both module systems.
+      ...Object.fromEntries(
+        Object.entries({
+          array: '[]',
+          'array-null-prototype': 'Object.setPrototypeOf([], null)',
+          'array-object-prototype':
+            'Object.setPrototypeOf([], Object.prototype)',
+          'array-proxy': 'new Proxy([], { getPrototypeOf: () => null })',
+        }).flatMap(([label, array]) => {
+          const value = `Object.assign(${array}, ${fields})`;
+          return [
+            [`${label}-fields.config.mjs`, `export default ${value};\n`],
+            [`${label}-fields.config.cjs`, `module.exports = ${value};\n`],
+            [
+              `function-${label}-fields.config.mjs`,
+              `export default () => ${value};\n`,
+            ],
+            [
+              `async-function-${label}-fields.config.cjs`,
+              `module.exports = async () => ${value};\n`,
+            ],
+          ];
+        }),
+      ),
     };
     write(
       project,
@@ -1447,6 +1603,85 @@ describe('AG-02.1 structural invariants of standalone ownership (I9, A8)', () =>
       sourceType: 'module',
     });
 
+  /**
+   * Runs the source of `workspace.js` in a Node process of its own, with two
+   * recorders installed by a module hook. `./bridge/client.js` is the real
+   * module, except that `attachableOwner` records `probe` and returns
+   * `scenario.owner`. `./standalone.js` records `import` when it is
+   * evaluated and `load` or `open` when its functions are called, and opens
+   * nothing. Returns the events of creating the binding and, for each
+   * dispatched step, its outcome, its reason and its events.
+   */
+  function runWorkspaceSource(scenario) {
+    const script = `
+import { register } from 'node:module';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [compiler, scenarioText] = process.argv.slice(1);
+const scenario = JSON.parse(scenarioText);
+const url = (file) => pathToFileURL(path.join(compiler, file)).href;
+const events = [];
+globalThis.pmsRecorder = { events, owner: scenario.owner };
+const client = url('src/agent/bridge/client.js');
+const stubs = {
+  [client]: [
+    'export * from ' + JSON.stringify(client + '?real') + ';',
+    'const { events, owner } = globalThis.pmsRecorder;',
+    'export const attachableOwner = async () => { events.push("probe"); return owner; };',
+  ].join('\\n'),
+  [url('src/agent/standalone.js')]: [
+    'const { events } = globalThis.pmsRecorder;',
+    'events.push("import");',
+    'export const loadStandaloneConfig = async () => { events.push("load"); throw new Error("recorded"); };',
+    'export const openStandalone = async () => { events.push("open"); throw new Error("recorded"); };',
+  ].join('\\n'),
+};
+const hooks = [
+  'let stubs;',
+  'export function initialize(data) { stubs = data; }',
+  'export function load(url, context, next) {',
+  '  return Object.hasOwn(stubs, url)',
+  '    ? { format: "module", shortCircuit: true, source: stubs[url] }',
+  '    : next(url, context);',
+  '}',
+].join('\\n');
+register('data:text/javascript,' + encodeURIComponent(hooks), { data: stubs });
+const { createWorkspaceBinding } = await import(url('src/agent/workspace.js'));
+const workspace = createWorkspaceBinding({
+  projectDir: scenario.projectDir,
+  runtimeDir: scenario.runtimeDir,
+});
+const created = [...events];
+const steps = [];
+for (const { operation, input, grants } of scenario.steps) {
+  const before = events.length;
+  const envelope = await workspace.dispatch(
+    { protocolVersion: 1, operation, input },
+    { capability: workspace.mintCapability({ grants }) },
+  );
+  steps.push({
+    outcome: envelope.outcome,
+    reason: envelope.failure?.reason ?? null,
+    events: events.slice(before),
+  });
+}
+await workspace.dispose();
+process.stdout.write(JSON.stringify({ created, steps }));`;
+    return JSON.parse(
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          script,
+          COMPILER,
+          JSON.stringify(scenario),
+        ],
+        { cwd: COMPILER, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ),
+    );
+  }
+
   test('only session.open reaches the standalone module, through one dynamic import in workspace.js', () => {
     const entries = [
       'src/agent/workspace.js',
@@ -1477,44 +1712,92 @@ describe('AG-02.1 structural invariants of standalone ownership (I9, A8)', () =>
       expect([entry, graphs[entry].dynamic]).toEqual([entry, []]);
 
     // That import is the module's only one (parsed: a comment or a string
-    // that spells `import()` is none), it loads the standalone module, and it
-    // sits in `open`, in the block that has returned `owner-present` before.
+    // that spells `import()` is none), and it loads the standalone module.
+    // When it runs is the next test's: control flow is observed, not read.
     const dynamic = [];
-    const probes = [];
     traverse(parseSource('src/agent/workspace.js'), {
       Import(found) {
-        dynamic.push(found.parentPath);
-      },
-      CallExpression(found) {
-        if (found.node.callee.name === 'attachableOwner') probes.push(found);
+        dynamic.push(found.parentPath.node.arguments);
       },
     });
-    expect(dynamic).toHaveLength(1);
-    expect(probes).toHaveLength(1);
-    const [load] = dynamic;
-    const [probe] = probes;
-    expect(load.node.arguments.map((argument) => argument.value)).toEqual([
-      './standalone.js',
+    expect(
+      dynamic.map((specifiers) =>
+        specifiers.map((specifier) => specifier.value),
+      ),
+    ).toEqual([['./standalone.js']]);
+  });
+
+  test('a successful probe answers before the standalone module is imported: workspace.js is run with a recording probe and a recording standalone module', () => {
+    // The source of `workspace.js` is executed as it is, in a process of its
+    // own. Two of its dependencies record what happens: the probe
+    // (`attachableOwner`) returns what the scenario says, and the standalone
+    // module notes its own evaluation, which is the import. Nothing here
+    // depends on how the guard between the two is written.
+    const OPEN = {
+      operation: 'session.open',
+      input: { config: CONFIG, mode: 'standalone' },
+      grants: ['consult', 'load-config'],
+    };
+    const others = [
+      { ...OPEN, grants: ['consult'] },
+      {
+        operation: 'session.attach',
+        input: { protocolVersions: [1] },
+        grants: ['consult', 'manage-session'],
+      },
+      {
+        operation: 'discover',
+        input: { include: ['owners'] },
+        grants: ['consult'],
+      },
+      { operation: 'protocol.operations', input: {}, grants: ['consult'] },
+      { operation: 'session.status', input: {}, grants: ['consult'] },
+    ];
+    const run = (owner) =>
+      runWorkspaceSource({
+        projectDir: real(makeMarkerDir()),
+        runtimeDir: makeRuntimeDir(),
+        owner,
+        steps: [OPEN, ...others, OPEN],
+      });
+
+    // An owner answers the probe: `owner-present`, and the standalone module
+    // is never evaluated, by this request or by any other.
+    const present = run({ projectId: 'an-owner' });
+    expect(present.created).toEqual([]);
+    for (const index of [0, present.steps.length - 1])
+      expect(present.steps[index]).toEqual({
+        outcome: 'denied-access',
+        reason: 'owner-present',
+        events: ['probe'],
+      });
+    expect(present.steps.flatMap((step) => step.events)).not.toContain(
+      'import',
+    );
+
+    // Control: with no owner the same request goes on to the import, after
+    // the probe, and the recorder sees it. No other request reaches it, and
+    // neither does creating the binding.
+    const absent = run(null);
+    expect(absent.created).toEqual([]);
+    expect(absent.steps[0].events).toEqual(['probe', 'import', 'load']);
+    expect(
+      absent.steps.slice(1, -1).flatMap((step) => step.events),
+    ).not.toContain('import');
+    // Evaluated once per process; the loader is reached again.
+    expect(absent.steps[absent.steps.length - 1].events).toEqual([
+      'probe',
+      'load',
     ]);
-    const methodOf = (found) =>
-      found.findParent((parent) => parent.isObjectProperty()).node.key.name;
-    expect([methodOf(load), methodOf(probe)]).toEqual(['open', 'open']);
-    // `const owner = await attachableOwner(...)`, then at once
-    // `if (owner != null) return {...}`, and the import later in that block.
-    const probed = probe.getStatementParent();
-    const guard = probed.getNextSibling();
-    expect(probed.node.declarations[0].id.name).toBe('owner');
-    expect(guard.isIfStatement()).toBe(true);
-    expect(guard.node.test).toMatchObject({
-      type: 'BinaryExpression',
-      operator: '!=',
-      left: { type: 'Identifier', name: 'owner' },
-      right: { type: 'NullLiteral' },
-    });
-    expect(guard.get('consequent').isReturnStatement()).toBe(true);
-    const loaded = load.getStatementParent();
-    expect(loaded.parentPath.node).toBe(guard.parentPath.node);
-    expect(loaded.key).toBeGreaterThan(guard.key);
+    expect(
+      absent.steps.slice(1, -1).map((step) => [step.outcome, step.reason]),
+    ).toEqual([
+      ['denied-access', 'missing-grant'],
+      ['owner-required', 'owner-absent'],
+      ['success', null],
+      ['success', null],
+      ['owner-required', 'owner-absent'],
+    ]);
   });
 
   test('the output lease is reused as it is: the standalone module names no socket, no lease file and no timer', () => {

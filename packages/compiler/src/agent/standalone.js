@@ -113,17 +113,19 @@ const exportedConfig = (namespace) =>
 
 /**
  * A plain object (§3.10 step 2): its prototype is `Object.prototype` or
- * `null`, and it is not a module namespace. A class instance, an array, a
- * built-in such as a `Map` or a `Date`, and a function are not.
+ * `null`, and it is neither an array nor a module namespace. A class
+ * instance, a built-in such as a `Map` or a `Date`, and a function are not.
+ * An array is an array whatever its prototype is, or says it is.
  */
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object') return false;
   if (types.isModuleNamespaceObject(value)) return false;
   try {
+    if (Array.isArray(value)) return false;
     const prototype = Object.getPrototypeOf(value);
     return prototype === Object.prototype || prototype === null;
   } catch {
-    // A proxy whose trap throws.
+    // A proxy that is revoked, or whose trap throws.
     return false;
   }
 }
