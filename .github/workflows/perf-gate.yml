@@ -18,11 +18,23 @@ run-name: perf-gate of ${{ inputs.candidate_ref }}
 # The gate accepts a run of exactly two epochs, so the three comparisons are
 # separate blocks. Their order rotates from one workload to the next.
 #
-# The job is red when a block or a sample fails, when the candidate fails a
-# budget, when the gate refuses its input, or when the 1-minute load average
-# goes above 2 during a measured block (rerun in that case). An `inconclusive`
-# cell is reported and does not turn the job red. With a subset of the
-# workloads the tool's own verdict cannot be `pass`: the cells are what counts.
+# The report (tools/baselines/ci/perf-gate-report.mjs) derives what must be
+# present from the dispatch inputs and the committed plan. The job is red when:
+#
+#   - a requested block is absent, ran twice or exited non-zero, or its raw
+#     file is missing or does not hold exactly the planned workload, epochs
+#     and samples, every sample successful;
+#   - a requested gate side (candidate or baseline) has no valid report, fails
+#     a budget cell, reports a problem or a refusal, or leaves a cell of a
+#     requested workload unevaluated;
+#   - the 1-minute load average goes above 2 during a measured block (rerun in
+#     that case), or part of the block has no reading. A background sampler
+#     reads it every two seconds for the whole block; the block snapshots and
+#     the readings around each sample count too.
+#
+# An `inconclusive` cell is listed and does not turn the job red when its
+# reason is statistical. With a subset of the workloads the tool's own verdict
+# cannot be `pass`: the cells are what counts.
 #
 # The final plan is fixed by the workloads record. Its two large synthetic
 # workloads do not fit in this job together with the small ones: dispatch them
@@ -225,16 +237,35 @@ jobs:
             if [[ $1 == alpha1 ]]; then echo "$PERF_ROOT/closures/alpha1"
             else echo "$PERF_ROOT/closures/$1/closure"; fi
           }
+          # sample_load <file>: appends "<epoch seconds> TAB <1-minute load>"
+          # every two seconds until it is terminated.
+          sample_load() {
+            local load pause=
+            trap '[[ -z $pause ]] || kill "$pause" 2> /dev/null; exit 0' TERM
+            while :; do
+              read -r load _ < /proc/loadavg
+              printf '%s\t%s\n' "$EPOCHSECONDS" "$load" >> "$1"
+              sleep 2 &
+              pause=$!
+              wait "$pause"
+            done
+          }
           # block <plan> <mode> <workloads> <epoch>...
           block() {
-            local plan=$1 mode=$2 only=$3 epochs=() name code=0
+            local plan=$1 mode=$2 only=$3 epochs=() name code=0 sampler
             shift 3
             local label="pg-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$mode-${only//,/+}"
             for name in "$@"; do epochs+=(--epoch "$name=$(closure_of "$name")"); done
             echo "::group::$label ($*), load $(cut -d' ' -f1-3 /proc/loadavg)"
+            mkdir -p "$PERF_ROOT/results/$label"
+            # The load is read for the whole block, not only around samples.
+            sample_load "$PERF_ROOT/results/$label/loadavg.tsv" &
+            sampler=$!
             node tools/baselines/measure.mjs --plan "$plan" --only "$only" \
               --label "$label" "${epochs[@]}" --node "$MEASURE_NODE" \
               --work "$PERF_ROOT/work/$label" --out "$PERF_ROOT/results/$label" || code=$?
+            kill "$sampler" 2> /dev/null || true
+            wait "$sampler" 2> /dev/null || true
             echo "::endgroup::"
             printf '%s\t%s\t%s\t%s\n' "$mode" "$only" "$label" "$code" \
               >> "$PERF_ROOT/results/blocks.tsv"
@@ -273,15 +304,21 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: harness
         run: |
+          IFS=, read -r -a workloads <<< "$WORKLOADS"
           for side in candidate baseline; do
+            mode=gate-$side
+            if [[ $side == candidate ]]; then mode=gate; fi
+            [[ ,$MODES, == *,$mode,* ]] || continue
+            # The input is the block of every requested workload, from the
+            # request and not from what was produced: the gate refuses a
+            # block it cannot read.
             results=()
-            while IFS=$'\t' read -r mode _ label _; do
-              if [[ $mode == "gate-$side" && -f $PERF_ROOT/results/$label/raw.json ]]; then
-                results+=(--results "$PERF_ROOT/results/$label/raw.json")
-              fi
-            done < "$PERF_ROOT/results/blocks.tsv"
-            ((${#results[@]} > 0)) || continue
+            for workload in "${workloads[@]}"; do
+              label="pg-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-gate-$side-$workload"
+              results+=(--results "$PERF_ROOT/results/$label/raw.json")
+            done
             # The tool exits 1 unless every budget of every workload passes.
+            # The report step judges its output, for both sides alike.
             node tools/baselines/budgets.mjs gate --rev "$BUDGETS_REV" \
               "${results[@]}" --candidate "$side" \
               > "$PERF_ROOT/results/gate-$side.json" || true
@@ -297,152 +334,13 @@ jobs:
             lscpu | head -n 20
           } | tee "$PERF_ROOT/results/host-end.txt"
 
+      # Completeness, load and budgets, from the dispatch inputs and the
+      # committed plan. The script's header lists what makes the job red.
       - name: Report
         if: ${{ !cancelled() }}
         run: |
-          node - <<'EOF' | tee -a "$GITHUB_STEP_SUMMARY"
-          const fs = require('node:fs');
-          const root = `${process.env.PERF_ROOT}/results`;
-          const text = (file) => {
-            try {
-              return fs.readFileSync(`${root}/${file}`, 'utf8').trim();
-            } catch {
-              return '';
-            }
-          };
-          const json = (file) => {
-            try {
-              return JSON.parse(text(file));
-            } catch {
-              return null;
-            }
-          };
-          const num = (value, digits = 4) =>
-            typeof value === 'number' ? value.toFixed(digits) : 'n/a';
-          const blocks = text('blocks.tsv')
-            .split('\n')
-            .filter(Boolean)
-            .map((line) => {
-              const [mode, workload, label, exit] = line.split('\t');
-              return { mode, workload, label, exit: Number(exit) };
-            });
-          const out = ['## CE-00.3 perf gate', '', '```', text('refs.txt')];
-          out.push('--- start', text('host-start.txt').split('\n').slice(0, 3).join('\n'));
-          out.push('--- end', text('host-end.txt').split('\n').slice(0, 3).join('\n'), '```', '');
-          const red = [];
-          if (blocks.filter((b) => b.mode !== 'warmup').length === 0)
-            red.push('no measured block');
-
-          out.push('### Blocks', '');
-          out.push('| Block | Workload | Samples | Failed | Max 1-minute load | Exit |');
-          out.push('| --- | --- | --- | --- | --- | --- |');
-          let maxLoad = 0;
-          for (const b of blocks) {
-            const samples = json(`${b.label}/raw.json`)?.samples ?? [];
-            const failed = samples.filter((s) => s.result?.ok !== true).length;
-            const load = Math.max(
-              0,
-              ...samples.flatMap((s) => [
-                s.load?.loadavgBefore?.[0] ?? 0,
-                s.load?.loadavgAfter?.[0] ?? 0,
-              ]),
-            );
-            // The warm-up follows the installs: its load is not judged.
-            if (b.mode !== 'warmup') maxLoad = Math.max(maxLoad, load);
-            if (b.exit !== 0) red.push(`block ${b.label} exited ${b.exit}`);
-            out.push(
-              `| ${b.mode} | ${b.workload} | ${samples.length} | ${failed} | ${num(load, 2)} | ${b.exit} |`,
-            );
-          }
-          if (maxLoad > 2)
-            red.push(
-              `the 1-minute load average reached ${num(maxLoad, 2)} during a measured block: rerun`,
-            );
-
-          for (const b of blocks.filter((x) => x.mode === 'ab')) {
-            const comparisons = json(`${b.label}/summary.json`)?.comparisons ?? [];
-            out.push('', `### Candidate against baseline: ${b.workload}`, '');
-            out.push(
-              'Median of per-round ratios candidate/baseline and its 95% bootstrap interval, from `summary.json`.',
-              '',
-            );
-            out.push('| Metric | Pairs | Ratio | Interval | Interleaved | Reading |');
-            out.push('| --- | --- | --- | --- | --- | --- |');
-            for (const c of comparisons) {
-              const r = c.pairedRatio;
-              if (r == null) continue;
-              const reading =
-                r.lower > 1
-                  ? 'candidate higher'
-                  : r.upper < 1
-                    ? 'candidate lower'
-                    : 'inside noise';
-              out.push(
-                `| ${c.metric} | ${r.n} | ${num(r.median)} | [${num(r.lower)}, ${num(r.upper)}] | ${c.interleaved} | ${reading} |`,
-              );
-            }
-            const differing = comparisons.filter((c) => c.identical === false);
-            out.push(
-              '',
-              `Deterministic outputs that differ from the baseline: ${
-                differing.length === 0
-                  ? 'none'
-                  : differing.map((c) => c.metric).join(', ')
-              }.`,
-            );
-          }
-
-          for (const side of ['candidate', 'baseline']) {
-            const report = json(`gate-${side}.json`);
-            if (report == null) {
-              if (side === 'candidate' && blocks.some((b) => b.mode === 'gate-candidate'))
-                red.push('the gate produced no report for the candidate');
-              continue;
-            }
-            const results = (report.results ?? []).filter((r) => r.status !== 'not-run');
-            const count = (status) => results.filter((r) => r.status === status).length;
-            out.push('', `### Budgets: ${side} against alpha1`, '');
-            out.push(
-              `Budgets at \`${report.provenance?.commit}\` (${report.provenance?.mode}). Verdict of the tool: \`${report.verdict}\`. Measured cells: ${count('pass')} pass, ${count('fail')} fail, ${count('inconclusive')} inconclusive.`,
-              '',
-            );
-            for (const p of report.problems ?? []) out.push(`- problem: ${p}`);
-            for (const r of report.refusals ?? []) out.push(`- refusal: ${r}`);
-            out.push('', '| Workload | Metric | Status | Observed | Limit | Reason |');
-            out.push('| --- | --- | --- | --- | --- | --- |');
-            for (const r of results) {
-              const limit =
-                r.limit?.mode === 'paired-ratio'
-                  ? `ratio ${r.limit.maxRatio}, control spread ${r.limit.noiseCeiling}`
-                  : r.limit?.mode === 'absolute'
-                    ? String(r.limit.maxMedian ?? r.limit.maxMin)
-                    : '';
-              const observed =
-                r.pairedRatio != null
-                  ? `${num(r.pairedRatio.median)} [${num(r.pairedRatio.lower)}, ${num(r.pairedRatio.upper)}], control spread ${num(r.controlSpread)}`
-                  : r.value != null
-                    ? String(r.value)
-                    : '';
-              out.push(
-                `| ${r.workload} | ${r.metric} | ${r.status} | ${observed} | ${limit} | ${r.reason ?? ''} |`,
-              );
-            }
-            if (side !== 'candidate') continue;
-            if (count('fail') > 0) red.push(`the candidate fails ${count('fail')} budget cells`);
-            const refused = (report.problems ?? []).length + (report.refusals ?? []).length;
-            if (refused > 0) red.push(`the gate reports ${refused} problems or refusals`);
-          }
-
-          out.push('', '### Result', '');
-          out.push(
-            red.length === 0
-              ? 'No failed block, no failing budget cell, load within the rule.'
-              : red.map((line) => `- ${line}`).join('\n'),
-          );
-          fs.writeFileSync(`${root}/report.md`, `${out.join('\n')}\n`);
-          process.stdout.write(`${out.join('\n')}\n`);
-          process.exitCode = red.length === 0 ? 0 : 1;
-          EOF
+          node harness/tools/baselines/ci/perf-gate-report.mjs |
+            tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the raw results
         if: ${{ always() }}
