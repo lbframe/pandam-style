@@ -195,15 +195,31 @@ placeholder repair and a discovery list of public tokens selected by the
 property's allowed categories. Use the same `expected` selector to page that
 list.
 
-For these records a `placeholder` describes an edit whose content requires
-validation. Discovery is reported through `expected.domain`, with entries, kind,
-total, truncation and its read selector. A `valid-choice` means the compiler
-accepted each offered substitution at the diagnosed site. A caller can page both
-lists using `diagnostics.candidates` with
+For these consumer records a `placeholder` describes an edit whose content
+requires validation. Discovery is reported through `expected.domain`, with
+entries, kind, total, truncation and its read selector. A `valid-choice` means
+the compiler accepted each offered substitution at the diagnosed site. A caller
+can page both lists using `diagnostics.candidates` with
 `{ kind: 'from-diagnostic', index, list: 'expected' | 'fix' }` and the owning
 revision. The legacy selector without `list` still selects a token category. The
 first fix supplies the compatibility `repair` and substitution prefix.
 Validation at a site grants no source-edit capability, and `autofix` stays null.
+
+Registry diagnostics in the `definition.tokens.*`, `definition.themes.*`,
+`definition.conditions.*` and `definition.recipes.*` families use the
+`design-system` source label and fixed message templates. Their context names a
+closed field and may identify declarations through canonical addresses.
+The registry can know these addresses before a design system builds. To use
+one with `describe`, first obtain a current revision with a design system.
+A missing, ambiguous or oversized address is `null`.
+
+A private token or recipe is represented as
+`{ kind, visibility: 'private', ordinal }`. The ordinal is zero-based among
+private declarations of that kind in canonical address order, including
+declarations without metadata. It describes only the current definition.
+Cycle evidence includes at most 16 references and an exact `cycleLength`,
+counting the closing entry. Definition fixes are unavailable to a consumer
+and offer no candidate edits.
 
 ## Stable code families and repairs
 
