@@ -20,7 +20,7 @@ import {
 } from '../../project/candidate/identity.js';
 
 const traverse = babelTraverse?.default ?? babelTraverse;
-const MAX_SOURCE_BYTES = 256 * 1024;
+export const MAX_REPAIR_SOURCE_BYTES = 256 * 1024;
 const MAX_REQUESTS = 32;
 const MAX_VALUE_LENGTH = 1024;
 const siteKinds = new Map([
@@ -341,7 +341,7 @@ export function prepareRepairEdits(base, { file, source, role, requests }) {
     return refused('host-overlay');
   if (
     typeof source !== 'string' ||
-    Buffer.byteLength(source) > MAX_SOURCE_BYTES
+    Buffer.byteLength(source) > MAX_REPAIR_SOURCE_BYTES
   )
     return refused('invalid-source-size');
   if (source !== Buffer.from(source).toString('utf8'))

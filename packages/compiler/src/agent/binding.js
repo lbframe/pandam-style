@@ -5,7 +5,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from 'node:crypto';
 import { AGENT_SESSION_HOOKS } from '../api/project.js';
+import { CandidateInputError } from '../project/candidate/identity.js';
+import {
+  createCandidateManager,
+  normalizeCandidateLimits,
+} from '../project/candidate/manager.js';
+import { createCandidateWorkerJobs } from '../project/candidate/worker-jobs.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
 import { capabilityDenial, mintCapability } from './capabilities.js';
 import { createDispatchCore } from './dispatch.js';
@@ -13,16 +20,35 @@ import { REGISTRY } from './registry.js';
 import { stringBytes } from './schema.js';
 import { BOUNDS } from './schemas.js';
 
-const sourceAuthorities = new WeakMap();
+const repairOwners = new WeakMap();
 
 export function sourceMutationDenial(binding, session, capability) {
-  const authority = sourceAuthorities.get(binding);
+  const authority = repairOwners.get(binding);
   if (authority == null || authority.session !== session)
     return 'foreign-binding';
   // Dispatch can still report a bootstrap failure using its binding key.
   // That key confers no authority for a private source mutation.
   if (authority.bootstrapFailed) return 'revoked';
   return capabilityDenial(capability, authority.key, 'mutate-sources');
+}
+
+// For the private apply consumer. Resolve synchronously inside its owner
+// step, and observe dependencies afresh while its storage lease is held.
+export function checkedRepairSource(session, binding) {
+  const owner = repairOwners.get(binding);
+  return owner != null && owner.session === session ? owner.source : null;
+}
+
+export async function retainCheckedRepair(
+  binding,
+  candidateId,
+  check,
+  options,
+) {
+  const owner = repairOwners.get(binding);
+  if (owner == null)
+    return { status: 'unavailable', reason: 'foreign-binding' };
+  return owner.retain(candidateId, check, options);
 }
 
 /**
@@ -48,6 +74,7 @@ export async function createAgentBinding({
   session,
   initialize = false,
   limits = {},
+  candidateLimits,
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -58,6 +85,7 @@ export async function createAgentBinding({
   }
   checkHostBound('projectId', session.projectId, BOUNDS.projectId);
   const paths = hooks.paths();
+  const simulationLimits = normalizeCandidateLimits(candidateLimits);
   checkHostBound('rootDir', paths.rootDir, BOUNDS.rootDir);
   checkHostBound('outDir', paths.outDir, BOUNDS.outDir);
 
@@ -72,6 +100,16 @@ export async function createAgentBinding({
   const key = Object.freeze({
     revoked: () => disposed || (bootstrap == null && hooks.closed()),
   });
+  const candidateScope = Object.freeze({
+    revoked: key.revoked,
+    createManager: (getJobs) =>
+      createCandidateManager(
+        getJobs(() => createCandidateWorkerJobs(simulationLimits)),
+        simulationLimits,
+      ),
+    reasonOf: (error) =>
+      error instanceof CandidateInputError ? error.reason : null,
+  });
   const core = createDispatchCore({
     registry,
     limits,
@@ -80,6 +118,7 @@ export async function createAgentBinding({
     key,
     kind: 'host',
     hooks,
+    candidateScope,
     bootstrapOf: () => bootstrap,
   });
 
@@ -106,16 +145,66 @@ export async function createAgentBinding({
     dispatch: core.dispatch,
     dispose() {
       disposed = true;
+      return hooks.disposeCandidateScope(candidateScope);
     },
     // AG-02.1: what the owner bridge needs from its own binding. The paths are
     // the session's canonical ones; `revoked()` is the capability state.
     paths: () => ({ rootDir: paths.rootDir, outDir: paths.outDir }),
     revoked: () => key.revoked(),
   });
-  sourceAuthorities.set(binding, {
+  repairOwners.set(binding, {
     session,
     key,
     bootstrapFailed: bootstrap != null,
+    source: Object.freeze({
+      bindingId: randomUUID(),
+      resolveCandidate: (id) =>
+        hooks.candidateRetained(
+          (manager, revision) =>
+            manager?.resolveRetained(id, candidateScope, revision) ?? null,
+        ),
+      readCompilerDigest: async () => {
+        if (key.revoked()) return null;
+        const observer = hooks.candidateRetained((manager) => manager);
+        const current = await observer?.readCompilerIdentity();
+        return key.revoked() ? null : (current?.digest ?? null);
+      },
+    }),
+    async retain(id, check, { capability, signal }) {
+      function authorize() {
+        const denial = capabilityDenial(capability, key, 'simulate');
+        if (denial != null) throw new CandidateInputError(denial);
+        if (signal?.aborted) throw new CandidateInputError('cancelled');
+      }
+      try {
+        const { value: step } = await hooks.candidateStart(authorize, (owner) =>
+          owner
+            .manager(candidateScope.createManager)
+            .startPromotion(id, candidateScope, check, owner.revision, signal),
+        );
+        const identity = await step.pending;
+        const { value } = await hooks.candidateStart(authorize, (owner) =>
+          step.finish(owner.revision, owner.capture, identity),
+        );
+        return value;
+      } catch (error) {
+        const { outcome, reason: classified } = classifyError(error, {
+          stage: 'execution',
+        });
+        const reason =
+          error instanceof CandidateInputError ? error.reason : classified;
+        return {
+          status:
+            outcome === 'stale-revision' ||
+            reason === 'base-diverged' ||
+            reason === 'base-revision-advanced' ||
+            reason === 'compiler-identity-mismatch'
+              ? 'stale'
+              : 'unavailable',
+          reason,
+        };
+      }
+    },
   });
   return binding;
 }

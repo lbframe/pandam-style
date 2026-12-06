@@ -42,6 +42,7 @@ import {
   obj,
   oneOf,
   PAGE_INPUT,
+  RECORD,
   RECORD_ADDRESS,
   REVISION_INPUT,
   REVISION_OUTPUT,
@@ -83,9 +84,17 @@ export const EFFECT_KINDS = Object.freeze([
   // AG-02.1 §3.12: reads owner descriptors and keys in the per-user runtime
   // directory; never writes them.
   'reads-owner-descriptors',
+  'candidate-state',
 ]);
 
 export const EFFECT_DETAILS = Object.freeze({
+  'candidate-state': Object.freeze([
+    'creates-candidate',
+    'runs-candidate-worker',
+    'records-candidate-result',
+    'stops-candidate-worker',
+    'discards-candidate',
+  ]),
   'session-state': Object.freeze([
     'records-validation-verdict',
     'binds-client',
@@ -122,6 +131,12 @@ const MUTATE_EFFECTS = Object.freeze([
 export const GRANT_EFFECTS = Object.freeze({
   none: Object.freeze(['reads-registry']),
   consult: CONSULT_EFFECTS,
+  simulate: Object.freeze([
+    ...CONSULT_EFFECTS,
+    ...EFFECT_DETAILS['candidate-state'].map(
+      (detail) => `candidate-state:${detail}`,
+    ),
+  ]),
   publish: Object.freeze([
     ...CONSULT_EFFECTS,
     'writes-generated',
@@ -408,9 +423,242 @@ const VIEW_LIMITS = obj({
   affectedEntries: int(0),
 });
 
+const candidateId = { type: 'string', format: 'uuid' };
+const candidateDigest = { type: 'string', format: 'hex-digest' };
+const candidateState = enumOf([
+  'created',
+  'checking',
+  'checked',
+  'failed',
+  'stale',
+]);
+const candidateReceipt = obj({
+  candidateId,
+  state: candidateState,
+  base: obj({
+    revision: REVISION_OUTPUT,
+    designSystem: obj({
+      systemId: str(BOUNDS.systemId),
+      registryDigest: candidateDigest,
+    }),
+    baseDigest: candidateDigest,
+  }),
+  changeHash: candidateDigest,
+  inputDigest: candidateDigest,
+  compilerDigest: candidateDigest,
+  evidenceDigest: nullable(candidateDigest),
+  payloadDigest: nullable(candidateDigest),
+});
+const candidateFailure = [
+  contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+    'unknown-candidate',
+    'change-mismatch',
+    'already-checked',
+    'invalid-changes',
+    'invalid-change-path',
+    'invalid-edits',
+    'no-result',
+    'artifact-bytes-unavailable',
+    'invalid-artifact-selector',
+    'index-out-of-range',
+  ]),
+  contract('stale-revision', Codes.STALE_REVISION, [
+    'base-revision-advanced',
+    'base-diverged',
+  ]),
+  contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+    'candidate-invalid',
+    'candidate-incomplete',
+  ]),
+  contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+    'loader-hooks-unavailable',
+    'config-not-serializable',
+    'definition-not-serializable',
+    'unsupported-source-path',
+  ]),
+  contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+    'candidate-capacity',
+    'check-concurrency',
+    'time-limit',
+    'memory-limit',
+    'snapshot-limit',
+    'result-limit',
+  ]),
+  contract('internal-error', AgentCodes.INTERNAL, [
+    'worker-crashed',
+    'isolation-violation',
+    'provider-unsupported',
+    'compiler-identity-mismatch',
+  ]),
+];
+const candidatePath = { type: 'string', format: 'project-relative-path' };
+const candidateChanges = arr(
+  oneOf(
+    obj({ kind: constant('create'), path: candidatePath, text: str(262144) }),
+    obj({
+      kind: constant('delete'),
+      path: candidatePath,
+      expectedSha256: candidateDigest,
+    }),
+    obj({
+      kind: constant('edit'),
+      path: candidatePath,
+      expectedSha256: candidateDigest,
+      edits: arr(obj({ start: int(0), end: int(0), text: str(262144) }), 512),
+    }),
+  ),
+  64,
+);
+const candidateStatus = obj(
+  {
+    receipt: candidateReceipt,
+    failure: nullable(str(64)),
+    verdict: nullable(obj({ ok: bool, complete: bool })),
+    counts: obj({
+      diagnostics: int(0),
+      modules: int(0),
+      artifacts: int(0),
+      unconsumedChanges: int(0),
+      undeclared: int(0),
+      outsideRoot: int(0),
+    }),
+    records: arr(RECORD, 256),
+  },
+  ['receipt', 'failure', 'verdict', 'counts'],
+);
+const candidateReadStatus = obj(
+  {
+    ...candidateStatus.properties,
+    artifactChunk: obj({
+      encoding: constant('base64'),
+      chunk: { type: 'string', format: 'chunk' },
+      offset: int(0),
+      returned: int(0),
+      nextOffset: nullable(int(0)),
+      encodedBytes: int(0),
+      bytes: int(0),
+      sha256: { type: 'string', format: 'sha256' },
+    }),
+  },
+  candidateStatus.required,
+);
+const candidateEffect = (detail) => ({ kind: 'candidate-state', detail });
+const CANDIDATE_OPERATIONS = [
+  sessionEntry({
+    name: 'candidate.create',
+    owner: 'AG-07.1',
+    status: 'implemented',
+    summary:
+      'Captures a candidate using the exact validated owner revision and an immutable list of source changes.',
+    requires: { grant: 'simulate', binding: 'session', revision: 'current' },
+    effects: [
+      { kind: 'computes' },
+      { kind: 'reads-sources' },
+      candidateEffect('creates-candidate'),
+    ],
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    input: obj({ rev: REVISION_INPUT, changes: candidateChanges }),
+    output: obj({
+      receipt: candidateReceipt,
+      limits: obj({
+        capacity: int(1),
+        concurrency: int(1),
+        timeoutMs: int(1),
+        heapMb: int(1),
+        snapshotBytes: int(1),
+        resultBytes: int(1),
+        idleMs: int(1),
+      }),
+    }),
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      ...candidateFailure,
+    ],
+    retry: { idempotent: false, policy: 'safe' },
+  }),
+  ...['check', 'read', 'cancel', 'discard'].map((action) =>
+    sessionEntry({
+      name: `candidate.${action}`,
+      owner: 'AG-07.1',
+      status: 'implemented',
+      summary: {
+        check:
+          'Runs the canonical compiler in the sealed candidate worker and records a revision-bound verdict.',
+        read: 'Reads a candidate receipt, pages diagnostics or digests, or slices a retained artifact by index. Offsets count base64 characters. Join chunks before decoding and verify the decoded byte count and digest.',
+        cancel: 'Stops an in-flight candidate check and waits for worker exit.',
+        discard: 'Stops and forgets a candidate and its retained result.',
+      }[action],
+      requires: { grant: 'simulate', binding: 'session', revision: 'none' },
+      effects: {
+        check: [
+          { kind: 'computes' },
+          { kind: 'reads-sources' },
+          candidateEffect('runs-candidate-worker'),
+          candidateEffect('records-candidate-result'),
+        ],
+        read: [{ kind: 'computes' }],
+        cancel: [candidateEffect('stops-candidate-worker')],
+        discard: [
+          candidateEffect('stops-candidate-worker'),
+          candidateEffect('discards-candidate'),
+        ],
+      }[action],
+      input: {
+        check: obj({ candidateId, changeHash: candidateDigest }),
+        read: obj(
+          {
+            candidateId,
+            part: enumOf([
+              'summary',
+              'diagnostics',
+              'modules',
+              'artifact',
+              'unconsumedChanges',
+              'undeclared',
+            ]),
+            page: PAGE_INPUT,
+            artifact: obj({ index: int(0), page: CHUNK_PAGE_INPUT }),
+          },
+          ['candidateId', 'part'],
+        ),
+        cancel: obj({ candidateId }),
+        discard: obj({ candidateId }),
+      }[action],
+      output: {
+        check: candidateStatus,
+        read: candidateReadStatus,
+        cancel: obj({ state: candidateState }),
+        discard: obj({ discarded: constant(true) }),
+      }[action],
+      ...(action === 'read'
+        ? { pagination: { kind: 'offset', boundTo: 'candidate' } }
+        : {}),
+      cancellation:
+        action === 'check'
+          ? 'in-flight'
+          : action === 'read'
+            ? 'before-start'
+            : 'none',
+      errors: [
+        ...candidateFailure,
+        ...(action === 'check'
+          ? [contract('cancelled', AgentCodes.CANCELLED, ['cancelled'])]
+          : []),
+      ],
+      retry: action === 'read' || action === 'cancel' ? SAFE : NEVER,
+    }),
+  ),
+];
+
 // ------------------------------------------------------------- entries ----
 
 const ENTRIES = [
+  ...CANDIDATE_OPERATIONS,
   define({
     name: 'protocol.operations',
     status: 'implemented',
@@ -516,7 +764,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      "Pages the public candidate domain of one token category from the current revision's own design system. The category is selected by its index in the revision's category enumeration, by name, or from a diagnostic's expected category.",
+      "Pages a current diagnostic's substitution or discovery domain, or a token category selected by index, name or a diagnostic's expected category.",
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
@@ -541,6 +789,49 @@ const ENTRIES = [
         'no-candidate-domain',
       ]),
     ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'diagnostics.compare',
+    status: 'implemented',
+    owner: 'AG-06.1',
+    summary:
+      'Compares a caller baseline to the validated current revision using compiler evidence.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'computes' }],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        baseline: obj({
+          origin: REVISION_INPUT,
+          entries: arr(
+            obj({
+              id: { type: 'string', format: 'sha256' },
+              site: { type: 'string', format: 'sha256' },
+              code: str(96),
+              rule: str(128),
+              anchor: enumOf(['structural', 'position', 'private-entity']),
+              scope: obj({
+                kind: constant('file'),
+                file: str(1024, { minLength: 1 }),
+              }),
+              sourceDigest: nullable({ type: 'string', format: 'sha256' }),
+            }),
+            256,
+          ),
+        }),
+        page: PAGE_INPUT,
+      },
+      ['rev', 'baseline'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      from: REVISION_INPUT,
+      to: REVISION_OUTPUT,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
     retry: SAFE,
   }),
   sessionEntry({
@@ -1271,6 +1562,7 @@ const ENTRIES = [
 // ---------------------------------------------------------- the frame -----
 
 const REFERENCE_TARGETS = [
+  'candidate.read',
   'check',
   'describe',
   'audit.compute',
@@ -1509,7 +1801,7 @@ function checkEntry(entry, handlers) {
   if (entry.pagination != null) {
     if (
       entry.pagination.kind !== 'offset' ||
-      !['revision', 'registry'].includes(entry.pagination.boundTo)
+      !['revision', 'registry', 'candidate'].includes(entry.pagination.boundTo)
     )
       refuse(name, 'pagination is closed');
     if (entry.input.properties.page == null)
@@ -1590,7 +1882,7 @@ function checkEntry(entry, handlers) {
     !entry.views.every((view) => VIEWS.includes(view))
   )
     refuse(name, 'views are closed');
-  if (!['none', 'before-start'].includes(entry.cancellation))
+  if (!['none', 'before-start', 'in-flight'].includes(entry.cancellation))
     refuse(name, 'cancellation is closed');
 }
 

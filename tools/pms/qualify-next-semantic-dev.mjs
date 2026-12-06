@@ -4385,7 +4385,7 @@ export default function Page() { return <main><Lazy /></main>; }
     const line = invalid.slice(0, index).split('\n').length;
     const column = invalid.slice(0, index).split('\n').at(-1).length + 1;
     await run.write('semantic/Client.jsx', invalid);
-    const failure = await lane.invalid(current, 'PMS_TOKEN_NOT_PUBLIC');
+    const failure = await lane.invalid(current, 'PMS_UNKNOWN_TOKEN');
     const protocol = failure.events
       .filter((event) => event.type === 'semantic-invalid')
       .at(-1).result;
@@ -4393,7 +4393,7 @@ export default function Page() { return <main><Lazy /></main>; }
       file: 'semantic/Client.jsx',
       line,
       column,
-      code: 'PMS_TOKEN_NOT_PUBLIC',
+      code: 'PMS_UNKNOWN_TOKEN',
     });
     const sourceEventBaseline = (await lane.events()).at(-1)?.sequence ?? 0;
     await run.write('semantic/Client.jsx', original);
@@ -4850,7 +4850,7 @@ export async function runStrictProduction(lane, context) {
     return { name, pass: true, previous, result, order, browser };
   };
 
-  const negative = async (name, expectedText) => {
+  const negative = async (name, expectedText, verifyDiagnostics) => {
     const previous = await captureCanonical(run);
     const result = await build(name);
     assert.notEqual(
@@ -4862,6 +4862,7 @@ export async function runStrictProduction(lane, context) {
       result.outcome.text.includes(expectedText),
       'Expected framework/semantic error absent',
     );
+    verifyDiagnostics?.(result);
     assert.equal(result.canonical.identity, previous.identity);
     assert(!result.events.some((event) => event.type === 'semantic-committed'));
     return { name, pass: true, previous, result, canonicalRetained: true };
@@ -4940,7 +4941,25 @@ export async function runStrictProduction(lane, context) {
   };
   await run.write('definition.mjs', definitionSource(badDefinition));
   await productionCase('strict-semantic-failure', () =>
-    negative('strict-semantic-failure', 'colors.strict-missing'),
+    negative('strict-semantic-failure', 'PMS_UNKNOWN_TOKEN', (result) => {
+      const diagnoses = result.events.flatMap((event) =>
+        event.type === 'diagnostics' && event.result?.ok === false
+          ? event.result.diagnostics
+          : [],
+      );
+      const diagnostic = diagnoses.find(
+        (item) =>
+          item.code === 'PMS_UNKNOWN_TOKEN' &&
+          item.rule === 'definition.tokens.reference',
+      );
+      assert(diagnostic, 'Expected a definition token reference diagnostic');
+      assert.equal(diagnostic.role, 'design-system');
+      assert.equal(diagnostic.context.field, 'ref');
+      assert.deepEqual(diagnostic.context.entity, { token: 'colors.text' });
+      assert.equal(diagnostic.context.reference, null);
+      for (const text of [result.outcome.text, JSON.stringify(result.events)])
+        assert(!text.includes('colors.strict-missing'));
+    }),
   );
   await run.write('definition.mjs', definitionSource(definition));
 
