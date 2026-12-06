@@ -54,6 +54,15 @@ input or observation is missing, the overlay is present, or CSS HMR no longer
 applies the revision. AG-13.3 remains open and publication remains blocked until
 the remaining AG-13.2 work and qualification of the final tarballs.
 
+The AG-12.1 packed Vite check in the `static` CI job generates a fresh
+installation report and runs
+`node tools/pms/packed-surface-conformance.mjs <output-dir>/report.json`
+from a clean checkout. It checks the report against the current commit, tree
+and inventory, then recomputes the two Vite verdicts from the recorded
+observations. CI retains the installation report and the versioned conformance
+result together. The final tarball row uses `external-evidence-unavailable`
+while the two locally observed rows use `passed`.
+
 ## Qualification browser
 
 The semantic oracle and the Next and Rsbuild qualifications launch a system

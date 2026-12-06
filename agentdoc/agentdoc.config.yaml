@@ -196,7 +196,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Contributor verification includes package boundaries, donor closure, browser/runtime packaging and independent-oracle integrity. The AG-13.3 slice records archive-bound observations for two inventory entries, flags missing evidence and leaves publication blocked."
+    reason: "Contributor verification includes package boundaries, donor closure, browser/runtime packaging and independent-oracle integrity. AG-12.1 validates the AG-13.3 report in static CI against the tested checkout and rederives the two packed Vite verdicts from the recorded observations. Final tarball evidence remains explicitly unavailable and publication is blocked."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -205,6 +205,8 @@ reviewedOverrides:
         sha256: dc947f416d517dd3a24b8ba11c096ff4670c688dbb3c68216410cdb98ceb3258
       - path: tools/pms/__tests__/packed-surface-test.js
         sha256: 732e7de73eb3eb2ac03cddb6fa95a42700b51c0fde4524db542b217d4f3c00fd
+      - path: tools/pms/packed-surface-conformance.mjs
+        sha256: cbaa4710a099d156446e8fa1a3766058a833b7c5dc1e0a04f4af4bbfd689c8c8
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js

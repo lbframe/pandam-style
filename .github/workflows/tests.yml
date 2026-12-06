@@ -46,6 +46,22 @@ jobs:
           yarn build
           node tools/agent/build-operation-reference.mjs --check
           node --test tools/agent/operation-reference.test.mjs
+      - name: agent conformance (packed Vite)
+        if: ${{ !cancelled() }}
+        id: packed-vite
+        run: |
+          node --test tests/agentic/packed-surface-conformance.test.mjs
+          proof_dir=$(mktemp -d "$RUNNER_TEMP/pms-packed-vite.XXXXXXXX")
+          node tools/pms/package-qualification.js --packed-surface "$proof_dir"
+          node tools/pms/packed-surface-conformance.mjs "$proof_dir/report.json" > "$proof_dir/conformance.json"
+          echo "proof-dir=$proof_dir" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.packed-vite.outcome == 'success' }}
+        with:
+          name: agent-conformance-packed-vite
+          path: ${{ steps.packed-vite.outputs.proof-dir }}
+          if-no-files-found: error
+          retention-days: 7
       # CE-00.3 committed records, from committed files and Git only (no
       # archived store, no network), then one mutation per checked class.
       # Frozen files are those published in the base: origin/main for a pull
