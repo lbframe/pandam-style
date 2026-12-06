@@ -196,7 +196,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Contributor verification includes package boundaries, donor closure, browser/runtime packaging and independent-oracle integrity. AG-12.1 validates the AG-13.3 report in static CI against the tested checkout and rederives the two packed Vite verdicts from the recorded observations. Final tarball evidence remains explicitly unavailable and publication is blocked."
+    reason: "Contributor verification includes package boundaries, donor closure, browser/runtime packaging and independent-oracle integrity. AG-12.1 binds the frozen plan, local compiler contract suites and AG-13.3 Vite observations to the tested checkout in static CI. Registry parity and bounded protocol, revision and effects evidence are reported separately from outstanding workflow, host, review and final tarball requirements. The matrix remains blocked while required evidence is unresolved."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -206,7 +206,11 @@ reviewedOverrides:
       - path: tools/pms/__tests__/packed-surface-test.js
         sha256: 732e7de73eb3eb2ac03cddb6fa95a42700b51c0fde4524db542b217d4f3c00fd
       - path: tools/pms/packed-surface-conformance.mjs
-        sha256: cbaa4710a099d156446e8fa1a3766058a833b7c5dc1e0a04f4af4bbfd689c8c8
+        sha256: 4b505c88312f5977272f8c4db61000b0006ef5c891c047970e77d9f60c12b5f1
+      - path: tools/pms/agent-conformance.mjs
+        sha256: 984c656ec0c8d8631229d4c36385d092925a0c02a5d5818a0a363dfe31af7b40
+      - path: tools/pms/agent-conformance-requirements.mjs
+        sha256: 8ed0e8017ad4068c69ffae0a213a41f83b9c73509d9e26f6679899382493d024
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
