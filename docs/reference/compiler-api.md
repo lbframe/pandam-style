@@ -44,6 +44,14 @@ only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
 
+Direct Next webpack development and production expose the host's compiler
+session to local agents with the `consult` grant by default. Set `agent: false`
+to disable attachment, or set
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow coverage audit
+writes. The host keeps control of stylesheet publication. After a successful
+production build, the owner closes and the canonical artifacts remain available.
+Explicit `agent` options require the webpack backend.
+
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.

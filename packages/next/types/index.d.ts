@@ -29,10 +29,18 @@ type PandamStyleNextBaseOptions = Omit<
 
 export type PandamStyleNextOptions = PandamStyleNextBaseOptions &
   (
-    | { readonly backend: 'webpack'; readonly publicationMode?: 'strict' }
+    | {
+        readonly backend: 'webpack';
+        readonly publicationMode?: 'strict';
+        /** Enable local owner attachment with consult by default, or disable it. */
+        readonly agent?:
+          | false
+          | { readonly grants: readonly ('consult' | 'materialize-audit')[] };
+      }
     | {
         readonly backend: 'turbopack';
         readonly publicationMode: 'semantic-dev' | 'strict';
+        readonly agent?: never;
       }
   );
 
