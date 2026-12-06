@@ -219,6 +219,30 @@ export default [
     plugins: plugins(),
   },
   {
+    // Private evidence worker. Its dependency graph has no Project Service
+    // or publication path.
+    input: './src/project/candidate/evidence-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-evidence-worker.mjs',
+        format: 'es',
+      },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
+    input: './src/project/candidate/compiler-load-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-compiler-load-worker.mjs',
+        format: 'es',
+      },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
     // Tests use this private bundle instead of expanding the stable SDK root.
     input: '../../tests/support/compiler-inspection.js',
     external: inspectionExternal,

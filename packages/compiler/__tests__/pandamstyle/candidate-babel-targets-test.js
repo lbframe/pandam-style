@@ -107,20 +107,43 @@ test.each(['unknown', 'conflict'])(
   },
 );
 
-test.each([
+const withoutBabelPass = [
   ['empty project', [], true],
   ['coverage gap', ['missing-root'], false],
-])('%s leaves a Babel lookup failure latent', async (_, roots, expected) => {
-  fs.writeFileSync('.browserslistrc', 'unknown-browser 1');
-  await project.session.initialize();
-  const revision = await project.revision();
-  const changed = await project.session.applyChanges({
-    ...emptyMutation(revision),
-    config: { roots },
-  });
-  const validation = await project.session.validate(changed.revision);
-  expect(validation.ok).toBe(expected);
-  expect(
-    JSON.stringify(await project.session.agentResult(changed.revision)),
-  ).not.toContain('unknown-browser 1');
-});
+].flatMap(([revisionKind, roots, expected]) =>
+  [
+    ['no config', null],
+    ['IE 11', 'ie 11'],
+    ['unknown', 'unknown-browser 1'],
+    ['conflict', 'ie 11'],
+  ].map(([configKind, query]) => [
+    revisionKind,
+    configKind,
+    roots,
+    expected,
+    query,
+  ]),
+);
+
+test.each(withoutBabelPass)(
+  '%s with %s reaches no Babel pass',
+  async (_, configKind, roots, expected, query) => {
+    if (query != null) fs.writeFileSync('.browserslistrc', query);
+    if (configKind === 'conflict') fs.writeFileSync('browserslist', 'ie 11');
+    await project.session.initialize();
+    const revision = await project.revision();
+    const changed = await project.session.applyChanges({
+      ...emptyMutation(revision),
+      config: { roots },
+    });
+    const validation = await project.session.validate(changed.revision);
+    expect(validation.ok).toBe(expected);
+    const document = JSON.stringify(
+      await project.session.agentResult(changed.revision),
+    );
+    expect(document).not.toContain('unknown-browser 1');
+    expect(document).not.toContain(
+      'contains both .browserslistrc and browserslist',
+    );
+  },
+);
