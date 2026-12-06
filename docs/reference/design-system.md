@@ -162,8 +162,28 @@ definition as a side effect of component work.
 **Metadata (AG-03.1).** An optional `meta` object describes an entity for agents. It is
 untrusted descriptive data: it never grants a property, value, token, recipe
 selection, visibility or capability, and the compiler interprets none of its
-text. Policy, generated types, the manifest, CSS and the design module are
-identical with or without it, and the registry digest does not change.
+text. Policy, the enforced declarations, CSS, the design module and its
+embedded manifest are identical with or without it. The registry digest
+remains stable.
+
+The generated manifest file and the type-only export `PmsSemantics` carry the
+same ordered public entries with declared metadata. Both are absent when no
+public entry declares metadata. Their discovery digest covers every public
+entity record and the property catalog digest. Private metadata is excluded
+from consumer projections.
+
+In the agent protocol, `describe` accepts a revision and an entity selector,
+either `{ kind: 'index', index }` or `{ kind: 'address', address }`. Recipes
+include their children in the page. Integer selectors reach all public
+entities and address components are limited to 256 serialized bytes. Read
+withheld records through the returned `records.read` references. Missing and
+private addresses give the same result. A failed design-system build exposes no
+records.
+
+An agent may reuse record content within a project when the system ID and
+`identities.discovery` match. Continuations, entity indexes and record
+references must use the exact current revision. Obtain fresh references after
+every revision, including page-only changes.
 
 `meta` is accepted on the definition itself, on a token leaf (beside `value` or
 `ref`), on a theme, on a condition in object form, on a recipe and on a

@@ -6,7 +6,6 @@
  */
 
 import { envelopeSchema } from './registry.js';
-import { oneOfDiscriminator } from './schema.js';
 
 /**
  * AG-01.1 type generation. Renders the registry schemas, and nothing else, as
@@ -42,8 +41,6 @@ function indent(text, depth) {
 
 export function renderType(schema, depth = 0) {
   if (schema.oneOf != null) {
-    // The discriminator is the branch's own `const`; nothing else is implied.
-    oneOfDiscriminator(schema);
     return schema.oneOf.map((branch) => renderType(branch, depth)).join(' | ');
   }
   if ('const' in schema) return literal(schema.const);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compiler (AG-03.2, #13) projects public metadata into the manifest file,
+  the type-only `PmsSemantics` export and the revision-bound agent `describe`
+  operation. Discovery has a separate content digest. CSS and embedded
+  vocabulary remain independent of metadata.
+
 - Compiler (AG-01.1, #8): a definition whose `systemId` is missing, not a
   string, empty or longer than 128 UTF-8 bytes now fails with the new
   `PMS_INVALID_DEFINITION` (rule `definition.system-id`) instead of
@@ -46,7 +51,7 @@
   slots, variant axes and values, compiler patterns and `propertyDomains`
   entries. It is validated against a closed schema, stored in
   `registry.semantics` outside every compiled record, and never changes the
-  registry digest, CSS, types, manifest or module. Invalid metadata fails with
+  registry digest, CSS, enforced declarations, embedded manifest or module. Invalid metadata fails with
   the new `PMS_INVALID_METADATA` (rules `metadata.*`). Migration:
   - a `meta` key that was silently ignored at one of those positions is now
     validated, and invalid content fails the build;

@@ -133,7 +133,9 @@ function outputsOf(ds) {
     registryDigest: ds.snapshot.identity.registryDigest,
     propertiesDigest: ds.snapshot.properties.digest,
     module: compiler.generateDesignSystemModule({ designSystem: ds }),
-    declarations: compiler.generateDesignSystemDeclarations(ds.snapshot),
+    declarations: compiler
+      .generateDesignSystemDeclarations(ds.snapshot)
+      .split('\nexport type PmsSemantics = ', 1)[0],
     css: ds.renderCss(),
     manifest: JSON.stringify(ds.snapshot.tooling.manifest),
     candidates: JSON.stringify(compiler.candidateDomainOf(ds.snapshot, {})),

@@ -97,6 +97,10 @@ import {
 } from '../mutations/transaction';
 import { createFilesystemWatcher } from '../../hosts/watcher/index';
 import { buildDesignSystem } from '../../design-system/registry/build-system';
+import {
+  renderSemanticsDeclarations,
+  semanticsManifestOf,
+} from '../../design-system/semantics/projections';
 import { resolveTargets } from '../../targets/resolve';
 import {
   evaluateProjectTargets,
@@ -108,7 +112,7 @@ import { isTokenRef, tokenRefPath } from '../../design-system/tokens/ref';
 import { generateDesignSystemModule } from '../../artifacts/javascript/design-module';
 import {
   designDeclarationCacheKey,
-  generateDesignSystemDeclarations,
+  generateEnforcedDeclarations,
 } from '../../artifacts/types/design-declarations';
 import { toRecipeSpec, toThemeRef } from '../../artifacts/javascript/refs';
 import {
@@ -549,6 +553,8 @@ export function createProjectSession(config) {
     auditDue: false,
     definitionDigest: null,
     designDeclarationsKey: null,
+    enforcedDeclarationsSource: null,
+    semanticsDeclarations: null,
     // AG-01.1 freshness (I9). `designSystem` keeps the last SUCCESSFUL build,
     // and these say whether that build is the current revision's: false from
     // the start of a rebuild until it completes, and the revision that ran it.
@@ -757,18 +763,30 @@ export function createProjectSession(config) {
     );
     const declarationsFile = designDeclarationFile(cfg.designSystemFile);
     const declarationsKey = designDeclarationCacheKey(designSystem.snapshot);
-    let declarationsSource = state.designDeclarationsSource;
+    let declarationsSource = state.enforcedDeclarationsSource;
     if (
       declarationsSource == null ||
       state.designDeclarationsKey !== declarationsKey
     ) {
       declarationsSource = phase('ds_types_codegen_ms', () =>
-        generateDesignSystemDeclarations(designSystem.snapshot),
+        generateEnforcedDeclarations(designSystem.snapshot),
       );
       state.designDeclarationsKey = declarationsKey;
+      state.enforcedDeclarationsSource = declarationsSource;
       bump('generated_types_regenerated');
     } else {
       bump('generated_types_reused');
+    }
+    const semantics = semanticsManifestOf(designSystem.snapshot);
+    if (semantics == null) {
+      state.semanticsDeclarations = null;
+    } else if (
+      state.semanticsDeclarations?.digest !== semantics.discoveryDigest
+    ) {
+      state.semanticsDeclarations = {
+        digest: semantics.discoveryDigest,
+        source: renderSemanticsDeclarations(semantics),
+      };
     }
 
     const semanticState = designSystemSemanticStateOf(designSystem);
@@ -798,7 +816,8 @@ export function createProjectSession(config) {
     state.designSystem = designSystem;
     state.designSystemSource = designSystemSource;
     state.designDeclarationsFile = declarationsFile;
-    state.designDeclarationsSource = declarationsSource;
+    state.designDeclarationsSource =
+      declarationsSource + (state.semanticsDeclarations?.source ?? '');
     state.generatedModulePath = generatedModulePath;
     refreshModuleOverlay();
     state.designSystemRevisionId = state.active?.revisionId ?? state.revisionId;
@@ -4853,6 +4872,10 @@ export function createProjectSession(config) {
           });
     },
 
+    _currentDesignSystemSnapshot() {
+      return state.designSystemCurrent ? state.designSystem.snapshot : null;
+    },
+
     /**
      * One page of the current revision's affected list, recomputed (AG-01.1).
      *
@@ -5498,6 +5521,8 @@ export function createProjectSession(config) {
       state.designSystem = null;
       state.designSystemSource = null;
       state.designDeclarationsSource = null;
+      state.enforcedDeclarationsSource = null;
+      state.semanticsDeclarations = null;
       state.designDeclarationsFile = null;
       state.generatedModulePath = null;
       state.coverageGraph = createCoverageGraph();
