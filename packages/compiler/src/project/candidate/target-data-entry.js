@@ -7,9 +7,12 @@
 
 import path from 'node:path';
 import fs from 'node:fs';
+import { compareRepairDiagnostics } from '../../agent/repair/comparison.js';
 import { buildDesignSystem } from '../../design-system/registry/build-system.js';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints.js';
+import { entityRecordsOf } from '../../design-system/semantics/projections.js';
 import { compileFile } from '../../frontend/babel/compile-file.js';
+import { buildDiagnosticsResult } from '../../protocol/diagnostics-result-v1.js';
 import { verifyTargetProjection } from '../../targets/resolve.js';
 import { createProjectSession } from '../session/index.js';
 import { isLogicalPath, logicalPath } from './base.js';
@@ -35,9 +38,38 @@ export function declare() {
   );
 }
 
+function compareRepair(project, legacy, base, baseline, rootDir) {
+  const identity = project._designSystemIdentity();
+  const available =
+    identity?.current === true &&
+    identity.systemId === base.designSystem.systemId &&
+    identity.registryDigest === base.designSystem.registryDigest;
+  const document = buildDiagnosticsResult({
+    legacy,
+    revision: base.revision,
+    designSystem: { systemId: available ? identity.systemId : null },
+    candidateLimit: 0,
+    rootDir,
+    sourceDigestOf: (file) =>
+      project._consumerSourceDigest(path.resolve(rootDir, file)),
+    repairDomain: (query) => project._repairDomain(query),
+    entities: available
+      ? () => entityRecordsOf(project._currentDesignSystemSnapshot())
+      : undefined,
+  });
+  const { analysed } = project._consumerComparisonCoverage();
+  return compareRepairDiagnostics(baseline, document, (file) => {
+    const absolute = path.resolve(rootDir, file);
+    const sourceDigest = project._consumerSourceDigest(absolute);
+    return analysed.has(absolute) && sourceDigest != null
+      ? { present: true, sourceDigest }
+      : null;
+  });
+}
+
 // Private qualification entry for module-level and cold project tests.
 export function qualify(
-  { base, captured, file, source, mode, includeOutputs },
+  { base, captured, file, source, mode, includeOutputs, repairBaseline },
   readSource,
   resultBytes = Infinity,
 ) {
@@ -96,7 +128,7 @@ export function qualify(
     );
     try {
       project.applyChanges({ initial: true });
-      const { ok, diagnostics } = project.validate();
+      const { ok, diagnostics, agentResult } = project.validate();
       const files = includeOutputs
         ? (project._canonicalArtifactsForCurrentRevision()?.files ?? [])
         : [];
@@ -132,6 +164,17 @@ export function qualify(
         : [];
       return {
         ok,
+        ...(repairBaseline == null
+          ? {}
+          : {
+              repairComparison: compareRepair(
+                project,
+                agentResult,
+                base,
+                repairBaseline,
+                rootDir,
+              ),
+            }),
         diagnostics: logicalCandidateDiagnostics(
           diagnostics,
           rootDir,

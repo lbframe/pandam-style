@@ -11,6 +11,7 @@ import { recordInfo } from '../../protocol/canonical-json.js';
 import { isLogicalPath } from '../../project/candidate/base.js';
 import { hashCandidateBytes } from '../../project/candidate/identity.js';
 import { MAX_REPAIR_SOURCE_BYTES } from './edits.js';
+import { repairBaseline } from './comparison.js';
 import { prepareRepairProposal } from './simulation.js';
 
 const MAX_PROPOSALS = 8;
@@ -155,33 +156,38 @@ export async function prepareDiagnosticRepairProposals(
   const choices = new Set(
     record.candidates.slice(0, MAX_PROPOSALS).map(({ value }) => value),
   );
+  const baseline = repairBaseline(value.document, index);
   const proposals = [];
   for (const value of choices) {
     if (typeof value !== 'string') continue;
-    const proposal = prepareRepairProposal(base, {
-      file,
-      source,
-      role: record.role,
-      requests: [
-        {
-          kind: fix.kind,
-          revision: base.revision,
-          applicability: fix.applicability,
-          value,
-          site: {
-            file,
-            kind: 'variant-value',
-            sourceDigest: identity.sourceDigest,
-            via: 'direct',
-            node: {
-              start: literal.start,
-              end: literal.end,
-              type: literal.type,
+    const proposal = prepareRepairProposal(
+      base,
+      {
+        file,
+        source,
+        role: record.role,
+        requests: [
+          {
+            kind: fix.kind,
+            revision: base.revision,
+            applicability: fix.applicability,
+            value,
+            site: {
+              file,
+              kind: 'variant-value',
+              sourceDigest: identity.sourceDigest,
+              via: 'direct',
+              node: {
+                start: literal.start,
+                end: literal.end,
+                type: literal.type,
+              },
             },
           },
-        },
-      ],
-    });
+        ],
+      },
+      baseline,
+    );
     if (proposal.status === 'prepared') proposals.push({ value, proposal });
   }
   if (proposals.length === 0) return refused('no-safe-edit', 'inspect-source');

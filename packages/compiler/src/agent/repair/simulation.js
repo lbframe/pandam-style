@@ -11,9 +11,10 @@ import {
 } from '../../project/candidate/identity.js';
 import { AGENT_PROTOCOL_VERSION } from '../../protocol/envelope.js';
 import { sameRevisionIdentity } from '../../protocol/identities.js';
+import { repairChecks } from './comparison.js';
 import { prepareRepairEdits } from './edits.js';
 
-const preparedProposals = new WeakSet();
+const preparedProposals = new WeakMap();
 
 function refused(reason, step, outcome = 'invalid-input') {
   return { status: 'refused', outcome, reason, next: [{ step }] };
@@ -24,14 +25,27 @@ function refused(reason, step, outcome = 'invalid-input') {
  * role and choice evidence supplied by a trusted compiler caller. Registered
  * agent requests cannot supply any of that evidence directly.
  */
-export function prepareRepairProposal(base, input) {
+export function prepareRepairProposal(base, input, baseline = null) {
   const prepared = prepareRepairEdits(base, input);
   if (prepared.status === 'refused') return prepared;
 
   const { status, regions, ...edits } = prepared;
+  const target = baseline?.entries[baseline.target];
+  if (
+    baseline != null &&
+    (target == null ||
+      !sameRevisionIdentity(baseline.origin, base.revision) ||
+      target.scope.file !== input.file ||
+      target.sourceDigest !== hashCandidateBytes(input.source))
+  ) {
+    return refused('baseline-mismatch', 'refresh-diagnostics');
+  }
   const proposal = {
     schemaVersion: 1,
     ...edits,
+    ...(target == null
+      ? {}
+      : { target: Object.freeze({ id: target.id, site: target.site }) }),
     regions: Object.freeze(
       regions.map((region) =>
         Object.freeze({
@@ -52,7 +66,7 @@ export function prepareRepairProposal(base, input) {
   };
   const proposalDigest = digestCandidateData(proposal);
   const record = Object.freeze({ status, ...proposal, proposalDigest });
-  preparedProposals.add(record);
+  preparedProposals.set(record, baseline);
   return record;
 }
 
@@ -115,18 +129,61 @@ export async function simulateRepairProposal(
       return refused('candidate-mismatch', 'refresh-diagnostics');
     }
 
-    const checked = await dispatch(
-      'check',
-      { candidateId, changeHash },
-      signal,
-    );
+    const request = {
+      protocolVersion: AGENT_PROTOCOL_VERSION,
+      operation: 'candidate.check',
+      input: { candidateId, changeHash },
+    };
+    const baseline = preparedProposals.get(proposal);
+    const check = { baseline, comparison: null };
+    if (baseline != null) repairChecks.set(request, check);
+    const checked = await binding.dispatch(request, { capability, signal });
+    const canCompare =
+      baseline != null &&
+      (checked.outcome === 'success' ||
+        checked.outcome === 'constraint-violation');
+    const effects = canCompare
+      ? {
+          ...proposal.effects,
+          simulated: {
+            ...check.comparison,
+            target: {
+              ...proposal.target,
+              ...(check.comparison?.target ?? {
+                state: 'unknown',
+                evidence: 'evidence-unavailable',
+              }),
+            },
+          },
+        }
+      : proposal.effects;
+    const state = effects.simulated?.target.state;
+    if (
+      state === 'persisting' ||
+      state === 'superseded' ||
+      (state === 'unknown' && checked.outcome === 'success')
+    ) {
+      return {
+        ...refused(
+          'target-not-resolved',
+          'inspect-candidate-result',
+          'constraint-violation',
+        ),
+        proposalDigest,
+        effects,
+        simulation: checked.result,
+      };
+    }
     if (checked.outcome !== 'success')
-      return candidateRefusal(checked, proposalDigest);
+      return {
+        ...candidateRefusal(checked, proposalDigest),
+        ...(canCompare ? { effects } : {}),
+      };
     return {
       status: 'simulated',
       proposalDigest,
       decision: proposal.decision,
-      effects: proposal.effects,
+      effects,
       simulation: checked.result,
     };
   } finally {

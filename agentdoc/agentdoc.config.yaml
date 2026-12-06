@@ -433,7 +433,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "Source review finds bounded candidate and affected lists, structured repairs and revision fields in the v1 envelope. The private repair adapter selects validated page variant choices in diagnostic order and requires a direct AST literal anchored to the analysed source digest. It binds edits to region digests, revision and design-system identity, and checks selected proposals through the host binding's gated candidate lifecycle. The verdict describes compilation in isolation and leaves visual intent unverified. Registered repair operations remain planned."
+    reason: "The v1 envelope carries bounded lists and structured revision-bound repairs. The private adapter binds a validated variant choice, AST edit and target to the analysed revision. The isolated candidate compares structured diagnostics. Resolution requires acceptance and positive file coverage. A persisting or superseding violation refuses the repair. Insufficient evidence leaves the target unknown. Comparison stays private. Visual intent remains unverified and registered repair operations remain planned."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -449,13 +449,17 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/repair/edits.js
         sha256: 6a0b020d9bf0ddb27c260dca96ff44f075b492bae5373d489d487ae8fb37a842
       - path: packages/compiler/src/agent/repair/diagnostic-proposals.js
-        sha256: 2cf94e62af814dc284c8ea0d143de9dcd6a16105337109f997ecc55db194fbe5
+        sha256: e1b6f8397f930d5c084a559055872b6df2fadaafcccc6ae073e2131f56bbe40c
       - path: packages/compiler/src/agent/repair/simulation.js
-        sha256: e8d72cc1d02b2b4e973f9e574e346a9a935da367a6889542a7bf5a392ebb87b2
+        sha256: 9e82a7f4503f8cf7b1959c74c0d0540e44b85da9c7f522b18dd1a7e53b80c946
+      - path: packages/compiler/src/agent/repair/comparison.js
+        sha256: 0f4646168e61c347ccc24549e140cf203415d717bb56bea93255c5e825d046d4
+      - path: packages/compiler/src/project/candidate/target-data-entry.js
+        sha256: 92b9b5b1c163fbf2ba5bf7b3f1604a66d8e329e172d17af5d32da98c7ff9815f
       - path: packages/compiler/__tests__/pandamstyle/repair-edits-test.js
         sha256: 1aacac41144ab096a522e0518860013ff3d7d64a3e82dd6755f1d75fa4c5f9da
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: fa481b36ce3ff4d9d2826b65eb1b3051d7b88dffaed5459a6ed10fe2b98d42b1
+        sha256: f939888b0a2c6ad65e293aa27715a7c291c2d07997b1d49b8fc87a0658d5277b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
@@ -1206,9 +1210,9 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/compile-file.js
         sha256: e2258cc4d0d7a2704204368bc2476ee2783da2cd04800d16a836ab09e4cc0f70
       - path: packages/compiler/src/project/candidate/target-data-entry.js
-        sha256: b4bd84e96f6f1d5388ec80af6c87c498f2dfe0b91df93eb0e9c7de2e6ce644c3
+        sha256: 92b9b5b1c163fbf2ba5bf7b3f1604a66d8e329e172d17af5d32da98c7ff9815f
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: fa481b36ce3ff4d9d2826b65eb1b3051d7b88dffaed5459a6ed10fe2b98d42b1
+        sha256: f939888b0a2c6ad65e293aa27715a7c291c2d07997b1d49b8fc87a0658d5277b
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
@@ -1233,7 +1237,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: fdbe36348c1fc2144db3320ef3c3413b855046996102a5f61de09229255cf9d5
+        sha256: 5113921e9a95db275e69de5f7ba0e26f9bf64f22504f4e503f7673204e04431b
       - path: packages/compiler/src/project/candidate/worker-jobs.js
         sha256: 44c0efd2033cfbc4c6c85e4d56c8201213acec78f537b30a9027112305bf5e3f
       - path: packages/compiler/src/project/candidate/evidence-worker.js
