@@ -94,6 +94,7 @@ try {
 const TYPES = `
 import type { ProjectSession } from '@pandamstyle/compiler';
 import { startOwnerBridge } from '@pandamstyle/compiler/agent';
+import type { CheckOutput as OwnerCheckOutput } from '@pandamstyle/compiler/agent';
 import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
 import type { CheckOutput } from '@pandamstyle/compiler/agent/client';
 
@@ -128,6 +129,8 @@ export async function connect(projectDir: string) {
 // @ts-expect-error The public client cannot replace the registry.
 createWorkspaceBinding({ projectDir: '/fixture', registry: {} });
 export type Result = CheckOutput;
+export const fromOwner = (output: OwnerCheckOutput): CheckOutput => output;
+export const fromClient = (output: CheckOutput): OwnerCheckOutput => output;
 `;
 
 const testOnLinux = process.platform === 'linux' ? test : test.skip;
@@ -195,6 +198,14 @@ testOnLinux(
         ),
       );
       const modules = path.join(root, 'node_modules');
+      expect(
+        pack.files
+          .map(({ path }) => path)
+          .filter((file) => file.startsWith('src/')),
+      ).toEqual([]);
+      expect(pack.files.map(({ path }) => path)).toContain(
+        'types/agent-operations.d.ts',
+      );
       const installed = path.join(modules, '@pandamstyle/compiler');
       fs.mkdirSync(installed, { recursive: true });
       execFileSync('tar', [
@@ -204,6 +215,11 @@ testOnLinux(
         '-C',
         installed,
       ]);
+      expect(
+        fs.readFileSync(path.join(installed, 'types/agent-operations.d.ts')),
+      ).toEqual(
+        fs.readFileSync(path.join(COMPILER, 'types/agent-operations.d.ts')),
+      );
 
       const [agentPack] = JSON.parse(
         execFileSync(

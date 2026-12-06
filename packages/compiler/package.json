@@ -45,7 +45,6 @@
     "lib",
     "bin",
     "types",
-    "src/agent/generated/operations.d.ts",
     "LICENSE",
     "ATTRIBUTIONS.md",
     "LICENSES",

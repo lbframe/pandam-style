@@ -11,7 +11,7 @@ import { oneOfDiscriminator } from './schema.js';
 /**
  * AG-01.1 type generation. Renders the registry schemas, and nothing else, as
  * TypeScript: every keyword of the subset has one rendering (§3.3). The output
- * is committed as `generated/operations.d.ts` and byte-compared by the parity
+ * is committed as `types/agent-operations.d.ts` and byte-compared by the parity
  * test. Types never grant validity: the compiler validates every request.
  */
 

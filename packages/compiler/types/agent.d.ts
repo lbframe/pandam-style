@@ -1,6 +1,6 @@
 import type { ProjectSession } from './index.js';
 
-export type * from '../src/agent/generated/operations.js';
+export type * from './agent-operations.js';
 
 export type AgentBridgeHost =
   | 'vite'

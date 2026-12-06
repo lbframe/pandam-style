@@ -42,7 +42,7 @@ const EXPECTED = {
     directory: COMPILER_DIR,
     slug: 'compiler',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|(?:lib|bin|types|LICENSES)\/[^/]+|src\/agent\/generated\/operations\.d\.ts|docs\/architecture\/phase-4-(?:derived-source-provenance|engine-absorption-map)\.md)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|(?:lib|bin|types|LICENSES)\/[^/]+|docs\/architecture\/phase-4-(?:derived-source-provenance|engine-absorption-map)\.md)$/,
     requiredFiles: [
       'README.md',
       'lib/index.mjs',
@@ -57,7 +57,7 @@ const EXPECTED = {
       'types/host.d.ts',
       'types/agent.d.ts',
       'types/agent-client.d.ts',
-      'src/agent/generated/operations.d.ts',
+      'types/agent-operations.d.ts',
     ],
     exports: [
       '.',
@@ -143,7 +143,7 @@ const TOOL_VERSIONS = {
 };
 const DONOR_RE = /^@(stylexjs|pandacss)\//;
 const BUNDLE_FORBIDDEN_RE =
-  /@pandamstyle\/(?:compiler|vite|next|rsbuild)|@babel\/|@stylexjs\/|@pandacss\//;
+  /@pandamstyle\/(?:agent|compiler|vite|next|rsbuild)|@babel\/|@stylexjs\/|@pandacss\//;
 
 function sha256(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
@@ -513,12 +513,8 @@ function assertTarballContents(name, inventory) {
   }
   if (name === '@pandamstyle/compiler') {
     assert(
-      !paths.some(
-        (file) =>
-          file.startsWith('src/') &&
-          file !== 'src/agent/generated/operations.d.ts',
-      ),
-      'compiler source tree is private except for generated agent declarations',
+      !paths.some((file) => file.startsWith('src/')),
+      'compiler source tree must not ship',
     );
     assert(
       paths.includes('lib/index.mjs') &&
@@ -864,6 +860,9 @@ import type {
 } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
 import type { ArtifactResult, HostBridge } from '@pandamstyle/compiler/host';
+import type { CheckOutput as OwnerCheckOutput } from '@pandamstyle/compiler/agent';
+import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
+import type { CheckOutput } from '@pandamstyle/compiler/agent/client';
 import type { GeneratedArtifactSet } from '@pandamstyle/compiler';
 import { pandamstyle } from '@pandamstyle/vite';
 import type { PandamStyleOptions } from '@pandamstyle/vite';
@@ -918,6 +917,10 @@ const config: ProjectConfig = {
   acceptedSnapshotRetention: { maxSnapshots: 2, maxBytes: 1048576, maxPins: 4 },
 };
 declare const session: ProjectSession;
+export const adoptCheck = (output: OwnerCheckOutput): CheckOutput => output;
+const workspace = createWorkspaceBinding({ projectDir: '/external-consumer' });
+const status = workspace.dispatch({ protocolVersion: AGENT_PROTOCOL_VERSION, operation: 'session.status' });
+void status;
 const revision: RevisionIdentity = { projectId: 'p', sessionId: 's', revisionId: 1 };
 const mutation: MutationTransaction = {
   baseRevision: revision,
@@ -1625,6 +1628,45 @@ function runCliMatrix(consumerDir, minimumNodePath) {
     0,
     `Node 22 minimum CLI build failed:\n${minimumNode.stderr || minimumNode.stdout}`,
   );
+  const agentBin = path.join(
+    consumerDir,
+    'node_modules/.bin/pandamstyle-agent',
+  );
+  const agentRuntime = fs.mkdtempSync(
+    path.join(path.dirname(consumerDir), 'agent-runtime-'),
+  );
+  // The standalone workspace probes the Linux owner bridge before opening.
+  const agentOperation =
+    process.platform === 'linux' ? 'check' : 'protocol.operations';
+  const agentArgs =
+    agentOperation === 'check'
+      ? [
+          '--owner',
+          'standalone',
+          '--rev',
+          'session',
+          '--session-input',
+          JSON.stringify({
+            config: 'pandamstyle.config.mjs',
+            mode: 'standalone',
+          }),
+        ]
+      : ['--input', '{"names":["check"]}'];
+  const check = requireSuccess(
+    minimumNodePath,
+    [agentBin, agentOperation, ...agentArgs],
+    { cwd: consumerDir, env: { XDG_RUNTIME_DIR: agentRuntime } },
+  );
+  assert.equal(check.stderr, '');
+  assert.match(check.stdout, /^[^\n]+\n$/);
+  const agentEnvelope = JSON.parse(check.stdout);
+  assert.equal(agentEnvelope.operation, agentOperation);
+  assert.equal(agentEnvelope.outcome, 'success');
+  if (agentOperation === 'check')
+    assert.deepEqual(
+      agentEnvelope.result.document.revision,
+      agentEnvelope.identities.revision,
+    );
   return {
     binary: 'node_modules/.bin/pms-build',
     successfulBuild: 'passed',
@@ -1639,6 +1681,7 @@ function runCliMatrix(consumerDir, minimumNodePath) {
     invalidConfigExitCode: invalidConfig.status,
     cleanOutputAndRecovery: 'passed',
     minimumNodeCli: 'passed',
+    minimumNodeAgentCli: 'passed',
     canonicalFiles: canonicalNames,
     canonicalDigests: firstArtifacts,
   };
@@ -2497,7 +2540,7 @@ async function runExternalConsumer(
   commandLog.push({
     name: 'external-install-tarballs',
     command:
-      'npm install <core.tgz> <compiler.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
+      'npm install <core.tgz> <compiler.tgz> <agent.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
     exitCode: 0,
     durationMs: install.durationMs,
   });
@@ -2681,7 +2724,7 @@ async function runExternalConsumer(
     },
     install: {
       command:
-        'npm install <core.tgz> <compiler.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
+        'npm install <core.tgz> <compiler.tgz> <agent.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
       status: 'passed',
       externalConsumer: consumerDir,
       packageJson: packageRoot,

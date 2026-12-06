@@ -6,9 +6,9 @@ import type {
   OperationInputs,
   OperationResults,
   ProtocolOperationsOutput,
-} from '../src/agent/generated/operations.js';
+} from './agent-operations.js';
 
-export type * from '../src/agent/generated/operations.js';
+export type * from './agent-operations.js';
 
 export const AGENT_PROTOCOL: 'pandamstyle-agent';
 export const AGENT_PROTOCOL_VERSION: 1;
