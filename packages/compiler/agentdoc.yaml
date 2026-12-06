@@ -342,7 +342,7 @@ spec:
       source:
         path: docs/architecture/public-api-v0.1.md
         section: project-lifecycle
-        sha256: a23caf911a7973f72eef9a3278b4ae542b77c91d808af8b6118455dc743747fd
+        sha256: db919481b09a443aaeee473c8c3991ab7844a91768612bf3d9a51e8a5aaf2a96
     - id: forwarding-semantics-2026-09-generated-api-audit
       key: requirement.forwarding-semantics-2026-09-generated-api-audit
       value: implemented

@@ -650,7 +650,6 @@ export function createProjectSession(config) {
   async function validate(expectedRevision) {
     requireRevision(expectedRevision, 'validate()');
     validated = null;
-    revokeTickets();
     try {
       const value = implementation.validate();
       if (acceptedSnapshots.enabled) {
@@ -663,6 +662,8 @@ export function createProjectSession(config) {
         }
       }
       validated = { revision: revision(), ok: value.ok === true };
+      // Revalidating the same valid revision preserves its ticket.
+      // commitPrepared still checks the candidate digest before publishing.
       if (!validated.ok) revokeTickets();
       return summary(value);
     } catch (error) {

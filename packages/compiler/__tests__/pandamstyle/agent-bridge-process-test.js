@@ -26,7 +26,7 @@ const {
   openWorkspace,
   startChildOwner,
 } = require('./agent-bridge-support');
-const { openProject } = require('./session-helpers');
+const { openProject, readTree } = require('./session-helpers');
 
 jest.setTimeout(240000);
 afterEach(cleanup);
@@ -46,8 +46,17 @@ function canonicalOutDir(fixture) {
 }
 
 describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () => {
-  test('a SIGKILLed owner leaves entries reported as owner-unreachable; its successor cleans them and reports the new session', async () => {
+  test('a restarted owner rejects the previous revision and serves the retained generation alongside an invalid edit', async () => {
     const fixture = openProject('valid');
+    const publisher = fixture.openPublicSession();
+    let published;
+    try {
+      const { revision } = await publisher.initialize();
+      published = await publisher.compile(revision);
+    } finally {
+      await publisher.close();
+    }
+    const generated = readTree(fixture.outDir);
     const runtimeDir = makeRuntimeDir();
     const first = await startChildOwner(fixture.project, runtimeDir);
     expect(first).toEqual(
@@ -58,6 +67,8 @@ describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () =>
     expect(attached.identities.sessionId).toBe(first.sessionId);
     const rev = attached.identities.revision;
     expect((await remote.dispatch('check', { rev })).outcome).toBe('success');
+    const status = await remote.dispatch('session.status', {});
+    expect(status.result.generationId).toBe(published.generationId);
 
     first.child.kill('SIGKILL');
     await first.exited;
@@ -75,6 +86,15 @@ describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () =>
     // The client deleted nothing.
     expect(fs.readdirSync(runtimeDir).length).toBe(3);
 
+    const page = fixture.src('src/page.js');
+    const original = fs.readFileSync(page, 'utf8');
+    const edited = original.replace(
+      "token('spacing.sm')",
+      "token('spacing.missing')",
+    );
+    expect(edited).not.toBe(original);
+    fs.writeFileSync(page, edited);
+
     const second = await startChildOwner(fixture.project, runtimeDir);
     expect(second.name).toBe(first.name);
     const again = await remote.attach();
@@ -85,10 +105,30 @@ describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () =>
       'stale-revision',
       'session-changed',
     ]);
-    expect(
-      (await remote.dispatch('check', { rev: again.identities.revision }))
-        .outcome,
-    ).toBe('success');
+    const currentRev = again.identities.revision;
+    const signal = AbortSignal.abort();
+    const cancelled = await remote.dispatch(
+      'check',
+      { rev: currentRev },
+      {},
+      { signal },
+    );
+    expect(failureOf(cancelled)).toEqual(['cancelled', 'before-start']);
+    expectDeclared(cancelled, 'check');
+    const check = await remote.dispatch('check', { rev: currentRev });
+    expect(check).toMatchObject({
+      outcome: 'constraint-violation',
+      identities: { revision: currentRev },
+      result: { document: { revision: currentRev } },
+    });
+    expect(await remote.dispatch('check', { rev: currentRev })).toEqual(check);
+    expect(await remote.dispatch('session.status', {})).toMatchObject({
+      outcome: 'success',
+      identities: { revision: currentRev },
+      result: status.result,
+    });
+    expect(readTree(fixture.outDir)).toEqual(generated);
+    expect(fs.readFileSync(page, 'utf8')).toBe(edited);
 
     second.child.kill('SIGTERM');
     await second.exited;
