@@ -1425,6 +1425,7 @@ export function createProjectSession(config) {
     compareDiagnostics: (expected, baseline, beforeStart) =>
       agentStep(beforeStart, () => {
         requireValidated(expected, 'diagnostics.compare');
+        const coverage = implementation._consumerComparisonCoverage();
         return compareDiagnostics(
           baseline,
           revision(),
@@ -1438,9 +1439,14 @@ export function createProjectSession(config) {
                 .some((part) => part === '' || part === '.' || part === '..')
             )
               return null;
-            return implementation._consumerSourceDigest(
-              path.resolve(normalized.rootDir, file),
-            );
+            const absolute = path.resolve(normalized.rootDir, file);
+            if (coverage.analysed.has(absolute)) {
+              return {
+                present: true,
+                sourceDigest: implementation._consumerSourceDigest(absolute),
+              };
+            }
+            return coverage.removed.has(absolute) ? { present: false } : null;
           },
         );
       }),

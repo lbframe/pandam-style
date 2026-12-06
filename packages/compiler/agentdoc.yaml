@@ -237,7 +237,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: be69380856848544fd348e9afb38d9689f88fcb6b4233833d1c74bd98922d317
+        sha256: 5fb23984385db196a7bc46fa4c6bc6c2d1e367be47b21f36665c665d904e5b54
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented

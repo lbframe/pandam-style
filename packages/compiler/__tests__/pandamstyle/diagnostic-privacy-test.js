@@ -216,6 +216,17 @@ test('compare refuses position continuity on edited source and orders missing ev
       state: 'resolved',
       evidence: 'revision-accepted',
     });
+    fs.unlinkSync(project.fixture.src(file));
+    await project.session.applyChanges(emptyMutation(clean));
+    const removed = await project.revision();
+    expect(
+      (await project.dispatch('check', { rev: removed })).result.document.ok,
+    ).toBe(true);
+    expect((await compare(removed)).result.page.records[0]).toEqual({
+      index: 0,
+      state: 'unknown',
+      evidence: 'scope-absent',
+    });
   } finally {
     await project.close();
   }

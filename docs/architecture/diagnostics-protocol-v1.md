@@ -176,9 +176,9 @@ per entry, in baseline order. Pass the original revision as `baseline.origin`.
 Each entry carries `id`, `site`, `anchor`, `scope`, `sourceDigest`, `code`
 and `rule`. The comparison
 uses the validated revision in `rev`. It can establish resolution for a
-consumer file still observed by the compiler in a complete accepted revision.
-When the proof is missing, a refused anchor takes precedence over an unavailable
-design system, followed by unavailable evidence. A caller can page the
+consumer file analysed by the compiler in a complete accepted revision.
+An observed removal takes precedence, then a refused anchor, an unavailable
+design system, and unavailable evidence. A caller can page the
 comparison by resending the baseline with `page.offset` set to the returned
 `page.nextOffset`. The response never repeats the baseline entries.
 

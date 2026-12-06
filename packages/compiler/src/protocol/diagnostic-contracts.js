@@ -211,7 +211,7 @@ export function compareDiagnostics(
   baseline,
   revision,
   document,
-  sourceDigestOf,
+  fileEvidenceOf,
 ) {
   const sites = new Map();
   for (const { identity } of document.diagnostics) {
@@ -229,7 +229,10 @@ export function compareDiagnostics(
     if (!sameProject) return unknown('foreign-baseline');
     if (!contracts.has(`${entry.code}/${entry.rule}`))
       return unknown('unknown-contract');
-    const digest = available ? sourceDigestOf(entry.scope.file) : null;
+    const proof = fileEvidenceOf(entry.scope.file);
+    if (proof?.present === false) return unknown('scope-absent');
+    const present = available && proof?.present === true;
+    const digest = present ? proof.sourceDigest : null;
     // A validated whole revision proves acceptance only for a positively
     // identified consumer file. Older adapters may have no digest.
     const refused =
@@ -244,8 +247,9 @@ export function compareDiagnostics(
     if (
       entry.anchor !== 'private-entity' &&
       refused == null &&
-      digest != null &&
-      (entry.anchor === 'structural' || entry.sourceDigest === digest)
+      present &&
+      (entry.anchor === 'structural' ||
+        (digest != null && entry.sourceDigest === digest))
     ) {
       const current = sites.get(entry.site) ?? [];
       if (current.includes(entry.id))
@@ -259,13 +263,14 @@ export function compareDiagnostics(
           replacementsTotal: current.length,
         };
     }
-    if (accepted && digest != null)
+    if (accepted && present)
       return { index, state: 'resolved', evidence: 'revision-accepted' };
     if (refused != null) return unknown(refused);
     if (!available) return unknown('design-system-unavailable');
     if (
-      digest == null ||
-      (entry.anchor === 'position' && entry.sourceDigest == null)
+      !present ||
+      (entry.anchor === 'position' &&
+        (entry.sourceDigest == null || digest == null))
     )
       return unknown('evidence-unavailable');
     return unknown('revision-not-accepted');
