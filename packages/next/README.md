@@ -4,8 +4,10 @@ Next.js adapter for the PandamStyle Project Service. Alpha 1 is qualified with
 Next.js 16.3.8 on webpack for development and production, and for semantic
 development with Turbopack.
 
-The supervised Turbopack commands expose the owner's session over the
-authenticated agent bridge. The default grant is `consult`. Set `agent: false`
+On Linux with procfs anchoring, the supervised Turbopack commands expose the
+owner's session over the authenticated agent bridge. The default grant is
+`consult`. On macOS, the owner can still take the OS output lease and the
+bridge reports `anchoring-unavailable`. Set `agent: false`
 in `withPandamStyle` to disable the bridge. In semantic development, the agent
 can consult the current compiler revision while the supervisor publishes valid
 edits. In a strict build the agent can consult the prepared revision while the

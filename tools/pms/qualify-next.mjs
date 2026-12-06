@@ -519,6 +519,18 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
       assert.equal(lane.pass, true);
       assert.equal(lane.matrix.pass, true);
       assert.equal(lane.strictProduction.pass, true);
+      assert.equal(lane.turbopackAgent.pass, true);
+      assert.deepEqual(
+        lane.turbopackAgent.rows.map(({ id, mode, status }) => [
+          id,
+          mode,
+          status,
+        ]),
+        [
+          ['T1.1', 'semantic-dev', 'PASS'],
+          ['T1.2', 'strict', 'PASS'],
+        ],
+      );
       assert.deepEqual(
         lane.matrix.rows.map((row) => row.id),
         Array.from(

@@ -4290,6 +4290,7 @@ export default function Page() { return <main><Lazy /></main>; }
     await run.write(
       'semantic/Server.jsx',
       "import './unauthorized-author.css';\n" + serverSource(server),
+      { atomic: true },
     );
     const failure = await lane.invalid(previous);
     assert(failure.events.some((event) => event.type === 'semantic-invalid'));
@@ -5205,6 +5206,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       pass: false,
       matrix: { pass: false, rows: run.report.rows },
       strictProduction: { pass: false, cases: [] },
+      turbopackAgent: { pass: false },
       reportFile: path.relative(output, path.join(run.output, 'report.json')),
     };
     laneReport.required = node !== '26.10.0';
@@ -5275,6 +5277,15 @@ export async function main(arguments_ = process.argv.slice(2)) {
       run.report.tarballs = tarballs;
       oracle.report.packedPackages = report.packages;
       oracle.report.tarballs = tarballs;
+      const { qualifyTurbopackAgent } = await import(
+        './qualify-next-turbopack-agent.mjs'
+      );
+      laneReport.turbopackAgent = await qualifyTurbopackAgent(
+        consumerRoot,
+        path.join(run.output, 'turbopack-agent'),
+        runtime,
+        lane.cli,
+      );
       let context;
       try {
         context = await runDevMatrix(lane, secondary, {
@@ -5345,6 +5356,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       laneReport.pass =
         laneReport.matrix.pass &&
         laneReport.strictProduction.pass &&
+        laneReport.turbopackAgent.pass &&
         !laneReport.error &&
         !laneReport.cleanupError &&
         !laneReport.captureError;

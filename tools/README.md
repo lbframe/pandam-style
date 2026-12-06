@@ -126,3 +126,29 @@ Run the full required qualification from the repository root with
 `./verify-pms.sh`. Package publication is handled only after the later release
 qualification phase; this repository currently keeps its root workspace
 private.
+
+## Next Turbopack agent qualification
+
+The Next qualification includes separate agent rows for Turbopack
+`semantic-dev` and `strict` on Linux. Each row uses Next 16.3.8 and the packed
+adapter. For a focused replay, build the compiler and test support, then run
+the probe with an existing packed consumer installation and an evidence
+directory outside that consumer.
+
+```sh
+scratch=$(mktemp -d /var/tmp/pms-next-agent.XXXXXX)
+export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
+node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
+```
+
+The report contains separate mode results, the held strict registry outcomes,
+and four strict rebuild trials in idle, loaded, loaded, idle order. Each trial
+starts with a cold Next cache and an existing generation. The loaded trials
+run two authenticated clients that alternate `session.status` and `check`.
+The probe reports total and post-release wall time and sampled peak supervisor
+RSS and heap used. The four trials provide observations for the qualification
+runner's load and Node version. They define no performance threshold.
+
+The bridge checks use Linux procfs. The bridge-disabled coordinator lease test
+covers process exclusion and recovery after process death. It exercises the
+TCP fallback when run on macOS.
