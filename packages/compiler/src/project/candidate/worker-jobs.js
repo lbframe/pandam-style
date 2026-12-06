@@ -21,6 +21,7 @@ export function createCandidateWorkerJobs({
   const jobs = new Set();
   let closed = false;
   const reject = (reason) => ({
+    refused: reason,
     result: Promise.resolve(failed(reason)),
     cancel() {},
   });
