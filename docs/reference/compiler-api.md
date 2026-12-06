@@ -50,7 +50,11 @@ to disable attachment, or set
 `agent: { grants: ['consult', 'materialize-audit'] }` to allow coverage audit
 writes. The host keeps control of stylesheet publication. After a successful
 production build, the owner closes and the canonical artifacts remain available.
-Explicit `agent` options require the webpack backend.
+
+The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
+(the default) or `agent: false` to disable attachment. With attachment enabled,
+agents use the authenticated bridge to the supervisor's Project Service session.
+Strict publication requires Next's public completion and successful exit.
 
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as

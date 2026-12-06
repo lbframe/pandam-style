@@ -70,13 +70,14 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/next'),
     slug: 'next',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|cli|coordinator|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
       'src/index.js',
       'src/state.js',
       'src/react-compiler-contract.js',
       'src/adapter.js',
+      'src/agent-options.js',
       'src/loader.cjs',
       'src/cli.js',
       'src/coordinator.js',
@@ -2384,7 +2385,9 @@ assert.equal(typeof withPandamStyle(options), 'function');
 assert.throws(() => withPandamStyle({ ...options, backend: 'turbopack' }), error => error.code === 'PMS_UNSUPPORTED_FEATURE' && error.message.includes('TURBOPACK-DEV-SETTLEMENT'));
 assert.throws(() => withPandamStyle({ ...options, backend: undefined }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
 assert.throws(() => withPandamStyle({ ...options, publicationMode: 'semantic-dev' }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
-assert.equal(typeof withPandamStyle({ ...options, backend: 'turbopack', publicationMode: 'semantic-dev' }), 'function');
+const turbopack = { ...options, backend: 'turbopack', publicationMode: 'semantic-dev' };
+assert.equal(typeof withPandamStyle({ ...turbopack, agent: { grants: ['consult'] } }), 'function');
+assert.throws(() => withPandamStyle({ ...turbopack, agent: { grants: ['publish'] } }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
 const config = await withPandamStyle(options)(async () => ({ images: { unoptimized: true }, reactCompiler: false }))('phase-production-server', {});
 assert.equal(config.images.unoptimized, true);
 assert.equal(config.reactCompiler, false);
@@ -2394,6 +2397,7 @@ await import('@pandamstyle/next/loader');
 await import('@pandamstyle/next/adapter');
 assert.equal(typeof (await import('@pandamstyle/next/turbopack-loader')).default, 'function');
 await assert.rejects(import('@pandamstyle/next/src/state.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
+await assert.rejects(import('@pandamstyle/next/src/agent-options.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
 `,
   );
   const result = requireSuccess(process.execPath, [smoke], {
