@@ -105,7 +105,7 @@ export const IDENTITIES_OUTPUT = obj(
     }),
     lastValidDesignSystem: obj({
       systemId: str(BOUNDS.systemId),
-      registryDigest: { type: 'string', format: 'hex-digest' },
+      registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
       derivedFromRevision: REVISION_OUTPUT,
     }),
   },
@@ -142,10 +142,15 @@ const CATEGORY_NAME = obj({
 export const CANDIDATE_DOMAIN = oneOf(
   CATEGORY_INDEX,
   CATEGORY_NAME,
-  obj({
-    kind: constant('from-diagnostic'),
-    index: int(0),
-  }),
+  obj(
+    {
+      kind: constant('from-diagnostic'),
+      index: int(0),
+      list: enumOf(['expected', 'fix']),
+      fix: constant(0),
+    },
+    ['kind', 'index'],
+  ),
 );
 
 const addressPart = str(256, { minLength: 1 });
