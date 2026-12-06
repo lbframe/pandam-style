@@ -159,9 +159,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -200,7 +200,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -310,9 +310,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -347,9 +347,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -384,9 +384,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -732,9 +732,9 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: c6039e409f7b254367bcb8e39249f47f94239c9d79cd043a9b3d3bf29f6da7b3
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0001-decision
@@ -805,9 +805,9 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: c6039e409f7b254367bcb8e39249f47f94239c9d79cd043a9b3d3bf29f6da7b3
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0001-consequences-and-acceptance-evidence
@@ -829,7 +829,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1026,7 +1026,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1153,7 +1153,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1227,7 +1227,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1259,7 +1259,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1355,13 +1355,19 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
+      - path: packages/next/src/agent-options.js
+        sha256: bddee629c26e270ae47cb5221680aebd88023f86636715dec63cf9baaf110451
+      - path: packages/next/src/coordinator.js
+        sha256: 6359be7af94fd6db8437c942593761f81d2cbb6b9b9d47f4618477029ddcfc56
+      - path: packages/next/src/supervisor.js
+        sha256: 929cd5d2689bcbedd148e9a23d986e0d1611d971e84780d99d8aea8b53c9d444
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0010-decision
@@ -1392,9 +1398,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -1418,7 +1424,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1663,9 +1669,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -1733,7 +1739,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1869,7 +1875,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: c7638cb47e6cb476eb2595afb122d099bf419132c818e65a4a5eced555c9789a
+        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1981,9 +1987,9 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: c6039e409f7b254367bcb8e39249f47f94239c9d79cd043a9b3d3bf29f6da7b3
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -2279,9 +2285,9 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: c6039e409f7b254367bcb8e39249f47f94239c9d79cd043a9b3d3bf29f6da7b3
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-public-package-exports
@@ -2314,9 +2320,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
@@ -2399,9 +2405,9 @@ reviewedOverrides:
       - path: packages/next/package.json
         sha256: c6039e409f7b254367bcb8e39249f47f94239c9d79cd043a9b3d3bf29f6da7b3
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-compiler-project-service
@@ -2608,9 +2614,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
-        sha256: 183b3e76f245d4ad56e01914534186a22b38fd7f1d171b55ed441fba765948cd
+        sha256: 64e4aca3276b40c9d0b4ce1b300f012b39fcf7978c9246520f2c24aa82a43aec
       - path: packages/next/types/index.d.ts
-        sha256: 820245238aac64c4a37690bba4fe6e107cf08268d7a3efe8359cc5a2fbc735cc
+        sha256: 99fe4c51a7d383e3cbb2c036ff573f9d0423036e481afab5b53aaea1ce2283ef
       - path: packages/next/src/state.js
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
