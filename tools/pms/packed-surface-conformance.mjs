@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import packedSurface from './packed-surface.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
-const INVENTORY = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
+export const INVENTORY = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
 const PACKAGE_NAMES = [
   '@pandamstyle/core',
   '@pandamstyle/compiler',

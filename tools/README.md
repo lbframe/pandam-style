@@ -63,6 +63,23 @@ observations. CI retains the installation report and the versioned conformance
 result together. The final tarball row uses `external-evidence-unavailable`
 while the two locally observed rows use `passed`.
 
+The same job runs
+`node tools/pms/agent-conformance.mjs <output-dir>/report.json` and adds
+`proof-matrix.json` to the artifact. The matrix check rebuilds the compiler in
+the clean checkout, checks the distributed operation reference against the
+compiler registry, and runs the existing registry, protocol, freshness and
+audit suites. It records the commit, tree, frozen plan digest, registry and
+reference digests, and raw packed report digest. It reuses the packed report
+validator for the two Vite observations.
+
+Each passing line names the behavior and evidence it covers. The matrix includes
+all frozen plan lots, implemented and planned registry operations, workflows and
+host modes. Passing the local check yields a report even when qualification is
+`blocked`. The outstanding rows name the evidence required from #29, #31 and #33,
+the final tarballs, CSP and runtime, provider evaluations, and independent
+review. Add `--require-complete` to exit nonzero while any required row is open.
+Run the check with the same Linux prerequisites as the static job.
+
 ## Qualification browser
 
 The semantic oracle and the Next and Rsbuild qualifications launch a system
