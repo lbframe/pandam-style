@@ -4879,6 +4879,7 @@ export function createProjectSession(config) {
     _candidateInputs() {
       const {
         rootDir,
+        rootDirBoundary,
         roots,
         outDir,
         designSystemFile,
@@ -4889,6 +4890,7 @@ export function createProjectSession(config) {
       return {
         config: {
           rootDir,
+          rootDirBoundary,
           roots,
           outDir,
           designSystemFile,
@@ -4899,6 +4901,7 @@ export function createProjectSession(config) {
         definition: state.config.definition,
         definitionVersion: state.designSystem.version,
         targetsDigest: state.targetResolution.record.digest,
+        targetResolution: state.targetResolution,
         babelTargets: state.active.babelTargets,
         sourceHashes: (function* () {
           for (const [file, entry] of state.fileStates) {
