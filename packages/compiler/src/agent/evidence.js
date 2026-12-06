@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { types as utilTypes } from 'node:util';
 import { sameRevisionIdentity } from '../protocol/identities.js';
 import { validateSchema } from './schema.js';
 import {
@@ -21,16 +22,17 @@ import { snapshotRequest } from './snapshot.js';
 
 const SHA256 = { type: 'string', format: 'sha256' };
 const VERSION = str(64, { minLength: 1 });
+export const CHECK_KINDS = Object.freeze([
+  'compilation',
+  'typecheck',
+  'dom',
+  'accessibility',
+  'screenshot',
+  'visual-comparison',
+  'behavior',
+]);
 const BINDING = obj({
-  kind: enumOf([
-    'compilation',
-    'typecheck',
-    'dom',
-    'accessibility',
-    'screenshot',
-    'visual-comparison',
-    'behavior',
-  ]),
+  kind: enumOf(CHECK_KINDS),
   revision: REVISION_OUTPUT,
   generation: nullable(
     obj({
@@ -78,7 +80,7 @@ function checkedSnapshot(schema, input) {
     : null;
 }
 
-function readBinding(input) {
+export function readCheckBinding(input) {
   const binding = checkedSnapshot(BINDING, input);
   if (binding == null) return null;
   const { revision, generation, environment } = binding;
@@ -116,7 +118,15 @@ export function createCheckEvidence(
   report,
   { stdout = null, stderr = null, artifact = null } = {},
 ) {
-  const binding = readBinding(input);
+  return recordEvidence(input, report, {
+    stdout: captureOutput(stdout),
+    stderr: captureOutput(stderr),
+    artifact: captureOutput(artifact),
+  });
+}
+
+function recordEvidence(input, report, outputs) {
+  const binding = readCheckBinding(input);
   const result = checkedSnapshot(REPORT, report);
   if (binding == null || result == null) {
     throw new TypeError('Invalid check evidence metadata.');
@@ -124,15 +134,66 @@ export function createCheckEvidence(
   return Object.freeze({
     binding,
     report: result,
-    outputs: Object.freeze({
-      stdout: captureOutput(stdout),
-      stderr: captureOutput(stderr),
-      artifact: captureOutput(artifact),
-    }),
+    outputs: Object.freeze(outputs),
   });
 }
 
-function sameGeneration(left, right) {
+/** Bounded streaming capture, including output from an interrupted executor. */
+export function openCheckEvidenceCapture() {
+  let closed = false;
+  const streams = new Map([
+    ['stdout', null],
+    ['stderr', null],
+    ['artifact', null],
+  ]);
+  return {
+    close() {
+      closed = true;
+    },
+    write(channel, chunk) {
+      if (closed) return;
+      if (!streams.has(channel) || !utilTypes.isUint8Array(chunk))
+        throw new TypeError('Expected evidence bytes for a known channel.');
+      let output = streams.get(channel);
+      if (output == null) {
+        output = { bytes: 0, prefix: Buffer.alloc(MAX_EVIDENCE_OUTPUT_BYTES) };
+        streams.set(channel, output);
+      }
+      if (output.bytes < MAX_EVIDENCE_OUTPUT_BYTES) {
+        const length = Math.min(
+          chunk.byteLength,
+          MAX_EVIDENCE_OUTPUT_BYTES - output.bytes,
+        );
+        const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, length);
+        bytes.copy(output.prefix, output.bytes);
+      }
+      output.bytes = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        output.bytes + chunk.length,
+      );
+    },
+    record(input, report) {
+      return recordEvidence(
+        input,
+        report,
+        Object.fromEntries(
+          [...streams].map(([channel, output]) => [
+            channel,
+            output == null
+              ? null
+              : Object.freeze({
+                  bytes: output.bytes,
+                  truncated: output.bytes > MAX_EVIDENCE_OUTPUT_BYTES,
+                  base64: output.prefix.toString('base64', 0, output.bytes),
+                }),
+          ]),
+        ),
+      );
+    },
+  };
+}
+
+export function sameEvidenceGeneration(left, right) {
   return (
     left.generationId === right.generationId &&
     left.artifactDigest === right.artifactDigest &&
@@ -157,7 +218,7 @@ function sameEnvironment(left, right) {
 
 /** Evaluates an in-memory record from createCheckEvidence for a current check. */
 export function assessCheckEvidence(evidence, currentInput) {
-  const current = readBinding(currentInput);
+  const current = readCheckBinding(currentInput);
   if (current == null) {
     return { freshness: 'unverified', mismatches: [], measurement: null };
   }
@@ -167,7 +228,7 @@ export function assessCheckEvidence(evidence, currentInput) {
   for (const [field, equal] of [
     ['kind', Object.is],
     ['revision', sameRevisionIdentity],
-    ['generation', sameGeneration],
+    ['generation', sameEvidenceGeneration],
     ['inputDigest', Object.is],
     ['environment', sameEnvironment],
   ]) {

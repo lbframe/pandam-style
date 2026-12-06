@@ -957,6 +957,7 @@ import * as core from '@pandamstyle/core';
 import * as compiler from '@pandamstyle/compiler';
 import * as configApi from '@pandamstyle/compiler/config';
 import { createHostBridge } from '@pandamstyle/compiler/host';
+import * as agentApi from '@pandamstyle/compiler/agent';
 
 const root = process.cwd();
 const require = createRequire(import.meta.url);
@@ -964,7 +965,8 @@ assert.deepEqual(Object.keys(core).sort(), ['ABI_VERSION', 'PmsSelectionError', 
 assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes', 'DIAGNOSTICS_RESULT_KIND', 'DIAGNOSTICS_RESULT_SCHEMA_VERSION', 'PmsError', 'createProjectSession', 'formatDiagnostic']);
 assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'patternStyles', 'token']);
 assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createHostBridge']);
-assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/agent')), ['startOwnerBridge']);
+const agentExports = Object.keys(agentApi).sort();
+assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'startOwnerBridge']);
 assert.equal(compiler.COMPILER_ABI_VERSION, core.ABI_VERSION);
 
 const resolved = {};
@@ -1092,7 +1094,7 @@ assert.equal(metadata.schemaVersion, 1);
 assert(text['styles.css'].startsWith('/* pandamstyle-design-system '));
 assert(!text['design.d.ts'].includes('colors.hiddenInk'), 'private token leaked into generated declarations');
 
-console.log(JSON.stringify({ resolved, exports: { core: Object.keys(core).sort(), compiler: Object.keys(compiler).sort(), config: Object.keys(configApi).sort(), host: ['createHostBridge'] }, privateSubpathsRejected, runtime: 'passed', abiMismatchCode: 'PMS_ABI_MISMATCH', artifactSet: metadata.artifactSetDigest, canonicalArtifacts: canonical }));
+console.log(JSON.stringify({ resolved, exports: { core: Object.keys(core).sort(), compiler: Object.keys(compiler).sort(), config: Object.keys(configApi).sort(), host: ['createHostBridge'], agent: agentExports }, privateSubpathsRejected, runtime: 'passed', abiMismatchCode: 'PMS_ABI_MISMATCH', artifactSet: metadata.artifactSetDigest, canonicalArtifacts: canonical }));
 `,
   );
 }
@@ -1105,6 +1107,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createProjectSession } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
+import { createApplicationCheckCollector } from '@pandamstyle/compiler/agent';
 import { createHash } from 'node:crypto';
 import definition from './design-system.mjs';
 
@@ -1116,6 +1119,7 @@ const project = createProjectSession({
   roots: [path.join(rootDir, 'src')],
   outDir: path.join(rootDir, 'generated'),
   designSystemFile: 'design.js',
+  acceptedSnapshotRetention: {},
 });
 try {
   const initialized = await project.initialize();
@@ -1147,6 +1151,30 @@ try {
   assert.equal(receipt.abiVersion, 1);
   assert.equal(receipt.designSystem.systemId, definition.systemId);
   assert.equal(receipt.revision.revisionId, validation.revision.revisionId);
+  const digest = (text) => createHash('sha256').update(text).digest('hex');
+  const observe = ({ snapshot }) => ({
+    snapshotId: snapshot.snapshotId,
+    inputDigest: digest('installed-consumer:compiled-css'),
+    environment: { digest: digest(process.version), tools: [{ name: 'node', version: process.version }], browser: null },
+  });
+  const collector = createApplicationCheckCollector({
+    session: project,
+    checks: [{ id: 'compiled-css', kind: 'compilation' }],
+    authorize: ({ check, revision }) => check.id === 'compiled-css' && revision.revisionId === receipt.revision.revisionId,
+    executor: {
+      observe,
+      run(context) {
+        assert.equal(context.snapshot.artifactDigest, receipt.artifactDigest);
+        const css = context.snapshot.files.find(({ kind }) => kind === 'css');
+        assert.equal(css.content, fs.readFileSync(path.join(rootDir, 'generated', css.file), 'utf8'));
+        return { observation: observe(context), report: { status: 'completed', exitCode: 0, verdict: 'pass', limitations: [] } };
+      },
+    },
+  });
+  const check = await collector.collect({ checkId: 'compiled-css', revision: receipt.revision });
+  assert.equal(check.status, 'collected', JSON.stringify(check));
+  assert.deepEqual(check.assessment.measurement, { kind: 'compilation', verdict: 'pass' });
+  assert.equal(check.evidence.binding.generation.generationId, receipt.generationId);
   const bridge = createHostBridge(project);
   const hostArtifact = await bridge.readArtifact(validation.revision, 'src/app.tsx');
   assert.equal(hostArtifact.source, artifact.source);
@@ -1184,7 +1212,7 @@ try {
   assert.equal((await project.validate(restored.revision)).ok, true);
   assert.equal((await bridge.readArtifact(restored.revision, 'src/app.tsx')).sourceDigest, createHash('sha256').update(diskSource).digest('hex'));
   await project.compile(restored.revision);
-  console.log(JSON.stringify({ initialize: 'passed', applyChanges: 'passed', validate: 'passed', compile: 'passed', current: 'passed', agentResult: 'passed', candidateTokens: 'passed', requestFullAudit: 'passed', prepareAbortCommit: 'passed', hostReadCommit: 'passed', sourceOverlays: 'passed', sourceDigest: 'passed', readGeneratedArtifacts: 'passed', staleGeneratedRead: 'rejected', sameContentGenerationReuse: 'passed', changedContentGenerationAdvance: 'passed', revision: restored.revision, generationId: editedReceipt.generationId }));
+  console.log(JSON.stringify({ initialize: 'passed', applyChanges: 'passed', validate: 'passed', compile: 'passed', current: 'passed', agentResult: 'passed', candidateTokens: 'passed', requestFullAudit: 'passed', prepareAbortCommit: 'passed', hostReadCommit: 'passed', sourceOverlays: 'passed', sourceDigest: 'passed', readGeneratedArtifacts: 'passed', staleGeneratedRead: 'rejected', sameContentGenerationReuse: 'passed', changedContentGenerationAdvance: 'passed', applicationCheck: check.assessment.measurement, revision: restored.revision, generationId: editedReceipt.generationId }));
 } finally {
   await project.close();
 }
@@ -1872,6 +1900,8 @@ function nodeRuntimeMatrix(consumerDir, minimumNodePath, commandLog) {
       label: runtime.label,
       node: version,
       esmImportsRuntimeConfigHost: 'passed',
+      agentExports: JSON.parse(smoke.stdout.trim().split('\n').at(-1)).exports
+        .agent,
       externalRealpaths: 'passed',
       coreRuntimeAndAbiErrors: 'passed',
       canonicalArtifactIdentity: 'passed',

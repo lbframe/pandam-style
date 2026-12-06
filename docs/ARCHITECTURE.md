@@ -59,7 +59,7 @@ Provenance and retained license obligations follow
 [ADR 0007](architecture/adr/0007-donor-deletion-policy.md) and the existing
 [derived-source record](architecture/phase-4-derived-source-provenance.md).
 
-### Internal application check evidence
+### Application check evidence
 
 The [compiler evidence primitives](../packages/compiler/src/agent/evidence.js)
 record observations for one check kind at a time. Comparison uses the existing
@@ -79,6 +79,28 @@ failure or partial output independently of any measurement, with up to 4096
 raw bytes per stdout, stderr and artifact, encoded losslessly as base64.
 Each retained output records received byte count and prefix truncation.
 
-This internal module has no production caller. Project-declared execution,
-authorization, and collection of verified inputs belong to the remaining
-[AG-09.2 work](https://github.com/lbframe/pandam-style/issues/28).
+The `@pandamstyle/compiler/agent` entry exposes
+[`createApplicationCheckCollector`](../packages/compiler/types/agent.d.ts)
+for an in-process host. The host supplies project-declared IDs and kinds, a
+task-scoped authorization decision and an executor. An agent request selects
+an ID and exact revision. It cannot supply commands, arguments or capabilities.
+The host is responsible for constraining the executor, attesting the inputs
+actually used and keeping secrets out of retained output.
+
+The Project Service must already have accepted a snapshot for the current
+revision with retention enabled. The executor receives the immutable canonical
+files and transformed modules from that snapshot. Its actual run observation
+must agree with observations before and after the check. The collector binds
+the input digest to the check ID and snapshot ID and rechecks the Project
+Service after execution. Known mismatches invalidate the measurement and
+missing observations leave it unverified. A screenshot pass requires capture
+bytes and an observed browser identity. Visual comparison requires a separate
+verdict and observed browser identity. A returned assessment covers the point
+of collection. Collect again to verify after a change.
+
+Each collector admits one in-flight check and applies a bounded deadline. At
+the deadline it seals retained output and signals cancellation. The executor
+owns process cleanup, and a timed-out executor holds the slot until it settles.
+Host adapters, the owner bridge and the CLI have no default executor. Browser
+tooling remains a host integration need tracked in the
+[removal inventory](architecture/ag-13.1-surface-inventory.md).

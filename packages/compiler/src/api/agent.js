@@ -7,6 +7,8 @@
 
 import { startOwnerBridge as startBridge } from '../agent/bridge/server.js';
 
+export { createApplicationCheckCollector } from '../agent/checks.js';
+
 export function startOwnerBridge({ session, host, grants, watchRoots } = {}) {
   return startBridge({ session, host, grants, watchRoots });
 }

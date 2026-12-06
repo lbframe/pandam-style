@@ -243,6 +243,7 @@ export {
   OUTCOMES,
 } from '../../packages/compiler/src/protocol/envelope.js';
 export { AGENT_SESSION_HOOKS } from '../../packages/compiler/src/api/project.js';
+export { createApplicationCheckCollector } from '../../packages/compiler/src/api/agent.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

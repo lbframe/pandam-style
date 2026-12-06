@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 118,
-    "retain": 78,
+    "total": 119,
+    "retain": 79,
     "retainByClass": {
-      "agent": 66,
+      "agent": 67,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -815,6 +815,16 @@
       "function": "Register an initialized compiler session with the owner bridge and scope connections to host grants.",
       "workflow": "attach to an existing session without creating a compiler",
       "evidence": "agent-package-test.js compares the bridge, descriptor and SDK session identities"
+    },
+    {
+      "id": "EXP-compiler-application-checks",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent`: `createApplicationCheckCollector`",
+      "location": "packages/compiler/src/api/agent.js",
+      "function": "Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot.",
+      "workflow": "obtain revision-bound application evidence through the host",
+      "evidence": "tools/pms/package-qualification.js asserts the exact installed agent entry exports and collects against an accepted snapshot through an in-process fixture executor"
     },
     {
       "id": "EXP-compiler-agent-cleanup",
@@ -1766,10 +1776,10 @@
       "decision": "retain",
       "class": "agent",
       "surface": "Browser verification tools",
-      "location": "repository only: tools/pms/browser.js, tests/semantic/harness/browser-adapter.js, benchmarks/agentic/src/oracles/sandbox.mjs (jsdom)",
-      "function": "Qualification and oracle browsers.",
-      "workflow": "contributor qualification and evaluation; none ships",
-      "evidence": "No browser tool is in any tarball (Appendix A.1); `packages/` mentions Playwright only as an evidence classification (compiler src/targets/evidence.js:20), never as an import. Any future agent browser tool belongs to AG-09.2 (#28) and must be agent-callable"
+      "location": "Repository qualification tools and the host-configured collector in @pandamstyle/compiler/agent",
+      "function": "Qualification, oracles and revision-bound application checks.",
+      "workflow": "Agents need browser tooling for independent DOM, accessibility, screenshot and visual comparison results.",
+      "evidence": "AG-09.2 accepts browser observations through a host executor. Browser drivers and concrete host execution remain integration work. See docs/ARCHITECTURE.md#application-check-evidence."
     },
     {
       "id": "FLY-135-agent-layer",

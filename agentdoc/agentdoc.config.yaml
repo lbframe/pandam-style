@@ -123,7 +123,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Internal application check evidence compares existing revision and publication identities without becoming a publisher or execution entry point. This is source review of the pinned implementation and fixture expectations."
+    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. The application check collector reads accepted snapshots, requires explicit host authorization and execution, and compares revision, publication and executor observations before exposing a measurement. It performs no publication. This is source review of the pinned implementation and fixture expectations."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
@@ -135,7 +135,13 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/agent/evidence.js
-        sha256: d975965949679dbd5c4b7faaaa7defc6dedd2f3a15c583bd1d0ed0d2060f09a6
+        sha256: a18b35414eb11a36851fcf0a3df6dd26e9db10892a3ae30896b658520b49bb3c
+      - path: packages/compiler/src/agent/checks.js
+        sha256: d25a43757937e323fbb44db20d7b55ee706315c7f23dacf2cf74eb861a6a4aed
+      - path: packages/compiler/src/api/accepted-snapshot.js
+        sha256: 0fbc51f777feed336221599b10deea20aad6ef8dbe7e0cfe88e2a0d8181430b8
+      - path: packages/compiler/__tests__/pandamstyle/agent-checks-test.js
+        sha256: 5488808ce9e6f285d0c2afd40b6060ebac5a9f0375f34194e0757e53147b39b3
       - path: packages/compiler/__tests__/pandamstyle/agent-evidence-test.js
         sha256: 06e17817e564a82154b21012b088165b2f20165e08464d3276b93325971b892c
       - path: packages/compiler/src/artifacts/publication/transaction.js
@@ -204,7 +210,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -833,7 +839,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1030,7 +1036,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1157,7 +1163,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1231,7 +1237,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1263,7 +1269,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1428,7 +1434,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1743,7 +1749,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1879,7 +1885,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -2228,15 +2234,17 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
     value: implemented
-    reason: "The compiler manifest and public entry/type source expose the documented package boundary. These files establish current exported names and declared dependencies; no tarball, typecheck or runtime import workload was executed."
+    reason: "The compiler manifest and public entry/type source expose the documented package boundary, including the host-only application check collector through the agent subpath. Packed consumer fixtures check the exact exports, the type declarations and collection through a host executor on an accepted snapshot."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
         sha256: 64b9a06c514550fd99b13a53138290007774d4994a46eb9c8b8fefb45372751e
       - path: packages/compiler/src/api/agent.js
-        sha256: 9a0d84c6c34818f91ebb9c2350175976756207bc373b5690da854bad9d417834
+        sha256: 86cdf38793529ad9c93bf2116f9c5eb06443a70bb87e3e1b6d24fe892f1d1635
       - path: packages/compiler/types/agent.d.ts
-        sha256: b013996962149ec5ac885e62cc2739a784596349babfa6e95deb34a841c531c0
+        sha256: 39de19808ad953959ffadbf5431fc559a8dd9d03276963ea271273c6d36c23fc
+      - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
+        sha256: 3a35ea8242cf94b29a8ea3d8b23a9b41db9956e725d8fda278bb2218558ba5b6
       - path: packages/compiler/rollup.config.mjs
         sha256: fc7b8b5877810f81bcd4ef6a5b27e7c019d5a6865949fd63d490dc5be1aaf64c
       - path: packages/compiler/src/agent/bridge/server.js
