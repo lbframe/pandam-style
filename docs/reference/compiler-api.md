@@ -101,6 +101,57 @@ does not publish. In both modes the build report records each profile as
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
 [browser targets](../architecture/ce-01.1-browser-targets.md).
 
+### Property policy and CSS capabilities
+
+Use `describe` with an address `{ property: "<authoring key>" }` to read the
+effective property policy. The compiler supplies the default domain and the
+definition can replace it within the compiler's limits. The `enforced` record
+reports admitted values, token categories, numeric range, canonical CSS
+spelling, and the origin of a definition override. The record's entity origin
+identifies compiler defaults and definition overrides. A refused composite form
+has no admitted domain. Token categories describe the domain. Use public
+tokens in those categories from the same discovery snapshot.
+
+`check` policy diagnostics name the authoring key in `context.property`.
+An empty public token vocabulary for the required categories establishes a
+project vocabulary gap. A refused composite form is a composition error.
+Recognized properties outside the compiler profile require compiler support.
+When the admissibility of a substitution is unknown, discovery alone supplies
+no validated edit. Browser capability diagnostics use `context.feature` and
+`context.profile` from target evaluation and can be inspected with the
+following operation on the same revision.
+
+`css.capabilities({ rev, feature?, page? })` is a consult operation on a
+validated current revision. It pages the CSS target facts produced by that
+validation, including when those facts caused the validation to fail. The
+optional feature key selects every row for that exact key, such as
+`property:user-select/prefix-alias` for the emitted prefix pair. The
+envelope binds results to the project, session, revision, design-system ID and
+discovery digest. `factsDigest` identifies the canonical project target
+evaluation, and `resolutionDigest` identifies the exact resolved target
+profiles and pinned data. `compatDataVersion` names the bundled BCD release.
+`enforcement` distinguishes explicit targets from the advisory default.
+Offset continuations preserve the selector. A withheld row can be read with
+`records.read` at its revision-bound `css-capability` address.
+
+`not-evaluated` means validation stopped before target evaluation.
+`not-observed` means evaluation ran and the selected feature had no record.
+For `evaluated` results, read the per-profile and per-engine states and their
+reasons and bases. A native property does not establish support for all
+keywords or forms. `transformed-with-proof` requires the compiler's emitted
+pair and a qualified transform-table entry. `equivalent-fallback` can record
+reviewed platform inapplicability. An optional enhancement can permit
+degradation while its engine outcome remains `incompatible` or `unknown`.
+The enhancement kind is projected without its author-supplied note.
+
+The scope is the compiled CSS covered by the evaluation. Owner counts are by
+role. For source locations, use diagnostics or the usage and impact records
+for their respective scopes. Resolution and evaluation digests do not attest
+publication, host CSS, runtime rendering, interaction or application
+readiness. The pinned data and qualification limits are documented in
+[browser targets](../architecture/ce-01.1-browser-targets.md) and
+[the transformation stage](../architecture/ce-01.2-transformation-stage.md).
+
 ### Impact
 
 `impact({ rev, entity, scope?, page? })` is a consult operation on the current,

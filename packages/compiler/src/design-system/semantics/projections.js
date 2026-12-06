@@ -15,7 +15,7 @@ const SCHEMA_VERSION = 1;
 const discoveryCache = new WeakMap();
 const artifactCache = new WeakMap();
 
-function enforcedFacts(manifest, address, conditions) {
+function enforcedFacts(manifest, address, conditions, properties) {
   switch (kindOfAddress(address)) {
     case 'system':
       return {
@@ -44,8 +44,13 @@ function enforcedFacts(manifest, address, conditions) {
     }
     case 'pattern':
       return ownValue(manifest.patterns, address.pattern);
-    case 'property':
-      return ownValue(manifest.properties.byProperty, address.property) ?? {};
+    case 'property': {
+      const { property } = address;
+      return {
+        ...manifest.properties.byProperty[property],
+        css: properties.descriptors[property].css,
+      };
+    }
     default:
       return {};
   }
@@ -70,7 +75,20 @@ function projectDiscovery(snapshot) {
   );
   const indexes = new Map();
   const descendants = new Map();
-  const records = view.entities.map((entry, index) => {
+  // Metadata views enumerate declared property overrides. Discovery also
+  // includes compiler-owned defaults from the effective property manifest.
+  const entries = [...view.entities];
+  for (const [property, policy] of Object.entries(
+    manifest.properties.byProperty,
+  )) {
+    if (policy.origin !== undefined) continue;
+    entries.push({
+      entity: { property },
+      visibility: 'public',
+      origin: { entity: 'compiler', meta: 'definition' },
+    });
+  }
+  const records = entries.map((entry, index) => {
     const { entity, visibility, origin } = entry;
     indexes.set(addressKey(entity), index);
     if (entity.recipe !== undefined && kindOfAddress(entity) !== 'recipe') {
@@ -83,7 +101,12 @@ function projectDiscovery(snapshot) {
       entity,
       visibility,
       origin,
-      enforced: enforcedFacts(manifest, entity, conditions),
+      enforced: enforcedFacts(
+        manifest,
+        entity,
+        conditions,
+        snapshot.properties,
+      ),
       ...(Object.hasOwn(entry, 'meta') ? { meta: entry.meta } : {}),
     };
     return freezeProjection({ ...record, digest: recordInfo(record).sha256 });

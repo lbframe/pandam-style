@@ -4875,6 +4875,10 @@ export function createProjectSession(config) {
       return state.designSystemCurrent ? state.designSystem.snapshot : null;
     },
 
+    _currentTargetFacts() {
+      return state.active?.targetFacts ?? null;
+    },
+
     /**
      * One page of the current revision's affected list, recomputed (AG-01.1).
      *

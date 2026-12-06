@@ -7,6 +7,7 @@
 
 import { auditCompute, auditMaterialize, auditRead } from './audit.js';
 import { check } from './check.js';
+import { cssCapabilities } from './css-capabilities.js';
 import { describe } from './describe.js';
 import { discover } from './discover.js';
 import { impact } from './impact.js';
@@ -33,6 +34,7 @@ export const HANDLERS = Object.freeze({
   'session.open': sessionOpen,
   discover,
   check,
+  'css.capabilities': cssCapabilities,
   describe,
   impact,
   'diagnostics.candidates': diagnosticsCandidates,

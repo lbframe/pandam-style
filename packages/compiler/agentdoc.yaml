@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: e22e2e6b84e8f706a4938d92dc2ce19e1987bebeb7d798a8b38754ae2470810c
+        sha256: 9b807dc882ecfe688667d2aa98ee9903a7fd1acd09695d6d41f0a6331af49a94
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented
