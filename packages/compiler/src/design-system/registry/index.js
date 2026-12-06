@@ -135,7 +135,7 @@ function assertSystemId(definition) {
   ]);
 }
 
-export function buildRegistry(definition) {
+export function buildRegistry(definition, metadataInputs) {
   assertSystemId(definition);
   const diagnostics = [];
   const {
@@ -510,15 +510,18 @@ export function buildRegistry(definition) {
   // definition's `meta` values against the declared vocabulary and is NOT in
   // the digest payload below: no compiled record holds metadata (design note
   // §3.1, I2).
-  const semanticPolicy = buildSemantics(definition, () =>
-    vocabularyShapeOf({
-      tokens: tokensOut,
-      themeNames,
-      conditionNames: conditionOrder,
-      recipes: recs,
-      patternIds: PATTERN_IDS,
-      propertyKeys: Object.keys(propertyDomains),
-    }),
+  const semanticPolicy = buildSemantics(
+    definition,
+    () =>
+      vocabularyShapeOf({
+        tokens: tokensOut,
+        themeNames,
+        conditionNames: conditionOrder,
+        recipes: recs,
+        patternIds: PATTERN_IDS,
+        propertyKeys: Object.keys(propertyDomains),
+      }),
+    metadataInputs,
   );
   diagnostics.push(...semanticPolicy.diagnostics);
 

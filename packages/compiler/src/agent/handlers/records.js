@@ -24,6 +24,15 @@ async function recordAt(ctx) {
     };
   }
   if (input.rev == null) throw rejectRequest('missing-revision');
+  if (address.kind === 'entity') {
+    const { identities, value } = await hooks.entityRecord(
+      input.rev,
+      address.index,
+      ctx.beforeStart,
+    );
+    if (value == null) throw rejectRequest('index-out-of-range');
+    return { identities, record: value };
+  }
   if (address.kind === 'diagnostic') {
     const { identities, value } = await hooks.document(
       input.rev,

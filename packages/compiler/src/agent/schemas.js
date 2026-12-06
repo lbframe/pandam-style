@@ -38,6 +38,7 @@ export const RECORD_LISTS = Object.freeze([
   'bootstrap',
   'operations',
   'audit-entries',
+  'entities',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -97,6 +98,10 @@ export const IDENTITIES_OUTPUT = obj(
     sessionId: { type: 'string', format: 'uuid' },
     revision: REVISION_OUTPUT,
     designSystem: DESIGN_SYSTEM_OUTPUT,
+    discovery: obj({
+      schemaVersion: constant(1),
+      digest: { type: 'string', format: 'hex-digest' },
+    }),
     lastValidDesignSystem: obj({
       systemId: str(BOUNDS.systemId),
       registryDigest: { type: 'string', format: 'hex-digest' },
@@ -150,6 +155,27 @@ export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('affected'), index: int(0) }),
   obj({ kind: constant('bootstrap'), index: int(0) }),
   obj({ kind: constant('audit-entry'), index: int(0) }),
+  obj({ kind: constant('entity'), index: int(0) }),
+);
+
+const addressPart = str(256, { minLength: 1 });
+export const ENTITY_SELECTOR = oneOf(
+  obj({ kind: constant('index'), index: int(0) }),
+  obj({
+    kind: constant('address'),
+    address: oneOf(
+      obj({ system: constant(true) }),
+      obj({ token: addressPart }),
+      obj({ recipe: addressPart }),
+      obj({ recipe: addressPart, slot: addressPart }),
+      obj({ recipe: addressPart, variant: addressPart }),
+      obj({ recipe: addressPart, variant: addressPart, value: addressPart }),
+      obj({ theme: addressPart }),
+      obj({ condition: addressPart }),
+      obj({ pattern: addressPart }),
+      obj({ property: addressPart }),
+    ),
+  }),
 );
 
 export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);

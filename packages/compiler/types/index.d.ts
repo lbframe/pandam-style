@@ -137,6 +137,44 @@ export interface EntityMetadata {
   };
 }
 
+/** Address of a canonical consumer record. Component targets are relations. */
+export type DiscoveryEntityAddress =
+  | { readonly system: true }
+  | Exclude<EntityAddress, { readonly component: object }>;
+
+export interface DiscoveryIdentity {
+  readonly schemaVersion: 1;
+  readonly digest: string;
+}
+
+export interface ConsumerSemanticEntry {
+  readonly entity: DiscoveryEntityAddress;
+  readonly visibility: 'public';
+  readonly origin: {
+    readonly entity: 'definition' | 'compiler';
+    readonly meta: 'definition';
+  };
+  readonly meta?: EntityMetadata;
+}
+
+export interface ConsumerSemanticRecord
+  extends ConsumerSemanticEntry,
+    DiscoveryIdentity {
+  readonly kind: 'pandamstyle-entity';
+  readonly enforced: Readonly<Record<string, unknown>>;
+}
+
+/** Optional `semantics` member of the generated manifest file. */
+export interface ConsumerSemanticsManifest {
+  readonly schemaVersion: 1;
+  readonly audience: 'consumer';
+  readonly discoveryDigest: string;
+  readonly componentTargets: 'declared-unverified';
+  readonly entities: readonly (ConsumerSemanticEntry & {
+    readonly meta: EntityMetadata;
+  })[];
+}
+
 /** A recipe's metadata, with its slots, axes and values. */
 export interface RecipeMetadata extends EntityMetadata {
   readonly slots?: Readonly<Record<string, EntityMetadata>>;

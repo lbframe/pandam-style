@@ -23,6 +23,11 @@ import { normalizeMutationTransaction } from '../project/mutations/transaction.j
 import { perfNow, recordDuration } from '../observability/metrics.js';
 import { ownDefinitionOf } from '../design-system/registry/ingress.js';
 import {
+  discoveryOf,
+  entityRecordsOf,
+  selectEntity,
+} from '../design-system/semantics/projections.js';
+import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
   generatedImportsFor,
@@ -1279,10 +1284,21 @@ export function createProjectSession(config) {
   const agentIdentities = () => {
     const identity = implementation?._designSystemIdentity() ?? null;
     const live = initialized && !closed;
+    const snapshot = live
+      ? implementation._currentDesignSystemSnapshot()
+      : null;
+    const discovery = snapshot == null ? null : discoveryOf(snapshot);
     return {
       projectId: project.projectId,
       sessionId: session.sessionId,
       revision: live ? revision() : null,
+      discovery:
+        discovery == null
+          ? null
+          : {
+              schemaVersion: discovery.schemaVersion,
+              digest: discovery.digest,
+            },
       designSystem:
         live && identity?.current === true
           ? {
@@ -1371,6 +1387,37 @@ export function createProjectSession(config) {
       agentStep(beforeStart, () => {
         requireValidated(expected, 'records.read');
         return { document: currentDocument(options.candidateLimit) };
+      }),
+    describe: (expected, { selector, offset, limit }, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, 'describe');
+        requireCurrentDesignSystem('describe');
+        const snapshot = implementation._currentDesignSystemSnapshot();
+        const selection = selectEntity(snapshot, selector);
+        if (selection.rejected != null) return selection;
+        const { index, children, entitiesTotal } = selection;
+        const total = 1 + children.length;
+        const indexes = children.slice(
+          Math.max(0, offset - 1),
+          offset + limit - 1,
+        );
+        if (offset === 0) indexes.unshift(index);
+        const records = entityRecordsOf(snapshot);
+        return {
+          index,
+          entitiesTotal,
+          total,
+          indexes,
+          entries: indexes.map((i) => records[i]),
+        };
+      }),
+    entityRecord: (expected, index, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, 'records.read');
+        requireCurrentDesignSystem('records.read');
+        return entityRecordsOf(implementation._currentDesignSystemSnapshot())[
+          index
+        ];
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
