@@ -24,13 +24,16 @@ import definition from './_shared/design.pms.config.mjs';
 import { createProjectSession } from '@pandamstyle/compiler';
 import * as agent from '@pandamstyle/compiler/agent';
 
-assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
+assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'startOwnerBridge']);
 await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'),
   { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 const rootDir = path.resolve('valid');
 const session = createProjectSession({ rootDir, definition, roots: ['src'] });
 try {
-  await session.initialize();
+  const { revision } = await session.initialize();
+  const checks = agent.createApplicationCheckCollector({ session });
+  assert.deepEqual(await checks.collect({ checkId: 'typecheck', revision }),
+    { status: 'unavailable', reason: 'check-not-declared' });
   const start = agent.startOwnerBridge({ session, host: 'vite', watchRoots: [rootDir] });
   assert(start instanceof Promise);
   assert.equal(typeof start.withdraw, 'function');
@@ -53,8 +56,8 @@ try {
 `;
 
 const TYPES = `
-import type { ProjectSession } from '@pandamstyle/compiler';
-import { startOwnerBridge } from '@pandamstyle/compiler/agent';
+import type { ProjectSession, RevisionIdentity } from '@pandamstyle/compiler';
+import { createApplicationCheckCollector, startOwnerBridge } from '@pandamstyle/compiler/agent';
 
 export async function register(session: ProjectSession) {
   const start = startOwnerBridge({ session, host: 'vite', grants: ['consult'] });
@@ -70,6 +73,24 @@ export async function register(session: ProjectSession) {
 
 // @ts-expect-error The public agent entry cannot override the compiler registry.
 export const invalid = (session: ProjectSession) => startOwnerBridge({ session, host: 'vite', registry: {} });
+
+export async function collect(session: ProjectSession, revision: RevisionIdentity) {
+  const checks = createApplicationCheckCollector({ session,
+    checks: [{ id: 'types', kind: 'typecheck' }],
+    authorize: ({ check }) => check.id === 'types',
+    executor: {
+      observe: () => null,
+      run: ({ write }) => {
+        write('stderr', new Uint8Array([0xff]));
+        return { observation: null, report: {
+          status: 'unavailable', exitCode: null, verdict: null, limitations: ['missing tool']
+        } };
+      }
+    }
+  });
+  const result = await checks.collect({ checkId: 'types', revision });
+  return result.status === 'collected' ? result.assessment.measurement : result.reason;
+}
 `;
 
 const testOnLinux = process.platform === 'linux' ? test : test.skip;
