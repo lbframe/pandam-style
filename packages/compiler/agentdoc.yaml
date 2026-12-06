@@ -62,7 +62,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: read-the-diagnostic
-        sha256: e73880ebc800a52881b77eec19591e10490048ea0f149316633aee8977c19c71
+        sha256: 3427f0112ec5c61171be443156ba60add176d009d805a5cd604791322d92a7d3
     - id: agent-repair-common-categories-and-local-repair
       key: requirement.agent-repair-common-categories-and-local-repair
       value: implemented

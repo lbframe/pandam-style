@@ -1063,7 +1063,75 @@ export type RepairApplyOutput = {
   };
 };
 
-/** `extend.propose` (planned, AG-08.1 #26). */
+/** `extend.request` (implemented, AG-08.1 #26). */
+export type ExtendRequestInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly request: {
+    readonly intent: string;
+    readonly missingConcept: string;
+    readonly affectedUsages: readonly string[];
+    readonly alternatives: readonly string[];
+    readonly gapType: 'missing-vocabulary' | 'ambiguous' | 'incompatible';
+    readonly proposal: {
+      readonly target:
+        | {
+            readonly token: string;
+          }
+        | {
+            readonly recipe: string;
+          }
+        | {
+            readonly recipe: string;
+            readonly slot: string;
+          }
+        | {
+            readonly recipe: string;
+            readonly variant: string;
+          }
+        | {
+            readonly recipe: string;
+            readonly variant: string;
+            readonly value: string;
+          }
+        | {
+            readonly theme: string;
+          }
+        | {
+            readonly condition: string;
+          }
+        | {
+            readonly pattern: string;
+          };
+      readonly summary: string;
+    } | null;
+    readonly expectedVerification: readonly string[];
+  };
+};
+export type ExtendRequestOutput = {
+  readonly requestDigest: string;
+  readonly decision:
+    | {
+        readonly status: 'ready';
+      }
+    | {
+        readonly status: 'unresolved';
+        readonly reason:
+          | 'ambiguous'
+          | 'incompatible'
+          | 'incomplete-evidence'
+          | 'target-already-declared'
+          | 'parent-unavailable'
+          | 'compiler-owned-pattern'
+          | 'review-unresolved';
+        readonly reviewReason: string | null;
+      };
+};
+
+/** `extend.propose` (implemented, AG-08.1 #26). */
 export type ExtendProposeInput = {
   readonly rev: {
     readonly projectId: string;
@@ -1071,78 +1139,68 @@ export type ExtendProposeInput = {
     readonly revisionId: number;
   };
   readonly request: {
-    readonly kind:
-      | 'token'
-      | 'recipe'
-      | 'variant'
-      | 'pattern'
-      | 'condition'
-      | 'theme';
-    readonly name: string;
-    readonly rationale: string;
+    readonly intent: string;
+    readonly missingConcept: string;
+    readonly affectedUsages: readonly string[];
+    readonly alternatives: readonly string[];
+    readonly gapType: 'missing-vocabulary' | 'ambiguous' | 'incompatible';
+    readonly proposal: {
+      readonly target:
+        | {
+            readonly token: string;
+          }
+        | {
+            readonly recipe: string;
+          }
+        | {
+            readonly recipe: string;
+            readonly slot: string;
+          }
+        | {
+            readonly recipe: string;
+            readonly variant: string;
+          }
+        | {
+            readonly recipe: string;
+            readonly variant: string;
+            readonly value: string;
+          }
+        | {
+            readonly theme: string;
+          }
+        | {
+            readonly condition: string;
+          }
+        | {
+            readonly pattern: string;
+          };
+      readonly summary: string;
+    } | null;
+    readonly expectedVerification: readonly string[];
   };
+  readonly requestDigest: string;
+  readonly unresolvedReason: string | null;
 };
 export type ExtendProposeOutput = {
-  readonly proposalId: string;
-  readonly proposalDigest: string;
-  readonly page: {
-    readonly kind: 'pandamstyle-agent-page';
-    readonly list:
-      | 'diagnostics'
-      | 'candidates'
-      | 'affected'
-      | 'bootstrap'
-      | 'operations'
-      | 'audit-entries'
-      | 'entities';
-    readonly offset: number;
-    readonly records: readonly AgentRecord[];
-    readonly total: number;
-    readonly withheld: ReadonlyArray<{
-      readonly address:
-        | {
-            readonly kind: 'diagnostic';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'candidate';
-            readonly domain:
-              | {
-                  readonly kind: 'category-index';
-                  readonly index: number;
-                }
-              | {
-                  readonly kind: 'category';
-                  readonly category: string;
-                }
-              | {
-                  readonly kind: 'from-diagnostic';
-                  readonly index: number;
-                };
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'affected';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'bootstrap';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'audit-entry';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'entity';
-            readonly index: number;
-          };
-      readonly code?: string;
-      readonly severity?: 'error' | 'warning' | 'info';
-      readonly bytes: number;
-      readonly sha256: string;
-    }>;
-  };
+  readonly requestDigest: string;
+  readonly decision:
+    | {
+        readonly status: 'proposed';
+        readonly proposalDigest: string;
+        readonly verification: 'pending';
+      }
+    | {
+        readonly status: 'unresolved';
+        readonly reason:
+          | 'ambiguous'
+          | 'incompatible'
+          | 'incomplete-evidence'
+          | 'target-already-declared'
+          | 'parent-unavailable'
+          | 'compiler-owned-pattern'
+          | 'review-unresolved';
+        readonly reviewReason: string | null;
+      };
 };
 
 /** `extend.apply` (planned, AG-08.1 #26). */
@@ -1707,6 +1765,7 @@ export interface OperationInputs {
   readonly impact: ImpactInput;
   readonly 'repair.propose': RepairProposeInput;
   readonly 'repair.apply': RepairApplyInput;
+  readonly 'extend.request': ExtendRequestInput;
   readonly 'extend.propose': ExtendProposeInput;
   readonly 'extend.apply': ExtendApplyInput;
   readonly 'session.open': SessionOpenInput;
@@ -1733,6 +1792,8 @@ export interface OperationResults {
   readonly 'records.read': RecordsReadOutput;
   readonly discover: DiscoverOutput;
   readonly describe: DescribeOutput;
+  readonly 'extend.request': ExtendRequestOutput;
+  readonly 'extend.propose': ExtendProposeOutput;
   readonly 'session.open': SessionOpenOutput;
   readonly 'session.attach': SessionAttachOutput;
   readonly 'audit.read': AuditReadOutput;
@@ -1772,6 +1833,7 @@ export type AgentEnvelopeFrame = {
     | 'impact'
     | 'repair.propose'
     | 'repair.apply'
+    | 'extend.request'
     | 'extend.propose'
     | 'extend.apply'
     | 'session.open'
