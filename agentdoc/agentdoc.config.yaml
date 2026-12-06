@@ -97,7 +97,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.constraints-generated-artifacts-and-execution
@@ -135,7 +135,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
@@ -273,7 +273,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/src/project/session/index.js
         sha256: 10bc89ea2e4de619d23dc1c29f29dfee3c4c2a42a9ad49345e015d25762a7805
       - path: packages/compiler/src/protocol/identities.js
@@ -428,12 +428,12 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "Source review finds bounded candidate and affected lists, structured repairs and revision fields in the v1 envelope. The private edit builder checks parser sites against captured source digests and accepts only compiler-attested choices or equivalents in its synthetic test contract. Wiring public diagnostics and candidate simulation remains planned. This is reviewed source evidence."
+    reason: "Source review finds bounded candidate and affected lists, structured repairs and revision fields in the v1 envelope. The private edit builder checks parser sites against captured source digests and accepts only compiler-attested choices or equivalents in its synthetic test contract. The private source journal and its fixture tests cover stale-source conflicts, partial receipts and recovery without source writes. Wiring public diagnostics and candidate simulation remains planned. This is reviewed source evidence."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -450,6 +450,10 @@ reviewedOverrides:
         sha256: ac0fdc5a698af5a6169a0e66d9282f93ac614bf0eff645c242171688a7a13f35
       - path: packages/compiler/__tests__/pandamstyle/repair-edits-test.js
         sha256: 1aacac41144ab096a522e0518860013ff3d7d64a3e82dd6755f1d75fa4c5f9da
+      - path: packages/compiler/src/agent/repair/source-journal.js
+        sha256: ff6d5540b708bbc8198a094bacecfda122bab1b090d94702a3222caff10dfdab
+      - path: packages/compiler/__tests__/pandamstyle/source-journal-test.js
+        sha256: 277ad989853cea895170a7a0250e5a6b0820dba5e7ff539e4d99f61d1ed7de94
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
@@ -582,7 +586,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/__tests__/pandamstyle/phase-15a-recipes-test.js
         sha256: eb2881d123f0cb350c59884685ab56b7a3f2512715ac0159e1365a5815b7335f
   - fact: requirement-satisfaction
@@ -889,7 +893,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.adr0002-consequences-and-acceptance-evidence
@@ -927,7 +931,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0003-decision
@@ -1120,7 +1124,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.adr0005-consequences-and-acceptance-evidence
@@ -1158,7 +1162,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0005-consequences-and-acceptance-evidence
@@ -1192,7 +1196,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
@@ -1219,7 +1223,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
@@ -1348,7 +1352,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-consequences-and-acceptance-evidence
@@ -1365,7 +1369,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.adr0010-decision
@@ -1553,7 +1557,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
@@ -1576,7 +1580,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.generated-design-system-abi-v1-runtime-references
@@ -1614,7 +1618,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.generated-design-system-abi-v1-identity-and-consistency
@@ -1652,7 +1656,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.package-architecture-v1-dependency-boundaries
@@ -1731,7 +1735,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/src/project/session/index.js
         sha256: 10bc89ea2e4de619d23dc1c29f29dfee3c4c2a42a9ad49345e015d25762a7805
       - path: packages/compiler/src/protocol/identities.js
@@ -1953,7 +1957,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.public-api-v0-1-package-apis
@@ -2051,7 +2055,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
@@ -2243,7 +2247,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
@@ -2382,7 +2386,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
@@ -2484,7 +2488,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.design-system-definition-shape
@@ -2513,7 +2517,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
         sha256: d1d6b03e498bdebaa049a34038d7aff4df58fbc3f7e02a189b635222711b79b1
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
       - path: packages/compiler/src/targets/policy.js
         sha256: 8555ee39d925b4b338266a7fd76843e48ce76f68503e85568242dab614baac93
   - fact: requirement-satisfaction
@@ -2618,7 +2622,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
+        sha256: 890277ec4e736179306aad2f69f0f310a1dc21af1c3ea7866f3295543ed27893
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.alpha1-qualified-hosts
