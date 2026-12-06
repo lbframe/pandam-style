@@ -127,7 +127,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
@@ -261,7 +261,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/types/design-declarations.js
         sha256: e25d57da46e9a8e228ed56d99a3e80c2b69b52dc9a5078394b15f2f4f4c156c2
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -433,33 +433,33 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "The v1 envelope carries bounded lists and structured revision-bound repairs. The private adapter binds a validated variant choice, AST edit and target to the analysed revision. The isolated candidate compares structured diagnostics. Resolution requires acceptance and positive file coverage. A persisting or superseding violation refuses the repair. Insufficient evidence leaves the target unknown. Comparison stays private. Visual intent remains unverified and registered repair operations remain planned."
+    reason: "The variant repair adapter binds the AST edit and target to the captured base. The binding ledger blocks repeated attested failures under equivalent inputs. Retention requires an accepted, complete isolated check, an unambiguous resolution and a canonical disk edit. The owner rechecks revision, base, read evidence and fresh dependencies. Equivalent checks reuse an immutable record for that binding. Visual intent remains unverified. Simulation never writes sources or publishes. Registered repair operations remain planned."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
         sha256: 661cbcb280aca9e3bd1b10dc9f1e2798ba58228a75f1536360d71a823f9cf6cb
-      - path: packages/compiler/src/protocol/diagnostics-result.js
-        sha256: 0448555654f6e4db3eee00162e6c780de5e4b1c501b67864e81345d7d7d30697
-      - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
-      - path: packages/compiler/types/index.d.ts
-        sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/agent/repair/edits.js
         sha256: 6a0b020d9bf0ddb27c260dca96ff44f075b492bae5373d489d487ae8fb37a842
       - path: packages/compiler/src/agent/repair/diagnostic-proposals.js
         sha256: e1b6f8397f930d5c084a559055872b6df2fadaafcccc6ae073e2131f56bbe40c
       - path: packages/compiler/src/agent/repair/simulation.js
-        sha256: 9e82a7f4503f8cf7b1959c74c0d0540e44b85da9c7f522b18dd1a7e53b80c946
+        sha256: fc7c47d15f554a8a471b06898b437702b3f5b8a5c295df81f2f441240271e294
       - path: packages/compiler/src/agent/repair/comparison.js
-        sha256: 0f4646168e61c347ccc24549e140cf203415d717bb56bea93255c5e825d046d4
+        sha256: f7aa0a8a438cc6a9b61effed96a92abde5bf84d10eb053ba3cb0c511566482be
+      - path: packages/compiler/src/agent/repair/attempts.js
+        sha256: baf97291533f1a76e2c6f557b53d738e5d307977ef919df92238e94f7b627f48
+      - path: packages/compiler/src/agent/binding.js
+        sha256: 57adebc2e4a5817d874eba65061dad1cc34b5c50467d82112ed5db579313b214
+      - path: packages/compiler/src/agent/handlers/candidate.js
+        sha256: 89ac6929092c0170d689f9088c5984e4424a3657ad942a40794f30cc05ec1263
+      - path: packages/compiler/src/project/candidate/manager.js
+        sha256: def076f0a2418d19a7c815ab3f2d658c9465851cbc6b2676cd4eaa4d6b9cab42
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: 92b9b5b1c163fbf2ba5bf7b3f1604a66d8e329e172d17af5d32da98c7ff9815f
-      - path: packages/compiler/__tests__/pandamstyle/repair-edits-test.js
-        sha256: 1aacac41144ab096a522e0518860013ff3d7d64a3e82dd6755f1d75fa4c5f9da
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: f939888b0a2c6ad65e293aa27715a7c291c2d07997b1d49b8fc87a0658d5277b
+        sha256: 1b02540dd992ef3ae942871e17ed2b625ad1ada06c1a8b34a5b0e7df2b77aa4b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
@@ -486,7 +486,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
       - path: packages/compiler/src/design-system/registry/index.js
@@ -1194,7 +1194,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
@@ -1212,7 +1212,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: 92b9b5b1c163fbf2ba5bf7b3f1604a66d8e329e172d17af5d32da98c7ff9815f
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: f939888b0a2c6ad65e293aa27715a7c291c2d07997b1d49b8fc87a0658d5277b
+        sha256: 1b02540dd992ef3ae942871e17ed2b625ad1ada06c1a8b34a5b0e7df2b77aa4b
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
@@ -1221,11 +1221,11 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Candidate transitions use the owner's queue around worker execution. The Project Service stops and awaits its candidate jobs on close. The evidence and loader workers have separate read boundaries with no route to publication."
+    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Candidate transitions and checked repair retention use the owner's queue around worker execution. The private consumer can resolve only records from its own binding and request a fresh dependency identity. The Project Service stops and awaits its candidate jobs on close. Candidate workers and retention have no route to publication."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
@@ -1237,7 +1237,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: 5113921e9a95db275e69de5f7ba0e26f9bf64f22504f4e503f7673204e04431b
+        sha256: def076f0a2418d19a7c815ab3f2d658c9465851cbc6b2676cd4eaa4d6b9cab42
       - path: packages/compiler/src/project/candidate/worker-jobs.js
         sha256: 44c0efd2033cfbc4c6c85e4d56c8201213acec78f537b30a9027112305bf5e3f
       - path: packages/compiler/src/project/candidate/evidence-worker.js
@@ -1326,7 +1326,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
   - fact: requirement-satisfaction
@@ -1343,7 +1343,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
   - fact: requirement-satisfaction
@@ -1485,7 +1485,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
   - fact: requirement-satisfaction
@@ -1502,7 +1502,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
   - fact: requirement-satisfaction
@@ -1523,7 +1523,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
   - fact: requirement-satisfaction
@@ -1559,7 +1559,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 0448555654f6e4db3eee00162e6c780de5e4b1c501b67864e81345d7d7d30697
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics.js
@@ -1741,7 +1741,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/types/design-declarations.js
         sha256: e25d57da46e9a8e228ed56d99a3e80c2b69b52dc9a5078394b15f2f4f4c156c2
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/design-system/registry/snapshot.js
@@ -2057,7 +2057,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -2388,7 +2388,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/package.json
@@ -2477,7 +2477,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
       - path: packages/compiler/src/targets/project.js
@@ -2626,7 +2626,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 432ab0fa915f60e44736c8d14acbd33c1aaa9e53e4d7b411d949a1df3e41decc
       - path: packages/compiler/src/api/project.js
-        sha256: 6e161dfedfd92f780908cdaab222a6f5d0439f363ae492840d87486cec1add73
+        sha256: 2d412ab5b6c1f85eb22063fe819878f898beef01764fbf2626b595b9d5b798db
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js

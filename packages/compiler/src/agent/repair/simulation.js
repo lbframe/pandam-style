@@ -11,6 +11,7 @@ import {
 } from '../../project/candidate/identity.js';
 import { AGENT_PROTOCOL_VERSION } from '../../protocol/envelope.js';
 import { sameRevisionIdentity } from '../../protocol/identities.js';
+import { retainCheckedRepair } from '../binding.js';
 import { repairChecks } from './comparison.js';
 import { prepareRepairEdits } from './edits.js';
 
@@ -66,7 +67,10 @@ export function prepareRepairProposal(base, input, baseline = null) {
   };
   const proposalDigest = digestCandidateData(proposal);
   const record = Object.freeze({ status, ...proposal, proposalDigest });
-  preparedProposals.set(record, baseline);
+  preparedProposals.set(record, {
+    baseline,
+    baseDigest: digestCandidateData(base),
+  });
   return record;
 }
 
@@ -78,16 +82,21 @@ function candidateRefusal(response, proposalDigest) {
       'denied-access': 'request-simulate-grant',
       'constraint-violation': 'inspect-candidate-result',
     }[outcome] ?? 'inspect-candidate-failure';
+  const attemptStep = {
+    'repair-attempt-repeated': 'choose-candidate',
+    'repair-attempt-in-progress': 'wait-for-attempt',
+    'repair-attempt-limit': 'inspect-diagnostic',
+  }[failure.reason];
   return {
-    ...refused(failure.reason, step, outcome),
+    ...refused(failure.reason, attemptStep ?? step, outcome),
     proposalDigest,
     simulation: result,
   };
 }
 
 /**
- * Use the binding's existing simulate grant and owner lifecycle. A candidate
- * is temporary here, so discard it even if the check is refused or cancelled.
+ * The simulation is always temporary. Any accepted handoff is a separate
+ * private record and has no access to the source journal or publisher.
  */
 export async function simulateRepairProposal(
   binding,
@@ -118,12 +127,14 @@ export async function simulateRepairProposal(
     return candidateRefusal(created, proposalDigest);
 
   const { candidateId, base, changeHash } = created.result.receipt;
+  const { baseline, baseDigest } = preparedProposals.get(proposal);
   try {
     if (
       !sameRevisionIdentity(base.revision, proposal.revision) ||
       base.designSystem.systemId !== proposal.designSystem.systemId ||
       base.designSystem.registryDigest !==
         proposal.designSystem.registryDigest ||
+      base.baseDigest !== baseDigest ||
       changeHash !== proposal.changeHash
     ) {
       return refused('candidate-mismatch', 'refresh-diagnostics');
@@ -134,14 +145,20 @@ export async function simulateRepairProposal(
       operation: 'candidate.check',
       input: { candidateId, changeHash },
     };
-    const baseline = preparedProposals.get(proposal);
-    const check = { baseline, comparison: null };
+    const check = {
+      baseline,
+      proposal,
+      baseDigest,
+      comparison: null,
+      attempt: null,
+    };
     if (baseline != null) repairChecks.set(request, check);
     const checked = await binding.dispatch(request, { capability, signal });
     const canCompare =
       baseline != null &&
       (checked.outcome === 'success' ||
-        checked.outcome === 'constraint-violation');
+        (checked.outcome === 'constraint-violation' && checked.result != null));
+    const attempt = check.attempt == null ? {} : { attempt: check.attempt };
     const effects = canCompare
       ? {
           ...proposal.effects,
@@ -171,6 +188,7 @@ export async function simulateRepairProposal(
         ),
         proposalDigest,
         effects,
+        ...attempt,
         simulation: checked.result,
       };
     }
@@ -178,13 +196,22 @@ export async function simulateRepairProposal(
       return {
         ...candidateRefusal(checked, proposalDigest),
         ...(canCompare ? { effects } : {}),
+        ...attempt,
       };
     return {
       status: 'simulated',
       proposalDigest,
       decision: proposal.decision,
       effects,
+      ...attempt,
       simulation: checked.result,
+      promotion:
+        baseline == null
+          ? { status: 'ineligible', reason: 'diagnostic-evidence-required' }
+          : await retainCheckedRepair(binding, candidateId, check, {
+              capability,
+              signal,
+            }),
     };
   } finally {
     await dispatch('discard', { candidateId });

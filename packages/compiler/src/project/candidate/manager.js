@@ -7,8 +7,11 @@
 
 import { randomUUID } from 'node:crypto';
 import { addAbortListener } from 'node:events';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { sameRevisionIdentity } from '../../protocol/identities.js';
+import { createRepairAttempts } from '../../agent/repair/attempts.js';
+import { deepFreeze } from '../../design-system/registry/snapshot.js';
 import {
   canonicalSize,
   plainJson,
@@ -24,6 +27,7 @@ import {
   decodeCandidateData,
   digestCandidateData,
 } from './identity.js';
+import { verifyCandidateEvidence } from './read-set.js';
 
 const worker = fileURLToPath(
   new URL('./candidate-compiler-load-worker.mjs', import.meta.url),
@@ -74,7 +78,11 @@ const failed = (reason) => ({ reason });
 // exit is the caller's responsibility and never holds the owner queue.
 export function createCandidateManager(jobs, limits) {
   const table = new Map();
+  // Apply records have their own bounded table. Public candidate operations
+  // can neither consume a retained ID nor evict one by discarding a check.
+  const retained = new Map();
   const reservations = new Set();
+  const repairAttempts = new WeakMap();
   let graph;
   let packages;
   let declaration;
@@ -227,6 +235,7 @@ export function createCandidateManager(jobs, limits) {
     record.run = null;
     if (stop === 'session-closed' || run.discard) remove(record);
     if (stop != null) {
+      run.attempt?.finish?.();
       if (stop !== 'session-closed' && !run.discard) {
         record.failure = stop === 'base-revision-advanced' ? stop : null;
         transition(record, record.failure == null ? 'created' : 'stale');
@@ -248,10 +257,12 @@ export function createCandidateManager(jobs, limits) {
     )
       reason = 'compiler-identity-mismatch';
     if (reason === 'check-concurrency') {
+      run.attempt?.finish?.();
       transition(record, 'created');
       return (run.settled = failed(reason));
     }
     if (reason === 'base-diverged') {
+      run.attempt?.finish?.();
       record.failure = reason;
       transition(record, 'stale');
       return (run.settled = result(record));
@@ -281,7 +292,9 @@ export function createCandidateManager(jobs, limits) {
         modules,
         artifacts,
       };
-      record.evidence = message.projectEvidence.evidence;
+      // Like the payload, the worker's portable read evidence must live in
+      // the owner realm before a consumer checks its typed digest.
+      record.evidence = JSON.parse(plainJson(message.projectEvidence.evidence));
     }
     if (
       record.payload != null &&
@@ -320,10 +333,23 @@ export function createCandidateManager(jobs, limits) {
     ) {
       checked.repairComparison = message.probeResult.repairComparison;
     }
+    if (run.attempt != null) {
+      const recorded =
+        run.attempt.finish?.(checked.repairComparison?.target.state) ?? false;
+      checked.repairAttempt = { continuity: run.attempt.continuity, recorded };
+    }
+    if (run.repairCheck != null) {
+      record.repairProof = {
+        check: run.repairCheck,
+        comparison: checked.repairComparison,
+        continuity: run.attempt?.continuity,
+      };
+    }
     return (run.settled = checked);
   }
 
-  function startCheck(record, changeHash, signal, repairBaseline) {
+  function startCheck(record, changeHash, signal, repairCheck) {
+    const repairBaseline = repairCheck?.baseline;
     if (
       record.state === 'stale' ||
       record.run?.stop === 'base-revision-advanced'
@@ -339,32 +365,53 @@ export function createCandidateManager(jobs, limits) {
     ) {
       reject('result-limit');
     }
-    const run = { job: null, stop: null, discard: false, settled: null };
-    const subscription =
-      signal == null
-        ? null
-        : addAbortListener(signal, () => {
-            if (record.run !== run) return;
-            run.stop ??= 'cancelled';
-            run.job.cancel();
-          });
-    const job = jobs.start(worker, {
-      entry,
-      graph,
-      expectedDigest: record.compilerDigest,
-      resultBytes: limits.resultBytes,
-      probe: {
-        mode: 'project',
-        base: record.base,
-        captured: packages,
-        changes: record.changes,
-        includeOutputs: true,
-        ...(repairBaseline == null ? {} : { repairBaseline }),
-      },
-    });
-    if (job.refused === 'check-concurrency') {
+    let attempt;
+    if (repairBaseline != null) {
+      let ledger = repairAttempts.get(record.scope);
+      if (ledger == null) {
+        ledger = createRepairAttempts();
+        repairAttempts.set(record.scope, ledger);
+      }
+      attempt = ledger.begin(repairBaseline, record);
+      if (attempt.reason != null) reject(attempt.reason);
+    }
+    const run = {
+      job: null,
+      stop: null,
+      discard: false,
+      settled: null,
+      attempt,
+      repairCheck,
+    };
+    let subscription;
+    let job;
+    try {
+      if (signal != null) {
+        subscription = addAbortListener(signal, () => {
+          if (record.run !== run) return;
+          run.stop ??= 'cancelled';
+          run.job.cancel();
+        });
+      }
+      job = jobs.start(worker, {
+        entry,
+        graph,
+        expectedDigest: record.compilerDigest,
+        resultBytes: limits.resultBytes,
+        probe: {
+          mode: 'project',
+          base: record.base,
+          captured: packages,
+          changes: record.changes,
+          includeOutputs: true,
+          ...(repairBaseline == null ? {} : { repairBaseline }),
+        },
+      });
+      if (job.refused === 'check-concurrency') reject(job.refused);
+    } catch (error) {
+      attempt?.finish?.();
       subscription?.[Symbol.dispose]();
-      reject(job.refused);
+      throw error;
     }
     run.job = job;
     record.run = run;
@@ -375,7 +422,7 @@ export function createCandidateManager(jobs, limits) {
     };
   }
 
-  function operate(operation, input, scope, current, signal, repairBaseline) {
+  function operate(operation, input, scope, current, signal, repairCheck) {
     const record = table.get(input.candidateId);
     if (record == null || record.scope !== scope || record.run?.discard)
       reject('unknown-candidate');
@@ -392,7 +439,7 @@ export function createCandidateManager(jobs, limits) {
       };
     }
     if (operation === 'check')
-      return startCheck(record, input.changeHash, signal, repairBaseline);
+      return startCheck(record, input.changeHash, signal, repairCheck);
     if (operation === 'read') return result(record);
     const discard = operation === 'discard';
     const run = record.run;
@@ -417,8 +464,181 @@ export function createCandidateManager(jobs, limits) {
     return { state: record.state };
   }
 
+  async function readCompilerIdentity(signal) {
+    if (closed) return failed('session-closed');
+    if (packages == null) return failed('compiler-identity-mismatch');
+    const job = jobs.start(worker, {
+      entry,
+      captureGraph: true,
+      declare: true,
+    });
+    const abort =
+      signal == null ? null : addAbortListener(signal, () => job.cancel());
+    try {
+      const observed = await job.result;
+      if (!observed.ok) return failed(observed.reason);
+      if (!observed.value.ok) return failed(observed.value.reason);
+      try {
+        if (
+          digestCandidateData(captureTargetDataPackages()) !==
+          digestCandidateData(packages)
+        )
+          return failed('compiler-identity-mismatch');
+      } catch {
+        return failed('compiler-identity-mismatch');
+      }
+      return { digest: observed.value.graph.graphDigest };
+    } finally {
+      abort?.[Symbol.dispose]();
+    }
+  }
+
+  function isRetained({ record, scope, expires }, current) {
+    return (
+      expires > Date.now() &&
+      !scope.revoked() &&
+      sameRevisionIdentity(record.base.revision, current)
+    );
+  }
+
+  function resolveRetained(id, scope, current) {
+    const item = retained.get(id);
+    return item?.scope === scope && isRetained(item, current)
+      ? item.record
+      : null;
+  }
+
+  function startPromotion(id, scope, check, current, signal) {
+    const record = table.get(id);
+    if (
+      record == null ||
+      record.scope !== scope ||
+      record.repairProof?.check !== check
+    )
+      reject('unknown-candidate');
+    observe(record, current);
+    if (record.state === 'stale') reject(record.failure);
+    const { proposal, baseDigest } = check;
+    const { comparison, continuity } = record.repairProof;
+    const ineligible = (reason) => ({
+      pending: null,
+      finish: () => ({ status: 'ineligible', reason }),
+    });
+    if (
+      record.state !== 'checked' ||
+      record.payload?.verdict.complete !== true ||
+      record.payload.verdict.ok !== true ||
+      record.evidence == null
+    )
+      return ineligible('candidate-not-accepted');
+    if (
+      continuity == null ||
+      continuity === 'unproven' ||
+      comparison?.target.state !== 'resolved' ||
+      comparison.other.unknown !== 0 ||
+      comparison.other.superseded !== 0 ||
+      comparison.revealedOrIntroduced.total !== 0
+    )
+      return ineligible('ambiguous-diagnostic-evidence');
+    if (
+      baseDigest !== record.baseDigest ||
+      proposal.changeHash !== record.changeHash ||
+      digestCandidateData(record.evidence) !== record.evidenceDigest
+    )
+      reject('candidate-mismatch');
+    if (
+      record.changes.some(({ path, kind, expectedSha256 }) => {
+        const fact = record.evidence.facts[path];
+        return (
+          kind !== 'edit' ||
+          Object.hasOwn(record.base.hostSourceOverlays, path) ||
+          fact?.real !== path ||
+          fact.sha256 !== expectedSha256
+        );
+      })
+    )
+      return ineligible('unsupported-source-edit');
+    return {
+      pending: readCompilerIdentity(signal),
+      finish(revision, capture, identity) {
+        if (closed || scope.revoked()) reject('session-closed');
+        if (!sameRevisionIdentity(record.base.revision, revision))
+          reject('base-revision-advanced');
+        if (table.get(id) !== record || record.state !== 'checked')
+          reject('unknown-candidate');
+        if (identity.reason != null) reject(identity.reason);
+        if (identity.digest !== record.compilerDigest)
+          reject('compiler-identity-mismatch');
+        const base = capture(record.base.revision);
+        if (digestCandidateData(base) !== record.baseDigest)
+          reject('base-diverged');
+        const { rootDir } = decodeCandidateData(base.config);
+        const verified = verifyCandidateEvidence(rootDir, record.evidence, fs);
+        if (!verified.verified) reject(verified.reason);
+
+        for (const [id, item] of retained) {
+          if (!isRetained(item, revision)) retained.delete(id);
+        }
+        const previous = [...retained.values()].find(
+          (item) =>
+            item.scope === scope &&
+            item.record.proposalDigest === proposal.proposalDigest &&
+            item.record.inputDigest === record.inputDigest,
+        )?.record;
+        if (previous != null) {
+          if (
+            previous.evidenceDigest !== record.evidenceDigest ||
+            previous.payloadDigest !== record.payloadDigest
+          ) {
+            retained.delete(previous.id);
+            return {
+              status: 'ineligible',
+              reason: 'ambiguous-candidate-evidence',
+            };
+          }
+          return {
+            status: 'retained',
+            candidateId: previous.id,
+            inputDigest: previous.inputDigest,
+          };
+        }
+        if (retained.size >= limits.capacity)
+          reject('retained-candidate-capacity');
+        const checked = deepFreeze({
+          id: randomUUID(),
+          state: 'checked',
+          proposalDigest: proposal.proposalDigest,
+          inputDigest: record.inputDigest,
+          base: record.base,
+          baseDigest: record.baseDigest,
+          compilerDigest: record.compilerDigest,
+          changeHash: record.changeHash,
+          changes: record.changes,
+          evidence: record.evidence,
+          evidenceDigest: record.evidenceDigest,
+          payloadDigest: record.payloadDigest,
+          payload: { verdict: record.payload.verdict },
+        });
+        retained.set(checked.id, {
+          record: checked,
+          scope,
+          expires: Date.now() + limits.idleMs,
+        });
+        return {
+          status: 'retained',
+          candidateId: checked.id,
+          inputDigest: checked.inputDigest,
+        };
+      },
+    };
+  }
+
   function dispose(scope) {
+    if (scope != null) repairAttempts.delete(scope);
     const pending = [];
+    for (const [id, item] of retained) {
+      if (scope == null || item.scope === scope) retained.delete(id);
+    }
     for (const record of table.values()) {
       if (scope != null && record.scope !== scope) continue;
       if (record.run != null) {
@@ -445,6 +665,9 @@ export function createCandidateManager(jobs, limits) {
   return {
     startCreate,
     operate,
+    startPromotion,
+    resolveRetained,
+    readCompilerIdentity,
     dispose,
     close() {
       closed = true;

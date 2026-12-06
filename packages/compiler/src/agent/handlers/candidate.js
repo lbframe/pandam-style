@@ -53,12 +53,14 @@ const outcomes = [
       'memory-limit',
       'snapshot-limit',
       'result-limit',
+      'repair-attempt-in-progress',
+      'repair-attempt-limit',
     ],
   ],
   [
     'constraint-violation',
     AgentCodes.CANDIDATE_REJECTED,
-    ['candidate-incomplete', 'candidate-invalid'],
+    ['candidate-incomplete', 'candidate-invalid', 'repair-attempt-repeated'],
   ],
   [
     'unsupported-capability',
@@ -196,7 +198,7 @@ export function candidateOperation(operation) {
               scope,
               owner.revision,
               signal,
-              repairCheck?.baseline,
+              repairCheck,
             );
       } catch (error) {
         const reason = scope.reasonOf(error);
@@ -212,8 +214,10 @@ export function candidateOperation(operation) {
       );
     }
     const { value, identities } = response;
-    if (repairCheck != null)
+    if (repairCheck != null) {
       repairCheck.comparison = value.repairComparison ?? null;
+      repairCheck.attempt = value.repairAttempt ?? null;
+    }
     if (operation === 'read' && value.receipt != null)
       return readPage(ctx, value, identities);
     const classified =

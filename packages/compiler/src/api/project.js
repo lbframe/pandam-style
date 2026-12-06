@@ -1437,6 +1437,8 @@ export function createProjectSession(config) {
       }),
     candidateFinish: (finish) =>
       agentStep(null, () => finish(closed ? null : revision())),
+    candidateRetained: (read) =>
+      closed ? null : read(candidateManager, revision()),
     disposeCandidateScope: (scope) =>
       enqueue(() => candidateManager?.dispose(scope) ?? [])
         .then((pending) => Promise.all(pending))

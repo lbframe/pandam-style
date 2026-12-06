@@ -11,6 +11,7 @@ import path from 'node:path';
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createRepairAttempts } from '../../src/agent/repair/attempts.js';
 import {
   compareRepairDiagnostics,
   repairBaseline,
@@ -81,10 +82,249 @@ const recipeImport =
   "import { create, recipes as r } from '../generated/design.pandamstyle';\n";
 
 qualifiedTest(
+  'attested failures survive equivalent revisions and remain private to the binding',
+  async () => {
+    const source =
+      recipeImport +
+      "export const button = r.button({ variant: 'bad' });\n" +
+      "export const other = r.button({ variant: 'bad' });\n";
+    const project = await openAgentProject();
+    const { binding, capability, dispatch } = await bind(project);
+    const hooks = ownerHooks(project);
+    let runs = 0;
+    class CountingWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project') runs++;
+      }
+    }
+
+    async function prepare(revision, index, evidence) {
+      const {
+        value: { document },
+      } = await hooks.document(revision, {
+        candidateLimit: 8,
+      });
+      expect(document.diagnostics).toHaveLength(2);
+      const baseline = repairBaseline(
+        evidence == null
+          ? document
+          : {
+              ...document,
+              diagnostics: document.diagnostics.map((record, position) =>
+                position === index ? { ...record, cause: evidence } : record,
+              ),
+            },
+        index,
+      );
+      const start = source.indexOf("'bad'");
+      return compiler.prepareRepairProposal(
+        await hooks.candidateBase(revision),
+        {
+          file: page,
+          role: 'page',
+          source,
+          requests: [
+            {
+              kind: 'use-declared-variant-value',
+              revision,
+              applicability: 'valid-choice',
+              value: 'another-invalid-choice',
+              site: {
+                file: page,
+                kind: 'variant-value',
+                sourceDigest: sha256(source),
+                via: 'direct',
+                node: { start, end: start + 5, type: 'StringLiteral' },
+              },
+            },
+          ],
+        },
+        baseline,
+      );
+    }
+    const simulate = (proposal, grant = capability, owner = binding) =>
+      compiler.simulateRepairProposal(
+        owner,
+        proposal,
+        proposal.proposalDigest,
+        {
+          capability: grant,
+        },
+      );
+
+    try {
+      let revision = await project.revision();
+      await project.session.validate(revision);
+      await project.session.compile(revision);
+      fs.writeFileSync(project.fixture.src(page), source);
+      await project.session.applyChanges(emptyMutation(revision));
+      revision = await project.revision();
+      await hooks.ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: CountingWorker }),
+      );
+      await project.session.validate(revision);
+      const before = await observe(project, revision);
+      const proposal = await prepare(revision, 0);
+      expect(await prepare(revision, 0)).toEqual(proposal);
+      expect(
+        await simulate(
+          await prepare(revision, 0, {
+            class: null,
+            confidence: 'ambiguous',
+          }),
+        ),
+      ).toMatchObject({
+        reason: 'target-not-resolved',
+        attempt: { continuity: 'unproven', recorded: false },
+      });
+      expect(await simulate(proposal)).toMatchObject({
+        reason: 'target-not-resolved',
+        attempt: { continuity: 'first-attempt', recorded: true },
+      });
+      expect(await simulate(proposal)).toMatchObject({
+        reason: 'repair-attempt-repeated',
+        next: [{ step: 'choose-candidate' }],
+        simulation: null,
+      });
+      expect(await prepare(revision, 0)).toEqual(proposal);
+      expect(
+        await simulate(
+          proposal,
+          binding.mintCapability({ grants: ['consult'] }),
+        ),
+      ).toMatchObject({ outcome: 'denied-access', reason: 'missing-grant' });
+      const otherBinding = await bind(project);
+      try {
+        expect(await simulate(proposal, otherBinding.capability)).toMatchObject(
+          {
+            outcome: 'denied-access',
+            reason: 'foreign-binding',
+          },
+        );
+        expect(
+          await simulate(
+            proposal,
+            otherBinding.capability,
+            otherBinding.binding,
+          ),
+        ).toMatchObject({
+          attempt: { continuity: 'first-attempt', recorded: true },
+        });
+      } finally {
+        await otherBinding.dispose();
+      }
+      const other = await prepare(revision, 1);
+      expect(other.changeHash).toBe(proposal.changeHash);
+      expect(other.target.site).not.toBe(proposal.target.site);
+      expect(await simulate(other)).toMatchObject({
+        reason: 'target-not-resolved',
+        attempt: { continuity: 'first-attempt', recorded: true },
+        effects: { simulated: { target: { state: 'persisting' } } },
+      });
+      expect(runs).toBe(4);
+      const candidate = await create(dispatch, revision, proposal.changes);
+      const publicResult = await dispatch('check', candidate);
+      expect(publicResult.failure.reason).toBe('candidate-invalid');
+      expect(publicResult.result).not.toHaveProperty('repairAttempt');
+      await dispatch('discard', { candidateId: candidate.candidateId });
+      expect(await observe(project, revision)).toEqual(before);
+
+      await project.session.applyChanges(emptyMutation(revision));
+      revision = await project.revision();
+      expect(revision).not.toEqual(proposal.revision);
+      await project.session.validate(revision);
+      const current = await prepare(revision, 0);
+      expect(current.proposalDigest).not.toBe(proposal.proposalDigest);
+      expect(current.changeHash).toBe(proposal.changeHash);
+      expect(await simulate(proposal)).toMatchObject({
+        outcome: 'stale-revision',
+      });
+      expect(await simulate(current)).toMatchObject({
+        reason: 'repair-attempt-repeated',
+        simulation: null,
+      });
+      expect(runs).toBe(5);
+
+      const definition = project.definition();
+      definition.recipes.button.variants.variant.tertiary = {};
+      await project.session.applyChanges({
+        ...emptyMutation(revision),
+        definition,
+      });
+      revision = await project.revision();
+      await project.session.validate(revision);
+      const changed = await prepare(revision, 0);
+      expect(changed.target).toEqual(proposal.target);
+      expect(changed.changeHash).toBe(proposal.changeHash);
+      expect(await simulate(changed)).toMatchObject({
+        reason: 'target-not-resolved',
+        attempt: { continuity: 'inputs-changed', recorded: true },
+      });
+      expect(runs).toBe(6);
+      expect(fs.readFileSync(project.fixture.src(page), 'utf8')).toBe(source);
+      expect(await project.revision()).toEqual(revision);
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+test('repair attempt capacity retains attested failures and releases unproven runs', () => {
+  const revision = { projectId: 'p', sessionId: 's', revisionId: 1 };
+  const baseline = {
+    origin: revision,
+    entries: [
+      {
+        id: 'target-id',
+        site: 'target-site',
+        anchor: 'structural',
+        scope: { kind: 'file', file: page },
+        sourceDigest: 'source',
+      },
+    ],
+    target: 0,
+    targetCause: { class: 'composition', reason: 'invalid-variant-value' },
+  };
+  const base = { revision, sources: { [page]: 'source' } };
+  const ledger = createRepairAttempts();
+  const begin = (changeHash, proof = baseline) =>
+    ledger.begin(proof, { base, changeHash, compilerDigest: 'compiler' });
+  const pending = begin('pending');
+  expect(begin('pending').reason).toBe('repair-attempt-in-progress');
+  expect(pending.finish('unknown')).toBe(false);
+  expect(begin('pending').finish()).toBe(false);
+  expect(begin('edit-0').finish('superseded')).toBe(true);
+  const differentChoice = begin('different-choice');
+  expect(differentChoice.continuity).toBe('same-cause');
+  differentChoice.finish('resolved');
+  const differentCause = begin('edit-0', {
+    ...baseline,
+    entries: [{ ...baseline.entries[0], id: 'different-id' }],
+  });
+  expect(differentCause.continuity).toBe('cause-changed');
+  differentCause.finish();
+  for (let index = 1; index < 32; index++)
+    expect(begin(`edit-${index}`).finish('persisting')).toBe(true);
+  expect(begin('extra').reason).toBe('repair-attempt-limit');
+  expect(begin('edit-0').reason).toBe('repair-attempt-repeated');
+  expect(begin('pending').reason).toBe('repair-attempt-limit');
+  expect(
+    begin('edit-0', {
+      ...baseline,
+      entries: [...baseline.entries, baseline.entries[0]],
+    }),
+  ).toEqual({ continuity: 'unproven' });
+});
+
+qualifiedTest(
   'diagnostic choices yield a stable bounded list and simulate one literal edit without publishing',
   async () => {
     const project = await openAgentProject();
-    const { binding, capability } = await bind(project, { capacity: 1 });
+    const { binding, capability, dispatch, dispose } = await bind(project, {
+      capacity: 1,
+      timeoutMs: 90_000,
+    });
     const initial = await project.revision();
     const file = project.fixture.src(page);
     const source =
@@ -160,14 +400,15 @@ qualifiedTest(
         (await project.dispatch('check', { rev: revision })).result.document;
       const consultBefore = await readConsult();
       expect(consultBefore.designSystem.registryDigest).toBeNull();
-      expect(
-        await compiler.simulateRepairProposal(
+      const simulate = (choice = proposal) =>
+        compiler.simulateRepairProposal(
           binding,
-          proposal,
-          proposal.proposalDigest,
+          choice,
+          choice.proposalDigest,
           { capability },
-        ),
-      ).toMatchObject({
+        );
+      const result = await simulate();
+      expect(result).toMatchObject({
         status: 'simulated',
         decision: 'caller',
         effects: {
@@ -184,17 +425,159 @@ qualifiedTest(
           },
         },
         simulation: { verdict: { complete: true, ok: true } },
+        promotion: {
+          status: 'retained',
+          candidateId: expect.any(String),
+          inputDigest: expect.any(String),
+        },
+      });
+      const handoff = compiler.checkedRepairSource(project.session, binding);
+      const { candidateId, inputDigest } = result.promotion;
+      const { receipt } = result.simulation;
+      const checked = handoff.resolveCandidate(candidateId);
+      expect(checked).toMatchObject({
+        id: candidateId,
+        state: 'checked',
+        proposalDigest: proposal.proposalDigest,
+        inputDigest,
+        base: { revision, designSystem: proposal.designSystem },
+        baseDigest: receipt.base.baseDigest,
+        changes: proposal.changes,
+        changeHash: proposal.changeHash,
+        compilerDigest: receipt.compilerDigest,
+        evidenceDigest: receipt.evidenceDigest,
+        payload: { verdict: { ok: true, complete: true } },
+      });
+      expect(Object.isFrozen(checked.evidence.facts[page])).toBe(true);
+      expect(await handoff.readCompilerDigest()).toBe(checked.compilerDigest);
+      const foreign = compiler.checkedRepairSource(
+        project.session,
+        project.binding,
+      );
+      expect(foreign.resolveCandidate(candidateId)).toBeNull();
+      expect(handoff.resolveCandidate(receipt.candidateId)).toBeNull();
+      expect(
+        await dispatch('read', { candidateId, part: 'summary' }),
+      ).toMatchObject({
+        failure: { reason: 'unknown-candidate' },
+      });
+      expect(
+        (await simulate((await prepare()).proposals[0].proposal)).promotion,
+      ).toEqual(result.promotion);
+      expect(handoff.resolveCandidate(candidateId)).toBe(checked);
+      expect((await simulate(offers.proposals[1].proposal)).promotion).toEqual({
+        status: 'unavailable',
+        reason: 'retained-candidate-capacity',
       });
       await delay(50);
       expect(listener).not.toHaveBeenCalled();
       expect(await observe(project, revision)).toEqual(before);
       expect(await readConsult()).toEqual(consultBefore);
       expect(await prepare()).toEqual(offers);
+      await dispose();
+      expect(handoff.resolveCandidate(candidateId)).toBeNull();
     } finally {
       watcher?.close();
       await project.close();
     }
   },
+  180_000,
+);
+
+qualifiedTest.each(['source', 'revision', 'dependencies', 'cancelled'])(
+  'promotion refuses %s drift after a complete isolated check',
+  async (change) => {
+    const source =
+      recipeImport + "export const button = r.button({ variant: 'bad' });\n";
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        fs.writeFileSync(fixture.src(page), source);
+      },
+    });
+    const { binding, capability } = await bind(project);
+    const revision = await project.revision();
+    const controller = new AbortController();
+    const alternative = project.fixture.src('alternate.cjs');
+    let advance;
+    let declarations = 0;
+    class ObservingWorker extends Worker {
+      constructor(entry, options) {
+        const fresh = options.workerData.declare && ++declarations === 2;
+        super(
+          entry,
+          fresh && change === 'dependencies'
+            ? {
+                ...options,
+                workerData: { ...options.workerData, entry: alternative },
+              }
+            : options,
+        );
+        if (!fresh) return;
+        if (change === 'source')
+          fs.writeFileSync(project.fixture.src(page), source + '// saved\n');
+        if (change === 'revision')
+          advance = project.session.applyChanges({
+            ...emptyMutation(revision),
+            definition: {
+              ...project.definition(),
+              meta: { description: 'Owner advanced after the check.' },
+            },
+          });
+        if (change === 'cancelled') controller.abort();
+      }
+    }
+    try {
+      if (change === 'dependencies')
+        fs.writeFileSync(alternative, 'exports.declare = () => {};\n');
+      await project.session.validate(revision);
+      const hooks = ownerHooks(project);
+      await hooks.ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({
+          WorkerClass: ObservingWorker,
+          timeoutMs: 90_000,
+        }),
+      );
+      const { proposals } = await compiler.prepareDiagnosticRepairProposals(
+        hooks,
+        {
+          revision,
+          index: 0,
+          source,
+        },
+      );
+      const { proposal } = proposals[0];
+      const result = await compiler.simulateRepairProposal(
+        binding,
+        proposal,
+        proposal.proposalDigest,
+        { capability, signal: controller.signal },
+      );
+      await advance;
+      const reason = {
+        source: 'base-diverged',
+        revision: 'base-revision-advanced',
+        dependencies: 'compiler-identity-mismatch',
+        cancelled: 'cancelled',
+      }[change];
+      expect(result).toMatchObject({
+        status: 'simulated',
+        simulation: { verdict: { ok: true, complete: true } },
+        promotion: {
+          status: change === 'cancelled' ? 'unavailable' : 'stale',
+          reason,
+        },
+      });
+      expect(result.promotion).not.toHaveProperty('candidateId');
+      expect(
+        compiler
+          .checkedRepairSource(project.session, binding)
+          .resolveCandidate(result.simulation.receipt.candidateId),
+      ).toBeNull();
+    } finally {
+      await project.close();
+    }
+  },
+  180_000,
 );
 
 qualifiedTest(
@@ -211,6 +594,7 @@ qualifiedTest(
     });
     const { binding, capability, dispatch } = await bind(project, {
       capacity: 1,
+      timeoutMs: 90_000,
     });
     try {
       const revision = await project.revision();
@@ -235,7 +619,7 @@ qualifiedTest(
             capability,
           },
         );
-      const makeProposal = (...choices) => {
+      const makeProposal = (choices, evidence = baseline) => {
         // Supply AST evidence as a trusted caller to exercise choices which
         // the diagnostic selector itself would refuse.
         return compiler.prepareRepairProposal(
@@ -265,14 +649,14 @@ qualifiedTest(
               };
             }),
           },
-          baseline,
+          evidence,
         );
       };
       for (const [literal, replacement, state, evidence] of [
         ["'primary'", 'secondary', 'persisting', 'same-id'],
         ["'bad'", 'another-invalid-choice', 'superseded', 'same-site'],
       ]) {
-        const proposal = makeProposal([literal, replacement]);
+        const proposal = makeProposal([[literal, replacement]]);
         expect(proposal.target).toEqual({ id, site });
         const result = await simulate(proposal);
         expect(result).toMatchObject({
@@ -282,6 +666,7 @@ qualifiedTest(
           simulation: { verdict: { complete: true, ok: false } },
         });
         expect(result.simulation).not.toHaveProperty('repairComparison');
+        expect(result).not.toHaveProperty('promotion');
         expect(
           await dispatch('read', {
             candidateId: result.simulation.receipt.candidateId,
@@ -290,10 +675,10 @@ qualifiedTest(
         ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
       }
 
-      const introducesAnother = makeProposal(
+      const introducesAnother = makeProposal([
         ["'bad'", 'primary'],
         ["'primary'", 'other-invalid-choice'],
-      );
+      ]);
       expect(await simulate(introducesAnother)).toMatchObject({
         status: 'refused',
         reason: 'candidate-invalid',
@@ -312,12 +697,28 @@ qualifiedTest(
           },
         },
       });
+      const choices = [["'bad'", 'primary']];
+      const valid = makeProposal(choices);
+      const ambiguous = makeProposal(choices, {
+        ...baseline,
+        targetCause: null,
+      });
+      expect(ambiguous.proposalDigest).toBe(valid.proposalDigest);
+      expect(await simulate(ambiguous)).toMatchObject({
+        status: 'simulated',
+        effects: { simulated: { target: { state: 'resolved' } } },
+        promotion: {
+          status: 'ineligible',
+          reason: 'ambiguous-diagnostic-evidence',
+        },
+      });
       expect(await project.revision()).toEqual(revision);
       expect(fs.readFileSync(project.fixture.src(page), 'utf8')).toBe(source);
     } finally {
       await project.close();
     }
   },
+  180_000,
 );
 
 test('repair comparison requires positive file coverage and bounds unmatched cause details', () => {

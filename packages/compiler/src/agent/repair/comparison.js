@@ -14,12 +14,20 @@ export const repairChecks = new WeakMap();
 export function repairBaseline(document, targetIndex) {
   const entries = [];
   let target;
+  let targetCause = null;
   for (const [
     index,
-    { identity, code, rule },
+    { identity, code, rule, cause },
   ] of document.diagnostics.entries()) {
     if (identity == null) continue;
-    if (index === targetIndex) target = entries.length;
+    if (index === targetIndex) {
+      target = entries.length;
+      if (cause?.confidence === 'established' && cause.class != null)
+        targetCause = Object.freeze({
+          class: cause.class,
+          reason: cause.reason,
+        });
+    }
     const { id, site, anchor, sourceDigest, scope } = identity;
     entries.push(
       Object.freeze({
@@ -37,6 +45,7 @@ export function repairBaseline(document, targetIndex) {
     origin: Object.freeze({ ...document.revision }),
     entries: Object.freeze(entries),
     target,
+    targetCause,
     unidentified: document.diagnostics.length - entries.length,
   });
 }
