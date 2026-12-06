@@ -6,6 +6,7 @@
  */
 
 import { recordInfo } from '../../protocol/envelope.js';
+import { readMatch } from '../discovery/handler.js';
 import { continuation, rejectRequest } from './pages.js';
 import { candidateReferences } from './lists.js';
 
@@ -25,6 +26,7 @@ async function recordAt(ctx) {
     };
   }
   if (input.rev == null) throw rejectRequest('missing-revision');
+  if (address.kind === 'match') return readMatch(ctx, address);
   if (address.kind === 'entity') {
     const { identities, value } = await hooks.entityRecord(
       input.rev,
