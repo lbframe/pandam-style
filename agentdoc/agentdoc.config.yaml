@@ -2554,9 +2554,13 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.design-system-validation-boundary
     value: implemented
-    reason: "Source review corroborates revision-bound discovery and compiler authority. Consumer records and carriers derive from the same view. The Project Service checks the current revision and compares typed fingerprints of the effective definition before reusing compiled members."
+    reason: "Source review corroborates revision-bound discovery and compiler authority. Consumer records and carriers derive from the same view. The Project Service checks the current revision and compares typed fingerprints of the effective definition before reusing compiled members. The context operation uses that consumer view and enforces essential-first record budgeting and revision-bound references."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
+      - path: packages/compiler/src/agent/context/handler.js
+        sha256: 4d6b6b82d9af85ccf5c3925f6e4c450d08dc2e4010bb9e540e7df188863da018
+      - path: packages/compiler/src/agent/context/items.js
+        sha256: f3d8a03e3352117f2e9b328ec8be9be0d2d81d8dc723abfdcf49fafb7f955d10
       - path: packages/compiler/src/design-system/semantics/fingerprints.js
         sha256: 195951e5ff2da60740148ff4a50c26efb3e4a2d348523993141aa4b4e6d40b23
       - path: packages/compiler/src/design-system/semantics/projections.js
@@ -2573,14 +2577,10 @@ reviewedOverrides:
         sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: 5a510aed0185f86ea9ca3ee86245dd225e18602d0a08940f3c8bbd49fd2e298e
-      - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 18c4728d782d5b1e014119e93ee86d6d2bf26f26f074843ac40ae7d0f5ae9cda
       - path: packages/compiler/src/project/session/index.js
         sha256: e736f02255c9a934b7924fc7921794f3f69bc2f56b3399072aeb7dee9c2bc989
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
-      - path: packages/compiler/src/artifacts/publication/transaction.js
-        sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.alpha1-qualified-hosts

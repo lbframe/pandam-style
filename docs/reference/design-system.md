@@ -185,6 +185,27 @@ An agent may reuse record content within a project when the system ID and
 references must use the exact current revision. Obtain fresh references after
 every revision, including page-only changes.
 
+The compiler's consult binding accepts `context` with `rev`, `task`, and
+`budget`. This first increment accepts consumer entity selectors and an
+optional lexical objective. Use `query` to discover entity indexes and
+`describe` to read complete entity records at the same revision. The
+`summary` level returns the contracts of explicitly selected entities and
+their enforced parents. The default `contract` level also returns up to eight
+objective matches, system capabilities and verification steps. The
+`examples` level adds declared guidance and structured examples.
+
+The byte budget covers canonical record bytes and the separators between
+records. The frame reports the effective byte and item limits and how many
+essential items this response returns, withholds, or leaves on other pages.
+Follow the canonical continuation for the next page and use the provided
+`records.read` reference to recover a withheld item. Both handles bind to
+one revision. Declared text stays in supporting records, and an unavailable
+entity address resolves generically.
+
+File, region, diagnostic and observed usage inputs belong to later increments
+of [AG-05.1](../architecture/ag-05.1-task-context.md). The cost and task-success
+evaluation also remains pending.
+
 The Project Service compares the effective definition after merging both update
 routes. An exact typed version can keep the current design-system snapshot.
 A separate compilation fingerprint excludes supported metadata occurrences.
