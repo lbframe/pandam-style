@@ -6,6 +6,7 @@
  */
 
 import net from 'node:net';
+import fs from 'node:fs';
 import { AGENT_PROTOCOL } from '../../protocol/envelope.js';
 import { createAgentBinding } from '../binding.js';
 import { REGISTRY } from '../registry.js';
@@ -30,7 +31,7 @@ import {
 } from './runtime-dir.js';
 
 /**
- * AG-02.1 owner side (§3.4–§3.8, §3.10).
+ * AG-02.1 owner side (§3.4 through §3.8, §3.10).
  *
  * The bridge creates its own binding over the host's initialized session, so
  * disposing it never revokes the host's in-process binding. Its only call into
@@ -73,10 +74,30 @@ function selfConnect(socketPath) {
   });
 }
 
-const live = new Set();
+const live = new Map();
 let exitHandlerInstalled = false;
 function removeLiveEntries() {
-  for (const owner of live) owner.removeEntries();
+  for (const registration of live.values()) {
+    try {
+      registration.withdraw();
+    } catch {
+      /* best effort at exit */
+    }
+  }
+}
+
+function attempt(failures, step) {
+  try {
+    step();
+  } catch (error) {
+    failures.push(error);
+  }
+}
+
+function reportFailures(failures) {
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1)
+    throw new AggregateError(failures, 'Owner bridge cleanup failed.');
 }
 
 function checkOptions({ session, host, grants, watchRoots }) {
@@ -102,19 +123,38 @@ function checkOptions({ session, host, grants, watchRoots }) {
 }
 
 /**
- * Starts the owner bridge for an initialized session. Returns
- * `{ started: true, name, descriptor, close }`, or `{ started: false, reason }`
- * with a reason of `START_REFUSALS`; the host keeps running without a bridge.
+ * The promise can be withdrawn synchronously even while starting. Withdrawal
+ * unlinks this registration's entries and fences later writes; only close
+ * releases the listener, accepted connections and binding.
  */
-export async function startOwnerBridge({
-  session,
-  host,
-  grants = ['consult'],
-  watchRoots = [],
-  runtimeDir = null,
-  registry = REGISTRY,
-  candidateLimits,
-} = {}) {
+export function startOwnerBridge(options) {
+  const registration = {
+    withdrawn: false,
+    removeEntries: null,
+    withdraw() {
+      registration.withdrawn = true;
+      const failures = [];
+      registration.removeEntries?.(failures);
+      reportFailures(failures);
+    },
+  };
+  return Object.assign(start(options, registration), {
+    withdraw: registration.withdraw,
+  });
+}
+
+async function start(
+  {
+    session,
+    host,
+    grants = ['consult'],
+    watchRoots = [],
+    runtimeDir = null,
+    registry = REGISTRY,
+    candidateLimits,
+  } = {},
+  registration,
+) {
   checkOptions({ session, host, grants, watchRoots });
   if (!anchoringAvailable())
     return { started: false, reason: 'anchoring-unavailable' };
@@ -129,6 +169,11 @@ export async function startOwnerBridge({
     { protocolVersion: 1, operation: 'session.status', input: {} },
     { capability: binding.mintCapability({ grants: ['consult'] }) },
   );
+  const withdrawn = { started: false, reason: 'withdrawn' };
+  if (registration.withdrawn) {
+    binding.dispose();
+    return withdrawn;
+  }
   if (status.outcome !== 'success' || status.result?.initialized !== true) {
     binding.dispose();
     throw new TypeError(
@@ -176,20 +221,47 @@ export async function startOwnerBridge({
   const accepted = new Set();
   let closing = false;
   let server = null;
+  let liveKey = null;
   const key = newKey();
-
-  const owner = {
-    // Synchronous, for `process` exit: only this owner's own entries.
-    removeEntries() {
-      for (const file of [files.json, files.key, files.sock]) {
-        try {
-          dir.remove(file);
-        } catch {
-          /* best effort at exit */
-        }
-      }
-    },
+  const entries = new Set();
+  function removeEntry(file) {
+    if (!entries.has(file)) return;
+    dir.remove(file);
+    entries.delete(file);
+  }
+  registration.removeEntries = (failures) => {
+    for (const file of [files.json, files.key, files.sock])
+      attempt(failures, () => removeEntry(file));
   };
+
+  async function releaseResources() {
+    const failures = [];
+    attempt(failures, () => removeEntry(files.json));
+    attempt(failures, () => removeEntry(files.key));
+    for (const socket of accepted) attempt(failures, () => socket.destroy());
+    if (server != null) {
+      try {
+        await new Promise((resolve, reject) =>
+          server.close((error) => (error == null ? resolve() : reject(error))),
+        );
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    attempt(failures, () => removeEntry(files.sock));
+    registration.removeEntries = null;
+    if (liveKey != null) {
+      live.delete(liveKey);
+      liveKey = null;
+    }
+    attempt(failures, () => dir.close());
+    try {
+      await binding.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
+    return failures;
+  }
 
   function onConnection(socket) {
     if (closing) {
@@ -348,44 +420,71 @@ export async function startOwnerBridge({
   }
 
   try {
+    const { dev, ino } = fs.fstatSync(dir.fd, { bigint: true });
+    const slot = `${dev}:${ino}:${name}`;
+    // Keep the slot even after withdrawal. Node still unlinks its socket
+    // path on close, which must not remove a replacement's socket.
+    if (live.has(slot)) throw unusable();
     for (const file of [files.json, files.key, files.sock]) dir.remove(file);
+    live.set(slot, registration);
+    liveKey = slot;
+    if (!exitHandlerInstalled) {
+      exitHandlerInstalled = true;
+      process.on('exit', removeLiveEntries);
+    }
+    entries.add(files.key);
     dir.write(files.key, key.text);
+    if (registration.withdrawn) {
+      await releaseResources();
+      return withdrawn;
+    }
     dir.recheck();
     server = net.createServer(onConnection);
+    entries.add(files.sock);
     await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(dir.path(files.sock), resolve);
+      const onError = (error) => reject(error);
+      server.once('error', onError);
+      server.listen(dir.path(files.sock), () => {
+        server.off('error', onError);
+        resolve();
+      });
     });
     // The bound socket's mode follows the umask: set and verify it (R1).
-    dir.secureSocket(files.sock);
-    // Before advertising, the owner checks it can use what it created: it
-    // reads its key back and connects to its own endpoint.
-    if (
-      dir.read(files.key, CEILINGS.key).bytes?.toString('latin1') !== key.text
-    )
-      throw unusable();
-    await selfConnect(dir.path(files.sock));
-    const descriptorText = JSON.stringify(
-      buildDescriptor({
-        projectId: binding.projectId,
-        sessionId,
-        rootDir,
-        outDir,
-        keyText: key.text,
-        host,
-      }),
-    );
-    dir.write(files.json, descriptorText);
-    if (
-      dir.read(files.json, CEILINGS.descriptor).bytes?.toString('utf8') !==
-      descriptorText
-    )
-      throw unusable();
+    if (!registration.withdrawn) {
+      dir.secureSocket(files.sock);
+      // Before advertising, the owner checks it can use what it created: it
+      // reads its key back and connects to its own endpoint.
+      if (
+        dir.read(files.key, CEILINGS.key).bytes?.toString('latin1') !== key.text
+      )
+        throw unusable();
+      await selfConnect(dir.path(files.sock)).catch((error) => {
+        if (!registration.withdrawn) throw error;
+      });
+    }
+    if (!registration.withdrawn) {
+      const descriptorText = JSON.stringify(
+        buildDescriptor({
+          projectId: binding.projectId,
+          sessionId,
+          rootDir,
+          outDir,
+          keyText: key.text,
+          host,
+        }),
+      );
+      entries.add(files.json);
+      dir.write(files.json, descriptorText);
+      if (
+        dir.read(files.json, CEILINGS.descriptor).bytes?.toString('utf8') !==
+        descriptorText
+      )
+        throw unusable();
+    }
   } catch (error) {
-    if (server != null) await new Promise((resolve) => server.close(resolve));
-    owner.removeEntries();
-    dir.close();
-    binding.dispose();
+    closing = true;
+    await releaseResources();
+    if (registration.withdrawn) return withdrawn;
     return {
       started: false,
       reason:
@@ -395,30 +494,17 @@ export async function startOwnerBridge({
     };
   }
 
-  live.add(owner);
-  if (!exitHandlerInstalled) {
-    exitHandlerInstalled = true;
-    process.on('exit', removeLiveEntries);
-  }
-
   let closePromise = null;
   return Object.freeze({
     started: true,
     name,
     sessionId,
-    async close() {
+    close() {
       if (closePromise != null) return closePromise;
       closing = true;
-      closePromise = (async () => {
-        live.delete(owner);
-        dir.remove(files.json);
-        dir.remove(files.key);
-        for (const socket of accepted) socket.destroy();
-        await new Promise((resolve) => server.close(resolve));
-        dir.remove(files.sock);
-        dir.close();
-        await binding.dispose();
-      })();
+      closePromise = Promise.resolve().then(async () => {
+        reportFailures(await releaseResources());
+      });
       return closePromise;
     },
   });
