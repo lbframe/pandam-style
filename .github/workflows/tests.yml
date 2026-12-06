@@ -45,7 +45,7 @@ jobs:
         run: |
           yarn build
           node tools/agent/build-operation-reference.mjs --check
-          node --test tools/agent/operation-reference.test.mjs
+          node --test tools/agent/*.test.mjs
       # CE-00.3 committed records, from committed files and Git only (no
       # archived store, no network), then one mutation per checked class.
       # Frozen files are those published in the base: origin/main for a pull

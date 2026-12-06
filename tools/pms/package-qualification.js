@@ -174,6 +174,7 @@ function invoke(command, args, options = {}) {
     env: safeEnv(options.env),
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
+    timeout: options.timeout,
     windowsHide: true,
   });
   const durationMs = Number((performance.now() - started).toFixed(3));
@@ -633,8 +634,7 @@ function resolveInstalledPackage(parentDir, name) {
   }
 }
 
-function installedDependencyGraph(consumerDir) {
-  const roots = Object.keys(EXPECTED);
+function installedDependencyGraph(consumerDir, roots) {
   const visited = new Map();
   const queue = roots.map((name) => ({
     name,
@@ -1403,8 +1403,12 @@ function assertBrowserSafety(consumerDir, unpackedPackages) {
   return { pass: true, inspected };
 }
 
-function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
-  const packages = installedDependencyGraph(consumerDir);
+function assertNoRepositoryLeak(
+  consumerDir,
+  repositoryRoot,
+  roots = Object.keys(EXPECTED),
+) {
+  const packages = installedDependencyGraph(consumerDir, roots);
   assert.deepEqual(
     packages.missing,
     [],
@@ -1441,7 +1445,7 @@ function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
     [],
     'installed production graph contains local/workspace dependency specs',
   );
-  for (const name of Object.keys(EXPECTED)) {
+  for (const name of roots) {
     const installed = resolveInstalledPackage(consumerDir, name);
     assert(installed, `${name} is not installed`);
     assert(
@@ -1458,10 +1462,7 @@ function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
     workspaceFileReferences: workspaceSpecs,
     repositoryPathLeakage: leakedPaths,
     installedPandamStyleRealpaths: Object.fromEntries(
-      Object.keys(EXPECTED).map((name) => [
-        name,
-        resolveInstalledPackage(consumerDir, name),
-      ]),
+      roots.map((name) => [name, resolveInstalledPackage(consumerDir, name)]),
     ),
   };
 }
@@ -2985,7 +2986,16 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error?.stack ?? error}\n`);
-  process.exitCode = 1;
-});
+module.exports = {
+  assertNoRepositoryLeak,
+  assertTarballContents,
+  packOne,
+  requireSuccess,
+};
+
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write(`${error?.stack ?? error}\n`);
+    process.exitCode = 1;
+  });
+}
