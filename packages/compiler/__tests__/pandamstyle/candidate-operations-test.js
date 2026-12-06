@@ -73,6 +73,158 @@ async function create(dispatch, rev, changes) {
 }
 
 const ownerHooks = (project) => project.session[compiler.AGENT_SESSION_HOOKS];
+const recipeImport =
+  "import { create, recipes as r } from '../generated/design.pandamstyle';\n";
+
+qualifiedTest(
+  'diagnostic choices yield a stable bounded list and simulate one literal edit without publishing',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability } = await bind(project, { capacity: 1 });
+    const initial = await project.revision();
+    const file = project.fixture.src(page);
+    const source =
+      recipeImport +
+      "export const unrelated = 'bad';\n" +
+      "export const button = r.button({ variant: 'bad' });\n";
+    let watcher;
+    try {
+      await project.session.validate(initial);
+      await project.session.compile(initial);
+      const definition = project.definition();
+      const variants = definition.recipes.button.variants.variant;
+      for (let index = 11; index >= 0; index -= 1)
+        variants[`fixture${index}`] = {};
+      fs.writeFileSync(file, source);
+      await project.session.applyChanges({
+        ...emptyMutation(initial),
+        definition,
+      });
+      const revision = await project.revision();
+      expect(await project.session.validate(revision)).toMatchObject({
+        ok: false,
+      });
+      const before = await observe(project, revision);
+      const listener = jest.fn();
+      watcher = await project.session.watch({
+        debounceMs: 20,
+        onRevision: listener,
+        onError: listener,
+        onResync: listener,
+      });
+      const hooks = ownerHooks(project);
+      const { value } = await hooks.document(revision, { candidateLimit: 32 });
+      const [diagnostic] = value.document.diagnostics;
+      expect(diagnostic.candidates).toHaveLength(14);
+
+      const prepare = (bytes = source) =>
+        compiler.prepareDiagnosticRepairProposals(hooks, {
+          revision,
+          index: 0,
+          source: bytes,
+        });
+      const offers = await prepare();
+      expect(offers).toMatchObject({
+        status: 'prepared',
+        diagnosticId: diagnostic.identity.id,
+        truncated: true,
+        next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
+      });
+      expect(offers.proposals.map(({ value }) => ({ value }))).toEqual(
+        diagnostic.candidates.slice(0, 8),
+      );
+      expect(await prepare()).toEqual(offers);
+      expect(await prepare(source + '\n')).toMatchObject({
+        status: 'refused',
+        reason: 'source-changed',
+        proposals: [],
+      });
+      const start = source.lastIndexOf("'bad'");
+      for (const { value, proposal } of offers.proposals) {
+        expect(proposal.changes).toEqual([
+          {
+            kind: 'edit',
+            path: page,
+            expectedSha256: sha256(source),
+            edits: [{ start, end: start + 5, text: `'${value}'` }],
+          },
+        ]);
+      }
+
+      const { proposal } = offers.proposals[0];
+      expect(
+        await compiler.simulateRepairProposal(
+          binding,
+          proposal,
+          proposal.proposalDigest,
+          { capability },
+        ),
+      ).toMatchObject({
+        status: 'simulated',
+        decision: 'caller',
+        effects: { visualIntent: 'unverified' },
+        simulation: { verdict: { complete: true, ok: true } },
+      });
+      await delay(50);
+      expect(listener).not.toHaveBeenCalled();
+      expect(await observe(project, revision)).toEqual(before);
+    } finally {
+      watcher?.close();
+      await project.close();
+    }
+  },
+);
+
+test.each([
+  [
+    "export default r.button({ variant: 'bad' });",
+    'valid-choice',
+    'position',
+    'no-safe-anchor',
+  ],
+  [
+    "const shared = { variant: 'bad' }; export const button = r.button(shared);",
+    'valid-choice',
+    'structural',
+    'no-safe-anchor',
+  ],
+  [
+    "export const button = r.button({ variant: 'bad', size: 'bad' });",
+    'placeholder',
+    'structural',
+    'no-validated-fix',
+  ],
+])(
+  'diagnostic repair refuses %s',
+  async (body, applicability, anchor, reason) => {
+    const source = recipeImport + body;
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        fs.writeFileSync(fixture.src(page), source);
+      },
+    });
+    try {
+      const revision = await project.revision();
+      await project.session.validate(revision);
+      const hooks = ownerHooks(project);
+      const { value } = await hooks.document(revision, { candidateLimit: 8 });
+      expect(value.document.diagnostics[0]).toMatchObject({
+        identity: { anchor },
+        fixes: [{ applicability }],
+      });
+      expect(
+        await compiler.prepareDiagnosticRepairProposals(hooks, {
+          revision,
+          index: 0,
+          source,
+        }),
+      ).toMatchObject({ status: 'refused', reason, proposals: [] });
+      expect(fs.readFileSync(project.fixture.src(page), 'utf8')).toBe(source);
+    } finally {
+      await project.close();
+    }
+  },
+);
 
 async function repairProposal(
   project,
