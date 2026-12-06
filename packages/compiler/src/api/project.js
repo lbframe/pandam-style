@@ -1482,7 +1482,7 @@ export function createProjectSession(config) {
           index
         ];
       }),
-    impact: (expected, { selector, offset, limit }, beforeStart) =>
+    impact: (expected, { selector, scope, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
         requireValidated(expected, 'impact');
         requireCurrentDesignSystem('impact');
@@ -1490,13 +1490,33 @@ export function createProjectSession(config) {
         const selection = selectEntity(snapshot, selector);
         if (selection.rejected != null) return selection;
         const { index } = selection;
-        const record = entityRecordsOf(snapshot)[index];
-        const kind = kindOfAddress(record.entity);
-        const unit = ['token', 'recipe', 'theme', 'pattern'].includes(kind)
-          ? `${kind}:${record.entity[kind]}`
-          : null;
+        const records = entityRecordsOf(snapshot);
+        const unitOf = ({ entity }) => {
+          const kind = kindOfAddress(entity);
+          return ['token', 'recipe', 'theme', 'pattern'].includes(kind)
+            ? `${kind}:${entity[kind]}`
+            : null;
+        };
+        const record = records[index];
+        const unit = unitOf(record);
+        let publicEntities = null;
+        if (scope === 'shared-definition' && unit != null) {
+          publicEntities = new Map();
+          records.forEach((entry, entityIndex) => {
+            const key = unitOf(entry);
+            if (key != null)
+              publicEntities.set(key, {
+                entityIndex,
+                entityDigest: entry.digest,
+              });
+          });
+        }
         return {
-          ...implementation._semanticUsagePage(unit, { offset, limit }),
+          ...implementation._semanticUsagePage(unit, {
+            offset,
+            limit,
+            publicEntities,
+          }),
           entityIndex: index,
           entityDigest: record.digest,
           origin: record.origin.entity,

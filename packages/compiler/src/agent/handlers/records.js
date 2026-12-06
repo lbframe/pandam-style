@@ -34,11 +34,13 @@ async function recordAt(ctx) {
     if (value == null) throw rejectRequest('index-out-of-range');
     return { identities, record: value };
   }
-  if (address.kind === 'usage-site') {
+  if (address.kind === 'usage-site' || address.kind === 'impact-record') {
     const { identities, value } = await hooks.impact(
       input.rev,
       {
         selector: { kind: 'index', index: address.entityIndex },
+        scope:
+          address.kind === 'impact-record' ? 'shared-definition' : undefined,
         offset: address.index,
         limit: 1,
       },

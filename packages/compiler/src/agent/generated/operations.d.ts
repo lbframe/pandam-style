@@ -103,7 +103,8 @@ export type ProtocolOperationsOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -150,6 +151,11 @@ export type ProtocolOperationsOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -255,7 +261,8 @@ export type CheckOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -302,6 +309,11 @@ export type CheckOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -352,7 +364,8 @@ export type DiagnosticsCandidatesOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -399,6 +412,11 @@ export type DiagnosticsCandidatesOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -455,7 +473,8 @@ export type DiagnosticsCompareOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -504,6 +523,11 @@ export type DiagnosticsCompareOutput = {
             readonly kind: 'usage-site';
             readonly entityIndex: number;
             readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
+            readonly entityIndex: number;
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -547,7 +571,8 @@ export type DiagnosticsAffectedOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -594,6 +619,11 @@ export type DiagnosticsAffectedOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -654,6 +684,11 @@ export type RecordsReadInput = {
       }
     | {
         readonly kind: 'usage-site';
+        readonly entityIndex: number;
+        readonly index: number;
+      }
+    | {
+        readonly kind: 'impact-record';
         readonly entityIndex: number;
         readonly index: number;
       };
@@ -806,7 +841,8 @@ export type QueryOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -853,6 +889,11 @@ export type QueryOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -931,7 +972,8 @@ export type DescribeOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -980,6 +1022,11 @@ export type DescribeOutput = {
             readonly kind: 'usage-site';
             readonly entityIndex: number;
             readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
+            readonly entityIndex: number;
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1016,7 +1063,8 @@ export type ContextOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1063,6 +1111,11 @@ export type ContextOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -1125,6 +1178,7 @@ export type ImpactInput = {
               readonly property: string;
             };
       };
+  readonly scope?: 'direct-compiler-sites' | 'shared-definition';
   readonly page?: {
     readonly offset: number;
     readonly limit: number;
@@ -1142,7 +1196,8 @@ export type ImpactOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1191,6 +1246,11 @@ export type ImpactOutput = {
             readonly kind: 'usage-site';
             readonly entityIndex: number;
             readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
+            readonly entityIndex: number;
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1201,7 +1261,7 @@ export type ImpactOutput = {
   readonly entityIndex: number;
   readonly entityDigest: string;
   readonly origin: 'definition' | 'compiler';
-  readonly scope: 'direct-compiler-sites';
+  readonly scope: 'direct-compiler-sites' | 'shared-definition';
   readonly completeness: 'complete' | 'partial' | 'unknown';
   readonly limitations: ReadonlyArray<
     | 'untracked-entity-kind'
@@ -1238,7 +1298,8 @@ export type RepairProposeOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1285,6 +1346,11 @@ export type RepairProposeOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -1352,7 +1418,8 @@ export type ExtendProposeOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1399,6 +1466,11 @@ export type ExtendProposeOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -1629,7 +1701,8 @@ export type AuditComputeOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1676,6 +1749,11 @@ export type AuditComputeOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -1739,7 +1817,8 @@ export type InstallPlanOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1786,6 +1865,11 @@ export type InstallPlanOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -1835,7 +1919,8 @@ export type MigrationPlanOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1882,6 +1967,11 @@ export type MigrationPlanOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -1934,7 +2024,8 @@ export type MeasurementCollectOutput = {
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'usage-sites';
+      | 'usage-sites'
+      | 'shared-definition-impact';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1981,6 +2072,11 @@ export type MeasurementCollectOutput = {
           }
         | {
             readonly kind: 'usage-site';
+            readonly entityIndex: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'impact-record';
             readonly entityIndex: number;
             readonly index: number;
           };
@@ -2270,6 +2366,7 @@ export type AgentEnvelopeFrame = {
                       readonly property: string;
                     };
               };
+          readonly scope?: 'direct-compiler-sites' | 'shared-definition';
           readonly page?: {
             readonly offset: number;
             readonly limit: number;
@@ -2389,6 +2486,11 @@ export type AgentEnvelopeFrame = {
                 readonly kind: 'usage-site';
                 readonly entityIndex: number;
                 readonly index: number;
+              }
+            | {
+                readonly kind: 'impact-record';
+                readonly entityIndex: number;
+                readonly index: number;
               };
           readonly page: {
             readonly offset: number;
@@ -2470,6 +2572,11 @@ export type AgentEnvelopeFrame = {
         }
       | {
           readonly kind: 'usage-site';
+          readonly entityIndex: number;
+          readonly index: number;
+        }
+      | {
+          readonly kind: 'impact-record';
           readonly entityIndex: number;
           readonly index: number;
         };

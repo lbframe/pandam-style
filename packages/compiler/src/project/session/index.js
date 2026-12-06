@@ -5046,7 +5046,7 @@ export function createProjectSession(config) {
       return { analysed, removed: active?.removedFiles ?? new Set() };
     },
 
-    _semanticUsagePage(unit, { offset, limit }) {
+    _semanticUsagePage(unit, { offset, limit, publicEntities }) {
       const { active } = state;
       const { stage, known, unknown } = auditListOf(active);
       const entries = [];
@@ -5059,37 +5059,75 @@ export function createProjectSession(config) {
       if (stage === 'analysed' && unknown.length > 0)
         limitations.push('files-not-analysed');
 
+      const affected = new Map(unit == null ? [] : [[unit, null]]);
+      if (publicEntities != null) {
+        const dependents = state.designSystem.definitionDependents;
+        // Map iteration visits newly reached units. Keep the last public
+        // definition on each witness so the projection can omit private hops.
+        for (const [input, from] of affected) {
+          // Token dependencies of each theme already reflect overrides
+          // resolved in that theme. Following inheritance from such a theme
+          // would reintroduce parent remaps shadowed in a child.
+          if (unit.startsWith('token:') && input.startsWith('theme:')) continue;
+          for (const dependent of dependents.get(input) ?? []) {
+            if (!affected.has(dependent)) {
+              affected.set(dependent, publicEntities.get(input) ?? from);
+            }
+          }
+        }
+        for (const [dependent, from] of affected) {
+          if (dependent === unit || !publicEntities.has(dependent)) continue;
+          if (total >= offset && entries.length < limit) {
+            entries.push({
+              kind: 'definition',
+              via: publicEntities.get(dependent),
+              from,
+            });
+          }
+          total++;
+        }
+      }
+
       let unmapped = false;
       for (const { file: absolute } of unit == null
         ? []
         : active.analysisOutputs) {
         const owner = state.fileStates.get(absolute);
-        if (!owner?.semanticUnits.includes(unit)) continue;
         const file = path.relative(state.config.rootDir, absolute);
-        const sites = owner.contribution?.semanticUseSites?.get(unit);
-        if (
-          owner.sourceHash == null ||
-          sites == null ||
-          path.isAbsolute(file) ||
-          file.split(path.sep)[0] === '..' ||
-          file.includes('\\')
-        ) {
-          unmapped = true;
-          continue;
-        }
-        const first = Math.max(offset - total, 0);
-        const count = limit - entries.length;
-        if (first < sites.size && count > 0) {
-          const ordered = [...sites.values()].sort((a, b) => a.start - b.start);
-          for (const region of ordered.slice(first, first + count)) {
-            entries.push({
-              file: file.split(path.sep).join('/'),
-              sourceDigest: owner.sourceHash,
-              region: { ...region },
-            });
+        for (const used of owner?.semanticUnits ?? []) {
+          if (!affected.has(used)) continue;
+          const via = publicEntities?.get(used);
+          if (publicEntities != null && via == null) continue;
+          const sites = owner.contribution?.semanticUseSites?.get(used);
+          if (
+            owner.sourceHash == null ||
+            sites == null ||
+            path.isAbsolute(file) ||
+            file.split(path.sep)[0] === '..' ||
+            file.includes('\\')
+          ) {
+            unmapped = true;
+            continue;
           }
+          const first = Math.max(offset - total, 0);
+          const count = limit - entries.length;
+          if (first < sites.size && count > 0) {
+            const ordered = [...sites.values()].sort(
+              (a, b) => a.start - b.start,
+            );
+            for (const region of ordered.slice(first, first + count)) {
+              const site = {
+                file: file.split(path.sep).join('/'),
+                sourceDigest: owner.sourceHash,
+                region: { ...region },
+              };
+              entries.push(
+                via == null ? site : { kind: 'usage-site', via, ...site },
+              );
+            }
+          }
+          total += sites.size;
         }
-        total += sites.size;
       }
       if (known.some((entry) => entry.failed)) limitations.push('failed-files');
       if (unmapped) limitations.push('unmapped-sites');

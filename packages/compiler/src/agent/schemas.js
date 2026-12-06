@@ -41,6 +41,7 @@ export const RECORD_LISTS = Object.freeze([
   'audit-entries',
   'entities',
   'usage-sites',
+  'shared-definition-impact',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -164,7 +165,13 @@ export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('audit-entry'), index: int(0) }),
   obj({ kind: constant('entity'), index: int(0) }),
   obj({ kind: constant('usage-site'), entityIndex: int(0), index: int(0) }),
+  obj({ kind: constant('impact-record'), entityIndex: int(0), index: int(0) }),
 );
+
+export const IMPACT_SCOPE = enumOf([
+  'direct-compiler-sites',
+  'shared-definition',
+]);
 
 const addressPart = str(256, { minLength: 1 });
 export const ENTITY_SELECTOR = oneOf(
