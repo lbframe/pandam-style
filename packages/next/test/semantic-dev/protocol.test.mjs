@@ -46,6 +46,8 @@ async function fixture(
   {
     command = 'dev',
     constructionGate,
+    constructionError,
+    exitGate,
     transformResponse,
     transformError,
     closeError,
@@ -69,6 +71,7 @@ async function fixture(
     sessionId: randomUUID(),
   };
   const started = deferred();
+  const exits = [];
   const supervisor = await createSupervisor(root, {
     command,
     async createOwner(ownerRoot, options, context) {
@@ -78,6 +81,7 @@ async function fixture(
       assert.equal(ownerRoot, root);
       started.resolve();
       if (constructionGate != null) await constructionGate.promise;
+      if (constructionError != null) throw constructionError;
       return {
         ...identity,
         events,
@@ -116,6 +120,10 @@ async function fixture(
         async recordProductionBoundary(observation) {
           productionBoundaries.push(observation);
         },
+        async recordNextProcessExit(outcome) {
+          exits.push(outcome);
+          await exitGate?.promise;
+        },
         async close() {
           closes += 1;
           if (closeError != null) throw closeError;
@@ -149,6 +157,7 @@ async function fixture(
     registration,
     register,
     started,
+    exits,
     transformed,
     productionBoundaries,
     get constructions() {
@@ -818,10 +827,90 @@ test('shutdown waits for an in-flight registration and releases its eventual own
   });
   await f.started.promise;
   const closed = f.supervisor.close();
+  assert.equal(f.supervisor.close(), closed);
+  assert.equal(f.context.isStopping(), true);
   gate.resolve();
   await Promise.all([closed, rejected]);
   assert.equal(f.constructions, 1);
   assert.equal(f.closes, 1);
+});
+
+test('a failed owner commit rejects queued and later registrations with the original error', async (t) => {
+  const gate = deferred();
+  const f = await fixture(t, {
+    constructionGate: gate,
+    constructionError: transport.transportError(
+      'PMS_OUTPUT_OWNED',
+      'Lease unavailable.',
+    ),
+  });
+  const original = assert.rejects(f.register(), {
+    code: 'PMS_OUTPUT_OWNED',
+    message: /Lease unavailable\.$/,
+  });
+  await f.started.promise;
+  const queued = assert.rejects(f.register(), { code: 'PMS_OUTPUT_OWNED' });
+  gate.resolve();
+  await Promise.all([original, queued]);
+  await assert.rejects(f.register(), { code: 'PMS_OUTPUT_OWNED' });
+  assert.equal(f.constructions, 1);
+});
+
+test('an installed Next exit waits for an in-flight registration and fences later ones', async (t) => {
+  const gate = deferred();
+  const f = await fixture(t, { constructionGate: gate });
+  const registration = f.register();
+  await f.started.promise;
+  const outcome = { exitCode: 0, signal: null, childPid: 123 };
+  const recording = f.supervisor.recordNextProcessExit(outcome);
+  const rejected = assert.rejects(f.register(), {
+    code: 'PMS_COORDINATOR_UNAVAILABLE',
+  });
+  gate.resolve();
+  await Promise.all([registration, recording, rejected]);
+  assert.deepEqual(f.exits, [outcome]);
+  assert.equal(f.context.isStopping(), true);
+  await f.supervisor.close();
+  assert.equal(f.constructions, 1);
+  assert.equal(f.closes, 1);
+});
+
+test('a stopped strict host cannot register or supply a late production boundary while exit recording is pending', async (t) => {
+  const gate = deferred();
+  const f = await fixture(t, { command: 'build', exitGate: gate });
+  await f.register();
+  const recording = f.supervisor.recordNextProcessExit({ exitCode: 0 });
+  try {
+    await assert.rejects(f.register(), { code: 'PMS_COORDINATOR_UNAVAILABLE' });
+    await assert.rejects(
+      request(
+        f.supervisor.credentialFile,
+        'production-complete',
+        { projectDir: f.root },
+        f.identity,
+      ),
+      { code: 'PMS_COORDINATOR_UNAVAILABLE' },
+    );
+    await assert.rejects(
+      f.supervisor.finishSuccessfulProduction({ exitCode: 0 }),
+      { code: 'PMS_INVALID_REVISION' },
+    );
+    assert.equal(f.finishes, 0);
+    assert.deepEqual(f.productionBoundaries, []);
+  } finally {
+    gate.resolve();
+    await recording;
+  }
+});
+
+test('a child that stops before any registration acquires no owner', async (t) => {
+  const f = await fixture(t);
+  const recording = f.supervisor.recordNextProcessExit({ exitCode: 0 });
+  await assert.rejects(f.register(), { code: 'PMS_COORDINATOR_UNAVAILABLE' });
+  await recording;
+  await f.supervisor.close();
+  assert.equal(f.constructions, 0);
+  assert.deepEqual(f.exits, []);
 });
 
 test('shutdown removes credentials and the socket directory when owner close rejects', async (t) => {

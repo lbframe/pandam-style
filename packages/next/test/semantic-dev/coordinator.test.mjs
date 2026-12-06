@@ -13,6 +13,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { createCoordinator } from '../../src/coordinator.js';
+import { createSupervisor } from '../../src/supervisor.js';
+import transport from '../../src/transport-client.cjs';
 import {
   fixture,
   definition,
@@ -460,6 +462,87 @@ test('strict completion observes an immediate consumed-source mutation and retai
   } finally {
     await owner.close();
     item.cleanup();
+  }
+});
+
+test('supervised strict mode keeps all canonical bytes until both production boundaries succeed', async (t) => {
+  const item = fixture();
+  t.after(() => item.cleanup());
+  const dev = await item.owner();
+  await dev.close();
+  const capture = () => ({
+    state: fs.readFileSync(item.file('.generated.pms-state.json')),
+    members: Object.fromEntries(
+      fs
+        .readdirSync(item.file('generated'), {
+          recursive: true,
+          withFileTypes: true,
+        })
+        .filter((entry) => entry.isFile())
+        .map((entry) => {
+          const file = path.join(entry.parentPath, entry.name);
+          return [
+            path.relative(item.file('generated'), file),
+            fs.readFileSync(file),
+          ];
+        }),
+    ),
+  });
+  const previous = capture();
+  fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
+
+  for (const [boundary, exitCode] of [
+    [false, 0],
+    [true, 1],
+    [true, 0],
+  ]) {
+    const supervisor = await createSupervisor(item.root, { command: 'build' });
+    const call = (method, payload, identity) =>
+      transport.request(supervisor.credentialFile, method, payload, identity);
+    try {
+      const owner = await call('register', {
+        root: item.root,
+        command: 'build',
+        options: { ...item.options, publicationMode: 'strict' },
+        distDir: '.next',
+      });
+      const preview = current(owner);
+      assert.equal(preview.accepted, false);
+      assert.ok(preview.candidateDigest);
+      assert.deepEqual(capture(), previous);
+
+      if (boundary)
+        await call('production-complete', { projectDir: item.root }, owner);
+      assert.deepEqual(capture(), previous);
+
+      await supervisor.recordNextProcessExit({ exitCode, signal: null });
+      if (!boundary || exitCode !== 0) {
+        await assert.rejects(
+          supervisor.finishSuccessfulProduction({ exitCode }),
+          {
+            code: 'PMS_INVALID_REVISION',
+          },
+        );
+        await supervisor.close();
+        assert.deepEqual(capture(), previous);
+      } else {
+        const receipt = await supervisor.finishSuccessfulProduction({
+          exitCode,
+        });
+        const committed = capture();
+        assert.notDeepEqual(committed.members, previous.members);
+        assert.equal(current(owner).accepted, true);
+        assert.equal(current(owner).candidateDigest, preview.candidateDigest);
+        assert.deepEqual(
+          receipt.associationRevision,
+          preview.associationRevision,
+        );
+        await supervisor.close();
+        assert.deepEqual(capture(), committed);
+      }
+    } finally {
+      await supervisor.close();
+    }
   }
 });
 

@@ -66,13 +66,21 @@ async function main() {
       stdio: 'inherit',
     });
     const outcome = await new Promise((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', (code, signal) => resolve({ code, signal }));
-    });
-    await supervisor.owner?.recordNextProcessExit?.({
-      exitCode: outcome.code,
-      signal: outcome.signal,
-      childPid: child.pid,
+      const onClose = (code, signal) => {
+        supervisor
+          .recordNextProcessExit({
+            exitCode: code,
+            signal,
+            childPid: child.pid,
+          })
+          .then(() => resolve({ code, signal }), reject);
+      };
+      child.once('close', onClose);
+      child.once('error', (error) => {
+        supervisor.stopRegistration();
+        child.removeListener('close', onClose);
+        reject(error);
+      });
     });
     if (outcome.code === 0 && command === 'build')
       await supervisor.finishSuccessfulProduction({
