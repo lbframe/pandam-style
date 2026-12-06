@@ -4290,6 +4290,7 @@ export default function Page() { return <main><Lazy /></main>; }
     await run.write(
       'semantic/Server.jsx',
       "import './unauthorized-author.css';\n" + serverSource(server),
+      { atomic: true },
     );
     const failure = await lane.invalid(previous);
     assert(failure.events.some((event) => event.type === 'semantic-invalid'));

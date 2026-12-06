@@ -214,7 +214,7 @@ reviewedOverrides:
       - path: tools/pms/qualify-next.mjs
         sha256: 0904fc7c3456c1f1ab02cda27e38a3716f3f4f5c3234fc835631e2b439d93c7f
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 6c4cf5e68e5929468a39daecdf728e10f65cca360a0fa9aaa8dce6e80876ec05
+        sha256: b47356c6b60f2428bae16f5bd91a88ab7ae918de1509a344227287948e150e67
       - path: tools/pms/qualify-next-turbopack-agent.mjs
         sha256: a11c5f8c5376443e49e82c70fcb127e59349f9451a59f28551af5f2e1ee123b0
   - fact: requirement-satisfaction
