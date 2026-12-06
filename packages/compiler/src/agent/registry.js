@@ -437,7 +437,10 @@ const candidateReceipt = obj({
   state: candidateState,
   base: obj({
     revision: REVISION_OUTPUT,
-    designSystem: DESIGN_SYSTEM_OUTPUT,
+    designSystem: obj({
+      systemId: str(BOUNDS.systemId),
+      registryDigest: candidateDigest,
+    }),
     baseDigest: candidateDigest,
   }),
   changeHash: candidateDigest,

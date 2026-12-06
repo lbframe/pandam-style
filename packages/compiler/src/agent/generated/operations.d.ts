@@ -706,6 +706,16 @@ export type DiagnosticsCompareOutput = {
         | {
             readonly kind: 'entity';
             readonly index: number;
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';

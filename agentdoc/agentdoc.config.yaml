@@ -149,7 +149,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/read-set.js
         sha256: fe592ad8bab17aa35ff35ccf88c4b866bd0c8777791ce22e8077c22edcf7bc4b
       - path: packages/compiler/__tests__/pandamstyle/project-candidate-test.js
-        sha256: dce886b1019b79df7fe37a3419693b3a5106d9efd785f56c9b1f9a0b47276d8b
+        sha256: eb1076204f71615c0dab1a86e88fbeeae2ef483bd5950511be4944fb51da7fd3
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.constraints-publication-and-integrations
