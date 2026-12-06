@@ -73,6 +73,71 @@ async function create(dispatch, rev, changes) {
 const ownerHooks = (project) => project.session[compiler.AGENT_SESSION_HOOKS];
 
 qualifiedTest(
+  'a cold check refuses a missing or retyped ancestor of an unimported base file',
+  async () => {
+    const source = 'src/r2-directory/unimported.js';
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        const file = fixture.src(source);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, 'export const witness = true;\n');
+      },
+    });
+    const directory = path.dirname(project.fixture.src(source));
+    const parked = path.join(project.fixture.project, 'parked-r2-directory');
+    const replies = [];
+    class ObservedWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project')
+          this.once('message', (message) => replies.push(message));
+      }
+    }
+    try {
+      await ownerHooks(project).ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+      );
+      const { dispatch } = await bind(project);
+      const rev = await project.revision();
+      expect(await project.session.validate(rev)).toMatchObject({ ok: true });
+      const edits = [sourceEdit(project)];
+      const intact = await create(dispatch, rev, edits);
+      expect(await dispatch('check', intact)).toMatchObject({
+        outcome: 'success',
+        result: { verdict: { complete: true } },
+      });
+      expect(replies[0].projectEvidence.evidence.facts).toHaveProperty([
+        source,
+      ]);
+      for (const replacement of ['missing', 'file']) {
+        const candidate = await create(dispatch, rev, edits);
+        fs.renameSync(directory, parked);
+        try {
+          if (replacement === 'file') fs.writeFileSync(directory, '// decoy\n');
+          expect(await dispatch('check', candidate)).toMatchObject({
+            outcome: 'stale-revision',
+            failure: { reason: 'base-diverged' },
+            result: { receipt: { state: 'stale' }, verdict: null },
+          });
+          expect(replies.at(-1)).toMatchObject({
+            ok: false,
+            reason: 'base-diverged',
+            paths: [source],
+          });
+          expect(await project.revision()).toEqual(rev);
+        } finally {
+          if (fs.existsSync(directory)) fs.unlinkSync(directory);
+          fs.renameSync(parked, directory);
+        }
+      }
+      expect(replies).toHaveLength(3);
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
   'a tight result budget keeps artifact digests readable when bytes are dropped',
   async () => {
     const project = await openAgentProject();
@@ -285,10 +350,12 @@ qualifiedTest(
       const idleMs = 1000;
       const limits = { concurrency: 2, capacity: 2, idleMs };
       const workers = [];
+      const exited = new Set();
       class ObservedWorker extends Worker {
         constructor(...args) {
           super(...args);
           workers.push(this);
+          this.once('exit', () => exited.add(this));
         }
       }
       const loop = monitorEventLoopDelay({ resolution: 10 });
@@ -313,7 +380,10 @@ qualifiedTest(
         const declareStart = performance.now();
         const first = await create(dispatch, rev, [edit]);
         const coldCreateMs = performance.now() - declareStart;
+        expect(workers).toHaveLength(1);
+        expect(exited.has(workers[0])).toBe(true);
         const second = await create(dispatch, rev, [edit]);
+        expect(workers).toHaveLength(1);
         expect(
           await dispatch('create', { rev, changes: [edit] }),
         ).toMatchObject({
@@ -321,8 +391,13 @@ qualifiedTest(
         });
         loop.enable();
         const start = performance.now();
-        const firstCheck = dispatch('check', first);
-        const secondCheck = dispatch('check', second);
+        const check = (candidate, workerIndex) =>
+          dispatch('check', candidate).then((response) => {
+            expect(exited.has(workers[workerIndex])).toBe(true);
+            return response;
+          });
+        const firstCheck = check(first, 1);
+        const secondCheck = check(second, 2);
         const ownerStart = performance.now();
         expect(await project.revision()).toEqual(rev);
         const ownerReadMs = performance.now() - ownerStart;
@@ -338,12 +413,16 @@ qualifiedTest(
         expect(checked[0].result.receipt.payloadDigest).toBe(
           checked[1].result.receipt.payloadDigest,
         );
+        expect(checked[0].result.receipt.compilerDigest).toBe(
+          checked[1].result.receipt.compilerDigest,
+        );
         await delay(idleMs + 100);
         for (const { candidateId } of [first, second])
           expect(
             await dispatch('read', { candidateId, part: 'summary' }),
           ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
         await create(dispatch, rev, [edit]);
+        expect(workers).toHaveLength(3);
         if (process.env.PMS_MEASURE_CANDIDATES === '1') {
           console.log(
             'candidate load',
