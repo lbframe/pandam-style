@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+const crypto = require('crypto');
 const fs = require('fs');
 const {
   emptyMutation,
@@ -19,6 +20,223 @@ async function artifacts(project, rev) {
   const { files } = await project.session.readGeneratedArtifacts(rev);
   return Object.fromEntries(files.map(({ kind, content }) => [kind, content]));
 }
+
+describe('impact from the current compiler analysis', () => {
+  const entity = (address) => ({ kind: 'address', address });
+  const token = entity({ token: 'spacing.md' });
+  const consumer = 'src/second.js';
+  const source = `import { create, token as space, recipes, patterns } from '../generated/design.pandamstyle';
+/* UTF-16 witness: 🐼 */
+const shared = space('spacing.md');
+export const styles = create({ a: { padding: shared }, b: { margin: shared } });
+export const button = recipes.button({});
+export const column = patterns.stack({});
+`;
+  const digest = (text) =>
+    crypto.createHash('sha256').update(text).digest('hex');
+  const prepare = (fixture) => {
+    fs.writeFileSync(fixture.src(consumer), source);
+    fixture.setBuildOption('roots', [
+      fixture.src('src/page.js'),
+      fixture.src(consumer),
+    ]);
+  };
+
+  test('pages direct sites, with exact source and public definition identities across a shared edit', async () => {
+    const project = await openAgentProject('valid', { prepare });
+    try {
+      const rev = await project.revision();
+      const input = { rev, entity: token, page: { offset: 0, limit: 1 } };
+      expect(await project.dispatch('impact', input)).toMatchObject({
+        failure: { reason: 'not-validated' },
+      });
+      const before = await artifacts(project, rev);
+      expect(
+        await project.dispatch('impact', input, {}, { capability: null }),
+      ).toMatchObject({
+        outcome: 'denied-access',
+      });
+      const described = await project.dispatch('describe', {
+        rev,
+        entity: token,
+      });
+      const first = await project.dispatch('impact', input);
+      expect(first).toMatchObject({
+        outcome: 'success',
+        identities: {
+          revision: rev,
+          discovery: described.identities.discovery,
+          designSystem: { registryDigest: null },
+        },
+        result: {
+          scope: 'direct-compiler-sites',
+          entityIndex: described.result.entityIndex,
+          entityDigest: described.result.page.records[0].digest,
+          origin: 'definition',
+          completeness: 'complete',
+          limitations: [],
+          page: { total: 2 },
+        },
+      });
+      const [next] = first.references;
+      const second = await follow(project.dispatch, next);
+      const sites = [
+        ...first.result.page.records,
+        ...second.result.page.records,
+      ];
+      expect(sites.map(({ file }) => file)).toEqual(['src/page.js', consumer]);
+      const text = "space('spacing.md')";
+      const start = source.indexOf(text);
+      expect(sites[1]).toEqual({
+        file: consumer,
+        sourceDigest: digest(source),
+        region: { start, end: start + text.length },
+      });
+      const chunk = await project.dispatch('records.read', {
+        rev,
+        address: {
+          kind: 'usage-site',
+          entityIndex: first.result.entityIndex,
+          index: 1,
+        },
+        page: { offset: 0, limit: 1024 },
+      });
+      expect(JSON.parse(chunk.result.chunk)).toEqual(sites[1]);
+
+      const recipe = await project.dispatch('impact', {
+        rev,
+        entity: entity({ recipe: 'button' }),
+      });
+      const [recipeSite] = recipe.result.page.records;
+      expect(recipe.result.page.total).toBe(1);
+      expect(source.slice(recipeSite.region.start, recipeSite.region.end)).toBe(
+        'recipes.button({})',
+      );
+      expect(
+        await project.dispatch('impact', {
+          rev,
+          entity: entity({ pattern: 'stack' }),
+        }),
+      ).toMatchObject({
+        result: {
+          origin: 'compiler',
+          completeness: 'complete',
+          page: { total: 1 },
+        },
+      });
+      expect(
+        await project.dispatch('impact', {
+          rev,
+          entity: entity({ token: 'spacing.xs' }),
+        }),
+      ).toMatchObject({
+        result: { completeness: 'complete', page: { total: 0 } },
+      });
+      const theme = await project.dispatch('impact', {
+        rev,
+        entity: entity({ theme: 'light' }),
+      });
+      expect(theme.result.page.total).toBe(2);
+      expect(
+        theme.result.page.records.map(({ region }) =>
+          fs
+            .readFileSync(project.fixture.src('src/page.js'), 'utf8')
+            .slice(region.start, region.end),
+        ),
+      ).toEqual(['themes.light', 'themes.light']);
+
+      const definition = project.definition();
+      definition.tokens.spacing.md.value = '17px';
+      const { revision } = await project.session.applyChanges({
+        ...emptyMutation(rev),
+        definition,
+      });
+      const after = await artifacts(project, revision);
+      expect(after.css).not.toBe(before.css);
+      const current = await project.dispatch('impact', {
+        rev: revision,
+        entity: token,
+      });
+      // The public entity shape can stay identical across a CSS value edit.
+      // Its revision still changes, and unchanged consumers retain their sites.
+      expect(current.identities.revision).toEqual(revision);
+      expect(current.result.page.records).toEqual(sites);
+      expect(await follow(project.dispatch, next)).toMatchObject({
+        outcome: 'stale-revision',
+        failure: { reason: 'revision-mismatch' },
+        result: null,
+      });
+    } finally {
+      await project.close();
+    }
+  });
+
+  test('retains independently compiled facts, drops stale failed sites and distinguishes unknown from zero', async () => {
+    const project = await openAgentProject('valid', { prepare });
+    try {
+      const rev = await project.revision();
+      await artifacts(project, rev);
+      const invalid = source.replace(
+        "space('spacing.md')",
+        "space('spacing.missing')",
+      );
+      fs.writeFileSync(project.fixture.src(consumer), invalid);
+      const { revision } = await project.session.applyChanges({
+        ...emptyMutation(rev),
+        changed: [consumer],
+      });
+      const check = await project.dispatch('check', { rev: revision });
+      expect(check.outcome).toBe('constraint-violation');
+      const search = (selector) =>
+        project.dispatch('impact', { rev: revision, entity: selector });
+      expect(await search(token)).toMatchObject({
+        outcome: 'success',
+        result: {
+          completeness: 'partial',
+          limitations: ['failed-files'],
+          page: { total: 1, records: [{ file: 'src/page.js' }] },
+        },
+      });
+      expect(await search(entity({ condition: 'wide' }))).toMatchObject({
+        result: {
+          completeness: 'unknown',
+          limitations: ['untracked-entity-kind', 'failed-files'],
+        },
+      });
+      for (const id of ['colors.gray.50', 'colors.gray.absent']) {
+        expect(await search(entity({ token: id }))).toMatchObject({
+          outcome: 'invalid-input',
+          failure: { reason: 'unknown-entity' },
+          result: null,
+        });
+      }
+
+      fs.writeFileSync(
+        project.fixture.src(consumer),
+        `import './missing.js';\n${source}`,
+      );
+      const { revision: incomplete } = await project.session.applyChanges({
+        ...emptyMutation(revision),
+        changed: [consumer],
+      });
+      expect(
+        (await project.dispatch('check', { rev: incomplete })).outcome,
+      ).toBe('constraint-violation');
+      expect(
+        await project.dispatch('impact', { rev: incomplete, entity: token }),
+      ).toMatchObject({
+        outcome: 'success',
+        result: {
+          completeness: 'unknown',
+          limitations: ['analysis-not-run', 'closure-incomplete'],
+          page: { total: 0, records: [] },
+        },
+      });
+    } finally {
+      await project.close();
+    }
+  });
+});
 
 test('public metadata agrees across the revision-bound projections', async () => {
   const project = await openAgentProject();

@@ -28,6 +28,7 @@ import {
   entityRecordsOf,
   selectEntity,
 } from '../design-system/semantics/projections.js';
+import { kindOfAddress } from '../design-system/semantics/schema.js';
 import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
@@ -1480,6 +1481,26 @@ export function createProjectSession(config) {
         return entityRecordsOf(implementation._currentDesignSystemSnapshot())[
           index
         ];
+      }),
+    impact: (expected, { selector, offset, limit }, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'impact');
+        requireCurrentDesignSystem('impact');
+        const snapshot = implementation._currentDesignSystemSnapshot();
+        const selection = selectEntity(snapshot, selector);
+        if (selection.rejected != null) return selection;
+        const { index } = selection;
+        const record = entityRecordsOf(snapshot)[index];
+        const kind = kindOfAddress(record.entity);
+        const unit = ['token', 'recipe', 'theme', 'pattern'].includes(kind)
+          ? `${kind}:${record.entity[kind]}`
+          : null;
+        return {
+          ...implementation._semanticUsagePage(unit, { offset, limit }),
+          entityIndex: index,
+          entityDigest: record.digest,
+          origin: record.origin.entity,
+        };
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {

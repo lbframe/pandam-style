@@ -995,6 +995,10 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
         'session.status': {},
         check: { rev },
         describe: { rev, entity: { kind: 'index', index: 0 } },
+        impact: {
+          rev,
+          entity: { kind: 'address', address: { token: 'spacing.md' } },
+        },
         'diagnostics.candidates': {
           rev,
           domain: { kind: 'category-index', index: 0 },

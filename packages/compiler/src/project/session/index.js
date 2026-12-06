@@ -2194,6 +2194,7 @@ export function createProjectSession(config) {
       // revision object, so a value never describes another revision.
       coverageStage: 'none',
       analysisCoverage: null,
+      analysisOutputs: [],
     };
     state.active = active;
     bump('session_revisions');
@@ -2680,6 +2681,8 @@ export function createProjectSession(config) {
         analyseCoveredFiles(closure, active),
       );
       active.analysisCoverage = analysis.coverage;
+      // Keep successful absolute owners even when a peer file fails.
+      active.analysisOutputs = analysis.outputs;
       active.coverageStage = 'analysed';
       if (analysis.failures.length > 0) throw new PmsError(analysis.failures);
       if (!analysis.consistency.ok) {
@@ -2982,6 +2985,7 @@ export function createProjectSession(config) {
           code: result.code,
           sourceMap: result.sourceMap,
           ruleOrigins: result.metadata.pandamstyleRuleOrigins ?? [],
+          semanticUseSites: result.metadata.pandamstyleSemanticUseSites,
           // The CONTENT identity of this file's published output, taken here -
           // once, when the file is compiled, which is O(changed) work - rather
           // than at publication time, which would be O(project size). The
@@ -5040,6 +5044,62 @@ export function createProjectSession(config) {
           .map((entry) => path.resolve(entry.file)),
       );
       return { analysed, removed: active?.removedFiles ?? new Set() };
+    },
+
+    _semanticUsagePage(unit, { offset, limit }) {
+      const { active } = state;
+      const { stage, known, unknown } = auditListOf(active);
+      const entries = [];
+      const limitations = [];
+      let total = 0;
+      if (unit == null) limitations.push('untracked-entity-kind');
+      if (stage !== 'analysed') limitations.push('analysis-not-run');
+      if (stage === 'closure-partial' || active.scanError != null)
+        limitations.push('closure-incomplete');
+      if (stage === 'analysed' && unknown.length > 0)
+        limitations.push('files-not-analysed');
+
+      let unmapped = false;
+      for (const { file: absolute } of unit == null
+        ? []
+        : active.analysisOutputs) {
+        const owner = state.fileStates.get(absolute);
+        if (!owner?.semanticUnits.includes(unit)) continue;
+        const file = path.relative(state.config.rootDir, absolute);
+        const sites = owner.contribution?.semanticUseSites?.get(unit);
+        if (
+          owner.sourceHash == null ||
+          sites == null ||
+          path.isAbsolute(file) ||
+          file.split(path.sep)[0] === '..' ||
+          file.includes('\\')
+        ) {
+          unmapped = true;
+          continue;
+        }
+        const first = Math.max(offset - total, 0);
+        const count = limit - entries.length;
+        if (first < sites.size && count > 0) {
+          const ordered = [...sites.values()].sort((a, b) => a.start - b.start);
+          for (const region of ordered.slice(first, first + count)) {
+            entries.push({
+              file: file.split(path.sep).join('/'),
+              sourceDigest: owner.sourceHash,
+              region: { ...region },
+            });
+          }
+        }
+        total += sites.size;
+      }
+      if (known.some((entry) => entry.failed)) limitations.push('failed-files');
+      if (unmapped) limitations.push('unmapped-sites');
+      const completeness =
+        unit == null || stage !== 'analysed'
+          ? 'unknown'
+          : limitations.length > 0
+            ? 'partial'
+            : 'complete';
+      return { entries, total, completeness, limitations };
     },
 
     _artifactFor(file) {

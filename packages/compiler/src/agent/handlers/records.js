@@ -34,6 +34,19 @@ async function recordAt(ctx) {
     if (value == null) throw rejectRequest('index-out-of-range');
     return { identities, record: value };
   }
+  if (address.kind === 'usage-site') {
+    const { identities, value } = await hooks.impact(
+      input.rev,
+      {
+        selector: { kind: 'index', index: address.entityIndex },
+        offset: address.index,
+        limit: 1,
+      },
+      ctx.beforeStart,
+    );
+    if (!value.entries?.length) throw rejectRequest('index-out-of-range');
+    return { identities, record: value.entries[0] };
+  }
   if (address.kind === 'diagnostic') {
     const { identities, value } = await hooks.document(
       input.rev,
