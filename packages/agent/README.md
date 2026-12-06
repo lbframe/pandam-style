@@ -11,6 +11,11 @@ Pass `--check` to validate the revision before dispatching `audit.read`,
 [coverage audit workflow](../../docs/architecture/ag-11.1-audit-plan.md) for
 revision binding, receipts and recovery.
 
+For installation, use `install.plan` to inspect a declared Vite build and
+`install.apply --grant mutate-sources` with the reviewed scope. The
+[installation contract](../../docs/agent-install.md#machine-workflow-for-a-declared-vite-build)
+covers inputs, receipts and build verification.
+
 ## MCP discovery
 
 The repository's internal module `packages/agent/mcp/discovery.js` projects the

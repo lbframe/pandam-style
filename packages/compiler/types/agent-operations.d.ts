@@ -1437,84 +1437,52 @@ export type AuditMaterializeOutput = {
   readonly entryCount: number;
 };
 
-/** `install.plan` (planned, AG-11.1 #30). */
+/** `install.plan` (implemented, AG-11.1 #30). */
 export type InstallPlanInput = {
   readonly host: 'vite' | 'rsbuild' | 'next-webpack' | 'next-turbopack';
   readonly mode: 'dev' | 'build';
 };
 export type InstallPlanOutput = {
-  readonly planId: string;
-  readonly planDigest: string;
-  readonly page: {
-    readonly kind: 'pandamstyle-agent-page';
-    readonly list:
-      | 'diagnostics'
-      | 'candidates'
-      | 'affected'
-      | 'bootstrap'
-      | 'operations'
-      | 'audit-entries';
-    readonly offset: number;
-    readonly records: readonly AgentRecord[];
-    readonly total: number;
-    readonly withheld: ReadonlyArray<{
-      readonly address:
-        | {
-            readonly kind: 'diagnostic';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'candidate';
-            readonly domain:
-              | {
-                  readonly kind: 'category-index';
-                  readonly index: number;
-                }
-              | {
-                  readonly kind: 'category';
-                  readonly category: string;
-                }
-              | {
-                  readonly kind: 'from-diagnostic';
-                  readonly index: number;
-                };
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'affected';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'bootstrap';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'audit-entry';
-            readonly index: number;
-          };
-      readonly code?: string;
-      readonly severity?: 'error' | 'warning' | 'info';
-      readonly bytes: number;
-      readonly sha256: string;
-    }>;
-  };
+  readonly plan:
+    | {
+        readonly state: 'ready';
+        readonly planId: string;
+        readonly planDigest: string;
+        readonly plannedWrites: readonly 'vite.config.mjs'[];
+        readonly stagingFile: string;
+        readonly buildScript: 'build';
+      }
+    | {
+        readonly state: 'integrated';
+        readonly planId: string;
+        readonly planDigest: string;
+        readonly plannedWrites: readonly 'vite.config.mjs'[];
+        readonly stagingFile: null;
+        readonly buildScript: 'build';
+      }
+    | {
+        readonly state: 'unconfigured';
+        readonly reason:
+          | 'build-script-unconfigured'
+          | 'lockfile-unconfigured'
+          | 'dependencies-unconfigured'
+          | 'definition-unconfigured'
+          | 'source-root-unconfigured';
+      };
 };
 
-/** `install.apply` (planned, AG-11.1 #30). */
+/** `install.apply` (implemented, AG-11.1 #30). */
 export type InstallApplyInput = {
   readonly planId: string;
   readonly planDigest: string;
   readonly scope: readonly string[];
 };
 export type InstallApplyOutput = {
-  readonly revision: {
-    readonly projectId: string;
-    readonly sessionId: string;
-    readonly revisionId: number;
-  };
+  readonly state: 'applied' | 'already-integrated';
   readonly receipt: {
-    readonly written: readonly string[];
-    readonly digest: string;
+    readonly written: readonly 'vite.config.mjs'[];
+    readonly sha256: string;
+    readonly planDigest: string;
   };
 };
 
@@ -1715,6 +1683,8 @@ export interface OperationResults {
   readonly 'audit.read': AuditReadOutput;
   readonly 'audit.compute': AuditComputeOutput;
   readonly 'audit.materialize': AuditMaterializeOutput;
+  readonly 'install.plan': InstallPlanOutput;
+  readonly 'install.apply': InstallApplyOutput;
 }
 
 /** A request. `input` is checked by the compiler, whatever its static type. */

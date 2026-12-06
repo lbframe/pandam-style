@@ -7,6 +7,13 @@ spec:
   type: cli
   system: pandamstyle
   requirements:
+    - id: install-vite-workflow
+      key: requirement.install-vite-workflow
+      value: implemented
+      source:
+        path: docs/agent-install.md
+        section: machine-workflow-for-a-declared-vite-build
+        sha256: 7d9a7bad4061bd875413fb17460e18975187eee45eaab00ec31ee8359d7b53d7
     - id: compiler-coverage-audit-plan
       key: requirement.compiler-coverage-audit-plan
       value: implemented
@@ -17,6 +24,7 @@ spec:
   context:
     docs:
       - packages/agent/README.md
+      - docs/agent-install.md
       - docs/architecture/ag-11.1-audit-plan.md
       - docs/architecture/adr/0011-agent-tooling-package.md
       - docs/architecture/ag-02.5-sdk-cli.md

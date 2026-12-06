@@ -251,6 +251,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
         // AG-02.5 machine CLI process contract.
         'packages/compiler/__tests__/pandamstyle/agent-cli-test.js',
+        // AG-11.1 scoped installation and project-declared build.
+        'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
       ].sort(),
     );
   });
