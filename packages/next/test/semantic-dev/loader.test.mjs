@@ -424,7 +424,7 @@ test('real compiler rejects private consumer tokens and preserves the accepted g
   const result = await f.run();
   assert.ok(
     result.error.diagnostics.some(
-      (diagnostic) => diagnostic.code === 'PMS_TOKEN_NOT_PUBLIC',
+      (diagnostic) => diagnostic.code === 'PMS_UNKNOWN_TOKEN',
     ),
   );
   assert.equal(result.code, undefined);

@@ -5078,6 +5078,21 @@ export function createProjectSession(config, isolatedInputs) {
       return snapshot == null ? null : repairDomainOf(snapshot, query);
     },
 
+    _consumerSourceDigest(file) {
+      const entry = state.fileStates.get(file);
+      return entry?.role === 'page' ? entry.sourceHash : null;
+    },
+
+    _consumerComparisonCoverage() {
+      const { active } = state;
+      const analysed = new Set(
+        (active?.analysisCoverage ?? [])
+          .filter((entry) => entry.analysed === true && entry.role === 'page')
+          .map((entry) => path.resolve(entry.file)),
+      );
+      return { analysed, removed: active?.removedFiles ?? new Set() };
+    },
+
     _artifactFor(file) {
       const stateForFile = state.fileStates.get(path.resolve(file));
       const contribution = stateForFile?.contribution;

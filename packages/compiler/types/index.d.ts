@@ -313,6 +313,43 @@ export interface DiagnosticSource {
   readonly label: string | null;
 }
 
+export interface DiagnosticIdentity {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly site: string;
+  readonly group: string | null;
+  readonly anchor: 'structural' | 'position';
+  readonly scope: Readonly<{ kind: 'file'; file: string }>;
+  readonly sourceDigest: string | null;
+}
+
+export interface DiagnosticDomain {
+  readonly domain: Readonly<{
+    kind: 'from-diagnostic';
+    index: number;
+    list: 'fix' | 'expected';
+  }>;
+  readonly kind:
+    | 'value'
+    | 'recipe'
+    | 'variant-axis'
+    | 'variant-value'
+    | 'token';
+  readonly scope: 'consumer-visible';
+  readonly complete: boolean;
+  readonly total: number;
+  readonly truncated: boolean;
+}
+
+export interface DiagnosticFix {
+  readonly kind: string;
+  readonly applicability: 'valid-choice' | 'placeholder' | 'not-applicable';
+  readonly target: Readonly<Record<string, unknown>>;
+  readonly candidates?: DiagnosticDomain;
+  readonly prerequisites: readonly string[];
+  readonly unavailable: string | null;
+}
+
 export interface Diagnostic {
   readonly schemaVersion: 1;
   readonly code: string;
@@ -329,6 +366,17 @@ export interface Diagnostic {
   readonly candidatesTruncated: boolean;
   readonly candidatesQuery: Readonly<Record<string, unknown>>;
   readonly repair: Readonly<Record<string, unknown>>;
+  readonly identity?: DiagnosticIdentity | null;
+  readonly cause?: Readonly<{
+    class: string | null;
+    confidence: 'established' | 'ambiguous' | 'unknown';
+    alternatives: readonly string[];
+    reason: string;
+    exhaustive: boolean;
+  }>;
+  readonly fixes?: readonly DiagnosticFix[];
+  readonly next?: readonly Readonly<{ step: string }>[];
+  readonly relations?: readonly never[];
   readonly autofix: null;
   readonly affectedRegion: Readonly<Record<string, unknown>>;
   readonly coverage: Readonly<Record<string, unknown>>;
