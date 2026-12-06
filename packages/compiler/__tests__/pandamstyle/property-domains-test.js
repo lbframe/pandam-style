@@ -879,15 +879,21 @@ describe('ce021-narrowed-domain', () => {
   });
 
   test('a recipe outside the narrowed domain refuses the design system', () => {
+    const recipes = "    badge: { base: { position: 'absolute' } },";
+    expect(openWith({ domains: '', recipes }).session.validate().ok).toBe(true);
     const h = openWith({
       domains: NARROWED,
-      recipes: "    badge: { base: { position: 'absolute' } },",
+      recipes,
     });
     const validation = h.session.validate();
     expect(validation.ok).toBe(false);
-    expect(
-      validation.diagnostics.map((d) => [d.code, d.rule, d.context?.origin]),
-    ).toContainEqual(['PMS_FORBIDDEN_VALUE', 'structural-domain', 'narrowed']);
+    expect(validation.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'PMS_FORBIDDEN_VALUE',
+        rule: 'definition.recipes.css.structural-domain',
+        context: { entity: { recipe: 'badge' }, field: 'base' },
+      }),
+    );
   });
 
   test('narrowing below a pattern refuses the design system', () => {

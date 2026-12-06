@@ -5,6 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
+const { freshCopyOf, runBuild } = require('./pms-helpers');
 const {
   compiler,
   emptyMutation,
@@ -427,4 +430,245 @@ test('warm SDK, check views and indexed reads share safe definition evidence and
   } finally {
     await project.close();
   }
+});
+
+test.each([
+  ['PMS_FORBIDDEN_VALUE', 'structural-domain', { display: secret }],
+  ['PMS_FORBIDDEN_VALUE', 'category-strict', { padding: secret }],
+  ['PMS_FORBIDDEN_VALUE', 'property-domain', { width: secret }],
+  [
+    'PMS_UNSUPPORTED_PROPERTY_FORM',
+    'supported-properties.composite-forms',
+    { border: secret },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY',
+    'supported-properties.not-admitted',
+    { zIndex: secret },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY',
+    'supported-properties.alias',
+    { wordWrap: secret },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY',
+    'supported-properties.deprecated',
+    { clip: secret },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY',
+    'supported-properties.platform-extension',
+    { WebkitAppRegion: secret },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY',
+    'supported-properties.unrecognized',
+    { [secret]: secret },
+  ],
+  ['PMS_UNKNOWN_CONDITION', 'conditions.named-only', { [`_${secret}`]: {} }],
+  [
+    'PMS_UNKNOWN_CONDITION',
+    'conditions.named-only',
+    { display: { [secret]: 'block' } },
+  ],
+  [
+    'PMS_UNKNOWN_TOKEN',
+    'registry.tokens',
+    { padding: compiler.token(`spacing.${secret}`) },
+    { token: null },
+  ],
+  [
+    'PMS_INVALID_TOKEN_CATEGORY',
+    'category-strict',
+    { padding: compiler.token(`${secret}.ink`) },
+    { token: privateOrdinal('token', 1) },
+  ],
+])(
+  'recipe CSS reports %s (%s) with only safe definition facts',
+  (code, rule, base, extra = {}) => {
+    const result = failure(
+      fixture({
+        tokens: {
+          sizes: { md: { value: '12px' } },
+          [secret]: {
+            ink: { visibility: 'private', value: secret },
+            a: { visibility: 'private', value: '8px' },
+          },
+        },
+        propertyDomains: { width: { values: ['auto'], tokens: ['sizes'] } },
+        recipes: {
+          [secret]: { visibility: 'private', base },
+          aLowerPrivateRecipe: { visibility: 'private' },
+        },
+      }),
+    );
+    const target = { field: 'base', entity: privateOrdinal('recipe', 1) };
+    expect(result).toMatchObject({
+      source: 'design-system',
+      location: null,
+      phase: 'registry',
+      code,
+      rule: `definition.recipes.css.${rule}`,
+      autofix: null,
+      repair: {
+        applicable: false,
+        target,
+        reason: 'requires-design-system-role',
+      },
+    });
+    expect(result.context).toEqual({ ...target, ...extra });
+    expect(result).not.toHaveProperty('candidates');
+  },
+);
+
+test('a public recipe keeps its address while the variant and slot are withheld', () => {
+  const result = failure(
+    fixture({
+      recipes: {
+        button: {
+          slots: [slot],
+          variants: {
+            [axis]: {
+              [value]: { [slot]: { padding: compiler.token('colors.ink') } },
+            },
+          },
+        },
+      },
+      tokens: { colors: { ink: { value: '#123456' } } },
+    }),
+  );
+  expect(result.context).toEqual({
+    field: 'variants',
+    entity: { recipe: 'button' },
+    token: { token: 'colors.ink' },
+  });
+  expect(result.message).not.toContain('colors.ink');
+});
+
+test('an oversized recipe or token address is withheld even when public', () => {
+  const name = secret.repeat(24);
+  const result = failure(
+    fixture({
+      tokens: { colors: { [name]: { value: '#123456' } } },
+      recipes: {
+        [name]: { base: { padding: compiler.token(`colors.${name}`) } },
+      },
+    }),
+  );
+  expect(result.context).toEqual({ field: 'base', entity: null, token: null });
+});
+
+test('recipe CSS failures preserve the warm verdict and the same record in both check views', async () => {
+  const project = await openAgentProject();
+  try {
+    const rev = await project.revision();
+    const definition = project.definition();
+    definition.recipes[secret] = {
+      visibility: 'private',
+      base: { display: secret, padding: compiler.token('colors.blue.500') },
+    };
+    await project.session.applyChanges({ ...emptyMutation(rev), definition });
+    const current = await project.revision();
+    const sdk = await project.session.validate(current);
+    expect(sdk.ok).toBe(false);
+    expect(JSON.stringify(sdk)).not.toMatch(
+      /definitionSentinel|colors\.blue\.500|#2563eb/,
+    );
+    const checks = [];
+    for (const view of ['compact', 'detail']) {
+      const check = await project.dispatch('check', { rev: current }, { view });
+      expect(check).toMatchObject({
+        failure: { stage: 'bootstrap' },
+        result: { document: { ok: false, diagnosticsTotal: 2 } },
+      });
+      checks.push(check.result.document.diagnostics);
+      for (const [
+        index,
+        entry,
+      ] of check.result.document.diagnostics.entries()) {
+        expect(entry).toMatchObject({
+          role: 'design-system',
+          source: { label: 'design-system', file: null },
+          cause: { class: 'definition', reason: entry.rule },
+          fixes: [
+            {
+              kind: 'edit-design-system-definition',
+              applicability: 'not-applicable',
+            },
+          ],
+          next: [{ step: 'report' }],
+          candidates: [],
+          candidatesTotal: 0,
+          candidatesQuery: {},
+          identity: null,
+          relations: [],
+        });
+        const read = await readRecord(
+          project.dispatch,
+          current,
+          { kind: 'diagnostic', index },
+          262144,
+          view,
+        );
+        expect(JSON.parse(read.text)).toEqual(entry);
+      }
+      expect(JSON.stringify(check)).not.toMatch(
+        /definitionSentinel|colors\.blue\.500|#2563eb/,
+      );
+    }
+    expect(checks[0]).toEqual(checks[1]);
+  } finally {
+    await project.close();
+  }
+});
+
+test('a definition file reports the compound CSS site without its path or names', () => {
+  const project = freshCopyOf('valid');
+  const definitionFile = `${secret}.mjs`;
+  fs.writeFileSync(
+    path.join(project, definitionFile),
+    `export default ${JSON.stringify({
+      systemId: 'recipe-css-file',
+      recipes: {
+        [secret]: {
+          visibility: 'private',
+          variants: { [axis]: { ...variants[axis], other: {} } },
+          compoundVariants: [
+            { [axis]: 'other', css: { display: 'block' } },
+            { [axis]: value, css: { display: secret } },
+          ],
+        },
+      },
+    })}`,
+  );
+  fs.writeFileSync(
+    path.join(project, 'pandamstyle.config.js'),
+    `module.exports = ${JSON.stringify({
+      definition: `./${definitionFile}`,
+      roots: ['./src'],
+      outDir: './generated',
+    })}`,
+  );
+  const result = runBuild(project);
+  expect(result.status).toBe(1);
+  expect(result.stderr).not.toContain(secret);
+  expect(result.stderr.split('PMS_JSON:')[0]).not.toContain(project);
+  expect(result.diagnostics).toHaveLength(1);
+  // The CLI's existing project identity is the root path.
+  const [{ revision, ...record }] = result.diagnostics;
+  expect(revision.projectId).toBe(project);
+  expect(JSON.stringify(record)).not.toContain(project);
+  expect(record).toMatchObject({
+    code: 'PMS_FORBIDDEN_VALUE',
+    rule: 'definition.recipes.css.structural-domain',
+    role: 'design-system',
+    context: {
+      compoundIndex: 1,
+      field: 'css',
+      entity: privateOrdinal('recipe', 0),
+    },
+    candidates: [],
+    repair: { applicable: false },
+  });
 });
