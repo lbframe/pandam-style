@@ -15,7 +15,7 @@ import {
   AGENT_PROTOCOL_VERSION,
 } from '../../protocol/envelope.js';
 import { REGISTRY } from '../registry.js';
-import { stringBytes } from '../schema.js';
+import { stringBytes, validateSchema } from '../schema.js';
 import {
   keyIdOf,
   readDescriptor,
@@ -53,6 +53,9 @@ const DESCRIPTOR_NAME = /^[0-9a-f]{16}-[0-9a-f]{16}\.json$/;
 /** What this client offers and accepts in a negotiation (R2). */
 const OFFERED_BRIDGE_VERSIONS = Object.freeze([BRIDGE_VERSION]);
 const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([AGENT_PROTOCOL_VERSION]);
+// The schema `session.attach` itself applies to an `outDir` (§3.9).
+const ATTACH_OUT_DIR =
+  REGISTRY.byName['session.attach'].input.properties.outDir;
 /** The largest limits this client accepts from an owner: its own. */
 const CLIENT_CAPS = Object.freeze({
   maxRequestBytes: REGISTRY.request.maxRequestBytes,
@@ -125,23 +128,18 @@ function ancestors(dir) {
 }
 
 /**
- * Finds the advertised owners of `projectDir` (§3.9 steps 1–2). Returns the
- * runtime directory handle holding them and the candidates, or throws.
+ * Lists the advertised owners of `projectDir` and its ancestors (§3.9 step 1,
+ * §3.11): every valid descriptor of the first runtime directory that holds
+ * one of their names. Returns `{ project, roots, handle, valid, invalid,
+ * unusable }`; `handle` is `null` when no directory holds such a name, else
+ * the caller closes it. Nothing is created, connected to or executed.
  */
-function findOwners({
-  projectDir,
-  projectId,
-  outDir,
-  runtimeDir,
-  env,
-  tmpdir,
-}) {
+export function advertisedOwners({ projectDir, runtimeDir, env, tmpdir }) {
   if (!anchoringAvailable())
     throw unsupported('anchoring-unavailable', 'feature:owner-bridge');
   const project = canonicalPath(projectDir);
-  const prefixes = ancestors(project).map(rootPrefixOf);
-  const wantedOutDir =
-    outDir == null ? null : canonicalPath(path.resolve(project, outDir));
+  const roots = ancestors(project);
+  const prefixes = roots.map(rootPrefixOf);
   let unusable = false;
   for (const candidate of runtimeDir == null
     ? runtimeDirCandidates({ env, tmpdir })
@@ -169,42 +167,70 @@ function findOwners({
     }
     const valid = [];
     let invalid = 0;
-    for (const file of names) {
+    for (const file of names.sort()) {
       const name = file.slice(0, -'.json'.length);
       const read = readDescriptor(handle, name);
       if (read.descriptor == null) {
         if (read.problem === 'descriptor-invalid') invalid += 1;
         continue;
       }
-      const d = read.descriptor;
-      if (projectId != null && d.projectId !== projectId) continue;
-      if (wantedOutDir != null && d.outDir !== wantedOutDir) continue;
-      valid.push({ name, descriptor: d });
+      valid.push({ name, descriptor: read.descriptor });
     }
-    if (valid.length === 0) {
-      handle.close();
-      throw ownerRequired(invalid > 0 ? 'descriptor-invalid' : 'owner-absent');
-    }
-    if (valid.length > 1) {
-      handle.close();
-      throw new AgentError({
-        outcome: 'invalid-input',
-        code: AgentCodes.INVALID_REQUEST,
-        reason: 'owner-ambiguous',
-        stage: 'execution',
-        context: {
-          total: valid.length,
-          // Unverified descriptor data, bounded: choose one with `outDir`.
-          outDirs: valid
-            .slice(0, 8)
-            .map(({ descriptor }) => path.relative(project, descriptor.outDir))
-            .filter((value) => stringBytes(value) <= 256),
-        },
-      });
-    }
-    return { handle, ...valid[0] };
+    return { project, roots, handle, valid, invalid, unusable };
   }
-  throw ownerRequired(unusable ? 'runtime-dir-unusable' : 'owner-absent');
+  return { project, roots, handle: null, valid: [], invalid: 0, unusable };
+}
+
+/**
+ * Finds the one advertised owner of `projectDir` that the input selects (§3.9
+ * steps 1–2). Returns the runtime directory handle holding it and the
+ * candidate, or throws.
+ */
+function findOwners({
+  projectDir,
+  projectId,
+  outDir,
+  runtimeDir,
+  env,
+  tmpdir,
+}) {
+  const listed = advertisedOwners({ projectDir, runtimeDir, env, tmpdir });
+  const { project, handle } = listed;
+  if (handle == null)
+    throw ownerRequired(
+      listed.unusable ? 'runtime-dir-unusable' : 'owner-absent',
+    );
+  const wantedOutDir =
+    outDir == null ? null : canonicalPath(path.resolve(project, outDir));
+  const valid = listed.valid.filter(
+    (candidate) =>
+      (projectId == null || candidate.descriptor.projectId === projectId) &&
+      (wantedOutDir == null || candidate.descriptor.outDir === wantedOutDir),
+  );
+  if (valid.length === 0) {
+    handle.close();
+    throw ownerRequired(
+      listed.invalid > 0 ? 'descriptor-invalid' : 'owner-absent',
+    );
+  }
+  if (valid.length > 1) {
+    handle.close();
+    throw new AgentError({
+      outcome: 'invalid-input',
+      code: AgentCodes.INVALID_REQUEST,
+      reason: 'owner-ambiguous',
+      stage: 'execution',
+      context: {
+        total: valid.length,
+        // Unverified descriptor data, bounded: choose one with `outDir`.
+        outDirs: valid
+          .slice(0, 8)
+          .map(({ descriptor }) => path.relative(project, descriptor.outDir))
+          .filter((value) => stringBytes(value) <= 256),
+      },
+    });
+  }
+  return { handle, ...valid[0] };
 }
 
 /**
@@ -229,7 +255,7 @@ export async function connectOwner({
       env,
       tmpdir,
     });
-    const { handle, name, descriptor } = found;
+    const { handle, descriptor } = found;
     // The agent protocol versions both sides may use: requested, advertised
     // and spoken by this client. Every response is checked against them.
     const agreed = SUPPORTED_PROTOCOL_VERSIONS.filter(
@@ -246,7 +272,7 @@ export async function connectOwner({
       handle.close();
       throw unsupported('protocol-version', 'protocol-version');
     }
-    const key = readKey(handle, name);
+    const key = readKey(handle, found.name);
     const stale = key == null || keyIdOf(key.text) !== descriptor.keyId;
     if (stale) {
       handle.close();
@@ -255,8 +281,62 @@ export async function connectOwner({
       if (key == null) throw ownerRequired('owner-unreachable');
       throw staleDescriptor();
     }
-    return handshake({ handle, name, descriptor, key, agreed });
+    return handshake({ handle, name: found.name, descriptor, key, agreed });
   }
+}
+
+/**
+ * The `session.attach` input that names one advertised owner: its
+ * `projectId` and, when its `outDir` can be written as a path inside the
+ * project (the only form that input accepts), its `outDir`.
+ */
+function selectorOf(project, descriptor) {
+  const outDir = path.relative(project, descriptor.outDir);
+  return {
+    projectId: descriptor.projectId,
+    ...(validateSchema(ATTACH_OUT_DIR, outDir) == null ? { outDir } : {}),
+  };
+}
+
+/**
+ * The standalone probe (§3.10 step 1). Returns the `session.attach` input
+ * that reaches an owner of `projectDir` or of one of its ancestors, or `null`.
+ *
+ * Each advertised owner is tried through `connectOwner` itself, with the
+ * input that names it. So an owner counts exactly when `session.attach` with
+ * the returned input, from the same `projectDir`, completes the handshake:
+ * the search scope and the selection are those of attach by construction.
+ * Every candidate is tried, so a stale descriptor never hides a live owner.
+ * An owner that cannot be reached, authenticated or told apart by that input
+ * does not count: the output lease then decides. The probing connection is
+ * closed at once.
+ */
+export async function attachableOwner({
+  projectDir,
+  runtimeDir = null,
+  env = process.env,
+  tmpdir,
+} = {}) {
+  const listed = advertisedOwners({ projectDir, runtimeDir, env, tmpdir });
+  listed.handle?.close();
+  for (const { descriptor } of listed.valid) {
+    const selector = selectorOf(listed.project, descriptor);
+    try {
+      const connection = await connectOwner({
+        projectDir,
+        ...selector,
+        runtimeDir,
+        env,
+        tmpdir,
+      });
+      connection.close();
+      return selector;
+    } catch (error) {
+      // An outcome of §3.12 is "not attachable"; anything else is a fault.
+      if (!(error instanceof AgentError)) throw error;
+    }
+  }
+  return null;
 }
 
 /**

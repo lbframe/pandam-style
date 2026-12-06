@@ -251,6 +251,60 @@ function leaseNames(outDir) {
     .filter((line) => line.trim().endsWith(name)).length;
 }
 
+/**
+ * The import graph of agent-layer modules, from Rollup's module graph (nothing
+ * is generated). For each entry: `static`, every `src/` module it reaches
+ * through static imports alone, and `dynamic`, every `import()` edge found in
+ * that closure as `[importer, imported]`. A dynamically imported module is
+ * recorded and not loaded: what it reaches is not part of the entry's graph.
+ */
+function importGraphs(entries) {
+  const COMPILER = path.resolve(__dirname, '../..');
+  const script = `
+import path from 'node:path';
+import { rollup } from 'rollup';
+import json from '@rollup/plugin-json';
+const [compiler, ...entries] = process.argv.slice(1);
+const src = path.join(compiler, 'src') + path.sep;
+const rel = (id) => path.relative(compiler, id);
+const out = {};
+for (const entry of entries) {
+  const infos = new Map();
+  const edges = [];
+  const collect = {
+    name: 'collect',
+    resolveDynamicImport(specifier, importer) {
+      const id = typeof specifier === 'string' && specifier.startsWith('.') ? path.resolve(path.dirname(importer), specifier) : String(specifier);
+      edges.push([importer, id]);
+      return { id, external: true };
+    },
+    buildEnd() { for (const id of this.getModuleIds()) infos.set(id, this.getModuleInfo(id)); },
+  };
+  const bundle = await rollup({ input: path.join(compiler, entry), external: (id) => !id.startsWith('.') && !path.isAbsolute(id), plugins: [json(), collect], onwarn() {} });
+  await bundle.close();
+  const reached = new Set();
+  const queue = [path.join(compiler, entry)];
+  while (queue.length > 0) {
+    const id = queue.pop();
+    if (reached.has(id) || !infos.has(id)) continue;
+    reached.add(id);
+    queue.push(...infos.get(id).importedIds);
+  }
+  out[entry] = {
+    static: [...reached].filter((id) => id.startsWith(src)).map(rel).sort(),
+    dynamic: edges.filter(([importer]) => reached.has(importer)).map(([importer, id]) => [rel(importer), path.isAbsolute(id) ? rel(id) : id]),
+  };
+}
+process.stdout.write(JSON.stringify(out));`;
+  return JSON.parse(
+    require('child_process').execFileSync(
+      process.execPath,
+      ['--input-type=module', '-e', script, COMPILER, ...entries],
+      { cwd: COMPILER, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+    ),
+  );
+}
+
 /** The (outcome, code, reason) of an envelope is one its entry declares. */
 function expectDeclared(envelope, operation = envelope.operation) {
   const entry = compiler.REGISTRY.byName[operation];
@@ -281,6 +335,7 @@ module.exports = {
   frames,
   handshake,
   hashTree,
+  importGraphs,
   leaseNames,
   makeRuntimeDir,
   onCleanup,
