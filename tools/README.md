@@ -78,7 +78,9 @@ host modes. Passing the local check yields a report even when qualification is
 `blocked`. The outstanding rows name the evidence required from #29, #31 and #33,
 the final tarballs, CSP and runtime, provider evaluations, and independent
 review. Add `--require-complete` to exit nonzero while any required row is open.
-Run the check with the same Linux prerequisites as the static job.
+Run the check with the same Linux prerequisites as the static job and a short,
+unique `TMPDIR` such as `$(mktemp -d /var/tmp/pm.XXXXXXXX)` for the audit
+fixture's Unix socket.
 
 ## Qualification browser
 

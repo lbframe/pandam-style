@@ -44,7 +44,8 @@ jobs:
         if: ${{ !cancelled() }}
         id: agent-conformance
         run: |
-          scratch=$(mktemp -d /var/tmp/pms-conformance.XXXXXXXX)
+          # The audit fixture creates a pathname Unix socket below TMPDIR.
+          scratch=$(mktemp -d /var/tmp/pm.XXXXXXXX)
           trap 'rm -rf -- "$scratch"' EXIT
           mkdir "$scratch/tmp" "$scratch/yarn"
           export TMPDIR="$scratch/tmp" YARN_CACHE_FOLDER="$scratch/yarn"
