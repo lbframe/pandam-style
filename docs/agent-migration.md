@@ -61,6 +61,22 @@ Keep each batch small enough to compile and review independently. Preserve
 classes, component props, stylesheet order, responsive behavior, interaction
 states and markup semantics unless the user explicitly authorizes a change.
 
+## Machine workflow status
+
+The compiler has an internal preflight for a project-declared, reviewed
+version pair and a batch of up to 32 paths. It binds exact replacement bytes
+and their source preconditions to the candidate revision and design-system
+identity. A file with an unresolved declaration stays in its existing styling
+system. The apply preflight requires a host-issued `mutate-sources` grant and
+an explicit path scope before it requests the current candidate base.
+
+`migration.plan` and `migration.apply` remain planned in the operation
+registry. Applying a batch requires the owner-side checked candidate,
+journaled source writer and recovery from AG-07.3, plus project-declared
+baseline and regression evidence from AG-09.2. Unresolved declarations may
+need an authorized design-system extension through AG-08.1. Use the batch
+procedure below for the available agent workflow.
+
 ## Review-required changes
 
 Stop for review before transforming when behavior depends on:

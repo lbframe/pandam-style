@@ -95,6 +95,16 @@ reviewedOverrides:
       - path: packages/agent/mcp/discovery.js
         sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
   - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.migration-batch-preflight
+    value: implemented
+    contractRef: packages/compiler/src/agent/migration/batch.js
+    reason: "The private batch planner binds declared replacements and excluded gaps to source, revision and vocabulary identities. Apply preflight checks the source grant and paths before capturing owner state."
+    reviewWhen: "When migration batch admission, identity, handoff, or publication status changes."
+    evidence:
+      - path: packages/compiler/src/agent/migration/batch.js
+        sha256: b0ccbbbdaff3ac6e22599a81be2524aa329adb5f5f603c31510a18478bc2157d
+  - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.constraints-semantic-authority
     value: implemented
