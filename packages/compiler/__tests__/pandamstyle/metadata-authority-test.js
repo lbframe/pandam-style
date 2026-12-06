@@ -352,7 +352,7 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
     }
   });
 
-  test('build-system reads semantics only for the example stage', () => {
+  test('build-system reads semantics only for canonical snapshot assembly and example validation', () => {
     const file = path.join(
       REPO,
       'packages/compiler/src/design-system/registry/build-system.js',
@@ -362,6 +362,7 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
       text.split('\n')[line - 1].trim(),
     );
     expect(lines).toEqual([
+      'semantics: policy.semantics,',
       'if (!declaresExamples(registry.semantics)) return [];',
       'const entities = semanticEntities(registry.semantics, vocabulary);',
     ]);

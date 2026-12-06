@@ -48,13 +48,15 @@ const EXPECTED = {
       'lib/index.mjs',
       'lib/config.mjs',
       'lib/host.mjs',
+      'lib/agent.mjs',
       'lib/cli.mjs',
       'bin/pms-build.js',
       'types/index.d.ts',
       'types/config.d.ts',
       'types/host.d.ts',
+      'types/agent.d.ts',
     ],
-    exports: ['.', './config', './host', './package.json'],
+    exports: ['.', './config', './host', './agent', './package.json'],
   },
   '@pandamstyle/vite': {
     directory: path.join(REPO, 'packages/vite'),
@@ -386,6 +388,8 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
     assert.equal(manifest.exports['.'].import, './lib/index.mjs');
     assert.equal(manifest.exports['./config'].import, './lib/config.mjs');
     assert.equal(manifest.exports['./host'].import, './lib/host.mjs');
+    assert.equal(manifest.exports['./agent'].import, './lib/agent.mjs');
+    assert.equal(manifest.exports['./agent'].types, './types/agent.d.ts');
     assert.equal(manifest.bin?.['pms-build'], './bin/pms-build.js');
     assert(!Object.hasOwn(dependencies, '@pandamstyle/vite'));
     assert(!Object.hasOwn(dependencies, '@pandamstyle/next'));
@@ -959,6 +963,7 @@ assert.deepEqual(Object.keys(core).sort(), ['ABI_VERSION', 'PmsSelectionError', 
 assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes', 'DIAGNOSTICS_RESULT_KIND', 'DIAGNOSTICS_RESULT_SCHEMA_VERSION', 'PmsError', 'createProjectSession', 'formatDiagnostic']);
 assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'patternStyles', 'token']);
 assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createHostBridge']);
+assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/agent')), ['startOwnerBridge']);
 assert.equal(compiler.COMPILER_ABI_VERSION, core.ABI_VERSION);
 
 const resolved = {};
@@ -971,6 +976,7 @@ for (const [specifier, relativeTarget] of [
   ['@pandamstyle/compiler', 'lib/index.mjs'],
   ['@pandamstyle/compiler/config', 'lib/config.mjs'],
   ['@pandamstyle/compiler/host', 'lib/host.mjs'],
+  ['@pandamstyle/compiler/agent', 'lib/agent.mjs'],
   ['@pandamstyle/compiler/package.json', 'package.json'],
 ]) {
   const packageName = specifier === '@pandamstyle/core' ? '@pandamstyle/core' : '@pandamstyle/compiler';
