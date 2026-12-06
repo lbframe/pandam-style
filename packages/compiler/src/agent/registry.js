@@ -191,7 +191,7 @@ export const SCHEMA_FAILURE_KEYWORDS = Object.freeze([
   'maxItems',
 ]);
 
-/** `maxLength` → `schema-max-length`: reasons are kebab-case ids. */
+/** `maxLength` becomes `schema-max-length`: reasons are kebab-case ids. */
 export function schemaFailureReason(keyword) {
   return `schema-${keyword.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}`;
 }

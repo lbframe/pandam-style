@@ -14,6 +14,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, `formatDiagnostic`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
+| `@pandamstyle/compiler/agent` | `startOwnerBridge` and owner bridge types for compiler integrations. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
 | `@pandamstyle/rsbuild` | `pandamstyle(options)` Rsbuild plugin. |
@@ -21,6 +22,17 @@ The current package manifests define these public entry points:
 Do not import package-private files or infer an export from an internal source
 module. The consumer authoring API is the host-generated design-system module,
 not direct calls to internal compiler functions.
+
+On Linux, `startOwnerBridge({ session, host, grants, watchRoots })` advertises
+an initialized session from the compiler SDK. The default grant is `consult`.
+Pass absolute host watch roots to keep bridge files out of watched trees.
+The call returns a promise with a synchronous `withdraw()` method. Withdrawal
+removes the registration's files and prevents further advertisement. Accepted
+connections can still use the session until the bridge closes. If startup was
+withdrawn before acquiring a listener, the promise can resolve with reason
+`withdrawn`. If it resolves with `started: true`, await the result's `close()`
+before closing the session, even after withdrawal. Close attempts every bridge
+release step before reporting a cleanup failure.
 
 ## Host option types
 
