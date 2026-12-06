@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { repairChecks } from './repair/comparison.js';
 import {
   AgentCodes,
   AgentError,
@@ -408,6 +409,8 @@ export function createDispatchCore({
         hooks: entry.requires.binding === 'session' ? hooks : null,
         beforeStart,
         signal: entry.cancellation === 'in-flight' ? signal : undefined,
+        repairCheck:
+          entry.name === 'candidate.check' ? repairChecks.get(request) : null,
         budget: { remaining: maxResponseBytes - viewLimits.frameMax },
         binding: { bootstrapFailure: () => bootstrap, candidateScope },
         grants: grantsOf(capability, key),

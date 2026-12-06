@@ -181,7 +181,7 @@ function readPage(ctx, value, identities) {
 
 export function candidateOperation(operation) {
   return async (ctx) => {
-    const { hooks, input, beforeStart, signal } = ctx;
+    const { hooks, input, beforeStart, signal, repairCheck } = ctx;
     const scope = ctx.binding.candidateScope;
     let response = await hooks.candidateStart(beforeStart, (owner) => {
       try {
@@ -190,7 +190,14 @@ export function candidateOperation(operation) {
         const manager = owner.manager(scope.createManager);
         return operation === 'create'
           ? manager.startCreate(base, input.changes, scope)
-          : manager.operate(operation, input, scope, owner.revision, signal);
+          : manager.operate(
+              operation,
+              input,
+              scope,
+              owner.revision,
+              signal,
+              repairCheck?.baseline,
+            );
       } catch (error) {
         const reason = scope.reasonOf(error);
         if (reason == null) throw error;
@@ -205,6 +212,8 @@ export function candidateOperation(operation) {
       );
     }
     const { value, identities } = response;
+    if (repairCheck != null)
+      repairCheck.comparison = value.repairComparison ?? null;
     if (operation === 'read' && value.receipt != null)
       return readPage(ctx, value, identities);
     const classified =

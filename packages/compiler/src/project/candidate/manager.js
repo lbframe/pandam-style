@@ -304,7 +304,7 @@ export function createCandidateManager(jobs, limits) {
       record.payloadDigest = digestCandidateData(record.payload);
       transition(record, 'checked');
     }
-    return (run.settled = result(
+    const checked = result(
       record,
       record.failure ??
         (record.payload?.verdict.complete === false
@@ -312,10 +312,18 @@ export function createCandidateManager(jobs, limits) {
           : record.payload?.verdict.ok === false
             ? 'candidate-invalid'
             : null),
-    ));
+    );
+    if (
+      record.evidenceDigest != null &&
+      record.payload?.verdict.complete &&
+      message.probeResult.repairComparison != null
+    ) {
+      checked.repairComparison = message.probeResult.repairComparison;
+    }
+    return (run.settled = checked);
   }
 
-  function startCheck(record, changeHash, signal) {
+  function startCheck(record, changeHash, signal, repairBaseline) {
     if (
       record.state === 'stale' ||
       record.run?.stop === 'base-revision-advanced'
@@ -325,6 +333,12 @@ export function createCandidateManager(jobs, limits) {
     if (record.run != null) reject('check-concurrency');
     if (record.state !== 'created') reject('already-checked');
     if (signal?.aborted) reject('before-start');
+    if (
+      repairBaseline != null &&
+      canonicalSize(repairBaseline) > limits.resultBytes
+    ) {
+      reject('result-limit');
+    }
     const run = { job: null, stop: null, discard: false, settled: null };
     const subscription =
       signal == null
@@ -345,6 +359,7 @@ export function createCandidateManager(jobs, limits) {
         captured: packages,
         changes: record.changes,
         includeOutputs: true,
+        ...(repairBaseline == null ? {} : { repairBaseline }),
       },
     });
     if (job.refused === 'check-concurrency') {
@@ -360,7 +375,7 @@ export function createCandidateManager(jobs, limits) {
     };
   }
 
-  function operate(operation, input, scope, current, signal) {
+  function operate(operation, input, scope, current, signal, repairBaseline) {
     const record = table.get(input.candidateId);
     if (record == null || record.scope !== scope || record.run?.discard)
       reject('unknown-candidate');
@@ -377,7 +392,7 @@ export function createCandidateManager(jobs, limits) {
       };
     }
     if (operation === 'check')
-      return startCheck(record, input.changeHash, signal);
+      return startCheck(record, input.changeHash, signal, repairBaseline);
     if (operation === 'read') return result(record);
     const discard = operation === 'discard';
     const run = record.run;
