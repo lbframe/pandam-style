@@ -10,7 +10,9 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
+const { pathToFileURL } = require('url');
+const { promisify } = require('util');
 const {
   cleanup,
   compiler,
@@ -22,6 +24,9 @@ const {
 } = require('./agent-bridge-support');
 const { openProject } = require('./session-helpers');
 const BIN = path.resolve(__dirname, '../../../agent/bin/pandamstyle-agent.js');
+const MCP_DISCOVERY = pathToFileURL(
+  path.resolve(__dirname, '../../../agent/mcp/discovery.js'),
+).href;
 const sessionInput = JSON.stringify({
   config: 'pandamstyle.config.js',
   mode: 'standalone',
@@ -91,6 +96,84 @@ function answer(
     });
   return frame;
 }
+
+test('MCP discovery projects the local registry also described by the CLI', async () => {
+  const { project } = openProject('valid');
+  const runtime = makeRuntimeDir();
+  const { stdout, stderr } = await promisify(execFile)(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `import { loadMcpTools } from ${JSON.stringify(MCP_DISCOVERY)};
+       console.log(JSON.stringify(await Promise.all(process.argv.slice(1).map(loadMcpTools))));`,
+      project,
+      path.join(project, 'missing'),
+    ],
+    { env: { ...process.env, XDG_RUNTIME_DIR: path.dirname(runtime) } },
+  );
+  expect(stderr).toBe('');
+  const [tools, withoutProject] = JSON.parse(stdout);
+  expect(tools).toEqual(withoutProject);
+
+  const frame = answer(
+    await createCli(
+      project,
+      runtime,
+    )(['protocol.operations', '--view', 'detail']).done,
+    0,
+    'protocol.operations',
+  );
+  const records = frame.result.page.records;
+  expect(records.map(({ name }) => name)).toEqual(compiler.REGISTRY.names);
+  const implemented = compiler.REGISTRY.entries.filter(
+    (entry) =>
+      entry.status === 'implemented' &&
+      entry.effects.every(({ kind }) => kind !== 'executes-config'),
+  );
+  expect(tools.map(({ name }) => name)).toEqual(
+    implemented.map(({ name }) => name),
+  );
+  expect(tools.map(({ name }) => name)).not.toContain('session.open');
+
+  for (const tool of tools) {
+    const record = records.find(({ name }) => name === tool.name);
+    const canonical = compiler.REGISTRY.byName[tool.name];
+    expect(tool.inputSchema).toEqual(record.input);
+    expect(tool.inputSchema).toEqual(canonical.input);
+    expect(tool.description.startsWith(canonical.summary + ' ')).toBe(true);
+    expect(tool.description).toContain(
+      `Requires grant ${canonical.requires.grant ?? 'none'}, binding ${canonical.requires.binding}, revision ${canonical.requires.revision}.`,
+    );
+    for (const { id } of canonical.preconditions)
+      expect(tool.description).toContain(id);
+    const contract = tool.description.slice(canonical.summary.length + 1);
+    const effectDeclaration = contract.match(/Effects are (.+?)\./)[1];
+    expect(effectDeclaration.split(', ')).toEqual(
+      record.effects.map(
+        ({ kind, detail, grant }) =>
+          [kind, detail].filter(Boolean).join(':') +
+          (grant ? ` (grant ${grant})` : ''),
+      ),
+    );
+    expect(record.effects).toEqual(canonical.effects);
+    expect(contract).toContain(`Retry policy is ${canonical.retry.policy}`);
+    expect(contract).toContain(`Cancellation is ${canonical.cancellation}.`);
+    expect(contract).toContain(`Views are ${canonical.views.join(', ')}.`);
+    expect(tool.annotations.idempotentHint).toBe(canonical.retry.idempotent);
+    if (
+      canonical.effects.some(
+        ({ kind }) =>
+          kind.startsWith('writes-') || kind === 'session-lifecycle',
+      )
+    )
+      expect(tool.annotations.readOnlyHint).toBe(false);
+  }
+  expect(
+    tools.find(({ name }) => name === 'check').annotations.readOnlyHint,
+  ).toBe(true);
+  expect(fs.existsSync(runtime)).toBe(false);
+});
 
 test('pre-session refusals, read-only discovery, explicit attach and bounded stdin', async () => {
   const { project } = openProject('valid');

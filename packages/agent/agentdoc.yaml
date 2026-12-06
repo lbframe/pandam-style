@@ -2,12 +2,13 @@ apiVersion: agentdoc.dev/v1
 kind: Component
 metadata:
   name: agent
-  description: Machine-only CLI for the compiler agent protocol.
+  description: Machine-only CLI and local MCP discovery for the compiler agent protocol.
 spec:
   type: cli
   system: pandamstyle
   context:
     docs:
+      - packages/agent/README.md
       - docs/architecture/adr/0011-agent-tooling-package.md
       - docs/architecture/ag-02.5-sdk-cli.md
       - docs/architecture/package-architecture-v1.md
