@@ -32,6 +32,8 @@ async function bind(project, candidateLimits) {
   });
   const capability = binding.mintCapability({ grants: ['simulate'] });
   return {
+    binding,
+    capability,
     dispose: () => binding.dispose(),
     dispatch: (action, input, options = {}) =>
       binding.dispatch(request(`candidate.${action}`, input), {
@@ -71,6 +73,267 @@ async function create(dispatch, rev, changes) {
 }
 
 const ownerHooks = (project) => project.session[compiler.AGENT_SESSION_HOOKS];
+
+async function repairProposal(
+  project,
+  revision,
+  value,
+  { literal = "'spacing.sm'", helperText = 'token', ...overrides } = {},
+) {
+  const source = fs.readFileSync(project.fixture.src(page), 'utf8');
+  const start = source.indexOf(literal);
+  const helper = source.indexOf(helperText);
+  const base = await ownerHooks(project).candidateBase(revision);
+  return compiler.prepareRepairProposal(base, {
+    file: page,
+    role: 'page',
+    source,
+    requests: [
+      {
+        kind: 'use-declared-token',
+        revision,
+        applicability: 'valid-choice',
+        value,
+        site: {
+          file: page,
+          kind: 'token-path',
+          sourceDigest: sha256(source),
+          via: 'direct',
+          node: { start, end: start + literal.length, type: 'StringLiteral' },
+          helper: {
+            start: helper,
+            end: helper + helperText.length,
+            type: 'ImportSpecifier',
+          },
+        },
+      },
+    ],
+    ...overrides,
+  });
+}
+
+qualifiedTest(
+  'repair simulation shares the candidate budget and verdict while preserving the published owner',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability, dispatch } = await bind(project, {
+      capacity: 1,
+    });
+    const revision = await project.revision();
+    let watcher;
+    try {
+      await project.session.validate(revision);
+      await project.session.compile(revision);
+      const ticket = await project.session.preparePublication(revision);
+      const before = await observe(project, revision);
+      const listener = jest.fn();
+      watcher = await project.session.watch({
+        debounceMs: 20,
+        onRevision: listener,
+        onError: listener,
+        onResync: listener,
+      });
+      const proposal = await repairProposal(project, revision, 'spacing.md');
+      expect(proposal).toMatchObject({
+        status: 'prepared',
+        revision,
+        decision: 'caller',
+        proposalDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+      });
+      const { proposalDigest } = proposal;
+      expect(await repairProposal(project, revision, 'spacing.md')).toEqual(
+        proposal,
+      );
+      expect(
+        (await repairProposal(project, revision, 'spacing.lg')).proposalDigest,
+      ).not.toBe(proposalDigest);
+      expect(
+        await repairProposal(project, revision, undefined, { role: 'system' }),
+      ).toMatchObject({ status: 'refused', reason: 'role-denied' });
+      expect(await repairProposal(project, revision, undefined)).toMatchObject({
+        status: 'refused',
+        reason: 'choice-required',
+        next: [{ step: 'choose-candidate' }],
+      });
+      const simulate = (
+        record = proposal,
+        digest = proposalDigest,
+        grant = capability,
+      ) =>
+        compiler.simulateRepairProposal(binding, record, digest, {
+          capability: grant,
+        });
+      expect(await simulate({ ...proposal })).toMatchObject({
+        status: 'refused',
+        reason: 'unknown-proposal',
+      });
+      expect(await simulate(proposal, '0'.repeat(64))).toMatchObject({
+        status: 'refused',
+        reason: 'proposal-mismatch',
+      });
+      expect(
+        await simulate(
+          proposal,
+          proposalDigest,
+          binding.mintCapability({ grants: ['consult'] }),
+        ),
+      ).toMatchObject({ status: 'refused', outcome: 'denied-access' });
+
+      const candidate = await create(dispatch, revision, proposal.changes);
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        reason: 'candidate-capacity',
+      });
+      const checked = await dispatch('check', candidate);
+      expect(checked.outcome).toBe('success');
+      await dispatch('discard', { candidateId: candidate.candidateId });
+
+      const simulated = await simulate();
+      expect(simulated).toMatchObject({
+        status: 'simulated',
+        proposalDigest,
+        decision: 'caller',
+        effects: { visualIntent: 'unverified' },
+        simulation: {
+          verdict: { complete: true, ok: true },
+          receipt: {
+            base: { revision, designSystem: proposal.designSystem },
+            changeHash: proposal.changeHash,
+            inputDigest: checked.result.receipt.inputDigest,
+            evidenceDigest: checked.result.receipt.evidenceDigest,
+            payloadDigest: checked.result.receipt.payloadDigest,
+          },
+        },
+      });
+      expect(
+        await dispatch('read', {
+          candidateId: simulated.simulation.receipt.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
+
+      // An AST-valid choice supplied by the private caller still has to pass
+      // the canonical worker; here the token exists in the wrong category.
+      const invalid = await repairProposal(project, revision, 'radii.lg');
+      expect(await simulate(invalid, invalid.proposalDigest)).toMatchObject({
+        status: 'refused',
+        reason: 'candidate-invalid',
+        simulation: {
+          verdict: { complete: true, ok: false },
+          counts: { diagnostics: expect.any(Number) },
+        },
+      });
+      await delay(80);
+      expect(listener).not.toHaveBeenCalled();
+      expect(await observe(project, revision)).toEqual(before);
+      expect((await project.session.commitPrepared(ticket)).revision).toEqual(
+        revision,
+      );
+    } finally {
+      watcher?.close();
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'an aliased token repair can pass in isolation while the diagnosed owner still fails',
+  async () => {
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        const file = fixture.src(page);
+        const source = fs.readFileSync(file, 'utf8');
+        fs.writeFileSync(
+          file,
+          source
+            .replace('create, token,', 'create, token as t,')
+            .replaceAll('token(', 't(')
+            .replace('spacing.sm', 'spacing.absent'),
+        );
+      },
+    });
+    const { binding, capability } = await bind(project);
+    const rev = await project.revision();
+    try {
+      expect(await project.session.validate(rev)).toMatchObject({ ok: false });
+      const before = await observe(project, rev);
+      const proposal = await repairProposal(project, rev, 'spacing.sm', {
+        literal: "'spacing.absent'",
+        helperText: 'token as t',
+      });
+      expect(proposal.status).toBe('prepared');
+      expect(
+        await compiler.simulateRepairProposal(
+          binding,
+          proposal,
+          proposal.proposalDigest,
+          { capability },
+        ),
+      ).toMatchObject({
+        status: 'simulated',
+        simulation: { verdict: { complete: true, ok: true } },
+      });
+      expect(await observe(project, rev)).toEqual(before);
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'repair simulation refuses a proposal when its revision advances during the real check',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability } = await bind(project);
+    const rev = await project.revision();
+    let advance;
+    class AdvancingWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project') {
+          advance = project.session.applyChanges({
+            ...emptyMutation(rev),
+            definition: {
+              ...project.definition(),
+              meta: { description: 'Owner advanced during repair.' },
+            },
+          });
+        }
+      }
+    }
+    try {
+      await project.session.validate(rev);
+      await ownerHooks(project).ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: AdvancingWorker }),
+      );
+      const proposal = await repairProposal(project, rev, 'spacing.md');
+      const simulate = () =>
+        compiler.simulateRepairProposal(
+          binding,
+          proposal,
+          proposal.proposalDigest,
+          {
+            capability,
+          },
+        );
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        outcome: 'stale-revision',
+        reason: 'base-revision-advanced',
+        simulation: null,
+      });
+      expect((await advance).revision).not.toEqual(rev);
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        outcome: 'stale-revision',
+        reason: 'revision-mismatch',
+        simulation: null,
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
 
 qualifiedTest(
   'a tight result budget keeps artifact digests readable when bytes are dropped',

@@ -433,7 +433,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "Source review finds bounded candidate and affected lists, structured repairs and revision fields in the v1 envelope. The private edit builder checks parser sites against captured source digests and accepts only compiler-attested choices or equivalents in its synthetic test contract. Wiring public diagnostics and candidate simulation remains planned. This is reviewed source evidence."
+    reason: "Source review finds bounded candidate and affected lists, structured repairs and revision fields in the v1 envelope. The private repair adapter binds compiler-attested AST edits to source and region digests, revision and design-system identity. It checks prepared proposals through the host binding's gated candidate lifecycle and releases their candidate handles. The verdict describes compilation in isolation and leaves visual intent unverified. Connecting public diagnostics and registering repair operations remain planned."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -448,8 +448,12 @@ reviewedOverrides:
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
       - path: packages/compiler/src/agent/repair/edits.js
         sha256: ac0fdc5a698af5a6169a0e66d9282f93ac614bf0eff645c242171688a7a13f35
+      - path: packages/compiler/src/agent/repair/simulation.js
+        sha256: e8d72cc1d02b2b4e973f9e574e346a9a935da367a6889542a7bf5a392ebb87b2
       - path: packages/compiler/__tests__/pandamstyle/repair-edits-test.js
         sha256: 1aacac41144ab096a522e0518860013ff3d7d64a3e82dd6755f1d75fa4c5f9da
+      - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
+        sha256: 0b6478faf6a63e7ec4ed402961336e9c7947fcbba3579d5ab5fbfaad832906e9
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
@@ -1202,7 +1206,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: b4bd84e96f6f1d5388ec80af6c87c498f2dfe0b91df93eb0e9c7de2e6ce644c3
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 9c3c0a66b9cbc6ef0d11941b9d9753b08d52752cac4612e0c14560e3b04fe6b4
+        sha256: 0b6478faf6a63e7ec4ed402961336e9c7947fcbba3579d5ab5fbfaad832906e9
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
