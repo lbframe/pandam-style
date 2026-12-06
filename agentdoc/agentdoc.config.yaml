@@ -2258,7 +2258,7 @@ reviewedOverrides:
       - path: packages/compiler/types/agent.d.ts
         sha256: b013996962149ec5ac885e62cc2739a784596349babfa6e95deb34a841c531c0
       - path: packages/compiler/rollup.config.mjs
-        sha256: 15f653aa148730b6e93a958b6378344839b039c6540f1bb62821d54afdb4a929
+        sha256: 80a50e398fc57ea1ff4504882a341c4b6a82be4103ee03b439955aa47c14b171
       - path: packages/compiler/src/agent/bridge/server.js
         sha256: 50d7ce6ff1182678d2442df684ff8dfbfe3eaedf84d89ec2e47bedc7c505fb78
       - path: packages/compiler/src/api/index.js
