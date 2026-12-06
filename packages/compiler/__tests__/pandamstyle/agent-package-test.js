@@ -233,6 +233,7 @@ testOnLinux(
         'README.md',
         'bin/pandamstyle-agent.js',
         'package.json',
+        'reference/operations.json',
         'src/cli.js',
         'src/invocation.js',
         'src/run.js',
@@ -247,6 +248,13 @@ testOnLinux(
         '-C',
         tooling,
       ]);
+      expect(
+        fs.readFileSync(path.join(tooling, 'reference/operations.json')),
+      ).toEqual(
+        fs.readFileSync(
+          path.join(REPO, 'packages/agent/reference/operations.json'),
+        ),
+      );
       fs.mkdirSync(path.join(modules, '.bin'));
       fs.symlinkSync(
         '../@pandamstyle/agent/bin/pandamstyle-agent.js',

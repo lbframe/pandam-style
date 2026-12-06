@@ -40,6 +40,12 @@ jobs:
           corepack enable && corepack prepare yarn@1.22.22 --activate
           echo "YARN_CACHE_FOLDER=$RUNNER_TOOL_CACHE/yarn-cache" >> "$GITHUB_ENV"
       - run: yarn install --frozen-lockfile
+      - name: agent operation reference
+        if: ${{ !cancelled() }}
+        run: |
+          yarn build
+          node tools/agent/build-operation-reference.mjs --check
+          node --test tools/agent/operation-reference.test.mjs
       # CE-00.3 committed records, from committed files and Git only (no
       # archived store, no network), then one mutation per checked class.
       # Frozen files are those published in the base: origin/main for a pull

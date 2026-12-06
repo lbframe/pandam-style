@@ -5,6 +5,24 @@ registry, input schemas, grants and effects. The
 [SDK and CLI contract](https://github.com/lbframe/pandam-style/blob/main/docs/architecture/ag-02.5-sdk-cli.md)
 defines invocation options, output envelopes and exit statuses.
 
+## Packaged operation reference
+
+Read [reference/operations.json](reference/operations.json) for the local
+compiler's implemented operations, including their input and output schemas,
+required grants, preconditions, effects and failure outcomes. Select the
+operation by its `name`. The reference identifies the compiler and protocol
+versions and records the compiler's string length unit.
+
+Use `protocol.operations` on your active binding to discover current
+availability. The compiler checks capabilities and revision identities on
+each call.
+
+The reference derives from the built workspace compiler's
+`protocol.operations` detail records. After a registry or schema change, run
+`yarn build` then `node tools/agent/build-operation-reference.mjs` from the
+repository root. The CI gate runs the generator with `--check` and requires
+byte identity.
+
 ## MCP discovery
 
 The repository's internal module `packages/agent/mcp/discovery.js` projects the
