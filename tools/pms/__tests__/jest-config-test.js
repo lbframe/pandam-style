@@ -205,6 +205,13 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/metadata-ingress-test.js',
         'packages/compiler/__tests__/pandamstyle/metadata-privacy-test.js',
         'packages/compiler/__tests__/pandamstyle/metadata-roundtrip-test.js',
+        // AG-03.2 semantic projections and invalidation.
+        'packages/compiler/__tests__/pandamstyle/definition-fingerprints-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-invalidation-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
+        'packages/compiler/__tests__/pandamstyle/project-candidate-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
         'packages/compiler/__tests__/pandamstyle/source-map-test.js',
         // CE-01.1 browser targets.
@@ -244,6 +251,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-02.1 discover and standalone session.open.
         'packages/compiler/__tests__/pandamstyle/agent-discover-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-standalone-test.js',
+        // AG-02.2 owner entry and bridge lifecycle.
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-close-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
       ].sort(),
     );
   });
