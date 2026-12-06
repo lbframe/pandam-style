@@ -199,6 +199,12 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/phase-15c-themes-types-test.js',
         'packages/compiler/__tests__/pandamstyle/global-incremental-test.js',
         'packages/compiler/__tests__/pandamstyle/local-publication-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-authority-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-classes-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-ingress-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-privacy-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-roundtrip-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
         'packages/compiler/__tests__/pandamstyle/source-map-test.js',
         // CE-01.1 browser targets.
@@ -235,6 +241,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-bridge-placement-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-bridge-process-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-bridge-test.js',
+        // AG-02.5 client SDK.
+        'packages/compiler/__tests__/pandamstyle/agent-client-sdk-test.js',
         // AG-02.1 discover and standalone session.open.
         'packages/compiler/__tests__/pandamstyle/agent-discover-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-standalone-test.js',

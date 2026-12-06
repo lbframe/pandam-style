@@ -44,6 +44,11 @@ only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
 
+The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
+(the default) or `agent: false`. In either mode, agents attach over the
+authenticated bridge to the supervisor's Project Service session. Strict
+publication requires Next's public completion and successful exit.
+
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.

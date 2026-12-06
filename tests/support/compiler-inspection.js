@@ -227,6 +227,7 @@ export {
 // dynamic `import()` only; exporting it here keeps this bundle one chunk.
 export * as standalone from '../../packages/compiler/src/agent/standalone.js';
 export { createWorkspaceBinding } from '../../packages/compiler/src/agent/workspace.js';
+export * as agentClientSdk from '../../packages/compiler/src/agent/client-sdk.js';
 export * as bridgeFrames from '../../packages/compiler/src/agent/bridge/frames.js';
 export * as bridgeDescriptor from '../../packages/compiler/src/agent/bridge/descriptor.js';
 export * as bridgeRuntimeDir from '../../packages/compiler/src/agent/bridge/runtime-dir.js';
@@ -244,3 +245,40 @@ export {
 export { AGENT_SESSION_HOOKS } from '../../packages/compiler/src/api/project.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
+// AG-03.1 semantic vocabulary metadata.
+export {
+  ownDefinitionOf,
+  snapshotDefinition,
+} from '../../packages/compiler/src/design-system/registry/ingress.js';
+export {
+  META_CAPS,
+  canonicalSize,
+  collectMetaInputs,
+  plainJson,
+  readPlainData,
+  snapshotMetadata,
+} from '../../packages/compiler/src/design-system/semantics/snapshot.js';
+export {
+  FIELDS,
+  stringClassOf,
+  textReason,
+} from '../../packages/compiler/src/design-system/semantics/schema.js';
+export {
+  normalizeForNames,
+  replacementCycles,
+} from '../../packages/compiler/src/design-system/semantics/references.js';
+export {
+  privateEntityOrder,
+  resolvePrivateEntity,
+} from '../../packages/compiler/src/design-system/semantics/diagnostics.js';
+export {
+  declaresExamples,
+  isEmptySemantics,
+  semanticEntities,
+  ownFields,
+} from '../../packages/compiler/src/design-system/semantics/build.js';
+export { semanticsViewOf } from '../../packages/compiler/src/design-system/semantics/views.js';
+export {
+  addressKey,
+  canonicalAddress,
+} from '../../packages/compiler/src/design-system/semantics/schema.js';
