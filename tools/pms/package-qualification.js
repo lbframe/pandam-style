@@ -2364,7 +2364,8 @@ function runNextPackageChecks(consumerDir, packages, commandLog) {
   const privateCompilerImports = imports.filter(
     (specifier) =>
       specifier.startsWith('@pandamstyle/compiler/') &&
-      specifier !== '@pandamstyle/compiler/host',
+      specifier !== '@pandamstyle/compiler/host' &&
+      specifier !== '@pandamstyle/compiler/agent',
   );
   assert.deepEqual(privateCompilerImports, []);
   assert(
@@ -2387,6 +2388,8 @@ assert.equal(typeof withPandamStyle({ ...options, backend: 'turbopack', publicat
 const config = await withPandamStyle(options)(async () => ({ images: { unoptimized: true }, reactCompiler: false }))('phase-production-server', {});
 assert.equal(config.images.unoptimized, true);
 assert.equal(config.reactCompiler, false);
+assert.equal(typeof (await import('@pandamstyle/compiler/agent')).startOwnerBridge, 'function');
+await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 await import('@pandamstyle/next/loader');
 await import('@pandamstyle/next/adapter');
 assert.equal(typeof (await import('@pandamstyle/next/turbopack-loader')).default, 'function');
