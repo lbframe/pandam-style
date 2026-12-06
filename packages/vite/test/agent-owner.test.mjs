@@ -18,7 +18,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { build, createServer, preview } from 'vite';
+import { build, createLogger, createServer, preview } from 'vite';
 import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
 import { pandamstyle } from '../src/index.js';
 
@@ -740,17 +740,29 @@ test(
       `import { pandamstyle } from '@pandamstyle/vite';
 export default { plugins: [pandamstyle(${JSON.stringify(f.pluginOptions)})] };`,
     );
+    let entriesOnRestart;
     const server = await createServer({
       ...f.config,
       configFile: file,
-      plugins: [],
+      plugins: [
+        {
+          name: 'observe-restart-cleanup',
+          async closeServer({ reason }) {
+            if (reason === 'restart') entriesOnRestart = await f.entries();
+          },
+        },
+      ],
     });
     try {
       await server.listen();
       const first = await cssRevision(server);
       await matchesHost(f, first);
+      const entriesBefore = (await f.entries()).sort();
+      assert.equal(entriesBefore.length, 3);
       await server.restart();
       const second = await cssRevision(server);
+      assert.deepEqual(entriesOnRestart, []);
+      assert.deepEqual((await f.entries()).sort(), entriesBefore);
       assert.notEqual(first.sessionId, second.sessionId);
       const next = await f.attach();
       assert.equal(next.outcome, 'success');
@@ -761,6 +773,49 @@ export default { plugins: [pandamstyle(${JSON.stringify(f.pluginOptions)})] };`,
         [old.outcome, old.failure.reason],
         ['stale-revision', 'session-changed'],
       );
+    } finally {
+      await server.close();
+    }
+    await idle(f);
+  },
+);
+
+test(
+  'dev restart with a reused inline plugin preserves the active owner and closes cleanly',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const errors = [];
+    const logger = createLogger('silent');
+    logger.error = (message) => errors.push(message);
+    const server = await createServer({ ...f.config, customLogger: logger });
+    const bridgeEntries = async () => {
+      const entries = (await f.entries()).sort();
+      assert.equal(entries.length, 3);
+      return Promise.all(
+        entries
+          .filter((name) => !name.endsWith('.sock'))
+          .map(async (name) =>
+            createHash('sha256')
+              .update(await fs.readFile(path.join(f.bridgeDir, name)))
+              .digest('hex'),
+          ),
+      );
+    };
+    try {
+      await server.listen();
+      const first = await cssRevision(server);
+      await matchesHost(f, first);
+      const httpServer = server.httpServer;
+      const before = await bridgeEntries();
+      await server.restart();
+      assert.ok(
+        errors.some((message) => message.includes('server restart failed')),
+      );
+      assert.ok(server.httpServer === httpServer);
+      assert.deepEqual(await cssRevision(server), first);
+      assert.deepEqual(await bridgeEntries(), before);
+      await matchesHost(f, first);
     } finally {
       await server.close();
     }
