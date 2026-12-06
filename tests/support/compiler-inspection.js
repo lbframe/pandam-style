@@ -38,6 +38,7 @@ export {
   withDesignSystemCssIdentity,
 } from '../../packages/compiler/src/artifacts/metadata/artifact-set.js';
 export { buildDesignSystem } from '../../packages/compiler/src/design-system/registry/build-system.js';
+export { definitionFingerprints } from '../../packages/compiler/src/design-system/semantics/fingerprints.js';
 export {
   candidateDomainOf,
   createCanonicalDesignSystemSnapshot,
@@ -181,6 +182,11 @@ export * as targets from '../../packages/compiler/src/targets/index.js';
 // AG-01.1 agent layer: reachable from this private bundle only, never from a
 // published entry (design note §3.1, §5.3).
 export { createAgentBinding } from '../../packages/compiler/src/agent/binding.js';
+export { tableOf } from '../../packages/compiler/src/agent/discovery/index.js';
+export {
+  compareMatches,
+  queryVocabulary,
+} from '../../packages/compiler/src/agent/discovery/query.js';
 export {
   createRegistry,
   envelopeSchema,
@@ -242,7 +248,10 @@ export {
   INVALID_REVISION_OUTCOMES,
   OUTCOMES,
 } from '../../packages/compiler/src/protocol/envelope.js';
-export { AGENT_SESSION_HOOKS } from '../../packages/compiler/src/api/project.js';
+export {
+  AGENT_SESSION_HOOKS,
+  discoveryInputOf,
+} from '../../packages/compiler/src/api/project.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

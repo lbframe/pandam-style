@@ -29,10 +29,13 @@ import { tokenGrammars } from '../../targets/catalog';
 import { PmsError } from '../../protocol/diagnostics';
 import { checkExamples } from '../semantics/examples';
 import {
+  buildSemantics,
   declaresExamples,
   isPrivateIn,
   semanticEntities,
 } from '../semantics/build';
+import { vocabularyShapeOf } from '../semantics/references';
+import { PATTERN_IDS } from '../patterns/compile';
 import {
   createMetadataReporter,
   privateEntityOrder,
@@ -47,9 +50,12 @@ import { count, phase as perfPhase } from '../../observability/metrics';
  * system's own emitted rules.
  */
 export function buildDesignSystem(definition, options = {}, context = {}) {
+  if (context.previous != null)
+    return refreshDesignSystemMetadata(definition, options, context);
+
   count('design_system_builds');
   const registry = perfPhase('ds_build_registry_ms', () =>
-    buildRegistry(definition),
+    buildRegistry(definition, context.inputs),
   );
   if (registry.diagnostics.some((d) => d.severity === 'error')) {
     throw new PmsError(registry.diagnostics);
@@ -69,6 +75,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   const recipeInjected = {};
 
   const compileStyleObject = (styleObj, nsName) => {
+    count('ds_recipe_style_compilations');
     const { compiled, injected: rules } = compileStyles({
       registry,
       varsByToken,
@@ -108,21 +115,6 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     options,
   );
   if (exampleDiagnostics.length > 0) throw new PmsError(exampleDiagnostics);
-
-  const create = (namespaces, callOptions = {}) => {
-    const result = compileStyles({
-      registry,
-      varsByToken,
-      namespaces,
-      role: 'consumer',
-      allowPrivateTokens: false,
-      source: callOptions.source ?? 'consumer',
-      options,
-    });
-    // Consumer rules join the same generation (ARC-14).
-    Object.assign(injected, result.injected);
-    return result;
-  };
 
   const themes = {};
   for (const name of Object.keys(themeClasses)) {
@@ -176,12 +168,80 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     themes: snapshot.compiled.themes,
     themeClasses: snapshot.compiled.themeClasses,
     recipes: snapshot.compiled.recipes,
-    create,
+    create: styleCreator(registry, varsByToken, options, injected),
     token,
     props,
     manifest,
     renderCss: () => renderCss(injected),
     injected,
+  };
+}
+
+function styleCreator(registry, varsByToken, options, injected) {
+  return (namespaces, callOptions = {}) => {
+    const result = compileStyles({
+      registry,
+      varsByToken,
+      namespaces,
+      role: 'consumer',
+      allowPrivateTokens: false,
+      source: callOptions.source ?? 'consumer',
+      options,
+    });
+    // Consumer rules join the same generation (ARC-14).
+    Object.assign(injected, result.injected);
+    return result;
+  };
+}
+
+/** Revalidate data against the vocabulary of a fingerprint-matched build. */
+function refreshDesignSystemMetadata(
+  definition,
+  options,
+  { previous, inputs },
+) {
+  count('design_system_semantic_refreshes');
+  const { snapshot, varsByToken, recipes } = previous;
+  const policy = buildSemantics(
+    definition,
+    () =>
+      vocabularyShapeOf({
+        tokens: snapshot.registry.tokens,
+        themeNames: Object.keys(snapshot.registry.themes),
+        conditionNames: snapshot.registry.conditionOrder,
+        recipes: snapshot.registry.recipes,
+        patternIds: PATTERN_IDS,
+        propertyKeys: Object.keys(snapshot.registry.propertyDomains),
+      }),
+    inputs,
+  );
+  if (policy.diagnostics.length > 0)
+    throw new PmsError([
+      ...snapshot.registry.diagnostics,
+      ...policy.diagnostics,
+    ]);
+  const registry = Object.freeze({
+    ...snapshot.registry,
+    semantics: policy.semantics,
+  });
+  const exampleDiagnostics = metadataExampleDiagnostics(
+    definition,
+    registry,
+    varsByToken,
+    recipes,
+    options,
+  );
+  if (exampleDiagnostics.length > 0) throw new PmsError(exampleDiagnostics);
+  // The committed snapshot is immutable. A revision gets its own accumulator
+  // so previous consumer rules can never become new design-system rules.
+  const injected = { ...snapshot.compiled.cssRules };
+  return {
+    ...previous,
+    registry,
+    snapshot: Object.freeze({ ...snapshot, registry }),
+    injected,
+    create: styleCreator(registry, varsByToken, options, injected),
+    renderCss: () => renderCss(injected),
   };
 }
 
