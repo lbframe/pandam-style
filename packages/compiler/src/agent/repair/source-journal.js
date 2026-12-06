@@ -6,11 +6,10 @@
  */
 
 import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { acquireProcessOutputLease } from '../../api/output-lease.js';
 import { writeJsonAtomic } from '../../artifacts/publication/transaction.js';
 import { isLogicalPath } from '../../project/candidate/base.js';
 import { hashCandidateBytes } from '../../project/candidate/identity.js';
+import { requireSourceWriteAccess } from './source-write-adapter.js';
 
 const VERSION = 1;
 const MAX_FILES = 32;
@@ -181,17 +180,8 @@ function receipt(record) {
 }
 
 /**
- * Private source transaction coordinator. The owner supplies a journal in its
- * private persistent directory and a stable scope digest for that source store.
- * Use a single fixed journal path per store. A process lease covers that slot
- * and releases on owner death.
- *
- * Store callbacks are synchronous and resolve canonical logical paths.
- * readDigest returns the current byte digest or null for a missing source.
- * compareAndSwap returns true after installing the UTF-8 bytes, false on a
- * mismatch without writing, and throws for an indeterminate outcome. Use a CAS
- * provided by the source store or a lock shared by every writer. A separate
- * read and rename has a race with any writer outside that lock.
+ * Private source transaction coordinator. The host's adapter excludes every
+ * declared writer from preflight through the last journal replacement.
  *
  * One slot retains one receipt. A sequence can only advance by one after a
  * terminal receipt. A retry of that sequence returns its historical result.
@@ -200,31 +190,12 @@ function receipt(record) {
  * digest cannot establish who wrote it. Journal replacement covers process
  * interruption on the same filesystem; it does not promise power-loss durability.
  */
-export function createSourceJournal({
-  file,
-  scope,
-  readDigest,
-  compareAndSwap,
-}) {
-  if (!isDigest(scope)) {
-    throw new Error('pandamstyle: invalid source transaction scope');
-  }
-  const journal = path.join(
-    fs.realpathSync(path.dirname(file)),
-    path.basename(file),
-  );
+export function createSourceJournal(adapter) {
+  const { journal, scope, readDigest, replaceSource, withExclusiveWrite } =
+    requireSourceWriteAccess(adapter);
 
-  async function withLock(operation) {
-    const lease = await acquireProcessOutputLease(`source-journal\0${journal}`);
-    try {
-      return operation();
-    } finally {
-      await lease.release();
-    }
-  }
-
-  function observe(path) {
-    const digest = readDigest(path);
+  async function observe(path) {
+    const digest = await readDigest(path);
     if (digest !== null && !isDigest(digest)) {
       throw new Error(
         'pandamstyle: invalid source digest from transaction store',
@@ -238,10 +209,10 @@ export function createSourceJournal({
     return record;
   }
 
-  function recover(record) {
+  async function recover(record) {
     if (record.phase !== 'writing') return record;
     const { path, before, after } = record.entries[record.completed];
-    const digest = observe(path);
+    const digest = await observe(path);
     let observed = 'different';
     if (digest === before) observed = 'before';
     if (digest === after) observed = 'after';
@@ -251,15 +222,15 @@ export function createSourceJournal({
 
   return {
     recover() {
-      return withLock(() => {
+      return withExclusiveWrite(async () => {
         const record = readState(journal, scope);
-        return record == null ? null : receipt(recover(record));
+        return record == null ? null : receipt(await recover(record));
       });
     },
     async run(request) {
       const { sequence, requestDigest, entries, contents } =
         prepareRequest(request);
-      return withLock(() => {
+      return withExclusiveWrite(async () => {
         const previous = readState(journal, scope);
         if (sequence === previous?.sequence) {
           if (
@@ -268,7 +239,7 @@ export function createSourceJournal({
           ) {
             return { status: 'request-mismatch' };
           }
-          return receipt(recover(previous));
+          return receipt(await recover(previous));
         }
         if (sequence !== (previous?.sequence ?? 0) + 1) {
           return { status: 'sequence-mismatch' };
@@ -285,27 +256,19 @@ export function createSourceJournal({
           entries,
           completed: 0,
         };
-        // Check the whole set before the first write, then require CAS at each
-        // write boundary in case an input moved since this preflight.
-        const stale = entries.find(
-          ({ path, before }) => observe(path) !== before,
-        );
-        if (stale != null) {
-          return receipt(
-            save({ ...record, phase: 'conflict', conflictPath: stale.path }),
-          );
-        }
+        // Check the whole set while holding the same lease as every writer.
         for (const { path, before } of entries) {
-          save({ ...record, phase: 'writing' });
-          const swapped = compareAndSwap(path, before, contents.get(path));
-          if (swapped === false) {
+          if ((await observe(path)) !== before) {
             return receipt(
               save({ ...record, phase: 'conflict', conflictPath: path }),
             );
           }
-          if (swapped !== true) {
+        }
+        for (const { path } of entries) {
+          save({ ...record, phase: 'writing' });
+          if ((await replaceSource(path, contents.get(path))) !== undefined) {
             throw new Error(
-              'pandamstyle: invalid CAS result from transaction store',
+              'pandamstyle: invalid replacement result from transaction store',
             );
           }
           record.completed += 1;
