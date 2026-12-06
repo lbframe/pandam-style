@@ -115,7 +115,10 @@ tokens in those categories from the same discovery snapshot.
 `check` policy diagnostics name the authoring key in `context.property`.
 An empty public token vocabulary for the required categories establishes a
 project vocabulary gap. A refused composite form is a composition error.
-Recognized properties outside the compiler profile require compiler support.
+Canonical properties outside the compiler profile require compiler support.
+A system resource used as a property directs discovery to design-system
+vocabulary. A runtime-dependent property is refused by the static authoring
+contract and reported as a composition error.
 When the admissibility of a substitution is unknown, discovery alone supplies
 no validated edit. Browser capability diagnostics use `context.feature` and
 `context.profile` from target evaluation and can be inspected with the

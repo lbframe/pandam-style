@@ -1469,7 +1469,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 960866561e0f653258a89a931cc5a34305cac0f669ea61cc4ea96c267acfb1cc
+        sha256: aecb218b8ab4f00a0a23bc26c03a7cc150680563ac837f3ee1baa38d1ec2babe
       - path: packages/compiler/src/design-system/registry/diagnostics.js
         sha256: 3a40b506aade54e974b2050171cb38b5cb174ee2bc85611afa0c65230e475f9e
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -2423,7 +2423,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-diagnostics
     value: implemented
-    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable codes and revision/completeness/generation fields. Impact pages direct sites and transitive facts from validated alias and theme resolution, accepted recipe tokens and mapped compiler sites. Property discovery uses the effective property manifest. CSS consultation pages the current compiler evaluation with its facts and target resolution digests."
+    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable codes and revision/completeness/generation fields. Impact pages direct sites and transitive facts from validated alias and theme resolution, accepted recipe tokens and mapped compiler sites. Property discovery uses the effective property manifest. Unsupported-property guidance uses compiler dispositions. CSS consultation pages the current compiler evaluation with its facts and target resolution digests."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js

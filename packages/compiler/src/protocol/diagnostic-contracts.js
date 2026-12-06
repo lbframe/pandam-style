@@ -158,8 +158,39 @@ const contracts = new Map([
       step: 'edit-source',
     },
   ],
-  ...['not-admitted', 'platform-extension'].map((rule) => [
-    `PMS_UNSUPPORTED_PROPERTY/supported-properties.${rule}`,
+  [
+    'PMS_UNSUPPORTED_PROPERTY/supported-properties.not-admitted',
+    {
+      subject: ['property'],
+      reason: 'property-disposition-unverified',
+      kind: 'unknown',
+      target: ['property'],
+      step: 'report',
+      dispositions: new Map([
+        [
+          'canonical-property',
+          {
+            reason: 'property-outside-compiler-profile',
+            cause: established('compiler-capability'),
+            unavailable: 'requires-compiler-capability',
+          },
+        ],
+        [
+          'system-resource',
+          { reason: 'system-resource-required', step: 'discover' },
+        ],
+        [
+          'incompatible-runtime-requirement',
+          {
+            reason: 'incompatible-runtime-requirement',
+            cause: established('composition'),
+          },
+        ],
+      ]),
+    },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY/supported-properties.platform-extension',
     {
       subject: ['property'],
       reason: 'property-outside-compiler-profile',
@@ -169,7 +200,7 @@ const contracts = new Map([
       target: ['property'],
       step: 'report',
     },
-  ]),
+  ],
   [
     'PMS_TARGET_CAPABILITY_UNKNOWN/targets.capability.evidence',
     {
@@ -305,11 +336,13 @@ export function compareDiagnostics(
 
 export function actionableDiagnostic(record, diagnostic, options) {
   const { code, rule, role, context } = record;
-  const contract = contracts.get(`${code}/${rule}`);
+  const base = contracts.get(`${code}/${rule}`);
   // The added projection admits only consumer source facts. Definitions need
   // typed, audience-safe references before their facts can feed an identity.
-  if (contract == null || role !== 'page' || context.enforcement === 'advisory')
+  if (base == null || role !== 'page' || context.enforcement === 'advisory')
     return null;
+  const disposition = base.dispositions?.get(context.disposition);
+  const contract = disposition == null ? base : { ...base, ...disposition };
 
   const target = Object.fromEntries(
     contract.target.map((key) => [key, context[key] ?? null]),
