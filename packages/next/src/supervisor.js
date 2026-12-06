@@ -18,6 +18,7 @@ import {
 } from 'node:crypto';
 import codec from './transport-codec.cjs';
 import transport from './transport-client.cjs';
+import { validateTurbopackAgent } from './agent-options.js';
 
 const { encode, decode } = codec;
 const { PROTOCOL_VERSION, MAX_MESSAGE_BYTES, transportError } = transport;
@@ -190,6 +191,7 @@ export async function createSupervisor(
           'PMS_UNSUPPORTED_FEATURE',
           `The public ${command} command requires Turbopack publicationMode ${expectedMode}.`,
         );
+      validateTurbopackAgent(payload.options.agent);
       const digest = createHash('sha256')
         .update(
           JSON.stringify(
@@ -215,7 +217,7 @@ export async function createSupervisor(
             isStopping: () => stopping,
           });
           optionsDigest = digest;
-          phase = 'owned';
+          phase = owner.agentAdvertised ? 'advertised' : 'owned';
         } catch (error) {
           registrationError = error;
           phase = 'failed';

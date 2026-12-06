@@ -371,6 +371,35 @@ test('changed configuration rejects without creating another semantic owner', as
   );
 });
 
+test('Turbopack accepts only consult or disabled agent options at registration', async (t) => {
+  const f = await fixture(t);
+  const registerAgent = (agent) =>
+    f.register({
+      ...f.registration,
+      options: { ...f.registration.options, agent },
+    });
+  for (const agent of [
+    null,
+    true,
+    {},
+    { grants: [] },
+    { grants: ['consult', 'materialize-audit'] },
+    { grants: ['consult', 'publish'] },
+    { grants: ['consult'], runtimeDir: '/outside' },
+  ]) {
+    await assert.rejects(registerAgent(agent), {
+      code: 'PMS_UNSUPPORTED_FEATURE',
+    });
+  }
+  assert.equal(f.constructions, 0);
+  const first = await registerAgent({ grants: ['consult'] });
+  assert.deepEqual(await registerAgent({ grants: ['consult'] }), first);
+  await assert.rejects(registerAgent(false), {
+    code: 'PMS_UNSUPPORTED_FEATURE',
+  });
+  assert.equal(f.constructions, 1);
+});
+
 test('CLI/config disagreement and mode restrictions reject before owner construction and preserve the registration queue', async (t) => {
   const f = await fixture(t);
   for (const invalid of [
@@ -718,6 +747,9 @@ test('unknown methods and malformed envelopes/payloads never reach the owner', a
   const connection = readConnection(f.supervisor.credentialFile);
   for (const method of [
     'unknown-operation',
+    'session.attach',
+    'check',
+    'audit.materialize',
     'close',
     'finishProduction',
     'finishSuccessfulProduction',
