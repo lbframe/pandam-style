@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { addAbortListener } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { sameRevisionIdentity } from '../../protocol/identities.js';
+import { createRepairAttempts } from '../../agent/repair/attempts.js';
 import {
   canonicalSize,
   plainJson,
@@ -75,6 +76,7 @@ const failed = (reason) => ({ reason });
 export function createCandidateManager(jobs, limits) {
   const table = new Map();
   const reservations = new Set();
+  const repairAttempts = new WeakMap();
   let graph;
   let packages;
   let declaration;
@@ -227,6 +229,7 @@ export function createCandidateManager(jobs, limits) {
     record.run = null;
     if (stop === 'session-closed' || run.discard) remove(record);
     if (stop != null) {
+      run.attempt?.finish?.();
       if (stop !== 'session-closed' && !run.discard) {
         record.failure = stop === 'base-revision-advanced' ? stop : null;
         transition(record, record.failure == null ? 'created' : 'stale');
@@ -248,10 +251,12 @@ export function createCandidateManager(jobs, limits) {
     )
       reason = 'compiler-identity-mismatch';
     if (reason === 'check-concurrency') {
+      run.attempt?.finish?.();
       transition(record, 'created');
       return (run.settled = failed(reason));
     }
     if (reason === 'base-diverged') {
+      run.attempt?.finish?.();
       record.failure = reason;
       transition(record, 'stale');
       return (run.settled = result(record));
@@ -320,6 +325,11 @@ export function createCandidateManager(jobs, limits) {
     ) {
       checked.repairComparison = message.probeResult.repairComparison;
     }
+    if (run.attempt != null) {
+      const recorded =
+        run.attempt.finish?.(checked.repairComparison?.target.state) ?? false;
+      checked.repairAttempt = { continuity: run.attempt.continuity, recorded };
+    }
     return (run.settled = checked);
   }
 
@@ -339,32 +349,52 @@ export function createCandidateManager(jobs, limits) {
     ) {
       reject('result-limit');
     }
-    const run = { job: null, stop: null, discard: false, settled: null };
-    const subscription =
-      signal == null
-        ? null
-        : addAbortListener(signal, () => {
-            if (record.run !== run) return;
-            run.stop ??= 'cancelled';
-            run.job.cancel();
-          });
-    const job = jobs.start(worker, {
-      entry,
-      graph,
-      expectedDigest: record.compilerDigest,
-      resultBytes: limits.resultBytes,
-      probe: {
-        mode: 'project',
-        base: record.base,
-        captured: packages,
-        changes: record.changes,
-        includeOutputs: true,
-        ...(repairBaseline == null ? {} : { repairBaseline }),
-      },
-    });
-    if (job.refused === 'check-concurrency') {
+    let attempt;
+    if (repairBaseline != null) {
+      let ledger = repairAttempts.get(record.scope);
+      if (ledger == null) {
+        ledger = createRepairAttempts();
+        repairAttempts.set(record.scope, ledger);
+      }
+      attempt = ledger.begin(repairBaseline, record);
+      if (attempt.reason != null) reject(attempt.reason);
+    }
+    const run = {
+      job: null,
+      stop: null,
+      discard: false,
+      settled: null,
+      attempt,
+    };
+    let subscription;
+    let job;
+    try {
+      if (signal != null) {
+        subscription = addAbortListener(signal, () => {
+          if (record.run !== run) return;
+          run.stop ??= 'cancelled';
+          run.job.cancel();
+        });
+      }
+      job = jobs.start(worker, {
+        entry,
+        graph,
+        expectedDigest: record.compilerDigest,
+        resultBytes: limits.resultBytes,
+        probe: {
+          mode: 'project',
+          base: record.base,
+          captured: packages,
+          changes: record.changes,
+          includeOutputs: true,
+          ...(repairBaseline == null ? {} : { repairBaseline }),
+        },
+      });
+      if (job.refused === 'check-concurrency') reject(job.refused);
+    } catch (error) {
+      attempt?.finish?.();
       subscription?.[Symbol.dispose]();
-      reject(job.refused);
+      throw error;
     }
     run.job = job;
     record.run = run;
@@ -418,6 +448,7 @@ export function createCandidateManager(jobs, limits) {
   }
 
   function dispose(scope) {
+    if (scope != null) repairAttempts.delete(scope);
     const pending = [];
     for (const record of table.values()) {
       if (scope != null && record.scope !== scope) continue;

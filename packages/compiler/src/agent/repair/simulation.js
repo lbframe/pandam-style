@@ -78,8 +78,13 @@ function candidateRefusal(response, proposalDigest) {
       'denied-access': 'request-simulate-grant',
       'constraint-violation': 'inspect-candidate-result',
     }[outcome] ?? 'inspect-candidate-failure';
+  const attemptStep = {
+    'repair-attempt-repeated': 'choose-candidate',
+    'repair-attempt-in-progress': 'wait-for-attempt',
+    'repair-attempt-limit': 'inspect-diagnostic',
+  }[failure.reason];
   return {
-    ...refused(failure.reason, step, outcome),
+    ...refused(failure.reason, attemptStep ?? step, outcome),
     proposalDigest,
     simulation: result,
   };
@@ -135,13 +140,14 @@ export async function simulateRepairProposal(
       input: { candidateId, changeHash },
     };
     const baseline = preparedProposals.get(proposal);
-    const check = { baseline, comparison: null };
+    const check = { baseline, comparison: null, attempt: null };
     if (baseline != null) repairChecks.set(request, check);
     const checked = await binding.dispatch(request, { capability, signal });
     const canCompare =
       baseline != null &&
       (checked.outcome === 'success' ||
-        checked.outcome === 'constraint-violation');
+        (checked.outcome === 'constraint-violation' && checked.result != null));
+    const attempt = check.attempt == null ? {} : { attempt: check.attempt };
     const effects = canCompare
       ? {
           ...proposal.effects,
@@ -171,6 +177,7 @@ export async function simulateRepairProposal(
         ),
         proposalDigest,
         effects,
+        ...attempt,
         simulation: checked.result,
       };
     }
@@ -178,12 +185,14 @@ export async function simulateRepairProposal(
       return {
         ...candidateRefusal(checked, proposalDigest),
         ...(canCompare ? { effects } : {}),
+        ...attempt,
       };
     return {
       status: 'simulated',
       proposalDigest,
       decision: proposal.decision,
       effects,
+      ...attempt,
       simulation: checked.result,
     };
   } finally {
