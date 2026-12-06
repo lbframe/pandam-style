@@ -9,6 +9,7 @@ import {
   AGENT_PROTOCOL_VERSION,
   createWorkspaceBinding,
   internalTransportError,
+  prepareAuditStep,
 } from '@pandamstyle/compiler/agent/client';
 import { isObject, readInput } from './invocation.js';
 
@@ -49,7 +50,7 @@ export async function runInvocation(invocation, { signal, envelope, log }) {
     if (invocation.standalone && invocation.materialize)
       grants.push('materialize-audit');
     const capability = workspace.mintCapability({ grants });
-    const frame = { ...invocation.frame, input: input.value };
+    let frame = { ...invocation.frame, input: input.value };
     if (invocation.step != null) {
       const step = await workspace.dispatch(
         {
@@ -63,9 +64,18 @@ export async function runInvocation(invocation, { signal, envelope, log }) {
       if (invocation.bindRevision && isObject(frame.input))
         frame.input = { ...frame.input, rev: step.identities.revision };
     }
-    const requestedSignal = await signal();
+    let requestedSignal = await signal();
     if (invocation.deadline != null)
       deadline = setTimeout(dispose, invocation.deadline);
+    if (invocation.check) {
+      const prepared = await prepareAuditStep(workspace, frame, {
+        capability,
+        signal: requestedSignal,
+      });
+      if (prepared.next == null) return prepared.envelope;
+      frame = prepared.next;
+      requestedSignal = await signal();
+    }
     return workspace.dispatch(frame, { capability, signal: requestedSignal });
   }
 

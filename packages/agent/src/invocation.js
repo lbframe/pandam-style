@@ -10,6 +10,7 @@ import path from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import {
   AGENT_PROTOCOL_VERSION,
+  AUDIT_STEPS,
   MAX_REQUEST_BYTES,
   OPERATION_BINDINGS,
   PLANNED_OPERATIONS,
@@ -30,6 +31,7 @@ export const INVOCATION_OPTIONS = Object.freeze({
   owner: STRING,
   'session-input': STRING,
   rev: STRING,
+  check: Object.freeze({ type: 'boolean' }),
   grant: Object.freeze({ ...STRING, multiple: true }),
   view: STRING,
   'max-response-bytes': STRING,
@@ -105,6 +107,12 @@ export function parseInvocation(args) {
   const modes = ownerModes(operation);
   const owner = values.owner ?? (modes === OWNERS ? 'attach' : 'none');
   if (!modes.includes(owner)) return optionFailure('schema-enum', 'owner');
+  if (
+    values.check &&
+    (!AUDIT_STEPS.includes(operation) ||
+      (values.owner !== 'attach' && values.owner !== 'standalone'))
+  )
+    return optionFailure('schema-enum', 'check');
   if (values.view != null && !VIEWS.includes(values.view))
     return optionFailure('schema-enum', 'view');
   if (values.rev != null && values.rev !== 'session')
@@ -158,6 +166,7 @@ export function parseInvocation(args) {
       owner === 'standalone' &&
       (operation === 'session.open' || step === 'session.open'),
     materialize: values.grant != null,
+    check: values.check === true,
     frame,
     step,
     sessionInput:

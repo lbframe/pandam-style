@@ -5,6 +5,12 @@ registry, input schemas, grants and effects. The
 [SDK and CLI contract](https://github.com/lbframe/pandam-style/blob/main/docs/architecture/ag-02.5-sdk-cli.md)
 defines invocation options, output envelopes and exit statuses.
 
+For coverage audits, start with `audit.plan` and select an owner explicitly.
+Pass `--check` to validate the revision before dispatching `audit.read`,
+`audit.compute`, or an explicitly authorized `audit.materialize`. See the
+[coverage audit workflow](../../docs/architecture/ag-11.1-audit-plan.md) for
+revision binding, receipts and recovery.
+
 ## MCP discovery
 
 The repository's internal module `packages/agent/mcp/discovery.js` projects the

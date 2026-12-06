@@ -27,6 +27,11 @@ export const WORKSPACE_OPERATIONS: readonly [
   'audit.plan',
 ];
 export const PLANNED_OPERATIONS: readonly (keyof OperationInputs)[];
+export const AUDIT_STEPS: readonly [
+  'audit.read',
+  'audit.compute',
+  'audit.materialize',
+];
 export const MAX_REQUEST_BYTES: number;
 
 export type AgentGrant =
@@ -60,6 +65,19 @@ export interface WorkspaceBinding {
 export function createWorkspaceBinding(options: {
   readonly projectDir: string;
 }): WorkspaceBinding;
+export function prepareAuditStep<
+  Request extends Extract<
+    AgentRequest,
+    { readonly operation: (typeof AUDIT_STEPS)[number] }
+  >,
+>(
+  workspace: WorkspaceBinding,
+  request: Request,
+  options?: {
+    readonly capability?: AgentCapability;
+    readonly signal?: AbortSignal;
+  },
+): Promise<{ envelope: AgentResponse<'check'>; next: Request | null }>;
 export function invalidTransportRequest(
   reason: string,
   path?: readonly (string | number)[],
