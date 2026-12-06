@@ -15,6 +15,8 @@
 'use strict';
 
 const path = require('path');
+const fs = require('fs');
+const net = require('net');
 const { pathToFileURL } = require('url');
 
 const compiler = require(
@@ -48,8 +50,23 @@ const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
     });
     process.exit(0);
   }
+  if (bridgeMode === 'exit-after-key' || bridgeMode === 'exit-after-socket') {
+    const listen = net.Server.prototype.listen;
+    net.Server.prototype.listen = function (socket) {
+      const exit = () => {
+        const entries = fs
+          .readdirSync(runtimeDir)
+          .map((file) => path.extname(file))
+          .sort();
+        fs.writeSync(1, `${JSON.stringify({ entries })}\n`);
+        process.exit(0);
+      };
+      if (bridgeMode === 'exit-after-key') exit();
+      return listen.call(this, socket, exit);
+    };
+  }
   const bridge =
-    bridgeMode === 'bridge'
+    bridgeMode === 'bridge' || bridgeMode.startsWith('exit-after-')
       ? await compiler.startOwnerBridge({ session, host: 'test', runtimeDir })
       : { started: false, reason: 'not-requested' };
   print({
