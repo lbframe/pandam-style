@@ -115,6 +115,7 @@ export function createCandidateManager(jobs, limits) {
     return {
       receipt: receipt(record),
       payload: record.payload ?? null,
+      artifactContents: record.artifactContents ?? null,
       ...(reason == null ? {} : { reason }),
     };
   }
@@ -269,6 +270,7 @@ export function createCandidateManager(jobs, limits) {
       };
     } else if (reason == null) {
       const { ok, diagnostics, modules, artifacts } = message.probeResult;
+      record.artifactContents = message.probeResult.artifactContents ?? null;
       const { evidenceDigest, unconsumedChanges } = message.projectEvidence;
       record.evidenceDigest = evidenceDigest;
       record.payload = {
@@ -286,7 +288,11 @@ export function createCandidateManager(jobs, limits) {
       canonicalSize(record.payload) > limits.resultBytes
     ) {
       reason = 'result-limit';
-      record.payload = record.evidence = record.evidenceDigest = null;
+      record.payload =
+        record.evidence =
+        record.evidenceDigest =
+        record.artifactContents =
+          null;
     }
     if (record.payload == null) {
       record.failure = reason;
