@@ -7,6 +7,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { COMPILER_GRAPH_NODE } from '../../src/project/candidate/compiler-graph.js';
 import { prepareCandidateChanges } from '../../src/project/candidate/base.js';
@@ -227,6 +229,79 @@ qualifiedTest(
       });
     } finally {
       await jobs.close();
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'a running sealed project job exits on cancel and owner close',
+  async () => {
+    const project = await openAgentProject();
+    let latest;
+    class ObservedWorker extends Worker {
+      constructor(...args) {
+        super(...args);
+        latest = { worker: this, online: once(this, 'online'), exited: false };
+        const observed = latest;
+        this.once('exit', () => {
+          observed.exited = true;
+        });
+      }
+    }
+    try {
+      const revision = await project.revision();
+      const hooks = project.session[compiler.AGENT_SESSION_HOOKS];
+      expect((await project.session.validate(revision)).ok).toBe(true);
+      const base = await hooks.candidateBase(revision);
+      const captured = compiler.captureTargetDataPackages();
+      const source = fs.readFileSync(project.fixture.src(file), 'utf8');
+      const jobs = await hooks.ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+      );
+      const declaration = await jobs.start(worker, {
+        entry,
+        captureGraph: true,
+        probe: { base, captured, file, source },
+      }).result;
+      expect(declaration).toMatchObject({ ok: true, value: { ok: true } });
+      const { graph } = declaration.value;
+      const request = {
+        entry,
+        graph,
+        expectedDigest: graph.graphDigest,
+        probe: { mode: 'project', base, captured, changes: [] },
+      };
+
+      const cancelled = jobs.start(worker, request);
+      const cancelledWorker = latest;
+      await cancelledWorker.online;
+      cancelled.cancel();
+      expect(await cancelled.result).toEqual({
+        ok: false,
+        reason: 'cancelled',
+      });
+      expect(cancelledWorker.exited).toBe(true);
+      expect(cancelledWorker.worker.threadId).toBe(-1);
+      expect(await project.revision()).toEqual(revision);
+
+      const pending = jobs.start(worker, request);
+      const closingWorker = latest;
+      expect(closingWorker).not.toBe(cancelledWorker);
+      await closingWorker.online;
+      await project.close();
+      expect(await pending.result).toEqual({
+        ok: false,
+        reason: 'session-closed',
+      });
+      expect(closingWorker.exited).toBe(true);
+      expect(closingWorker.worker.threadId).toBe(-1);
+      expect(await jobs.start(worker, request).result).toEqual({
+        ok: false,
+        reason: 'session-closed',
+      });
+      expect(latest).toBe(closingWorker);
+    } finally {
       await project.close();
     }
   },
