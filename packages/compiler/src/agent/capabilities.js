@@ -23,6 +23,7 @@ export const GRANTS = Object.freeze([
   'materialize-audit',
   'load-config',
   'manage-session',
+  'simulate',
 ]);
 
 export const DENIAL_REASONS = Object.freeze([
@@ -40,8 +41,7 @@ export function mintCapability(binding, grants) {
     throw new TypeError('mintCapability() requires a non-empty grants list.');
   }
   for (const grant of grants) {
-    // The set is closed. Only `consult` unlocks an implemented operation in
-    // this build; every other grant guards a planned one.
+    // The set is closed and granted exclusively by the server.
     if (!GRANTS.includes(grant)) {
       throw new TypeError('mintCapability() received an unknown grant.');
     }
