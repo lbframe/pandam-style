@@ -205,6 +205,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/metadata-ingress-test.js',
         'packages/compiler/__tests__/pandamstyle/metadata-privacy-test.js',
         'packages/compiler/__tests__/pandamstyle/metadata-roundtrip-test.js',
+        // AG-03.2 semantic projections and invalidation.
+        'packages/compiler/__tests__/pandamstyle/definition-fingerprints-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-invalidation-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
         'packages/compiler/__tests__/pandamstyle/source-map-test.js',
         // CE-01.1 browser targets.

@@ -133,7 +133,9 @@ function outputsOf(ds) {
     registryDigest: ds.snapshot.identity.registryDigest,
     propertiesDigest: ds.snapshot.properties.digest,
     module: compiler.generateDesignSystemModule({ designSystem: ds }),
-    declarations: compiler.generateDesignSystemDeclarations(ds.snapshot),
+    declarations: compiler
+      .generateDesignSystemDeclarations(ds.snapshot)
+      .split('\nexport type PmsSemantics = ', 1)[0],
     css: ds.renderCss(),
     manifest: JSON.stringify(ds.snapshot.tooling.manifest),
     candidates: JSON.stringify(compiler.candidateDomainOf(ds.snapshot, {})),
@@ -350,7 +352,7 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
     }
   });
 
-  test('build-system reads semantics only for the example stage', () => {
+  test('build-system reads semantics only for canonical snapshot assembly and example validation', () => {
     const file = path.join(
       REPO,
       'packages/compiler/src/design-system/registry/build-system.js',
@@ -360,6 +362,7 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
       text.split('\n')[line - 1].trim(),
     );
     expect(lines).toEqual([
+      'semantics: policy.semantics,',
       'if (!declaresExamples(registry.semantics)) return [];',
       'const entities = semanticEntities(registry.semantics, vocabulary);',
     ]);

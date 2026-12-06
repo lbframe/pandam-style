@@ -84,12 +84,12 @@ const isCollection = (value) => value !== null && typeof value === 'object';
  * `entities` are in definition order: `{ kind, address, visibility, slot }`.
  * `positions` are `{ reason, field }`, `field` in index form (§3.9).
  */
-export function collectMetaInputs(definition) {
+export function collectMetaInputs(definition, onOccurrence) {
   // Public input is plain data (ingress, §3.8.0). For an internal caller, a
   // traversal that throws is reported as unreadable, never as a raw error
   // (fix round 1, B5).
   try {
-    return collectMetaInputsUnguarded(definition);
+    return collectMetaInputsUnguarded(definition, onOccurrence);
   } catch {
     return { entities: [], positions: [], unreadable: true };
   }
@@ -98,7 +98,7 @@ export function collectMetaInputs(definition) {
 // `unreadable` is an own property of every result, so a reader of it never
 // reaches `Object.prototype`.
 
-function collectMetaInputsUnguarded(definition) {
+function collectMetaInputsUnguarded(definition, onOccurrence) {
   const entities = [];
   const positions = [];
   if (!isCollection(definition))
@@ -110,6 +110,7 @@ function collectMetaInputsUnguarded(definition) {
 
   const systemSlot = metaSlotOf(definition);
   if (systemSlot !== undefined) {
+    onOccurrence?.(definition);
     entities.push({
       kind: 'system',
       address: { system: true },
@@ -148,6 +149,7 @@ function collectMetaInputsUnguarded(definition) {
         const tokenId = `${category}.${path}`;
         if (seenTokens.has(tokenId)) return;
         seenTokens.add(tokenId);
+        onOccurrence?.(entry);
         entities.push({
           kind: 'token',
           address: { token: tokenId },
@@ -177,6 +179,7 @@ function collectMetaInputsUnguarded(definition) {
       const theme = themes[name];
       const slot = metaSlotOf(theme);
       if (slot !== undefined) {
+        onOccurrence?.(theme);
         entities.push({
           kind: 'theme',
           address: { theme: name },
@@ -197,6 +200,7 @@ function collectMetaInputsUnguarded(definition) {
     for (const name of Object.keys(conditions)) {
       const slot = metaSlotOf(conditions[name]);
       if (slot === undefined) continue;
+      onOccurrence?.(conditions[name]);
       entities.push({
         kind: 'condition',
         address: { condition: name },
@@ -212,6 +216,7 @@ function collectMetaInputsUnguarded(definition) {
       const recipe = recipes[recipeId];
       const slot = metaSlotOf(recipe);
       if (slot === undefined) continue;
+      onOccurrence?.(recipe);
       entities.push({
         kind: 'recipe',
         address: { recipe: recipeId },
@@ -229,6 +234,7 @@ function collectMetaInputsUnguarded(definition) {
     for (const property of Object.keys(domains)) {
       const slot = metaSlotOf(domains[property]);
       if (slot === undefined) continue;
+      onOccurrence?.(domains[property]);
       entities.push({
         kind: 'property',
         address: { property },

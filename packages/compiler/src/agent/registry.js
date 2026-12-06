@@ -34,6 +34,7 @@ import {
   DESIGN_SYSTEM_OUTPUT,
   DISCOVER_FACTS,
   DISCOVER_OUTPUT,
+  ENTITY_SELECTOR,
   enumOf,
   IDENTITIES_OUTPUT,
   int,
@@ -568,7 +569,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      'Reads one record in byte chunks of its canonical serialization (JSON, non-ASCII escaped), addressed by integers at the current revision: a diagnostic, a candidate, an affected entry, or a bootstrap failure diagnostic (rev null).',
+      'Reads one record in byte chunks of its canonical serialization (JSON, non-ASCII escaped), addressed by integers at the current revision, or a bootstrap failure diagnostic (rev null).',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     effects: [{ kind: 'computes' }],
     input: obj({
@@ -704,7 +705,7 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'describe',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-03.2 #13',
     summary:
       'Returns the contract of one design-system entity of the current revision.',
@@ -713,26 +714,23 @@ const ENTRIES = [
       { id: 'design-system-current', outcome: 'constraint-violation' },
     ],
     effects: [{ kind: 'reads-registry' }],
-    input: obj({
-      rev: REVISION_INPUT,
-      entity: obj({
-        kind: enumOf([
-          'token',
-          'recipe',
-          'slot',
-          'variant',
-          'pattern',
-          'condition',
-          'theme',
-        ]),
-        id: str(1024, { minLength: 1 }),
-      }),
+    input: obj(
+      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      ['rev', 'entity'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      entityIndex: int(0),
+      entitiesTotal: int(1),
     }),
-    output: obj({ page: AGENT_PAGE }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
     errors: [
       ...REVISION_IDENTITY_ERRORS,
       DESIGN_SYSTEM_UNAVAILABLE,
-      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-entity']),
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-entity',
+        'index-out-of-range',
+      ]),
     ],
     retry: SAFE,
   }),
@@ -1281,6 +1279,7 @@ const ENTRIES = [
 
 const REFERENCE_TARGETS = [
   'check',
+  'describe',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',

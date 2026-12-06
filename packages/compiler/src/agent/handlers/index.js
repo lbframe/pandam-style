@@ -7,6 +7,7 @@
 
 import { auditCompute, auditMaterialize, auditRead } from './audit.js';
 import { check } from './check.js';
+import { describe } from './describe.js';
 import { discover } from './discover.js';
 import { diagnosticsAffected, diagnosticsCandidates } from './lists.js';
 import { protocolOperations } from './operations.js';
@@ -27,6 +28,7 @@ export const HANDLERS = Object.freeze({
   'session.open': sessionOpen,
   discover,
   check,
+  describe,
   'diagnostics.candidates': diagnosticsCandidates,
   'diagnostics.affected': diagnosticsAffected,
   'records.read': recordsRead,

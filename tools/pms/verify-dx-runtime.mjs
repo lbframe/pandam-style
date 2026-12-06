@@ -34,6 +34,8 @@ for (const args of [
     'packages/vite/test/dx-runtime.test.mjs',
     'packages/vite/test/agent-owner.test.mjs',
     'packages/rsbuild/test/dx-runtime.test.mjs',
+    'packages/rsbuild/test/owner-build.test.mjs',
+    'packages/rsbuild/test/owner-dev.test.mjs',
   ],
 ]) {
   const result = spawnSync(process.execPath, args, {
