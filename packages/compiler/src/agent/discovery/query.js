@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { selectEntity } from '../../design-system/semantics/projections.js';
 import {
   basisOfRelation,
   DECLARED_RELATIONS,
@@ -54,7 +53,7 @@ export function queryTerms({ text = '', filter }) {
   return { terms };
 }
 
-function resolveFilters(table, snapshot, filter) {
+function resolveFilters(table, select, filter) {
   const resolution = {};
   const resolve = (key, known) => {
     resolution[key] = known ? 'known' : 'unknown';
@@ -73,7 +72,7 @@ function resolveFilters(table, snapshot, filter) {
   }
   if (filter.role !== undefined) resolve('role', table.roles.has(filter.role));
   if (filter.relatedTo !== undefined) {
-    result.relatedTo = selectEntity(snapshot, filter.relatedTo).index;
+    result.relatedTo = select(filter.relatedTo).index;
     resolve('relatedTo', result.relatedTo !== undefined);
   }
   if (filter.component !== undefined) {
@@ -245,14 +244,13 @@ function matchRecord(candidate, filterReasons) {
   };
 }
 
-/** Search a current consumer snapshot. The caller owns revision validation and packing. */
+/** Search a current consumer projection. The caller owns revision validation and packing. */
 export function queryVocabulary(
-  scope,
-  snapshot,
+  projection,
   { terms, filter = {}, offset, limit },
 ) {
-  const table = tableOf(scope, snapshot);
-  const resolved = resolveFilters(table, snapshot, filter);
+  const table = tableOf(projection);
+  const resolved = resolveFilters(table, projection.select, filter);
   const excluded = {
     kind: 0,
     category: 0,

@@ -5,15 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {
-  discoveryOf,
-  entityRecordsOf,
-} from '../../design-system/semantics/projections.js';
-import {
-  addressKey,
-  kindOfAddress,
-} from '../../design-system/semantics/schema.js';
-
 export const LEXICAL_VERSION = 1;
 const tables = new WeakMap();
 
@@ -76,7 +67,7 @@ function termFields(record, kind) {
   ]);
 }
 
-function indexEdges(row, indexes) {
+function indexEdges(row, indexes, addressKey) {
   const {
     record: { entity, enforced, meta },
     kind,
@@ -111,17 +102,17 @@ function indexEdges(row, indexes) {
   return edges;
 }
 
-function buildTable(snapshot) {
-  const records = entityRecordsOf(snapshot);
+function buildTable({ records, propertyCatalog, addressKey, kindOfAddress }) {
   const indexes = new Map(
     records.map(({ entity }, index) => [addressKey(entity), index]),
   );
   const rows = new Map();
   const roles = new Set();
   const properties = new Map(
-    Object.entries(snapshot.tooling.manifest.properties.byProperty).map(
-      ([property, { tokens }]) => [property, new Set(tokens)],
-    ),
+    Object.entries(propertyCatalog).map(([property, { tokens }]) => [
+      property,
+      new Set(tokens),
+    ]),
   );
   const edges = new Map();
   const categories = new Set();
@@ -129,7 +120,7 @@ function buildTable(snapshot) {
   records.forEach((record, index) => {
     const kind = kindOfAddress(record.entity);
     const row = { index, record, kind: kind === 'axis' ? 'variant' : kind };
-    row.edges = indexEdges(row, indexes);
+    row.edges = indexEdges(row, indexes, addressKey);
     edges.set(index, row.edges);
     if (kind === 'system' || kind === 'property') return;
     const fields = termFields(record, row.kind);
@@ -160,10 +151,14 @@ function buildTable(snapshot) {
   };
 }
 
-export function tableOf(scope, snapshot) {
-  const { schemaVersion, digest } = discoveryOf(snapshot);
+export function tableOf(input) {
+  const {
+    scope,
+    systemId,
+    fingerprint: { schemaVersion, digest },
+  } = input;
   const key = JSON.stringify([
-    snapshot.identity.systemId,
+    systemId,
     schemaVersion,
     digest,
     LEXICAL_VERSION,
@@ -171,7 +166,7 @@ export function tableOf(scope, snapshot) {
   const cached = tables.get(scope);
   if (cached?.key === key) return cached.table;
   tables.delete(scope);
-  const table = buildTable(snapshot);
+  const table = buildTable(input);
   tables.set(scope, { key, table });
   return table;
 }
