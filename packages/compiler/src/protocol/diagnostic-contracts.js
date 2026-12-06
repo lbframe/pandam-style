@@ -39,6 +39,7 @@ const contracts = new Map([
       target: ['property', 'tokenId'],
       step: 'discover',
       discover: declaredTokens,
+      emptyVocabulary: true,
     },
   ],
   [
@@ -51,6 +52,7 @@ const contracts = new Map([
       target: ['property', 'tokenId'],
       step: 'discover',
       discover: declaredTokens,
+      emptyVocabulary: true,
     },
   ],
   [
@@ -76,6 +78,7 @@ const contracts = new Map([
       list: 'recipe',
       target: ['recipeId'],
       step: 'discover',
+      emptyVocabulary: true,
       discover: (_, { entities }) =>
         entities?.().flatMap(({ entity }) =>
           entity.recipe != null && Object.keys(entity).length === 1
@@ -142,6 +145,60 @@ const contracts = new Map([
       kind: 'use-forwarded-binding',
       target: ['source', 'exported'],
       step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY_FORM/supported-properties.composite-forms',
+    {
+      subject: ['property'],
+      reason: 'composite-property-refused',
+      cause: established('composition'),
+      kind: 'use-longhand',
+      target: ['property'],
+      step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY/supported-properties.not-admitted',
+    {
+      subject: ['property'],
+      reason: 'property-disposition-unverified',
+      kind: 'unknown',
+      target: ['property'],
+      step: 'report',
+      dispositions: new Map([
+        [
+          'canonical-property',
+          {
+            reason: 'property-outside-compiler-profile',
+            cause: established('compiler-capability'),
+            unavailable: 'requires-compiler-capability',
+          },
+        ],
+        [
+          'system-resource',
+          { reason: 'system-resource-required', step: 'discover' },
+        ],
+        [
+          'incompatible-runtime-requirement',
+          {
+            reason: 'incompatible-runtime-requirement',
+            cause: established('composition'),
+          },
+        ],
+      ]),
+    },
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY/supported-properties.platform-extension',
+    {
+      subject: ['property'],
+      reason: 'property-outside-compiler-profile',
+      cause: established('compiler-capability'),
+      kind: 'unknown',
+      unavailable: 'requires-compiler-capability',
+      target: ['property'],
+      step: 'report',
     },
   ],
   [
@@ -279,16 +336,21 @@ export function compareDiagnostics(
 
 export function actionableDiagnostic(record, diagnostic, options) {
   const { code, rule, role, context } = record;
-  const contract = contracts.get(`${code}/${rule}`);
+  const base = contracts.get(`${code}/${rule}`);
   // The added projection admits only consumer source facts. Definitions need
   // typed, audience-safe references before their facts can feed an identity.
-  if (contract == null || role !== 'page' || context.enforcement === 'advisory')
+  if (base == null || role !== 'page' || context.enforcement === 'advisory')
     return null;
+  const disposition = base.dispositions?.get(context.disposition);
+  const contract = disposition == null ? base : { ...base, ...disposition };
 
   const target = Object.fromEntries(
     contract.target.map((key) => [key, context[key] ?? null]),
   );
   const discovered = contract.discover?.(record, options);
+  const vocabularyMissing =
+    discovered?.length === 0 && contract.emptyVocabulary === true;
+  const noPublicToken = vocabularyMissing && contract.list === 'token';
   const validated =
     contract.validate && Array.isArray(diagnostic.validatedValues)
       ? diagnostic.validatedValues
@@ -296,10 +358,15 @@ export function actionableDiagnostic(record, diagnostic, options) {
   const applicability =
     validated?.length > 0
       ? 'valid-choice'
-      : contract.kind === 'unknown'
+      : contract.kind === 'unknown' || noPublicToken
         ? 'not-applicable'
         : 'placeholder';
-  const unavailable = applicability === 'not-applicable' ? 'unknown' : null;
+  const unavailable =
+    applicability !== 'not-applicable'
+      ? null
+      : noPublicToken
+        ? 'requires-design-system-role'
+        : (contract.unavailable ?? 'unknown');
   const domain =
     validated?.length > 0
       ? { list: 'fix', values: validated }
@@ -386,7 +453,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
       ...(contract.cause ??
         (applicability === 'valid-choice'
           ? established('composition')
-          : discovered?.length === 0 && contract.list === 'recipe'
+          : vocabularyMissing
             ? established('project-vocabulary')
             : unknown)),
       reason: contract.reason,
@@ -397,7 +464,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
       ...(applicability === 'valid-choice'
         ? [{ step: 'choose-candidate' }]
         : []),
-      { step: contract.step },
+      { step: noPublicToken ? 'report' : contract.step },
     ],
     identity: identityOf(record, contract, diagnostic, options.sourceDigestOf),
     relations: [],

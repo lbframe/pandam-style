@@ -861,6 +861,42 @@ const ENTRIES = [
     retry: SAFE,
   }),
   sessionEntry({
+    name: 'css.capabilities',
+    status: 'implemented',
+    owner: 'AG-09.1 #27',
+    summary:
+      'Pages qualification facts for CSS produced by the current validation, optionally by feature key. Reports the resolved targets and facts digests, with distinct states for missing evaluation and an unobserved feature.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [{ kind: 'reads-registry' }],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        feature: str(512, { minLength: 1 }),
+        page: PAGE_INPUT,
+      },
+      ['rev'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      evaluation: enumOf(['evaluated', 'not-evaluated', 'not-observed']),
+      factsDigest: nullable(str(71, { minLength: 71 })),
+      resolutionDigest: str(71, { minLength: 71 }),
+      enforcement: enumOf(['advisory', 'enforced']),
+      compatDataVersion: str(32),
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
     name: 'repair.propose',
     status: 'planned',
     owner: 'AG-07.2 #24',
@@ -1351,6 +1387,7 @@ const REFERENCE_TARGETS = [
   'check',
   'describe',
   'impact',
+  'css.capabilities',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',

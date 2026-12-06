@@ -29,6 +29,7 @@ import {
   selectEntity,
 } from '../design-system/semantics/projections.js';
 import { kindOfAddress } from '../design-system/semantics/schema.js';
+import { enforcementOf } from '../targets/project.js';
 import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
@@ -1481,6 +1482,47 @@ export function createProjectSession(config) {
         return entityRecordsOf(implementation._currentDesignSystemSnapshot())[
           index
         ];
+      }),
+    cssCapabilities: (expected, { feature, offset, limit }, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'css.capabilities');
+        requireCurrentDesignSystem('css.capabilities');
+        const { targets } = implementation._currentDesignSystemSnapshot();
+        const facts = implementation._currentTargetFacts();
+        const all = facts?.features ?? [];
+        // Indexes address the unfiltered revision table, including when
+        // several emitted forms share the same public feature key.
+        const indexes =
+          feature === undefined
+            ? null
+            : all.flatMap((entry, index) =>
+                entry.feature === feature ? [index] : [],
+              );
+        const total = indexes?.length ?? all.length;
+        const entries =
+          indexes == null
+            ? all.slice(offset, offset + limit)
+            : indexes.slice(offset, offset + limit).map((index) => all[index]);
+        return {
+          entries: entries.map(({ enhancement, ...entry }) => ({
+            ...entry,
+            // Policy kind is enforced data. The author's note is prose.
+            enhancement:
+              enhancement == null ? null : { kind: enhancement.kind },
+          })),
+          indexes: indexes?.slice(offset, offset + limit) ?? null,
+          total,
+          evaluation:
+            facts == null
+              ? 'not-evaluated'
+              : feature !== undefined && total === 0
+                ? 'not-observed'
+                : 'evaluated',
+          factsDigest: facts?.digest ?? null,
+          resolutionDigest: targets.digest,
+          enforcement: enforcementOf(targets),
+          compatDataVersion: targets.data.compatData.bcd.version,
+        };
       }),
     impact: (expected, { selector, scope, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
