@@ -356,6 +356,7 @@ export function createProjectSession(config) {
   let initialized = false;
   let validated = null;
   let closed = false;
+  let discoveryScope = null;
   let leaseAcquired = false;
   let processOutputLease = null;
   let association = null;
@@ -1248,6 +1249,7 @@ export function createProjectSession(config) {
   async function close() {
     if (closed) return;
     closed = true;
+    discoveryScope = null;
     revokeTickets();
     for (const watcher of [...watchers]) watcher.close();
     watchers.clear();
@@ -1418,6 +1420,15 @@ export function createProjectSession(config) {
         return entityRecordsOf(implementation._currentDesignSystemSnapshot())[
           index
         ];
+      }),
+    discoverySnapshot: (expected, operation, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, operation);
+        requireCurrentDesignSystem(operation);
+        return {
+          scope: (discoveryScope ??= {}),
+          snapshot: implementation._currentDesignSystemSnapshot(),
+        };
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
