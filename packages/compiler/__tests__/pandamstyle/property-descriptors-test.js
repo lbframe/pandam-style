@@ -71,8 +71,8 @@ function loadAlpha1Policy() {
 
 const alpha1 = loadAlpha1Policy();
 
-// Alpha 1's checkValue dispatch (engine/lowering/styles.js at 01a556b) over the
-// pinned policy, for a consumer: [code, rule] or null when accepted.
+// Alpha 1's policy with the consumer privacy projection. Unavailable tokens
+// take the same path before any category is inspected.
 function alpha1Outcome(registry, property, value) {
   const kind = alpha1.propertyKind(property);
   if (kind === 'composite-form') {
@@ -93,12 +93,10 @@ function alpha1Outcome(registry, property, value) {
   const tokenId = compiler.tokenPathOf(value, 'author');
   if (tokenId == null) return ['PMS_FORBIDDEN_VALUE', 'category-strict'];
   const entry = registry.tokens[tokenId];
-  if (entry == null) return ['PMS_UNKNOWN_TOKEN', 'registry.tokens'];
+  if (entry == null || entry.visibility !== 'public')
+    return ['PMS_UNKNOWN_TOKEN', 'registry.tokens'];
   if (entry.category !== category) {
     return ['PMS_INVALID_TOKEN_CATEGORY', 'category-strict'];
-  }
-  if (entry.visibility !== 'public') {
-    return ['PMS_TOKEN_NOT_PUBLIC', 'visibility.consumer'];
   }
   return null;
 }
@@ -709,7 +707,7 @@ describe('descriptors agree with the engine tables', () => {
 // ---------------------------------------------------------------------------
 // Alpha 1 equivalence.
 
-describe('Alpha 1 equivalence', () => {
+describe('Alpha 1 policy with consumer privacy projection', () => {
   const ALPHA1_NAMES = Object.keys(alpha1.supportedProperties().categories)
     .concat(Object.keys(alpha1.supportedProperties().structuralSets))
     .concat(Object.keys(alpha1.supportedProperties().structuralNumbers))
@@ -720,7 +718,7 @@ describe('Alpha 1 equivalence', () => {
   });
 
   test.each(ALPHA1_NAMES.map((name) => [name]))(
-    '%s: every probe has the Alpha 1 outcome, code and rule',
+    '%s: every probe has the expected outcome, code and rule',
     (property) => {
       for (const value of probesOf(property)) {
         expect({

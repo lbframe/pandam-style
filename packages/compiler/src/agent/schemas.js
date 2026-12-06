@@ -33,6 +33,7 @@ export const BOUNDS = Object.freeze({
 
 export const RECORD_LISTS = Object.freeze([
   'diagnostics',
+  'diagnostic-comparison',
   'candidates',
   'affected',
   'bootstrap',
@@ -84,7 +85,7 @@ export const REVISION_OUTPUT = obj({
 
 export const DESIGN_SYSTEM_OUTPUT = obj({
   systemId: str(BOUNDS.systemId),
-  registryDigest: { type: 'string', format: 'hex-digest' },
+  registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
 });
 
 /**
@@ -104,7 +105,7 @@ export const IDENTITIES_OUTPUT = obj(
     }),
     lastValidDesignSystem: obj({
       systemId: str(BOUNDS.systemId),
-      registryDigest: { type: 'string', format: 'hex-digest' },
+      registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
       derivedFromRevision: REVISION_OUTPUT,
     }),
   },
@@ -139,10 +140,15 @@ export const CANDIDATE_DOMAIN = oneOf(
     kind: constant('category'),
     category: str(BOUNDS.category, { minLength: 1 }),
   }),
-  obj({
-    kind: constant('from-diagnostic'),
-    index: int(0),
-  }),
+  obj(
+    {
+      kind: constant('from-diagnostic'),
+      index: int(0),
+      list: enumOf(['expected', 'fix']),
+      fix: constant(0),
+    },
+    ['kind', 'index'],
+  ),
 );
 
 export const RECORD_ADDRESS = oneOf(
@@ -318,8 +324,8 @@ export const CANONICAL_AUDIT = nullable(
     documentKind: constant('pandamstyle-coverage-report'),
     schemaVersion: constant(1),
     generationId: nullable(int(1)),
-    bytes: int(0),
-    sha256: SHA256,
+    bytes: nullable(int(0)),
+    sha256: nullable(SHA256),
   }),
 );
 

@@ -7,6 +7,7 @@
 
 import { recordInfo } from '../../protocol/envelope.js';
 import { continuation, packChunk, rejectRequest } from './pages.js';
+import { candidateReferences } from './lists.js';
 
 async function recordAt(ctx) {
   const { input, hooks, binding } = ctx;
@@ -122,7 +123,12 @@ export async function recordsRead(ctx) {
               ctx.input.page.limit,
             ),
           ]
-        : nextBootstrapRecord(ctx),
+        : [
+            ...nextBootstrapRecord(ctx),
+            ...(ctx.input.address.kind === 'diagnostic'
+              ? candidateReferences(ctx, identities.revision, record)
+              : []),
+          ],
     result: {
       ...chunk,
       bytes: info.bytes,

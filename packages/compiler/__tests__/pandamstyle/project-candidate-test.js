@@ -51,7 +51,12 @@ test('capture is queued, rejects unvalidated and stale revisions, and preserves 
     const base = await hooks(project).candidateBase(revision);
     expect(base.revision).toEqual(revision);
     expect(base.discovery).toEqual(before.identities.discovery);
-    expect(base.designSystem).toEqual(before.identities.designSystem);
+    expect(before.identities.designSystem).toEqual({
+      systemId: base.designSystem.systemId,
+      registryDigest: null,
+    });
+    expect(base.designSystem).toEqual(JSON.parse(before.v1).designSystem);
+    expect(base.designSystem.registryDigest).toMatch(/^[a-f0-9]+$/);
     expect(base.definitionVersion).toMatch(/^[a-f0-9]{64}$/);
     expect(
       compiler.definitionFingerprints(decodeCandidateData(base.definition))

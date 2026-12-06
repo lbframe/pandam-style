@@ -18,6 +18,7 @@ import {
   sameRevisionIdentity,
 } from '../protocol/identities.js';
 import { buildDiagnosticsResult } from '../protocol/diagnostics-result-v1.js';
+import { compareDiagnostics } from '../protocol/diagnostic-contracts.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
 import { captureCandidateBase } from '../project/candidate/base.js';
@@ -539,16 +540,30 @@ export function createProjectSession(config) {
       revision: revision(legacy?.revisionId ?? revisionId),
       designSystem: {
         systemId: identity?.systemId ?? null,
-        registryDigest: identity?.registryDigest ?? null,
+        registryDigest: options.consult
+          ? null
+          : (identity?.registryDigest ?? null),
       },
       candidateLimit: options.candidateLimit,
       repairDomain:
         identity == null
           ? null
           : (query) => implementation._repairDomain(query),
+      entities:
+        identity == null
+          ? null
+          : () =>
+              entityRecordsOf(implementation._currentDesignSystemSnapshot()),
+      sourceDigestOf: (file) =>
+        implementation._consumerSourceDigest(
+          path.resolve(normalized.rootDir, file),
+        ),
+      onDomain: options.onDomain,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
-      artifactDigest: committed?.artifactDigest ?? null,
+      artifactDigest: options.consult
+        ? null
+        : (committed?.artifactDigest ?? null),
       associationRevision:
         committed?.associationRevision ??
         (legacy?.generation?.published === true ? revision() : null),
@@ -1314,14 +1329,14 @@ export function createProjectSession(config) {
         live && identity?.current === true
           ? {
               systemId: identity.systemId,
-              registryDigest: identity.registryDigest,
+              registryDigest: null,
             }
           : null,
       lastValidDesignSystem:
         live && identity != null && identity.current !== true
           ? {
               systemId: identity.systemId,
-              registryDigest: identity.registryDigest,
+              registryDigest: null,
               derivedFromRevision: revision(identity.derivedFromRevisionId),
             }
           : null,
@@ -1336,11 +1351,14 @@ export function createProjectSession(config) {
   function candidateBase(expected) {
     requireValidated(expected, 'candidateBase');
     requireCurrentDesignSystem('candidateBase');
-    const { revision, designSystem, discovery } = agentIdentities();
+    const { revision, discovery } = agentIdentities();
+    // The isolated worker verifies the full identity. Consult projections
+    // independently redact the registry digest from diagnostic responses.
+    const { systemId, registryDigest } = implementation._designSystemIdentity();
     return captureCandidateBase({
       ...implementation._candidateInputs(),
       revision,
-      designSystem,
+      designSystem: { systemId, registryDigest },
       discovery,
     });
   }
@@ -1356,9 +1374,11 @@ export function createProjectSession(config) {
       })),
     };
   };
-  const currentDocument = (candidateLimit) =>
+  const currentDocument = (candidateLimit, onDomain) =>
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
+      onDomain,
+      consult: true,
     });
   const candidateCategory = (selector, candidateLimit) => {
     if (selector.kind === 'category') return { category: selector.category };
@@ -1369,6 +1389,23 @@ export function createProjectSession(config) {
         : { rejected: 'index-out-of-range' };
     }
     requireValidated(revision(), 'diagnostics.candidates');
+    if (selector.fix != null && selector.list !== 'fix')
+      return { rejected: 'no-candidate-domain' };
+    if (selector.list != null) {
+      let entries;
+      const { diagnostics } = currentDocument(
+        candidateLimit,
+        (domain, values) => {
+          if (domain.index === selector.index && domain.list === selector.list)
+            entries = values;
+        },
+      );
+      if (selector.index >= diagnostics.length)
+        return { rejected: 'index-out-of-range' };
+      return entries == null
+        ? { rejected: 'no-candidate-domain' }
+        : { entries };
+    }
     const diagnostics = currentDocument(candidateLimit).diagnostics;
     if (selector.index >= diagnostics.length)
       return { rejected: 'index-out-of-range' };
@@ -1441,6 +1478,34 @@ export function createProjectSession(config) {
         requireValidated(expected, 'records.read');
         return { document: currentDocument(options.candidateLimit) };
       }),
+    compareDiagnostics: (expected, baseline, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'diagnostics.compare');
+        const coverage = implementation._consumerComparisonCoverage();
+        return compareDiagnostics(
+          baseline,
+          revision(),
+          currentDocument(0),
+          (file) => {
+            if (
+              path.isAbsolute(file) ||
+              file.includes('\\') ||
+              file
+                .split('/')
+                .some((part) => part === '' || part === '.' || part === '..')
+            )
+              return null;
+            const absolute = path.resolve(normalized.rootDir, file);
+            if (coverage.analysed.has(absolute)) {
+              return {
+                present: true,
+                sourceDigest: implementation._consumerSourceDigest(absolute),
+              };
+            }
+            return coverage.removed.has(absolute) ? { present: false } : null;
+          },
+        );
+      }),
     describe: (expected, { selector, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, 'describe');
@@ -1487,6 +1552,17 @@ export function createProjectSession(config) {
         );
         if (selected.rejected != null) return selected;
         const categories = implementation._candidateCategories();
+        if (selected.entries != null) {
+          return {
+            categoriesTotal: categories.length,
+            categoryIndex: null,
+            total: selected.entries.length,
+            entries: selected.entries.slice(
+              options.offset,
+              options.offset + options.limit,
+            ),
+          };
+        }
         // Membership is checked against the enumeration, never by property
         // lookup, so a category such as `constructor` is simply empty.
         const { tokens, total } = categories.includes(selected.category)
