@@ -23,7 +23,9 @@ import {
   AGENT_PAGE,
   AUDIT_ARTIFACT,
   AUDIT_OUTPUT,
+  AUDIT_PLAN_MAX_SELECTIONS,
   AUDIT_RECEIPT,
+  AUDIT_STEPS,
   CANONICAL_AUDIT,
   arr,
   bool,
@@ -324,6 +326,7 @@ export const WORKSPACE_OPERATIONS = Object.freeze([
   'session.attach',
   'session.open',
   'discover',
+  'audit.plan',
 ]);
 
 /**
@@ -396,6 +399,7 @@ const PLAN_OUTPUT = obj({
   planDigest: { type: 'string', format: 'sha256' },
   page: AGENT_PAGE,
 });
+const AUDIT_STEP_SELECTOR = str(BOUNDS.operationName, { minLength: 1 });
 
 const VIEW_LIMITS = obj({
   maxResponseBytes: int(1),
@@ -1083,6 +1087,60 @@ const ENTRIES = [
       ]),
     ],
     retry: NEVER,
+  }),
+  define({
+    name: 'audit.plan',
+    status: 'implemented',
+    owner: 'AG-11.1 #30',
+    summary:
+      'Observes configuration files and advertised owners without connecting or loading config. Selects existing audit operations and reports unconfigured and unsupported selections. Does not dispatch the selected operations.',
+    requires: { grant: 'consult', binding: 'none', revision: 'none' },
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'reads-owner-descriptors' },
+      { kind: 'reads-registry' },
+      { kind: 'computes' },
+    ],
+    input: obj(
+      { steps: arr(AUDIT_STEP_SELECTOR, AUDIT_PLAN_MAX_SELECTIONS) },
+      [],
+    ),
+    output: obj({
+      discovery: obj({
+        'config-files': DISCOVER_OUTPUT.properties['config-files'],
+        owners: DISCOVER_OUTPUT.properties.owners,
+      }),
+      steps: arr(
+        obj({
+          operation: enumOf(AUDIT_STEPS),
+          selection: enumOf(['selected', 'unconfigured']),
+          grant: enumOf(GRANTS),
+          effects: arr(
+            obj(
+              {
+                kind: enumOf(EFFECT_KINDS),
+                detail: enumOf(Object.values(EFFECT_DETAILS).flat()),
+                grant: enumOf(GRANTS),
+              },
+              ['kind'],
+            ),
+            EFFECT_KINDS.length,
+          ),
+          preconditions: arr(
+            enumOf(Object.keys(PRECONDITIONS)),
+            Object.keys(PRECONDITIONS).length,
+          ),
+        }),
+        AUDIT_STEPS.length,
+      ),
+      unsupportedSteps: arr(AUDIT_STEP_SELECTOR, AUDIT_PLAN_MAX_SELECTIONS),
+    }),
+    errors: [
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+      ]),
+    ],
+    retry: SAFE,
   }),
   sessionEntry({
     name: 'audit.read',

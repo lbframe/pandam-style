@@ -104,6 +104,100 @@ function watchConnections() {
   ];
 }
 
+test('audit selection discovers before attaching, then reads and computes an invalid revision', async () => {
+  const host = await openHost({ fixture: 'neg-forbidden-value' });
+  const { project } = host;
+  const marker = writeMarkerConfig(project, makeMarkerDir());
+  const before = hashTree(project);
+  const { workspace, dispatch, attach } = openWorkspace(host);
+  const connections = watchConnections();
+
+  const plan = await dispatch('audit.plan', {});
+  expect(plan.outcome).toBe('success');
+  expect(plan.identities).toEqual({});
+  expect(plan.result).toMatchObject({
+    discovery: {
+      'config-files': {
+        interpreted: false,
+        files: expect.arrayContaining([
+          expect.objectContaining({ path: marker.name, status: 'observed' }),
+        ]),
+      },
+      owners: { verified: false, total: 1 },
+    },
+    steps: [
+      {
+        operation: 'audit.read',
+        selection: 'selected',
+        grant: 'consult',
+        effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+      },
+      {
+        operation: 'audit.compute',
+        selection: 'selected',
+        grant: 'consult',
+        effects: [{ kind: 'computes' }],
+      },
+      {
+        operation: 'audit.materialize',
+        selection: 'unconfigured',
+        grant: 'materialize-audit',
+        effects: [{ kind: 'computes' }, { kind: 'writes-audit' }],
+      },
+    ],
+    unsupportedSteps: [],
+  });
+  for (const step of plan.result.steps) {
+    const entry = compiler.REGISTRY.byName[step.operation];
+    expect(step.preconditions).toEqual(entry.preconditions.map(({ id }) => id));
+  }
+  expect(workspace.subject()).toBeNull();
+  for (const connection of connections)
+    expect(connection).not.toHaveBeenCalled();
+  expect(marker.executed()).toEqual([0, 0]);
+  expect(hashTree(project)).toEqual(before);
+  connections.forEach((connection) => connection.mockRestore());
+
+  const connected = await attach();
+  expect(connected.outcome).toBe('success');
+  const { revision: rev } = connected.identities;
+  const check = await dispatch('check', { rev });
+  expect(check.outcome).toBe('constraint-violation');
+  const afterCheck = hashTree(project);
+  for (const { operation, selection } of plan.result.steps) {
+    if (selection !== 'selected') continue;
+    const result = await dispatch(operation, { rev });
+    expect(result.outcome).toBe('success');
+    expect(result.identities).toEqual(check.identities);
+  }
+
+  const writePlan = await dispatch('audit.plan', {
+    steps: [
+      'audit.materialize',
+      'measurement.collect',
+      'session.open',
+      'audit.materialize',
+    ],
+  });
+  expect(writePlan.outcome).toBe('success');
+  expect(writePlan.result.steps.map(({ selection }) => selection)).toEqual([
+    'unconfigured',
+    'unconfigured',
+    'selected',
+  ]);
+  expect(writePlan.result.unsupportedSteps).toEqual([
+    'measurement.collect',
+    'session.open',
+  ]);
+  const denied = await dispatch('audit.materialize', {
+    rev,
+    expectedGenerationId: null,
+  });
+  expect(failureOf(denied)).toEqual(['denied-access', 'missing-grant']);
+  expect(hashTree(project)).toEqual(afterCheck);
+  expect(marker.executed()).toEqual([0, 0]);
+});
+
 describe('AG-02.1 discover: facts are read, never executed (AC3)', () => {
   test('a project whose every config would leave a mark: six facts, no mark, no write, no lease, no connection', async () => {
     const fixture = openProject('valid');

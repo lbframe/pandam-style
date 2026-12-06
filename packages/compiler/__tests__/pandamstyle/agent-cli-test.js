@@ -172,7 +172,38 @@ test('MCP discovery projects the local registry also described by the CLI', asyn
   expect(
     tools.find(({ name }) => name === 'check').annotations.readOnlyHint,
   ).toBe(true);
+  expect(
+    tools.find(({ name }) => name === 'audit.plan').annotations.readOnlyHint,
+  ).toBe(true);
   expect(fs.existsSync(runtime)).toBe(false);
+});
+
+test('CLI audit planning accepts an empty selection and matches the workspace SDK', async () => {
+  const { project } = openProject('valid');
+  const runtimeDir = makeRuntimeDir();
+  const start = createCli(project, runtimeDir);
+  fs.unlinkSync(path.join(project, 'pandamstyle.config.js'));
+  const input = { steps: [] };
+  const frame = answer(
+    await start(['audit.plan', '--input', JSON.stringify(input)]).done,
+    0,
+    'audit.plan',
+  );
+  const { dispatch } = openWorkspace({ project, runtimeDir });
+  expect(frame).toEqual(await dispatch('audit.plan', input));
+  expect(frame.result.discovery['config-files'].files).toEqual([]);
+  expect(frame.result.steps.map(({ selection }) => selection)).toEqual([
+    'unconfigured',
+    'unconfigured',
+    'unconfigured',
+  ]);
+  answer(
+    await start(['audit.plan', '--owner', 'standalone']).done,
+    20,
+    undefined,
+    'schema-enum',
+  );
+  expect(fs.existsSync(runtimeDir)).toBe(false);
 });
 
 test('pre-session refusals, read-only discovery, explicit attach and bounded stdin', async () => {
