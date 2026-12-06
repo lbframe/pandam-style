@@ -182,7 +182,20 @@ export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);
 
 export const WITHHELD = obj(
   {
-    address: RECORD_ADDRESS,
+    address: oneOf(
+      ...RECORD_ADDRESS.oneOf,
+      obj({
+        kind: constant('candidate-record'),
+        part: enumOf([
+          'diagnostics',
+          'modules',
+          'artifact',
+          'unconsumedChanges',
+          'undeclared',
+        ]),
+        index: int(0),
+      }),
+    ),
     code: str(BOUNDS.code),
     severity: enumOf(SEVERITIES),
     bytes: int(0),

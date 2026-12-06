@@ -32,6 +32,28 @@ export function pageWindow(ctx) {
   return { offset: ctx.input.page?.offset ?? 0, limit };
 }
 
+// Pack a slice of ASCII text, charging its JSON-escaped bytes to the frame.
+export function packChunk(ctx, text, page) {
+  const offset = Math.min(page.offset, text.length);
+  const end = Math.min(offset + page.limit, text.length);
+  let cost = 2;
+  let stop = offset;
+  while (stop < end) {
+    const code = text.charCodeAt(stop);
+    const charCost = code === 34 || code === 92 ? 2 : 1;
+    if (cost + charCost > ctx.budget.remaining) break;
+    cost += charCost;
+    stop++;
+  }
+  ctx.budget.remaining -= cost;
+  return {
+    chunk: text.slice(offset, stop),
+    offset,
+    returned: stop - offset,
+    nextOffset: stop < text.length ? stop : null,
+  };
+}
+
 /** Packs one list into the remaining budget of the response. */
 export function pack(ctx, { records, offset, total, addressOf, describe }) {
   const packed = packRecords({

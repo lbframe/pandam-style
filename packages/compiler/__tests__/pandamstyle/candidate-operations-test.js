@@ -1,0 +1,1053 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
+import { Worker } from 'node:worker_threads';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
+import { observe, sha256 } from './agent-audit-support.js';
+import {
+  compiler,
+  emptyMutation,
+  openAgentProject,
+  request,
+} from './agent-helpers.js';
+
+jest.setTimeout(60_000);
+
+const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const page = 'src/page.js';
+
+async function bind(project, candidateLimits) {
+  const binding = await compiler.createAgentBinding({
+    session: project.session,
+    candidateLimits,
+  });
+  const capability = binding.mintCapability({ grants: ['simulate'] });
+  return {
+    binding,
+    capability,
+    dispose: () => binding.dispose(),
+    dispatch: (action, input, options = {}) =>
+      binding.dispatch(request(`candidate.${action}`, input), {
+        capability,
+        ...options,
+      }),
+  };
+}
+
+function sourceEdit(project, text = 'spacing.md') {
+  const source = fs.readFileSync(project.fixture.src(page), 'utf8');
+  const start = source.indexOf('spacing.sm');
+  expect(start).toBeGreaterThan(0);
+  return {
+    kind: 'edit',
+    path: page,
+    expectedSha256: sha256(source),
+    edits: [{ start, end: start + 'spacing.sm'.length, text }],
+  };
+}
+
+async function create(dispatch, rev, changes) {
+  const response = await dispatch('create', { rev, changes });
+  expect(response).toMatchObject({
+    outcome: 'success',
+    result: {
+      receipt: {
+        state: 'created',
+        base: { revision: rev },
+        compilerDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+        inputDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+      },
+    },
+  });
+  const { candidateId, changeHash } = response.result.receipt;
+  return { candidateId, changeHash };
+}
+
+const ownerHooks = (project) => project.session[compiler.AGENT_SESSION_HOOKS];
+
+async function repairProposal(
+  project,
+  revision,
+  value,
+  { literal = "'spacing.sm'", helperText = 'token', ...overrides } = {},
+) {
+  const source = fs.readFileSync(project.fixture.src(page), 'utf8');
+  const start = source.indexOf(literal);
+  const helper = source.indexOf(helperText);
+  const base = await ownerHooks(project).candidateBase(revision);
+  return compiler.prepareRepairProposal(base, {
+    file: page,
+    role: 'page',
+    source,
+    requests: [
+      {
+        kind: 'use-declared-token',
+        revision,
+        applicability: 'valid-choice',
+        value,
+        site: {
+          file: page,
+          kind: 'token-path',
+          sourceDigest: sha256(source),
+          via: 'direct',
+          node: { start, end: start + literal.length, type: 'StringLiteral' },
+          helper: {
+            start: helper,
+            end: helper + helperText.length,
+            type: 'ImportSpecifier',
+          },
+        },
+      },
+    ],
+    ...overrides,
+  });
+}
+
+qualifiedTest(
+  'repair simulation shares the candidate budget and verdict while preserving the published owner',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability, dispatch } = await bind(project, {
+      capacity: 1,
+    });
+    const revision = await project.revision();
+    let watcher;
+    try {
+      await project.session.validate(revision);
+      await project.session.compile(revision);
+      const ticket = await project.session.preparePublication(revision);
+      const before = await observe(project, revision);
+      const listener = jest.fn();
+      watcher = await project.session.watch({
+        debounceMs: 20,
+        onRevision: listener,
+        onError: listener,
+        onResync: listener,
+      });
+      const proposal = await repairProposal(project, revision, 'spacing.md');
+      expect(proposal).toMatchObject({
+        status: 'prepared',
+        revision,
+        decision: 'caller',
+        proposalDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+      });
+      const { proposalDigest } = proposal;
+      expect(await repairProposal(project, revision, 'spacing.md')).toEqual(
+        proposal,
+      );
+      expect(
+        (await repairProposal(project, revision, 'spacing.lg')).proposalDigest,
+      ).not.toBe(proposalDigest);
+      expect(
+        await repairProposal(project, revision, undefined, { role: 'system' }),
+      ).toMatchObject({ status: 'refused', reason: 'role-denied' });
+      expect(await repairProposal(project, revision, undefined)).toMatchObject({
+        status: 'refused',
+        reason: 'choice-required',
+        next: [{ step: 'choose-candidate' }],
+      });
+      const simulate = (
+        record = proposal,
+        digest = proposalDigest,
+        grant = capability,
+      ) =>
+        compiler.simulateRepairProposal(binding, record, digest, {
+          capability: grant,
+        });
+      expect(await simulate({ ...proposal })).toMatchObject({
+        status: 'refused',
+        reason: 'unknown-proposal',
+      });
+      expect(await simulate(proposal, '0'.repeat(64))).toMatchObject({
+        status: 'refused',
+        reason: 'proposal-mismatch',
+      });
+      expect(
+        await simulate(
+          proposal,
+          proposalDigest,
+          binding.mintCapability({ grants: ['consult'] }),
+        ),
+      ).toMatchObject({ status: 'refused', outcome: 'denied-access' });
+
+      const candidate = await create(dispatch, revision, proposal.changes);
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        reason: 'candidate-capacity',
+      });
+      const checked = await dispatch('check', candidate);
+      expect(checked.outcome).toBe('success');
+      await dispatch('discard', { candidateId: candidate.candidateId });
+
+      const simulated = await simulate();
+      expect(simulated).toMatchObject({
+        status: 'simulated',
+        proposalDigest,
+        decision: 'caller',
+        effects: { visualIntent: 'unverified' },
+        simulation: {
+          verdict: { complete: true, ok: true },
+          receipt: {
+            base: { revision, designSystem: proposal.designSystem },
+            changeHash: proposal.changeHash,
+            inputDigest: checked.result.receipt.inputDigest,
+            evidenceDigest: checked.result.receipt.evidenceDigest,
+            payloadDigest: checked.result.receipt.payloadDigest,
+          },
+        },
+      });
+      expect(
+        await dispatch('read', {
+          candidateId: simulated.simulation.receipt.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
+
+      // An AST-valid choice supplied by the private caller still has to pass
+      // the canonical worker; here the token exists in the wrong category.
+      const invalid = await repairProposal(project, revision, 'radii.lg');
+      expect(await simulate(invalid, invalid.proposalDigest)).toMatchObject({
+        status: 'refused',
+        reason: 'candidate-invalid',
+        simulation: {
+          verdict: { complete: true, ok: false },
+          counts: { diagnostics: expect.any(Number) },
+        },
+      });
+      await delay(80);
+      expect(listener).not.toHaveBeenCalled();
+      expect(await observe(project, revision)).toEqual(before);
+      expect((await project.session.commitPrepared(ticket)).revision).toEqual(
+        revision,
+      );
+    } finally {
+      watcher?.close();
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'an aliased token repair can pass in isolation while the diagnosed owner still fails',
+  async () => {
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        const file = fixture.src(page);
+        const source = fs.readFileSync(file, 'utf8');
+        fs.writeFileSync(
+          file,
+          source
+            .replace('create, token,', 'create, token as t,')
+            .replaceAll('token(', 't(')
+            .replace('spacing.sm', 'spacing.absent'),
+        );
+      },
+    });
+    const { binding, capability } = await bind(project);
+    const rev = await project.revision();
+    try {
+      expect(await project.session.validate(rev)).toMatchObject({ ok: false });
+      const before = await observe(project, rev);
+      const proposal = await repairProposal(project, rev, 'spacing.sm', {
+        literal: "'spacing.absent'",
+        helperText: 'token as t',
+      });
+      expect(proposal.status).toBe('prepared');
+      expect(
+        await compiler.simulateRepairProposal(
+          binding,
+          proposal,
+          proposal.proposalDigest,
+          { capability },
+        ),
+      ).toMatchObject({
+        status: 'simulated',
+        simulation: { verdict: { complete: true, ok: true } },
+      });
+      expect(await observe(project, rev)).toEqual(before);
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'repair simulation refuses a proposal when its revision advances during the real check',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability } = await bind(project);
+    const rev = await project.revision();
+    let advance;
+    class AdvancingWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project') {
+          advance = project.session.applyChanges({
+            ...emptyMutation(rev),
+            definition: {
+              ...project.definition(),
+              meta: { description: 'Owner advanced during repair.' },
+            },
+          });
+        }
+      }
+    }
+    try {
+      await project.session.validate(rev);
+      await ownerHooks(project).ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: AdvancingWorker }),
+      );
+      const proposal = await repairProposal(project, rev, 'spacing.md');
+      const simulate = () =>
+        compiler.simulateRepairProposal(
+          binding,
+          proposal,
+          proposal.proposalDigest,
+          {
+            capability,
+          },
+        );
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        outcome: 'stale-revision',
+        reason: 'base-revision-advanced',
+        simulation: null,
+      });
+      expect((await advance).revision).not.toEqual(rev);
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        outcome: 'stale-revision',
+        reason: 'revision-mismatch',
+        simulation: null,
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'a tight result budget keeps artifact digests readable when bytes are dropped',
+  async () => {
+    const project = await openAgentProject();
+    const { dispatch } = await bind(project, { resultBytes: 16_384 });
+    const rev = await project.revision();
+    try {
+      await project.session.validate(rev);
+      const candidate = await create(dispatch, rev, [sourceEdit(project)]);
+      expect(await dispatch('check', candidate)).toMatchObject({
+        outcome: 'success',
+      });
+      const selector = { candidateId: candidate.candidateId, part: 'artifact' };
+      const metadata = await dispatch('read', selector);
+      expect(metadata.result.records[0]).toMatchObject({
+        sha256: expect.any(String),
+        bytes: expect.any(Number),
+      });
+      expect(
+        await dispatch('read', {
+          ...selector,
+          artifact: { index: 0, page: { offset: 0, limit: 32 } },
+        }),
+      ).toMatchObject({
+        outcome: 'invalid-input',
+        failure: { reason: 'artifact-bytes-unavailable' },
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'a disk race after validation refuses the verdict and preserves the owner and publication ticket',
+  async () => {
+    const project = await openAgentProject();
+    const workerPath = path.resolve(
+      __dirname,
+      '../../../../.pms-test-support/candidate-compiler-load-worker.mjs',
+    );
+    const workerSource = fs.readFileSync(workerPath, 'utf8');
+    const verify = 'const projectEvidence = project?.verifiedEvidence();';
+    expect(workerSource.split(verify)).toHaveLength(2);
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-phase4-'));
+    const gatedWorker = path.join(workDir, 'worker.mjs');
+    fs.writeFileSync(
+      gatedWorker,
+      workerSource.replace(
+        verify,
+        `
+    if (workerData.phase4Gate) {
+      const gate = new Int32Array(workerData.phase4Gate);
+      Atomics.store(gate, 0, 1);
+      Atomics.notify(gate, 0);
+      if (Atomics.wait(gate, 0, 1, 20000) === 'timed-out')
+        throw new Error('test barrier timed out');
+    }
+    ${verify}
+  `,
+      ),
+    );
+    let gate;
+    const workers = [];
+    const replies = [];
+    class GatedWorker extends Worker {
+      constructor(_entry, options) {
+        const workerData = options.workerData;
+        if (workerData.probe?.mode === 'project') {
+          gate = new Int32Array(new SharedArrayBuffer(4));
+          workerData.phase4Gate = gate.buffer;
+        }
+        super(gatedWorker, options);
+        workers.push(this);
+        if (workerData.probe?.mode === 'project')
+          this.once('message', ({ ok, reason, paths }) =>
+            replies.push({ ok, reason, paths }),
+          );
+      }
+    }
+    const hooks = ownerHooks(project);
+    await hooks.ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({ WorkerClass: GatedWorker }),
+    );
+    const { dispatch } = await bind(project);
+    const revision = await project.revision();
+    const onRevision = jest.fn();
+    const onError = jest.fn();
+    const onResync = jest.fn();
+    // Hold real watcher events behind the debounce window while testing the
+    // unreported-disk-change path. Closing the watcher drops pending events.
+    const watcher = await project.session.watch({
+      debounceMs: 60_000,
+      onRevision,
+      onError,
+      onResync,
+    });
+    try {
+      expect(await project.session.validate(revision)).toMatchObject({
+        ok: true,
+      });
+      const ticket = await project.session.preparePublication(revision);
+      const before = await observe(project, revision);
+      const artifacts = await project.session.readGeneratedArtifacts(revision);
+      const dependency = project.fixture.src('src/barrel.js');
+      const original = fs.readFileSync(dependency, 'utf8');
+      const added = project.fixture.src('src/late.ts');
+      const changed = original + '\nexport const afterValidation = true;\n';
+      const trials = [
+        { apply() {}, assert() {}, restore() {}, outcome: 'success' },
+        {
+          apply: () => fs.writeFileSync(dependency, changed),
+          assert: () =>
+            expect(fs.readFileSync(dependency, 'utf8')).toBe(changed),
+          restore: () => fs.writeFileSync(dependency, original),
+          outcome: 'stale-revision',
+          paths: ['src/barrel.js'],
+        },
+        {
+          apply: () => fs.writeFileSync(added, 'export const late = true;'),
+          assert: () =>
+            expect(fs.readFileSync(added, 'utf8')).toBe(
+              'export const late = true;',
+            ),
+          restore: () => fs.unlinkSync(added),
+          outcome: 'stale-revision',
+          paths: ['src'],
+        },
+      ];
+      for (const trial of trials) {
+        const candidate = await create(dispatch, revision, [
+          sourceEdit(project),
+        ]);
+        const pending = dispatch('check', candidate);
+        expect(
+          await dispatch('read', {
+            candidateId: candidate.candidateId,
+            part: 'summary',
+          }),
+        ).toMatchObject({ result: { receipt: { state: 'checking' } } });
+        const arrival = Atomics.waitAsync(gate, 0, 0, 20_000);
+        await Promise.race([arrival.value, pending]);
+        expect(Atomics.load(gate, 0)).toBe(1);
+        trial.apply();
+        try {
+          Atomics.store(gate, 0, 2);
+          Atomics.notify(gate, 0);
+          const checked = await pending;
+          trial.assert();
+          expect(checked).toMatchObject({
+            outcome: trial.outcome,
+            identities: { revision },
+          });
+          if (trial.outcome === 'stale-revision') {
+            expect(replies.at(-1)).toMatchObject({
+              ok: false,
+              reason: 'base-diverged',
+              paths: trial.paths,
+            });
+            expect(checked).toMatchObject({
+              failure: { reason: 'base-diverged' },
+              result: {
+                verdict: null,
+                receipt: {
+                  state: 'stale',
+                  payloadDigest: null,
+                  evidenceDigest: null,
+                },
+              },
+            });
+          }
+        } finally {
+          trial.restore();
+        }
+        expect(workers.at(-1).threadId).toBe(-1);
+        expect(await observe(project, revision)).toEqual(before);
+        expect(await project.session.readGeneratedArtifacts(revision)).toEqual(
+          artifacts,
+        );
+      }
+      expect(onRevision).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(onResync).not.toHaveBeenCalled();
+      watcher.close();
+      expect((await project.session.commitPrepared(ticket)).revision).toEqual(
+        revision,
+      );
+    } finally {
+      watcher.close();
+      await project.close();
+      fs.unlinkSync(gatedWorker);
+      fs.rmdirSync(workDir);
+    }
+  },
+);
+
+qualifiedTest(
+  'a bounded pair of checks releases its workers and expires its retained results',
+  async () => {
+    for (const extraModules of [0, 64]) {
+      const project = await openAgentProject('valid', {
+        initialize: false,
+        prepare(fixture) {
+          for (let index = 0; index < extraModules; index++)
+            fs.writeFileSync(
+              fixture.src(`src/load-${index}.ts`),
+              `export const number: number = ${index};\n`,
+            );
+        },
+      });
+      const idleMs = 1000;
+      const limits = { concurrency: 2, capacity: 2, idleMs };
+      const workers = [];
+      class ObservedWorker extends Worker {
+        constructor(...args) {
+          super(...args);
+          workers.push(this);
+        }
+      }
+      const loop = monitorEventLoopDelay({ resolution: 10 });
+      let sampler;
+      try {
+        await project.session.initialize();
+        const rev = await project.revision();
+        await project.session.validate(rev);
+        const initialRss = process.memoryUsage.rss();
+        let peakRss = initialRss;
+        sampler = setInterval(() => {
+          peakRss = Math.max(peakRss, process.memoryUsage.rss());
+        }, 10);
+        await ownerHooks(project).ownCandidateWorkerJobs(() =>
+          createCandidateWorkerJobs({
+            ...limits,
+            WorkerClass: ObservedWorker,
+          }),
+        );
+        const { dispatch } = await bind(project, limits);
+        const edit = sourceEdit(project);
+        const declareStart = performance.now();
+        const first = await create(dispatch, rev, [edit]);
+        const coldCreateMs = performance.now() - declareStart;
+        const second = await create(dispatch, rev, [edit]);
+        expect(
+          await dispatch('create', { rev, changes: [edit] }),
+        ).toMatchObject({
+          failure: { reason: 'candidate-capacity' },
+        });
+        loop.enable();
+        const start = performance.now();
+        const firstCheck = dispatch('check', first);
+        const secondCheck = dispatch('check', second);
+        const ownerStart = performance.now();
+        expect(await project.revision()).toEqual(rev);
+        const ownerReadMs = performance.now() - ownerStart;
+        const checked = await Promise.all([firstCheck, secondCheck]);
+        const checkPairMs = performance.now() - start;
+        loop.disable();
+        for (const reply of checked) {
+          expect(reply).toMatchObject({ outcome: 'success' });
+          expect(reply.result.counts.modules).toBe(9 + extraModules);
+        }
+        expect(workers).toHaveLength(3);
+        expect(workers.map(({ threadId }) => threadId)).toEqual([-1, -1, -1]);
+        expect(checked[0].result.receipt.payloadDigest).toBe(
+          checked[1].result.receipt.payloadDigest,
+        );
+        await delay(idleMs + 100);
+        for (const { candidateId } of [first, second])
+          expect(
+            await dispatch('read', { candidateId, part: 'summary' }),
+          ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
+        await create(dispatch, rev, [edit]);
+        if (process.env.PMS_MEASURE_CANDIDATES === '1') {
+          console.log(
+            'candidate load',
+            JSON.stringify({
+              extraModules,
+              modules: checked[0].result.counts.modules,
+              coldCreateMs: Math.round(coldCreateMs),
+              checkPairMs: Math.round(checkPairMs),
+              ownerReadMs: Math.round(ownerReadMs),
+              eventLoopMaxMs: Math.round(loop.max / 1e6),
+              initialRssMiB: Math.round(initialRss / 1048576),
+              peakRssMiB: Math.round(peakRss / 1048576),
+            }),
+          );
+        }
+      } finally {
+        clearInterval(sampler);
+        loop.disable();
+        await project.close();
+      }
+    }
+  },
+);
+
+qualifiedTest(
+  'success, compiler rejection and both forms of cancellation preserve the active revision and ticket',
+  async () => {
+    const project = await openAgentProject();
+    const { dispatch } = await bind(project);
+    const rev = await project.revision();
+    const onRevision = jest.fn();
+    const onError = jest.fn();
+    const watcher = await project.session.watch({ onRevision, onError });
+    try {
+      expect(await project.session.validate(rev)).toMatchObject({ ok: true });
+      const ticket = await project.session.preparePublication(rev);
+      const before = await observe(project, rev);
+      const edit = sourceEdit(project);
+      expect(
+        await project.dispatch('candidate.create', { rev, changes: [edit] }),
+      ).toMatchObject({
+        outcome: 'denied-access',
+        failure: { reason: 'missing-grant' },
+      });
+      const good = await create(dispatch, rev, [edit]);
+      expect(
+        await dispatch('check', { ...good, changeHash: '0'.repeat(64) }),
+      ).toMatchObject({
+        failure: { reason: 'change-mismatch' },
+      });
+      const checked = await dispatch('check', good);
+      expect(checked).toMatchObject({
+        outcome: 'success',
+        identities: { revision: rev },
+        result: {
+          receipt: {
+            ...good,
+            state: 'checked',
+            evidenceDigest: expect.any(String),
+            payloadDigest: expect.any(String),
+          },
+          verdict: { ok: true, complete: true },
+          counts: { unconsumedChanges: 0 },
+        },
+      });
+      const files = await dispatch('read', {
+        candidateId: good.candidateId,
+        part: 'modules',
+      });
+      expect(files.result.records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: page,
+            codeSha256: expect.any(String),
+          }),
+        ]),
+      );
+      const artifacts = await dispatch('read', {
+        candidateId: good.candidateId,
+        part: 'artifact',
+      });
+      expect(artifacts.result.records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 'css', sha256: expect.any(String) }),
+        ]),
+      );
+      const index = artifacts.result.records.findIndex(
+        ({ kind }) => kind === 'css',
+      );
+      const expected = artifacts.result.records[index];
+      let input = {
+        candidateId: good.candidateId,
+        part: 'artifact',
+        artifact: { index, page: { offset: 0, limit: 251 } },
+      };
+      const chunks = [];
+      let offset = 0;
+      do {
+        const reply = await dispatch('read', input);
+        expect(reply.outcome).toBe('success');
+        const slice = reply.result.artifactChunk;
+        expect(slice).toMatchObject({
+          encoding: 'base64',
+          offset,
+          bytes: expected.bytes,
+          sha256: expected.sha256,
+        });
+        expect(slice.chunk.length).toBe(slice.returned);
+        expect(slice.returned).toBeGreaterThan(0);
+        chunks.push(slice.chunk);
+        offset += slice.returned;
+        expect(slice.nextOffset).toBe(
+          offset === slice.encodedBytes ? null : offset,
+        );
+        input = reply.references[0]?.input;
+      } while (input != null);
+      const decoded = Buffer.from(chunks.join(''), 'base64');
+      expect(decoded.length).toBe(expected.bytes);
+      expect(sha256(decoded)).toBe(expected.sha256);
+      expect(
+        await project.dispatch('candidate.read', {
+          candidateId: good.candidateId,
+          part: 'artifact',
+          artifact: { index, page: { offset: 0, limit: 251 } },
+        }),
+      ).toMatchObject({ outcome: 'denied-access' });
+      expect(await dispatch('check', good)).toMatchObject({
+        failure: { reason: 'already-checked' },
+      });
+      expect(await observe(project, rev)).toEqual(before);
+
+      const invalid = await create(dispatch, rev, [
+        sourceEdit(project, 'spacing.unknown'),
+      ]);
+      expect(await dispatch('check', invalid)).toMatchObject({
+        outcome: 'constraint-violation',
+        failure: { reason: 'candidate-invalid' },
+        result: {
+          verdict: { ok: false, complete: true },
+          receipt: { state: 'checked' },
+        },
+      });
+      const diagnostics = await dispatch('read', {
+        candidateId: invalid.candidateId,
+        part: 'diagnostics',
+      });
+      expect(diagnostics.result.records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: 'PMS_UNKNOWN_TOKEN',
+            source: expect.objectContaining({ file: page }),
+          }),
+        ]),
+      );
+      expect(JSON.stringify(diagnostics.result.records)).not.toContain(
+        project.fixture.project,
+      );
+      expect(await observe(project, rev)).toEqual(before);
+
+      const cancelled = await create(dispatch, rev, [edit]);
+      expect(cancelled.changeHash).toBe(good.changeHash);
+      const pending = dispatch('check', cancelled);
+      expect(
+        await dispatch('read', {
+          candidateId: cancelled.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({
+        result: { receipt: { state: 'checking' }, verdict: null },
+      });
+      expect(await dispatch('check', cancelled)).toMatchObject({
+        outcome: 'limit-exceeded',
+        failure: { reason: 'check-concurrency' },
+      });
+      expect(
+        await dispatch('cancel', { candidateId: cancelled.candidateId }),
+      ).toMatchObject({ result: { state: 'created' } });
+      expect(await pending).toMatchObject({
+        outcome: 'cancelled',
+        failure: { reason: 'cancelled' },
+      });
+      const controller = new AbortController();
+      const withSignal = dispatch('check', cancelled, {
+        signal: controller.signal,
+      });
+      expect(
+        await dispatch('read', {
+          candidateId: cancelled.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({
+        result: { receipt: { state: 'checking' } },
+      });
+      controller.abort();
+      expect(await withSignal).toMatchObject({ outcome: 'cancelled' });
+      expect(
+        await dispatch('discard', { candidateId: cancelled.candidateId }),
+      ).toMatchObject({ result: { discarded: true } });
+      expect(
+        await dispatch('read', {
+          candidateId: cancelled.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({
+        failure: { reason: 'unknown-candidate' },
+      });
+      expect(await observe(project, rev)).toEqual(before);
+      expect(onRevision).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(
+        await dispatch('discard', { candidateId: good.candidateId }),
+      ).toMatchObject({ outcome: 'success' });
+      expect(
+        await dispatch('read', {
+          candidateId: good.candidateId,
+          part: 'artifact',
+          artifact: { index, page: { offset: 0, limit: 251 } },
+        }),
+      ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
+      expect((await project.session.commitPrepared(ticket)).revision).toEqual(
+        rev,
+      );
+    } finally {
+      watcher.close();
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'definition advances invalidate retained results and unreported dependency drift never gets a verdict',
+  async () => {
+    const project = await openAgentProject();
+    const { dispatch } = await bind(project);
+    const rev = await project.revision();
+    const dependency = project.fixture.src('src/barrel.js');
+    const original = fs.readFileSync(dependency, 'utf8');
+    try {
+      await project.session.validate(rev);
+      const edit = sourceEdit(project);
+      const staleDisk = await create(dispatch, rev, [edit]);
+      fs.writeFileSync(dependency, original + '\nexport const other = true;');
+      expect(await dispatch('check', staleDisk)).toMatchObject({
+        outcome: 'stale-revision',
+        failure: { reason: 'base-diverged' },
+        result: { verdict: null, receipt: { state: 'stale' } },
+      });
+      expect(await project.revision()).toEqual(rev);
+      fs.writeFileSync(dependency, original);
+
+      const added = project.fixture.src('src/uncaptured.ts');
+      const incomplete = await create(dispatch, rev, [edit]);
+      fs.writeFileSync(added, 'export const added: number = 1;');
+      try {
+        expect(await dispatch('check', incomplete)).toMatchObject({
+          outcome: 'constraint-violation',
+          failure: { reason: 'candidate-incomplete' },
+          result: { verdict: { complete: false }, counts: { undeclared: 1 } },
+        });
+      } finally {
+        fs.unlinkSync(added);
+      }
+      const goingStale = await create(dispatch, rev, [edit]);
+      const pending = dispatch('check', goingStale);
+      const next = await project.session.applyChanges({
+        ...emptyMutation(rev),
+        definition: {
+          ...project.definition(),
+          meta: { description: 'Owner advanced.' },
+        },
+      });
+      expect(await pending).toMatchObject({
+        outcome: 'stale-revision',
+        failure: { reason: 'base-revision-advanced' },
+        identities: { revision: next.revision },
+      });
+      expect(
+        await dispatch('read', {
+          candidateId: incomplete.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({
+        outcome: 'success',
+        result: { receipt: { state: 'stale' }, verdict: { complete: false } },
+      });
+      await project.session.validate(next.revision);
+      const fresh = await create(dispatch, next.revision, [edit]);
+      expect(await dispatch('check', fresh)).toMatchObject({
+        outcome: 'success',
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'server budgets and owner shutdown bound candidate jobs and retained handles',
+  async () => {
+    const project = await openAgentProject();
+    const { dispatch } = await bind(project, { capacity: 1 });
+    const rev = await project.revision();
+    try {
+      await project.session.validate(rev);
+      const edit = sourceEdit(project);
+      const first = await create(dispatch, rev, [edit]);
+      expect(await dispatch('create', { rev, changes: [edit] })).toMatchObject({
+        outcome: 'limit-exceeded',
+        failure: { reason: 'candidate-capacity', retry: 'same-request' },
+      });
+      const outsider = await bind(project);
+      expect(
+        await outsider.dispatch('read', {
+          candidateId: first.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({
+        failure: { reason: 'unknown-candidate' },
+      });
+      await outsider.dispose();
+      const pending = dispatch('check', first);
+      expect(
+        await dispatch('read', {
+          candidateId: first.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({
+        result: { receipt: { state: 'checking' } },
+      });
+      await project.close();
+      expect(await pending).toMatchObject({
+        outcome: 'stale-revision',
+        failure: { reason: 'session-closed' },
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'a timed-out declaration releases the slot and creates no handle',
+  async () => {
+    const project = await openAgentProject();
+    const { dispatch } = await bind(project, { capacity: 1, timeoutMs: 1 });
+    const rev = await project.revision();
+    try {
+      await project.session.validate(rev);
+      const changes = [sourceEdit(project)];
+      for (let attempt = 0; attempt < 2; attempt++) {
+        expect(await dispatch('create', { rev, changes })).toMatchObject({
+          outcome: 'limit-exceeded',
+          failure: { reason: 'time-limit', retry: 'never' },
+          result: null,
+        });
+      }
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'the worker refuses an oversized result before delivery',
+  async () => {
+    const project = await openAgentProject();
+    const { dispatch } = await bind(project, { resultBytes: 32 });
+    const rev = await project.revision();
+    try {
+      await project.session.validate(rev);
+      const candidate = await create(dispatch, rev, [sourceEdit(project)]);
+      expect(await dispatch('check', candidate)).toMatchObject({
+        outcome: 'limit-exceeded',
+        failure: { reason: 'result-limit' },
+        result: {
+          receipt: { state: 'failed', payloadDigest: null },
+          verdict: null,
+        },
+      });
+      expect(
+        await dispatch('read', {
+          candidateId: candidate.candidateId,
+          part: 'modules',
+        }),
+      ).toMatchObject({
+        failure: { reason: 'no-result' },
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'binding disposal releases an in-flight declaration and discard waits for a check',
+  async () => {
+    const project = await openAgentProject();
+    const first = await bind(project, { capacity: 1 });
+    const rev = await project.revision();
+    try {
+      await project.session.validate(rev);
+      const changes = [sourceEdit(project)];
+      const declaring = first.dispatch('create', { rev, changes });
+      await project.session.current();
+      await first.dispose();
+      expect(await declaring).toMatchObject({
+        outcome: 'stale-revision',
+        failure: { reason: 'session-closed' },
+      });
+
+      const { dispatch } = await bind(project);
+      const candidate = await create(dispatch, rev, changes);
+      const running = dispatch('check', candidate);
+      expect(
+        await dispatch('read', {
+          candidateId: candidate.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({
+        result: { receipt: { state: 'checking' } },
+      });
+      const cancelling = dispatch('cancel', {
+        candidateId: candidate.candidateId,
+      });
+      expect(
+        await dispatch('discard', { candidateId: candidate.candidateId }),
+      ).toMatchObject({
+        outcome: 'success',
+        result: { discarded: true },
+      });
+      expect(await cancelling).toMatchObject({
+        failure: { reason: 'unknown-candidate' },
+      });
+      expect(await running).toMatchObject({ outcome: 'cancelled' });
+      expect(await dispatch('check', candidate)).toMatchObject({
+        failure: { reason: 'unknown-candidate' },
+      });
+      expect(await project.revision()).toEqual(rev);
+      await create(dispatch, rev, changes);
+    } finally {
+      await project.close();
+    }
+  },
+);
