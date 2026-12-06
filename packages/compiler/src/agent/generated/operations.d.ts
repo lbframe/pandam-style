@@ -125,6 +125,8 @@ export type ProtocolOperationsOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -268,6 +270,8 @@ export type CheckOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -314,6 +318,8 @@ export type DiagnosticsCandidatesInput = {
     | {
         readonly kind: 'from-diagnostic';
         readonly index: number;
+        readonly list?: 'expected' | 'fix';
+        readonly fix?: 0;
       };
   readonly page?: {
     readonly offset: number;
@@ -354,6 +360,8 @@ export type DiagnosticsCandidatesOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -429,6 +437,8 @@ export type DiagnosticsAffectedOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -482,6 +492,8 @@ export type RecordsReadInput = {
           | {
               readonly kind: 'from-diagnostic';
               readonly index: number;
+              readonly list?: 'expected' | 'fix';
+              readonly fix?: 0;
             };
         readonly index: number;
       }
@@ -580,6 +592,8 @@ export type DiscoverOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -657,6 +671,8 @@ export type QueryOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -773,6 +789,8 @@ export type DescribeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -849,6 +867,8 @@ export type ContextOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -924,6 +944,8 @@ export type ImpactOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -998,6 +1020,8 @@ export type RepairProposeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1103,6 +1127,8 @@ export type ExtendProposeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1196,7 +1222,7 @@ export type SessionAttachOutput = {
     };
     readonly lastValidDesignSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
       readonly derivedFromRevision: {
         readonly projectId: string;
         readonly sessionId: string;
@@ -1371,6 +1397,8 @@ export type AuditComputeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1472,6 +1500,8 @@ export type InstallPlanOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1559,6 +1589,8 @@ export type MigrationPlanOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1649,6 +1681,8 @@ export type MeasurementCollectOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1798,7 +1832,7 @@ export type AgentEnvelopeFrame = {
     };
     readonly lastValidDesignSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
       readonly derivedFromRevision: {
         readonly projectId: string;
         readonly sessionId: string;
@@ -1932,6 +1966,8 @@ export type AgentEnvelopeFrame = {
             | {
                 readonly kind: 'from-diagnostic';
                 readonly index: number;
+                readonly list?: 'expected' | 'fix';
+                readonly fix?: 0;
               };
           readonly page?: {
             readonly offset: number;
@@ -1982,6 +2018,8 @@ export type AgentEnvelopeFrame = {
                   | {
                       readonly kind: 'from-diagnostic';
                       readonly index: number;
+                      readonly list?: 'expected' | 'fix';
+                      readonly fix?: 0;
                     };
                 readonly index: number;
               }
@@ -2049,6 +2087,8 @@ export type AgentEnvelopeFrame = {
             | {
                 readonly kind: 'from-diagnostic';
                 readonly index: number;
+                readonly list?: 'expected' | 'fix';
+                readonly fix?: 0;
               };
           readonly index: number;
         }

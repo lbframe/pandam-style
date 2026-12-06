@@ -1214,7 +1214,10 @@ describe('freshness across an invalid propertyDomains', () => {
           'PMS_INVALID_PROPERTY_DOMAIN',
         );
         expect(check.identities.designSystem).toBeUndefined();
-        expect(check.identities.lastValidDesignSystem).toMatchObject(original);
+        expect(check.identities.lastValidDesignSystem).toMatchObject({
+          ...original,
+          registryDigest: null,
+        });
         await expect(project.session.compile(rev)).rejects.toThrow();
         await expect(project.session.preparePublication(rev)).rejects.toThrow(
           /Invalid revisions cannot prepare publication/,
