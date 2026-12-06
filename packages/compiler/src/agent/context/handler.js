@@ -17,6 +17,7 @@ import {
 } from '../handlers/pages.js';
 import { CONTEXT_SECTIONS } from '../schemas.js';
 import { buildContext, contextItem } from './items.js';
+import { resolveFileScope } from './files.js';
 import { CONTEXT_VERSION } from './schema.js';
 
 const emptyCounts = () => ({
@@ -76,17 +77,22 @@ function coverage(items, level, offset, packed) {
 
 export async function context(ctx) {
   const { task, level = 'contract', budget } = ctx.input;
+  const withFiles = Boolean(task.files?.length || task.regions?.length);
   const text = task.objective?.text;
-  if (!task.entities?.length && text === undefined)
+  if (!withFiles && !task.entities?.length && text === undefined)
     throw rejectRequest('empty-task');
   const { terms, rejected } = queryTerms({ text });
   if (rejected !== undefined) throw rejectRequest(rejected);
+  if (task.regions?.some(({ start, end }) => start.line > end.line))
+    throw rejectRequest('invalid-region');
   const { identities, value } = await ctx.hooks.discoverySnapshot(
     ctx.input.rev,
     'context',
     ctx.beforeStart,
+    { withFiles },
   );
-  const built = buildContext(value, ctx.registry, task, level, terms);
+  const fileScope = resolveFileScope(value.files ?? [], task);
+  const built = buildContext(value, ctx.registry, fileScope.task, level, terms);
   const { items } = built;
   const { offset, limit: pageLimit } = pageWindow(ctx);
   const requestedItems = budget.items ?? 256;
@@ -124,7 +130,7 @@ export async function context(ctx) {
   const summary = {
     contextVersion: CONTEXT_VERSION,
     level,
-    inputs: built.inputs,
+    inputs: { ...fileScope.inputs, ...built.inputs },
     ...coverage(items, level, offset, packed),
     budget: {
       unit: 'record-bytes',

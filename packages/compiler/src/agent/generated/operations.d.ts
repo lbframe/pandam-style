@@ -1695,6 +1695,39 @@ export type ContextInput = {
     readonly revisionId: number;
   };
   readonly task: {
+    readonly files?: ReadonlyArray<
+      | {
+          readonly kind: 'file';
+          readonly file: string;
+        }
+      | {
+          readonly kind: 'file-index';
+          readonly index: number;
+        }
+      | {
+          readonly kind: 'none';
+        }
+    >;
+    readonly regions?: ReadonlyArray<{
+      readonly file:
+        | {
+            readonly kind: 'file';
+            readonly file: string;
+          }
+        | {
+            readonly kind: 'file-index';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'none';
+          };
+      readonly start: {
+        readonly line: number;
+      };
+      readonly end: {
+        readonly line: number;
+      };
+    }>;
     readonly entities?: ReadonlyArray<
       | {
           readonly kind: 'index';
@@ -1927,9 +1960,20 @@ export type ContextOutput = {
     }>;
   };
   readonly summary: {
-    readonly contextVersion: 1;
+    readonly contextVersion: 2;
     readonly level: 'summary' | 'contract' | 'examples';
     readonly inputs: {
+      readonly files: {
+        readonly given: number;
+        readonly resolved: number;
+        readonly unresolved: readonly number[];
+      };
+      readonly regions: {
+        readonly given: number;
+        readonly resolved: number;
+        readonly unresolved: readonly number[];
+        readonly grain: 'file';
+      };
       readonly entities: {
         readonly given: number;
         readonly resolved: number;
@@ -3930,6 +3974,31 @@ export type AgentEnvelopeFrame = {
             readonly revisionId: number;
           };
           readonly task: {
+            readonly files?: ReadonlyArray<
+              | {
+                  readonly kind: 'file-index';
+                  readonly index: number;
+                }
+              | {
+                  readonly kind: 'none';
+                }
+            >;
+            readonly regions?: ReadonlyArray<{
+              readonly file:
+                | {
+                    readonly kind: 'file-index';
+                    readonly index: number;
+                  }
+                | {
+                    readonly kind: 'none';
+                  };
+              readonly start: {
+                readonly line: number;
+              };
+              readonly end: {
+                readonly line: number;
+              };
+            }>;
             readonly entities?: ReadonlyArray<
               | {
                   readonly kind: 'index';

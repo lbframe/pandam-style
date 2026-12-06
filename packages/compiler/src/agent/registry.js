@@ -745,7 +745,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-05.1 #20',
     summary:
-      'Returns revision-bound consumer contracts for selected entities and an optional lexical objective, with exact record budgets and explicit essential coverage.',
+      'Resolves file and region selectors and returns revision-bound consumer contracts for selected entities and an optional lexical objective, with exact record budgets and explicit essential coverage.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
@@ -758,9 +758,11 @@ const ENTRIES = [
     errors: [
       ...REVISION_IDENTITY_ERRORS,
       DESIGN_SYSTEM_UNAVAILABLE,
+      NOT_VALIDATED,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'empty-task',
         'index-out-of-range',
+        'invalid-region',
         'too-many-terms',
         'ill-formed-text',
         'text-not-normalized',

@@ -21,12 +21,22 @@ import {
   str,
 } from '../schemas.js';
 
-function contextInput(entity) {
+const FILE_INDEX = obj({ kind: constant('file-index'), index: int(0) });
+const FILE_NONE = obj({ kind: constant('none') });
+const FILE_NAME = obj({
+  kind: constant('file'),
+  file: str(4096, { minLength: 1 }),
+});
+const LINE = obj({ line: int(1) });
+
+function contextInput(entity, file) {
   return obj(
     {
       rev: REVISION_INPUT,
       task: obj(
         {
+          files: arr(file, 32),
+          regions: arr(obj({ file, start: LINE, end: LINE }), 32),
           entities: arr(entity, 32),
           objective: obj(
             {
@@ -52,9 +62,15 @@ function contextInput(entity) {
   );
 }
 
-export const CONTEXT_INPUT = contextInput(CONTEXT_ENTITY);
-export const CONTEXT_REFERENCE = contextInput(CONTEXT_REFERENCE_ENTITY);
-export const CONTEXT_VERSION = 1;
+export const CONTEXT_INPUT = contextInput(
+  CONTEXT_ENTITY,
+  oneOf(FILE_NAME, FILE_INDEX, FILE_NONE),
+);
+export const CONTEXT_REFERENCE = contextInput(
+  CONTEXT_REFERENCE_ENTITY,
+  oneOf(FILE_INDEX, FILE_NONE),
+);
+export const CONTEXT_VERSION = 2;
 
 const counts = {
   total: int(0),
@@ -65,15 +81,18 @@ const counts = {
   after: int(0),
 };
 const limit = obj({ requested: int(1), limit: int(1), used: int(0) });
+const resolution = {
+  given: int(0, 32),
+  resolved: int(0, 32),
+  unresolved: arr(int(0, 31), 32),
+};
 export const CONTEXT_SUMMARY = obj({
   contextVersion: constant(CONTEXT_VERSION),
   level: enumOf(CONTEXT_LEVELS),
   inputs: obj({
-    entities: obj({
-      given: int(0, 32),
-      resolved: int(0, 32),
-      unresolved: arr(int(0, 31), 32),
-    }),
+    files: obj(resolution),
+    regions: obj({ ...resolution, grain: constant('file') }),
+    entities: obj(resolution),
     objective: obj({
       terms: int(0, 16),
       unmatchedTerms: arr(int(0, 15), 16),

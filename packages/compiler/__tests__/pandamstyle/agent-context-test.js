@@ -664,7 +664,7 @@ test('guard failures are closed and an unavailable design system returns the reg
       { task: { entities: Array(33).fill(none) } },
       { task: { entities: [address({ token: 'x'.repeat(257) })] } },
       { task: { objective: { text: 'x'.repeat(257) } } },
-      { task: { files: [{ kind: 'none' }] } },
+      { task: { files: [{ kind: 'file', file: '' }] } },
       { task: { diagnostics: [index(0)] } },
     ]) {
       expect(
@@ -702,6 +702,257 @@ test('guard failures are closed and an unavailable design system returns the reg
       expect(failed.references).toEqual([]);
       expect(failed.diagnostics).toHaveLength(1);
     }
+  } finally {
+    await project.close();
+  }
+});
+
+const file = (file) => ({ kind: 'file', file });
+const fileIndex = (index) => ({ kind: 'file-index', index });
+const region = (file, first, last) => ({
+  file,
+  start: { line: first },
+  end: { line: last },
+});
+
+test('file and region continuations use sorted revision indexes and preserve unresolved selectors', async () => {
+  const project = await openAgentProject();
+  try {
+    const rev = await project.revision();
+    const page = 'src/page.js';
+    const exact = file(page);
+    const misses = [
+      file('../outside.js'),
+      file('src/absent-sentinel.js'),
+      file('generated/design.pandamstyle.js'),
+      file(project.fixture.src(page)),
+      file('./src/page.js'),
+      file('src\\page.js'),
+      none,
+    ];
+    const input = {
+      rev,
+      task: {
+        files: [exact, ...misses, exact],
+        regions: [
+          region(exact, 7, 9),
+          region(exact, 3, 5),
+          region(exact, 5, 6),
+          region(exact, 12, 12),
+          region(misses[1], 2, 4),
+        ],
+      },
+      budget: { bytes: 1024, items: 1 },
+    };
+    const prevalidation = await project.dispatch('context', input);
+    expect(observedTriple(prevalidation)).toEqual({
+      outcome: 'invalid-input',
+      code: 'PMS_INVALID_REVISION',
+      reason: 'not-validated',
+    });
+    expect(
+      (
+        await project.dispatch('diagnostics.candidates', {
+          rev,
+          domain: { kind: 'from-diagnostic', index: 0 },
+        })
+      ).failure.reason,
+    ).toBe('not-validated');
+
+    await project.dispatch('check', { rev });
+    const audit = await project.dispatch(
+      'audit.compute',
+      { rev },
+      { view: 'detail' },
+    );
+    expect(audit.result.audit.coverage.stage).toBe('analysed');
+    expect(
+      audit.result.page.records.filter(
+        (record) => record.role === 'design-system',
+      ),
+    ).toHaveLength(1);
+    const names = audit.result.page.records
+      .filter((record) => record.role === 'page')
+      .map((record) =>
+        path
+          .relative(project.fixture.project, path.resolve(record.file))
+          .split(path.sep)
+          .join('/'),
+      )
+      .sort();
+    const ordinal = names.indexOf(page);
+    expect(ordinal).toBeGreaterThanOrEqual(0);
+    const first = await project.dispatch('context', input);
+    const result = assertPage(first);
+    expect(result.summary.contextVersion).toBe(2);
+    expect(result.summary.inputs.files).toEqual({
+      given: 9,
+      resolved: 2,
+      unresolved: [1, 2, 3, 4, 5, 6, 7],
+    });
+    expect(result.summary.inputs.regions).toEqual({
+      given: 5,
+      resolved: 4,
+      unresolved: [4],
+      grain: 'file',
+    });
+    expect(first.references[0].input.task).toEqual({
+      files: [fileIndex(ordinal), ...misses.map(() => none)],
+      regions: [
+        region(fileIndex(ordinal), 3, 9),
+        region(fileIndex(ordinal), 12, 12),
+        region(none, 2, 4),
+      ],
+    });
+    expect((await walk(project, first)).records).toHaveLength(2);
+    for (const selector of misses) {
+      const byName = assertPage(
+        await project.dispatch('context', {
+          rev,
+          task: { files: [selector] },
+          level: 'summary',
+          budget,
+        }),
+      );
+      expect(byName.summary.inputs.files).toEqual({
+        given: 1,
+        resolved: 0,
+        unresolved: [0],
+      });
+      expect(byName.page.records).toEqual([]);
+    }
+    const last = assertPage(
+      await project.dispatch('context', {
+        rev,
+        task: { files: [fileIndex(names.length - 1)] },
+        budget,
+      }),
+    );
+    expect(last.summary.inputs.files.resolved).toBe(1);
+    const outside = await project.dispatch('context', {
+      rev,
+      task: { files: [fileIndex(names.length)] },
+      budget,
+    });
+    expect(outside.failure.reason).toBe('index-out-of-range');
+    const inverted = await project.dispatch('context', {
+      rev,
+      task: { regions: [region(exact, 4, 3)] },
+      budget,
+    });
+    expect(inverted.failure.reason).toBe('invalid-region');
+    const longName = file('x'.repeat(4096));
+    const long = assertPage(
+      await project.dispatch('context', {
+        rev,
+        task: { files: [longName] },
+        budget,
+      }),
+    );
+    expect(long.summary.inputs.files.unresolved).toEqual([0]);
+    const oversized = await project.dispatch('context', {
+      rev,
+      task: { files: Array(32).fill(longName) },
+      budget,
+    });
+    expect(oversized.failure.reason).toBe('request-too-large');
+    const removed = names.at(-1);
+    fs.unlinkSync(project.fixture.src(removed));
+    await project.session.applyChanges({
+      ...emptyMutation(rev),
+      removed: [project.fixture.src(removed)],
+    });
+    expect(
+      (await follow(project.dispatch, first.references[0])).failure.reason,
+    ).toBe('revision-mismatch');
+    const current = await project.revision();
+    await project.dispatch('check', { rev: current });
+    const afterRemoval = assertPage(
+      await project.dispatch('context', {
+        rev: current,
+        task: { files: [file(removed)] },
+        budget,
+      }),
+    );
+    expect(afterRemoval.summary.inputs.files.resolved).toBe(0);
+  } finally {
+    await project.close();
+  }
+});
+
+test('an unresolved import supplies no observations but retains covered file and region selectors', async () => {
+  const project = await openAgentProject('neg-unresolved-import');
+  try {
+    const rev = await project.revision();
+    await project.dispatch('check', { rev });
+    const audit = await project.dispatch('audit.compute', { rev });
+    expect(audit.result.audit.coverage.stage).toBe('closure-partial');
+    const page = file('src/page.js');
+    const response = assertPage(
+      await project.dispatch('context', {
+        rev,
+        task: { files: [page], regions: [region(page, 4, 8)] },
+        budget,
+      }),
+    );
+    expect(response.summary.inputs.files.resolved).toBe(1);
+    expect(response.summary.inputs.regions).toEqual({
+      given: 1,
+      resolved: 1,
+      unresolved: [],
+      grain: 'file',
+    });
+    expect(response.page.records.map(({ section }) => section)).toEqual([
+      'capability',
+      'verification',
+    ]);
+  } finally {
+    await project.close();
+  }
+});
+
+test('file resolution is independent of whether a private hoisted reference compiles', async () => {
+  const project = await openAgentProject('neg-private-token', {
+    prepare(fixture) {
+      fs.writeFileSync(
+        fixture.src('src/page.js'),
+        [
+          "import { create, token } from '../generated/design.pandamstyle';",
+          "export const spacing = token('spacing.scopeGhost');",
+          "export const styles = create({ page: { padding: token('spacing.sm') } });",
+        ].join('\n'),
+      );
+    },
+  });
+  try {
+    const task = {
+      files: [file('src/page.js')],
+      regions: [region(fileIndex(0), 2, 3)],
+    };
+    const responses = [];
+    for (const present of [true, false]) {
+      const rev = await setDefinition(project, (definition) => {
+        if (present)
+          definition.tokens.spacing.scopeGhost = {
+            value: '12px',
+            visibility: 'private',
+          };
+      });
+      const checked = await project.dispatch('check', { rev });
+      expect(checked.result.document.ok).toBe(present);
+      if (!present)
+        expect(
+          checked.result.document.diagnostics.map(({ code }) => code),
+        ).toContain('PMS_UNKNOWN_TOKEN');
+      const response = await project.dispatch('context', {
+        rev,
+        task,
+        level: 'summary',
+        budget,
+      });
+      responses.push(assertPage(response));
+    }
+    expect(responses[0]).toEqual(responses[1]);
   } finally {
     await project.close();
   }

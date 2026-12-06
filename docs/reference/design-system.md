@@ -186,7 +186,7 @@ references must use the exact current revision. Obtain fresh references after
 every revision, including page-only changes.
 
 The compiler's consult binding accepts `context` with `rev`, `task`, and
-`budget`. This first increment accepts consumer entity selectors and an
+`budget`. Tasks can include consumer entities, files, regions and an
 optional lexical objective. Use `query` to discover entity indexes and
 `describe` to read complete entity records at the same revision. The
 `summary` level returns the contracts of explicitly selected entities and
@@ -202,8 +202,17 @@ Follow the canonical continuation for the next page and use the provided
 one revision. Declared text stays in supporting records, and an unavailable
 entity address resolves generically.
 
-File, region, diagnostic and observed usage inputs belong to later increments
-of [AG-05.1](../architecture/ag-05.1-task-context.md). The cost and task-success
+File and region selectors require an already validated revision. Names are
+exact, project-relative paths from its covered pages. A `file-index` is the
+zero-based rank of a page among those names sorted in JavaScript string order.
+The generated module has no ordinal, and an index outside the list fails.
+Regions use one-based inclusive lines and resolve at file grain. An inverted
+range fails with `invalid-region`. Continuations sort and consolidate file
+selectors and combine overlapping or adjacent ranges within a file. Unresolved
+selectors remain as `none`.
+
+Import, observed usage and diagnostic records belong to later increments of
+[AG-05.1](../architecture/ag-05.1-task-context.md). The cost and task-success
 evaluation also remains pending.
 
 The Project Service compares the effective definition after merging both update
