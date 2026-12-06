@@ -4871,6 +4871,43 @@ export function createProjectSession(config) {
       return state.designSystemCurrent ? state.designSystem.snapshot : null;
     },
 
+    _candidateInputs() {
+      const {
+        rootDir,
+        roots,
+        outDir,
+        designSystemFile,
+        useCSSLayers,
+        engineOptions,
+        targets,
+      } = state.config;
+      return {
+        config: {
+          rootDir,
+          roots,
+          outDir,
+          designSystemFile,
+          useCSSLayers,
+          engineOptions,
+          targets,
+        },
+        definition: state.config.definition,
+        definitionVersion: state.designSystem.version,
+        targetsDigest: state.targetResolution.record.digest,
+        sourceHashes: (function* () {
+          for (const [file, entry] of state.fileStates) {
+            if (
+              entry.sourceHash != null &&
+              !isWithinProjectRoot(outDir, file)
+            ) {
+              yield [file, entry.sourceHash];
+            }
+          }
+        })(),
+        hostSourceOverlays: state.hostSourceOverlays,
+      };
+    },
+
     /**
      * One page of the current revision's affected list, recomputed (AG-01.1).
      *

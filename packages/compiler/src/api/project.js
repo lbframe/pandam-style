@@ -20,6 +20,7 @@ import {
 import { buildDiagnosticsResult } from '../protocol/diagnostics-result-v1.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
+import { captureCandidateBase } from '../project/candidate/base.js';
 import { perfNow, recordDuration } from '../observability/metrics.js';
 import { ownDefinitionOf } from '../design-system/registry/ingress.js';
 import {
@@ -1358,6 +1359,22 @@ export function createProjectSession(config) {
   const agentHooks = Object.freeze({
     closed: () => closed,
     paths: () => ({ rootDir: project.rootDir, outDir: project.outDir }),
+    // A validated source failure is a usable base if its design system built.
+    // Capturing it here never runs validation or consults the filesystem.
+    candidateBase: (expected) => {
+      const requestedRevision = snapshotRevision(expected);
+      return enqueue(() => {
+        requireValidated(requestedRevision, 'candidateBase');
+        requireCurrentDesignSystem('candidateBase');
+        const { revision, designSystem, discovery } = agentIdentities();
+        return captureCandidateBase({
+          ...implementation._candidateInputs(),
+          revision,
+          designSystem,
+          discovery,
+        });
+      });
+    },
     status: (beforeStart) =>
       agentStep(beforeStart, () => {
         requireOpen();
