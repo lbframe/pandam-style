@@ -42,21 +42,46 @@ const EXPECTED = {
     directory: COMPILER_DIR,
     slug: 'compiler',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|(?:lib|bin|types|LICENSES)\/[^/]+|docs\/architecture\/phase-4-(?:derived-source-provenance|engine-absorption-map)\.md)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|(?:lib|bin|types|LICENSES)\/[^/]+|src\/agent\/generated\/operations\.d\.ts|docs\/architecture\/phase-4-(?:derived-source-provenance|engine-absorption-map)\.md)$/,
     requiredFiles: [
       'README.md',
       'lib/index.mjs',
       'lib/config.mjs',
       'lib/host.mjs',
       'lib/agent.mjs',
+      'lib/agent-client.mjs',
       'lib/cli.mjs',
       'bin/pms-build.js',
       'types/index.d.ts',
       'types/config.d.ts',
       'types/host.d.ts',
       'types/agent.d.ts',
+      'types/agent-client.d.ts',
+      'src/agent/generated/operations.d.ts',
     ],
-    exports: ['.', './config', './host', './agent', './package.json'],
+    exports: [
+      '.',
+      './config',
+      './host',
+      './agent',
+      './agent/client',
+      './package.json',
+    ],
+  },
+  '@pandamstyle/agent': {
+    directory: path.join(REPO, 'packages/agent'),
+    slug: 'agent',
+    allowedFiles:
+      /^(?:package\.json|README\.md|LICENSE|bin\/pandamstyle-agent\.js|src\/(?:cli|invocation|run|stage)\.js)$/,
+    requiredFiles: [
+      'README.md',
+      'bin/pandamstyle-agent.js',
+      'src/cli.js',
+      'src/invocation.js',
+      'src/run.js',
+      'src/stage.js',
+    ],
+    exports: ['./package.json'],
   },
   '@pandamstyle/vite': {
     directory: path.join(REPO, 'packages/vite'),
@@ -351,6 +376,7 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
   const allowedPandamStyle = {
     '@pandamstyle/core': [],
     '@pandamstyle/compiler': ['@pandamstyle/core'],
+    '@pandamstyle/agent': ['@pandamstyle/compiler'],
     '@pandamstyle/vite': ['@pandamstyle/compiler'],
     '@pandamstyle/next': ['@pandamstyle/compiler'],
     '@pandamstyle/rsbuild': ['@pandamstyle/compiler'],
@@ -378,6 +404,8 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
   }
   if (name === '@pandamstyle/core') {
     assert.deepEqual(dependencies, {});
+    assert.deepEqual(peerDependencies, {});
+    assert.deepEqual(optionalDependencies, {});
     assert.equal(manifest.sideEffects, false);
     assert.equal(manifest.engines?.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
     assert.equal(manifest.exports['.'].import, './src/index.js');
@@ -390,10 +418,28 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
     assert.equal(manifest.exports['./host'].import, './lib/host.mjs');
     assert.equal(manifest.exports['./agent'].import, './lib/agent.mjs');
     assert.equal(manifest.exports['./agent'].types, './types/agent.d.ts');
+    assert.equal(
+      manifest.exports['./agent/client'].import,
+      './lib/agent-client.mjs',
+    );
+    assert.equal(
+      manifest.exports['./agent/client'].types,
+      './types/agent-client.d.ts',
+    );
     assert.equal(manifest.bin?.['pms-build'], './bin/pms-build.js');
     assert(!Object.hasOwn(dependencies, '@pandamstyle/vite'));
     assert(!Object.hasOwn(dependencies, '@pandamstyle/next'));
     assert(!Object.hasOwn(dependencies, '@pandamstyle/rsbuild'));
+  } else if (name === '@pandamstyle/agent') {
+    assert.equal(manifest.engines?.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
+    assert.deepEqual(dependencies, {
+      '@pandamstyle/compiler': PACKAGE_VERSION,
+    });
+    assert.deepEqual(peerDependencies, {});
+    assert.deepEqual(optionalDependencies, {});
+    assert.deepEqual(manifest.bin, {
+      'pandamstyle-agent': './bin/pandamstyle-agent.js',
+    });
   } else if (name === '@pandamstyle/vite' || name === '@pandamstyle/rsbuild') {
     assert.equal(manifest.engines?.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
     assert.equal(manifest.sideEffects, false);
@@ -467,8 +513,12 @@ function assertTarballContents(name, inventory) {
   }
   if (name === '@pandamstyle/compiler') {
     assert(
-      !paths.some((file) => file.startsWith('src/')),
-      'compiler source tree must not ship',
+      !paths.some(
+        (file) =>
+          file.startsWith('src/') &&
+          file !== 'src/agent/generated/operations.d.ts',
+      ),
+      'compiler source tree is private except for generated agent declarations',
     );
     assert(
       paths.includes('lib/index.mjs') &&
@@ -485,7 +535,7 @@ function assertTarballContents(name, inventory) {
   }
   for (const file of [
     'LICENSE',
-    'ATTRIBUTIONS.md',
+    ...(name === '@pandamstyle/agent' ? [] : ['ATTRIBUTIONS.md']),
     ...descriptor.requiredFiles,
   ])
     assert(

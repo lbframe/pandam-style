@@ -1,0 +1,438 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { spawn } = require('child_process');
+const {
+  cleanup,
+  compiler,
+  makeRuntimeDir,
+  onCleanup,
+  openHost,
+  openWorkspace,
+  leaseNames,
+} = require('./agent-bridge-support');
+const { openProject } = require('./session-helpers');
+const BIN = path.resolve(__dirname, '../../../agent/bin/pandamstyle-agent.js');
+const sessionInput = JSON.stringify({
+  config: 'pandamstyle.config.js',
+  mode: 'standalone',
+});
+const tick = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+jest.setTimeout(120000);
+afterEach(cleanup);
+
+function createCli(project, runtime = makeRuntimeDir()) {
+  const env = {
+    ...process.env,
+    XDG_RUNTIME_DIR: path.dirname(runtime),
+    TMPDIR: path.dirname(runtime),
+  };
+  return function start(
+    args,
+    { input = '', stdout = 'pipe', bin = BIN, holdOutput = false } = {},
+  ) {
+    const child = spawn(
+      process.execPath,
+      [bin, ...args, '--project', project],
+      { env, stdio: ['pipe', stdout, 'pipe'] },
+    );
+    let output = '';
+    let errors = '';
+    child.stdout?.setEncoding('utf8').on('data', (data) => (output += data));
+    if (holdOutput) child.stdout.pause();
+    child.stderr.setEncoding('utf8').on('data', (data) => (errors += data));
+    child.stdin.on('error', () => {});
+    if (typeof input === 'function') input(child.stdin);
+    else child.stdin.end(input);
+    onCleanup(() => child.kill('SIGKILL'));
+    const done = new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (status, signal) =>
+        resolve({ output, errors, status, signal }),
+      );
+    });
+    return { child, done };
+  };
+}
+
+function answer(
+  { output, errors, status, signal },
+  code,
+  operation,
+  reason,
+  event,
+) {
+  expect(signal).toBeNull();
+  expect(status).toBe(code);
+  expect(output).toMatch(/^[^\n]*\n$/);
+  const frame = JSON.parse(output);
+  expect(frame.operation).toBe(operation);
+  expect(frame.failure?.reason).toBe(reason);
+  if (event == null) expect(errors).toBe('');
+  else
+    expect(JSON.parse(errors)).toEqual({
+      log: 'pandamstyle-agent',
+      v: 1,
+      event,
+      errorClass: 'Error',
+      code: null,
+      frames: [],
+      framesDropped: 0,
+    });
+  return frame;
+}
+
+test('pre-session refusals, read-only discovery, explicit attach and bounded stdin', async () => {
+  const { project } = openProject('valid');
+  const runtime = makeRuntimeDir();
+  const start = createCli(project, runtime);
+  const cases = [
+    [[], 20, undefined, 'schema-required'],
+    [
+      ['discover', '--unexpected', 'probe'],
+      20,
+      undefined,
+      'schema-additional-properties',
+    ],
+    [['discover', '--owner', 'standalone'], 20, undefined, 'schema-enum'],
+    [
+      ['protocol.operations', '--owner', 'standalone'],
+      20,
+      undefined,
+      'schema-enum',
+    ],
+    [['discover', '--input', '{'], 20, undefined, 'schema-type'],
+    [['discover', '--input', '{"include":["owners"]}'], 0, 'discover'],
+    [['session.attach'], 20, 'session.attach', 'schema-required'],
+    [['session.status'], 27, 'session.attach', 'owner-absent'],
+    [
+      ['session.open', '--input', sessionInput],
+      23,
+      'session.open',
+      'missing-grant',
+    ],
+    [['publish', '--owner', 'standalone'], 22, 'publish', 'planned'],
+    [['unknown', '--owner', 'standalone'], 20, undefined, 'unknown-operation'],
+  ];
+  for (const [args, code, operation, reason] of cases)
+    answer(await start(args).done, code, operation, reason);
+  const oversized = ' '.repeat(compiler.REGISTRY.request.maxRequestBytes + 1);
+  answer(
+    await start(['discover', '--input', '-'], { input: oversized }).done,
+    20,
+    undefined,
+    'request-too-large',
+  );
+  expect(fs.existsSync(runtime)).toBe(false);
+  expect(leaseNames(path.join(project, 'generated'))).toBe(0);
+});
+
+test('packed protocol mapping has SDK parity for the operations sent to the owner', async () => {
+  const host = await openHost();
+  const start = createCli(host.project, host.runtimeDir);
+  const sdk = openWorkspace(host);
+  const attached = await sdk.attach();
+  const rev = attached.identities.revision;
+  const view = 'detail';
+  const requestId = 'same-revision';
+  const maxResponseBytes = compiler.REGISTRY.views.detail.floor + 500;
+  for (const [operation, input, status, reason] of [
+    ['check', { rev }, 0, undefined],
+    [
+      'check',
+      { rev: { ...rev, revisionId: rev.revisionId + 1 } },
+      24,
+      'revision-mismatch',
+    ],
+    [
+      'audit.materialize',
+      { rev, expectedGenerationId: null },
+      23,
+      'missing-grant',
+    ],
+  ]) {
+    const processResult = await start(
+      [
+        operation,
+        '--input',
+        '-',
+        '--view',
+        view,
+        '--request-id',
+        requestId,
+        '--max-response-bytes',
+        String(maxResponseBytes),
+      ],
+      { input: JSON.stringify(input) },
+    ).done;
+    answer(processResult, status, operation, reason);
+    const direct = await sdk.dispatch(operation, input, {
+      view,
+      requestId,
+      maxResponseBytes,
+    });
+    expect(processResult.output).toBe(JSON.stringify(direct) + '\n');
+  }
+  const revision = await start(['check', '--rev', 'session']).done;
+  expect(answer(revision, 0, 'check').identities.revision).toEqual(rev);
+  const attachRefusal = await start([
+    'check',
+    '--session-input',
+    '{"protocolVersions":[2]}',
+  ]).done;
+  answer(attachRefusal, 22, 'session.attach', 'protocol-version');
+});
+
+test('standalone contains both descriptors, reports child exit and releases its lease', async () => {
+  const { project, outDir } = openProject('valid');
+  const start = createCli(project);
+  const noisy = path.join(project, 'noisy.mjs');
+  fs.writeFileSync(
+    noisy,
+    `
+    import fs from 'node:fs';
+    const marker = 'synthetic-stream-marker';
+    console.log(marker);
+    process.stderr.write(marker);
+    process.emitWarning(marker);
+    fs.writeSync(1, marker);
+    fs.writeSync(2, marker);
+    export { default } from './pandamstyle.config.js';
+  `,
+  );
+  const args = [
+    'check',
+    '--owner',
+    'standalone',
+    '--rev',
+    'session',
+    '--session-input',
+    JSON.stringify({ config: 'noisy.mjs', mode: 'standalone' }),
+  ];
+  const first = answer(await start(args).done, 0, 'check');
+  expect(leaseNames(outDir)).toBe(0);
+  const second = answer(await start(args).done, 0, 'check');
+  expect(second.identities.revision.sessionId).not.toBe(
+    first.identities.revision.sessionId,
+  );
+  fs.writeFileSync(noisy, "throw new Error('synthetic-stream-marker');");
+  answer(await start(args).done, 21, 'session.open', 'config-threw');
+  fs.writeFileSync(noisy, 'process.exit(0);');
+  answer(await start(args).done, 26, undefined, 'unclassified', 'stage-failed');
+  expect(leaseNames(outDir)).toBe(0);
+});
+
+test('fallback bytes match SDK and a failed stdout write exits 28', async () => {
+  const { project } = openProject('valid');
+  const start = createCli(project);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-broken-cli-'));
+  onCleanup(() => fs.rmSync(root, { force: true, recursive: true }));
+  const bin = path.join(root, 'missing-sdk.mjs');
+  fs.copyFileSync(BIN, bin);
+  const failed = await start(['discover'], { bin }).done;
+  answer(failed, 26, undefined, 'unclassified', 'sdk-load-failed');
+  expect(failed.output).toBe(
+    JSON.stringify(compiler.agentClientSdk.internalTransportError()) + '\n',
+  );
+  const fd = fs.openSync('/dev/full', 'w');
+  try {
+    const result = await start(
+      ['discover', '--input', '{"include":["owners"]}'],
+      { stdout: fd },
+    ).done;
+    expect([result.output, result.status, result.signal]).toEqual([
+      '',
+      28,
+      null,
+    ]);
+    expect(JSON.parse(result.errors).event).toBe('stdout-write-failed');
+  } finally {
+    fs.closeSync(fd);
+  }
+  const severed = start(['protocol.operations', '--view', 'detail'], {
+    holdOutput: true,
+  });
+  severed.child.stdout.destroy();
+  const result = await severed.done;
+  expect([result.output, result.status, result.signal]).toEqual(['', 28, null]);
+  expect(JSON.parse(result.errors).event).toBe('stdout-write-failed');
+});
+
+test('a later reader receives the entire envelope and stdin accepts delayed input', async () => {
+  const { project } = openProject('valid');
+  const start = createCli(project);
+  const delayed = start(['discover', '--input', '-'], {
+    input: (stdin) =>
+      setTimeout(() => stdin.end('{"include":["owners"]}'), 200),
+  });
+  answer(await delayed.done, 0, 'discover');
+
+  const slow = start(['protocol.operations', '--view', 'detail'], {
+    holdOutput: true,
+  });
+  await tick(240);
+  slow.child.stdout.resume();
+  const result = await slow.done;
+  expect(Buffer.byteLength(result.output)).toBeGreaterThan(65536);
+  expect(answer(result, 0, 'protocol.operations').view).toBe('detail');
+});
+
+test('an outcome from a newer SDK is passed through with status 29', async () => {
+  const { project } = openProject('valid');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-future-agent-'));
+  onCleanup(() => fs.rmSync(root, { force: true, recursive: true }));
+  const packageDir = path.resolve(path.dirname(BIN), '..');
+  for (const dir of ['bin', 'src'])
+    fs.cpSync(path.join(packageDir, dir), path.join(root, dir), {
+      recursive: true,
+    });
+  fs.copyFileSync(
+    path.join(packageDir, 'package.json'),
+    path.join(root, 'package.json'),
+  );
+  const compilerDir = path.join(root, 'node_modules/@pandamstyle/compiler');
+  fs.mkdirSync(compilerDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(compilerDir, 'package.json'),
+    JSON.stringify({
+      type: 'module',
+      exports: { './agent/client': './client.js' },
+    }),
+  );
+  const future = {
+    protocol: 'pandamstyle-agent',
+    protocolVersion: 1,
+    operation: 'discover',
+    outcome: 'future-outcome',
+    extension: { retained: true },
+  };
+  fs.writeFileSync(
+    path.join(compilerDir, 'client.js'),
+    `
+    export const AGENT_PROTOCOL_VERSION = 1, MAX_REQUEST_BYTES = 65536;
+    export const OPERATION_BINDINGS = { discover: 'none' };
+    export const WORKSPACE_OPERATIONS = ['discover'], PLANNED_OPERATIONS = [];
+    export function invalidTransportRequest() { throw new Error('unexpected refusal'); }
+    export function internalTransportError() { throw new Error('unexpected failure'); }
+    export function createWorkspaceBinding() {
+      return { mintCapability() {}, async dispose() {}, async dispatch() {
+        return ${JSON.stringify(future)};
+      } };
+    }
+  `,
+  );
+  const start = createCli(project);
+  const result = await start(['discover'], {
+    bin: path.join(root, 'bin/pandamstyle-agent.js'),
+  }).done;
+  expect(result).toEqual({
+    output: JSON.stringify(future) + '\n',
+    status: 29,
+    signal: null,
+    errors: '',
+  });
+});
+
+async function heldOwner() {
+  const host = await openHost({ bridge: false });
+  const hooks = host.session[compiler.AGENT_SESSION_HOOKS];
+  const session = Object.create(host.session);
+  const holds = [];
+  let calls = 0;
+  Object.defineProperty(session, compiler.AGENT_SESSION_HOOKS, {
+    value: {
+      ...hooks,
+      async status(beforeStart) {
+        calls += 1;
+        const hold = holds.shift();
+        if (hold != null) {
+          hold.entered.resolve();
+          await hold.release.promise;
+        }
+        return hooks.status(beforeStart);
+      },
+    },
+  });
+  host.bridge = await compiler.startOwnerBridge({
+    session,
+    host: 'test',
+    runtimeDir: host.runtimeDir,
+  });
+  return {
+    host,
+    start: createCli(host.project, host.runtimeDir),
+    calls: () => calls,
+    hold() {
+      const entered = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      holds.push({ entered, release });
+      onCleanup(() => release.resolve());
+      return { began: entered.promise, resume: release.resolve };
+    },
+  };
+}
+
+test('deadline runs from dispatch and expires only a forwarded request', async () => {
+  const { start, hold } = await heldOwner();
+  const handshake = hold();
+  const invoked = start(['session.status', '--deadline-ms', '500']);
+  await handshake.began;
+  // Hold the attach longer than the entire operation deadline.
+  await tick(650);
+  expect(invoked.child.exitCode).toBeNull();
+  handshake.resume();
+  answer(await invoked.done, 0, 'session.status');
+
+  const attach = hold();
+  const request = hold();
+  const stalled = start(['session.status', '--deadline-ms', '900']);
+  await attach.began;
+  attach.resume();
+  await request.began;
+  answer(await stalled.done, 27, 'session.status', 'owner-closed');
+  request.resume();
+  answer(await start(['session.status']).done, 0, 'session.status');
+});
+
+test('SIGINT before dispatch never reaches the owner and SIGTERM after dispatch preserves its reply', async () => {
+  const { host, start, hold, calls } = await heldOwner();
+  const handshake = hold();
+  const pending = start(['session.status']);
+  await handshake.began;
+  const handshakeCalls = calls();
+  pending.child.kill('SIGINT');
+  await tick(60);
+  handshake.resume();
+  answer(await pending.done, 25, 'session.status', 'before-start');
+  expect(calls()).toBe(handshakeCalls);
+
+  const attach = hold();
+  const operation = hold();
+  const running = start(['session.status']);
+  await attach.began;
+  attach.resume();
+  await operation.began;
+  running.child.kill('SIGTERM');
+  await tick(160);
+  expect(running.child.exitCode).toBeNull();
+  operation.resume();
+  answer(await running.done, 0, 'session.status');
+
+  const failing = hold();
+  const lost = start(['session.status']);
+  await failing.began;
+  lost.child.kill('SIGINT');
+  await host.bridge.close();
+  failing.resume();
+  answer(await lost.done, 27, 'session.attach', 'owner-closed');
+});

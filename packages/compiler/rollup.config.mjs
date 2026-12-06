@@ -206,6 +206,7 @@ export default [
     input: {
       index: './src/api/index.js',
       agent: './src/api/agent.js',
+      'agent-client': './src/api/agent-client.js',
     },
     external,
     output: [
