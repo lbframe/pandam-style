@@ -138,6 +138,11 @@ export { createProjectSession as createPublicProjectSession } from '../../packag
 export { projectServiceResourceStats } from '../../packages/compiler/src/api/project.js';
 export { createHostBridge } from '../../packages/compiler/src/api/host.js';
 export {
+  preflightMigrationApply,
+  prepareMigrationBatch,
+} from '../../packages/compiler/src/agent/migration/batch.js';
+export { mintCapability } from '../../packages/compiler/src/agent/capabilities.js';
+export {
   Provenance,
   isAdmitted,
   provenanceOf,

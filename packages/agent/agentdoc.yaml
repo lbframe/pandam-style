@@ -7,6 +7,13 @@ spec:
   type: cli
   system: pandamstyle
   requirements:
+    - id: migration-batch-preflight
+      key: requirement.migration-batch-preflight
+      value: implemented
+      source:
+        path: docs/agent-migration.md
+        section: machine-workflow-status
+        sha256: 009be17329c0cb997cdba52c6f8e6a63b2df4d56d13645fc695678959bb803d7
     - id: install-vite-workflow
       key: requirement.install-vite-workflow
       value: implemented
