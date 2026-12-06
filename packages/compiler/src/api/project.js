@@ -1443,7 +1443,7 @@ export function createProjectSession(config) {
       expected,
       operation,
       beforeStart,
-      { withFiles = false } = {},
+      { withFiles = false, withCompilation = false } = {},
     ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
@@ -1453,6 +1453,9 @@ export function createProjectSession(config) {
           implementation._currentDesignSystemSnapshot(),
           (discoveryScope ??= {}),
         );
+        if (withCompilation)
+          projection.compilationFingerprint =
+            implementation._currentCompilationFingerprint();
         return withFiles
           ? {
               ...projection,

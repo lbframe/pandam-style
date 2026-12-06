@@ -4871,6 +4871,10 @@ export function createProjectSession(config) {
       return state.designSystemCurrent ? state.designSystem.snapshot : null;
     },
 
+    _currentCompilationFingerprint() {
+      return state.designSystemCurrent ? state.designSystem.compilation : null;
+    },
+
     /** Covered page paths from the current revision's closure, before analysis. */
     _contextPageFiles() {
       if (
