@@ -74,6 +74,32 @@ qualifiedCandidateTest(
           outcome: 'success',
           result: { verdict: { complete: true, ok: true } },
         });
+        const request = { candidateId, part: 'artifact' };
+        const metadata = await remote.dispatch('candidate.read', request);
+        const { sha256, bytes } = metadata.result.records[0];
+        const first = await remote.dispatch('candidate.read', {
+          ...request,
+          artifact: { index: 0, page: { offset: 0, limit: 17 } },
+        });
+        expect(first).toMatchObject({
+          outcome: 'success',
+          result: {
+            artifactChunk: {
+              encoding: 'base64',
+              offset: 0,
+              returned: 17,
+              nextOffset: 17,
+              sha256,
+              bytes,
+            },
+          },
+        });
+        expect(
+          await remote.dispatch('candidate.read', first.references[0].input),
+        ).toMatchObject({
+          outcome: 'success',
+          result: { artifactChunk: { offset: 17, returned: 17, sha256 } },
+        });
         expect(
           await remote.dispatch('candidate.discard', { candidateId }),
         ).toMatchObject({
