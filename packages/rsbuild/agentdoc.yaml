@@ -90,7 +90,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: 41af94a78f4341b1c80b60e3891eb9524ecc97fc17f530cc96f727cbbe67ffe4
+        sha256: 3a4a5cbfbdddea8d0e2051d1574255652bbd763ec335b3dc3615910e325dddad
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -107,6 +107,7 @@ spec:
         sha256: 86e3dcf9510f8c8f28a36c2371e2e1a0a344ef2d68625b2c6d46efdce1d3a645
   context:
     docs:
+      - packages/rsbuild/README.md
       - docs/agent-install.md
       - docs/architecture/adr/0010-host-adapter-isolation.md
       - packages/rsbuild/ATTRIBUTIONS.md

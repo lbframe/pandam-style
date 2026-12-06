@@ -29,6 +29,10 @@ import {
   selectEntity,
 } from '../design-system/semantics/projections.js';
 import {
+  addressKey,
+  kindOfAddress,
+} from '../design-system/semantics/schema.js';
+import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
   generatedImportsFor,
@@ -37,6 +41,20 @@ import {
 // The agent layer's private access to a session (AG-01.1). The symbol is not
 // exported from `api/index.js`, so no published entry can reach the hooks.
 export const AGENT_SESSION_HOOKS = Symbol('pandamstyle.agentSessionHooks');
+
+/** Private input for discovery on an immutable consumer projection. */
+export function discoveryInputOf(snapshot, scope) {
+  return {
+    scope,
+    systemId: snapshot.identity.systemId,
+    fingerprint: discoveryOf(snapshot),
+    records: entityRecordsOf(snapshot),
+    propertyCatalog: snapshot.tooling.manifest.properties.byProperty,
+    addressKey,
+    kindOfAddress,
+    select: (selector) => selectEntity(snapshot, selector),
+  };
+}
 
 // This registry coordinates exclusive output ownership only. It contains no
 // project graph, semantic cache, or session object, and entries are removed by
@@ -358,6 +376,7 @@ export function createProjectSession(config) {
   let validated = null;
   let closed = false;
   let candidateWorkerJobs = null;
+  let discoveryScope = null;
   let leaseAcquired = false;
   let processOutputLease = null;
   let association = null;
@@ -1250,6 +1269,7 @@ export function createProjectSession(config) {
   async function close() {
     if (closed) return;
     closed = true;
+    discoveryScope = null;
     revokeTickets();
     for (const watcher of [...watchers]) watcher.close();
     watchers.clear();
@@ -1449,6 +1469,15 @@ export function createProjectSession(config) {
         return entityRecordsOf(implementation._currentDesignSystemSnapshot())[
           index
         ];
+      }),
+    discoverySnapshot: (expected, operation, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, operation);
+        requireCurrentDesignSystem(operation);
+        return discoveryInputOf(
+          implementation._currentDesignSystemSnapshot(),
+          (discoveryScope ??= {}),
+        );
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
