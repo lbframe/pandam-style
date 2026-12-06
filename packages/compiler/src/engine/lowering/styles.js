@@ -355,7 +355,11 @@ function checkValue({
   }
   const admitted = admittedTokens(registry, categories, allowPrivateTokens);
 
-  const entry = registry.tokens[tokenId];
+  const declared = Object.hasOwn(registry.tokens, tokenId)
+    ? registry.tokens[tokenId]
+    : null;
+  const entry =
+    role === 'consumer' && declared?.visibility !== 'public' ? null : declared;
   if (entry == null) {
     diagnostics.push(
       diagnostic({
@@ -368,8 +372,8 @@ function checkValue({
           property,
           tokenId,
           systemId,
-          category: entry?.category ?? null,
-          visibility: entry?.visibility ?? null,
+          category,
+          visibility: null,
           candidates: admitted,
           conditionPath,
         },
@@ -392,27 +396,6 @@ function checkValue({
           actual: entry.category,
           tokenId,
           visibility: entry.visibility,
-          conditionPath,
-        },
-      }),
-    );
-    return null;
-  }
-  if (role === 'consumer' && entry.visibility !== 'public') {
-    diagnostics.push(
-      diagnostic({
-        code: Codes.TOKEN_NOT_PUBLIC,
-        phase: 'policy',
-        message: `Token ${tokenId} is not selectable from the consumer side.`,
-        source: where,
-        rule: 'visibility.consumer',
-        context: {
-          property,
-          tokenId,
-          systemId,
-          category: entry.category,
-          visibility: entry.visibility,
-          candidates: admitted,
           conditionPath,
         },
       }),

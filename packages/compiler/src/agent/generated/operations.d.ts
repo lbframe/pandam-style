@@ -96,6 +96,7 @@ export type ProtocolOperationsOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -241,6 +242,7 @@ export type CheckOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -331,6 +333,7 @@ export type DiagnosticsCandidatesOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -391,6 +394,111 @@ export type DiagnosticsCandidatesOutput = {
   readonly categoryIndex: number | null;
 };
 
+/** `diagnostics.compare` (implemented, AG-06.1). */
+export type DiagnosticsCompareInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly baseline: {
+    readonly origin: {
+      readonly projectId: string;
+      readonly sessionId: string;
+      readonly revisionId: number;
+    };
+    readonly entries: ReadonlyArray<{
+      readonly id: string;
+      readonly site: string;
+      readonly code: string;
+      readonly rule: string;
+      readonly anchor: 'structural' | 'position' | 'private-entity';
+      readonly scope: {
+        readonly kind: 'file';
+        readonly file: string;
+      };
+      readonly sourceDigest: string | null;
+    }>;
+  };
+  readonly page?: {
+    readonly offset: number;
+    readonly limit: number;
+  };
+};
+export type DiagnosticsCompareOutput = {
+  readonly page: {
+    readonly kind: 'pandamstyle-agent-page';
+    readonly list:
+      | 'diagnostics'
+      | 'diagnostic-comparison'
+      | 'candidates'
+      | 'affected'
+      | 'bootstrap'
+      | 'operations'
+      | 'audit-entries'
+      | 'entities';
+    readonly offset: number;
+    readonly records: readonly AgentRecord[];
+    readonly total: number;
+    readonly withheld: ReadonlyArray<{
+      readonly address:
+        | {
+            readonly kind: 'diagnostic';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'candidate';
+            readonly domain:
+              | {
+                  readonly kind: 'category-index';
+                  readonly index: number;
+                }
+              | {
+                  readonly kind: 'category';
+                  readonly category: string;
+                }
+              | {
+                  readonly kind: 'from-diagnostic';
+                  readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
+                };
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'affected';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'bootstrap';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'audit-entry';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'entity';
+            readonly index: number;
+          };
+      readonly code?: string;
+      readonly severity?: 'error' | 'warning' | 'info';
+      readonly bytes: number;
+      readonly sha256: string;
+    }>;
+  };
+  readonly from: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly to: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+};
+
 /** `diagnostics.affected` (implemented, AG-01.1). */
 export type DiagnosticsAffectedInput = {
   readonly rev: {
@@ -408,6 +516,7 @@ export type DiagnosticsAffectedOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -547,7 +656,7 @@ export type PublishOutput = {
     };
     readonly designSystem: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     } | null;
   };
 };
@@ -655,6 +764,7 @@ export type QueryOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -773,6 +883,7 @@ export type DescribeOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -851,6 +962,7 @@ export type ContextOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -928,6 +1040,7 @@ export type ImpactOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -1004,6 +1117,7 @@ export type RepairProposeOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -1111,6 +1225,7 @@ export type ExtendProposeOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -1205,7 +1320,7 @@ export type SessionOpenOutput = {
     };
     readonly designSystem: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     } | null;
   };
 };
@@ -1227,7 +1342,7 @@ export type SessionAttachOutput = {
     };
     readonly designSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     };
     readonly discovery?: {
       readonly schemaVersion: 1;
@@ -1300,8 +1415,8 @@ export type AuditReadOutput = {
     readonly documentKind: 'pandamstyle-coverage-report';
     readonly schemaVersion: 1;
     readonly generationId: number | null;
-    readonly bytes: number;
-    readonly sha256: string;
+    readonly bytes: number | null;
+    readonly sha256: string | null;
   } | null;
   readonly artifacts: ReadonlyArray<{
     readonly location: 'generation' | 'audit-directory';
@@ -1373,14 +1488,15 @@ export type AuditComputeOutput = {
       readonly documentKind: 'pandamstyle-coverage-report';
       readonly schemaVersion: 1;
       readonly generationId: number | null;
-      readonly bytes: number;
-      readonly sha256: string;
+      readonly bytes: number | null;
+      readonly sha256: string | null;
     } | null;
   };
   readonly page: {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -1460,7 +1576,7 @@ export type AuditMaterializeOutput = {
   };
   readonly designSystem: {
     readonly systemId: string;
-    readonly registryDigest: string;
+    readonly registryDigest: string | null;
   };
   readonly generationId: number | null;
   readonly location: 'audit-directory';
@@ -1484,6 +1600,7 @@ export type InstallPlanOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -1573,6 +1690,7 @@ export type MigrationPlanOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -1665,6 +1783,7 @@ export type MeasurementCollectOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
@@ -1729,6 +1848,7 @@ export interface OperationInputs {
   readonly 'session.status': SessionStatusInput;
   readonly check: CheckInput;
   readonly 'diagnostics.candidates': DiagnosticsCandidatesInput;
+  readonly 'diagnostics.compare': DiagnosticsCompareInput;
   readonly 'diagnostics.affected': DiagnosticsAffectedInput;
   readonly 'records.read': RecordsReadInput;
   readonly publish: PublishInput;
@@ -1761,6 +1881,7 @@ export interface OperationResults {
   readonly 'session.status': SessionStatusOutput;
   readonly check: CheckOutput;
   readonly 'diagnostics.candidates': DiagnosticsCandidatesOutput;
+  readonly 'diagnostics.compare': DiagnosticsCompareOutput;
   readonly 'diagnostics.affected': DiagnosticsAffectedOutput;
   readonly 'records.read': RecordsReadOutput;
   readonly discover: DiscoverOutput;
@@ -1794,6 +1915,7 @@ export type AgentEnvelopeFrame = {
     | 'session.status'
     | 'check'
     | 'diagnostics.candidates'
+    | 'diagnostics.compare'
     | 'diagnostics.affected'
     | 'records.read'
     | 'publish'
@@ -1839,7 +1961,7 @@ export type AgentEnvelopeFrame = {
     };
     readonly designSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     };
     readonly discovery?: {
       readonly schemaVersion: 1;

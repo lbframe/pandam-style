@@ -1,0 +1,285 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+jest.mock('node:crypto', () => ({
+  ...jest.requireActual('node:crypto'),
+  randomUUID: () => 'f3dc2431-493d-4700-998d-74b476fe2ccb',
+}));
+
+const fs = require('node:fs');
+const {
+  compiler,
+  emptyMutation,
+  openAgentProject,
+  request,
+} = require('./agent-helpers');
+const { openProject } = require('./session-helpers');
+const { evaluateDefinitionText } = require('./pms-helpers');
+const file = 'src/privacy.js';
+const header =
+  "import { create, token, recipes } from '../generated/design.pandamstyle';\n";
+
+let sharedFixture;
+beforeAll(() => {
+  sharedFixture = openProject('valid');
+});
+
+async function observe(privateToken, input) {
+  const session = sharedFixture.openPublicSession({
+    projectId: 'diagnostic-privacy',
+  });
+  try {
+    const binding = await compiler.createAgentBinding({
+      session,
+      initialize: true,
+    });
+    const capability = binding.mintCapability({ grants: ['consult'] });
+    const dispatch = (name, data, extra) =>
+      binding.dispatch(request(name, data, extra), { capability });
+    const definition = evaluateDefinitionText(
+      sharedFixture.sharedDefinitionPath,
+    );
+    if (privateToken != null) {
+      definition.tokens.spacing.privacyProbe = {
+        value: privateToken,
+        visibility: 'private',
+      };
+      definition.recipes.privacyProbe = {
+        visibility: 'private',
+        slots: ['secretSlot'],
+        base: { secretSlot: { display: 'block' } },
+      };
+    }
+    if (input != null)
+      fs.writeFileSync(sharedFixture.src(file), header + input);
+    await session.applyChanges({
+      ...emptyMutation((await session.current()).revision),
+      definition,
+    });
+    const rev = (await session.current()).revision;
+    const check = await dispatch('check', { rev }, { view: 'detail' });
+    const audit = await dispatch('audit.compute', { rev });
+    const auditRead = await dispatch('audit.read', { rev });
+    const status = await dispatch('session.status', {});
+    const vocabulary = await dispatch('diagnostics.candidates', {
+      rev,
+      domain: { kind: 'category', category: 'spacing' },
+    });
+    expect(audit.outcome).toBe('success');
+    expect(auditRead.outcome).toBe('success');
+    expect(status.outcome).toBe('success');
+    expect(vocabulary.result.page.records.length).toBeGreaterThan(0);
+    const record =
+      check.result.document.diagnosticsTotal === 0
+        ? null
+        : await dispatch(
+            'records.read',
+            {
+              rev,
+              address: { kind: 'diagnostic', index: 0 },
+              page: { offset: 0, limit: 6592 },
+            },
+            { view: 'detail' },
+          );
+    if (record != null) expect(record.outcome).toBe('success');
+    return { check, audit, auditRead, status, vocabulary, record };
+  } finally {
+    await session.close();
+  }
+}
+
+test('accepted private-only changes are indistinguishable in check, status and audit.compute', async () => {
+  const first = await observe('4px');
+  const control = await observe('4px');
+  const other = await observe('7px');
+  const missing = await observe(null);
+  expect(first.check.result.document.ok).toBe(true);
+  expect(other.check.result.document.ok).toBe(true);
+  expect(first.check.identities.designSystem.registryDigest).toBeNull();
+  expect(first.audit.result.audit.canonical.sha256).toBeNull();
+  expect(JSON.stringify(first)).toBe(JSON.stringify(control));
+  expect(JSON.stringify(first)).toBe(JSON.stringify(other));
+  expect(JSON.stringify(first)).toBe(JSON.stringify(missing));
+  expect(JSON.stringify(first)).not.toMatch(/privacyProbe|secretSlot/);
+});
+
+test('publication retains its attestation while the consultation omits artifact digests', async () => {
+  const project = await openAgentProject();
+  try {
+    const rev = await project.revision();
+    const receipt = await project.session.compile(rev);
+    expect(receipt.artifactDigest).toEqual(expect.any(String));
+    expect(receipt.designSystem.registryDigest).toEqual(expect.any(String));
+    const check = await project.dispatch('check', { rev });
+    expect(check.result.document.generation).toMatchObject({
+      published: true,
+      artifactDigest: null,
+    });
+  } finally {
+    await project.close();
+  }
+});
+
+test.each([
+  "export const s = create({ box: { padding: token('spacing.privacyProbe') } });",
+  "export const s = create({ box: { color: token('spacing.privacyProbe') } });",
+  'export const s = recipes.privacyProbe().secretSlot;',
+])(
+  'a private name and an absent name have identical consumer evidence for %s',
+  async (source) => {
+    const absent = await observe(null, source);
+    const present = await observe('7px', source);
+    expect(absent.check.result.document.ok).toBe(false);
+    expect(present.check.result.document.ok).toBe(false);
+    expect(JSON.stringify(present)).toBe(JSON.stringify(absent));
+  },
+);
+
+test('compare refuses position continuity on edited source and orders missing evidence', async () => {
+  const project = await openAgentProject();
+  try {
+    const check = async (source) => {
+      fs.writeFileSync(project.fixture.src(file), header + source);
+      await project.session.applyChanges(
+        emptyMutation(await project.revision()),
+      );
+      const rev = await project.revision();
+      const result = await project.dispatch('check', { rev });
+      return { rev, diagnostic: result.result.document.diagnostics[0] };
+    };
+    const first = await check(
+      "export const s = create({ box: { display: 'bad' } });",
+    );
+    const { id, site, anchor, scope, sourceDigest } = first.diagnostic.identity;
+    const entry = {
+      id,
+      site,
+      anchor,
+      scope,
+      sourceDigest,
+      code: first.diagnostic.code,
+      rule: first.diagnostic.rule,
+    };
+    const baseline = { origin: first.rev, entries: [entry] };
+    expect(anchor).toBe('position');
+    const changed = await check(
+      "\nexport const s = create({ box: { display: 'other' } });",
+    );
+    const compare = (rev, entries = baseline.entries) =>
+      project.dispatch('diagnostics.compare', {
+        rev,
+        baseline: { origin: baseline.origin, entries },
+      });
+    expect((await compare(changed.rev)).result.page.records).toEqual([
+      { index: 0, state: 'unknown', evidence: 'unanchored-source-changed' },
+    ]);
+    expect(
+      (
+        await compare(changed.rev, [
+          { ...entry, scope: { kind: 'file', file: 'missing.js' } },
+        ])
+      ).result.page.records[0].evidence,
+    ).toBe('evidence-unavailable');
+    const definition = project.definition();
+    definition.tokens = {};
+    await project.session.applyChanges({
+      ...emptyMutation(changed.rev),
+      definition,
+    });
+    const broken = await project.revision();
+    await project.dispatch('check', { rev: broken });
+    expect(
+      (await compare(broken, [entry, { ...entry, anchor: 'private-entity' }]))
+        .result.page.records,
+    ).toEqual([
+      { index: 0, state: 'unknown', evidence: 'design-system-unavailable' },
+      { index: 1, state: 'unknown', evidence: 'private-anchor' },
+    ]);
+    const repaired = await check(
+      "export const s = create({ box: { display: 'block' } });",
+    );
+    // A changed definition is retained until explicitly replaced.
+    await project.session.applyChanges({
+      ...emptyMutation(repaired.rev),
+      definition: project.definition(),
+    });
+    const clean = await project.revision();
+    expect(
+      (await project.dispatch('check', { rev: clean })).result.document.ok,
+    ).toBe(true);
+    expect((await compare(clean)).result.page.records[0]).toEqual({
+      index: 0,
+      state: 'resolved',
+      evidence: 'revision-accepted',
+    });
+  } finally {
+    await project.close();
+  }
+});
+
+test('compare pages the same bound import as persisting, then superseded', async () => {
+  const project = await openAgentProject();
+  try {
+    const check = async (requestPath, prefix = '') => {
+      fs.writeFileSync(
+        project.fixture.src(file),
+        `${prefix}import imported from '@stylexjs/stylex/${requestPath}';`,
+      );
+      await project.session.applyChanges(
+        emptyMutation(await project.revision()),
+      );
+      const rev = await project.revision();
+      const result = await project.dispatch('check', { rev });
+      return { rev, diagnostic: result.result.document.diagnostics[0] };
+    };
+    const first = await check('a');
+    const { id, site, anchor, scope, sourceDigest } = first.diagnostic.identity;
+    expect(anchor).toBe('structural');
+    const entry = {
+      id,
+      site,
+      anchor,
+      scope,
+      sourceDigest,
+      code: first.diagnostic.code,
+      rule: first.diagnostic.rule,
+    };
+    const baseline = { origin: first.rev, entries: [entry, entry] };
+    const moved = await check('a', '\n');
+    const same = await project.dispatch('diagnostics.compare', {
+      rev: moved.rev,
+      baseline,
+      page: { offset: 0, limit: 1 },
+    });
+    expect(same.result.page.records).toEqual([
+      { index: 0, state: 'persisting', evidence: 'same-id' },
+    ]);
+    expect(same.references).toEqual([]);
+    const next = await project.dispatch('diagnostics.compare', {
+      rev: moved.rev,
+      baseline,
+      page: { offset: same.page.nextOffset, limit: 1 },
+    });
+    expect(next.result.page.records).toEqual([
+      { index: 1, state: 'persisting', evidence: 'same-id' },
+    ]);
+    const changed = await check('b');
+    const response = await project.dispatch('diagnostics.compare', {
+      rev: changed.rev,
+      baseline,
+    });
+    expect(response.result.page.records[0]).toEqual({
+      index: 0,
+      state: 'superseded',
+      evidence: 'same-site',
+      replacements: [changed.diagnostic.identity.id],
+      replacementsTotal: 1,
+    });
+  } finally {
+    await project.close();
+  }
+});

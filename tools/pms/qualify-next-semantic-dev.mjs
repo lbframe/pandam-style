@@ -4385,7 +4385,7 @@ export default function Page() { return <main><Lazy /></main>; }
     const line = invalid.slice(0, index).split('\n').length;
     const column = invalid.slice(0, index).split('\n').at(-1).length + 1;
     await run.write('semantic/Client.jsx', invalid);
-    const failure = await lane.invalid(current, 'PMS_TOKEN_NOT_PUBLIC');
+    const failure = await lane.invalid(current, 'PMS_UNKNOWN_TOKEN');
     const protocol = failure.events
       .filter((event) => event.type === 'semantic-invalid')
       .at(-1).result;
@@ -4393,7 +4393,7 @@ export default function Page() { return <main><Lazy /></main>; }
       file: 'semantic/Client.jsx',
       line,
       column,
-      code: 'PMS_TOKEN_NOT_PUBLIC',
+      code: 'PMS_UNKNOWN_TOKEN',
     });
     const sourceEventBaseline = (await lane.events()).at(-1)?.sequence ?? 0;
     await run.write('semantic/Client.jsx', original);
