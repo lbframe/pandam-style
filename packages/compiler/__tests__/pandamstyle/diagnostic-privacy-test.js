@@ -62,9 +62,19 @@ async function observe(privateToken, input) {
     });
     const rev = (await session.current()).revision;
     const check = await dispatch('check', { rev }, { view: 'detail' });
+    const compact = await dispatch('check', { rev });
     const audit = await dispatch('audit.compute', { rev });
     const auditRead = await dispatch('audit.read', { rev });
     const status = await dispatch('session.status', {});
+    const affected = await dispatch('diagnostics.affected', { rev });
+    const describe = await dispatch('describe', {
+      rev,
+      entity: { kind: 'address', address: { token: 'spacing.md' } },
+    });
+    const guessed = await dispatch('describe', {
+      rev,
+      entity: { kind: 'address', address: { token: 'spacing.privacyProbe' } },
+    });
     const vocabulary = await dispatch('diagnostics.candidates', {
       rev,
       domain: { kind: 'category', category: 'spacing' },
@@ -72,7 +82,38 @@ async function observe(privateToken, input) {
     expect(audit.outcome).toBe('success');
     expect(auditRead.outcome).toBe('success');
     expect(status.outcome).toBe('success');
+    expect(affected.outcome).toBe('success');
+    expect(describe.outcome).toBe('success');
+    expect(guessed.failure.reason).toBe('unknown-entity');
     expect(vocabulary.result.page.records.length).toBeGreaterThan(0);
+    const diagnostic = check.result.document.diagnostics[0];
+    const candidateQuery = diagnostic?.candidatesQuery;
+    const candidates =
+      candidateQuery?.method === 'diagnostics.candidates'
+        ? await dispatch('diagnostics.candidates', {
+            rev,
+            domain: candidateQuery.domain,
+          })
+        : null;
+    if (candidates != null) expect(candidates.outcome).toBe('success');
+    const entries = [];
+    if (diagnostic?.identity != null) {
+      const { id, site, anchor, scope, sourceDigest } = diagnostic.identity;
+      entries.push({
+        id,
+        site,
+        anchor,
+        scope,
+        sourceDigest,
+        code: diagnostic.code,
+        rule: diagnostic.rule,
+      });
+    }
+    const comparison = await dispatch('diagnostics.compare', {
+      rev,
+      baseline: { origin: rev, entries },
+    });
+    expect(comparison.outcome).toBe('success');
     const record =
       check.result.document.diagnosticsTotal === 0
         ? null
@@ -86,7 +127,20 @@ async function observe(privateToken, input) {
             { view: 'detail' },
           );
     if (record != null) expect(record.outcome).toBe('success');
-    return { check, audit, auditRead, status, vocabulary, record };
+    return {
+      check,
+      compact,
+      audit,
+      auditRead,
+      status,
+      affected,
+      describe,
+      guessed,
+      vocabulary,
+      candidates,
+      comparison,
+      record,
+    };
   } finally {
     await session.close();
   }
@@ -216,6 +270,13 @@ test('compare refuses position continuity on edited source and orders missing ev
       state: 'resolved',
       evidence: 'revision-accepted',
     });
+    expect(
+      (
+        await compare(clean, [
+          { ...entry, scope: { kind: 'file', file: 'missing.js' } },
+        ])
+      ).result.page.records[0],
+    ).toEqual({ index: 0, state: 'unknown', evidence: 'evidence-unavailable' });
     fs.unlinkSync(project.fixture.src(file));
     await project.session.applyChanges(emptyMutation(clean));
     const removed = await project.revision();
