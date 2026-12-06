@@ -218,7 +218,14 @@ export {
   BRIDGE_GRANTS,
   START_REFUSALS,
 } from '../../packages/compiler/src/agent/bridge/server.js';
-export { connectOwner } from '../../packages/compiler/src/agent/bridge/client.js';
+export {
+  advertisedOwners,
+  attachableOwner,
+  connectOwner,
+} from '../../packages/compiler/src/agent/bridge/client.js';
+// AG-02.1 standalone ownership. `workspace.js` reaches this module through a
+// dynamic `import()` only; exporting it here keeps this bundle one chunk.
+export * as standalone from '../../packages/compiler/src/agent/standalone.js';
 export { createWorkspaceBinding } from '../../packages/compiler/src/agent/workspace.js';
 export * as bridgeFrames from '../../packages/compiler/src/agent/bridge/frames.js';
 export * as bridgeDescriptor from '../../packages/compiler/src/agent/bridge/descriptor.js';

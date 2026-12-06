@@ -32,6 +32,8 @@ import {
   CHUNK_PAGE_INPUT,
   constant,
   DESIGN_SYSTEM_OUTPUT,
+  DISCOVER_FACTS,
+  DISCOVER_OUTPUT,
   enumOf,
   IDENTITIES_OUTPUT,
   int,
@@ -318,7 +320,35 @@ const OWNER_REASONS = Object.freeze(['owner-absent', 'owner-closed']);
  * already is the owner, so it refuses them with `unsupported-capability:
  * binding`.
  */
-export const WORKSPACE_OPERATIONS = Object.freeze(['session.attach']);
+export const WORKSPACE_OPERATIONS = Object.freeze([
+  'session.attach',
+  'session.open',
+  'discover',
+]);
+
+/**
+ * AG-02.1 §3.10: `session.attach` and `session.open` replace the workspace's
+ * subject. When that subject is a live standalone owner, replacing it closes
+ * its session and releases its output lease: effects of `manage-session`
+ * alone. The workspace refuses the request without that grant
+ * (`denied-access: missing-grant`, `grant:manage-session`), before anything
+ * else happens.
+ */
+const REPLACES_STANDALONE_OWNER = Object.freeze([
+  Object.freeze({
+    kind: 'session-lifecycle',
+    detail: 'closes-session',
+    grant: 'manage-session',
+  }),
+  Object.freeze({
+    kind: 'session-lifecycle',
+    detail: 'releases-output-lease',
+    grant: 'manage-session',
+  }),
+]);
+
+/** The replaced owner could not be closed: nothing is installed. */
+const OWNER_CLOSE_FAILED = Object.freeze(['owner-close-failed']);
 
 const SAFE = Object.freeze({ idempotent: true, policy: 'safe' });
 const NEVER = Object.freeze({ idempotent: false, policy: 'never' });
@@ -609,26 +639,24 @@ const ENTRIES = [
   }),
   define({
     name: 'discover',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      'Reports observed facts with their freshness: versions, hosts, roots, config files and artifacts. Config files are read as text, never executed.',
+      'Reports what a workspace binding can observe without executing anything, each fact with its label: installed versions, hosts, config files (path, size and SHA-256; never interpreted), the default output directory and its state file with unverified freshness, and advertised owners (unverified; nothing is connected to). Roots are unknown without the configuration. Live facts come from session-bound operations.',
     requires: { grant: 'consult', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'reads-sources' },
       { kind: 'reads-generated' },
       { kind: 'computes' },
+      { kind: 'reads-owner-descriptors' },
     ],
     input: obj({
-      include: arr(
-        enumOf(['versions', 'hosts', 'roots', 'config-files', 'artifacts']),
-        5,
-      ),
+      include: arr(enumOf(DISCOVER_FACTS), DISCOVER_FACTS.length),
     }),
-    output: obj({ page: AGENT_PAGE }),
+    output: DISCOVER_OUTPUT,
     errors: [
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
-        'owner-absent',
+        'binding',
       ]),
     ],
     retry: SAFE,
@@ -872,16 +900,18 @@ const ENTRIES = [
   }),
   define({
     name: 'session.open',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      'Opens a standalone session from a config file, which it executes under the load-config grant, and returns the binding identities or a structured bootstrap failure.',
+      "Opens a standalone session in the workspace binding's own process from a config file, which it executes under the load-config grant, and returns the session identities or a structured bootstrap failure. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by this session. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
     requires: { grant: 'load-config', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'executes-config' },
       { kind: 'reads-sources' },
+      { kind: 'reads-owner-descriptors' },
       { kind: 'session-lifecycle', detail: 'opens-session' },
       { kind: 'session-lifecycle', detail: 'acquires-output-lease' },
+      ...REPLACES_STANDALONE_OWNER,
     ],
     input: obj({
       config: { type: 'string', format: 'project-relative-path' },
@@ -894,8 +924,8 @@ const ENTRIES = [
       ]),
       contract(
         'constraint-violation',
-        null,
-        ['config-threw', 'config-not-object'],
+        AgentCodes.CONFIG_LOAD,
+        ['config-threw', 'config-not-object', 'config-invalid'],
         ['effect:executes-config'],
       ),
       contract(
@@ -904,6 +934,23 @@ const ENTRIES = [
         ['output-owned'],
         ['effect:session-lifecycle'],
       ),
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['owner-present']),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+        'anchoring-unavailable',
+      ]),
+      // The bootstrap of the session it creates (AG-01.1 §3.7).
+      contract('constraint-violation', null, ['validation-errors']),
+      contract('internal-error', 'PMS_SESSION_INTERNAL', ['compiler-fault']),
+      contract('internal-error', Codes.ABI_MISMATCH, ['compiler-fault']),
+      contract('internal-error', Codes.GENERATED_ARTIFACT_MISMATCH, [
+        'compiler-fault',
+      ]),
+      // The workspace binding was disposed while the session opened.
+      contract('owner-required', AgentCodes.OWNER_REQUIRED, ['owner-closed']),
+      contract('internal-error', AgentCodes.INTERNAL, OWNER_CLOSE_FAILED, [
+        'effect:session-lifecycle',
+      ]),
     ],
     retry: NEVER,
   }),
@@ -912,11 +959,12 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      'Attaches a workspace binding to the authenticated owner of its project through the owner bridge, and returns the owner identities and the granted capabilities. Session-bound operations are then served by that owner.',
+      'Attaches a workspace binding to the authenticated owner of its project through the owner bridge, and returns the owner identities and the granted capabilities. Session-bound operations are then served by that owner. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.',
     requires: { grant: 'consult', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'session-state', detail: 'binds-client' },
       { kind: 'reads-owner-descriptors' },
+      ...REPLACES_STANDALONE_OWNER,
     ],
     input: obj(
       {
@@ -955,8 +1003,17 @@ const ENTRIES = [
         'owner-ambiguous',
       ]),
       contract('internal-error', AgentCodes.INTERNAL, ['owner-protocol-error']),
+      contract('internal-error', AgentCodes.INTERNAL, OWNER_CLOSE_FAILED, [
+        'effect:session-lifecycle',
+      ]),
     ],
-    retry: SAFE,
+    // The lifecycle effect happens at most once: a repeated attach finds the
+    // workspace attached to the same owner and closes nothing.
+    retry: Object.freeze({
+      ...SAFE,
+      evidence:
+        'agent-standalone-test.js: standalone to attached, with manage-session (the repeated attach)',
+    }),
   }),
   sessionEntry({
     name: 'session.close',
@@ -1222,6 +1279,8 @@ const REFERENCE_TARGETS = [
   'diagnostics.affected',
   'records.read',
   'protocol.operations',
+  // AG-02.1 §3.10: `session.open` refers an attachable owner's agent to it.
+  'session.attach',
 ];
 
 /**
@@ -1331,6 +1390,9 @@ const ENTRY_KEYS = [
   'retry',
 ];
 
+/** `grant`: the one other grant a conditional effect needs (rule 3). */
+const EFFECT_KEYS = Object.freeze(['kind', 'detail', 'grant']);
+
 function effectKey(effect) {
   return effect.detail == null
     ? effect.kind
@@ -1388,18 +1450,32 @@ function checkEntry(entry, handlers) {
 
   if (!Array.isArray(entry.effects) || entry.effects.length === 0)
     refuse(name, 'effects must be non-empty');
-  const allowed = own(GRANT_EFFECTS, grant ?? 'none');
   for (const effect of entry.effects) {
     if (!EFFECT_KINDS.includes(effect?.kind))
       refuse(name, 'effect kind is closed');
+    for (const key of Object.keys(effect)) {
+      if (!EFFECT_KEYS.includes(key))
+        refuse(name, `effect field ${key} is closed`);
+    }
     const details = own(EFFECT_DETAILS, effect.kind);
     if (
       details == null ? effect.detail != null : !details.includes(effect.detail)
     )
       refuse(name, `effect ${effect.kind} detail is closed`);
-    // Rule 3: one grant, one effect class.
-    if (!allowed.includes(effectKey(effect)))
-      refuse(name, `effect ${effectKey(effect)} is outside grant ${grant}`);
+    // Rule 3: one grant, one effect class. An effect that names a grant of
+    // its own is conditional: it happens only under a capability that holds
+    // that grant too, and the binding refuses the request without it.
+    if (
+      effect.grant !== undefined &&
+      (!GRANTS.includes(effect.grant) || effect.grant === grant)
+    )
+      refuse(name, `effect ${effectKey(effect)} grant is closed`);
+    const effectGrant = effect.grant ?? grant;
+    if (!own(GRANT_EFFECTS, effectGrant ?? 'none').includes(effectKey(effect)))
+      refuse(
+        name,
+        `effect ${effectKey(effect)} is outside grant ${effectGrant}`,
+      );
   }
   if (!Array.isArray(entry.preconditions))
     refuse(name, 'preconditions is a list');

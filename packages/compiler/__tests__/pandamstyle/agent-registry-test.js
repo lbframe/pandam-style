@@ -141,6 +141,17 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
     'rule 3: empty effects': (entry) => {
       entry.effects = [];
     },
+    'rule 3: an effect names a grant that is not in the vocabulary': (
+      entry,
+    ) => {
+      entry.effects[0].grant = 'admin';
+    },
+    "rule 3: an effect names the entry's own grant": (entry) => {
+      entry.effects[0].grant = entry.requires.grant;
+    },
+    'rule 3: closed effect field': (entry) => {
+      entry.effects[0].when = 'replacing';
+    },
     'rule 4: open input object': (entry) => {
       entry.input.additionalProperties = true;
     },
@@ -210,6 +221,66 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
     ).toThrow(/writes-generated has no error contract/);
   });
 
+  test('rule 3: a conditional effect is checked against the grant it names, not the grant of its entry', () => {
+    // `session.open` (load-config) and `session.attach` (consult) close a
+    // standalone owner they replace: an effect of manage-session alone.
+    for (const name of ['session.open', 'session.attach']) {
+      const own = REGISTRY.byName[name].requires.grant;
+      const conditional = REGISTRY.byName[name].effects.filter(
+        (effect) => effect.grant !== undefined,
+      );
+      expect(conditional).toEqual([
+        {
+          kind: 'session-lifecycle',
+          detail: 'closes-session',
+          grant: 'manage-session',
+        },
+        {
+          kind: 'session-lifecycle',
+          detail: 'releases-output-lease',
+          grant: 'manage-session',
+        },
+      ]);
+      const load = (mutate) => () =>
+        createRegistry(
+          entriesWith(name, (entry) => {
+            for (const effect of entry.effects)
+              if (effect.grant !== undefined) mutate(effect);
+          }),
+        );
+      expect(load(() => {})).not.toThrow();
+      // Unconditional, the effect is outside the entry's own grant.
+      expect(
+        load((effect) => {
+          delete effect.grant;
+        }),
+      ).toThrow(
+        new RegExp(`session-lifecycle:closes-session is outside grant ${own}`),
+      );
+      // A named grant must allow the effect itself.
+      expect(
+        load((effect) => {
+          effect.grant = 'publish';
+        }),
+      ).toThrow(/session-lifecycle:closes-session is outside grant publish/);
+      expect(
+        load((effect) => {
+          effect.grant = 'admin';
+        }),
+      ).toThrow(/session-lifecycle:closes-session grant is closed/);
+      expect(
+        load((effect) => {
+          effect.grant = own;
+        }),
+      ).toThrow(/session-lifecycle:closes-session grant is closed/);
+      expect(
+        load((effect) => {
+          effect.when = 'replacing';
+        }),
+      ).toThrow(/effect field when is closed/);
+    }
+  });
+
   test('rule 6: a write, execution or lifecycle effect is never retried blindly', () => {
     for (const name of [
       'publish',
@@ -268,10 +339,12 @@ describe('AG-01.1 every registered entry (table, AC1)', () => {
           entry.input.required.includes('rev') ||
             entry.input.required.includes('baseRevision'),
         ).toBe(true);
-      const allowed = GRANT_EFFECTS[entry.requires.grant ?? 'none'];
       expect(entry.effects.length).toBeGreaterThan(0);
+      // A conditional effect belongs to the grant it names (rule 3).
       for (const effect of entry.effects)
-        expect(allowed).toContain(effectKey(effect));
+        expect(
+          GRANT_EFFECTS[effect.grant ?? entry.requires.grant ?? 'none'],
+        ).toContain(effectKey(effect));
       for (const required of universalErrors(entry))
         expect(
           entry.errors.some(
@@ -301,9 +374,11 @@ describe('AG-01.1 every registered entry (table, AC1)', () => {
           expect(covered).toContain(`effect:${effect.kind}`);
       }
       // I3: a consultation declares no write, execution, scheduling or
-      // ticket effect.
+      // ticket effect. A conditional effect is not the consultation's: it
+      // happens only under the other grant it names (rule 3).
       if (entry.requires.grant == null || entry.requires.grant === 'consult') {
         for (const effect of entry.effects) {
+          if (effect.grant !== undefined) continue;
           expect([
             'writes-generated',
             'writes-audit',
