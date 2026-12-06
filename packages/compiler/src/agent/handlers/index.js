@@ -8,10 +8,12 @@
 import { auditCompute, auditMaterialize, auditRead } from './audit.js';
 import { check } from './check.js';
 import { describe } from './describe.js';
+import { discover } from './discover.js';
 import { diagnosticsAffected, diagnosticsCandidates } from './lists.js';
 import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
 import { sessionAttach } from './session-attach.js';
+import { sessionOpen } from './session-open.js';
 import { sessionStatus } from './status.js';
 
 /**
@@ -23,6 +25,8 @@ export const HANDLERS = Object.freeze({
   'protocol.operations': protocolOperations,
   'session.status': sessionStatus,
   'session.attach': sessionAttach,
+  'session.open': sessionOpen,
+  discover,
   check,
   describe,
   'diagnostics.candidates': diagnosticsCandidates,

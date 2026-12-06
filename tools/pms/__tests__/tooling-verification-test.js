@@ -703,6 +703,28 @@ test('the one computed import for consumer config loading is explicitly pinned',
   ]);
 });
 
+test('the compiler source has two pinned computed imports, the config loaders of pms-build and of the standalone session.open, and no other', () => {
+  const findings = [];
+  const source = inspectSourceTree(
+    path.join(ROOT, 'packages/compiler/src'),
+    'compiler source',
+    findings,
+  );
+  expect(findings).toEqual([]);
+  expect(source.approvedDynamicImports).toEqual([
+    {
+      file: path.join('agent', 'standalone.js'),
+      count: 1,
+      reason: expect.stringContaining('standalone session.open'),
+    },
+    {
+      file: path.join('api', 'cli.js'),
+      count: 1,
+      reason: expect.stringContaining('passed to pms-build'),
+    },
+  ]);
+});
+
 test.each([
   ['command-fails', 'EXIT_CODE_NONZERO'],
   ['test-fails', 'TEST_FAILED'],

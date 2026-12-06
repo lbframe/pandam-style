@@ -540,70 +540,85 @@ export type PublishOutput = {
   };
 };
 
-/** `discover` (planned, AG-02.1 #11). */
+/** `discover` (implemented, AG-02.1 #11). */
 export type DiscoverInput = {
   readonly include: ReadonlyArray<
-    'versions' | 'hosts' | 'roots' | 'config-files' | 'artifacts'
+    'versions' | 'hosts' | 'roots' | 'config-files' | 'artifacts' | 'owners'
   >;
 };
 export type DiscoverOutput = {
-  readonly page: {
-    readonly kind: 'pandamstyle-agent-page';
-    readonly list:
-      | 'diagnostics'
-      | 'candidates'
-      | 'affected'
-      | 'bootstrap'
-      | 'operations'
-      | 'audit-entries'
-      | 'entities';
-    readonly offset: number;
-    readonly records: readonly AgentRecord[];
-    readonly total: number;
-    readonly withheld: ReadonlyArray<{
-      readonly address:
-        | {
-            readonly kind: 'diagnostic';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'candidate';
-            readonly domain:
-              | {
-                  readonly kind: 'category-index';
-                  readonly index: number;
-                }
-              | {
-                  readonly kind: 'category';
-                  readonly category: string;
-                }
-              | {
-                  readonly kind: 'from-diagnostic';
-                  readonly index: number;
-                };
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'affected';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'bootstrap';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'audit-entry';
-            readonly index: number;
-          }
-        | {
-            readonly kind: 'entity';
-            readonly index: number;
-          };
-      readonly code?: string;
-      readonly severity?: 'error' | 'warning' | 'info';
-      readonly bytes: number;
-      readonly sha256: string;
+  readonly kind: 'pandamstyle-agent-discovery';
+  readonly version: 1;
+  readonly versions?: {
+    readonly label: 'observed';
+    readonly packages: ReadonlyArray<{
+      readonly name:
+        | '@pandamstyle/core'
+        | '@pandamstyle/compiler'
+        | '@pandamstyle/vite'
+        | '@pandamstyle/next'
+        | '@pandamstyle/rsbuild';
+      readonly status: 'observed' | 'absent' | 'unreadable';
+      readonly version: string | null;
+      readonly ancestor: number | null;
     }>;
+  };
+  readonly hosts?: {
+    readonly label: 'observed';
+    readonly manifest: 'observed' | 'absent' | 'unreadable';
+    readonly entries: ReadonlyArray<{
+      readonly host: 'vite' | 'rsbuild' | 'next';
+      readonly dependency: boolean | null;
+      readonly adapter: boolean | null;
+      readonly configFiles: number;
+    }>;
+  };
+  readonly roots?: {
+    readonly label: 'unknown';
+    readonly reason: 'requires-config';
+  };
+  readonly 'config-files'?: {
+    readonly label: 'observed';
+    readonly interpreted: false;
+    readonly files: ReadonlyArray<{
+      readonly path: string;
+      readonly role: 'pandamstyle' | 'vite' | 'rsbuild' | 'next';
+      readonly status: 'observed' | 'not-regular' | 'too-large' | 'unreadable';
+      readonly bytes: number | null;
+      readonly sha256: string | null;
+    }>;
+  };
+  readonly artifacts?: {
+    readonly label: 'observed' | 'unknown';
+    readonly reason: 'requires-config' | 'state-unreadable' | null;
+    readonly outDir: '.pandamstyle';
+    readonly directory: boolean;
+    readonly generationId: number | null;
+    readonly publishedBy: {
+      readonly projectId: string;
+      readonly sessionId: string;
+      readonly revisionId: number;
+    } | null;
+    readonly freshness: {
+      readonly status: 'unverified';
+      readonly reason: 'owner-absent' | 'owner-attached' | 'owner-standalone';
+      readonly ownerSessionId: string | null;
+    } | null;
+  };
+  readonly owners?: {
+    readonly label: 'advertised';
+    readonly verified: false;
+    readonly absenceProvesNoWriter: false;
+    readonly runtimeDir: 'usable' | 'absent' | 'unusable' | 'unsupported';
+    readonly entries: ReadonlyArray<{
+      readonly rootDepth: number;
+      readonly outDir: string;
+      readonly host: string;
+      readonly createdAt: string;
+    }>;
+    readonly total: number;
+    readonly truncated: boolean;
+    readonly invalid: number;
   };
 };
 
@@ -1152,7 +1167,7 @@ export type ExtendApplyOutput = {
   };
 };
 
-/** `session.open` (planned, AG-02.1 #11). */
+/** `session.open` (implemented, AG-02.1 #11). */
 export type SessionOpenInput = {
   readonly config: string;
   readonly mode: 'standalone';
@@ -1716,7 +1731,9 @@ export interface OperationResults {
   readonly 'diagnostics.candidates': DiagnosticsCandidatesOutput;
   readonly 'diagnostics.affected': DiagnosticsAffectedOutput;
   readonly 'records.read': RecordsReadOutput;
+  readonly discover: DiscoverOutput;
   readonly describe: DescribeOutput;
+  readonly 'session.open': SessionOpenOutput;
   readonly 'session.attach': SessionAttachOutput;
   readonly 'audit.read': AuditReadOutput;
   readonly 'audit.compute': AuditComputeOutput;
@@ -2017,6 +2034,15 @@ export type AgentEnvelopeFrame = {
             readonly offset: number;
             readonly limit: number;
           };
+        };
+      }
+    | {
+        readonly operation: 'session.attach';
+        readonly view: 'compact' | 'detail';
+        readonly input: {
+          readonly projectId?: string;
+          readonly outDir?: string;
+          readonly protocolVersions: readonly number[];
         };
       }
   >;

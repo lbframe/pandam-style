@@ -70,6 +70,8 @@ export const AgentCodes = Object.freeze({
   CANCELLED: 'PMS_CANCELLED',
   INTERNAL: 'PMS_INTERNAL',
   OWNER_REQUIRED: 'PMS_OWNER_REQUIRED',
+  // AG-02.1 §3.10: the standalone configuration could not be loaded.
+  CONFIG_LOAD: 'PMS_CONFIG_LOAD',
 });
 
 /** `PMS_INVALID_REVISION` reasons and the outcome each one means (§1.3). */
@@ -164,6 +166,8 @@ const AGENT_ERROR_MESSAGES = Object.freeze({
   [AgentCodes.INTERNAL]: 'Internal compiler error.',
   [AgentCodes.OWNER_REQUIRED]:
     'No owner of this project can serve the operation now; attach to its owner or start one.',
+  [AgentCodes.CONFIG_LOAD]:
+    'The standalone configuration could not be loaded as a session configuration.',
 });
 
 function agentDiagnostic(error) {
