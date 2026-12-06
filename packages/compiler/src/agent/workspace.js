@@ -6,6 +6,7 @@
  */
 
 import path from 'node:path';
+import compilerManifest from '../../package.json' with { type: 'json' };
 import { Codes } from '../protocol/diagnostics.js';
 import {
   AgentCodes,
@@ -26,7 +27,8 @@ import {
   mintCapability,
   missingGrant,
 } from './capabilities.js';
-import { REGISTRY } from './registry.js';
+import { discoverCompilerVersion } from './handlers/discover.js';
+import { REGISTRY, WORKSPACE_OPERATIONS } from './registry.js';
 import { validateSchema } from './schema.js';
 import { snapshotRequest } from './snapshot.js';
 
@@ -45,13 +47,6 @@ import { snapshotRequest } from './snapshot.js';
  * module's static imports reach no session code and no lease (I9): the
  * standalone module is loaded by `session.open` alone.
  */
-
-/** Operations a workspace always answers itself. */
-const LOCAL_OPERATIONS = Object.freeze([
-  'session.attach',
-  'discover',
-  'session.open',
-]);
 
 const ownerRequired = (reason) =>
   new AgentError({
@@ -82,9 +77,10 @@ function attachedSubject(connection) {
     forwardsRegistry: true,
     closed: () => connection.closed(),
     /** `{ envelope }`, returned unchanged, or `{ error }`. */
-    send: (value) =>
+    send: (value, options) =>
       connection.request(value, {
         view: value.view === 'detail' ? 'detail' : 'compact',
+        signal: options?.signal,
       }),
     async close() {
       connection.close();
@@ -304,6 +300,18 @@ export function createWorkspaceBinding({
               },
             ],
           };
+        const installed = discoverCompilerVersion(projectDir);
+        if (
+          installed.status !== 'absent' &&
+          installed.version !== compilerManifest.version
+        )
+          throw new AgentError({
+            outcome: 'unsupported-capability',
+            code: AgentCodes.OPERATION_UNSUPPORTED,
+            reason: 'compiler-version-mismatch',
+            stage: 'bootstrap',
+            capability: 'compiler-version',
+          });
         // (2) to (4): the only path of the agent layer that executes a
         // configuration or creates a session.
         const { loadStandaloneConfig, openStandalone } = await import(
@@ -426,15 +434,14 @@ export function createWorkspaceBinding({
       value == null ||
       typeof value !== 'object' ||
       Array.isArray(value) ||
-      LOCAL_OPERATIONS.includes(value.operation) ||
+      WORKSPACE_OPERATIONS.includes(value.operation) ||
       (!to.forwardsRegistry && value.operation === 'protocol.operations')
     )
       return null;
     const entry = own(registry.byName, value.operation) ?? null;
     // An attached owner applies its own checks to what it receives; the
-    // local ones are the tooling's permission to talk to an owner at all and
-    // the request's cancellation. A standalone owner's binding applies the
-    // whole AG-01.1 order itself.
+    // workspace only checks whether the tooling may talk to an owner.
+    // The bridge checks cancellation when the request reaches the wire.
     if (to.kind === 'attached') {
       const denial = capabilityDenial(options?.capability, key, 'consult');
       if (denial != null)
@@ -448,19 +455,6 @@ export function createWorkspaceBinding({
               reason: denial,
               stage: 'request',
               capability: 'grant:consult',
-            }),
-          ),
-        );
-      if (options?.signal?.aborted === true)
-        return local(
-          entry,
-          value,
-          classifyError(
-            new AgentError({
-              outcome: 'cancelled',
-              code: AgentCodes.CANCELLED,
-              reason: 'before-start',
-              stage: 'execution',
             }),
           ),
         );
