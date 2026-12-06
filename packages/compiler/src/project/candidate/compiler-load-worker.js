@@ -16,6 +16,8 @@ import {
 } from './compiler-graph.js';
 import { CandidateInputError } from './identity.js';
 import { installCandidateLoaderHooks } from './loader-hooks.js';
+import { captureObserverIO } from './observer-io.js';
+import { createCandidateProjectView } from './project-view.js';
 import { sealWorkerFilesystem } from './seal-worker-fs.js';
 
 const loaderReads = new Set([
@@ -50,6 +52,21 @@ try {
   const ledger = graph == null ? createCompilerLoadLedger({ declared }) : null;
   const capture = captureGraph ? captureCompilerGraph() : null;
   const loadEntry = createRequire(import.meta.url);
+  const probe = workerData.probe;
+  if (
+    probe != null &&
+    graph == null &&
+    (capture == null || probe.mode === 'project')
+  )
+    throw new CandidateInputError('compiler-identity-mismatch');
+  const project =
+    probe?.mode === 'project'
+      ? createCandidateProjectView(
+          probe.base,
+          probe.changes,
+          captureObserverIO(),
+        )
+      : null;
   if (graph == null) {
     hooks = installCandidateLoaderHooks(ledger, capture);
     violated = sealWorkerFilesystem((method, [, options]) => {
@@ -60,24 +77,32 @@ try {
     });
   } else {
     hooks = installCompilerGraph(graph, expectedDigest);
-    violated = sealWorkerFilesystem();
+    violated = sealWorkerFilesystem(undefined, project?.fs);
   }
+  let probeResult;
   try {
     // The entry is supplied by the compiler's private worker owner.
-    loadEntry(entry);
+    const loaded = loadEntry(entry);
+    if (probe !== undefined)
+      probeResult = loaded.qualify(probe, project?.readSource);
   } finally {
     // An optional dependency may have caught a hook failure.
     hooks.assertIdentity();
   }
   if (violated()) throw new Error('isolation-violation');
+  const projectEvidence = project?.verifiedEvidence();
   if (graph != null) {
     parentPort.postMessage({
       ok: true,
       graphDigest: expectedDigest,
       loadedFiles: hooks.loadedFiles(),
+      ...(probe === undefined ? {} : { probeResult, projectEvidence }),
     });
   } else if (capture != null) {
-    parentPort.postMessage({ ok: true, graph: capture.snapshot(ledger) });
+    parentPort.postMessage({
+      ok: true,
+      graph: capture.snapshot(ledger),
+    });
   } else {
     parentPort.postMessage({ ok: true, ...ledger.identity() });
   }
@@ -88,6 +113,7 @@ try {
       ? 'isolation-violation'
       : (error.reason ?? 'worker-crashed'),
     detail: error.detail,
+    ...(error.paths?.length ? { paths: error.paths } : {}),
   });
 } finally {
   hooks?.close();
