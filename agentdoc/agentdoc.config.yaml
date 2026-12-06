@@ -433,7 +433,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "Source review finds bounded candidate and affected lists, structured repairs and revision fields in the v1 envelope. The private edit builder checks parser sites against captured source digests and accepts only compiler-attested choices or equivalents in its synthetic test contract. The private source journal and its fixture tests cover stale-source conflicts, partial receipts and recovery without source writes. Wiring public diagnostics and candidate simulation remains planned. This is reviewed source evidence."
+    reason: "The v1 envelope bounds candidate and affected lists and includes structured repairs and revisions. The private edit builder checks parser sites against captured digests and compiler-attested choices in its fixture contract. The private journal requires host-attested writer coverage and shares its process lease with host writes. Fixtures cover contention, stale digests, partial receipts, recovery without source writes and terminal replay without journal writes. Candidate promotion, verified publication and host qualification remain outside this evidence."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -451,9 +451,11 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/repair-edits-test.js
         sha256: 1aacac41144ab096a522e0518860013ff3d7d64a3e82dd6755f1d75fa4c5f9da
       - path: packages/compiler/src/agent/repair/source-journal.js
-        sha256: ff6d5540b708bbc8198a094bacecfda122bab1b090d94702a3222caff10dfdab
+        sha256: f2ea15f0c585d3a9b5787fdc93e2d3ad4aff7c3cc4c07bbe83ed6088de4dc96e
+      - path: packages/compiler/src/agent/repair/source-write-adapter.js
+        sha256: 9698cdb2eeb813790d5e064b5f437d8a1f9d0420a561efd98ecb4c050d049746
       - path: packages/compiler/__tests__/pandamstyle/source-journal-test.js
-        sha256: 277ad989853cea895170a7a0250e5a6b0820dba5e7ff539e4d99f61d1ed7de94
+        sha256: f795a01b3947aab79fa815e7c666c8935252b8b3b7338012a06eb62438386915
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
