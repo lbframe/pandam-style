@@ -19,6 +19,7 @@ import { installCandidateLoaderHooks } from './loader-hooks.js';
 import { captureObserverIO } from './observer-io.js';
 import { createCandidateProjectView } from './project-view.js';
 import { sealWorkerFilesystem } from './seal-worker-fs.js';
+import { canonicalSize } from '../../design-system/semantics/snapshot.js';
 
 const loaderReads = new Set([
   'accessSync',
@@ -83,6 +84,7 @@ try {
   try {
     // The entry is supplied by the compiler's private worker owner.
     const loaded = loadEntry(entry);
+    if (capture != null && workerData.declare === true) loaded.declare();
     if (probe !== undefined)
       probeResult = loaded.qualify(probe, project?.readSource);
   } finally {
@@ -92,12 +94,18 @@ try {
   if (violated()) throw new Error('isolation-violation');
   const projectEvidence = project?.verifiedEvidence();
   if (graph != null) {
-    parentPort.postMessage({
+    const message = {
       ok: true,
       graphDigest: expectedDigest,
       loadedFiles: hooks.loadedFiles(),
       ...(probe === undefined ? {} : { probeResult, projectEvidence }),
-    });
+    };
+    if (
+      workerData.resultBytes != null &&
+      canonicalSize(message) > workerData.resultBytes
+    )
+      throw new CandidateInputError('result-limit');
+    parentPort.postMessage(message);
   } else if (capture != null) {
     parentPort.postMessage({
       ok: true,
@@ -113,7 +121,7 @@ try {
       ? 'isolation-violation'
       : (error.reason ?? 'worker-crashed'),
     detail: error.detail,
-    ...(error.paths?.length ? { paths: error.paths } : {}),
+    ...(error.paths?.length ? { paths: error.paths.slice(0, 64) } : {}),
   });
 } finally {
   hooks?.close();

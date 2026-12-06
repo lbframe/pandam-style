@@ -38,6 +38,7 @@ export function createCandidateProjectView(base, changes, io) {
       ...reads.preconditions(changes),
     }),
   );
+  const pending = new Set(changes.map(({ path: file }) => file));
   const children = new Map();
   for (const [file, text] of overlay) {
     let child = file;
@@ -72,11 +73,13 @@ export function createCandidateProjectView(base, changes, io) {
     return name;
   };
   const fact = (name) => {
-    if (overlay.has(name))
+    if (overlay.has(name)) {
+      if (overlay.get(name) === null) pending.delete(name);
       return {
         kind: overlay.get(name) === null ? 'absent' : 'file',
         real: name,
       };
+    }
     const observed = reads.observe(name);
     if (observed.kind === 'outside')
       throw new CandidateInputError('outside-root', [name]);
@@ -103,6 +106,7 @@ export function createCandidateProjectView(base, changes, io) {
     if (entry.kind === 'absent') return null;
     if (entry.kind !== 'file')
       throw new CandidateInputError('provider-unsupported', [name]);
+    pending.delete(name);
     return overlay.has(name) ? overlay.get(name) : reads.readSource(name);
   });
   return {
@@ -123,8 +127,10 @@ export function createCandidateProjectView(base, changes, io) {
         if (present(file).kind !== 'directory') throw missing(file);
         const entries = new Map(Object.entries(reads.list(name) ?? {}));
         for (const [child, kind] of children.get(name) ?? []) {
-          if (kind === null) entries.delete(child);
-          else if (kind !== 'directory' || !entries.has(child))
+          if (kind === null) {
+            entries.delete(child);
+            pending.delete(name === '.' ? child : `${name}/${child}`);
+          } else if (kind !== 'directory' || !entries.has(child))
             entries.set(child, kind);
         }
         return [...entries].map(([child, kind]) =>
@@ -138,7 +144,7 @@ export function createCandidateProjectView(base, changes, io) {
       const final = verifyCandidateEvidence(rootDir, result.evidence, io);
       if (!final.verified)
         throw new CandidateInputError(final.reason, final.paths);
-      return result;
+      return { ...result, unconsumedChanges: [...pending].sort() };
     },
   };
 }

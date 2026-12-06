@@ -358,6 +358,7 @@ export function createProjectSession(config) {
   let validated = null;
   let closed = false;
   let candidateWorkerJobs = null;
+  let candidateManager = null;
   let leaseAcquired = false;
   let processOutputLease = null;
   let association = null;
@@ -1255,6 +1256,8 @@ export function createProjectSession(config) {
     watchers.clear();
     const ownedImplementation = implementation;
     const ownedCandidateJobs = candidateWorkerJobs;
+    candidateManager?.close();
+    candidateManager = null;
     candidateWorkerJobs = null;
     implementation = null;
     validated = null;
@@ -1330,6 +1333,17 @@ export function createProjectSession(config) {
       const value = await step();
       return { identities: agentIdentities(), value };
     });
+  function candidateBase(expected) {
+    requireValidated(expected, 'candidateBase');
+    requireCurrentDesignSystem('candidateBase');
+    const { revision, designSystem, discovery } = agentIdentities();
+    return captureCandidateBase({
+      ...implementation._candidateInputs(),
+      revision,
+      designSystem,
+      discovery,
+    });
+  }
   const affectedPage = (offset, limit) => {
     const page = implementation._affectedCoverage({ offset, limit });
     return {
@@ -1370,18 +1384,26 @@ export function createProjectSession(config) {
     // Capturing it here never runs validation or consults the filesystem.
     candidateBase: (expected) => {
       const requestedRevision = snapshotRevision(expected);
-      return enqueue(() => {
-        requireValidated(requestedRevision, 'candidateBase');
-        requireCurrentDesignSystem('candidateBase');
-        const { revision, designSystem, discovery } = agentIdentities();
-        return captureCandidateBase({
-          ...implementation._candidateInputs(),
-          revision,
-          designSystem,
-          discovery,
-        });
-      });
+      return enqueue(() => candidateBase(requestedRevision));
     },
+    candidateStart: (beforeStart, start) =>
+      agentStep(beforeStart, () => {
+        requireInitialized('candidate');
+        return start({
+          manager: (create) =>
+            (candidateManager ??= create(
+              (createJobs) => (candidateWorkerJobs ??= createJobs()),
+            )),
+          capture: candidateBase,
+          revision: revision(),
+        });
+      }),
+    candidateFinish: (finish) =>
+      agentStep(null, () => finish(closed ? null : revision())),
+    disposeCandidateScope: (scope) =>
+      enqueue(() => candidateManager?.dispose(scope) ?? [])
+        .then((pending) => Promise.all(pending))
+        .then(() => undefined),
     // The trusted candidate layer installs a shared job table on first use.
     // Starting jobs stays outside the owner queue so it can always close them.
     ownCandidateWorkerJobs: (create) =>
