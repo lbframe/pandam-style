@@ -251,6 +251,8 @@ export {
   AGENT_SESSION_HOOKS,
   discoveryInputOf,
 } from '../../packages/compiler/src/api/project.js';
+export { contextIdentityOf } from '../../packages/compiler/src/agent/context/identity.js';
+export { createContextStore } from '../../packages/compiler/src/agent/context/store.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

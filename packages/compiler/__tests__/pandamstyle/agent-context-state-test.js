@@ -1,0 +1,305 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+const fs = require('node:fs');
+const {
+  compiler: {
+    AGENT_SESSION_HOOKS,
+    contextIdentityOf,
+    createContextStore,
+    recordInfo,
+  },
+  emptyMutation,
+  openAgentProject,
+} = require('./agent-helpers');
+
+const input = recordInfo('task').sha256;
+const differentInput = recordInfo('other task').sha256;
+const tokenId = 'spacing.transient';
+
+function readSnapshot(project, revision, options = { withCompilation: true }) {
+  return project.session[AGENT_SESSION_HOOKS].discoverySnapshot(
+    revision,
+    'context',
+    undefined,
+    options,
+  );
+}
+
+async function setToken(project, revision, token) {
+  const definition = project.definition();
+  if (token !== undefined) definition.tokens.spacing.transient = token;
+  await project.session.applyChanges({
+    ...emptyMutation(revision),
+    definition,
+  });
+  return readSnapshot(project, await project.revision());
+}
+
+test('the queued snapshot binds source, metadata, value, visibility and removal transitions', async () => {
+  const project = await openAgentProject();
+  try {
+    const start = await readSnapshot(project, await project.revision());
+    const initialRevision = start.identities.revision;
+    const file = project.fixture.src('src/page.js');
+    fs.appendFileSync(file, '\n// revision-only edit\n');
+    const mutation = project.session.applyChanges({
+      ...emptyMutation(initialRevision),
+      changed: [file],
+    });
+    const oldRead = expect(
+      readSnapshot(project, initialRevision),
+    ).rejects.toMatchObject({
+      diagnostics: [expect.objectContaining({ code: 'PMS_STALE_REVISION' })],
+    });
+    await mutation;
+    await oldRead;
+    const source = await readSnapshot(project, await project.revision());
+    expect(source.identities.discovery).toEqual(start.identities.discovery);
+    expect(source.value.compilationFingerprint).toBe(
+      start.value.compilationFingerprint,
+    );
+    expect(source.value.compilationFingerprint).toEqual(
+      expect.stringMatching(/^[a-f0-9]{64}$/),
+    );
+
+    const publicToken = { value: '11px' };
+    const added = await setToken(
+      project,
+      source.identities.revision,
+      publicToken,
+    );
+    const metadata = await setToken(project, added.identities.revision, {
+      ...publicToken,
+      meta: { description: 'descriptive edit' },
+    });
+    expect(metadata.identities.discovery).not.toEqual(
+      added.identities.discovery,
+    );
+    expect(metadata.value.compilationFingerprint).toBe(
+      added.value.compilationFingerprint,
+    );
+    const value = await setToken(project, metadata.identities.revision, {
+      value: '13px',
+    });
+    const hidden = await setToken(project, value.identities.revision, {
+      value: '13px',
+      visibility: 'private',
+    });
+    const requestContext = (snapshot) =>
+      project.dispatch('context', {
+        rev: snapshot.identities.revision,
+        task: { entities: [{ kind: 'address', address: { token: tokenId } }] },
+        budget: { bytes: 4096 },
+      });
+    const privateWire = await requestContext(hidden);
+    const removed = await setToken(project, hidden.identities.revision);
+    expect(value.value.compilationFingerprint).not.toBe(
+      metadata.value.compilationFingerprint,
+    );
+    expect(hidden.value.compilationFingerprint).not.toBe(
+      value.value.compilationFingerprint,
+    );
+    expect(removed.value.compilationFingerprint).not.toBe(
+      hidden.value.compilationFingerprint,
+    );
+    const hasToken = ({ value: { records } }) =>
+      records.some(({ entity }) => entity.token === tokenId);
+    expect([added, metadata, value, hidden, removed].map(hasToken)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(hidden.identities.discovery).toEqual(removed.identities.discovery);
+
+    const store = createContextStore();
+    const owner = {};
+    for (const [before, after] of [
+      [start, source],
+      [added, metadata],
+      [metadata, value],
+      [value, hidden],
+      [hidden, removed],
+    ]) {
+      const current = store.bind(owner, contextIdentityOf(before));
+      expect(current.put(input, { hasToken: hasToken(before) })).toBe(true);
+      const cursor = current.remember(input, 1);
+      const next = store.bind(owner, contextIdentityOf(after));
+      expect(next.get(input)).toBeUndefined();
+      expect(next.resume(cursor, input)).toEqual({ state: 'stale' });
+      expect(current.put(input, { hasToken: true })).toBe(false);
+    }
+
+    const ordinary = await readSnapshot(
+      project,
+      removed.identities.revision,
+      {},
+    );
+    expect(ordinary.value).not.toHaveProperty('compilationFingerprint');
+    const absentWire = await requestContext(removed);
+    expect(privateWire.result).toEqual(absentWire.result);
+    for (const [wire, snapshot] of [
+      [privateWire, hidden],
+      [absentWire, removed],
+    ]) {
+      expect(wire.outcome).toBe('success');
+      expect(JSON.stringify(wire)).not.toContain(
+        snapshot.value.compilationFingerprint,
+      );
+      expect(JSON.stringify(wire)).not.toContain(tokenId);
+    }
+  } finally {
+    await project.close();
+  }
+});
+
+test('identity keys independently include the discovery version, digest and compilation fingerprint', async () => {
+  const project = await openAgentProject();
+  try {
+    const snapshot = await readSnapshot(project, await project.revision());
+    const { identities, value } = snapshot;
+    const base = contextIdentityOf(snapshot).key;
+    expect(contextIdentityOf(snapshot).key).toBe(base);
+    for (const discovery of [
+      {
+        ...identities.discovery,
+        schemaVersion: identities.discovery.schemaVersion + 1,
+      },
+      { ...identities.discovery, digest: 'different-digest' },
+    ]) {
+      expect(
+        contextIdentityOf({ identities: { ...identities, discovery }, value })
+          .key,
+      ).not.toBe(base);
+    }
+    expect(
+      contextIdentityOf({
+        identities,
+        value: { compilationFingerprint: 'different-fingerprint' },
+      }).key,
+    ).not.toBe(base);
+    expect(
+      contextIdentityOf({ identities, value: { compilationFingerprint: null } })
+        .key,
+    ).toBeNull();
+  } finally {
+    await project.close();
+  }
+});
+
+test('an owner change, clear or restart expires cursors and fences old handles', async () => {
+  const first = await openAgentProject();
+  const restarted = { session: first.fixture.openPublicSession() };
+  try {
+    const identity = contextIdentityOf(
+      await readSnapshot(first, await first.revision()),
+    );
+    const store = createContextStore();
+    const owner = {};
+    const initial = store.bind(owner, identity);
+    initial.put(input, ['record']);
+    const cursor = initial.remember(input, 1);
+    expect(store.bind(owner, { ...identity }).get(input)).toEqual(['record']);
+    expect(initial.resume(cursor, differentInput)).toEqual({
+      state: 'expired',
+    });
+    expect(initial.resume(cursor, input)).toEqual({
+      state: 'current',
+      offset: 1,
+    });
+    const switched = store.bind({}, identity);
+    expect(switched.get(input)).toBeUndefined();
+    expect(switched.resume(cursor, input)).toEqual({ state: 'expired' });
+    expect(initial.remember(input, 1)).toBeNull();
+    expect(store.bind(owner, identity).resume(cursor, input)).toEqual({
+      state: 'expired',
+    });
+
+    const original = store.bind(owner, identity);
+    const restartCursor = original.remember(input, 2);
+    await first.close();
+    const initialized = await restarted.session.initialize();
+    const other = contextIdentityOf(
+      await readSnapshot(restarted, initialized.revision),
+    );
+    expect(other.projectId).toBe(identity.projectId);
+    expect(other.sessionId).not.toBe(identity.sessionId);
+    const next = store.bind(owner, other);
+    expect(next.resume(restartCursor, input)).toEqual({ state: 'expired' });
+    const last = next.remember(input, 3);
+    const unavailable = store.bind(owner, { ...other, key: null });
+    expect(unavailable.remember(input, 1)).toBeNull();
+    expect(unavailable.put(input, {})).toBe(false);
+    expect(store.bind(owner, other).resume(last, input)).toEqual({
+      state: 'expired',
+    });
+
+    const beforeClear = store.bind(owner, other);
+    const clearCursor = beforeClear.remember(input, 4);
+    store.clear();
+    expect(beforeClear.put(input, {})).toBe(false);
+    expect(store.bind(owner, other).resume(clearCursor, input)).toEqual({
+      state: 'expired',
+    });
+  } finally {
+    await first.close();
+    await restarted.session.close();
+  }
+});
+
+const state = { projectId: 'project', sessionId: 'session', key: 'revision' };
+
+test('cache size is bounded by count and bytes, and cached values are isolated', () => {
+  const cache = createContextStore({ cacheEntries: 2, cacheBytes: 32 }).bind(
+    {},
+    state,
+  );
+  const projection = ['a'];
+  expect(cache.put('one', projection)).toBe(true);
+  projection.push('caller mutation');
+  expect(cache.put('two', ['b'])).toBe(true);
+  cache.get('one').push('reader mutation');
+  expect(cache.put('three', ['c'])).toBe(true);
+  expect(cache.get('two')).toBeUndefined();
+  expect(cache.get('one')).toEqual(['a']);
+  expect(cache.put('wide', ['éééé'])).toBe(true);
+  expect(cache.get('three')).toBeUndefined();
+  expect(cache.get('one')).toBeUndefined();
+  expect(cache.get('wide')).toEqual(['éééé']);
+  expect(cache.put('too-wide', ['é'.repeat(10)])).toBe(false);
+  expect(cache.get('wide')).toEqual(['éééé']);
+});
+
+test('history expires by admission order and byte limit without retaining projections', () => {
+  const history = createContextStore({ historyEntries: 3 }).bind({}, state);
+  const first = history.remember(input, 1);
+  for (let offset = 2; offset < 100; offset++) {
+    history.remember(input, offset);
+    history.resume(first, input);
+  }
+  const last = history.remember(input, 100);
+  expect(history.resume(first, input)).toEqual({ state: 'expired' });
+  expect(history.resume(last, input)).toEqual({
+    state: 'current',
+    offset: 100,
+  });
+
+  const bytes =
+    36 + recordInfo({ key: state.key, inputDigest: input, offset: 1 }).bytes;
+  const one = createContextStore({
+    historyEntries: 3,
+    historyBytes: bytes,
+  }).bind({}, state);
+  const older = one.remember(input, 1);
+  expect(one.remember(input, 1000)).toBeNull();
+  expect(one.resume(older, input)).toEqual({ state: 'current', offset: 1 });
+  const newer = one.remember(input, 2);
+  expect(one.resume(older, input)).toEqual({ state: 'expired' });
+  expect(one.resume(newer, input)).toEqual({ state: 'current', offset: 2 });
+});
