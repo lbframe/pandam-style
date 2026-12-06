@@ -162,44 +162,15 @@ async function loadDefinition(option, root, server = null) {
 function clientModuleSource(cssUrl) {
   return `
 const cssUrl = ${JSON.stringify(cssUrl)};
-const diagnosticsId = 'pandamstyle-vite-diagnostics';
 function applyCss(revision) {
   const link = document.querySelector('link[data-pandamstyle]');
   if (!link || revision == null) return;
   const version = encodeURIComponent(revision.sessionId + '-' + revision.revisionId);
   link.href = cssUrl + (cssUrl.includes('?') ? '&' : '?') + 'pms=' + version;
 }
-function showDiagnostics(result) {
-  let overlay = document.getElementById(diagnosticsId);
-  if (result?.ok === true) {
-    overlay?.remove();
-    return;
-  }
-  if (!overlay) {
-    overlay = document.createElement('pre');
-    overlay.id = diagnosticsId;
-    Object.assign(overlay.style, {
-      position: 'fixed',
-      inset: '1rem',
-      zIndex: '2147483647',
-      overflow: 'auto',
-      margin: '0',
-      padding: '1rem',
-      color: '#fff',
-      background: '#4c1010',
-      whiteSpace: 'pre-wrap',
-      font: '13px/1.5 ui-monospace, monospace',
-    });
-    document.body.appendChild(overlay);
-  }
-  overlay.textContent = (result?.diagnostics ?? [])
-    .map((item) => item.code + ': ' + item.message)
-    .join('\\n');
-}
 if (import.meta.hot) {
   import.meta.hot.accept();
   import.meta.hot.on('pandamstyle:css-update', (event) => applyCss(event?.revision));
-  import.meta.hot.on('pandamstyle:diagnostics', showDiagnostics);
 }
 `;
 }
