@@ -42,6 +42,8 @@ import {
   obj,
   oneOf,
   PAGE_INPUT,
+  QUERY_SELECTORS,
+  QUERY_SUMMARY,
   RECORD_ADDRESS,
   REVISION_INPUT,
   REVISION_OUTPUT,
@@ -252,6 +254,12 @@ const DESIGN_SYSTEM_UNAVAILABLE = contract(
   Codes.INVALID_REVISION,
   ['design-system-unavailable'],
   ['precondition:design-system-current'],
+);
+
+const QUERY_INPUT_ERRORS = contract(
+  'invalid-input',
+  AgentCodes.INVALID_REQUEST,
+  ['too-many-terms', 'ill-formed-text', 'text-not-normalized', 'invalid-kinds'],
 );
 
 const SESSION_INITIALIZED = {
@@ -569,7 +577,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      'Reads one record in byte chunks of its canonical serialization (JSON, non-ASCII escaped), addressed by integers at the current revision, or a bootstrap failure diagnostic (rev null).',
+      'Reads one compiler record in byte chunks of its canonical serialization (JSON, non-ASCII escaped). Use a record address at the current revision or a bootstrap diagnostic address with rev null.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     effects: [{ kind: 'computes' }],
     input: obj({
@@ -590,6 +598,7 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
+      QUERY_INPUT_ERRORS,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'index-out-of-range',
         'no-candidate-domain',
@@ -670,10 +679,10 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'query',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-04.1 #19',
     summary:
-      "Ranks the current revision's design-system entities against a short text, with an explanation per match.",
+      'Discovers consumer vocabulary at the current revision using exact filters and lexical terms, with compatibility, match reasons and declared suggestions.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
@@ -682,25 +691,18 @@ const ENTRIES = [
     input: obj(
       {
         rev: REVISION_INPUT,
-        text: str(256, { minLength: 1 }),
-        kinds: arr(
-          enumOf([
-            'token',
-            'recipe',
-            'slot',
-            'variant',
-            'pattern',
-            'condition',
-            'theme',
-          ]),
-          7,
-        ),
+        ...QUERY_SELECTORS,
         page: PAGE_INPUT,
       },
-      ['rev', 'text'],
+      ['rev'],
     ),
-    output: obj({ page: AGENT_PAGE }),
-    errors: [...REVISION_IDENTITY_ERRORS, DESIGN_SYSTEM_UNAVAILABLE],
+    output: obj({ page: AGENT_PAGE, summary: QUERY_SUMMARY }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      QUERY_INPUT_ERRORS,
+    ],
     retry: SAFE,
   }),
   sessionEntry({
@@ -1280,6 +1282,7 @@ const ENTRIES = [
 const REFERENCE_TARGETS = [
   'check',
   'describe',
+  'query',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',
