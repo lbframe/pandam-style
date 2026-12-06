@@ -148,7 +148,10 @@ import {
   relativeToCwd,
   walkFiles,
 } from './fresh';
-import { compileFile } from '../../frontend/babel/compile-file';
+import {
+  compileFile,
+  resolveBabelTargets,
+} from '../../frontend/babel/compile-file';
 import { cssSourceMap } from '../../artifacts/css/source-map';
 import {
   clearModuleCache,
@@ -2149,6 +2152,7 @@ export function createProjectSession(config) {
     tally.clear();
     const active = {
       revisionId: ++state.revisionId,
+      babelTargets: resolveBabelTargets(),
       scan: new Map(),
       dirty: new Set(),
       invalid: new Set(),
@@ -2944,6 +2948,7 @@ export function createProjectSession(config) {
             state.designSystem,
             cfg.engineOptions,
             cfg.rootDir,
+            active.babelTargets,
           );
         } catch (err) {
           if (err != null && Array.isArray(err.diagnostics)) {
@@ -4894,6 +4899,7 @@ export function createProjectSession(config) {
         definition: state.config.definition,
         definitionVersion: state.designSystem.version,
         targetsDigest: state.targetResolution.record.digest,
+        babelTargets: state.active.babelTargets,
         sourceHashes: (function* () {
           for (const [file, entry] of state.fileStates) {
             if (

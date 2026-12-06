@@ -48,6 +48,7 @@ export function captureCandidateBase({
   definition,
   definitionVersion,
   targetsDigest,
+  babelTargets,
   sourceHashes,
   hostSourceOverlays,
 }) {
@@ -79,6 +80,8 @@ export function captureCandidateBase({
     definition: encodeCandidateData(definition, { definition: true }),
     definitionVersion,
     targetsDigest,
+    babelTargets,
+    babelTargetsDigest: digestCandidateData(babelTargets),
     sources: sourceRecord,
     hostSourceOverlays: overlayRecord,
     sourcesDigest: digestCandidateData([sourceRecord, overlayRecord]),
