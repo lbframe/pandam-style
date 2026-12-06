@@ -21,5 +21,5 @@ export async function sessionAttach(ctx) {
       capability: 'binding:workspace',
     });
   ctx.beforeStart?.();
-  return ctx.workspace.attach(ctx.input);
+  return ctx.workspace.attach(ctx.input, { grants: ctx.grants });
 }

@@ -224,7 +224,14 @@ export {
   BRIDGE_GRANTS,
   START_REFUSALS,
 } from '../../packages/compiler/src/agent/bridge/server.js';
-export { connectOwner } from '../../packages/compiler/src/agent/bridge/client.js';
+export {
+  advertisedOwners,
+  attachableOwner,
+  connectOwner,
+} from '../../packages/compiler/src/agent/bridge/client.js';
+// AG-02.1 standalone ownership. `workspace.js` reaches this module through a
+// dynamic `import()` only; exporting it here keeps this bundle one chunk.
+export * as standalone from '../../packages/compiler/src/agent/standalone.js';
 export { createWorkspaceBinding } from '../../packages/compiler/src/agent/workspace.js';
 export * as bridgeFrames from '../../packages/compiler/src/agent/bridge/frames.js';
 export * as bridgeDescriptor from '../../packages/compiler/src/agent/bridge/descriptor.js';
@@ -240,7 +247,10 @@ export {
   INVALID_REVISION_OUTCOMES,
   OUTCOMES,
 } from '../../packages/compiler/src/protocol/envelope.js';
-export { AGENT_SESSION_HOOKS } from '../../packages/compiler/src/api/project.js';
+export {
+  AGENT_SESSION_HOOKS,
+  discoveryInputOf,
+} from '../../packages/compiler/src/api/project.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

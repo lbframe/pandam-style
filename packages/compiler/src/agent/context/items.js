@@ -5,11 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import {
-  entityRecordsOf,
-  selectEntity,
-} from '../../design-system/semantics/projections.js';
-import { kindOfAddress } from '../../design-system/semantics/schema.js';
 import { recordInfo } from '../../protocol/envelope.js';
 import { queryVocabulary } from '../discovery/query.js';
 import { rejectRequest } from '../handlers/pages.js';
@@ -27,12 +22,12 @@ const DECLARED = new Set(['guidance', 'example']);
 const selectionClass = (via) =>
   ESSENTIAL.has(via) ? 'essential' : 'supporting';
 
-function resolveEntities(snapshot, selectors) {
+function resolveEntities(projection, selectors) {
   const resolved = new Set();
   const unresolved = [];
   selectors.forEach((selector, ordinal) => {
     const { index, rejected } =
-      selector.kind === 'none' ? {} : selectEntity(snapshot, selector);
+      selector.kind === 'none' ? {} : projection.select(selector);
     if (rejected === 'index-out-of-range') throw rejectRequest(rejected);
     if (index === undefined) unresolved.push(ordinal);
     else resolved.add(index);
@@ -52,10 +47,10 @@ function resolveEntities(snapshot, selectors) {
   };
 }
 
-function objectiveMatches(scope, snapshot, terms) {
+function objectiveMatches(projection, terms) {
   if (terms.length === 0)
     return { entries: [], matches: 0, unmatchedTerms: [] };
-  const { entries, summary } = queryVocabulary(scope, snapshot, {
+  const { entries, summary } = queryVocabulary(projection, {
     terms,
     offset: 0,
     limit: OBJECTIVE_LIMIT,
@@ -67,13 +62,13 @@ function objectiveMatches(scope, snapshot, terms) {
   };
 }
 
-function contractBody(snapshot, record, entityIndex) {
+function contractBody(projection, record, entityIndex) {
   const { meta, digest, enforced, entity } = record;
   const replacement = meta?.deprecated?.replacement;
   const replacementIndex =
     replacement === undefined
       ? undefined
-      : selectEntity(snapshot, { kind: 'address', address: replacement }).index;
+      : projection.select({ kind: 'address', address: replacement }).index;
   return {
     entity,
     entityIndex,
@@ -90,10 +85,11 @@ function contractBody(snapshot, record, entityIndex) {
   };
 }
 
-export function contextItem(snapshot, registry, section, subject, via) {
+export function contextItem(projection, registry, section, subject, via) {
   const { entity: entityIndex, example: exampleIndex, step } = subject;
-  const record = entityRecordsOf(snapshot)[entityIndex];
-  const kind = record === undefined ? undefined : kindOfAddress(record.entity);
+  const record = projection.records[entityIndex];
+  const kind =
+    record === undefined ? undefined : projection.kindOfAddress(record.entity);
   const entityOnly = record !== undefined && exampleIndex === undefined;
   const declared = DECLARED.has(section);
   let body;
@@ -105,7 +101,7 @@ export function contextItem(snapshot, registry, section, subject, via) {
           via === 'objective' ||
           (via === 'parent' && (kind === 'recipe' || kind === 'axis')))
       )
-        body = contractBody(snapshot, record, entityIndex);
+        body = contractBody(projection, record, entityIndex);
       break;
     case 'capability':
       if (entityOnly && kind === 'system' && via === 'always')
@@ -171,20 +167,14 @@ function compareTuple(a, b) {
   return 0;
 }
 
-export function buildContext(
-  { scope, snapshot },
-  registry,
-  task,
-  level,
-  terms,
-) {
-  const entities = resolveEntities(snapshot, task.entities ?? []);
+export function buildContext(projection, registry, task, level, terms) {
+  const entities = resolveEntities(projection, task.entities ?? []);
   const selected = new Map(
     entities.indexes.map((index) => [index, 'entity-input']),
   );
-  const records = entityRecordsOf(snapshot);
+  const { records, kindOfAddress } = projection;
   const indexOf = (address) =>
-    selectEntity(snapshot, { kind: 'address', address }).index;
+    projection.select({ kind: 'address', address }).index;
   const addParent = (address) => {
     const index = indexOf(address);
     if (index !== undefined && !selected.has(index))
@@ -202,7 +192,7 @@ export function buildContext(
 
   const ordered = [];
   const add = (section, subject, via, weight = 0) => {
-    const item = contextItem(snapshot, registry, section, subject, via);
+    const item = contextItem(projection, registry, section, subject, via);
     ordered.push({
       item,
       order: [
@@ -214,7 +204,7 @@ export function buildContext(
       ],
     });
   };
-  const objective = objectiveMatches(scope, snapshot, terms);
+  const objective = objectiveMatches(projection, terms);
   const objectiveRanks = new Map();
   if (level !== 'summary') {
     objective.entries.forEach(({ entityIndex }, rank) => {

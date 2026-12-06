@@ -26,7 +26,7 @@ async function compute(ctx, input, offset, limit, operation) {
   );
   return {
     identities,
-    ...queryVocabulary(value.scope, value.snapshot, {
+    ...queryVocabulary(value, {
       terms,
       filter: input.filter,
       offset,

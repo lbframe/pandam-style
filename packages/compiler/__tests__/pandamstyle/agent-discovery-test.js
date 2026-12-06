@@ -365,13 +365,13 @@ if (process.env.PMS_MEASURE_DISCOVERY === '1') {
         limit: 20,
       };
       const start = performance.now();
-      const table = compiler.tableOf(scope, snapshot);
+      const projection = compiler.discoveryInputOf(snapshot, scope);
+      const table = compiler.tableOf(projection);
       const coldMs = performance.now() - start;
-      for (let i = 0; i < 10; i++)
-        compiler.queryVocabulary(scope, snapshot, input);
+      for (let i = 0; i < 10; i++) compiler.queryVocabulary(projection, input);
       const samples = Array.from({ length: 50 }, () => {
         const start = performance.now();
-        const result = compiler.queryVocabulary(scope, snapshot, input);
+        const result = compiler.queryVocabulary(projection, input);
         const elapsed = performance.now() - start;
         expect(result.total).toBe(size);
         expect(result.entries).toHaveLength(20);
@@ -648,15 +648,15 @@ test('private-only changes leave the vocabulary index and result unchanged and s
   const project = await openAgentProject();
   try {
     const before = await project.revision();
-    const scope = async (rev) =>
+    const projectionAt = async (rev) =>
       (
         await project.session[compiler.AGENT_SESSION_HOOKS].discoverySnapshot(
           rev,
           'query',
         )
       ).value;
-    const old = await scope(before);
-    const firstTable = compiler.tableOf(old.scope, old.snapshot);
+    const old = await projectionAt(before);
+    const firstTable = compiler.tableOf(old);
     const result = await query(project, before);
     const rev = await setDefinition(project, (definition) => {
       definition.tokens.qhidden = {
@@ -672,8 +672,8 @@ test('private-only changes leave the vocabulary index and result unchanged and s
         variants: { tone: { uniquevalue: {} } },
       };
     });
-    const next = await scope(rev);
-    expect(compiler.tableOf(next.scope, next.snapshot)).toBe(firstTable);
+    const next = await projectionAt(rev);
+    expect(compiler.tableOf(next)).toBe(firstTable);
     expect(await query(project, rev)).toEqual(result);
     expect(JSON.stringify(result)).not.toMatch(
       /secretword|secretRecipe|uniquevalue|private sentinel/,
@@ -713,10 +713,8 @@ test('private-only changes leave the vocabulary index and result unchanged and s
         terms: ['consumerkeyword'],
       };
     });
-    const changed = await scope(current);
-    expect(compiler.tableOf(changed.scope, changed.snapshot)).not.toBe(
-      firstTable,
-    );
+    const changed = await projectionAt(current);
+    expect(compiler.tableOf(changed)).not.toBe(firstTable);
     expect(
       entities(await query(project, current, { text: 'consumerkeyword' })),
     ).toEqual([textPrimary]);
@@ -788,15 +786,10 @@ test('malformed text is rejected and admitted ill-formed identifiers are indexed
         cost: field === 'name' ? 1 : 7,
       });
     }
-    const {
-      value: { scope, snapshot },
-    } = await project.session[compiler.AGENT_SESSION_HOOKS].discoverySnapshot(
-      rev,
-      'query',
-    );
-    expect(
-      compiler.tableOf(scope, snapshot).postings.get('xk\uD800cat'),
-    ).toEqual([
+    const { value: projection } = await project.session[
+      compiler.AGENT_SESSION_HOOKS
+    ].discoverySnapshot(rev, 'query');
+    expect(compiler.tableOf(projection).postings.get('xk\uD800cat')).toEqual([
       { index: expect.any(Number), field: 0 },
       { index: expect.any(Number), field: 3 },
     ]);

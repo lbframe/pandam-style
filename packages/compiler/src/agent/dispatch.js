@@ -19,7 +19,12 @@ import {
   RETRY_HINTS,
   STAGES,
 } from '../protocol/envelope.js';
-import { capabilityDenial, GRANTS, grantsOf } from './capabilities.js';
+import {
+  capabilityDenial,
+  GRANTS,
+  grantsOf,
+  missingGrant,
+} from './capabilities.js';
 import {
   EFFECT_KINDS,
   envelopeSchema,
@@ -93,6 +98,8 @@ function isRequestId(value) {
  * fail-safes. `kind` is `host` or `workspace`. `beforeExecute(entry)` runs
  * after step (4), so a workspace with no owner answers a session-bound
  * operation with `owner-required` once the request and capability passed.
+ * `missingGrantOf(entry, grants)` is the binding's authority check in its
+ * present state; `protocol.operations` reports availability with it.
  */
 export function createDispatchCore({
   registry = REGISTRY,
@@ -105,6 +112,7 @@ export function createDispatchCore({
   bootstrapOf = () => null,
   beforeExecute = null,
   workspace = null,
+  missingGrantOf = missingGrant,
 }) {
   const views = Object.create(null);
   for (const view of VIEWS) {
@@ -404,6 +412,7 @@ export function createDispatchCore({
         limitsOf: (name) => own(views, name),
         vocabularies: VOCABULARIES,
         servedHere,
+        missingGrantOf,
         workspace,
       });
       return finish({

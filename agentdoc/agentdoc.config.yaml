@@ -127,7 +127,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
@@ -202,7 +202,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -251,7 +251,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/types/design-declarations.js
         sha256: e25d57da46e9a8e228ed56d99a3e80c2b69b52dc9a5078394b15f2f4f4c156c2
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -433,7 +433,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
   - fact: requirement-satisfaction
@@ -462,7 +462,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
       - path: packages/compiler/src/design-system/registry/index.js
@@ -831,7 +831,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -1028,7 +1028,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -1155,7 +1155,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -1170,7 +1170,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
@@ -1191,7 +1191,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
@@ -1229,7 +1229,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -1261,7 +1261,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -1282,7 +1282,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
   - fact: requirement-satisfaction
@@ -1299,7 +1299,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
   - fact: requirement-satisfaction
@@ -1420,7 +1420,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -1441,7 +1441,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
   - fact: requirement-satisfaction
@@ -1458,7 +1458,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
   - fact: requirement-satisfaction
@@ -1475,7 +1475,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
   - fact: requirement-satisfaction
@@ -1511,7 +1511,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 64f495f3f508c8ef1977ca6f6064ed1d9b02916f5605c7d40dc9b87c2945c224
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics.js
@@ -1693,7 +1693,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/types/design-declarations.js
         sha256: e25d57da46e9a8e228ed56d99a3e80c2b69b52dc9a5078394b15f2f4f4c156c2
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/design-system/registry/snapshot.js
@@ -1735,7 +1735,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -1871,7 +1871,7 @@ reviewedOverrides:
       - path: tools/pms/package-qualification.js
         sha256: 85c9d6a795249c6d8f19dff7539f1b32d8919a2663955b8e473ee51f331de4ed
       - path: tools/pms/donor-closure.js
-        sha256: 8dd0932608cb72c425d48c3fb57ec197ed19147a64f294fc4bb620b23937f8b3
+        sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
         sha256: 0ae8e9d44878ba5a3af63b1206cfc88fd7517ef6beb03cf261457688d9bf470a
       - path: tools/semantic-oracle/integrity.js
@@ -2009,7 +2009,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -2332,7 +2332,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/package.json
@@ -2421,7 +2421,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 5bb2d1389540231b948f9a5f6cdd1cdadf8e7b016d70c8bd9bd9746c1c697654
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
       - path: packages/compiler/src/targets/project.js
@@ -2558,9 +2558,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/agent/context/handler.js
-        sha256: 4d6b6b82d9af85ccf5c3925f6e4c450d08dc2e4010bb9e540e7df188863da018
+        sha256: e5a11c6d3dd5b001fffe563378b5d5a81ab23b88fa0426da7a2532a69f16dd37
       - path: packages/compiler/src/agent/context/items.js
-        sha256: f3d8a03e3352117f2e9b328ec8be9be0d2d81d8dc723abfdcf49fafb7f955d10
+        sha256: 2bc935aa00e6e90293d78a254113cd08661695955615a850c0c9d2b187769168
       - path: packages/compiler/src/design-system/semantics/fingerprints.js
         sha256: 195951e5ff2da60740148ff4a50c26efb3e4a2d348523993141aa4b4e6d40b23
       - path: packages/compiler/src/design-system/semantics/projections.js
@@ -2574,7 +2574,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: bac7a2647fabbf893db72f06fe4b843ec00056386f818041e90741e19469758d
       - path: packages/compiler/src/api/project.js
-        sha256: 64eb71c977b1b90fc503d64f02a1c3086cb6d3943e37358a28c093ae050cac5b
+        sha256: cffca3c4bb52dbc848d6b3cd9ca091241bfeb01698fadfeec2dc9ca8cb6fbd0a
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: 5a510aed0185f86ea9ca3ee86245dd225e18602d0a08940f3c8bbd49fd2e298e
       - path: packages/compiler/src/project/session/index.js

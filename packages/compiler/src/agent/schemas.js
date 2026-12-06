@@ -482,3 +482,178 @@ export const AUDIT_RECEIPT = obj({
   sha256: SHA256,
   entryCount: int(0),
 });
+
+// ----------------------------------------------------- AG-02.1 discover ----
+
+/** The facts `discover` can be asked for (AG-02.1 §3.11). */
+export const DISCOVER_FACTS = Object.freeze([
+  'versions',
+  'hosts',
+  'roots',
+  'config-files',
+  'artifacts',
+  'owners',
+]);
+
+/** The `@pandamstyle/*` packages whose installed manifest is read. */
+export const DISCOVER_PACKAGES = Object.freeze([
+  '@pandamstyle/core',
+  '@pandamstyle/compiler',
+  '@pandamstyle/vite',
+  '@pandamstyle/next',
+  '@pandamstyle/rsbuild',
+]);
+
+/** A host, the package that provides it and its PandamStyle adapter. */
+export const DISCOVER_HOSTS = Object.freeze({
+  vite: Object.freeze({ package: 'vite', adapter: '@pandamstyle/vite' }),
+  rsbuild: Object.freeze({
+    package: '@rsbuild/core',
+    adapter: '@pandamstyle/rsbuild',
+  }),
+  next: Object.freeze({ package: 'next', adapter: '@pandamstyle/next' }),
+});
+
+/** `<role>.config.<extension>`: the config files looked for, a closed set. */
+export const DISCOVER_CONFIG_ROLES = Object.freeze([
+  'pandamstyle',
+  ...Object.keys(DISCOVER_HOSTS),
+]);
+export const DISCOVER_CONFIG_EXTENSIONS = Object.freeze([
+  'js',
+  'mjs',
+  'cjs',
+  'ts',
+  'mts',
+  'cts',
+]);
+
+/** The Project Service's default `outDir`, the only one observed (§3.11). */
+export const DISCOVER_DEFAULT_OUT_DIR = '.pandamstyle';
+
+export const DISCOVER_BOUNDS = Object.freeze({
+  // A package `version`, as in the owner descriptor's `compilerVersion`.
+  version: 64,
+  // The longest `<role>.config.<extension>`.
+  configFile:
+    Math.max(...DISCOVER_CONFIG_ROLES.map((role) => role.length)) +
+    '.config.'.length +
+    Math.max(...DISCOVER_CONFIG_EXTENSIONS.map((ext) => ext.length)),
+  // Advertised owners listed in one response; `total` states the rest.
+  owners: 4,
+  // `Date.prototype.toISOString()`, as in the owner descriptor.
+  createdAt: 24,
+});
+
+const FILE_STATUSES = ['observed', 'absent', 'unreadable'];
+
+/**
+ * The result of `discover` (§3.11). Every fact carries its label; a fact that
+ * was not asked for is absent. Nothing here is a live fact of a session.
+ */
+export const DISCOVER_OUTPUT = obj(
+  {
+    kind: constant('pandamstyle-agent-discovery'),
+    version: constant(1),
+    versions: obj({
+      label: constant('observed'),
+      packages: arr(
+        obj({
+          name: enumOf(DISCOVER_PACKAGES),
+          status: enumOf(FILE_STATUSES),
+          version: nullable(str(DISCOVER_BOUNDS.version)),
+          // 0: the project's own `node_modules`; n: its n-th ancestor's.
+          ancestor: nullable(int(0, BOUNDS.rootDir)),
+        }),
+        DISCOVER_PACKAGES.length,
+      ),
+    }),
+    hosts: obj({
+      label: constant('observed'),
+      manifest: enumOf(FILE_STATUSES),
+      entries: arr(
+        obj({
+          host: enumOf(Object.keys(DISCOVER_HOSTS)),
+          // `null`: the project manifest could not be read.
+          dependency: nullable(bool),
+          adapter: nullable(bool),
+          configFiles: int(0, DISCOVER_CONFIG_EXTENSIONS.length),
+        }),
+        Object.keys(DISCOVER_HOSTS).length,
+      ),
+    }),
+    roots: obj({
+      label: constant('unknown'),
+      reason: constant('requires-config'),
+    }),
+    'config-files': obj({
+      label: constant('observed'),
+      interpreted: constant(false),
+      files: arr(
+        obj({
+          path: str(DISCOVER_BOUNDS.configFile),
+          role: enumOf(DISCOVER_CONFIG_ROLES),
+          status: enumOf([
+            'observed',
+            'not-regular',
+            'too-large',
+            'unreadable',
+          ]),
+          bytes: nullable(int(0)),
+          sha256: nullable({ type: 'string', format: 'sha256' }),
+        }),
+        DISCOVER_CONFIG_ROLES.length * DISCOVER_CONFIG_EXTENSIONS.length,
+      ),
+    }),
+    artifacts: obj({
+      label: enumOf(['observed', 'unknown']),
+      // `requires-config`: no state file at the default `outDir`; the
+      // configuration may name another one, and `discover` never guesses.
+      reason: nullable(enumOf(['requires-config', 'state-unreadable'])),
+      outDir: constant(DISCOVER_DEFAULT_OUT_DIR),
+      directory: bool,
+      generationId: nullable(int(0)),
+      // The session that published the generation, from the state file.
+      publishedBy: nullable(
+        obj({
+          projectId: str(BOUNDS.projectId),
+          sessionId: str(BOUNDS.requestSessionId),
+          revisionId: int(0),
+        }),
+      ),
+      freshness: nullable(
+        obj({
+          status: constant('unverified'),
+          reason: enumOf([
+            'owner-absent',
+            'owner-attached',
+            'owner-standalone',
+          ]),
+          // The workspace's live owner, to compare with `publishedBy`.
+          ownerSessionId: nullable({ type: 'string', format: 'uuid' }),
+        }),
+      ),
+    }),
+    owners: obj({
+      label: constant('advertised'),
+      verified: constant(false),
+      // No advertised owner does not prove that no writer exists (§6.2).
+      absenceProvesNoWriter: constant(false),
+      runtimeDir: enumOf(['usable', 'absent', 'unusable', 'unsupported']),
+      entries: arr(
+        obj({
+          // 0: the project directory; n: its n-th ancestor.
+          rootDepth: int(0, BOUNDS.rootDir),
+          outDir: str(BOUNDS.outDir),
+          host: str(BOUNDS.owner),
+          createdAt: str(DISCOVER_BOUNDS.createdAt),
+        }),
+        DISCOVER_BOUNDS.owners,
+      ),
+      total: int(0),
+      truncated: bool,
+      invalid: int(0),
+    }),
+  },
+  ['kind', 'version'],
+);

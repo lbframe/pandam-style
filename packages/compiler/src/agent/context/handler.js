@@ -159,7 +159,7 @@ export async function readContextItem(ctx, address) {
   );
   const { section, subject, selection } = address;
   const record = contextItem(
-    value.snapshot,
+    value,
     ctx.registry,
     section,
     subject,
