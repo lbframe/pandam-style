@@ -58,3 +58,27 @@ classes and limitations. Package topology details remain in the existing
 Provenance and retained license obligations follow
 [ADR 0007](architecture/adr/0007-donor-deletion-policy.md) and the existing
 [derived-source record](architecture/phase-4-derived-source-provenance.md).
+
+### Internal application check evidence
+
+The [compiler evidence primitives](../packages/compiler/src/agent/evidence.js)
+record observations for one check kind at a time. Comparison uses the existing
+source revision and publication identities, including the association to the
+checked revision. The internal producer supplies an exact check input digest
+and an environment digest with observed tool versions and, when applicable,
+browser product and version. A known mismatch makes evidence stale. Missing
+identities leave matching unverified. These primitives compare supplied
+observations and have no authority to discover or authenticate them.
+
+Only a completed check with an explicit verdict and matching identities yields
+a measurement. A pass conflicts with a nonzero exit code. A completed failing
+assertion can itself be measured. A compilation verdict covers compilation, and
+a capture verdict covers screenshot capture. DOM, accessibility, visual
+comparison and behavior each require their own verdict. Evidence can retain
+failure or partial output independently of any measurement, with up to 4096
+raw bytes per stdout, stderr and artifact, encoded losslessly as base64.
+Each retained output records received byte count and prefix truncation.
+
+This internal module has no production caller. Project-declared execution,
+authorization, and collection of verified inputs belong to the remaining
+[AG-09.2 work](https://github.com/lbframe/pandam-style/issues/28).

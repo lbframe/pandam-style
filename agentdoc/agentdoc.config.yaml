@@ -123,7 +123,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Existing lifecycle fixtures provide independent expectations but were not executed in this migration."
+    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Internal application check evidence compares existing revision and publication identities without becoming a publisher or execution entry point. This is source review of the pinned implementation and fixture expectations."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
@@ -134,6 +134,10 @@ reviewedOverrides:
         sha256: a73f18d87f3d4391d27b38ec0014abc6305c6ea253e9ff528fed96e97ca631b1
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
+      - path: packages/compiler/src/agent/evidence.js
+        sha256: d975965949679dbd5c4b7faaaa7defc6dedd2f3a15c583bd1d0ed0d2060f09a6
+      - path: packages/compiler/__tests__/pandamstyle/agent-evidence-test.js
+        sha256: 06e17817e564a82154b21012b088165b2f20165e08464d3276b93325971b892c
       - path: packages/compiler/src/artifacts/publication/transaction.js
         sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
