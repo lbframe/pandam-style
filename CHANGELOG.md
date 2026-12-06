@@ -5,7 +5,11 @@
 - Compiler (AG-03.2, #13) projects public metadata into the manifest file,
   the type-only `PmsSemantics` export and the revision-bound agent `describe`
   operation. Discovery has a separate content digest. CSS and embedded
-  vocabulary remain independent of metadata.
+  vocabulary remain independent of metadata. Metadata-only edits can reuse
+  compiled rules while revalidating metadata and examples.
+- Compiler (#161) compares the effective definition across both
+  `applyChanges` routes and distinguishes non-finite numeric values and
+  `token()` marks from their former string encodings.
 
 - Compiler (AG-01.1, #8): a definition whose `systemId` is missing, not a
   string, empty or longer than 128 UTF-8 bytes now fails with the new

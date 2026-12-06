@@ -182,6 +182,10 @@ describe('AG-01.1 identities are never invented (AC2, I4)', () => {
           systemId: 'conformance@0.1',
           registryDigest: expect.stringMatching(/^[a-f0-9]{16}$/),
         },
+        discovery: {
+          schemaVersion: 1,
+          digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+        },
       });
       expect(response.result.document.designSystem).toEqual(
         response.identities.designSystem,
