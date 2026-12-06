@@ -283,8 +283,8 @@ describe('Phase 15A: recipe compiler domains', () => {
       expect(error.diagnostics[0]).toMatchObject({
         code,
         phase: 'registry',
-        source: 'design-system:recipes.card',
-        context: { recipeId: 'card' },
+        source: 'design-system',
+        context: { entity: { recipe: 'card' } },
         autofix: null,
       });
     }

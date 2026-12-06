@@ -149,7 +149,7 @@ const CASES = [
   [
     'AC-020',
     'neg-private-token',
-    'PMS_TOKEN_NOT_PUBLIC',
+    'PMS_UNKNOWN_TOKEN',
     'private primitive from a consumer page',
   ],
   [

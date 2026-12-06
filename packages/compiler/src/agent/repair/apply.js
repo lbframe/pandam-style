@@ -18,13 +18,27 @@ import {
   createCandidateReadSet,
   verifyCandidateEvidence,
 } from '../../project/candidate/read-set.js';
-import { sourceMutationDenial } from '../binding.js';
+import { checkedRepairSource, sourceMutationDenial } from '../binding.js';
 import { createSourceJournal } from './source-journal.js';
+
+// Private host entry. Resolve the producer from the session and binding,
+// then let the checked transaction call its readers inside the storage lease.
+export async function applyRetainedRepair(
+  { session, binding, adapter },
+  request,
+) {
+  const source = checkedRepairSource(session, binding);
+  if (source == null) throw new CandidateInputError('foreign-binding');
+  return applyCheckedCandidate(
+    { session, binding, adapter, ...source },
+    request,
+  );
+}
 
 /**
  * Private consumer of the Project Service's checked record. resolveCandidate
  * reads the owner's retained record for this binding, never a request payload
- * or a portable receipt. No caller on this stack produces such a record.
+ * or a portable receipt.
  *
  * The host qualifies the adapter for the owner's disk store, where replacing
  * one path must preserve the contents of other paths. Its dependency reader
@@ -34,7 +48,14 @@ import { createSourceJournal } from './source-journal.js';
  * the owner step and the storage lease.
  */
 export async function applyCheckedCandidate(
-  { session, binding, adapter, resolveCandidate, readCompilerDigest },
+  {
+    session,
+    binding,
+    adapter,
+    resolveCandidate,
+    readCompilerDigest,
+    bindingId,
+  },
   { sequence, candidateId, inputDigest, capability },
 ) {
   function authorize() {
@@ -56,6 +77,8 @@ export async function applyCheckedCandidate(
     session.sessionId,
     candidateId,
     inputDigest,
+    // Historical receipts must remain scoped after the retained record expires.
+    ...(bindingId == null ? [] : [bindingId]),
   ]);
   const journal = createSourceJournal(adapter);
   return session[AGENT_SESSION_HOOKS].candidateApplyStep((captureBase) =>

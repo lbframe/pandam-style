@@ -15,6 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 const {
   cleanup,
   compiler,
@@ -36,6 +37,86 @@ jest.setTimeout(120000);
 afterEach(cleanup);
 
 const COMPILER = path.resolve(__dirname, '../..');
+
+const qualifiedCandidateTest =
+  process.version === 'v22.22.0' ? test : test.skip;
+qualifiedCandidateTest(
+  'only the owner can grant simulation over the bridge',
+  async () => {
+    for (const granted of [false, true]) {
+      const host = await openHost({
+        bridgeOptions: granted ? { grants: ['consult', 'simulate'] } : {},
+      });
+      const remote = openWorkspace(host);
+      expect(await remote.attach()).toMatchObject({ outcome: 'success' });
+      const owner = await remote.dispatch('session.status', {});
+      const rev = owner.identities.revision;
+      await host.session.validate(rev);
+      const file = 'src/business-data.ts';
+      const source = fs.readFileSync(host.fixture.src(file));
+      const response = await remote.dispatch('candidate.create', {
+        rev,
+        changes: [
+          {
+            kind: 'edit',
+            path: file,
+            expectedSha256: createHash('sha256').update(source).digest('hex'),
+            edits: [{ start: 0, end: 0, text: '// candidate only\n' }],
+          },
+        ],
+      });
+      if (granted) {
+        expect(response.outcome).toBe('success');
+        const { candidateId, changeHash } = response.result.receipt;
+        expect(
+          await remote.dispatch('candidate.check', { candidateId, changeHash }),
+        ).toMatchObject({
+          outcome: 'success',
+          result: { verdict: { complete: true, ok: true } },
+        });
+        const request = { candidateId, part: 'artifact' };
+        const metadata = await remote.dispatch('candidate.read', request);
+        const { sha256, bytes } = metadata.result.records[0];
+        const first = await remote.dispatch('candidate.read', {
+          ...request,
+          artifact: { index: 0, page: { offset: 0, limit: 17 } },
+        });
+        expect(first).toMatchObject({
+          outcome: 'success',
+          result: {
+            artifactChunk: {
+              encoding: 'base64',
+              offset: 0,
+              returned: 17,
+              nextOffset: 17,
+              sha256,
+              bytes,
+            },
+          },
+        });
+        expect(
+          await remote.dispatch('candidate.read', first.references[0].input),
+        ).toMatchObject({
+          outcome: 'success',
+          result: { artifactChunk: { offset: 17, returned: 17, sha256 } },
+        });
+        expect(
+          await remote.dispatch('candidate.discard', { candidateId }),
+        ).toMatchObject({
+          outcome: 'success',
+          result: { discarded: true },
+        });
+      } else {
+        expect(response).toMatchObject({
+          outcome: 'denied-access',
+          failure: { reason: 'missing-grant' },
+        });
+      }
+      expect(fs.readFileSync(host.fixture.src(file))).toEqual(source);
+      await host.close();
+    }
+  },
+);
 
 /** The session's canonical `outDir`, which need not exist yet. */
 const canonicalOutDir = (host) =>
