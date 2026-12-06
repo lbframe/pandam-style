@@ -21,6 +21,7 @@ import {
   renderCss,
 } from '../../engine/lowering/styles';
 import { defineRecipe } from '../recipes/compile';
+import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { effectivePropertiesOf } from '../policy/domains';
@@ -74,21 +75,16 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   const injected = { ...tokenStyles };
   const recipeInjected = {};
 
-  const compileStyleObject = (styleObj, nsName) => {
-    count('ds_recipe_style_compilations');
-    const { compiled, injected: rules } = compileStyles({
-      registry,
-      varsByToken,
-      namespaces: { [nsName]: styleObj },
-      role: 'system',
-      allowPrivateTokens: true,
-      source: `design-system:${nsName}`,
-      options,
-    });
-    Object.assign(recipeInjected, rules);
-    return compiled[nsName];
-  };
-
+  const recipeReference = definitionReferences(
+    'recipe',
+    registry.recipes,
+    (entry) => entry.visibility,
+  );
+  const tokenReference = definitionReferences(
+    'token',
+    registry.tokens,
+    (entry) => entry.visibility,
+  );
   const recipes = {};
   perfPhase('ds_recipe_compile_ms', () => {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
@@ -98,7 +94,28 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
           systemId: registry.systemId,
           ...registry.recipes[recipeId],
         },
-        compileStyleObject,
+        (style, namespace, field, compoundIndex) => {
+          count('ds_recipe_style_compilations');
+          const { compiled, injected: rules } = compileStyles({
+            registry,
+            varsByToken,
+            namespaces: { [namespace]: style },
+            role: 'system',
+            allowPrivateTokens: true,
+            diagnose: (code, rule, _details, tokenId) =>
+              recipeStyleDiagnostic(code, rule, {
+                entity: recipeReference(recipeId),
+                field,
+                compoundIndex,
+                ...(tokenId === undefined
+                  ? {}
+                  : { token: tokenReference(tokenId) }),
+              }),
+            options,
+          });
+          Object.assign(recipeInjected, rules);
+          return compiled[namespace];
+        },
       );
     }
   });
