@@ -186,6 +186,53 @@ an unsupported backend just to see whether it happens to work.
 If the project has no safe dev smoke path, report that as unverified. Do not
 claim a passing build or dev behavior without running it.
 
+## Machine workflow for a declared Vite build
+
+`install.plan` accepts `{ "host": "vite", "mode": "build" }` on a workspace
+binding with `consult`. It discovers the project from files without executing
+configuration or package scripts. This path requires Linux with procfs,
+a compatible Node release, Vite 8.3.1, and direct, exact PandamStyle
+dependencies on the compiler's Alpha version. The project needs an npm
+`package-lock.json` (version 2 or 3) with matching root declarations and package
+versions, the matching project-local installed manifests, and its existing
+`build` script set to `vite build`. It also needs an existing
+`design.pandamstyle.config.mjs` and an app-local `src/pandamstyle` directory.
+Keep existing styling outside those covered roots until adoption.
+
+In `result.plan`, a `ready` plan names the final write (`vite.config.mjs`), its temporary sibling
+(`stagingFile`), the declared `buildScript`, and the plan ID and digest. An
+`unconfigured` result identifies a missing prerequisite. Other host/mode
+combinations and existing Vite configs that would need composition return
+`unsupported-capability`. An `integrated` result identifies a byte-for-byte
+match of the proposed config and has no planned writes.
+
+After inspecting the plan, invoke `install.apply` with its `planId`,
+`planDigest`, and both exact project-relative paths in `scope`. The workspace
+requires explicit `mutate-sources` authority. With the CLI, run these as
+separate commands and supply the reviewed apply input as JSON on stdin.
+
+```sh
+pandamstyle-agent install.plan --input '{"host":"vite","mode":"build"}'
+pandamstyle-agent install.apply --grant mutate-sources --input -
+```
+
+Apply rechecks the installation inputs and publishes the complete config
+without replacing an existing file. The receipt gives the written path,
+content SHA-256, and plan digest. A stale plan, missing scope, or occupied
+staging path requires inspection. On interruption, plan again to observe
+current state. An explicitly repeated, still-current request whose final bytes
+already match returns `already-integrated` with an empty write receipt. A
+forced process termination can leave the plan's staging file. A fresh plan
+uses a different staging path and leaves the old file available for inspection.
+
+Dependency provisioning and build execution require separate authorization.
+Run the reported build script only after authorizing execution of the project's
+config. The Vite adapter then uses the existing Project Service to validate
+the definition and publish artifacts. The install receipt records a config
+write. Build output and compiler artifacts provide separate evidence. The
+workspace SDK, CLI and MCP discovery share the registry schema. MCP call
+transport remains follow-up work.
+
 ## Stop conditions
 
 Stop before editing if the host/version/backend is outside the table, package

@@ -21,6 +21,7 @@ import {
 const OWNERS = Object.freeze(['none', 'attach', 'standalone']);
 const VIEWS = Object.freeze(['compact', 'detail']);
 const AUDIT_GRANT = 'materialize-audit';
+const INSTALL_GRANT = 'mutate-sources';
 const MAX_TIMEOUT = 2147483647;
 const readBytes = promisify(read);
 const STRING = Object.freeze({ type: 'string' });
@@ -117,11 +118,13 @@ export function parseInvocation(args) {
     return optionFailure('schema-enum', 'view');
   if (values.rev != null && values.rev !== 'session')
     return optionFailure('schema-enum', 'rev');
-  if (
-    values.grant != null &&
-    (owner !== 'standalone' ||
-      values.grant.some((grant) => grant !== AUDIT_GRANT))
-  )
+  const allowedGrant =
+    owner === 'standalone'
+      ? AUDIT_GRANT
+      : operation === 'install.apply'
+        ? INSTALL_GRANT
+        : null;
+  if (values.grant?.some((grant) => grant !== allowedGrant))
     return optionFailure('schema-enum', 'grant');
   if (values.project === '')
     return optionFailure('schema-min-length', 'project');
@@ -165,7 +168,8 @@ export function parseInvocation(args) {
     standalone:
       owner === 'standalone' &&
       (operation === 'session.open' || step === 'session.open'),
-    materialize: values.grant != null,
+    materialize: values.grant?.includes(AUDIT_GRANT) === true,
+    install: values.grant?.includes(INSTALL_GRANT) === true,
     check: values.check === true,
     frame,
     step,

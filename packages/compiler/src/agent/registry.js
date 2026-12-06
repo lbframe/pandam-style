@@ -327,6 +327,8 @@ export const WORKSPACE_OPERATIONS = Object.freeze([
   'session.open',
   'discover',
   'audit.plan',
+  'install.plan',
+  'install.apply',
 ]);
 
 /**
@@ -399,6 +401,10 @@ const PLAN_OUTPUT = obj({
   planDigest: { type: 'string', format: 'sha256' },
   page: AGENT_PAGE,
 });
+const INSTALL_PLAN_IDENTITY = {
+  planId: { type: 'string', format: 'uuid' },
+  planDigest: { type: 'string', format: 'sha256' },
+};
 const AUDIT_STEP_SELECTOR = str(BOUNDS.operationName, { minLength: 1 });
 
 const VIEW_LIMITS = obj({
@@ -1225,44 +1231,95 @@ const ENTRIES = [
   }),
   define({
     name: 'install.plan',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
-      'Plans an installation for a qualified host: steps, planned writes and unsupported steps, with a plan id and digest. Writes nothing.',
+      'Inspects a project configured for the qualified Vite build and plans creation of its missing host config. Returns installation input identity, planned writes and the declared build script, or an explicit configuration gap. Loads no modules and writes nothing.',
     requires: { grant: 'consult', binding: 'none', revision: 'none' },
     effects: [{ kind: 'reads-sources' }, { kind: 'computes' }],
     input: obj({
       host: enumOf(['vite', 'rsbuild', 'next-webpack', 'next-turbopack']),
       mode: enumOf(['dev', 'build']),
     }),
-    output: PLAN_OUTPUT,
+    output: obj({
+      plan: oneOf(
+        obj({
+          state: constant('ready'),
+          ...INSTALL_PLAN_IDENTITY,
+          plannedWrites: arr(constant('vite.config.mjs'), 1),
+          stagingFile: { type: 'string', format: 'project-relative-path' },
+          buildScript: constant('build'),
+        }),
+        obj({
+          state: constant('integrated'),
+          ...INSTALL_PLAN_IDENTITY,
+          plannedWrites: arr(constant('vite.config.mjs'), 0),
+          stagingFile: constant(null),
+          buildScript: constant('build'),
+        }),
+        obj({
+          state: constant('unconfigured'),
+          reason: enumOf([
+            'build-script-unconfigured',
+            'lockfile-unconfigured',
+            'dependencies-unconfigured',
+            'definition-unconfigured',
+            'source-root-unconfigured',
+          ]),
+        }),
+      ),
+    }),
     errors: [
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
         'host-unqualified',
+        'existing-host-config',
+        'anchoring-unavailable',
       ]),
+      contract('internal-error', AgentCodes.INTERNAL, ['install-io-failed']),
     ],
     retry: SAFE,
   }),
   define({
     name: 'install.apply',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
-      'Applies an installation plan inside the declared scope and returns the written files.',
+      'Rechecks the installation inputs, then creates the missing Vite configuration inside the declared scope without replacing an existing file. Returns a receipt distinct from build verification.',
     requires: { grant: 'mutate-sources', binding: 'none', revision: 'none' },
-    effects: [{ kind: 'writes-sources' }],
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'computes' },
+      { kind: 'writes-sources' },
+    ],
     input: obj({
-      planId: str(128),
-      planDigest: { type: 'string', format: 'sha256' },
+      ...INSTALL_PLAN_IDENTITY,
       scope: SCOPE,
     }),
-    output: NEW_REVISION_OUTPUT,
+    output: obj({
+      state: enumOf(['applied', 'already-integrated']),
+      receipt: obj({
+        written: arr(constant('vite.config.mjs'), 1),
+        sha256: { type: 'string', format: 'sha256' },
+        planDigest: { type: 'string', format: 'sha256' },
+      }),
+    }),
     errors: [
       contract('stale-revision', Codes.STALE_REVISION, ['plan-stale']),
       contract(
         'constraint-violation',
-        null,
-        ['out-of-scope'],
+        AgentCodes.ACCESS_DENIED,
+        ['out-of-scope', 'staging-occupied'],
+        ['effect:writes-sources'],
+      ),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+        'anchoring-unavailable',
+      ]),
+      contract(
+        'internal-error',
+        AgentCodes.INTERNAL,
+        ['install-io-failed'],
         ['effect:writes-sources'],
       ),
     ],

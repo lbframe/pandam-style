@@ -49,6 +49,7 @@ export async function runInvocation(invocation, { signal, envelope, log }) {
     if (invocation.standalone) grants.push('load-config');
     if (invocation.standalone && invocation.materialize)
       grants.push('materialize-audit');
+    if (invocation.install) grants.push('mutate-sources');
     const capability = workspace.mintCapability({ grants });
     let frame = { ...invocation.frame, input: input.value };
     if (invocation.step != null) {

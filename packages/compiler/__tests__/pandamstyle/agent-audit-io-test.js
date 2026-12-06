@@ -847,7 +847,8 @@ describe('mutation checks: the harnesses see their class', () => {
   test('skipping the content comparison at the publication point fails the content assertion', async () => {
     const mutant = mutantBuild(
       'no-content-check',
-      'if (got !== buffer.length || sha256$1(read.subarray(0, got)) !== digest) throw',
+      // Rollup can renumber the hash helper as unrelated modules are added.
+      /if \(got !== buffer\.length \|\| sha256(?:\$\d+)?\(read\.subarray\(0, got\)\) !== digest\) throw/,
       'if (false) throw',
     );
     const { report } = await CONTENT.matrix(mutant, 'audit.materialize');

@@ -69,13 +69,29 @@ reviewedOverrides:
     reviewWhen: "When the audit planner, SDK preparation, CLI routing, audit operations or normative workflow changes."
     evidence:
       - path: packages/compiler/src/agent/registry.js
-        sha256: 128392969bff1bc871c19a3e9ada8ef66dfcb5ac7fbefebca29a8e6ef7f0637d
+        sha256: 454ed24bc9a08511cca042b63dbc5acdc0762e04dc97ad0a1e2fc5bc53a33ded
       - path: packages/agent/src/invocation.js
-        sha256: 168c916661b6d3985c9f149d5cdb6a5092f385fc7cd5fcf5d62b4fb8329ef93a
+        sha256: b0acc1b404723f730fddda4fba6f1d70cb5c8ef986711fbdd036e9181a2fb809
       - path: packages/agent/src/cli.js
         sha256: 960e464b0b91659f7e4c165e56a85120869bb6819681fd3da1ae5054977aea66
       - path: packages/agent/src/run.js
-        sha256: 3dec9e30fb8eb47f59324640a66871e3620d2154a617dd9a502421847694ad2e
+        sha256: d503fff8b5ed574e01f1d0f42a2d609570ce9b307f0f4342fc8393855d787292
+      - path: packages/agent/mcp/discovery.js
+        sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.install-vite-workflow
+    value: implemented
+    contractRef: packages/compiler/src/agent/handlers/install.js
+    reason: "The workspace handlers statically discover prerequisites, recheck the plan digest and enforce both authorized paths before writing. A no-replace link publishes the complete config. The CLI mints the mutation grant for an explicit workspace apply, and MCP projects installation operation schemas from the registry."
+    reviewWhen: "When installation prerequisites, digest inputs, filesystem effects, transport authority, or the normative workflow change."
+    evidence:
+      - path: packages/compiler/src/agent/handlers/install.js
+        sha256: 59d204f5cf87854c4d1806c0fcf7d7c7a7c99de158c1202192fbc8a6ee2a979a
+      - path: packages/agent/src/invocation.js
+        sha256: b0acc1b404723f730fddda4fba6f1d70cb5c8ef986711fbdd036e9181a2fb809
+      - path: packages/agent/src/run.js
+        sha256: d503fff8b5ed574e01f1d0f42a2d609570ce9b307f0f4342fc8393855d787292
       - path: packages/agent/mcp/discovery.js
         sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
   - fact: requirement-satisfaction
