@@ -14,7 +14,10 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('node:os');
 const path = require('path');
+const { once } = require('node:events');
+const { hashTree, sha256 } = require('./agent-audit-support');
 const {
   cleanup,
   entryPath,
@@ -22,6 +25,7 @@ const {
   handshake,
   leaseNames,
   makeRuntimeDir,
+  onCleanup,
   openHost,
   openWorkspace,
   startChildOwner,
@@ -44,6 +48,116 @@ function canonicalOutDir(fixture) {
     path.basename(fixture.outDir),
   );
 }
+
+const candidateProcessTest =
+  process.platform === 'linux' && process.version === 'v22.22.0'
+    ? test
+    : test.skip;
+
+candidateProcessTest.each(['SIGTERM', 'SIGKILL'])(
+  '%s stops a live candidate check and releases its process resources',
+  async (signal) => {
+    const fixture = openProject('valid');
+    const runtimeDir = makeRuntimeDir();
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-owner-check-'));
+    onCleanup(() => fs.rmSync(scratch, { recursive: true, force: true }));
+    const worker = fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../../../../.pms-test-support/candidate-compiler-load-worker.mjs',
+      ),
+      'utf8',
+    );
+    const verify = 'const projectEvidence = project?.verifiedEvidence();';
+    expect(worker.split(verify)).toHaveLength(2);
+    const gatedWorker = path.join(scratch, 'worker.mjs');
+    fs.writeFileSync(
+      gatedWorker,
+      `import { readlinkSync as testReadlink } from 'node:fs';
+       const testTask = workerData.testArrival ? testReadlink('/proc/thread-self') : null;
+       ${worker.replace(
+         verify,
+         `if (workerData.testArrival) {
+            workerData.testArrival.postMessage(testTask);
+            const gate = new Int32Array(new SharedArrayBuffer(4));
+            Atomics.wait(gate, 0, 0, 30_000);
+          }
+          ${verify}`,
+       )}`,
+    );
+    const owner = await startChildOwner(
+      fixture.project,
+      runtimeDir,
+      'bridge',
+      gatedWorker,
+    );
+    expect(owner).toMatchObject({ owner: true, started: true });
+    const exit = once(owner.child, 'exit');
+    const closed = once(owner.child, 'close');
+    const messages = [];
+    owner.child.on('message', (message) => messages.push(message));
+    const arrival = once(owner.child, 'message');
+    const remote = workspaceFor(fixture.project, runtimeDir);
+    const attached = await remote.attach();
+    expect(attached.outcome).toBe('success');
+    const rev = attached.identities.revision;
+    const file = 'src/page.js';
+    const created = await remote.dispatch('candidate.create', {
+      rev,
+      changes: [
+        {
+          kind: 'edit',
+          path: file,
+          expectedSha256: sha256(fs.readFileSync(fixture.src(file), 'utf8')),
+          edits: [{ start: 0, end: 0, text: '// candidate only\n' }],
+        },
+      ],
+    });
+    expect(created.outcome).toBe('success');
+    const { candidateId, changeHash } = created.result.receipt;
+    const projectBefore = hashTree(fixture.project);
+    const scratchBefore = hashTree(scratch);
+    const entries = fs.readdirSync(runtimeDir).sort();
+    const outDir = canonicalOutDir(fixture);
+    let checkSettled = false;
+    const checking = remote
+      .dispatch('candidate.check', { candidateId, changeHash })
+      .finally(() => {
+        checkSettled = true;
+      });
+    const milestone = await Promise.race([
+      arrival.then(([message]) => message),
+      checking.then((response) => ({ response })),
+      exit.then((status) => ({ status })),
+    ]);
+    expect(milestone).toEqual({
+      task: expect.stringMatching(new RegExp(`^${owner.pid}/task/\\d+$`)),
+    });
+    const task = path.join('/proc', milestone.task);
+    expect(fs.existsSync(task)).toBe(true);
+    expect(leaseNames(outDir)).toBe(1);
+    expect(checkSettled).toBe(false);
+
+    expect(owner.child.kill(signal)).toBe(true);
+    expect(await exit).toEqual(
+      signal === 'SIGTERM' ? [0, null] : [null, 'SIGKILL'],
+    );
+    await closed;
+    expect((await checking).outcome).not.toBe('success');
+    expect(fs.existsSync(task)).toBe(false);
+    expect(fs.existsSync(`/proc/${owner.pid}/fd`)).toBe(false);
+    expect(leaseNames(outDir)).toBe(0);
+    expect(hashTree(fixture.project)).toEqual(projectBefore);
+    expect(hashTree(scratch)).toEqual(scratchBefore);
+    expect(fs.readdirSync(scratch)).toEqual(['worker.mjs']);
+    expect(fs.readdirSync(runtimeDir).sort()).toEqual(
+      signal === 'SIGTERM' ? [] : entries,
+    );
+    expect(messages.slice(1)).toEqual(
+      signal === 'SIGTERM' ? [{ threadId: -1 }] : [],
+    );
+  },
+);
 
 describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () => {
   test('a SIGKILLed owner leaves entries reported as owner-unreachable; its successor cleans them and reports the new session', async () => {
