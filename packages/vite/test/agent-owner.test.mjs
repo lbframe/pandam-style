@@ -1,0 +1,896 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import fsSync from 'node:fs';
+import fs from 'node:fs/promises';
+import net from 'node:net';
+import { registerHooks } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { build, createServer, preview } from 'vite';
+import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
+import { pandamstyle } from '../src/index.js';
+
+const projectId = 'vite-agent-fixture';
+const definition = {
+  systemId: 'vite-agent@1',
+  tokens: { colors: { ink: { value: '#123456', visibility: 'public' } } },
+};
+const source = `
+import { create, props, token } from '../.pandamstyle/design.pandamstyle';
+const styles = create({ box: { color: token('colors.ink') } });
+export const box = props(styles.box);
+document.body.className = box.className;
+`;
+const branch = fileURLToPath(new URL('../src/index.js', import.meta.url));
+const bin = fileURLToPath(
+  new URL('../../../node_modules/vite/bin/vite.js', import.meta.url),
+);
+const linux = { skip: process.platform !== 'linux', timeout: 15000 };
+
+async function fixture(t, options = {}) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-vite-owner-'));
+  const root = path.join(directory, 'app');
+  const runtime = path.join(directory, 'runtime');
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const previous = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = runtime;
+  t.after(() => {
+    if (previous === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = previous;
+  });
+  await fs.mkdir(runtime, { mode: 0o700 });
+  await fs.mkdir(path.join(root, 'src'), { recursive: true });
+  await fs.symlink(
+    fileURLToPath(new URL('../../../node_modules', import.meta.url)),
+    path.join(root, 'node_modules'),
+    'dir',
+  );
+  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
+  await fs.writeFile(
+    path.join(root, 'index.html'),
+    '<script type="module" src="/src/main.js"></script>',
+  );
+  const file = path.join(root, 'src/main.js');
+  await fs.writeFile(file, source);
+  const outDir = path.join(root, '.pandamstyle');
+  const pluginOptions = { projectId, definition, roots: ['src'], ...options };
+  const plugin = pandamstyle(pluginOptions);
+  const config = {
+    configFile: false,
+    root,
+    logLevel: 'silent',
+    server: { host: '127.0.0.1', port: 0, ws: false },
+    plugins: [plugin],
+  };
+  const bridgeDir = path.join(runtime, 'pandamstyle');
+  const workspace = inspection.createWorkspaceBinding({
+    projectDir: root,
+    runtimeDir: bridgeDir,
+  });
+  t.after(() => workspace.dispose());
+  const capability = workspace.mintCapability({ grants: ['consult'] });
+  const request = (operation, input) =>
+    workspace.dispatch(
+      { protocolVersion: 1, operation, input },
+      { capability },
+    );
+  return {
+    directory,
+    root,
+    runtime,
+    file,
+    outDir,
+    bridgeDir,
+    config,
+    plugin,
+    pluginOptions,
+    request,
+    attach: () => request('session.attach', { protocolVersions: [1] }),
+    entries: async () =>
+      fs.readdir(bridgeDir).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+        return [];
+      }),
+    async leases() {
+      const name =
+        '@pandamstyle-output-' +
+        createHash('sha256').update(outDir).digest('hex');
+      return (await fs.readFile('/proc/net/unix', 'utf8'))
+        .split('\n')
+        .filter((line) => line.endsWith(name)).length;
+    },
+  };
+}
+
+function failure(response, reason) {
+  assert.equal(response.outcome, 'owner-required');
+  assert.equal(response.failure.reason, reason);
+}
+
+async function idle(f) {
+  assert.equal(await f.leases(), 0);
+  assert.deepEqual(await f.entries(), []);
+  failure(await f.attach(), 'owner-absent');
+}
+
+async function cssRevision(server) {
+  const response = await fetch(
+    `http://127.0.0.1:${server.httpServer.address().port}/__pandamstyle.css`,
+  );
+  assert.equal(response.status, 200);
+  const value = response.headers.get('X-PandamStyle-Revision');
+  await response.text();
+  const split = value.lastIndexOf('-');
+  return {
+    projectId,
+    sessionId: value.slice(0, split),
+    revisionId: Number(value.slice(split + 1)),
+  };
+}
+
+async function matchesHost(f, revision) {
+  const attached = await f.attach();
+  assert.equal(attached.outcome, 'success', JSON.stringify(attached.failure));
+  assert.deepEqual(attached.identities.revision, revision);
+  assert.deepEqual(
+    (await f.request('session.status', {})).identities.revision,
+    revision,
+  );
+  assert.equal(
+    (await f.request('check', { rev: revision })).outcome,
+    'success',
+  );
+  assert.equal(await f.leases(), 1);
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function until(predicate) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const result = await predicate();
+    if (result) return result;
+    await delay(25);
+  }
+  assert.fail('timed out waiting for Vite lifecycle observation');
+}
+
+test('option rejects undeclared fields and grants', () => {
+  for (const agent of [
+    true,
+    null,
+    {},
+    { grants: [] },
+    { grants: ['publish'] },
+    { grants: ['consult', 'publish'] },
+    { grants: ['consult'], runtimeDir: '/x' },
+  ]) {
+    assert.throws(() => pandamstyle({ agent }), {
+      code: 'PMS_UNSUPPORTED_FEATURE',
+    });
+  }
+});
+
+test(
+  'dev disabled: no agent resolution, with an initialized Project Service',
+  linux,
+  async (t) => {
+    const f = await fixture(t, { agent: false });
+    const resolved = [];
+    const hook = registerHooks({
+      resolve(specifier, context, next) {
+        if (specifier === '@pandamstyle/compiler/agent')
+          resolved.push(specifier);
+        return next(specifier, context);
+      },
+    });
+    try {
+      const server = await createServer(f.config);
+      try {
+        await idle(f);
+        await server.listen();
+        await cssRevision(server);
+        assert.equal(await f.leases(), 1);
+        failure(await f.attach(), 'owner-absent');
+        assert.deepEqual(resolved, []);
+      } finally {
+        await server.close();
+      }
+    } finally {
+      hook.deregister();
+    }
+    await idle(f);
+  },
+);
+
+test(
+  'dev session matches CSS identity, survives checks and retires on close',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const server = await createServer(f.config);
+    try {
+      await idle(f);
+      await server.listen();
+      const previous = await cssRevision(server);
+      await matchesHost(f, previous);
+      const audit = await f.request('audit.materialize', {
+        rev: previous,
+        expectedGenerationId: 1,
+      });
+      assert.deepEqual(
+        [audit.outcome, audit.failure.reason],
+        ['denied-access', 'missing-grant'],
+      );
+      const graph = server.environments.client.moduleGraph;
+      await server.transformRequest('/src/main.js');
+      await server.watcher.unwatch(f.file);
+      const nextSource = source.replace(
+        'styles.box);',
+        'styles.box); // source edit',
+      );
+      await fs.writeFile(f.file, nextSource);
+      const updated = f.plugin.handleHotUpdate({
+        file: f.file,
+        modules: [...graph.getModulesByFile(f.file)],
+        server,
+        read: () => nextSource,
+      });
+      const responses = await Promise.all([
+        updated,
+        ...Array.from({ length: 20 }, () =>
+          f.request('check', { rev: previous }),
+        ),
+      ]);
+      for (const response of responses.slice(1)) {
+        assert.ok(['success', 'stale-revision'].includes(response.outcome));
+        if (response.outcome === 'success')
+          assert.deepEqual(response.identities.revision, previous);
+      }
+      const current = await cssRevision(server);
+      assert.notEqual(current.revisionId, previous.revisionId);
+      assert.equal(
+        (await f.request('check', { rev: previous })).outcome,
+        'stale-revision',
+      );
+      await matchesHost(f, current);
+    } finally {
+      await server.close();
+    }
+    failure(await f.request('session.status', {}), 'owner-closed');
+    await idle(f);
+  },
+);
+
+test(
+  'prod held publication uses the host transform identity and leaves readable artifacts',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const observed = deferred();
+    const go = deferred();
+    let revision;
+    const task = build({
+      ...f.config,
+      plugins: [
+        ...f.config.plugins,
+        {
+          name: 'host-identity',
+          moduleParsed(info) {
+            if (info.id === f.file) revision = info.meta.pandamstyle?.revision;
+          },
+          writeBundle: {
+            order: 'pre',
+            async handler() {
+              observed.resolve();
+              await go.promise;
+            },
+          },
+        },
+      ],
+    });
+    try {
+      await Promise.race([
+        observed.promise,
+        task.then(() => assert.fail('build escaped the hold')),
+      ]);
+      assert.ok(revision);
+      await matchesHost(f, revision);
+      assert.equal(
+        (await f.request('check', { rev: revision })).outcome,
+        'success',
+      );
+      await assert.rejects(fs.access(path.join(f.outDir, 'artifacts.json')), {
+        code: 'ENOENT',
+      });
+    } finally {
+      go.resolve();
+      await task;
+    }
+    failure(await f.request('session.status', {}), 'owner-closed');
+    await idle(f);
+    const state = JSON.parse(
+      await fs.readFile(
+        path.join(f.root, '..pandamstyle.pms-state.json'),
+        'utf8',
+      ),
+    );
+    assert.deepEqual(state.artifactRevisionIdentity, revision);
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(f.outDir, 'manifest.json'), 'utf8'),
+    );
+    assert.equal(manifest.systemId, definition.systemId);
+    const bytes = await fs.readFile(path.join(f.outDir, 'styles.css'));
+    assert.ok(bytes.length > 0);
+    assert.deepEqual(
+      bytes,
+      await fs.readFile(path.join(f.root, 'dist/pandamstyle/styles.css')),
+    );
+    const discovered = await f.request('discover', {
+      include: ['owners', 'artifacts'],
+    });
+    assert.equal(discovered.outcome, 'success');
+    assert.deepEqual(discovered.result.owners.entries, []);
+    assert.equal(discovered.result.artifacts.generationId, state.generationId);
+    assert.deepEqual(discovered.result.artifacts.publishedBy, revision);
+    assert.equal(discovered.result.artifacts.freshness.reason, 'owner-absent');
+  },
+);
+
+test(
+  'prod rejected build releases the bridge and permits reuse',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    await assert.rejects(
+      build({
+        ...f.config,
+        plugins: [
+          ...f.config.plugins,
+          {
+            name: 'reject-transform',
+            enforce: 'post',
+            transform(_code, id) {
+              if (id === f.file) throw new Error('injected transform failure');
+            },
+          },
+        ],
+      }),
+      /injected transform failure/,
+    );
+    await idle(f);
+    await build(f.config);
+    await idle(f);
+    const server = await preview({
+      ...f.config,
+      preview: { host: '127.0.0.1', port: 0 },
+    });
+    try {
+      await idle(f);
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+test(
+  'dev rejects use during configure and a rejected start leaves nothing',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    let savedServer;
+    try {
+      await assert.rejects(
+        createServer({
+          ...f.config,
+          plugins: [
+            ...f.config.plugins,
+            {
+              name: 'startup-request',
+              async configureServer(server) {
+                savedServer = server;
+                await assert.rejects(
+                  server.transformRequest('/src/main.js'),
+                  (error) =>
+                    error.code === 'PMS_UNSUPPORTED_FEATURE' &&
+                    error.details?.reason === 'host-starting',
+                );
+                await idle(f);
+                throw new Error('injected configure failure');
+              },
+            },
+          ],
+        }),
+        /injected configure failure/,
+      );
+      await idle(f);
+    } finally {
+      // The setup that threw retains the only closable handle.
+      await savedServer?.close();
+    }
+    const server = await createServer(f.config);
+    try {
+      await server.listen();
+      await matchesHost(f, await cssRevision(server));
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+test(
+  'dev middleware first use commits from the latest definition bytes',
+  linux,
+  async (t) => {
+    const f = await fixture(t, { definition: 'definition.mjs' });
+    const definitionFile = path.join(f.root, 'definition.mjs');
+    const write = (value) =>
+      fs.writeFile(definitionFile, `export default ${JSON.stringify(value)};`);
+    await write(definition);
+    const server = await createServer({
+      ...f.config,
+      server: { ...f.config.server, middlewareMode: true },
+    });
+    try {
+      await idle(f);
+      await server.watcher.unwatch(definitionFile);
+      await write({ ...definition, systemId: 'vite-edited@1' });
+      assert.ok(await server.transformRequest('/src/main.js'));
+      const attached = await f.attach();
+      assert.equal(attached.outcome, 'success');
+      assert.equal(attached.identities.designSystem.systemId, 'vite-edited@1');
+    } finally {
+      await server.close();
+    }
+    await idle(f);
+  },
+);
+
+for (const roots of [['src'], ['.']]) {
+  test(
+    `dev audit grant excludes writes from the real Vite watcher (roots=${roots})`,
+    linux,
+    async (t) => {
+      const f = await fixture(t, {
+        roots,
+        agent: { grants: ['consult', 'materialize-audit'] },
+      });
+      const server = await createServer(f.config);
+      const observed = [];
+      server.watcher.on('all', (name, file) => observed.push([name, file]));
+      try {
+        await server.listen();
+        const revision = await cssRevision(server);
+        await matchesHost(f, revision);
+        const status = await f.request('session.status', {});
+        const audit = await f.request('audit.materialize', {
+          rev: revision,
+          expectedGenerationId: status.result.generationId,
+        });
+        assert.equal(audit.outcome, 'success', JSON.stringify(audit.failure));
+        const witness = path.join(f.root, 'watcher-witness.txt');
+        await fs.writeFile(witness, 'watcher witness');
+        await until(() => observed.some(([, file]) => file === witness));
+        assert.ok(
+          !observed.some(
+            ([, file]) =>
+              file.includes('.pandamstyle.pms-audit') ||
+              file.startsWith(f.runtime),
+          ),
+          JSON.stringify(observed),
+        );
+        assert.deepEqual(await cssRevision(server), revision);
+      } finally {
+        await server.close();
+      }
+    },
+  );
+}
+
+test(
+  'dev external public tree refuses the owner before writing files',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const messages = [];
+    const server = await createServer({
+      ...f.config,
+      publicDir: f.directory,
+      customLogger: {
+        info() {},
+        warnOnce() {},
+        error() {},
+        clearScreen() {},
+        hasErrorLogged() {
+          return false;
+        },
+        warn(line) {
+          messages.push(line);
+        },
+      },
+    });
+    try {
+      await server.listen();
+      await cssRevision(server);
+      assert.equal(await f.leases(), 1);
+      assert.deepEqual(await fs.readdir(f.runtime), []);
+      failure(await f.attach(), 'owner-absent');
+      assert.ok(
+        messages.includes(
+          '{"pandamstyle":"agent-bridge","started":false,"reason":"runtime-dir-overlap"}',
+        ),
+      );
+    } finally {
+      await server.close();
+    }
+    await idle(f);
+  },
+);
+
+test(
+  'dev bridge close fault logs once and the host releases the lease',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const server = await createServer(f.config);
+    await server.listen();
+    await matchesHost(f, await cssRevision(server));
+    const lines = [];
+    const logger = server.config.logger;
+    const warn = logger.warn;
+    const unlink = fsSync.unlinkSync;
+    logger.warn = (line) => lines.push(line);
+    fsSync.unlinkSync = function (file) {
+      if (
+        typeof file === 'string' &&
+        file.startsWith('/proc/self/fd/') &&
+        /[0-9a-f]{16}-[0-9a-f]{16}\.json$/.test(file)
+      )
+        throw Object.assign(new Error('cannot unlink descriptor'), {
+          code: 'EACCES',
+        });
+      return unlink(file);
+    };
+    try {
+      await server.close();
+    } finally {
+      logger.warn = warn;
+      fsSync.unlinkSync = unlink;
+    }
+    assert.equal(await f.leases(), 0);
+    assert.deepEqual(
+      (await f.entries()).map((file) => path.extname(file)),
+      ['.json'],
+    );
+    assert.deepEqual(lines, [
+      '{"pandamstyle":"agent-bridge","closed":false,"reason":"bridge-close-fault"}',
+    ]);
+    failure(await f.request('session.status', {}), 'owner-closed');
+  },
+);
+
+for (const name of [
+  'envDir',
+  'cacheDir',
+  'build.outDir',
+  'definition',
+  'configFileDependencies',
+]) {
+  test(`dev placement declares the external ${name} root`, linux, async (t) => {
+    const f = await fixture(t);
+    const external = path.join(f.directory, 'external');
+    const runtime = path.join(external, 'runtime');
+    await fs.mkdir(runtime, { mode: 0o700, recursive: true });
+    process.env.XDG_RUNTIME_DIR = runtime;
+    const config = { ...f.config };
+    if (name === 'build.outDir') {
+      config.build = { outDir: external };
+    } else if (name === 'definition') {
+      const file = path.join(external, 'definition.mjs');
+      await fs.writeFile(file, `export default ${JSON.stringify(definition)};`);
+      config.plugins = [pandamstyle({ ...f.pluginOptions, definition: file })];
+    } else if (name === 'configFileDependencies') {
+      const dependency = path.join(external, 'dependency.mjs');
+      await fs.writeFile(dependency, 'export default false;');
+      config.configFile = path.join(f.root, 'vite.config.mjs');
+      await fs.writeFile(
+        config.configFile,
+        `import clearScreen from ${JSON.stringify(dependency)};
+export default { clearScreen };`,
+      );
+    } else {
+      config[name] = external;
+    }
+    const server = await createServer(config);
+    try {
+      if (name === 'configFileDependencies')
+        assert.ok(
+          server.config.configFileDependencies.includes(
+            path.join(external, 'dependency.mjs'),
+          ),
+        );
+      await server.listen();
+      await cssRevision(server);
+      assert.equal(await f.leases(), 1);
+      assert.deepEqual(await fs.readdir(runtime), []);
+    } finally {
+      await server.close();
+    }
+  });
+}
+
+test(
+  'dev contender with the same output unwinds without touching its incumbent',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const incumbent = await createServer(f.config);
+    const contender = await createServer({
+      ...f.config,
+      plugins: [pandamstyle(f.pluginOptions)],
+    });
+    try {
+      await incumbent.listen();
+      const revision = await cssRevision(incumbent);
+      await assert.rejects(contender.listen(), (error) =>
+        error.diagnostics?.some(
+          (item) => item.context?.reason === 'output-owned',
+        ),
+      );
+      await contender.close();
+      await matchesHost(f, revision);
+      assert.equal((await f.entries()).length, 3);
+    } finally {
+      await contender.close();
+      await incumbent.close();
+    }
+    await idle(f);
+  },
+);
+
+test(
+  'dev close during a held bridge start waits and rolls back exactly once',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const requested = deferred();
+    const closeBundle = f.plugin.closeBundle;
+    f.plugin.closeBundle = function () {
+      const result = closeBundle.call(this);
+      requested.resolve();
+      return result;
+    };
+    const server = await createServer({
+      ...f.config,
+      server: { ...f.config.server, middlewareMode: true },
+    });
+    const held = deferred();
+    const resume = deferred();
+    const listen = net.Server.prototype.listen;
+    net.Server.prototype.listen = function (...args) {
+      const [socket, callback] = args;
+      if (
+        typeof socket === 'string' &&
+        socket.startsWith('/proc/self/fd/') &&
+        socket.endsWith('.sock')
+      ) {
+        return listen.call(this, socket, () => {
+          held.resolve();
+          void resume.promise.then(callback);
+        });
+      }
+      return listen.apply(this, args);
+    };
+    let closed = false;
+    const transforming = server.transformRequest('/src/main.js');
+    void transforming.catch(() => {});
+    try {
+      await Promise.race([
+        held.promise,
+        transforming.then(() =>
+          assert.fail('transform escaped the bridge hold'),
+        ),
+      ]);
+      assert.equal(await f.leases(), 1);
+      assert.equal((await f.entries()).length, 2);
+      const closing = server.close().then(() => {
+        closed = true;
+      });
+      await requested.promise;
+      assert.equal(closed, false);
+      assert.equal(await f.leases(), 1);
+      resume.resolve();
+      await assert.rejects(transforming, { code: 'PMS_SESSION_CLOSED' });
+      await closing;
+    } finally {
+      net.Server.prototype.listen = listen;
+      resume.resolve();
+      await server.close();
+    }
+    await idle(f);
+  },
+);
+
+test(
+  'dev restart with a config file changes the advertised session identity',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const file = path.join(f.root, 'vite.config.mjs');
+    await fs.writeFile(
+      file,
+      `import { pandamstyle } from '@pandamstyle/vite';
+export default { plugins: [pandamstyle(${JSON.stringify(f.pluginOptions)})] };`,
+    );
+    const server = await createServer({
+      ...f.config,
+      configFile: file,
+      plugins: [],
+    });
+    try {
+      await server.listen();
+      const first = await cssRevision(server);
+      await matchesHost(f, first);
+      await server.restart();
+      const second = await cssRevision(server);
+      assert.notEqual(first.sessionId, second.sessionId);
+      const next = await f.attach();
+      assert.equal(next.outcome, 'success');
+      assert.equal(next.result.previousSessionId, first.sessionId);
+      assert.deepEqual(next.identities.revision, second);
+      const old = await f.request('check', { rev: first });
+      assert.deepEqual(
+        [old.outcome, old.failure.reason],
+        ['stale-revision', 'session-changed'],
+      );
+    } finally {
+      await server.close();
+    }
+    await idle(f);
+  },
+);
+
+test(
+  'Q6 attributes signal registrations to their owner in dev and prod',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    const registrations = [];
+    const methods = [
+      'on',
+      'once',
+      'addListener',
+      'prependListener',
+      'prependOnceListener',
+    ];
+    const originals = new Map(
+      methods.map((method) => [method, process[method]]),
+    );
+    for (const [method, original] of originals) {
+      process[method] = function (event, listener) {
+        if (signals.includes(event))
+          registrations.push({ event, stack: new Error().stack });
+        return original.call(this, event, listener);
+      };
+    }
+    const sample = async (agent) => {
+      const config = {
+        ...f.config,
+        plugins: [pandamstyle({ ...f.pluginOptions, agent })],
+      };
+      const server = await createServer(config);
+      let dev;
+      try {
+        await server.listen();
+        dev = signals.map((signal) => process.listenerCount(signal));
+      } finally {
+        await server.close();
+      }
+      let prod;
+      await build({
+        ...config,
+        plugins: [
+          ...config.plugins,
+          {
+            name: 'observe-signals',
+            enforce: 'post',
+            buildEnd() {
+              prod = signals.map((signal) => process.listenerCount(signal));
+            },
+          },
+        ],
+      });
+      return { dev, prod };
+    };
+    try {
+      const enabled = await sample(undefined);
+      const disabled = await sample(false);
+      assert.ok(
+        registrations.some(
+          ({ event, stack }) =>
+            event === 'SIGTERM' && stack.includes('/node_modules/vite/'),
+        ),
+      );
+      assert.deepEqual(
+        registrations.filter(({ stack }) => stack.includes(branch)),
+        [],
+      );
+      assert.deepEqual(enabled, disabled);
+    } finally {
+      for (const [method, original] of originals) process[method] = original;
+    }
+  },
+);
+
+test(
+  'Q6 Vite CLI SIGINT keeps the host exit status and leaves unreachable stale entries',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const configFile = path.join(f.root, 'vite.config.mjs');
+    const run = async (agent) => {
+      await fs.writeFile(
+        configFile,
+        `import { pandamstyle } from ${JSON.stringify(branch)};
+export default { plugins: [pandamstyle(${JSON.stringify({ ...f.pluginOptions, agent })})],
+server: { host: '127.0.0.1', port: 0, ws: false } };`,
+      );
+      const child = spawn(process.execPath, [bin, '--configLoader', 'native'], {
+        cwd: f.root,
+        env: process.env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      t.after(() => child.kill('SIGKILL'));
+      const exited = once(child, 'exit');
+      let log = '';
+      child.stdout.on('data', (data) => {
+        log += data;
+      });
+      child.stderr.on('data', (data) => {
+        log += data;
+      });
+      await until(() => {
+        if (child.exitCode != null) assert.fail(log);
+        return log.includes('http://127.0.0.1:');
+      });
+      if (agent !== false) assert.equal((await f.attach()).outcome, 'success');
+      child.kill('SIGINT');
+      return exited;
+    };
+    assert.deepEqual(await run(false), [null, 'SIGINT']);
+    await idle(f);
+    assert.deepEqual(await run(undefined), [null, 'SIGINT']);
+    const entries = (await f.entries()).sort();
+    assert.equal(entries.length, 3);
+    failure(await f.attach(), 'owner-unreachable');
+    assert.deepEqual((await f.entries()).sort(), entries);
+    assert.equal(await f.leases(), 0);
+    const replacement = await createServer(f.config);
+    try {
+      await replacement.listen();
+      await matchesHost(f, await cssRevision(replacement));
+    } finally {
+      await replacement.close();
+    }
+    await idle(f);
+  },
+);
