@@ -73,8 +73,27 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
 
   const injected = { ...tokenStyles };
   const recipeInjected = {};
+  const definitionDependents = new Map();
+  function addDependency(input, dependent) {
+    let dependents = definitionDependents.get(input);
+    if (dependents == null) {
+      dependents = new Set();
+      definitionDependents.set(input, dependents);
+    }
+    dependents.add(dependent);
+  }
+  for (const [id, entry] of Object.entries(registry.tokens)) {
+    if (entry.ref != null) addDependency(`token:${entry.ref}`, `token:${id}`);
+  }
+  for (const [name, tokens] of Object.entries(
+    registry.themeTokenDependencies,
+  )) {
+    const parent = registry.themeParents[name];
+    if (parent !== 'base') addDependency(`theme:${parent}`, `theme:${name}`);
+    for (const id of tokens) addDependency(`token:${id}`, `theme:${name}`);
+  }
 
-  const compileStyleObject = (styleObj, nsName) => {
+  const compileStyleObject = (styleObj, nsName, onToken) => {
     count('ds_recipe_style_compilations');
     const { compiled, injected: rules } = compileStyles({
       registry,
@@ -83,6 +102,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
       role: 'system',
       allowPrivateTokens: true,
       source: `design-system:${nsName}`,
+      onToken,
       options,
     });
     Object.assign(recipeInjected, rules);
@@ -92,13 +112,15 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   const recipes = {};
   perfPhase('ds_recipe_compile_ms', () => {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
+      const onToken = (id) =>
+        addDependency(`token:${id}`, `recipe:${recipeId}`);
       recipes[recipeId] = defineRecipe(
         {
           recipeId,
           systemId: registry.systemId,
           ...registry.recipes[recipeId],
         },
-        compileStyleObject,
+        (style, name) => compileStyleObject(style, name, onToken),
       );
     }
   });
@@ -163,6 +185,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
 
   return {
     snapshot,
+    definitionDependents,
     registry: snapshot.registry,
     varsByToken: snapshot.compiled.varsByToken,
     themes: snapshot.compiled.themes,

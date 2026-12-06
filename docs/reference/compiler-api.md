@@ -103,7 +103,7 @@ finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
 
 ### Impact
 
-`impact({ rev, entity, page? })` is a consult operation on the current,
+`impact({ rev, entity, scope?, page? })` is a consult operation on the current,
 validated Project Service revision. It uses the same public address or index
 as `describe`. Its envelope carries the project, session, revision,
 design-system ID and public discovery digest. `entityIndex`, `entityDigest`
@@ -111,7 +111,8 @@ and `origin` identify the `describe` record in that same snapshot. The digest
 identifies the public projection. The revision is required even if that
 projection stays identical after an authored value changes.
 
-The `usage-sites` page reports compiler-resolved token calls, recipe calls,
+`scope: "direct-compiler-sites"` is the default. Its `usage-sites` page
+reports compiler-resolved token calls, recipe calls,
 theme accesses and pattern calls. Each dependency on the selected shared entity
 has a project-relative `file`, a SHA-256 `sourceDigest` of the exact UTF-8 text
 used by the compiler, and a half-open `region: { start, end }` in UTF-16 code
@@ -121,19 +122,42 @@ without predicting its runtime variant. Offset references preserve the entity
 by index and the exact revision. An oversized record can be read with
 `records.read` at its `usage-site` address.
 
-`complete` means the direct compiler sites for a supported entity in the
-analysed coverage are available. `partial` includes only the independently
-analysed, mapped sites when files fail or evidence is missing. `unknown`
-means the entity kind is untracked or analysis did not run. `limitations`
-names the coverage gaps, and an empty page in `partial` or `unknown` does
-not establish absence of usages. Private and absent entity addresses have the
-same refusal. Impact performs no validation, live source reads or writes.
+With `scope: "shared-definition"`, the `shared-definition-impact` page adds
+public definitions reached through validated token aliases, named theme
+inheritance, base values read during sparse theme resolution, and token
+references accepted during recipe compilation. A theme's token reads are
+resolved in that theme's own context, including inherited remaps and shadowing.
+Each `{ kind: "definition", via, from }` identifies a dependent definition
+even when no module uses it. `from` identifies the previous public definition
+on one compiler-resolved path from the queried definition to `via`. Usage
+records add `kind: "usage-site"` and `via`
+to the source fields above. `via: { entityIndex, entityDigest }` identifies
+the public definition used at the site. If it equals the queried identity,
+the dependency is direct. Private intermediate definitions can connect public
+endpoints. Private identities and paths stay internal. Definition records
+precede usage records. The same source region may appear for different bound
+definitions. Offset continuations preserve the scope and revision, and
+`records.read` uses the `impact-record` address for this page.
 
-This scope excludes transitive effects through other definitions, local
-declaration and composition use graphs, bundler reachability, runtime
-selection, browser capability and application outcome. A consumer of the
-facts must keep source and revision identities when attaching separate CSS,
-rendered DOM or behavior evidence.
+`complete` means the sites for the requested scope are available within
+analysed compiler coverage. `partial` includes only independently analysed,
+mapped sites when files fail or evidence is missing. `unknown` means the
+entity kind is untracked or source analysis did not run. Current definition
+records can still be available without source analysis. `limitations` names
+coverage gaps. Absence of sites in `partial` or `unknown` leaves usages
+undetermined. Private and absent entity addresses receive the same refusal.
+Impact performs no validation, live source reads or writes.
+
+The dependency facts identify potential effects of a shared-definition edit
+in the queried revision. Recipe facts cover all compiled branches. Theme
+inheritance is a structural dependency for edits to a named parent. Ambient
+base variables read through the CSS cascade, condition and property-domain
+dependencies, local declaration and composition use graphs, bundler
+reachability and runtime selections are outside this scope. For separate CSS
+qualification or application evidence, carry the revision, discovery identity,
+public definition identities and source digests, then join generation and
+artifact digests from the accepted snapshot and environment identity from the
+authorized check.
 
 ## Generated artifacts
 

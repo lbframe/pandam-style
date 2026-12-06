@@ -197,6 +197,24 @@ export const column = patterns.stack({});
           page: { total: 1, records: [{ file: 'src/page.js' }] },
         },
       });
+      const shared = {
+        entity: token,
+        scope: 'shared-definition',
+      };
+      expect(
+        await project.dispatch('impact', { ...shared, rev: revision }),
+      ).toMatchObject({
+        result: {
+          completeness: 'partial',
+          limitations: ['failed-files'],
+          page: {
+            records: [
+              { kind: 'definition' },
+              { kind: 'usage-site', file: 'src/page.js' },
+            ],
+          },
+        },
+      });
       expect(await search(entity({ condition: 'wide' }))).toMatchObject({
         result: {
           completeness: 'unknown',
@@ -230,6 +248,209 @@ export const column = patterns.stack({});
           completeness: 'unknown',
           limitations: ['analysis-not-run', 'closure-incomplete'],
           page: { total: 0, records: [] },
+        },
+      });
+      expect(
+        await project.dispatch('impact', { ...shared, rev: incomplete }),
+      ).toMatchObject({
+        result: {
+          completeness: 'unknown',
+          limitations: ['analysis-not-run', 'closure-incomplete'],
+          page: { total: 1, records: [{ kind: 'definition' }] },
+        },
+      });
+    } finally {
+      await project.close();
+    }
+  });
+
+  test('traces aliases, accepted recipe tokens and effective theme lookups across modules and revisions', async () => {
+    const firstFile = 'src/page.js';
+    const firstSource = `import './second.js';
+import { create, token } from '../generated/design.pandamstyle';
+export const styles = create({ main: { padding: token('spacing.sm') } });
+`;
+    const secondSource = `import { recipes, themes } from '../generated/design.pandamstyle';
+export const button = recipes.button({ size: 'md' });
+export const inherited = themes.inherited;
+export const shadowed = themes.shadowed;
+`;
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        fs.writeFileSync(fixture.src(firstFile), firstSource);
+        fs.writeFileSync(fixture.src(consumer), secondSource);
+        fixture.setBuildOption('roots', [fixture.src(firstFile)]);
+      },
+    });
+    try {
+      const definition = project.definition();
+      const { spacing } = definition.tokens;
+      spacing.hiddenBridge = { ref: 'spacing.xl', visibility: 'private' };
+      spacing.sm = { ref: 'spacing.hiddenBridge', visibility: 'public' };
+      spacing.unused = { ref: 'spacing.sm', visibility: 'public' };
+      definition.themes.parent = {
+        tokens: { spacing: { zero: { ref: 'spacing.sm' } } },
+      };
+      definition.themes.inherited = { extends: 'parent' };
+      definition.themes.shadowed = {
+        extends: 'parent',
+        tokens: { spacing: { zero: { value: '3px' } } },
+      };
+      const applyDefinition = async () => {
+        const { revision } = await project.session.applyChanges({
+          ...emptyMutation(await project.revision()),
+          definition,
+        });
+        return revision;
+      };
+      const rev = await applyDefinition();
+      const before = await artifacts(project, rev);
+      const input = {
+        rev,
+        entity: entity({ token: 'spacing.xl' }),
+        scope: 'shared-definition',
+      };
+      const first = await project.dispatch('impact', {
+        ...input,
+        page: { offset: 0, limit: 1 },
+      });
+      expect(first).toMatchObject({
+        outcome: 'success',
+        identities: { revision: rev },
+        result: {
+          scope: 'shared-definition',
+          completeness: 'complete',
+          limitations: [],
+          page: { list: 'shared-definition-impact' },
+        },
+      });
+      const [next] = first.references;
+      expect(next.input.scope).toBe('shared-definition');
+      const rest = await follow(project.dispatch, {
+        ...next,
+        input: { ...next.input, page: { offset: 1, limit: 30 } },
+      });
+      const records = [
+        ...first.result.page.records,
+        ...rest.result.page.records,
+      ];
+      const publicIdentity = async (address) => {
+        const described = await project.dispatch('describe', {
+          rev,
+          entity: entity(address),
+        });
+        return {
+          entityIndex: described.result.entityIndex,
+          entityDigest: described.result.page.records[0].digest,
+        };
+      };
+      const [alias, unused, button, parent, inherited, selected] =
+        await Promise.all(
+          [
+            { token: 'spacing.sm' },
+            { token: 'spacing.unused' },
+            { recipe: 'button' },
+            { theme: 'parent' },
+            { theme: 'inherited' },
+            { token: 'spacing.xl' },
+          ].map(publicIdentity),
+        );
+      expect(first.result).toMatchObject(selected);
+      const site = (file, text, via, snippet) => {
+        const start = text.indexOf(snippet);
+        return {
+          kind: 'usage-site',
+          via,
+          file,
+          sourceDigest: digest(text),
+          region: { start, end: start + snippet.length },
+        };
+      };
+      expect(records).toHaveLength(8);
+      expect(records).toEqual(
+        expect.arrayContaining([
+          { kind: 'definition', via: alias, from: selected },
+          ...[unused, button, parent, inherited].map((via) => ({
+            kind: 'definition',
+            via,
+            from: alias,
+          })),
+          site(firstFile, firstSource, alias, "token('spacing.sm')"),
+          site(
+            consumer,
+            secondSource,
+            button,
+            "recipes.button({ size: 'md' })",
+          ),
+          site(consumer, secondSource, inherited, 'themes.inherited'),
+        ]),
+      );
+      expect(
+        await project.dispatch('impact', {
+          ...input,
+          entity: entity({ theme: 'parent' }),
+        }),
+      ).toMatchObject({ result: { page: { total: 4 } } });
+      for (const id of ['spacing.hiddenBridge', 'spacing.absent']) {
+        expect(
+          await project.dispatch('impact', {
+            ...input,
+            entity: entity({ token: id }),
+          }),
+        ).toMatchObject({
+          failure: { reason: 'unknown-entity' },
+          result: null,
+        });
+      }
+      const readInput = {
+        rev,
+        address: {
+          kind: 'impact-record',
+          entityIndex: selected.entityIndex,
+          index: 6,
+        },
+        page: { offset: 0, limit: 1024 },
+      };
+      const read = await project.dispatch('records.read', readInput);
+      expect(JSON.parse(read.result.chunk)).toEqual(records[6]);
+
+      spacing.xl.value = '47px';
+      const valueRevision = await applyDefinition();
+      const after = await artifacts(project, valueRevision);
+      expect(before.css).not.toContain(':47px');
+      expect(after.css).toContain(':47px');
+      expect(after.css).not.toBe(before.css);
+      const sameSites = await project.dispatch('impact', {
+        ...input,
+        rev: valueRevision,
+      });
+      expect(sameSites.identities.revision).toEqual(valueRevision);
+      expect(sameSites.result.page.records).toEqual(records);
+      expect((await follow(project.dispatch, next)).outcome).toBe(
+        'stale-revision',
+      );
+      expect((await project.dispatch('records.read', readInput)).outcome).toBe(
+        'stale-revision',
+      );
+
+      spacing.hiddenBridge.ref = 'spacing.lg';
+      const rewired = await applyDefinition();
+      await artifacts(project, rewired);
+      expect(
+        await project.dispatch('impact', { ...input, rev: rewired }),
+      ).toMatchObject({
+        result: { completeness: 'complete', page: { total: 0 } },
+      });
+      expect(
+        await project.dispatch('impact', {
+          ...input,
+          rev: rewired,
+          entity: entity({ condition: 'wide' }),
+        }),
+      ).toMatchObject({
+        result: {
+          completeness: 'unknown',
+          limitations: ['untracked-entity-kind'],
         },
       });
     } finally {

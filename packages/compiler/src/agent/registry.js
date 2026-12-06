@@ -37,6 +37,7 @@ import {
   ENTITY_SELECTOR,
   enumOf,
   IDENTITIES_OUTPUT,
+  IMPACT_SCOPE,
   int,
   nullable,
   obj,
@@ -808,7 +809,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-09.1 #27',
     summary:
-      'Pages direct compiler-resolved source sites for one shared entity, with revision-bound coverage limits.',
+      'Pages compiler-resolved source sites and, in shared-definition scope, their transitive definition dependencies and coverage limits.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'revision-validated', outcome: 'invalid-input' },
@@ -820,7 +821,12 @@ const ENTRIES = [
       { kind: 'computes' },
     ],
     input: obj(
-      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      {
+        rev: REVISION_INPUT,
+        entity: ENTITY_SELECTOR,
+        scope: IMPACT_SCOPE,
+        page: PAGE_INPUT,
+      },
       ['rev', 'entity'],
     ),
     output: obj({
@@ -828,7 +834,7 @@ const ENTRIES = [
       entityIndex: int(0),
       entityDigest: { type: 'string', format: 'sha256' },
       origin: enumOf(['definition', 'compiler']),
-      scope: constant('direct-compiler-sites'),
+      scope: IMPACT_SCOPE,
       completeness: enumOf(['complete', 'partial', 'unknown']),
       limitations: arr(
         enumOf([

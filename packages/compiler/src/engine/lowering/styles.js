@@ -263,6 +263,7 @@ function checkValue({
   locate,
   conditionPath,
   diagnostics,
+  onToken,
 }) {
   // Provenance: the location of the declaration inside the page, when known.
   const where = locate?.() ?? source;
@@ -402,6 +403,7 @@ function checkValue({
     );
     return null;
   }
+  onToken?.(tokenId);
   return varsByToken[tokenId];
 }
 
@@ -428,6 +430,7 @@ export function compileStyles({
   source = null,
   refKind = 'author',
   locate = null,
+  onToken = null,
   options = {},
 }) {
   count('style_compilations');
@@ -497,6 +500,7 @@ export function compileStyles({
             locate: locate && (() => locate(nsName, key, null)),
             conditionPath: [condName],
             diagnostics,
+            onToken,
           });
           if (lowered === null) {
             delete conditionStyles[prop];
@@ -526,6 +530,7 @@ export function compileStyles({
             locate: locate && (() => locate(nsName, key, null)),
             conditionPath: [key],
             diagnostics,
+            onToken,
           });
           if (lowered !== null) {
             if (!Object.prototype.hasOwnProperty.call(outNs, key)) {
@@ -561,6 +566,7 @@ export function compileStyles({
           locate: locate && (() => locate(nsName, key, condName)),
           conditionPath: condName == null ? [] : [condName],
           diagnostics,
+          onToken,
         });
         if (lowered === null) continue;
         if (condDef == null) {
