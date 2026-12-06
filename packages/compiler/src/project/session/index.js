@@ -412,7 +412,7 @@ const publishesDelta = (variant) => variant !== 'session_full_publish';
 const usesIncrementalCss = (variant) =>
   variant === 'session_incremental_publish_css';
 
-export function createProjectSession(config) {
+export function createProjectSession(config, isolatedInputs) {
   const graphContext = createModuleGraphContext();
   let cssMapCache = null;
   function sourceMapForCss(css) {
@@ -721,7 +721,11 @@ export function createProjectSession(config) {
 
     const targetResolution =
       previous == null
-        ? phase('targets_resolve_ms', () => resolveTargets(cfg.targets))
+        ? phase(
+            'targets_resolve_ms',
+            () =>
+              isolatedInputs?.targetResolution ?? resolveTargets(cfg.targets),
+          )
         : state.targetResolution;
     const designSystem = phase('boundary_ms', () =>
       buildDesignSystem(
@@ -998,6 +1002,7 @@ export function createProjectSession(config) {
   }
 
   function readProjectSource(file) {
+    if (isolatedInputs != null) return isolatedInputs.readSource(file);
     if (!state.config.rootDirBoundary) {
       try {
         return fs.readFileSync(file, 'utf8');
@@ -2152,7 +2157,7 @@ export function createProjectSession(config) {
     tally.clear();
     const active = {
       revisionId: ++state.revisionId,
-      babelTargets: resolveBabelTargets(),
+      babelTargets: isolatedInputs?.babelTargets ?? resolveBabelTargets(),
       scan: new Map(),
       dirty: new Set(),
       invalid: new Set(),

@@ -243,6 +243,17 @@ export default [
     plugins: plugins({ inlineCompatData: true }),
   },
   {
+    input: './src/project/candidate/target-data-entry.js',
+    external,
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-target-data-entry.mjs',
+        format: 'es',
+      },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
     // Tests use this private bundle instead of expanding the stable SDK root.
     input: '../../tests/support/compiler-inspection.js',
     external: inspectionExternal,

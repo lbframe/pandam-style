@@ -131,7 +131,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
@@ -275,7 +275,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/publication/transaction.js
         sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
@@ -1176,7 +1176,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-decision
     value: implemented
-    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. The Project Service records Babel targets for each revision and supplies them to both compiler passes. The private loader qualification replays module sources from an explicit graph and checks their identities before supplying them to Node."
+    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. The Project Service records Babel targets for both compiler passes. Private qualification replays the explicit compiler graph and verifies the owner target resolution against the captured package bytes before running a cold canonical project with observed reads."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
@@ -1184,7 +1184,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
@@ -1195,8 +1195,8 @@ reviewedOverrides:
         sha256: 6e89883b93fba899c530e89c7ba36ad7f7b5002c43f3e817167da9bea30dddc3
       - path: packages/compiler/src/frontend/babel/compile-file.js
         sha256: e2258cc4d0d7a2704204368bc2476ee2783da2cd04800d16a836ab09e4cc0f70
-      - path: packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js
-        sha256: a462530ba625fb684913ec4b92ce4e0af1d03b3f7915e691c77ef228ded691ad
+      - path: packages/compiler/src/project/candidate/target-data-entry.js
+        sha256: 77aa7fa8a585d7344128611d0609c842ade967dc8ebc4bdd0b448e25f2c0eadf
       - path: packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js
         sha256: ffa48cb1ffb8ab7df79505e491df4513d468c1739bee4fb26fcb489f4fb197bb
       - path: packages/compiler/src/project/candidate/compiler-graph.js
@@ -1215,7 +1215,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
@@ -1231,7 +1231,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/seal-worker-fs.js
         sha256: 74f6d44c6c1a9c870851026275d39c14d8fcfbbf2ed6302b73df26d2d60a2b62
       - path: packages/compiler/src/project/candidate/compiler-load-worker.js
-        sha256: d9d7b1002d0b123ec8158cf30606d2b8eb60a00187360b49c4902580dcf059f9
+        sha256: 9ca8354b727a1ac8d7627932b1616b966c80d1adfa2da86ae61c12da7abb26e0
       - path: packages/compiler/src/project/candidate/loader-hooks.js
         sha256: 131a6b60593bf316eea0b386f1ac23676fa9357f3c67a69b651483aa4a28508c
   - fact: requirement-satisfaction
@@ -1549,7 +1549,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
@@ -1733,7 +1733,7 @@ reviewedOverrides:
       - path: packages/compiler/src/artifacts/publication/transaction.js
         sha256: a030c210b63c9afea9ed64669dbcc4cbe9dbdb05b9442a87021a7e7d0058f8f4
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
@@ -2047,7 +2047,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 64f495f3f508c8ef1977ca6f6064ed1d9b02916f5605c7d40dc9b87c2945c224
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
@@ -2085,7 +2085,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/evaluate.js
         sha256: 9a107fb76374c50b9a88032ac1871b659c8b7f93ad4f42d272644ecf96af5482
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/semantics/provenance/index.js
         sha256: 988e858a8c1f438756654ad7c8260ca428a3d6cc6a0e05f83814bdeb7415893b
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -2104,7 +2104,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/evaluate.js
         sha256: 9a107fb76374c50b9a88032ac1871b659c8b7f93ad4f42d272644ecf96af5482
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/semantics/provenance/index.js
         sha256: 988e858a8c1f438756654ad7c8260ca428a3d6cc6a0e05f83814bdeb7415893b
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -2123,7 +2123,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/evaluate.js
         sha256: 9a107fb76374c50b9a88032ac1871b659c8b7f93ad4f42d272644ecf96af5482
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/semantics/provenance/index.js
         sha256: 988e858a8c1f438756654ad7c8260ca428a3d6cc6a0e05f83814bdeb7415893b
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -2370,7 +2370,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/index.js
         sha256: 647dd25bc28b187580b69b87456a2967799cdee7355c2b198b21e80524598336
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
@@ -2606,7 +2606,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/transform.js
         sha256: 18c4728d782d5b1e014119e93ee86d6d2bf26f26f074843ac40ae7d0f5ae9cda
       - path: packages/compiler/src/project/session/index.js
-        sha256: 734f60fbd197be4466aaa1f1aaf5e876c8e0b636d5f54ef78c2e1a5c368c1957
+        sha256: cda6f14d31b1ee68ac0ab48c37b8c6f56bb002f77beb754ef02e36b4be12ef1b
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/src/artifacts/publication/transaction.js
