@@ -210,7 +210,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -839,7 +839,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1036,7 +1036,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1163,7 +1163,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1237,7 +1237,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1269,7 +1269,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1434,7 +1434,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1749,7 +1749,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1885,7 +1885,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: a548dcb9f50587199cc8b56e1e9c5e372bb74e5f7ddf0ae1be2d63183deb895e
+        sha256: c466559c2af253e673662577b28337e60afabb1200b42454930c542fc1c01152
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -2234,7 +2234,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
     value: implemented
-    reason: "The compiler manifest and public entry/type source expose the documented package boundary, including the host-only application check collector through the agent subpath. The packed consumer fixture exercises the exported entry and type declarations."
+    reason: "The compiler manifest and public entry/type source expose the documented package boundary, including the host-only application check collector through the agent subpath. Packed consumer fixtures check the exact exports, the type declarations and collection through a host executor on an accepted snapshot."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json

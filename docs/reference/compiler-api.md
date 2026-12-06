@@ -14,7 +14,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, `formatDiagnostic`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
-| `@pandamstyle/compiler/agent` | `startOwnerBridge` and owner bridge types for compiler integrations. |
+| `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `startOwnerBridge`, and their types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
 | `@pandamstyle/rsbuild` | `pandamstyle(options)` Rsbuild plugin. |
@@ -33,6 +33,17 @@ withdrawn before acquiring a listener, the promise can resolve with reason
 `withdrawn`. If it resolves with `started: true`, await the result's `close()`
 before closing the session, even after withdrawal. Close attempts every bridge
 release step before reporting a cleanup failure.
+
+`createApplicationCheckCollector({ session, checks, authorize, executor })`
+lets a host collect application evidence for an accepted snapshot. The host
+supplies the declared checks, task authorization and executor. A collection
+request selects a declared check and the exact revision. Retention for accepted
+snapshots must be enabled on the session. The executor receives the accepted
+bytes and reports observations for the check it performed. Measurements require
+matching identities and a verdict for that check. See the [application check
+evidence contract](../ARCHITECTURE.md#application-check-evidence) for states and
+limits. The collector runs in the host process independently of bridge
+registration. Bridge grants and CLI commands provide no access to it.
 
 ## Host option types
 
