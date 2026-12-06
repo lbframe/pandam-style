@@ -2296,6 +2296,7 @@ function runRsbuildPackageChecks(consumerDir, packages, commandLog) {
   );
   assert.deepEqual([...new Set(compilerImports)].sort(), [
     '@pandamstyle/compiler',
+    '@pandamstyle/compiler/agent',
     '@pandamstyle/compiler/host',
   ]);
   assert(!/__internal|@rspack\/core\/|@rsbuild\/core\//.test(source));

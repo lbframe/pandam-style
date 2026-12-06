@@ -210,7 +210,7 @@ function reuseKeyOf(inputs, positions, vocabularyShape) {
  *   definition again for private ordinals and runs only when there are
  *   issues, which are never remembered.
  */
-export function buildSemantics(definition, vocabularyShape) {
+export function buildSemantics(definition, vocabularyShape, collected) {
   if (isMetalessCopy(definition)) {
     count('metadata_skips');
     return { semantics: EMPTY_SEMANTICS, diagnostics: [] };
@@ -220,7 +220,7 @@ export function buildSemantics(definition, vocabularyShape) {
     entities: inputs,
     positions,
     unreadable,
-  } = collectMetaInputs(definition);
+  } = collected ?? collectMetaInputs(definition);
   if (unreadable) {
     const diagnose = createMetadataReporter({
       order: new Map(),

@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 122,
-    "retain": 82,
+    "total": 124,
+    "retain": 84,
     "retainByClass": {
-      "agent": 70,
+      "agent": 72,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -1145,6 +1145,26 @@
       "function": "Fails the module so the host never serves an invalid revision.",
       "workflow": "check during host build (correctness)",
       "evidence": "host contract (ADR 0010). The display is Vite-owned; the agent channel is #14 (requirement T5)"
+    },
+    {
+      "id": "HOST-rsbuild-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Rsbuild `pandamstyle({ agent })` and `PandamStyleRsbuildOptions.agent`",
+      "location": "packages/rsbuild/src/index.js; packages/rsbuild/types/index.d.ts",
+      "function": "Advertise the same project session used by Rspack and grant consultation or opt-in audit materialization.",
+      "workflow": "attach to dev or an in-progress build and reconnect after restart",
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs"
+    },
+    {
+      "id": "HOST-rsbuild-agent-bridge-warning",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Rsbuild host logger JSON with `pandamstyle: agent-bridge` and a bounded reason",
+      "location": "packages/rsbuild/src/index.js",
+      "function": "Report refused or failed bridge startup and cleanup while the host maintains its lifecycle.",
+      "workflow": "diagnose a missing owner from the host log",
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs tests runtime-directory overlap; packages/rsbuild/test/owner-build.test.mjs injects a close fault"
     },
     {
       "id": "HOST-rsbuild-reload",
