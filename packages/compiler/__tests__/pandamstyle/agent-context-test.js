@@ -16,6 +16,7 @@ const {
   readReferenced,
   sha256,
 } = require('./agent-helpers');
+const { openDiscoveryFixture } = require('./discovery-fixture');
 
 const address = (address) => ({ kind: 'address', address });
 const index = (index) => ({ kind: 'index', index });
@@ -138,7 +139,13 @@ async function walk(project, first) {
         sectionTotal += counts.total;
         sectionBytes += counts.bytes;
       } else {
-        expect(counts).toEqual({ state: 'not-requested' });
+        expect(counts).toEqual(
+          section === 'convention' &&
+            summary.level === 'examples' &&
+            summary.usage.state === 'unavailable'
+            ? summary.usage
+            : { state: 'not-requested' },
+        );
         expect(inSection).toEqual([]);
       }
     }
@@ -784,7 +791,7 @@ test('file and region continuations use sorted revision indexes and preserve unr
     expect(ordinal).toBeGreaterThanOrEqual(0);
     const first = await project.dispatch('context', input);
     const result = assertPage(first);
-    expect(result.summary.contextVersion).toBe(2);
+    expect(result.summary.contextVersion).toBe(3);
     expect(result.summary.inputs.files).toEqual({
       given: 9,
       resolved: 2,
@@ -804,7 +811,10 @@ test('file and region continuations use sorted revision indexes and preserve unr
         region(none, 2, 4),
       ],
     });
-    expect((await walk(project, first)).records).toHaveLength(2);
+    const records = (await walk(project, first)).records;
+    expect(
+      records.some(({ selection }) => selection.via === 'file-usage'),
+    ).toBe(true);
     for (const selector of misses) {
       const byName = assertPage(
         await project.dispatch('context', {
@@ -892,10 +902,18 @@ test('an unresolved import supplies no observations but retains covered file and
       await project.dispatch('context', {
         rev,
         task: { files: [page], regions: [region(page, 4, 8)] },
+        level: 'examples',
         budget,
       }),
     );
     expect(response.summary.inputs.files.resolved).toBe(1);
+    expect(response.summary.usage).toEqual({
+      state: 'unavailable',
+      reason: 'usage-unavailable',
+    });
+    expect(response.summary.sections.convention).toEqual(
+      response.summary.usage,
+    );
     expect(response.summary.inputs.regions).toEqual({
       given: 1,
       resolved: 1,
@@ -915,6 +933,10 @@ test('file resolution is independent of whether a private hoisted reference comp
   const project = await openAgentProject('neg-private-token', {
     prepare(fixture) {
       fs.writeFileSync(
+        fixture.src('src/neighbour.js'),
+        "import { create, token } from '../generated/design.pandamstyle';\nexport const styles = create({ page: { padding: token('spacing.sm') } });",
+      );
+      fs.writeFileSync(
         fixture.src('src/page.js'),
         [
           "import { create, token } from '../generated/design.pandamstyle';",
@@ -927,7 +949,7 @@ test('file resolution is independent of whether a private hoisted reference comp
   try {
     const task = {
       files: [file('src/page.js')],
-      regions: [region(fileIndex(0), 2, 3)],
+      regions: [region(file('src/page.js'), 2, 3)],
     };
     const responses = [];
     for (const present of [true, false]) {
@@ -947,12 +969,200 @@ test('file resolution is independent of whether a private hoisted reference comp
       const response = await project.dispatch('context', {
         rev,
         task,
-        level: 'summary',
+        level: 'examples',
         budget,
       });
       responses.push(assertPage(response));
     }
     expect(responses[0]).toEqual(responses[1]);
+    expect(responses[0].summary.usage).toEqual({
+      state: 'observed',
+      files: 1,
+      observed: 0,
+    });
+    expect(
+      responses[0].page.records.some(
+        ({ selection }) => selection.via === 'file-usage',
+      ),
+    ).toBe(false);
+    expect(
+      responses[0].page.records.find(({ section }) => section === 'convention')
+        .body,
+    ).toMatchObject({
+      file: 'src/page.js',
+      neighbours: { observed: 1, using: 1 },
+      self: 'unknown',
+    });
+    expect(JSON.stringify(responses)).not.toContain('scopeGhost');
+  } finally {
+    await project.close();
+  }
+});
+
+test('positive scoped usage selects supporting contracts and links inferred conventions to published details', async () => {
+  const use = (id, up = '..') =>
+    `import { create, token } from '${up}/generated/design.pandamstyle';\nexport const styles = create({ page: { padding: token('${id}') } });`;
+  const small = { token: 'spacing.sm' };
+  const project = await openDiscoveryFixture(
+    {
+      systemId: 'context-usage',
+      tokens: { spacing: { sm: { value: '4px' }, lg: { value: '8px' } } },
+    },
+    {
+      'a.js': use('spacing.sm'),
+      'b.js': use('spacing.sm'),
+      'clean.js': 'export const page = 1;',
+      'error.js': use('spacing.absent'),
+      'nested/z.js': use('spacing.sm', '../..'),
+    },
+  );
+  try {
+    const rev = await project.revision();
+    expect((await project.session.validate(rev)).ok).toBe(false);
+    const task = {
+      files: [file('src/a.js')],
+      regions: [region(file('src/a.js'), 99, 99)],
+    };
+    const input = {
+      rev,
+      task,
+      level: 'examples',
+      budget: { bytes: 1024, items: 1 },
+    };
+    const snapshot = await project.dispatch('context', input);
+    const { records } = await walk(project, snapshot);
+    expect(snapshot.result.summary.usage).toEqual({
+      state: 'observed',
+      files: 1,
+      observed: 1,
+    });
+    const contract = records.find(({ section }) => section === 'contract');
+    expect(contract).toMatchObject({
+      body: { entity: small },
+      selection: { class: 'supporting', via: 'file-usage' },
+    });
+    const entity = index(contract.body.entityIndex);
+    const query = await project.dispatch('query', {
+      rev,
+      filter: { usage: { state: 'used', file: 'src/a.js' } },
+    });
+    expect(
+      query.result.page.records.map(({ entityIndex }) => entityIndex),
+    ).toEqual([entity.index]);
+    const convention = records.find(({ section }) => section === 'convention');
+    expect(convention).toMatchObject({
+      subject: { file: 0, entity: entity.index },
+      basis: 'inferred',
+      binding: 'revision',
+      selection: { class: 'supporting', via: 'neighbours' },
+      body: {
+        file: 'src/a.js',
+        entityIndex: entity.index,
+        neighbours: { observed: 2, using: 1 },
+        self: 'uses',
+      },
+    });
+    const explicit = assertPage(
+      await project.dispatch('context', {
+        ...input,
+        budget,
+        task: { ...task, entities: [entity], objective: { text: 'spacing' } },
+      }),
+    );
+    expect(explicit.page.records[0]).toMatchObject({
+      body: contract.body,
+      digest: contract.digest,
+      selection: { class: 'essential', via: 'entity-input' },
+    });
+    const lexical = assertPage(
+      await project.dispatch('context', {
+        ...input,
+        budget,
+        task: { ...task, objective: { text: 'spacing' } },
+      }),
+    );
+    expect(lexical.page.records[0]).toEqual(contract);
+    for (const [name, self, observed] of [
+      ['clean.js', 'does-not-use', 1],
+      ['error.js', 'unknown', 0],
+    ]) {
+      const response = assertPage(
+        await project.dispatch('context', {
+          ...input,
+          budget,
+          task: { files: [file(`src/${name}`)] },
+        }),
+      );
+      expect(response.summary.usage).toEqual({
+        state: 'observed',
+        files: 1,
+        observed,
+      });
+      expect(
+        response.page.records.some(
+          ({ selection }) => selection.via === 'file-usage',
+        ),
+      ).toBe(false);
+      expect(
+        response.page.records.find(({ section }) => section === 'convention')
+          .body.self,
+      ).toBe(self);
+    }
+    const details = await project.dispatch('query.usages', { rev, entity });
+    expect(details.result.page.records).toEqual([
+      { file: 'src/a.js' },
+      { file: 'src/b.js' },
+      { file: 'src/nested/z.js' },
+    ]);
+    for (const item of [contract, convention]) {
+      const read = await readReferenced(project.dispatch, {
+        operation: 'records.read',
+        view: 'compact',
+        input: {
+          rev,
+          address: {
+            kind: 'context-item',
+            section: item.section,
+            subject: item.subject,
+            selection: item.selection,
+          },
+          page: { offset: 0, limit: 31 },
+        },
+      });
+      expect(read.text).toBe(compiler.canonicalJson(item));
+      expect(read.sha256).toBe(sha256(read.text));
+    }
+    const summary = assertPage(
+      await project.dispatch('context', { ...input, level: 'summary' }),
+    );
+    expect(summary.page.records).toEqual([]);
+    expect(summary.summary.usage.state).toBe('not-requested');
+    project.write('a.js', 'export const page = 1;');
+    await project.session.applyChanges(emptyMutation(rev));
+    const next = await project.revision();
+    expect(
+      (await follow(project.dispatch, snapshot.references[0])).failure.reason,
+    ).toBe('revision-mismatch');
+    expect(
+      (await project.dispatch('query.usages', { rev, entity })).failure.reason,
+    ).toBe('revision-mismatch');
+    expect(
+      (await project.dispatch('context', { ...input, rev: next })).failure
+        .reason,
+    ).toBe('not-validated');
+    await project.session.validate(next);
+    const updated = assertPage(
+      await project.dispatch('context', { ...input, rev: next, budget }),
+    );
+    expect(
+      updated.page.records.some(
+        ({ selection }) => selection.via === 'file-usage',
+      ),
+    ).toBe(false);
+    expect(
+      updated.page.records.find(({ section }) => section === 'convention').body
+        .self,
+    ).toBe('does-not-use');
   } finally {
     await project.close();
   }

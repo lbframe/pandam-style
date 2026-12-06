@@ -58,6 +58,8 @@ import {
   REVISION_INPUT,
   REVISION_OUTPUT,
   str,
+  USAGE_COVERAGE,
+  USAGE_STATE,
   V1_DOCUMENT,
   VIEWS,
   WITHHELD,
@@ -199,7 +201,7 @@ export const SCHEMA_FAILURE_KEYWORDS = Object.freeze([
   'maxItems',
 ]);
 
-/** `maxLength` → `schema-max-length`: reasons are kebab-case ids. */
+/** `maxLength` becomes `schema-max-length`: reasons are kebab-case ids. */
 export function schemaFailureReason(keyword) {
   return `schema-${keyword.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}`;
 }
@@ -270,6 +272,12 @@ const QUERY_INPUT_ERRORS = contract(
   'invalid-input',
   AgentCodes.INVALID_REQUEST,
   ['too-many-terms', 'ill-formed-text', 'text-not-normalized', 'invalid-kinds'],
+);
+
+const USAGE_UNAVAILABLE = contract(
+  'constraint-violation',
+  Codes.INVALID_REVISION,
+  ['usage-unavailable'],
 );
 
 const SESSION_INITIALIZED = {
@@ -603,6 +611,7 @@ const ENTRIES = [
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
       QUERY_INPUT_ERRORS,
+      USAGE_UNAVAILABLE,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'index-out-of-range',
         'no-candidate-domain',
@@ -706,6 +715,41 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       DESIGN_SYSTEM_UNAVAILABLE,
       QUERY_INPUT_ERRORS,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'query.usages',
+    status: 'implemented',
+    owner: 'AG-04.1 #19',
+    summary:
+      'Pages the files observed using one consumer entity in the validated current revision, with the usage state and analysis coverage.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+      { id: 'revision-validated', outcome: 'invalid-input' },
+    ],
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj(
+      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      ['rev', 'entity'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      entityIndex: int(0),
+      support: enumOf(['file', 'unsupported']),
+      state: USAGE_STATE,
+      coverage: USAGE_COVERAGE,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-entity']),
     ],
     retry: SAFE,
   }),
@@ -745,7 +789,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-05.1 #20',
     summary:
-      'Resolves file and region selectors and returns revision-bound consumer contracts for selected entities and an optional lexical objective, with exact record budgets and explicit essential coverage.',
+      'Returns revision-bound consumer contracts for explicit entities, observed file usage and lexical objectives, with exact budgets and explicit essential coverage. Examples can include inferred conventions.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
@@ -1284,6 +1328,7 @@ const REFERENCE_TARGETS = [
   'check',
   'describe',
   'query',
+  'query.usages',
   'context',
   'audit.compute',
   'diagnostics.candidates',

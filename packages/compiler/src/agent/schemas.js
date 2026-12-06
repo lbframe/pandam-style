@@ -40,6 +40,7 @@ export const RECORD_LISTS = Object.freeze([
   'audit-entries',
   'entities',
   'matches',
+  'usages',
   'context',
 ]);
 
@@ -176,13 +177,16 @@ export const CONTEXT_SECTIONS = Object.freeze([
   'verification',
   'guidance',
   'example',
+  'convention',
 ]);
 export const CONTEXT_VIAS = Object.freeze([
   'entity-input',
   'parent',
   'always',
+  'file-usage',
   'objective',
   'of-selected',
+  'neighbours',
 ]);
 export const CONTEXT_LEVELS = Object.freeze([
   'summary',
@@ -225,12 +229,21 @@ export const QUERY_SELECTORS = {
         ['module'],
       ),
       deprecation: enumOf(['include', 'exclude', 'only']),
+      usage: obj(
+        {
+          state: enumOf(['used', 'unused']),
+          file: str(4096, { minLength: 1 }),
+        },
+        ['state'],
+      ),
     },
     [],
   ),
 };
 
 const RESOLUTION = enumOf(['known', 'unknown']);
+export const USAGE_COVERAGE = obj({ files: int(0), observed: int(0) });
+export const USAGE_STATE = enumOf(['used', 'unused', 'unknown']);
 export const QUERY_SUMMARY = obj({
   lexicalVersion: int(1),
   terms: arr(QUERY_SELECTORS.text, 16),
@@ -258,7 +271,17 @@ export const QUERY_SUMMARY = obj({
     },
     [],
   ),
-  usage: obj({ state: constant('not-requested') }),
+  usage: oneOf(
+    obj({ state: constant('not-requested') }),
+    obj(
+      {
+        state: constant('observed'),
+        coverage: USAGE_COVERAGE,
+        file: enumOf(['observed', 'not-observed', 'unknown']),
+      },
+      ['state', 'coverage'],
+    ),
+  ),
 });
 
 export const RECORD_ADDRESS = oneOf(
@@ -272,6 +295,7 @@ export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('bootstrap'), index: int(0) }),
   obj({ kind: constant('audit-entry'), index: int(0) }),
   obj({ kind: constant('entity'), index: int(0) }),
+  obj({ kind: constant('usage'), entity: int(0), index: int(0) }),
   obj({ kind: constant('match'), ...QUERY_SELECTORS, index: int(0) }, [
     'kind',
     'index',
@@ -283,6 +307,7 @@ export const RECORD_ADDRESS = oneOf(
       obj({ entity: int(0) }),
       obj({ step: int(0) }),
       obj({ entity: int(0), example: int(0) }),
+      obj({ file: int(0), entity: int(0) }),
     ),
     selection: obj({
       class: enumOf(['essential', 'supporting']),
