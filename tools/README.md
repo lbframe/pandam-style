@@ -63,6 +63,29 @@ observations. CI retains the installation report and the versioned conformance
 result together. The final tarball row uses `external-evidence-unavailable`
 while the two locally observed rows use `passed`.
 
+## Local release-candidate archives
+
+After installing workspace dependencies, run
+`node tools/pms/package-qualification.js --candidate-archives <output-dir>`.
+Use an output directory dedicated to the run. The command builds the compiler,
+packs all six packages and saves the inspected archives alongside `report.json`.
+The report records each archive's SHA-256, npm integrity, audited manifest and
+file inventory. It checks the common release version, exact internal runtime
+dependency pins, required files, exports and executable targets. It also
+inspects the packed core's module references and runtime dependency boundary.
+
+The command installs those tarballs in an external fixture with workspace
+package sources unavailable and lifecycle scripts disabled. It checks the
+installed dependency paths, npm lockfile integrity and installed files against
+the archives. The report links the install result to the archive and lockfile
+digests and the output retains the lockfile. A failed stage exits nonzero and
+leaves later stages marked `not-run`. SDK, CLI, MCP, host modes, static CSS,
+CSP, consumer migrations and final release qualification require their own
+evidence. Publication remains blocked.
+
+Run the archive mutation fixtures with
+`node --test tools/pms/__tests__/candidate-archives.test.mjs`.
+
 ## Qualification browser
 
 The semantic oracle and the Next and Rsbuild qualifications launch a system
