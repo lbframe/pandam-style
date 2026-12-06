@@ -9,6 +9,7 @@ import { auditCompute, auditMaterialize, auditRead } from './audit.js';
 import { check } from './check.js';
 import { describe } from './describe.js';
 import { discover } from './discover.js';
+import { impact } from './impact.js';
 import {
   diagnosticsAffected,
   diagnosticsCandidates,
@@ -33,6 +34,7 @@ export const HANDLERS = Object.freeze({
   discover,
   check,
   describe,
+  impact,
   'diagnostics.candidates': diagnosticsCandidates,
   'diagnostics.compare': diagnosticsCompare,
   'diagnostics.affected': diagnosticsAffected,

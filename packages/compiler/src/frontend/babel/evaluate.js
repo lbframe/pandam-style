@@ -139,6 +139,7 @@ export function createUsageContext({
     // They are populated by the same binding-resolved transform that consumes
     // the design system, so no host or parallel parser invents dependencies.
     semanticUnits: new Set(),
+    semanticUseSites: new Map(),
   };
 }
 
@@ -164,8 +165,18 @@ export function assignOwn(target, source) {
   return target;
 }
 
-export function addSemanticUnit(ctx, unit) {
+export function addSemanticUnit(ctx, unit, nodePath) {
   ctx.semanticUnits?.add(unit);
+  const { start, end } = nodePath?.node ?? {};
+  if (!Number.isInteger(start) || !Number.isInteger(end)) return;
+  let sites = ctx.semanticUseSites.get(unit);
+  if (sites == null) {
+    sites = new Map();
+    ctx.semanticUseSites.set(unit, sites);
+  }
+  // The evaluator may resolve the same authored token through several uses
+  // of a local constant. Preserve its authored site once.
+  sites.set(start, { start, end });
 }
 
 function pushDiag(ctx, diag) {
@@ -707,7 +718,7 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
       return nonStatic(ctx, args[0], 'token() expects a static token path');
     }
     if (origin != null) ctx.origins.set(origin, locationOf(args[0], ctx));
-    addSemanticUnit(ctx, `token:${argRes.value}`);
+    addSemanticUnit(ctx, `token:${argRes.value}`, nodePath);
     addSemanticUnit(ctx, 'runtime-identity');
     return mintTokenRef(argRes.value);
   }

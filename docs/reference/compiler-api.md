@@ -101,6 +101,40 @@ does not publish. In both modes the build report records each profile as
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
 [browser targets](../architecture/ce-01.1-browser-targets.md).
 
+### Impact
+
+`impact({ rev, entity, page? })` is a consult operation on the current,
+validated Project Service revision. It uses the same public address or index
+as `describe`. Its envelope carries the project, session, revision,
+design-system ID and public discovery digest. `entityIndex`, `entityDigest`
+and `origin` identify the `describe` record in that same snapshot. The digest
+identifies the public projection. The revision is required even if that
+projection stays identical after an authored value changes.
+
+The `usage-sites` page reports compiler-resolved token calls, recipe calls,
+theme accesses and pattern calls. Each dependency on the selected shared entity
+has a project-relative `file`, a SHA-256 `sourceDigest` of the exact UTF-8 text
+used by the compiler, and a half-open `region: { start, end }` in UTF-16 code
+units of that text. A hoisted call has one authored site even if multiple
+declarations consume it. A recipe call's site identifies use of the recipe
+without predicting its runtime variant. Offset references preserve the entity
+by index and the exact revision. An oversized record can be read with
+`records.read` at its `usage-site` address.
+
+`complete` means the direct compiler sites for a supported entity in the
+analysed coverage are available. `partial` includes only the independently
+analysed, mapped sites when files fail or evidence is missing. `unknown`
+means the entity kind is untracked or analysis did not run. `limitations`
+names the coverage gaps, and an empty page in `partial` or `unknown` does
+not establish absence of usages. Private and absent entity addresses have the
+same refusal. Impact performs no validation, live source reads or writes.
+
+This scope excludes transitive effects through other definitions, local
+declaration and composition use graphs, bundler reachability, runtime
+selection, browser capability and application outcome. A consumer of the
+facts must keep source and revision identities when attaching separate CSS,
+rendered DOM or behavior evidence.
+
 ## Generated artifacts
 
 The compiler produces generated JavaScript, types, manifest, CSS and artifact

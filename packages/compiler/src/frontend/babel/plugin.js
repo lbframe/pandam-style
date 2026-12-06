@@ -587,6 +587,8 @@ export function pandamstyleBabelPlugin(api) {
           pluginPass.file.metadata.pandamstyleSemanticUnits = [
             ...ctx.semanticUnits,
           ].sort();
+          pluginPass.file.metadata.pandamstyleSemanticUseSites =
+            ctx.semanticUseSites;
 
           count('diagnostics', ctx.diags.length);
           if (ctx.diags.length > 0) {

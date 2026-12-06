@@ -805,24 +805,52 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'impact',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-09.1 #27',
     summary:
-      'Pages the usages and consequences of changing the named entities.',
+      'Pages direct compiler-resolved source sites for one shared entity, with revision-bound coverage limits.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [
       { kind: 'reads-registry' },
       { kind: 'reads-sources' },
       { kind: 'computes' },
     ],
     input: obj(
-      { rev: REVISION_INPUT, entities: arr(str(1024), 64), page: PAGE_INPUT },
-      ['rev', 'entities'],
+      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      ['rev', 'entity'],
     ),
-    output: obj({ page: AGENT_PAGE }),
+    output: obj({
+      page: AGENT_PAGE,
+      entityIndex: int(0),
+      entityDigest: { type: 'string', format: 'sha256' },
+      origin: enumOf(['definition', 'compiler']),
+      scope: constant('direct-compiler-sites'),
+      completeness: enumOf(['complete', 'partial', 'unknown']),
+      limitations: arr(
+        enumOf([
+          'untracked-entity-kind',
+          'analysis-not-run',
+          'closure-incomplete',
+          'files-not-analysed',
+          'failed-files',
+          'unmapped-sites',
+        ]),
+        6,
+      ),
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
     errors: [
       ...REVISION_IDENTITY_ERRORS,
-      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-entity']),
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-entity',
+        'index-out-of-range',
+      ]),
     ],
     retry: SAFE,
   }),
@@ -1316,6 +1344,7 @@ const ENTRIES = [
 const REFERENCE_TARGETS = [
   'check',
   'describe',
+  'impact',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',
