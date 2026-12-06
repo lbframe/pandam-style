@@ -24,6 +24,12 @@ const { builtinModules } = require('node:module');
 const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 const { qualifyProductionTree } = require('./optional-orphans.js');
+const {
+  hasOverlayMarker,
+  inventoryRows,
+  overlayFiles,
+  recordViteSurfaces,
+} = require('./packed-surface.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
@@ -633,8 +639,7 @@ function resolveInstalledPackage(parentDir, name) {
   }
 }
 
-function installedDependencyGraph(consumerDir) {
-  const roots = Object.keys(EXPECTED);
+function installedDependencyGraph(consumerDir, roots) {
   const visited = new Map();
   const queue = roots.map((name) => ({
     name,
@@ -1403,8 +1408,12 @@ function assertBrowserSafety(consumerDir, unpackedPackages) {
   return { pass: true, inspected };
 }
 
-function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
-  const packages = installedDependencyGraph(consumerDir);
+function assertNoRepositoryLeak(
+  consumerDir,
+  repositoryRoot,
+  packageNames = Object.keys(EXPECTED),
+) {
+  const packages = installedDependencyGraph(consumerDir, packageNames);
   assert.deepEqual(
     packages.missing,
     [],
@@ -1441,7 +1450,7 @@ function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
     [],
     'installed production graph contains local/workspace dependency specs',
   );
-  for (const name of Object.keys(EXPECTED)) {
+  for (const name of packageNames) {
     const installed = resolveInstalledPackage(consumerDir, name);
     assert(installed, `${name} is not installed`);
     assert(
@@ -1458,7 +1467,7 @@ function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
     workspaceFileReferences: workspaceSpecs,
     repositoryPathLeakage: leakedPaths,
     installedPandamStyleRealpaths: Object.fromEntries(
-      Object.keys(EXPECTED).map((name) => [
+      packageNames.map((name) => [
         name,
         resolveInstalledPackage(consumerDir, name),
       ]),
@@ -2173,7 +2182,12 @@ function licenseAndProvenanceReport(packages) {
   };
 }
 
-function runVitePackageChecks(consumerDir, packages, commandLog) {
+function runVitePackageChecks(
+  consumerDir,
+  packages,
+  commandLog,
+  packedSurface = false,
+) {
   const source = fs.readFileSync(
     path.join(packages['@pandamstyle/vite'].first.packageDir, 'src/index.js'),
     'utf8',
@@ -2224,9 +2238,10 @@ assert.equal(typeof plugin, 'object');
 await assert.rejects(import('@pandamstyle/vite/src/index.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
 const require = createRequire(import.meta.url);
 const realpath = fs.realpathSync(path.dirname(require.resolve('@pandamstyle/vite/package.json')));
+let client;
 {
   const { createServer, build } = await import('vite');
-  const config = { root, configFile: false, logLevel: 'silent', plugins: [adapter.pandamstyle(options)], server: { port: 0, host: '127.0.0.1' }, build: { outDir: './dist' } };
+  const config = { root, configFile: false, logLevel: 'silent', plugins: [plugin], server: { port: 0, host: '127.0.0.1' }, build: { outDir: './dist' } };
   const server = await createServer(config);
   try {
     await server.listen();
@@ -2237,32 +2252,58 @@ const realpath = fs.realpathSync(path.dirname(require.resolve('@pandamstyle/vite
     assert.equal(response.status, 200);
     await response.text();
     await server.waitForRequestsIdle();
+    if (process.argv.includes('--packed-surface')) {
+      const id = plugin.resolveId('virtual:pandamstyle/client');
+      assert(id, 'Vite client did not resolve');
+      const source = await plugin.load(id);
+      assert(typeof source === 'string' && source.length > 0, 'Vite client source is missing');
+      // Run the delivered module with only the DOM and Vite HMR calls it needs.
+      const harness = [
+        'const handlers = new Map();',
+        'const link = { href: "" };',
+        'let accepted = false;',
+        'let selector;',
+        'const document = { querySelector(value) { selector = value; return link; } };',
+        'import.meta.hot = { accept() { accepted = true; }, on(event, handler) { handlers.set(event, handler); } };',
+      ].join('\n');
+      const exercise = [
+        'const beforeHref = link.href;',
+        'handlers.get("pandamstyle:css-update")?.({ revision: { sessionId: "ag-13.3", revisionId: 7 } });',
+        'export default { accepted, selector, beforeHref, afterHref: link.href, listeners: [...handlers.keys()] };',
+      ].join('\n');
+      const moduleUrl = 'data:text/javascript;base64,' + Buffer.from([harness, source, exercise].join('\n')).toString('base64');
+      client = { source, ...(await import(moduleUrl)).default };
+    }
   } finally { await server.close(); }
   await build({ ...config, plugins: [adapter.pandamstyle(options)] });
   for (const file of ['design.js', 'design.d.ts', 'manifest.json', 'styles.css', 'artifacts.json']) assert(fs.existsSync(path.join(root, 'generated', file)));
-  console.log(JSON.stringify({ node: process.version, import: 'passed', construction: 'passed', realpath, privateSubpath: 'rejected', integrationSupported: true, dev: 'passed', transform: 'passed', production: 'passed', canonicalSet: 'passed' }));
+  console.log(JSON.stringify({ node: process.version, import: 'passed', construction: 'passed', realpath, privateSubpath: 'rejected', integrationSupported: true, dev: 'passed', transform: 'passed', production: 'passed', canonicalSet: 'passed', client }));
 }
 `,
   );
-  const runtimes = [
-    {
-      binary: path.join(consumerDir, 'node_modules/node/bin/node'),
-      expected: 'v22.12.0',
-    },
-    {
-      binary: path.join(consumerDir, 'node_modules/node24/bin/node'),
-      expected: 'v24.21.0',
-    },
-    { binary: process.execPath, expected: 'v22.22.0' },
-  ];
+  const runtimes = packedSurface
+    ? [{ binary: process.execPath, expected: process.version }]
+    : [
+        {
+          binary: path.join(consumerDir, 'node_modules/node/bin/node'),
+          expected: 'v22.12.0',
+        },
+        {
+          binary: path.join(consumerDir, 'node_modules/node24/bin/node'),
+          expected: 'v24.21.0',
+        },
+        { binary: process.execPath, expected: 'v22.22.0' },
+      ];
   const matrix = runtimes.map((runtime) => {
     assert.equal(
       requireSuccess(runtime.binary, ['--version']).stdout.trim(),
       runtime.expected,
     );
-    const result = requireSuccess(runtime.binary, [script], {
-      cwd: consumerDir,
-    });
+    const result = requireSuccess(
+      runtime.binary,
+      packedSurface ? [script, '--packed-surface'] : [script],
+      { cwd: consumerDir },
+    );
     commandLog.push({
       name: `external-vite-${runtime.expected}`,
       exitCode: 0,
@@ -2806,9 +2847,98 @@ async function withPackageSourcesUnavailable(scratchRoot, callback) {
   }
 }
 
+async function qualifyPackedSurface(report, scratchRoot, consumerDir) {
+  const inventoryPath = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
+  const inventoryBytes = fs.readFileSync(path.join(REPO, inventoryPath));
+  report.inventory = { path: inventoryPath, sha256: sha256(inventoryBytes) };
+  report.rows = inventoryRows(JSON.parse(inventoryBytes));
+
+  buildCompiler(report.commandLog);
+  const names = [
+    '@pandamstyle/core',
+    '@pandamstyle/compiler',
+    '@pandamstyle/vite',
+  ];
+  const packages = {};
+  for (const name of names) {
+    const first = packOne(
+      name,
+      path.join(scratchRoot, 'tarballs', EXPECTED[name].slug),
+      'first',
+      report.commandLog,
+    );
+    packages[name] = { first };
+    const evidence = {
+      archiveSha256: sha256(fs.readFileSync(first.archive)),
+      npmPack: first.packReport,
+    };
+    report.packages[name] = evidence;
+    assertTarballContents(name, first.inventory);
+    evidence.manifest = packageManifestAudit(
+      name,
+      first.manifest,
+      first.packageDir,
+    );
+  }
+  const viteName = '@pandamstyle/vite';
+  const packedOverlayFiles = overlayFiles(packages[viteName].first);
+  externalFixtureFiles(consumerDir);
+  const archives = names.map((name) => packages[name].first.archive);
+  const vite = await withPackageSourcesUnavailable(scratchRoot, () => {
+    const install = requireSuccess(
+      'npm',
+      ['install', '--ignore-scripts', '--no-audit', '--no-fund', ...archives],
+      { cwd: consumerDir },
+    );
+    report.commandLog.push({
+      name: 'external-install-packed-surface',
+      command:
+        'npm install --ignore-scripts --no-audit --no-fund <core.tgz> <compiler.tgz> <vite.tgz>',
+      exitCode: 0,
+      durationMs: install.durationMs,
+    });
+    const graph = assertNoRepositoryLeak(consumerDir, REPO, names);
+    for (const name of names) {
+      const { first } = packages[name];
+      assert.equal(
+        sha256(fs.readFileSync(first.archive)),
+        report.packages[name].archiveSha256,
+        `${name} archive changed during qualification`,
+      );
+      const installedFiles = fileInventory(
+        graph.installedPandamStyleRealpaths[name],
+      ).filter(({ path: file }) => !file.startsWith('node_modules/'));
+      assert.deepEqual(
+        installedFiles,
+        first.inventory,
+        `${name} installed files differ from the archive`,
+      );
+    }
+    report.installedDependencyGraph = graph;
+    return runVitePackageChecks(consumerDir, packages, report.commandLog, true);
+  });
+  const { client, ...runtime } = vite.matrix[0];
+  assert(client?.source, 'missing observation from the installed Vite client');
+  const { source, ...behavior } = client;
+  report.observations = {
+    viteClient: {
+      ...behavior,
+      runtime,
+      package: viteName,
+      archiveSha256: report.packages[viteName].archiveSha256,
+      clientSha256: sha256(source),
+      packedOverlayFiles,
+      clientOverlayMarker: hasOverlayMarker(source),
+    },
+  };
+  recordViteSurfaces(report.rows, report.observations.viteClient);
+}
+
 async function main() {
+  const packedSurface = process.argv[2] === '--packed-surface';
   const output = path.resolve(
-    process.argv[2] ??
+    process.argv[packedSurface ? 3 : 2] ??
+      (packedSurface ? 'out-pandamstyle/packed-surface' : undefined) ??
       process.env.PMS_PACKAGE_QUALIFICATION_OUT ??
       'evidence/phase-8-9-checkpoint/package-qualification',
   );
@@ -2828,7 +2958,9 @@ async function main() {
   fs.mkdirSync(tarballsRoot, { recursive: true });
   fs.mkdirSync(consumerDir, { recursive: true });
   const report = {
-    documentKind: 'pandamstyle-standalone-package-qualification-v1',
+    documentKind: packedSurface
+      ? 'pandamstyle-packed-surface-slice-v1'
+      : 'pandamstyle-standalone-package-qualification-v1',
     testedCommit,
     testedTree,
     startedAt: new Date().toISOString(),
@@ -2848,6 +2980,26 @@ async function main() {
           Number(process.versions.node.split('.')[1]) >= 12),
       `qualification tooling requires Node 22.12+, 24 or experimental 26 (found ${process.version})`,
     );
+    if (packedSurface) {
+      report.closure = 'open';
+      report.publication = 'blocked';
+      report.openInputs = [
+        'Remaining removals and replacements in #32',
+        'Complete inventory coverage, including unresolved decisions and migration',
+        'Final release-candidate tarballs and qualification against their exact hashes',
+      ];
+      report.workspaceDirty = Boolean(
+        requireSuccess('git', ['status', '--porcelain']).stdout.trim(),
+      );
+      await qualifyPackedSurface(report, scratchRoot, consumerDir);
+      report.status = 'passed';
+      report.completedAt = new Date().toISOString();
+      writeJson(reportPath, report);
+      process.stdout.write(
+        'packed surface slice: PASS (AG-13.3 closure open)\n',
+      );
+      return;
+    }
     buildCompiler(commandLog);
 
     const packages = {};

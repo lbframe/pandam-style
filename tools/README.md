@@ -41,6 +41,19 @@ The tools in this directory support PandamStyle development and qualification.
   <design.mjs>]` reports the catalog's bundle bytes and heap/RSS costs in the
   built compiler, with no verdict.
 
+## Packed surface qualification
+
+Run `node tools/pms/package-qualification.js --packed-surface <output-dir>`
+after installing workspace dependencies. The command builds the compiler,
+packs core, compiler and Vite, and exercises the installed Vite client in a
+temporary consumer with a browserless DOM and HMR fixture. `report.json` records
+SHA-256 digests for the [AG-13.1 inventory](../docs/architecture/ag-13.1-surface-inventory.v1.json),
+the archives and the observed client, plus inventory entries that still need
+proof. The command exits nonzero if a required
+input or observation is missing, the overlay is present, or CSS HMR no longer
+applies the revision. AG-13.3 remains open and publication remains blocked until
+the remaining AG-13.2 work and qualification of the final tarballs.
+
 ## Qualification browser
 
 The semantic oracle and the Next and Rsbuild qualifications launch a system
