@@ -171,6 +171,30 @@ A position identity is evidence only for the same file text. A null identity
 carries no continuity claim. Compare within the owning project and consume the
 current record's fixes on every revision.
 
+`diagnostics.compare` accepts a caller-supplied baseline and returns one record
+per entry, in baseline order. Pass the original revision as `baseline.origin`.
+Each entry carries `id`, `site`, `anchor`, `scope`, `sourceDigest`, `code`
+and `rule`. The comparison
+uses the validated revision in `rev`. It can establish resolution for a
+consumer file analysed by the compiler in a complete accepted revision.
+An observed removal takes precedence, then a refused anchor, an unavailable
+design system, and unavailable evidence. A caller can page the
+comparison by resending the baseline with `page.offset` set to the returned
+`page.nextOffset`. The response never repeats the baseline entries.
+
+Consumer lookups give private and absent tokens the same diagnostic. Recipe
+provenance uses slots from public recipes only. Agent consultations use a null
+registry digest, and the `check` document uses a null artifact digest. Audit
+consultations expose availability, coverage and freshness status with null
+byte counts and digests. The materialization receipt retains its attestation
+under its own grant. Generated files and the CLI build report have their own
+publication contracts and still carry their artifact identities.
+
+Unknown tokens and token-category mismatches in consumer files carry a
+placeholder repair and a discovery list of public tokens selected by the
+property's allowed categories. Use the same `expected` selector to page that
+list.
+
 For these records a `placeholder` describes an edit whose content requires
 validation. Discovery is reported through `expected.domain`, with entries, kind,
 total, truncation and its read selector. A `valid-choice` means the compiler

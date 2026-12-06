@@ -9,7 +9,11 @@ import { auditCompute, auditMaterialize, auditRead } from './audit.js';
 import { check } from './check.js';
 import { describe } from './describe.js';
 import { discover } from './discover.js';
-import { diagnosticsAffected, diagnosticsCandidates } from './lists.js';
+import {
+  diagnosticsAffected,
+  diagnosticsCandidates,
+  diagnosticsCompare,
+} from './lists.js';
 import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
 import { sessionAttach } from './session-attach.js';
@@ -30,6 +34,7 @@ export const HANDLERS = Object.freeze({
   check,
   describe,
   'diagnostics.candidates': diagnosticsCandidates,
+  'diagnostics.compare': diagnosticsCompare,
   'diagnostics.affected': diagnosticsAffected,
   'records.read': recordsRead,
   'audit.read': auditRead,
