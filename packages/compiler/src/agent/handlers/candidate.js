@@ -11,9 +11,6 @@ import {
   classifyError,
 } from '../../protocol/envelope.js';
 import { Codes } from '../../protocol/diagnostics.js';
-import { CandidateInputError } from '../../project/candidate/identity.js';
-import { createCandidateManager } from '../../project/candidate/manager.js';
-import { createCandidateWorkerJobs } from '../../project/candidate/worker-jobs.js';
 import { continuation, envelopePage, pack, pageWindow } from './pages.js';
 
 const outcomes = [
@@ -140,18 +137,14 @@ export function candidateOperation(operation) {
       try {
         if (scope.revoked()) return { reason: 'session-closed' };
         const base = operation === 'create' ? owner.capture(input.rev) : null;
-        const manager = owner.manager((getJobs) =>
-          createCandidateManager(
-            getJobs(() => createCandidateWorkerJobs(scope.limits)),
-            scope.limits,
-          ),
-        );
+        const manager = owner.manager(scope.createManager);
         return operation === 'create'
           ? manager.startCreate(base, input.changes, scope)
           : manager.operate(operation, input, scope, owner.revision, signal);
       } catch (error) {
-        if (!(error instanceof CandidateInputError)) throw error;
-        return { reason: error.reason };
+        const reason = scope.reasonOf(error);
+        if (reason == null) throw error;
+        return { reason };
       }
     });
     if (response.value.pending != null) {

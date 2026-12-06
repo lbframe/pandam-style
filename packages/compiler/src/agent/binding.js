@@ -6,7 +6,12 @@
  */
 
 import { AGENT_SESSION_HOOKS } from '../api/project.js';
-import { normalizeCandidateLimits } from '../project/candidate/manager.js';
+import { CandidateInputError } from '../project/candidate/identity.js';
+import {
+  createCandidateManager,
+  normalizeCandidateLimits,
+} from '../project/candidate/manager.js';
+import { createCandidateWorkerJobs } from '../project/candidate/worker-jobs.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
 import { mintCapability } from './capabilities.js';
 import { createDispatchCore } from './dispatch.js';
@@ -65,7 +70,13 @@ export async function createAgentBinding({
   });
   const candidateScope = Object.freeze({
     revoked: key.revoked,
-    limits: simulationLimits,
+    createManager: (getJobs) =>
+      createCandidateManager(
+        getJobs(() => createCandidateWorkerJobs(simulationLimits)),
+        simulationLimits,
+      ),
+    reasonOf: (error) =>
+      error instanceof CandidateInputError ? error.reason : null,
   });
   const core = createDispatchCore({
     registry,
