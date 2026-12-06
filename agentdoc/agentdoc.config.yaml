@@ -433,7 +433,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. This is reviewed protocol implementation evidence, not a fresh conformance test."
+    reason: "Source review finds bounded candidate and affected lists, structured repairs and revision fields in the v1 envelope. The private edit builder checks parser sites against captured source digests and accepts only compiler-attested choices or equivalents in its synthetic test contract. Wiring public diagnostics and candidate simulation remains planned. This is reviewed source evidence."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -446,6 +446,10 @@ reviewedOverrides:
         sha256: 339e36485010d0c2143ea15f8460fc6aae40acc425a839fc7d3dd977f0d3d842
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
+      - path: packages/compiler/src/agent/repair/edits.js
+        sha256: ac0fdc5a698af5a6169a0e66d9282f93ac614bf0eff645c242171688a7a13f35
+      - path: packages/compiler/__tests__/pandamstyle/repair-edits-test.js
+        sha256: 1aacac41144ab096a522e0518860013ff3d7d64a3e82dd6755f1d75fa4c5f9da
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair

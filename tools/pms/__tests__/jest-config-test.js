@@ -254,6 +254,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-02.2 owner entry and bridge lifecycle.
         'packages/compiler/__tests__/pandamstyle/agent-bridge-close-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
+        // AG-07.2 bounded AST repair preparation.
+        'packages/compiler/__tests__/pandamstyle/repair-edits-test.js',
       ].sort(),
     );
   });
