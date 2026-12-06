@@ -155,7 +155,7 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "The next adapter source and exported option types use public compiler/session and host-bridge interfaces with revision-bound artifacts. Framework and bundler lifecycle remain adapter responsibilities. This is source review, not a newly executed host qualification."
+    reason: "The Next adapter uses public compiler/session and host-bridge interfaces with revision-bound artifacts. The coordinator suite exercises OS output exclusion and recovery independently of the Linux bridge. This override pins adapter and test source."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/next/src/index.js
@@ -166,6 +166,8 @@ reviewedOverrides:
         sha256: 092aba8ff4350241d3dfbc35b2997a7bc64ee3a6b3b8691719031f8ba7edebbb
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
+      - path: packages/next/test/semantic-dev/coordinator.test.mjs
+        sha256: b3b694c13f58db4ce3de99a32eb31f7e2d9ec143d631659ba339a377266d586b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.constraints-publication-and-integrations
@@ -196,7 +198,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The obligation is retaining those checks; no product tests, build or qualification workloads were executed in this migration."
+    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The packed Next qualification checks Turbopack agent ownership and publication in separate development and strict processes. This override pins verification source."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -209,6 +211,12 @@ reviewedOverrides:
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
         sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+      - path: tools/pms/qualify-next.mjs
+        sha256: 0904fc7c3456c1f1ab02cda27e38a3716f3f4f5c3234fc835631e2b439d93c7f
+      - path: tools/pms/qualify-next-semantic-dev.mjs
+        sha256: 6c4cf5e68e5929468a39daecdf728e10f65cca360a0fa9aaa8dce6e80876ec05
+      - path: tools/pms/qualify-next-turbopack-agent.mjs
+        sha256: a11c5f8c5376443e49e82c70fcb127e59349f9451a59f28551af5f2e1ee123b0
   - fact: requirement-satisfaction
     subject: component:pandamstyle/automation
     key: requirement.constraints-documentation-integrity
