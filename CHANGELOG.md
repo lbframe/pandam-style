@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
+  overlay in the page. Agents and qualification tools that read diagnostics
+  should consume the structured `pandamstyle:diagnostics` event during Vite
+  development. SDK callers that catch a `PmsError` can read its `diagnostics`
+  field. Revision-bound CSS updates still use `pandamstyle:css-update`.
 - Compiler (AG-01.1, #8): a definition whose `systemId` is missing, not a
   string, empty or longer than 128 UTF-8 bytes now fails with the new
   `PMS_INVALID_DEFINITION` (rule `definition.system-id`) instead of
