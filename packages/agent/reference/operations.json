@@ -1,0 +1,5922 @@
+{
+  "compilerVersion": "0.1.0-alpha.1",
+  "protocol": "pandamstyle-agent",
+  "protocolVersion": 1,
+  "stringLengthUnit": "json-utf8-bytes",
+  "operations": [
+    {
+      "name": "protocol.operations",
+      "status": "implemented",
+      "owner": "AG-01.1",
+      "summary": "Negotiates the protocol version and describes every registered operation: status, grant, effects, error contracts, cancellation and retry; the detail view adds input and output schemas. With a capability, reports what it grants.",
+      "requires": {
+        "grant": null,
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "reads-registry"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_UNKNOWN_OPERATION",
+          "reasons": [
+            "unknown-operation"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": {
+        "kind": "offset",
+        "boundTo": "registry"
+      },
+      "cancellation": "none",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "protocolVersions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            "maxItems": 16
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 64
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              }
+            },
+            "required": [
+              "offset",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "protocol": {
+            "const": "pandamstyle-agent"
+          },
+          "protocolVersion": {
+            "const": 1
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "compact",
+                "detail"
+              ]
+            },
+            "maxItems": 2
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "stringLengthUnit": {
+                "const": "json-utf8-bytes"
+              },
+              "request": {
+                "type": "object",
+                "properties": {
+                  "maxRequestBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "maxDepth": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "maxStringBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "maxArrayItems": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "maxRequestBytes",
+                  "maxDepth",
+                  "maxStringBytes",
+                  "maxArrayItems"
+                ],
+                "additionalProperties": false
+              },
+              "compact": {
+                "type": "object",
+                "properties": {
+                  "maxResponseBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "recordCeiling": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "floor": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "frameMax": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "pageLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "candidatesPerDiagnostic": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "affectedEntries": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "maxResponseBytes",
+                  "recordCeiling",
+                  "floor",
+                  "frameMax",
+                  "pageLimit",
+                  "candidatesPerDiagnostic",
+                  "affectedEntries"
+                ],
+                "additionalProperties": false
+              },
+              "detail": {
+                "type": "object",
+                "properties": {
+                  "maxResponseBytes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "recordCeiling": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "floor": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "frameMax": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "pageLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "candidatesPerDiagnostic": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "affectedEntries": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "maxResponseBytes",
+                  "recordCeiling",
+                  "floor",
+                  "frameMax",
+                  "pageLimit",
+                  "candidatesPerDiagnostic",
+                  "affectedEntries"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "stringLengthUnit",
+              "request",
+              "compact",
+              "detail"
+            ],
+            "additionalProperties": false
+          },
+          "vocabularies": {
+            "type": "object",
+            "properties": {
+              "grants": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "consult",
+                    "publish",
+                    "mutate-sources",
+                    "extend-design-system",
+                    "materialize-audit",
+                    "load-config",
+                    "manage-session"
+                  ]
+                },
+                "maxItems": 16
+              },
+              "effects": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "reads-registry",
+                    "reads-sources",
+                    "reads-generated",
+                    "computes",
+                    "session-state",
+                    "session-lifecycle",
+                    "schedules",
+                    "writes-generated",
+                    "writes-audit",
+                    "writes-sources",
+                    "executes-config",
+                    "reads-owner-descriptors"
+                  ]
+                },
+                "maxItems": 16
+              },
+              "outcomes": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "success",
+                    "invalid-input",
+                    "constraint-violation",
+                    "unsupported-capability",
+                    "denied-access",
+                    "stale-revision",
+                    "cancelled",
+                    "internal-error",
+                    "owner-required"
+                  ]
+                },
+                "maxItems": 16
+              },
+              "stages": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "request",
+                    "bootstrap",
+                    "execution"
+                  ]
+                },
+                "maxItems": 8
+              },
+              "retry": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "never",
+                    "after-refresh",
+                    "same-request"
+                  ]
+                },
+                "maxItems": 8
+              }
+            },
+            "required": [
+              "grants",
+              "effects",
+              "outcomes",
+              "stages",
+              "retry"
+            ],
+            "additionalProperties": false
+          },
+          "granted": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "enum": [
+                "consult",
+                "publish",
+                "mutate-sources",
+                "extend-design-system",
+                "materialize-audit",
+                "load-config",
+                "manage-session"
+              ]
+            },
+            "maxItems": 16
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "pandamstyle-agent-page"
+              },
+              "list": {
+                "type": "string",
+                "enum": [
+                  "diagnostics",
+                  "candidates",
+                  "affected",
+                  "bootstrap",
+                  "operations",
+                  "audit-entries"
+                ]
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 256
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "withheld": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "diagnostic"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "candidate"
+                            },
+                            "domain": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category-index"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category"
+                                    },
+                                    "category": {
+                                      "type": "string",
+                                      "maxLength": 256,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "category"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "from-diagnostic"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "domain",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "affected"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "bootstrap"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "audit-entry"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "info"
+                      ]
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "format": "sha256"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "kind",
+              "list",
+              "offset",
+              "records",
+              "total",
+              "withheld"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "protocol",
+          "protocolVersion",
+          "views",
+          "limits",
+          "vocabularies",
+          "granted",
+          "page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "session.status",
+      "status": "implemented",
+      "owner": "AG-01.1",
+      "summary": "Reports the bound session: identities, whether it is initialized, and the last committed generation. A binding whose bootstrap failed returns that failure, as every operation does.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "reads-registry"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "initialized": {
+            "type": "boolean"
+          },
+          "generationId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "initialized",
+          "generationId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "check",
+      "status": "implemented",
+      "owner": "AG-01.1",
+      "summary": "Returns the validation verdict of the exact current revision as a protocol v1 document at offset 0, or an agent page of its diagnostics after. Reuses an existing verdict, so it never revokes a prepared publication.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "computes"
+        },
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "session-state",
+          "detail": "records-validation-verdict"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors",
+            "incomplete-validation",
+            "design-system-unavailable"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": null,
+          "reasons": [
+            "compiler-fault"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": {
+        "kind": "offset",
+        "boundTo": "revision"
+      },
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              }
+            },
+            "required": [
+              "offset",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "object",
+            "properties": {
+              "documentKind": {
+                "const": "pandamstyle-diagnostics-result"
+              },
+              "schemaVersion": {
+                "const": 1
+              },
+              "revision": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revisionId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "sessionId",
+                  "revisionId"
+                ],
+                "additionalProperties": false
+              },
+              "designSystem": {
+                "type": "object",
+                "properties": {
+                  "systemId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 768
+                  },
+                  "registryDigest": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "hex-digest"
+                  }
+                },
+                "required": [
+                  "systemId",
+                  "registryDigest"
+                ],
+                "additionalProperties": false
+              },
+              "abiVersion": {
+                "const": 1
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "completeness": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "complete",
+                      "partial",
+                      "unknown"
+                    ]
+                  },
+                  "scope": {
+                    "const": "declared-project"
+                  },
+                  "discovery": {
+                    "type": "string",
+                    "enum": [
+                      "full-discovery",
+                      "watcher",
+                      "verified-explicit"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "enum": [
+                      "filesystem-scan",
+                      "watcher-journal",
+                      "host-reported-set"
+                    ]
+                  },
+                  "resyncRequired": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "status",
+                  "scope",
+                  "discovery",
+                  "evidence",
+                  "resyncRequired"
+                ],
+                "additionalProperties": false
+              },
+              "diagnostics": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 256
+              },
+              "diagnosticsTotal": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "diagnosticsTruncated": {
+                "type": "boolean"
+              },
+              "affected": {
+                "type": "object",
+                "properties": {
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "format": "record"
+                    },
+                    "maxItems": 64
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "entries",
+                  "total",
+                  "truncated"
+                ],
+                "additionalProperties": false
+              },
+              "generation": {
+                "type": "object",
+                "properties": {
+                  "published": {
+                    "type": "boolean"
+                  },
+                  "generationId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "artifactRevision": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "projectId": {
+                        "type": "string",
+                        "maxLength": 1024
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "revisionId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "sessionId",
+                      "revisionId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "artifactDigest": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "hex-digest"
+                  },
+                  "associationRevision": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "projectId": {
+                        "type": "string",
+                        "maxLength": 1024
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "revisionId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "sessionId",
+                      "revisionId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "published",
+                  "generationId",
+                  "artifactRevision",
+                  "artifactDigest",
+                  "associationRevision"
+                ],
+                "additionalProperties": false
+              },
+              "milestones": {
+                "type": "object",
+                "properties": {
+                  "diagnosticsReady": {
+                    "type": "boolean"
+                  },
+                  "generationReady": {
+                    "type": "boolean"
+                  },
+                  "generationCommitted": {
+                    "type": "boolean"
+                  },
+                  "auditReportReady": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "diagnosticsReady",
+                  "generationReady",
+                  "generationCommitted",
+                  "auditReportReady"
+                ],
+                "additionalProperties": false
+              },
+              "audit": {
+                "type": "object",
+                "properties": {
+                  "requested": {
+                    "type": "boolean"
+                  },
+                  "materialized": {
+                    "type": "boolean"
+                  },
+                  "document": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 4352
+                  }
+                },
+                "required": [
+                  "requested",
+                  "materialized",
+                  "document"
+                ],
+                "additionalProperties": false
+              },
+              "incremental": {
+                "type": "object",
+                "properties": {
+                  "fullFallback": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "fullFallback",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "documentKind",
+              "schemaVersion",
+              "revision",
+              "designSystem",
+              "abiVersion",
+              "ok",
+              "completeness",
+              "diagnostics",
+              "diagnosticsTotal",
+              "diagnosticsTruncated",
+              "affected",
+              "generation",
+              "milestones",
+              "audit",
+              "incremental"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "pandamstyle-agent-page"
+              },
+              "list": {
+                "type": "string",
+                "enum": [
+                  "diagnostics",
+                  "candidates",
+                  "affected",
+                  "bootstrap",
+                  "operations",
+                  "audit-entries"
+                ]
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 256
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "withheld": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "diagnostic"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "candidate"
+                            },
+                            "domain": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category-index"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category"
+                                    },
+                                    "category": {
+                                      "type": "string",
+                                      "maxLength": 256,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "category"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "from-diagnostic"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "domain",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "affected"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "bootstrap"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "audit-entry"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "info"
+                      ]
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "format": "sha256"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "kind",
+              "list",
+              "offset",
+              "records",
+              "total",
+              "withheld"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diagnostics.candidates",
+      "status": "implemented",
+      "owner": "AG-01.1",
+      "summary": "Pages the public candidate domain of one token category from the current revision's own design system. The category is selected by its index in the revision's category enumeration, by name, or from a diagnostic's expected category.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "design-system-current",
+          "outcome": "constraint-violation"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "reads-registry"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "design-system-unavailable"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "index-out-of-range",
+            "no-candidate-domain"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": {
+        "kind": "offset",
+        "boundTo": "revision"
+      },
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "domain": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "category-index"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "category"
+                  },
+                  "category": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "category"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "from-diagnostic"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              }
+            },
+            "required": [
+              "offset",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rev",
+          "domain"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "pandamstyle-agent-page"
+              },
+              "list": {
+                "type": "string",
+                "enum": [
+                  "diagnostics",
+                  "candidates",
+                  "affected",
+                  "bootstrap",
+                  "operations",
+                  "audit-entries"
+                ]
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 256
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "withheld": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "diagnostic"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "candidate"
+                            },
+                            "domain": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category-index"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category"
+                                    },
+                                    "category": {
+                                      "type": "string",
+                                      "maxLength": 256,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "category"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "from-diagnostic"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "domain",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "affected"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "bootstrap"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "audit-entry"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "info"
+                      ]
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "format": "sha256"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "kind",
+              "list",
+              "offset",
+              "records",
+              "total",
+              "withheld"
+            ],
+            "additionalProperties": false
+          },
+          "categoriesTotal": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "categoryIndex": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "page",
+          "categoriesTotal",
+          "categoryIndex"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diagnostics.affected",
+      "status": "implemented",
+      "owner": "AG-01.1",
+      "summary": "Pages the complete sorted affected list of the validated current revision, recomputed on demand: every touched, added and removed file with its role and analysis state.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-validated",
+          "outcome": "invalid-input"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": {
+        "kind": "offset",
+        "boundTo": "revision"
+      },
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              }
+            },
+            "required": [
+              "offset",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "pandamstyle-agent-page"
+              },
+              "list": {
+                "type": "string",
+                "enum": [
+                  "diagnostics",
+                  "candidates",
+                  "affected",
+                  "bootstrap",
+                  "operations",
+                  "audit-entries"
+                ]
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 256
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "withheld": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "diagnostic"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "candidate"
+                            },
+                            "domain": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category-index"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category"
+                                    },
+                                    "category": {
+                                      "type": "string",
+                                      "maxLength": 256,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "category"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "from-diagnostic"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "domain",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "affected"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "bootstrap"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "audit-entry"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "info"
+                      ]
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "format": "sha256"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "kind",
+              "list",
+              "offset",
+              "records",
+              "total",
+              "withheld"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "records.read",
+      "status": "implemented",
+      "owner": "AG-01.1",
+      "summary": "Reads one record in byte chunks of its canonical serialization (JSON, non-ASCII escaped), addressed by integers at the current revision: a diagnostic, a candidate, an affected entry, or a bootstrap failure diagnostic (rev null).",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "design-system-unavailable"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "index-out-of-range",
+            "no-candidate-domain",
+            "missing-revision",
+            "unexpected-revision",
+            "no-bootstrap-failure"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": {
+        "kind": "offset",
+        "boundTo": "revision"
+      },
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "address": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "diagnostic"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "candidate"
+                  },
+                  "domain": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "category-index"
+                          },
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "index"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "category"
+                          },
+                          "category": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "category"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "const": "from-diagnostic"
+                          },
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "index"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "domain",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "affected"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "bootstrap"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "audit-entry"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 262144
+              }
+            },
+            "required": [
+              "offset",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rev",
+          "address",
+          "page"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "chunk": {
+            "type": "string",
+            "format": "chunk"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "returned": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sha256": {
+            "type": "string",
+            "format": "sha256"
+          }
+        },
+        "required": [
+          "chunk",
+          "offset",
+          "returned",
+          "nextOffset",
+          "bytes",
+          "sha256"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "discover",
+      "status": "implemented",
+      "owner": "AG-02.1 #11",
+      "summary": "Reports what a workspace binding can observe without executing anything, each fact with its label: installed versions, hosts, config files (path, size and SHA-256; never interpreted), the default output directory and its state file with unverified freshness, and advertised owners (unverified; nothing is connected to). Roots are unknown without the configuration. Live facts come from session-bound operations.",
+      "requires": {
+        "grant": "consult",
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "reads-generated"
+        },
+        {
+          "kind": "computes"
+        },
+        {
+          "kind": "reads-owner-descriptors"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "binding"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "versions",
+                "hosts",
+                "roots",
+                "config-files",
+                "artifacts",
+                "owners"
+              ]
+            },
+            "maxItems": 6
+          }
+        },
+        "required": [
+          "include"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "pandamstyle-agent-discovery"
+          },
+          "version": {
+            "const": 1
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "const": "observed"
+              },
+              "packages": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "enum": [
+                        "@pandamstyle/core",
+                        "@pandamstyle/compiler",
+                        "@pandamstyle/vite",
+                        "@pandamstyle/next",
+                        "@pandamstyle/rsbuild"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "observed",
+                        "absent",
+                        "unreadable"
+                      ]
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    },
+                    "ancestor": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 4096
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "status",
+                    "version",
+                    "ancestor"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 5
+              }
+            },
+            "required": [
+              "label",
+              "packages"
+            ],
+            "additionalProperties": false
+          },
+          "hosts": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "const": "observed"
+              },
+              "manifest": {
+                "type": "string",
+                "enum": [
+                  "observed",
+                  "absent",
+                  "unreadable"
+                ]
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "host": {
+                      "type": "string",
+                      "enum": [
+                        "vite",
+                        "rsbuild",
+                        "next"
+                      ]
+                    },
+                    "dependency": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "adapter": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "configFiles": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 6
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "dependency",
+                    "adapter",
+                    "configFiles"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 3
+              }
+            },
+            "required": [
+              "label",
+              "manifest",
+              "entries"
+            ],
+            "additionalProperties": false
+          },
+          "roots": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "const": "unknown"
+              },
+              "reason": {
+                "const": "requires-config"
+              }
+            },
+            "required": [
+              "label",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "config-files": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "const": "observed"
+              },
+              "interpreted": {
+                "const": false
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "maxLength": 22
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "pandamstyle",
+                        "vite",
+                        "rsbuild",
+                        "next"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "observed",
+                        "not-regular",
+                        "too-large",
+                        "unreadable"
+                      ]
+                    },
+                    "bytes": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "sha256"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "role",
+                    "status",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 24
+              }
+            },
+            "required": [
+              "label",
+              "interpreted",
+              "files"
+            ],
+            "additionalProperties": false
+          },
+          "artifacts": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "enum": [
+                  "observed",
+                  "unknown"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "requires-config",
+                  "state-unreadable"
+                ]
+              },
+              "outDir": {
+                "const": ".pandamstyle"
+              },
+              "directory": {
+                "type": "boolean"
+              },
+              "generationId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "publishedBy": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "revisionId": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "sessionId",
+                  "revisionId"
+                ],
+                "additionalProperties": false
+              },
+              "freshness": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "status": {
+                    "const": "unverified"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "owner-absent",
+                      "owner-attached",
+                      "owner-standalone"
+                    ]
+                  },
+                  "ownerSessionId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "status",
+                  "reason",
+                  "ownerSessionId"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "label",
+              "reason",
+              "outDir",
+              "directory",
+              "generationId",
+              "publishedBy",
+              "freshness"
+            ],
+            "additionalProperties": false
+          },
+          "owners": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "const": "advertised"
+              },
+              "verified": {
+                "const": false
+              },
+              "absenceProvesNoWriter": {
+                "const": false
+              },
+              "runtimeDir": {
+                "type": "string",
+                "enum": [
+                  "usable",
+                  "absent",
+                  "unusable",
+                  "unsupported"
+                ]
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "rootDepth": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4096
+                    },
+                    "outDir": {
+                      "type": "string",
+                      "maxLength": 4096
+                    },
+                    "host": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "maxLength": 24
+                    }
+                  },
+                  "required": [
+                    "rootDepth",
+                    "outDir",
+                    "host",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 4
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "invalid": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "label",
+              "verified",
+              "absenceProvesNoWriter",
+              "runtimeDir",
+              "entries",
+              "total",
+              "truncated",
+              "invalid"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "kind",
+          "version"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "session.open",
+      "status": "implemented",
+      "owner": "AG-02.1 #11",
+      "summary": "Opens a standalone session in the workspace binding's own process from a config file, which it executes under the load-config grant, and returns the session identities or a structured bootstrap failure. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by this session. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
+      "requires": {
+        "grant": "load-config",
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "executes-config"
+        },
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "reads-owner-descriptors"
+        },
+        {
+          "kind": "session-lifecycle",
+          "detail": "opens-session"
+        },
+        {
+          "kind": "session-lifecycle",
+          "detail": "acquires-output-lease"
+        },
+        {
+          "kind": "session-lifecycle",
+          "detail": "closes-session",
+          "grant": "manage-session"
+        },
+        {
+          "kind": "session-lifecycle",
+          "detail": "releases-output-lease",
+          "grant": "manage-session"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "config-not-found"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CONFIG_LOAD",
+          "reasons": [
+            "config-threw",
+            "config-not-object",
+            "config-invalid"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "owner-present"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "binding",
+            "anchoring-unavailable",
+            "compiler-version-mismatch"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-close-failed"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": false,
+        "policy": "never"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "config": {
+            "type": "string",
+            "format": "project-relative-path"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "standalone"
+            ]
+          }
+        },
+        "required": [
+          "config",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "identities": {
+            "type": "object",
+            "properties": {
+              "revision": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revisionId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "sessionId",
+                  "revisionId"
+                ],
+                "additionalProperties": false
+              },
+              "designSystem": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "systemId": {
+                    "type": "string",
+                    "maxLength": 768
+                  },
+                  "registryDigest": {
+                    "type": "string",
+                    "format": "hex-digest"
+                  }
+                },
+                "required": [
+                  "systemId",
+                  "registryDigest"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "revision",
+              "designSystem"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "identities"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "session.attach",
+      "status": "implemented",
+      "owner": "AG-02.1 #11",
+      "summary": "Attaches a workspace binding to the authenticated owner of its project through the owner bridge, and returns the owner identities and the granted capabilities. Session-bound operations are then served by that owner. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
+      "requires": {
+        "grant": "consult",
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "session-state",
+          "detail": "binds-client"
+        },
+        {
+          "kind": "reads-owner-descriptors"
+        },
+        {
+          "kind": "session-lifecycle",
+          "detail": "closes-session",
+          "grant": "manage-session"
+        },
+        {
+          "kind": "session-lifecycle",
+          "detail": "releases-output-lease",
+          "grant": "manage-session"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-unreachable",
+            "descriptor-invalid",
+            "owner-closed",
+            "owner-busy",
+            "runtime-dir-unusable"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "descriptor-stale"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "authentication-failed",
+            "endpoint-unauthenticated"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "binding",
+            "anchoring-unavailable",
+            "limits"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "owner-ambiguous"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-close-failed"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe",
+        "evidence": "agent-standalone-test.js: standalone to attached, with manage-session (the repeated attach)"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "outDir": {
+            "type": "string",
+            "format": "project-relative-path"
+          },
+          "protocolVersions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1024
+            },
+            "maxItems": 16
+          }
+        },
+        "required": [
+          "protocolVersions"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "identities": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revisionId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "sessionId",
+                  "revisionId"
+                ],
+                "additionalProperties": false
+              },
+              "designSystem": {
+                "type": "object",
+                "properties": {
+                  "systemId": {
+                    "type": "string",
+                    "maxLength": 768
+                  },
+                  "registryDigest": {
+                    "type": "string",
+                    "format": "hex-digest"
+                  }
+                },
+                "required": [
+                  "systemId",
+                  "registryDigest"
+                ],
+                "additionalProperties": false
+              },
+              "lastValidDesignSystem": {
+                "type": "object",
+                "properties": {
+                  "systemId": {
+                    "type": "string",
+                    "maxLength": 768
+                  },
+                  "registryDigest": {
+                    "type": "string",
+                    "format": "hex-digest"
+                  },
+                  "derivedFromRevision": {
+                    "type": "object",
+                    "properties": {
+                      "projectId": {
+                        "type": "string",
+                        "maxLength": 1024
+                      },
+                      "sessionId": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "revisionId": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "projectId",
+                      "sessionId",
+                      "revisionId"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "systemId",
+                  "registryDigest",
+                  "derivedFromRevision"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "granted": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "consult",
+                "publish",
+                "mutate-sources",
+                "extend-design-system",
+                "materialize-audit",
+                "load-config",
+                "manage-session"
+              ]
+            },
+            "maxItems": 7
+          },
+          "previousSessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "identities",
+          "granted",
+          "previousSessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "audit.read",
+      "status": "implemented",
+      "owner": "AG-01.2 #9",
+      "summary": "Verifies both coverage audit locations of the validated current revision, in the generation and in the audit directory, against the canonical document by bytes: fresh, stale, missing or unreadable, with a reason. Never parses or returns a file's content.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-validated",
+          "outcome": "invalid-input"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "reads-generated"
+        },
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "canonical": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "documentKind": {
+                "const": "pandamstyle-coverage-report"
+              },
+              "schemaVersion": {
+                "const": 1
+              },
+              "generationId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "sha256": {
+                "type": "string",
+                "format": "sha256"
+              }
+            },
+            "required": [
+              "documentKind",
+              "schemaVersion",
+              "generationId",
+              "bytes",
+              "sha256"
+            ],
+            "additionalProperties": false
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "location": {
+                  "type": "string",
+                  "enum": [
+                    "generation",
+                    "audit-directory"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "maxLength": 4352
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "fresh",
+                    "stale",
+                    "missing",
+                    "unreadable"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "revision-invalid",
+                    "size-differs",
+                    "content-differs",
+                    "not-regular-file",
+                    "directory-not-directory",
+                    "read-failed",
+                    "anchoring-unavailable"
+                  ]
+                },
+                "bytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sha256": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "sha256"
+                }
+              },
+              "required": [
+                "location",
+                "path",
+                "status",
+                "reason",
+                "bytes",
+                "sha256"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "canonical",
+          "artifacts"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "audit.compute",
+      "status": "implemented",
+      "owner": "AG-01.2 #9",
+      "summary": "Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and the canonical document digest at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-validated",
+          "outcome": "invalid-input"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": {
+        "kind": "offset",
+        "boundTo": "revision"
+      },
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              }
+            },
+            "required": [
+              "offset",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "audit": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "pandamstyle-agent-audit"
+              },
+              "version": {
+                "const": 1
+              },
+              "validation": {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ok"
+                ],
+                "additionalProperties": false
+              },
+              "coverage": {
+                "type": "object",
+                "properties": {
+                  "stage": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "closure-partial",
+                      "closure",
+                      "analysed"
+                    ]
+                  },
+                  "completeness": {
+                    "type": "string",
+                    "enum": [
+                      "complete",
+                      "partial",
+                      "unknown"
+                    ]
+                  },
+                  "coveredFiles": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "knownEntries": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "unknownEntries": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "summary": {
+                    "type": "object",
+                    "properties": {
+                      "entries": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "pages": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "designSystem": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "failed": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "withDiagnostics": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "usedDesignSystem": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "usedPmsHelpers": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "ruleTotal": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "relayChainEntries": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "maxRelayChain": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "entries",
+                      "pages",
+                      "designSystem",
+                      "failed",
+                      "withDiagnostics",
+                      "usedDesignSystem",
+                      "usedPmsHelpers",
+                      "ruleTotal",
+                      "relayChainEntries",
+                      "maxRelayChain"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "stage",
+                  "completeness",
+                  "coveredFiles",
+                  "knownEntries",
+                  "unknownEntries",
+                  "summary"
+                ],
+                "additionalProperties": false
+              },
+              "limitations": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "validation-failed",
+                    "design-system-unavailable",
+                    "scan-failed",
+                    "closure-not-computed",
+                    "closure-incomplete",
+                    "analysis-not-run",
+                    "files-not-analysed",
+                    "failed-files-without-rules"
+                  ]
+                },
+                "maxItems": 8
+              },
+              "canonical": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "documentKind": {
+                    "const": "pandamstyle-coverage-report"
+                  },
+                  "schemaVersion": {
+                    "const": 1
+                  },
+                  "generationId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "format": "sha256"
+                  }
+                },
+                "required": [
+                  "documentKind",
+                  "schemaVersion",
+                  "generationId",
+                  "bytes",
+                  "sha256"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "kind",
+              "version",
+              "validation",
+              "coverage",
+              "limitations",
+              "canonical"
+            ],
+            "additionalProperties": false
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "pandamstyle-agent-page"
+              },
+              "list": {
+                "type": "string",
+                "enum": [
+                  "diagnostics",
+                  "candidates",
+                  "affected",
+                  "bootstrap",
+                  "operations",
+                  "audit-entries"
+                ]
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 256
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "withheld": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "diagnostic"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "candidate"
+                            },
+                            "domain": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category-index"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category"
+                                    },
+                                    "category": {
+                                      "type": "string",
+                                      "maxLength": 256,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "category"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "from-diagnostic"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "domain",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "affected"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "bootstrap"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "audit-entry"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "info"
+                      ]
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "format": "sha256"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "kind",
+              "list",
+              "offset",
+              "records",
+              "total",
+              "withheld"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "audit.materialize",
+      "status": "implemented",
+      "owner": "AG-01.2 #9",
+      "summary": "Writes the canonical coverage audit of the valid current revision to the audit directory for the expected generation (null before publication), verifies it, and returns a receipt with path, bytes, digest and identities. Never stages, never revokes a ticket.",
+      "requires": {
+        "grant": "materialize-audit",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-validated",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-valid",
+          "outcome": "constraint-violation"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "computes"
+        },
+        {
+          "kind": "writes-audit"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "revision-invalid"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "generation-changed"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_UNSAFE_AUDIT_PATH",
+          "reasons": [
+            "unsafe-audit-path"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_UNSAFE_AUDIT_PATH",
+          "reasons": [
+            "anchoring-unavailable"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_UNSAFE_AUDIT_PATH",
+          "reasons": [
+            "audit-write-failed"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": false,
+        "policy": "never"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "expectedGenerationId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "rev",
+          "expectedGenerationId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "receiptKind": {
+            "const": "pandamstyle-audit-receipt"
+          },
+          "receiptVersion": {
+            "const": 1
+          },
+          "operation": {
+            "const": "audit.materialize"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "request-id"
+          },
+          "revision": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "designSystem": {
+            "type": "object",
+            "properties": {
+              "systemId": {
+                "type": "string",
+                "maxLength": 768
+              },
+              "registryDigest": {
+                "type": "string",
+                "format": "hex-digest"
+              }
+            },
+            "required": [
+              "systemId",
+              "registryDigest"
+            ],
+            "additionalProperties": false
+          },
+          "generationId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "location": {
+            "const": "audit-directory"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 4352
+          },
+          "documentKind": {
+            "const": "pandamstyle-coverage-report"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sha256": {
+            "type": "string",
+            "format": "sha256"
+          },
+          "entryCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "receiptKind",
+          "receiptVersion",
+          "operation",
+          "requestId",
+          "revision",
+          "designSystem",
+          "generationId",
+          "location",
+          "path",
+          "documentKind",
+          "schemaVersion",
+          "bytes",
+          "sha256",
+          "entryCount"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

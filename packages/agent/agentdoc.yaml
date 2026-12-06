@@ -9,6 +9,7 @@ spec:
   context:
     docs:
       - packages/agent/README.md
+      - packages/agent/reference/operations.json
       - docs/architecture/adr/0011-agent-tooling-package.md
       - docs/architecture/ag-02.5-sdk-cli.md
       - docs/architecture/package-architecture-v1.md
