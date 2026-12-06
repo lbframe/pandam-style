@@ -454,7 +454,7 @@ spec:
       source:
         path: docs/reference/design-system.md
         section: validation-boundary
-        sha256: 3945cc680a3427d825003afcd027d2ae77a8a1bd71bd363ad22627054d51a2fc
+        sha256: 8796fbc29d91516e3fd1c07a7d812b51dc5b89cf21554348412c82555ad7f318
   context:
     docs:
       - docs/reference/compiler-api.md

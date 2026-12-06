@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+const fs = require('fs');
 const {
   emptyMutation,
   follow,
@@ -53,6 +54,16 @@ test('public metadata agrees across the revision-bound projections', async () =>
     expect(after.declarations).toContain('Caf\\u00e9 */ \\"quoted\\"');
     expect(after.css).toBe(before.css);
     expect(after['design-module']).toBe(before['design-module']);
+    expect(
+      await project.dispatch('describe', {
+        rev,
+        entity: { kind: 'address', address: { token: 'colors.white' } },
+      }),
+    ).toMatchObject({
+      outcome: 'invalid-input',
+      failure: { reason: 'unknown-entity' },
+      result: null,
+    });
 
     await project.session.applyChanges(emptyMutation(rev));
     const stale = await project.dispatch('describe', { rev, entity });
@@ -61,6 +72,40 @@ test('public metadata agrees across the revision-bound projections', async () =>
     expect(status.identities.discovery).toEqual(result.identities.discovery);
   } finally {
     await project.close();
+  }
+});
+
+test('a metadata refresh preserves the independent invalidation of a changed page', async () => {
+  const project = await openAgentProject();
+  let fresh;
+  try {
+    const rev = await project.revision();
+    const before = await artifacts(project, rev);
+    const definition = project.definition();
+    definition.tokens.colors.text.primary.meta = { description: 'Text.' };
+    const file = 'src/page.js';
+    const source = fs.readFileSync(project.fixture.src(file), 'utf8');
+    const changed = source.replace(
+      "'colors.surface.primary'",
+      "'colors.text.inverse'",
+    );
+    expect(changed).not.toBe(source);
+    fresh = await openAgentProject('valid', {
+      definition,
+      prepare: (fixture) => fs.writeFileSync(fixture.src(file), changed),
+    });
+    fs.writeFileSync(project.fixture.src(file), changed);
+    const { revision } = await project.session.applyChanges({
+      ...emptyMutation(rev),
+      changed: [file],
+      definition,
+    });
+    const after = await artifacts(project, revision);
+    expect(after.css).not.toBe(before.css);
+    expect(after).toEqual(await artifacts(fresh, await fresh.revision()));
+  } finally {
+    await project.close();
+    await fresh?.close();
   }
 });
 

@@ -185,6 +185,14 @@ An agent may reuse record content within a project when the system ID and
 references must use the exact current revision. Obtain fresh references after
 every revision, including page-only changes.
 
+The Project Service compares the effective definition after merging both update
+routes. An exact typed version can keep the current design-system snapshot.
+A separate compilation fingerprint excludes supported metadata occurrences.
+When that fingerprint and the compilation configuration match, the compiler
+revalidates metadata and examples and reuses the compiled rule objects. Page
+changes in the same revision still follow normal source invalidation. An
+unknown fingerprint or a failed build requires the full compilation path.
+
 `meta` is accepted on the definition itself, on a token leaf (beside `value` or
 `ref`), on a theme, on a condition in object form, on a recipe and on a
 `propertyDomains` entry. Recipe children and compiler patterns are described
