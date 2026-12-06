@@ -6,9 +6,18 @@ metadata:
 spec:
   type: cli
   system: pandamstyle
+  requirements:
+    - id: compiler-coverage-audit-plan
+      key: requirement.compiler-coverage-audit-plan
+      value: implemented
+      source:
+        path: docs/architecture/ag-11.1-audit-plan.md
+        section: plan-and-dispatch-a-coverage-audit
+        sha256: 64e284347faca7d44c9936da12dafa77c45ee18db7938df820bbfa88afc5bde1
   context:
     docs:
       - packages/agent/README.md
+      - docs/architecture/ag-11.1-audit-plan.md
       - docs/architecture/adr/0011-agent-tooling-package.md
       - docs/architecture/ag-02.5-sdk-cli.md
       - docs/architecture/package-architecture-v1.md

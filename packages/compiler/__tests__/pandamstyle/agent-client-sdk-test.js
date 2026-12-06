@@ -113,6 +113,7 @@ test('frozen SDK routing data covers the frame and every registry operation', ()
     'session.attach',
     'session.open',
     'discover',
+    'audit.plan',
   ]);
   for (const data of [
     REQUEST_FRAME_FIELDS,

@@ -61,6 +61,20 @@ authority:
   rules: []
 reviewedOverrides:
   - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.compiler-coverage-audit-plan
+    value: implemented
+    contractRef: packages/compiler/src/agent/registry.js
+    reason: "The canonical registry declares a workspace planner and separate revision-bound audit operations with their own effects and required grants. CLI routing and MCP schema projection consume that registry."
+    reviewWhen: "When the audit planner, workspace routing, audit operations or normative workflow changes."
+    evidence:
+      - path: packages/compiler/src/agent/registry.js
+        sha256: 128392969bff1bc871c19a3e9ada8ef66dfcb5ac7fbefebca29a8e6ef7f0637d
+      - path: packages/agent/src/invocation.js
+        sha256: 683ff4335d3ab217fb104b1117ae7cf82e99e8cb21e328454d0c98c9525fcdd7
+      - path: packages/agent/mcp/discovery.js
+        sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
+  - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.constraints-semantic-authority
     value: implemented
@@ -2234,7 +2248,7 @@ reviewedOverrides:
       - path: packages/compiler/types/agent.d.ts
         sha256: 401648d99d9d6d749fddbed77331929af3cb9c83fdfa06390d83028feed8ac96
       - path: packages/compiler/types/agent-client.d.ts
-        sha256: 2eeb7db485eaea0e6ef6775ff96c58f9a66624945e5d569050cb07be6a7f4626
+        sha256: 33f985192f50cb1681fbdd3ab0b355b38932cddb4ab92a1936de3c599d26734d
       - path: packages/compiler/src/api/agent-client.js
         sha256: 0e6a11ab68f5e30af25dd62fe4e0cd241c31b8f2d93bf67da5132d4ec54639bf
       - path: packages/compiler/rollup.config.mjs
@@ -3099,6 +3113,7 @@ docs:
     - docs/CONSTRAINTS.md
     - docs/architecture/adr/*.md
     - docs/architecture/generated-design-system-abi-v1.md
+    - docs/architecture/ag-11.1-audit-plan.md
     - docs/architecture/diagnostics-protocol-v1.md
     - docs/architecture/public-api-v0.1.md
     - docs/architecture/package-architecture-v1.md

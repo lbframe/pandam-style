@@ -12,6 +12,7 @@ import { AgentCodes, AgentError } from '../../protocol/envelope.js';
 import { canonicalPath } from '../bridge/runtime-dir.js';
 import { stringBytes, validateSchema } from '../schema.js';
 import {
+  AUDIT_STEPS,
   BOUNDS,
   DISCOVER_BOUNDS,
   DISCOVER_CONFIG_EXTENSIONS,
@@ -328,6 +329,37 @@ function ownersFact(workspace) {
   };
 }
 
+export async function auditPlan(ctx) {
+  ctx.beforeStart?.();
+  const { workspace, registry, input } = ctx;
+  const files = configFiles(canonicalPath(workspace.projectDir));
+  const discovery = {
+    'config-files': configFilesFact(files),
+    owners: ownersFact(workspace),
+  };
+  const selected = new Set(input.steps ?? ['audit.read', 'audit.compute']);
+  const steps = [];
+  for (const operation of AUDIT_STEPS) {
+    const entry = registry.byName[operation];
+    if (entry?.status !== 'implemented') continue;
+    steps.push({
+      operation,
+      selection: selected.delete(operation) ? 'selected' : 'unconfigured',
+      grant: entry.requires.grant,
+      effects: entry.effects,
+      preconditions: entry.preconditions.map(({ id }) => id),
+    });
+  }
+  return {
+    identities: null,
+    result: { discovery, steps, unsupportedSteps: [...selected] },
+  };
+}
+
+function configFilesFact(files) {
+  return { label: 'observed', interpreted: false, files };
+}
+
 /** Only a workspace binding serves it; a host binding already is the owner. */
 export async function discover(ctx) {
   if (ctx.workspace == null)
@@ -351,7 +383,7 @@ export async function discover(ctx) {
   if (include.has('roots'))
     result.roots = { label: 'unknown', reason: 'requires-config' };
   if (include.has('config-files'))
-    result['config-files'] = { label: 'observed', interpreted: false, files };
+    result['config-files'] = configFilesFact(files);
   if (include.has('artifacts'))
     result.artifacts = artifactsFact(project, ctx.workspace.subject());
   if (include.has('owners')) result.owners = ownersFact(ctx.workspace);

@@ -344,6 +344,13 @@ export const AUDIT_RECEIPT = obj({
   entryCount: int(0),
 });
 
+export const AUDIT_STEPS = Object.freeze([
+  'audit.read',
+  'audit.compute',
+  'audit.materialize',
+]);
+export const AUDIT_PLAN_MAX_SELECTIONS = 8;
+
 // ----------------------------------------------------- AG-02.1 discover ----
 
 /** The facts `discover` can be asked for (AG-02.1 §3.11). */

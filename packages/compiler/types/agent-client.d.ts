@@ -24,6 +24,7 @@ export const WORKSPACE_OPERATIONS: readonly [
   'session.attach',
   'session.open',
   'discover',
+  'audit.plan',
 ];
 export const PLANNED_OPERATIONS: readonly (keyof OperationInputs)[];
 export const MAX_REQUEST_BYTES: number;
