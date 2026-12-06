@@ -1000,6 +1000,18 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
           domain: { kind: 'category-index', index: 0 },
         },
         'diagnostics.affected': { rev },
+        'extend.request': {
+          rev,
+          request: {
+            intent: 'Clarify the intended spacing.',
+            missingConcept: 'The spacing level for a status.',
+            affectedUsages: ['src/page.js'],
+            alternatives: ['The existing spacing values were considered.'],
+            gapType: 'ambiguous',
+            proposal: null,
+            expectedVerification: ['Review the spacing at narrow widths.'],
+          },
+        },
         'records.read': {
           rev,
           address: { kind: 'affected', index: 0 },

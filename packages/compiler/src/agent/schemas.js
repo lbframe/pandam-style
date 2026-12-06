@@ -159,24 +159,60 @@ export const RECORD_ADDRESS = oneOf(
 );
 
 const addressPart = str(256, { minLength: 1 });
+const DEFINITION_ADDRESSES = [
+  obj({ token: addressPart }),
+  obj({ recipe: addressPart }),
+  obj({ recipe: addressPart, slot: addressPart }),
+  obj({ recipe: addressPart, variant: addressPart }),
+  obj({ recipe: addressPart, variant: addressPart, value: addressPart }),
+  obj({ theme: addressPart }),
+  obj({ condition: addressPart }),
+];
+
 export const ENTITY_SELECTOR = oneOf(
   obj({ kind: constant('index'), index: int(0) }),
   obj({
     kind: constant('address'),
     address: oneOf(
       obj({ system: constant(true) }),
-      obj({ token: addressPart }),
-      obj({ recipe: addressPart }),
-      obj({ recipe: addressPart, slot: addressPart }),
-      obj({ recipe: addressPart, variant: addressPart }),
-      obj({ recipe: addressPart, variant: addressPart, value: addressPart }),
-      obj({ theme: addressPart }),
-      obj({ condition: addressPart }),
+      ...DEFINITION_ADDRESSES,
       obj({ pattern: addressPart }),
       obj({ property: addressPart }),
     ),
   }),
 );
+
+const extensionText = str(1024, { minLength: 1 });
+export const EXTENSION_DIGEST = { type: 'string', format: 'sha256' };
+export const EXTENSION_REQUEST = obj({
+  intent: extensionText,
+  missingConcept: extensionText,
+  affectedUsages: arr({ type: 'string', format: 'project-relative-path' }, 8),
+  alternatives: arr(extensionText, 8),
+  gapType: enumOf(['missing-vocabulary', 'ambiguous', 'incompatible']),
+  proposal: nullable(
+    obj({
+      target: oneOf(...DEFINITION_ADDRESSES, obj({ pattern: addressPart })),
+      summary: extensionText,
+    }),
+  ),
+  expectedVerification: arr(extensionText, 8),
+});
+
+export const EXTENSION_REVIEW_REASON = nullable(extensionText);
+export const EXTENSION_UNRESOLVED = obj({
+  status: constant('unresolved'),
+  reason: enumOf([
+    'ambiguous',
+    'incompatible',
+    'incomplete-evidence',
+    'target-already-declared',
+    'parent-unavailable',
+    'compiler-owned-pattern',
+    'review-unresolved',
+  ]),
+  reviewReason: EXTENSION_REVIEW_REASON,
+});
 
 export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);
 

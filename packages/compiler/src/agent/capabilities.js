@@ -40,8 +40,7 @@ export function mintCapability(binding, grants) {
     throw new TypeError('mintCapability() requires a non-empty grants list.');
   }
   for (const grant of grants) {
-    // The set is closed. Only `consult` unlocks an implemented operation in
-    // this build; every other grant guards a planned one.
+    // The registry decides which operations each grant can unlock.
     if (!GRANTS.includes(grant)) {
       throw new TypeError('mintCapability() received an unknown grant.');
     }

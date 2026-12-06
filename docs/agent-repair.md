@@ -28,6 +28,37 @@ available project tooling if it supports candidate lookup, otherwise use the
 design-system definition as authority. Diagnostic `autofix` is `null`; do not
 claim compiler autofix.
 
+### Design-system extension requests
+
+Use the operation schemas from `protocol.operations` in the detail view.
+With a host-issued `consult` capability, send `extend.request` for the
+current revision. Include the intent, missing concept, affected project-relative
+paths, alternatives examined, gap type, proposed addition and checks to run.
+Paths and descriptions are caller claims. The operation reads the current
+consumer vocabulary, including whether the proposed address exists or its
+required parent is available. Private addresses have the same treatment as
+unknown addresses. The result contains `requestDigest` and a decision with
+`status: "ready"` or `status: "unresolved"` and a reason.
+
+Keep the original request, its digest and the envelope identities together
+when handing it to a design-system agent. This preserves the alternatives in an
+unresolved handoff. The agent calls `extend.propose` with the same revision,
+request and digest under the host-issued `extend-design-system` capability.
+It must supply a reason to leave a ready request unresolved, or pass
+`unresolvedReason: null` to propose it. The compiler rechecks the request in
+the current snapshot and keeps requests with unresolved findings in that state.
+The receipt binds the request content to the revision, registry and discovery
+identities. Request text, metadata and receipt digests confer no authority.
+The digest links content across calls. It carries no proof of a prior invocation
+and there is no server-side request history. After a revision change, repeat
+`extend.request` with the new context.
+
+These operations read the registry and compute receipts in memory. A
+`proposed` result has `verification: "pending"`. It describes an intended
+addition to the consumer vocabulary. Definition semantics, usage coverage and
+the stated verification still need candidate checks. Apply and publish remain
+planned, along with a validated vocabulary delta.
+
 ## Common categories and local repair
 
 | Category / examples | Constraint | Minimal repair |

@@ -9,6 +9,7 @@ import { auditCompute, auditMaterialize, auditRead } from './audit.js';
 import { check } from './check.js';
 import { describe } from './describe.js';
 import { discover } from './discover.js';
+import { extensionPropose, extensionRequest } from './extension.js';
 import { diagnosticsAffected, diagnosticsCandidates } from './lists.js';
 import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
@@ -35,4 +36,6 @@ export const HANDLERS = Object.freeze({
   'audit.read': auditRead,
   'audit.compute': auditCompute,
   'audit.materialize': auditMaterialize,
+  'extend.request': extensionRequest,
+  'extend.propose': extensionPropose,
 });

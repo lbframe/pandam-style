@@ -258,6 +258,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/repair-edits-test.js',
         // AG-07.3 bounded source journal and recovery.
         'packages/compiler/__tests__/pandamstyle/source-journal-test.js',
+        // AG-08.1 extension requests and proposal handoff.
+        'packages/compiler/__tests__/pandamstyle/agent-extension-test.js',
       ].sort(),
     );
   });

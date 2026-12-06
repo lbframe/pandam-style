@@ -1419,6 +1419,18 @@ export function createProjectSession(config) {
         requireValidated(expected, 'records.read');
         return { document: currentDocument(options.candidateLimit) };
       }),
+    extensionTargets: (expected, { operation, target, parent }, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, operation);
+        requireCurrentDesignSystem(operation);
+        const snapshot = implementation._currentDesignSystemSnapshot();
+        const hasEntity = (address) =>
+          selectEntity(snapshot, { kind: 'address', address }).rejected == null;
+        return {
+          targetExists: target != null && hasEntity(target),
+          parentExists: parent == null || hasEntity(parent),
+        };
+      }),
     describe: (expected, { selector, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, 'describe');
