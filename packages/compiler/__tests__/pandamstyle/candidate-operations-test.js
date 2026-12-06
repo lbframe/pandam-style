@@ -321,7 +321,10 @@ qualifiedTest(
   'diagnostic choices yield a stable bounded list and simulate one literal edit without publishing',
   async () => {
     const project = await openAgentProject();
-    const { binding, capability } = await bind(project, { capacity: 1 });
+    const { binding, capability, dispatch, dispose } = await bind(project, {
+      capacity: 1,
+      timeoutMs: 90_000,
+    });
     const initial = await project.revision();
     const file = project.fixture.src(page);
     const source =
@@ -397,14 +400,15 @@ qualifiedTest(
         (await project.dispatch('check', { rev: revision })).result.document;
       const consultBefore = await readConsult();
       expect(consultBefore.designSystem.registryDigest).toBeNull();
-      expect(
-        await compiler.simulateRepairProposal(
+      const simulate = (choice = proposal) =>
+        compiler.simulateRepairProposal(
           binding,
-          proposal,
-          proposal.proposalDigest,
+          choice,
+          choice.proposalDigest,
           { capability },
-        ),
-      ).toMatchObject({
+        );
+      const result = await simulate();
+      expect(result).toMatchObject({
         status: 'simulated',
         decision: 'caller',
         effects: {
@@ -421,17 +425,159 @@ qualifiedTest(
           },
         },
         simulation: { verdict: { complete: true, ok: true } },
+        promotion: {
+          status: 'retained',
+          candidateId: expect.any(String),
+          inputDigest: expect.any(String),
+        },
+      });
+      const handoff = compiler.checkedRepairSource(project.session, binding);
+      const { candidateId, inputDigest } = result.promotion;
+      const { receipt } = result.simulation;
+      const checked = handoff.resolveCandidate(candidateId);
+      expect(checked).toMatchObject({
+        id: candidateId,
+        state: 'checked',
+        proposalDigest: proposal.proposalDigest,
+        inputDigest,
+        base: { revision, designSystem: proposal.designSystem },
+        baseDigest: receipt.base.baseDigest,
+        changes: proposal.changes,
+        changeHash: proposal.changeHash,
+        compilerDigest: receipt.compilerDigest,
+        evidenceDigest: receipt.evidenceDigest,
+        payload: { verdict: { ok: true, complete: true } },
+      });
+      expect(Object.isFrozen(checked.evidence.facts[page])).toBe(true);
+      expect(await handoff.readCompilerDigest()).toBe(checked.compilerDigest);
+      const foreign = compiler.checkedRepairSource(
+        project.session,
+        project.binding,
+      );
+      expect(foreign.resolveCandidate(candidateId)).toBeNull();
+      expect(handoff.resolveCandidate(receipt.candidateId)).toBeNull();
+      expect(
+        await dispatch('read', { candidateId, part: 'summary' }),
+      ).toMatchObject({
+        failure: { reason: 'unknown-candidate' },
+      });
+      expect(
+        (await simulate((await prepare()).proposals[0].proposal)).promotion,
+      ).toEqual(result.promotion);
+      expect(handoff.resolveCandidate(candidateId)).toBe(checked);
+      expect((await simulate(offers.proposals[1].proposal)).promotion).toEqual({
+        status: 'unavailable',
+        reason: 'retained-candidate-capacity',
       });
       await delay(50);
       expect(listener).not.toHaveBeenCalled();
       expect(await observe(project, revision)).toEqual(before);
       expect(await readConsult()).toEqual(consultBefore);
       expect(await prepare()).toEqual(offers);
+      await dispose();
+      expect(handoff.resolveCandidate(candidateId)).toBeNull();
     } finally {
       watcher?.close();
       await project.close();
     }
   },
+  180_000,
+);
+
+qualifiedTest.each(['source', 'revision', 'dependencies', 'cancelled'])(
+  'promotion refuses %s drift after a complete isolated check',
+  async (change) => {
+    const source =
+      recipeImport + "export const button = r.button({ variant: 'bad' });\n";
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        fs.writeFileSync(fixture.src(page), source);
+      },
+    });
+    const { binding, capability } = await bind(project);
+    const revision = await project.revision();
+    const controller = new AbortController();
+    const alternative = project.fixture.src('alternate.cjs');
+    let advance;
+    let declarations = 0;
+    class ObservingWorker extends Worker {
+      constructor(entry, options) {
+        const fresh = options.workerData.declare && ++declarations === 2;
+        super(
+          entry,
+          fresh && change === 'dependencies'
+            ? {
+                ...options,
+                workerData: { ...options.workerData, entry: alternative },
+              }
+            : options,
+        );
+        if (!fresh) return;
+        if (change === 'source')
+          fs.writeFileSync(project.fixture.src(page), source + '// saved\n');
+        if (change === 'revision')
+          advance = project.session.applyChanges({
+            ...emptyMutation(revision),
+            definition: {
+              ...project.definition(),
+              meta: { description: 'Owner advanced after the check.' },
+            },
+          });
+        if (change === 'cancelled') controller.abort();
+      }
+    }
+    try {
+      if (change === 'dependencies')
+        fs.writeFileSync(alternative, 'exports.declare = () => {};\n');
+      await project.session.validate(revision);
+      const hooks = ownerHooks(project);
+      await hooks.ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({
+          WorkerClass: ObservingWorker,
+          timeoutMs: 90_000,
+        }),
+      );
+      const { proposals } = await compiler.prepareDiagnosticRepairProposals(
+        hooks,
+        {
+          revision,
+          index: 0,
+          source,
+        },
+      );
+      const { proposal } = proposals[0];
+      const result = await compiler.simulateRepairProposal(
+        binding,
+        proposal,
+        proposal.proposalDigest,
+        { capability, signal: controller.signal },
+      );
+      await advance;
+      const reason = {
+        source: 'base-diverged',
+        revision: 'base-revision-advanced',
+        dependencies: 'compiler-identity-mismatch',
+        cancelled: 'cancelled',
+      }[change];
+      expect(result).toMatchObject({
+        status: 'simulated',
+        simulation: { verdict: { ok: true, complete: true } },
+        promotion: {
+          status: change === 'cancelled' ? 'unavailable' : 'stale',
+          reason,
+        },
+      });
+      expect(result.promotion).not.toHaveProperty('candidateId');
+      expect(
+        compiler
+          .checkedRepairSource(project.session, binding)
+          .resolveCandidate(result.simulation.receipt.candidateId),
+      ).toBeNull();
+    } finally {
+      await project.close();
+    }
+  },
+  180_000,
 );
 
 qualifiedTest(
@@ -448,6 +594,7 @@ qualifiedTest(
     });
     const { binding, capability, dispatch } = await bind(project, {
       capacity: 1,
+      timeoutMs: 90_000,
     });
     try {
       const revision = await project.revision();
@@ -472,7 +619,7 @@ qualifiedTest(
             capability,
           },
         );
-      const makeProposal = (...choices) => {
+      const makeProposal = (choices, evidence = baseline) => {
         // Supply AST evidence as a trusted caller to exercise choices which
         // the diagnostic selector itself would refuse.
         return compiler.prepareRepairProposal(
@@ -502,14 +649,14 @@ qualifiedTest(
               };
             }),
           },
-          baseline,
+          evidence,
         );
       };
       for (const [literal, replacement, state, evidence] of [
         ["'primary'", 'secondary', 'persisting', 'same-id'],
         ["'bad'", 'another-invalid-choice', 'superseded', 'same-site'],
       ]) {
-        const proposal = makeProposal([literal, replacement]);
+        const proposal = makeProposal([[literal, replacement]]);
         expect(proposal.target).toEqual({ id, site });
         const result = await simulate(proposal);
         expect(result).toMatchObject({
@@ -519,6 +666,7 @@ qualifiedTest(
           simulation: { verdict: { complete: true, ok: false } },
         });
         expect(result.simulation).not.toHaveProperty('repairComparison');
+        expect(result).not.toHaveProperty('promotion');
         expect(
           await dispatch('read', {
             candidateId: result.simulation.receipt.candidateId,
@@ -527,10 +675,10 @@ qualifiedTest(
         ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
       }
 
-      const introducesAnother = makeProposal(
+      const introducesAnother = makeProposal([
         ["'bad'", 'primary'],
         ["'primary'", 'other-invalid-choice'],
-      );
+      ]);
       expect(await simulate(introducesAnother)).toMatchObject({
         status: 'refused',
         reason: 'candidate-invalid',
@@ -549,12 +697,28 @@ qualifiedTest(
           },
         },
       });
+      const choices = [["'bad'", 'primary']];
+      const valid = makeProposal(choices);
+      const ambiguous = makeProposal(choices, {
+        ...baseline,
+        targetCause: null,
+      });
+      expect(ambiguous.proposalDigest).toBe(valid.proposalDigest);
+      expect(await simulate(ambiguous)).toMatchObject({
+        status: 'simulated',
+        effects: { simulated: { target: { state: 'resolved' } } },
+        promotion: {
+          status: 'ineligible',
+          reason: 'ambiguous-diagnostic-evidence',
+        },
+      });
       expect(await project.revision()).toEqual(revision);
       expect(fs.readFileSync(project.fixture.src(page), 'utf8')).toBe(source);
     } finally {
       await project.close();
     }
   },
+  180_000,
 );
 
 test('repair comparison requires positive file coverage and bounds unmatched cause details', () => {

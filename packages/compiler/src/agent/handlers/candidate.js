@@ -198,7 +198,7 @@ export function candidateOperation(operation) {
               scope,
               owner.revision,
               signal,
-              repairCheck?.baseline,
+              repairCheck,
             );
       } catch (error) {
         const reason = scope.reasonOf(error);
