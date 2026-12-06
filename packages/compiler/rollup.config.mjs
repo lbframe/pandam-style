@@ -203,9 +203,22 @@ export default [
     plugins: plugins(),
   },
   {
-    input: './src/api/index.js',
+    // Both entries must share the Project Service's private session identity.
+    // The dependency runs from the agent entry to the service, never back.
+    input: {
+      index: './src/api/index.js',
+      agent: './src/api/agent.js',
+    },
     external,
-    output: [{ file: './lib/index.mjs', format: 'es' }],
+    output: [
+      {
+        dir: './lib',
+        format: 'es',
+        hoistTransitiveImports: false,
+        entryFileNames: '[name].mjs',
+        chunkFileNames: '[name]-[hash].mjs',
+      },
+    ],
     plugins: plugins(),
   },
   {
