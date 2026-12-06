@@ -182,6 +182,8 @@ export * as targets from '../../packages/compiler/src/targets/index.js';
 // AG-01.1 agent layer: reachable from this private bundle only, never from a
 // published entry (design note §3.1, §5.3).
 export { createAgentBinding } from '../../packages/compiler/src/agent/binding.js';
+export { applyCheckedCandidate } from '../../packages/compiler/src/agent/repair/apply.js';
+export { createSourceWriteAdapter } from '../../packages/compiler/src/agent/repair/source-write-adapter.js';
 export {
   createRegistry,
   envelopeSchema,

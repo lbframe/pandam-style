@@ -7,11 +7,23 @@
 
 import { AGENT_SESSION_HOOKS } from '../api/project.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
-import { mintCapability } from './capabilities.js';
+import { capabilityDenial, mintCapability } from './capabilities.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
 import { stringBytes } from './schema.js';
 import { BOUNDS } from './schemas.js';
+
+const sourceAuthorities = new WeakMap();
+
+export function sourceMutationDenial(binding, session, capability) {
+  const authority = sourceAuthorities.get(binding);
+  if (authority == null || authority.session !== session)
+    return 'foreign-binding';
+  // Dispatch can still report a bootstrap failure using its binding key.
+  // That key confers no authority for a private source mutation.
+  if (authority.bootstrapFailed) return 'revoked';
+  return capabilityDenial(capability, authority.key, 'mutate-sources');
+}
 
 /**
  * AG-01.1 host binding: the only way to mint a capability on a session, and
@@ -84,7 +96,7 @@ export async function createAgentBinding({
     }
   }
 
-  return Object.freeze({
+  const binding = Object.freeze({
     projectId: session.projectId,
     sessionId: session.sessionId,
     mintCapability({ grants } = {}) {
@@ -100,4 +112,10 @@ export async function createAgentBinding({
     paths: () => ({ rootDir: paths.rootDir, outDir: paths.outDir }),
     revoked: () => key.revoked(),
   });
+  sourceAuthorities.set(binding, {
+    session,
+    key,
+    bootstrapFailed: bootstrap != null,
+  });
+  return binding;
 }

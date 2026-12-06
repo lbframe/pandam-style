@@ -92,6 +92,8 @@ function prepareRequest({ sequence, requestDigest, changes }) {
 function isState(record, scope) {
   if (
     record?.version !== VERSION ||
+    (Object.hasOwn(record, 'checkedCandidate') &&
+      record.checkedCandidate !== true) ||
     record.scope !== scope ||
     !isSequence(record.sequence) ||
     !isDigest(record.requestDigest) ||
@@ -220,6 +222,77 @@ export function createSourceJournal(adapter) {
     return save({ ...record, phase: 'interrupted', observed });
   }
 
+  function runTransaction(
+    { sequence, requestDigest },
+    legacy,
+    prepare,
+    authorize,
+  ) {
+    if (!isSequence(sequence) || !isDigest(requestDigest)) {
+      throw new Error('pandamstyle: invalid source transaction request');
+    }
+    return withExclusiveWrite(async () => {
+      authorize?.();
+      const previous = readState(journal, scope);
+      if (sequence === previous?.sequence) {
+        if (
+          requestDigest !== previous.requestDigest ||
+          (previous.checkedCandidate === true) !== (prepare != null) ||
+          (legacy != null &&
+            JSON.stringify(legacy.entries) !== JSON.stringify(previous.entries))
+        ) {
+          return { status: 'request-mismatch' };
+        }
+        return receipt(await recover(previous));
+      }
+      if (sequence !== (previous?.sequence ?? 0) + 1) {
+        return { status: 'sequence-mismatch' };
+      }
+      if (previous?.phase === 'writing') {
+        return { status: 'recovery-required' };
+      }
+
+      const { entries, contents } =
+        legacy ??
+        prepareRequest({
+          sequence,
+          requestDigest,
+          changes: await prepare(observe),
+        });
+      const record = {
+        version: VERSION,
+        scope,
+        sequence,
+        requestDigest,
+        entries,
+        completed: 0,
+        ...(prepare == null ? {} : { checkedCandidate: true }),
+      };
+      if (legacy != null) {
+        // Legacy transactions retain their conflict receipts. Checked
+        // candidates run their entire preflight before writing a record.
+        for (const { path, before } of entries) {
+          if ((await observe(path)) !== before) {
+            return receipt(
+              save({ ...record, phase: 'conflict', conflictPath: path }),
+            );
+          }
+        }
+      }
+      authorize?.();
+      for (const { path } of entries) {
+        save({ ...record, phase: 'writing' });
+        if ((await replaceSource(path, contents.get(path))) !== undefined) {
+          throw new Error(
+            'pandamstyle: invalid replacement result from transaction store',
+          );
+        }
+        record.completed += 1;
+      }
+      return receipt(save({ ...record, phase: 'applied' }));
+    });
+  }
+
   return {
     recover() {
       return withExclusiveWrite(async () => {
@@ -228,53 +301,18 @@ export function createSourceJournal(adapter) {
       });
     },
     async run(request) {
-      const { sequence, requestDigest, entries, contents } =
-        prepareRequest(request);
-      return withExclusiveWrite(async () => {
-        const previous = readState(journal, scope);
-        if (sequence === previous?.sequence) {
-          if (
-            requestDigest !== previous.requestDigest ||
-            JSON.stringify(entries) !== JSON.stringify(previous.entries)
-          ) {
-            return { status: 'request-mismatch' };
-          }
-          return receipt(await recover(previous));
-        }
-        if (sequence !== (previous?.sequence ?? 0) + 1) {
-          return { status: 'sequence-mismatch' };
-        }
-        if (previous?.phase === 'writing') {
-          return { status: 'recovery-required' };
-        }
-
-        const record = {
-          version: VERSION,
-          scope,
-          sequence,
-          requestDigest,
-          entries,
-          completed: 0,
-        };
-        // Check the whole set while holding the same lease as every writer.
-        for (const { path, before } of entries) {
-          if ((await observe(path)) !== before) {
-            return receipt(
-              save({ ...record, phase: 'conflict', conflictPath: path }),
-            );
-          }
-        }
-        for (const { path } of entries) {
-          save({ ...record, phase: 'writing' });
-          if ((await replaceSource(path, contents.get(path))) !== undefined) {
-            throw new Error(
-              'pandamstyle: invalid replacement result from transaction store',
-            );
-          }
-          record.completed += 1;
-        }
-        return receipt(save({ ...record, phase: 'applied' }));
-      });
+      const prepared = prepareRequest(request);
+      return runTransaction(prepared, prepared);
+    },
+    // Both callbacks are private. Preflight sees the same store as the writes,
+    // under the same lease. Receipt replay needs authority but no live candidate.
+    async runChecked(request, prepare, authorize) {
+      if (typeof prepare !== 'function' || typeof authorize !== 'function') {
+        throw new TypeError(
+          'pandamstyle: checked transaction requires preflight and authority',
+        );
+      }
+      return runTransaction(request, null, prepare, authorize);
     },
   };
 }

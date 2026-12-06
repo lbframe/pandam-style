@@ -1363,6 +1363,17 @@ export function createProjectSession(config) {
       ? { rejected: 'no-candidate-domain' }
       : { category };
   };
+  function candidateBase(requestedRevision) {
+    requireValidated(requestedRevision, 'candidateBase');
+    requireCurrentDesignSystem('candidateBase');
+    const { revision, designSystem, discovery } = agentIdentities();
+    return captureCandidateBase({
+      ...implementation._candidateInputs(),
+      revision,
+      designSystem,
+      discovery,
+    });
+  }
   const agentHooks = Object.freeze({
     closed: () => closed,
     paths: () => ({ rootDir: project.rootDir, outDir: project.outDir }),
@@ -1370,18 +1381,11 @@ export function createProjectSession(config) {
     // Capturing it here never runs validation or consults the filesystem.
     candidateBase: (expected) => {
       const requestedRevision = snapshotRevision(expected);
-      return enqueue(() => {
-        requireValidated(requestedRevision, 'candidateBase');
-        requireCurrentDesignSystem('candidateBase');
-        const { revision, designSystem, discovery } = agentIdentities();
-        return captureCandidateBase({
-          ...implementation._candidateInputs(),
-          revision,
-          designSystem,
-          discovery,
-        });
-      });
+      return enqueue(() => candidateBase(requestedRevision));
     },
+    // Keep the checked source transaction in one owner step. The callback
+    // owns the storage lease and can capture the base without re-enqueueing.
+    candidateApplyStep: (operation) => enqueue(() => operation(candidateBase)),
     // The trusted candidate layer installs a shared job table on first use.
     // Starting jobs stays outside the owner queue so it can always close them.
     ownCandidateWorkerJobs: (create) =>
