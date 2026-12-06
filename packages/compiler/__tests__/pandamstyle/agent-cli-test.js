@@ -16,12 +16,14 @@ const { promisify } = require('util');
 const {
   cleanup,
   compiler,
+  hashTree,
   makeRuntimeDir,
   onCleanup,
   openHost,
   openWorkspace,
   leaseNames,
 } = require('./agent-bridge-support');
+const { auditDirOf, sha256 } = require('./agent-audit-support');
 const { openProject } = require('./session-helpers');
 const BIN = path.resolve(__dirname, '../../../agent/bin/pandamstyle-agent.js');
 const MCP_DISCOVERY = pathToFileURL(
@@ -204,6 +206,159 @@ test('CLI audit planning accepts an empty selection and matches the workspace SD
     'schema-enum',
   );
   expect(fs.existsSync(runtimeDir)).toBe(false);
+});
+
+test.each(['valid', 'neg-forbidden-value'])(
+  'CLI validates the explicitly selected standalone revision and audits it (%s)',
+  async (fixtureName) => {
+    const fixture = openProject(fixtureName);
+    const start = createCli(fixture.project);
+    const before = hashTree(fixture.project);
+    const standalone = [
+      '--owner',
+      'standalone',
+      '--session-input',
+      sessionInput,
+      '--rev',
+      'session',
+    ];
+    const plan = answer(await start(['audit.plan']).done, 0, 'audit.plan');
+    expect(plan.result.discovery['config-files'].files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'pandamstyle.config.js' }),
+      ]),
+    );
+    answer(
+      await start(['audit.compute', '--check']).done,
+      20,
+      undefined,
+      'schema-enum',
+    );
+    answer(
+      await start(['audit.compute', ...standalone]).done,
+      20,
+      'audit.compute',
+      'not-validated',
+    );
+    const compute = answer(
+      await start(['audit.compute', ...standalone, '--check']).done,
+      0,
+      'audit.compute',
+    );
+    expect(compute.result.audit.limitations.includes('validation-failed')).toBe(
+      fixtureName !== 'valid',
+    );
+    answer(
+      await start(['audit.read', ...standalone, '--check']).done,
+      0,
+      'audit.read',
+    );
+    const materialize = [
+      'audit.materialize',
+      ...standalone,
+      '--check',
+      '--input',
+      '{"expectedGenerationId":null}',
+    ];
+    answer(
+      await start(materialize).done,
+      23,
+      'audit.materialize',
+      'missing-grant',
+    );
+    const grant = ['--grant', 'materialize-audit'];
+    if (fixtureName !== 'valid') {
+      answer(
+        await start([...materialize, ...grant]).done,
+        21,
+        'audit.materialize',
+        'revision-invalid',
+      );
+      expect(hashTree(fixture.project)).toEqual(before);
+    } else {
+      const stale = [
+        ...materialize.slice(0, -1),
+        '{"expectedGenerationId":1}',
+        ...grant,
+      ];
+      answer(
+        await start(stale).done,
+        24,
+        'audit.materialize',
+        'generation-changed',
+      );
+      expect(hashTree(fixture.project)).toEqual(before);
+      const written = answer(
+        await start([...materialize, ...grant]).done,
+        0,
+        'audit.materialize',
+      );
+      const receipt = written.result;
+      const bytes = fs.readFileSync(receipt.path);
+      expect(receipt).toMatchObject({
+        bytes: bytes.length,
+        sha256: sha256(bytes),
+        revision: written.identities.revision,
+        generationId: null,
+      });
+      expect(path.dirname(receipt.path)).toBe(auditDirOf(fixture));
+      expect(hashTree(fixture.project)).toEqual({
+        ...before,
+        [path.relative(fixture.project, receipt.path)]: receipt.sha256,
+      });
+      const after = hashTree(fixture.project);
+      answer(
+        await start(['audit.compute', ...standalone, '--check', ...grant]).done,
+        0,
+        'audit.compute',
+      );
+      expect(hashTree(fixture.project)).toEqual(after);
+    }
+    expect(leaseNames(fixture.outDir)).toBe(0);
+  },
+);
+
+test('CLI cancellation during an attached check prevents the requested audit write', async () => {
+  const host = await openHost({ bridge: false });
+  const hooks = host.session[compiler.AGENT_SESSION_HOOKS];
+  const session = Object.create(host.session);
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  Object.defineProperty(session, compiler.AGENT_SESSION_HOOKS, {
+    value: {
+      ...hooks,
+      async check(...args) {
+        entered.resolve();
+        await release.promise;
+        return hooks.check(...args);
+      },
+    },
+  });
+  host.bridge = await compiler.startOwnerBridge({
+    session,
+    host: 'test',
+    runtimeDir: host.runtimeDir,
+    grants: ['consult', 'materialize-audit'],
+  });
+  onCleanup(() => release.resolve());
+  const start = createCli(host.project, host.runtimeDir);
+  const before = hashTree(host.project);
+  const selected = ['--owner', 'attach', '--rev', 'session', '--check'];
+  const running = start([
+    'audit.materialize',
+    ...selected,
+    '--input',
+    '{"expectedGenerationId":null}',
+  ]);
+  await Promise.race([entered.promise, running.done]);
+  expect(running.child.exitCode).toBeNull();
+  running.child.kill('SIGINT');
+  await tick(60);
+  release.resolve();
+  answer(await running.done, 25, 'audit.materialize', 'before-start');
+  answer(await start(['audit.read', ...selected]).done, 0, 'audit.read');
+  answer(await start(['audit.compute', ...selected]).done, 0, 'audit.compute');
+  expect(hashTree(host.project)).toEqual(before);
 });
 
 test('pre-session refusals, read-only discovery, explicit attach and bounded stdin', async () => {

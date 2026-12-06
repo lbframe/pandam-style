@@ -13,7 +13,7 @@ spec:
       source:
         path: docs/architecture/ag-11.1-audit-plan.md
         section: plan-and-dispatch-a-coverage-audit
-        sha256: 64e284347faca7d44c9936da12dafa77c45ee18db7938df820bbfa88afc5bde1
+        sha256: 6eb968fa4264f9447e271f8dcbdad8f9c44d758cf433ee04abd1b6f28d11d4bc
   context:
     docs:
       - packages/agent/README.md

@@ -10,12 +10,14 @@ import { createWorkspaceBinding as createBinding } from '../agent/client-sdk.js'
 export {
   AGENT_PROTOCOL,
   AGENT_PROTOCOL_VERSION,
+  AUDIT_STEPS,
   MAX_REQUEST_BYTES,
   OPERATION_BINDINGS,
   OUTCOMES,
   PLANNED_OPERATIONS,
   REQUEST_FRAME_FIELDS,
   WORKSPACE_OPERATIONS,
+  prepareAuditStep,
   internalTransportError,
   invalidTransportRequest,
 } from '../agent/client-sdk.js';

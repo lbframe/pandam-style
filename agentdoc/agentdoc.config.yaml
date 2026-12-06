@@ -65,13 +65,17 @@ reviewedOverrides:
     key: requirement.compiler-coverage-audit-plan
     value: implemented
     contractRef: packages/compiler/src/agent/registry.js
-    reason: "The canonical registry declares a workspace planner and separate revision-bound audit operations with their own effects and required grants. CLI routing and MCP schema projection consume that registry."
-    reviewWhen: "When the audit planner, workspace routing, audit operations or normative workflow changes."
+    reason: "The registry declares the planner and separate revision-bound audit operations. The SDK prepares a frozen request using check, and the CLI requires explicit owner selection for that preparation. The selected operation enforces its own grants and preconditions. MCP projects the registry schemas."
+    reviewWhen: "When the audit planner, SDK preparation, CLI routing, audit operations or normative workflow changes."
     evidence:
       - path: packages/compiler/src/agent/registry.js
         sha256: 128392969bff1bc871c19a3e9ada8ef66dfcb5ac7fbefebca29a8e6ef7f0637d
       - path: packages/agent/src/invocation.js
-        sha256: 683ff4335d3ab217fb104b1117ae7cf82e99e8cb21e328454d0c98c9525fcdd7
+        sha256: 168c916661b6d3985c9f149d5cdb6a5092f385fc7cd5fcf5d62b4fb8329ef93a
+      - path: packages/agent/src/cli.js
+        sha256: 960e464b0b91659f7e4c165e56a85120869bb6819681fd3da1ae5054977aea66
+      - path: packages/agent/src/run.js
+        sha256: 3dec9e30fb8eb47f59324640a66871e3620d2154a617dd9a502421847694ad2e
       - path: packages/agent/mcp/discovery.js
         sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
   - fact: requirement-satisfaction
@@ -693,7 +697,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0001-decision
     value: implemented
-    reason: "The compiler manifest and public entry/type source expose the documented package boundary. These files establish current exported names and declared dependencies; no tarball, typecheck or runtime import workload was executed."
+    reason: "The compiler manifest and public entry/type source expose the documented package boundary. This source evidence identifies current exported names and declared dependencies."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
@@ -2248,9 +2252,9 @@ reviewedOverrides:
       - path: packages/compiler/types/agent.d.ts
         sha256: 401648d99d9d6d749fddbed77331929af3cb9c83fdfa06390d83028feed8ac96
       - path: packages/compiler/types/agent-client.d.ts
-        sha256: 33f985192f50cb1681fbdd3ab0b355b38932cddb4ab92a1936de3c599d26734d
+        sha256: 3830f5c4fc764442c812f498514b0fc1725965e564fde1d75aa151210e159751
       - path: packages/compiler/src/api/agent-client.js
-        sha256: 0e6a11ab68f5e30af25dd62fe4e0cd241c31b8f2d93bf67da5132d4ec54639bf
+        sha256: 267c1313f0763d0dbd65a90dfb3b9848595c6b9dd1eacbd05038e1f113551185
       - path: packages/compiler/rollup.config.mjs
         sha256: 2dfb2493155de70c47de7580c9cf375b173535f16c28930b3a485999d350549b
       - path: packages/compiler/src/api/index.js

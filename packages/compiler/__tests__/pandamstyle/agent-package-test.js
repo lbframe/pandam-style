@@ -30,10 +30,10 @@ import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agen
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
-  'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'MAX_REQUEST_BYTES',
+  'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'AUDIT_STEPS', 'MAX_REQUEST_BYTES',
   'OPERATION_BINDINGS', 'OUTCOMES', 'PLANNED_OPERATIONS', 'REQUEST_FRAME_FIELDS',
   'WORKSPACE_OPERATIONS', 'createWorkspaceBinding', 'internalTransportError',
-  'invalidTransportRequest',
+  'invalidTransportRequest', 'prepareAuditStep',
 ]);
 assert.deepEqual(Object.keys(EXIT_STATUS).sort(), [...client.OUTCOMES].sort());
 assert.deepEqual(Object.keys(FRAME_SOURCES).sort(), [...client.REQUEST_FRAME_FIELDS, 'input'].sort());
@@ -77,6 +77,16 @@ try {
       }, { capability });
       assert.equal(stderr, '');
       assert.equal(stdout, JSON.stringify(checked) + '\\n');
+      const prepared = await client.prepareAuditStep(workspace, {
+        operation: 'audit.compute', protocolVersion: 1, input: { rev: revision },
+      }, { capability });
+      assert.deepEqual(prepared.envelope, checked);
+      assert.ok(prepared.next);
+      const computed = await workspace.dispatch(prepared.next, { capability });
+      const audit = await promisify(execFile)('node_modules/.bin/pandamstyle-agent',
+        ['audit.compute', '--owner', 'attach', '--project', rootDir, '--rev', 'session', '--check']);
+      assert.equal(audit.stderr, '');
+      assert.equal(audit.stdout, JSON.stringify(computed) + '\\n');
       await session.compile(revision);
     } finally {
       await workspace.dispose();
@@ -95,8 +105,8 @@ const TYPES = `
 import type { ProjectSession } from '@pandamstyle/compiler';
 import { startOwnerBridge } from '@pandamstyle/compiler/agent';
 import type { CheckOutput as OwnerCheckOutput } from '@pandamstyle/compiler/agent';
-import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
-import type { CheckOutput } from '@pandamstyle/compiler/agent/client';
+import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding, prepareAuditStep } from '@pandamstyle/compiler/agent/client';
+import type { CheckOutput, OperationInputs } from '@pandamstyle/compiler/agent/client';
 
 export async function register(session: ProjectSession) {
   const start = startOwnerBridge({ session, host: 'vite', grants: ['consult'] });
@@ -128,6 +138,18 @@ export async function connect(projectDir: string) {
 
 // @ts-expect-error The public client cannot replace the registry.
 createWorkspaceBinding({ projectDir: '/fixture', registry: {} });
+
+export async function audit(projectDir: string, rev: OperationInputs['audit.compute']['rev']) {
+  const workspace = createWorkspaceBinding({ projectDir });
+  const capability = workspace.mintCapability({ grants: ['consult'] });
+  const prepared = await prepareAuditStep(workspace, {
+    protocolVersion: 1, operation: 'audit.compute', input: { rev },
+  }, { capability });
+  if (prepared.next === null) return prepared.envelope.result;
+  const result = await workspace.dispatch(prepared.next, { capability });
+  return result.result?.audit;
+}
+
 export type Result = CheckOutput;
 export const fromOwner = (output: OwnerCheckOutput): CheckOutput => output;
 export const fromClient = (output: CheckOutput): OwnerCheckOutput => output;

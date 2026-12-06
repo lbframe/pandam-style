@@ -40,6 +40,7 @@ const {
   createWorkspaceBinding,
   internalTransportError,
   invalidTransportRequest,
+  prepareAuditStep,
 } = compiler.agentClientSdk;
 
 const request = (operation, input, fields) => ({
@@ -122,6 +123,91 @@ test('frozen SDK routing data covers the frame and every registry operation', ()
   ])
     expect(Object.isFrozen(data)).toBe(true);
 });
+
+test.each(['valid', 'neg-forbidden-value'])(
+  'SDK follows a static audit plan and leaves explicit dispatch to the caller (%s)',
+  async (fixture) => {
+    const host = await openHost({ fixture });
+    const workspace = createWorkspaceBinding({
+      projectDir: host.project,
+      runtimeDir: host.runtimeDir,
+    });
+    onCleanup(() => workspace.dispose());
+    const capability = workspace.mintCapability({ grants: ['consult'] });
+    const options = { capability };
+    const dispatch = (frame) => workspace.dispatch(frame, options);
+    const before = hashTree(host.project);
+    const plan = await dispatch(
+      request('audit.plan', {
+        steps: ['audit.read', 'audit.compute', 'future.audit'],
+      }),
+    );
+    expect(plan.result.unsupportedSteps).toEqual(['future.audit']);
+    expect(plan.result.steps.at(-1)).toMatchObject({
+      operation: 'audit.materialize',
+      selection: 'unconfigured',
+    });
+    expect(plan.result.discovery.owners.entries).toHaveLength(1);
+    expect(workspace.subject()).toBeNull();
+    const owner = await dispatch(
+      request('session.attach', { protocolVersions: [1] }),
+    );
+    const rev = owner.identities.revision;
+
+    const input = { rev, page: { offset: 0, limit: 1 } };
+    const frame = request('audit.compute', input);
+    const pending = prepareAuditStep(workspace, frame, options);
+    // Changes to the caller's object cannot redirect a prepared audit.
+    frame.operation = 'audit.materialize';
+    input.page.offset = 4;
+    const prepared = await pending;
+    checkEnvelope(prepared.envelope);
+    expect(prepared.envelope.outcome).toBe(
+      fixture === 'valid' ? 'success' : 'constraint-violation',
+    );
+    expect(prepared.next).toEqual(
+      request('audit.compute', { rev, page: { offset: 0, limit: 1 } }),
+    );
+    const read = await dispatch(request('audit.read', { rev }));
+    const audit = await dispatch(prepared.next);
+    checkEnvelope(read);
+    checkEnvelope(audit);
+    expect(read.outcome).toBe('success');
+    expect(audit.outcome).toBe('success');
+    expect(audit.identities.revision).toEqual(rev);
+    expect(audit.result.audit.limitations.includes('validation-failed')).toBe(
+      fixture !== 'valid',
+    );
+    if (fixture === 'valid') {
+      const continuation = audit.references.find(
+        ({ operation }) => operation === 'audit.compute',
+      );
+      const page = await dispatch({
+        ...continuation,
+        protocolVersion: AGENT_PROTOCOL_VERSION,
+      });
+      expect(page.outcome).toBe('success');
+      expect(page.identities.revision).toEqual(rev);
+      expect(page.page.offset).toBe(1);
+    }
+
+    const stale = await prepareAuditStep(
+      workspace,
+      request('audit.compute', {
+        rev: { ...rev, revisionId: rev.revisionId + 1 },
+      }),
+      options,
+    );
+    expect(stale.next).toBeNull();
+    expect(failureOf(stale.envelope)).toEqual([
+      'stale-revision',
+      'revision-mismatch',
+    ]);
+    const again = await dispatch(prepared.next);
+    expect(again).toEqual(audit);
+    expect(hashTree(host.project)).toEqual(before);
+  },
+);
 
 test('the client entry only loads agent and protocol modules at startup', () => {
   const { metafile } = buildSync({
