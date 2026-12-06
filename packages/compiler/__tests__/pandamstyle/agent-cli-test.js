@@ -590,9 +590,10 @@ test('an outcome from a newer SDK is passed through with status 29', async () =>
     `
     export const AGENT_PROTOCOL_VERSION = 1, MAX_REQUEST_BYTES = 65536;
     export const OPERATION_BINDINGS = { discover: 'none' };
-    export const WORKSPACE_OPERATIONS = ['discover'], PLANNED_OPERATIONS = [];
+    export const WORKSPACE_OPERATIONS = ['discover'], PLANNED_OPERATIONS = [], AUDIT_STEPS = [];
     export function invalidTransportRequest() { throw new Error('unexpected refusal'); }
     export function internalTransportError() { throw new Error('unexpected failure'); }
+    export function prepareAuditStep() { throw new Error('unexpected audit preparation'); }
     export function createWorkspaceBinding() {
       return { mintCapability() {}, async dispose() {}, async dispatch() {
         return ${JSON.stringify(future)};
