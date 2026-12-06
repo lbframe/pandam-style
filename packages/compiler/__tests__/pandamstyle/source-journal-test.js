@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createSourceJournal } from '../../src/agent/repair/source-journal';
 import { hashCandidateBytes as hash } from '../../src/project/candidate/identity';
+import { openProject, readTree } from './session-helpers';
 
 jest.mock('fs', () => ({
   ...jest.requireActual('fs'),
@@ -368,10 +369,19 @@ test('recovers after the process exits with the lease and a source write in flig
 });
 
 test.each([
-  ['more than 32 files', Array(33).fill(REQUEST.changes[0])],
   [
-    'excess replacement bytes',
-    [{ ...REQUEST.changes[0], content: 'é'.repeat(524289) }],
+    'more than 32 distinct files',
+    Array.from({ length: 33 }, (_, index) => ({
+      ...REQUEST.changes[0],
+      path: `file-${index}.jsx`,
+    })),
+  ],
+  [
+    'one byte above the aggregate replacement limit',
+    REQUEST.changes.map((change, index) => ({
+      ...change,
+      content: 'é'.repeat(262144) + (index === 0 ? 'x' : ''),
+    })),
   ],
   ['duplicate paths', [REQUEST.changes[0], REQUEST.changes[0]]],
   ['alias path', [{ ...REQUEST.changes[0], path: 'src/../b.jsx' }]],
@@ -406,4 +416,186 @@ test('does not recover a journal in another source store scope', async () => {
     open({ scope: hash('other project') }).recover(),
   ).rejects.toThrow('invalid source transaction journal');
   expect(compareAndSwap).toHaveBeenCalledTimes(2);
+});
+
+test('one slot retains only the latest receipt across repeated transactions', async () => {
+  const files = Array.from(
+    { length: 32 },
+    (_, index) => `part-${String(index).padStart(2, '0')}.jsx`,
+  );
+  for (const file of files) write(file, BEFORE);
+
+  const atLimit = {
+    sequence: 1,
+    requestDigest: hash('exact file and content limits'),
+    changes: files.map((path) => ({
+      path,
+      expectedSha256: hash(BEFORE),
+      content: 'é'.repeat(16384),
+    })),
+  };
+  expect(await open().run(atLimit)).toMatchObject({
+    status: 'applied',
+    completed: files,
+  });
+  let latest;
+  for (let sequence = 2; sequence <= 65; sequence += 1) {
+    latest = {
+      sequence,
+      requestDigest: hash(`request ${sequence}`),
+      changes: [
+        {
+          path: A,
+          expectedSha256: hash(sequence === 2 ? BEFORE : String(sequence - 1)),
+          content: String(sequence),
+        },
+      ],
+    };
+    const receipt = await open().run(latest);
+    expect(receipt).toEqual({
+      status: 'applied',
+      sequence,
+      requestDigest: latest.requestDigest,
+      completed: [A],
+    });
+    expect(await open().run(latest)).toEqual(receipt);
+  }
+  expect(await open().run(atLimit)).toEqual({ status: 'sequence-mismatch' });
+  expect(await open().recover()).toMatchObject({
+    sequence: 65,
+    requestDigest: latest.requestDigest,
+  });
+  expect(compareAndSwap).toHaveBeenCalledTimes(32 + 64);
+  expect(fs.statSync(journalFile).size).toBeLessThan(1024);
+  expect(fs.existsSync(`${journalFile}.tmp`)).toBe(false);
+  expect(read(A)).toBe('65');
+  expect(read(UNRELATED)).toBe(USER);
+});
+
+test('recovers interrupted source edits separately from the checked candidate and published generation', async () => {
+  const fixture = openProject('valid');
+  const first = fixture.openPublicSession();
+  const page = 'src/page.js';
+  const readPage = () => fs.readFileSync(fixture.src(page), 'utf8');
+  const original = readPage();
+  const replaceGap = (token) =>
+    original.replace("gap: token('spacing.sm'),", `gap: token('${token}'),`);
+  const interrupted = replaceGap('spacing.interrupted');
+  const concurrent = replaceGap('spacing.concurrent');
+  const corrected = replaceGap('spacing.xl');
+  const edit = (sequence, expected, content) => ({
+    sequence,
+    requestDigest: hash(`source request ${sequence}`),
+    changes: [{ path: page, expectedSha256: hash(expected), content }],
+  });
+  const swap = jest.fn((file, expected, content) => {
+    if (hash(fs.readFileSync(fixture.src(file))) !== expected) return false;
+    fs.writeFileSync(fixture.src(file), content);
+    return true;
+  });
+  const journal = () =>
+    open({
+      readDigest: (file) => hash(fs.readFileSync(fixture.src(file))),
+      compareAndSwap: swap,
+    });
+  let reopened;
+  try {
+    const initial = await first.initialize();
+    const published = await first.compile(initial.revision);
+    const bytes = readTree(fixture.outDir);
+    expect(bytes.has('manifest.json')).toBe(true);
+    const formerTicket = await first.preparePublication(initial.revision);
+
+    const request = edit(1, original, interrupted);
+    const install = swap.getMockImplementation();
+    swap.mockImplementationOnce((...args) => {
+      expect(install(...args)).toBe(true);
+      throw new Error('injected interruption after the source write');
+    });
+    await expect(journal().run(request)).rejects.toThrow(
+      'injected interruption after the source write',
+    );
+    expect(readPage()).toBe(interrupted);
+    await first.close();
+    fs.writeFileSync(fixture.src(page), concurrent);
+
+    const receipt = await journal().recover();
+    expect(receipt).toEqual({
+      status: 'interrupted',
+      sequence: 1,
+      requestDigest: request.requestDigest,
+      completed: [],
+      inFlight: { path: page, observed: 'different' },
+    });
+    expect(await journal().run(request)).toEqual(receipt);
+    expect(swap).toHaveBeenCalledTimes(1);
+    expect(readPage()).toBe(concurrent);
+
+    reopened = fixture.openPublicSession();
+    const { revision: invalid } = await reopened.initialize();
+    expect(invalid.sessionId).not.toBe(initial.revision.sessionId);
+    await expect(reopened.commitPrepared(formerTicket)).rejects.toThrow(
+      /another project or session/,
+    );
+    expect(await reopened.validate(invalid)).toMatchObject({
+      ok: false,
+      revision: invalid,
+    });
+    await expect(reopened.preparePublication(invalid)).rejects.toThrow(
+      /Invalid revisions cannot prepare publication/,
+    );
+    const retained = (await reopened.current()).generation;
+    expect(retained).toMatchObject({
+      generationId: published.generationId,
+      artifactRevision: published.artifactRevision,
+      artifactDigest: published.artifactDigest,
+    });
+    expect(readTree(fixture.outDir)).toEqual(bytes);
+
+    const correction = edit(2, concurrent, corrected);
+    const applied = await journal().run(correction);
+    expect(applied).toMatchObject({ status: 'applied', completed: [page] });
+    expect(await journal().run(correction)).toEqual(applied);
+    expect(swap).toHaveBeenCalledTimes(2);
+    expect(readPage()).toBe(corrected);
+    expect(await reopened.current()).toEqual({
+      revision: invalid,
+      generation: retained,
+    });
+
+    const mutation = {
+      baseRevision: invalid,
+      mode: 'verified-explicit',
+      changed: [page],
+      added: [],
+      removed: [],
+      renamed: [],
+    };
+    const { revision: next } = await reopened.applyChanges(mutation);
+    await expect(reopened.applyChanges(mutation)).rejects.toThrow(
+      /exact current project\/session\/revision identity/,
+    );
+    const candidate = await reopened.preparePublication(next);
+    expect(candidate.revision).toEqual(next);
+    expect(candidate.candidateDigest).not.toBe(formerTicket.candidateDigest);
+    expect((await reopened.current()).generation).toEqual(retained);
+    expect(readTree(fixture.outDir)).toEqual(bytes);
+    const committed = await reopened.commitPrepared(candidate);
+    expect(committed).toMatchObject({
+      generationId: published.generationId + 1,
+      artifactRevision: next,
+    });
+    expect(committed.artifactDigest).not.toBe(published.artifactDigest);
+    const correctedBytes = readTree(fixture.outDir);
+    expect(correctedBytes.get('styles.css')).not.toBe(bytes.get('styles.css'));
+    await expect(reopened.commitPrepared(candidate)).rejects.toThrow(/stale/);
+    expect((await reopened.current()).generation.generationId).toBe(
+      committed.generationId,
+    );
+    expect(readTree(fixture.outDir)).toEqual(correctedBytes);
+  } finally {
+    await reopened?.close();
+    await first.close();
+    fs.rmSync(fixture.project, { recursive: true, force: true });
+  }
 });
