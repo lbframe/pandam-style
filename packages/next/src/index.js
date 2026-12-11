@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { assertReactCompilerQualification } from './react-compiler-contract.js';
 import { createOwner, wireCompiler, unsupported } from './state.js';
 import { configureTurbopack } from './turbopack-config.js';
+import { validateTurbopackAgent } from './agent-options.js';
 
 const require = createRequire(import.meta.url);
 const loader = fileURLToPath(new URL('./loader.cjs', import.meta.url));
@@ -68,6 +69,7 @@ export function withPandamStyle(options) {
       'withPandamStyle requires an explicit backend: webpack or turbopack.',
     );
   }
+  if (options.backend === 'turbopack') validateTurbopackAgent(options.agent);
   if (options.backend === 'turbopack' && options.publicationMode == null) {
     throw unsupported(
       'TURBOPACK-DEV-SETTLEMENT: Turbopack requires an explicit publicationMode. Select semantic-dev for independent semantic development publication or strict for production.',

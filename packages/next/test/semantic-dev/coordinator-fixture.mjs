@@ -39,6 +39,7 @@ export function fixture() {
   const options = {
     backend: 'turbopack',
     publicationMode: 'semantic-dev',
+    agent: false,
     definition,
     roots: ['semantic'],
     outDir: 'generated',
