@@ -54,6 +54,10 @@ export async function makeFixture(t) {
     'dir',
   );
   await fs.writeFile(sourceFile, source());
+  // Model an existing source file so Watchpack's initial scan does not
+  // report the fixture write as a possible edit during the first compile.
+  const initialSourceTime = new Date('2000-01-01T00:00:00Z');
+  await fs.utimes(sourceFile, initialSourceTime, initialSourceTime);
   const oldRuntime = process.env.XDG_RUNTIME_DIR;
   process.env.XDG_RUNTIME_DIR = runtime;
   t.after(() => {
