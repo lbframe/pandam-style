@@ -456,8 +456,11 @@ function strictInputs(rev, generationId, root) {
     },
     context: {
       rev,
-      task: { files: ['semantic/Server.jsx'] },
-      budgetBytes: 4096,
+      task: {
+        files: [{ kind: 'file', file: 'semantic/Server.jsx' }],
+        entities: [{ kind: 'address', address: { token: 'colors.text' } }],
+      },
+      budget: { bytes: 4096 },
     },
     impact: { rev, entities: ['colors.ink'] },
     'repair.propose': { rev, diagnostics: [] },
@@ -499,6 +502,27 @@ function strictInputs(rev, generationId, root) {
     'migration.apply': plan,
     'measurement.collect': { rev, metrics: ['compiler-cost'] },
   };
+}
+
+function verifyContext(input, reply) {
+  const { summary, page } = reply.result;
+  const resolved = { given: 1, resolved: 1, unresolved: [] };
+  assert.deepEqual(summary.inputs.files, resolved);
+  assert.deepEqual(summary.inputs.entities, resolved);
+  assert.equal(summary.essential.state, 'complete');
+  assert.equal(summary.essential.returned, 1);
+  const [contract] = page.records;
+  assert.equal(contract.section, 'contract');
+  assert.equal(contract.selection.class, 'essential');
+  assert.deepEqual(contract.body.entity, input.task.entities[0].address);
+  assert.equal(summary.budget.bytes.requested, input.budget.bytes);
+  assert.equal(summary.budget.bytes.limit, input.budget.bytes);
+  assert.equal(summary.budget.items.used, page.records.length);
+  assert.equal(
+    summary.budget.bytes.used,
+    Buffer.byteLength(inspection.canonicalJson(page.records)) - 2,
+  );
+  assert.ok(summary.budget.bytes.used <= input.budget.bytes);
 }
 
 async function verifyUsageEntity(call, input, reply) {
@@ -590,6 +614,7 @@ async function qualifyRegistry(
             reply.result.page.records.map(({ entity }) => entity),
             [input.entity.address],
           );
+        if (name === 'context') verifyContext(input, reply);
         if (name === 'query.usages') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           const { support, state, page } = reply.result;
@@ -608,6 +633,11 @@ async function qualifyRegistry(
         operation: name,
         outcome: reply.outcome,
         reason: reply.failure?.reason,
+        ...(name === 'context' && {
+          revision: reply.identities.revision,
+          summary: reply.result.summary,
+          entity: reply.result.page.records[0].body.entity,
+        }),
         ...(name === 'query.usages' && {
           revision: reply.identities.revision,
           entity: usageEntity,
