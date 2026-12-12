@@ -204,6 +204,43 @@ function transportSources(root) {
   );
 }
 
+test('the agent transport passes the positional command directly into the frame', () => {
+  const sources = transportSources(path.join(REPO, 'packages/agent'));
+  const invocation = 'src/invocation.js';
+  const source = sources[invocation];
+  const selection = 'const [operation] = positionals;';
+  for (const direct of [
+    'const operation = positionals[0];',
+    'const [requested] = positionals; const operation = requested;',
+  ]) {
+    const changed = source.replace(selection, direct);
+    expect(changed).not.toBe(source);
+    assertAgentTransport({ ...sources, [invocation]: changed });
+  }
+  for (const changed of [
+    source.replace(
+      selection,
+      `const [requested] = positionals;
+      const operation = { 'extra-command': 'protocol.operations' }[requested] ?? requested;`,
+    ),
+    source.replace(
+      selection,
+      `const [requested] = positionals;
+      const operation = requested === 'another-command' ? 'protocol.operations' : requested;`,
+    ),
+    source.replace(
+      '  const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };',
+      `  const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };
+  if (operation === 'late-alias') frame.operation = 'protocol.operations';`,
+    ),
+  ]) {
+    expect(changed).not.toBe(source);
+    expect(() =>
+      assertAgentTransport({ ...sources, [invocation]: changed }),
+    ).toThrow(/frame\.operation must come from positionals\[0\]/);
+  }
+});
+
 test('the agent transport source gate rejects extra launchers, writers and forbidden imports', () => {
   const sources = transportSources(path.join(REPO, 'packages/agent'));
   assertAgentTransport(sources);

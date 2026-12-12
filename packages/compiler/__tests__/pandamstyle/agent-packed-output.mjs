@@ -24,6 +24,41 @@ const probeEnv = {
   PMS_OUTPUT_TRACE: trace,
 };
 
+const dispatchTrace = 'agent-dispatch-trace.jsonl';
+const dispatchPreload = `
+  import { registerHooks } from 'node:module';
+
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const resolved = nextResolve(specifier, context);
+      if (specifier !== '@pandamstyle/compiler/agent/client') return resolved;
+      const target = JSON.stringify(resolved.url);
+      const source = \`
+        import { appendFileSync } from 'node:fs';
+        import { createWorkspaceBinding as create } from \${target};
+        export * from \${target};
+
+        export function createWorkspaceBinding(...args) {
+          const workspace = create(...args);
+          return {
+            ...workspace,
+            dispatch(frame, ...options) {
+              appendFileSync(process.env.PMS_DISPATCH_TRACE,
+                JSON.stringify(frame?.operation ?? null) + '\\\\n');
+              return workspace.dispatch(frame, ...options);
+            },
+          };
+        }
+      \`;
+      return { url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true };
+    },
+  });
+`;
+const dispatchProbeEnv = {
+  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(dispatchPreload)}`,
+  PMS_DISPATCH_TRACE: dispatchTrace,
+};
+
 function quote(value) {
   return "'" + value.replaceAll("'", "'\\''") + "'";
 }
@@ -124,8 +159,8 @@ function assertEnvelope(result, expected, label) {
   assert.equal(compiler.validateSchema(schema, envelope), null, label);
 }
 
-// T1.3. Without an implicit attach, even a session operation reaches the
-// registry. An owner refusal must not hide a missing command or an alias.
+// T1.3. Record the request on entry to the real packed SDK, before the CLI
+// can serialize or relabel its answer. With owner none there is one dispatch.
 export async function assertRegistryCommands(
   executable,
   projectDir,
@@ -136,17 +171,27 @@ export async function assertRegistryCommands(
   async function invoke({ operation, view = 'compact', input = {} }) {
     const frame = { operation, protocolVersion: 1, view, input };
     const envelope = await workspace.dispatch(frame, { capability });
-    const result = await capture(executable, [
-      operation,
-      '--project',
-      projectDir,
-      '--owner',
-      'none',
-      '--view',
-      view,
-      '--input',
-      JSON.stringify(input),
-    ]);
+    fs.writeFileSync(dispatchTrace, '');
+    const result = await capture(
+      executable,
+      [
+        operation,
+        '--project',
+        projectDir,
+        '--owner',
+        'none',
+        '--view',
+        view,
+        '--input',
+        JSON.stringify(input),
+      ],
+      { overrides: dispatchProbeEnv },
+    );
+    assert.equal(
+      fs.readFileSync(dispatchTrace, 'utf8'),
+      JSON.stringify(operation) + '\n',
+      `${operation} SDK dispatch`,
+    );
     assertEnvelope(
       result,
       {
@@ -190,7 +235,12 @@ export async function assertRegistryCommands(
     assert.equal(response.operation, operation);
     assert.notEqual(response.failure?.reason, 'unknown-operation');
   }
-  for (const operation of ['help', 'version', 'protocol.no-such-operation']) {
+  for (const operation of [
+    'help',
+    'version',
+    'protocol.no-such-operation',
+    'ops',
+  ]) {
     assert.ok(!names.includes(operation));
     const response = await invoke({ operation });
     assert.equal(response.outcome, 'invalid-input');
