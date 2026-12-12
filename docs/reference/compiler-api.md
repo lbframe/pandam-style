@@ -142,10 +142,13 @@ leaves the parent empty and compiles successfully. A fresh `session.attach`
 reports `owner-absent`.
 
 The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
-that the refusal matches an `agent: false` reference before a witness file
-causes `full-reload`. When the test omits only the watched root from the real
-bridge call, attachment succeeds and the bridge file events produce
-`full-reload`. See the [executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
+that the refusal matches an `agent: false` reference before adding a witness
+file. When the test omits only the watched root from the real bridge call,
+attachment succeeds and the watcher sees the descriptor, key and socket.
+For both the witness and the bridge files, the fixture verifies that each
+reload-triggering event causes one `full-reload` send and a corresponding
+receipt on the real HMR socket, independent of order. See the
+[executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service
 

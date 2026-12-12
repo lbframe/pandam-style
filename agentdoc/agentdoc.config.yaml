@@ -1463,7 +1463,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 43aa23fdcb1d6ce1049174a4d1a456a035ef19b7ea4a10775daa2d2021bf3099
+        sha256: 3d16f4f8d19e9a35416c3d73b3a284684b119077452a2e6b304d49b6f1264683
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1478,13 +1478,13 @@ reviewedOverrides:
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
     value: implemented
-    reason: "The Rsbuild adapter forwards the CWD-relative reload-page directory to the bridge. The Linux N5 T6.2/T6.3 fixture compares the refusal with agent opt-out, verifies the unchanged runtime parent and successful compile, observes the post-refusal witness, and attributes HMR reloads to bridge file events after omitting only that root."
+    reason: "The Rsbuild adapter forwards the CWD-relative reload-page directory to the bridge. The Linux N5 T6.2/T6.3 fixture compares the refusal with agent opt-out and verifies the unchanged runtime parent and successful compile. It links each reload-triggering event for the witness or bridge files to one actual WebSocket send and one matching HMR receipt, independent of order."
     reviewWhen: "When Rsbuild watch path resolution, bridge placement or the watcher evidence changes."
     evidence:
       - path: packages/rsbuild/src/index.js
         sha256: c8d3cfa4ef0cf5ea38255c84d5497ee8616f175bb340a5662c3b7c96843112dc
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 43aa23fdcb1d6ce1049174a4d1a456a035ef19b7ea4a10775daa2d2021bf3099
+        sha256: 3d16f4f8d19e9a35416c3d73b3a284684b119077452a2e6b304d49b6f1264683
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: fe0b629ad3247029f4b99ba85b9332c26b4de0cc7089a022ecc7860a34f9ef2a
   - fact: requirement-satisfaction
