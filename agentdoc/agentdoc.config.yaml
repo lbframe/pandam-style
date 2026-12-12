@@ -232,7 +232,7 @@ reviewedOverrides:
       - path: tools/pms/qualify-next-semantic-dev.mjs
         sha256: a0c9f5430b8d3dc467b65ea456de967feeb424188e0cb9d185e7d5ea0ff62b46
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: beb2c5abca830e822c05cb47990ad02a627dab9d95fbf0b4141b381560ad97eb
+        sha256: 656325339e4328a495cacb7b8ab29ef6d16a9052f0c77531df8bb17f24ea6d3e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/automation
     key: requirement.constraints-documentation-integrity
