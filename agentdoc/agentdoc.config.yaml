@@ -148,9 +148,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
@@ -167,7 +167,7 @@ reviewedOverrides:
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
-        sha256: 2854415cf1ebfd0216fc90453e9ef689f542ceb455e765495e3e54f5aed85ae4
+        sha256: c96d0fa97e2591a1bb20bf457dd14264cb1eeed27e5f104184ad4b906c4f2954
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.constraints-publication-and-integrations
@@ -202,7 +202,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -307,9 +307,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.product-compilation-and-repair
@@ -344,9 +344,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.agent-install-qualified-hosts
@@ -381,9 +381,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.agent-install-allowed-actions
@@ -727,9 +727,9 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: e171896a50828bde386dc64ff441b3b35ae8f42743c1e12810e52e029b4d2ae0
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.adr0001-decision
@@ -800,9 +800,9 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: e171896a50828bde386dc64ff441b3b35ae8f42743c1e12810e52e029b4d2ae0
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.adr0001-consequences-and-acceptance-evidence
@@ -837,7 +837,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1034,7 +1034,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1161,7 +1161,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1235,7 +1235,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1267,7 +1267,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1352,9 +1352,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.adr0010-decision
@@ -1395,9 +1395,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.adr0010-consequences-and-acceptance-evidence
@@ -1442,7 +1442,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1676,9 +1676,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.package-architecture-v1-dependency-boundaries
@@ -1757,7 +1757,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1882,9 +1882,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.phase-4-engine-absorption-map-vite-seam-and-proof-boundary
@@ -1893,7 +1893,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 48795b0f96dfecc0704122b821fc6ffa568f55bb4639b3ea6b99a96104683f0d
+        sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
         sha256: a9609ca0545e9fc8db3711a38115357f0f73936c2ef467a4cfd8ee29346097f4
       - path: tools/pms/core-package-proof.js
@@ -1992,9 +1992,9 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: e171896a50828bde386dc64ff441b3b35ae8f42743c1e12810e52e029b4d2ae0
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.public-api-v0-1-package-apis
@@ -2290,9 +2290,9 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: e171896a50828bde386dc64ff441b3b35ae8f42743c1e12810e52e029b4d2ae0
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-public-package-exports
@@ -2327,9 +2327,22 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.compiler-api-vite-owner-bridge
+    value: implemented
+    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations."
+    reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion or release order changes."
+    evidence:
+      - path: packages/vite/src/index.js
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
+      - path: packages/vite/types/index.d.ts
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
+      - path: packages/vite/test/agent-owner.test.mjs
+        sha256: 907e0cb0b82f5f071166f30a35adc46767fab4bb43ef643ae0292de519f4cbf0
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
@@ -2410,9 +2423,9 @@ reviewedOverrides:
       - path: packages/vite/package.json
         sha256: e171896a50828bde386dc64ff441b3b35ae8f42743c1e12810e52e029b4d2ae0
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-compiler-project-service
@@ -2621,9 +2634,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/src/index.js
-        sha256: 258c8b2e447968fe0025fee87d862fbd14fa8bd5b29b8b3a2d8c0142b34df8fb
+        sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
-        sha256: f35830c1218c9d9504e0497423c7fb452c06326cfbc5c5bb3757cd1adca0e343
+        sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.alpha1-qualified-hosts
