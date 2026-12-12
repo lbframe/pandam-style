@@ -212,7 +212,8 @@ test('exact filters use public compiler facts and explain each constraint', asyn
 });
 
 test.each([
-  ['neg-private-token', 'PMS_TOKEN_NOT_PUBLIC'],
+  // Consumer discovery must keep private and absent names indistinguishable.
+  ['neg-private-token', 'PMS_UNKNOWN_TOKEN'],
   ['neg-token-category', 'PMS_INVALID_TOKEN_CATEGORY'],
 ])(
   'discovery leaves the compiler verdict intact for %s',

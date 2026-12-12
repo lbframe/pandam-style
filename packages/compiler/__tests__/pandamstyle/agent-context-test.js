@@ -1011,7 +1011,7 @@ test('an unresolved import supplies no observations but retains covered file and
   }
 });
 
-test('file resolution is independent of whether a private hoisted reference compiles', async () => {
+test('file resolution is independent of the visibility of a hoisted token', async () => {
   const project = await openAgentProject('neg-private-token', {
     prepare(fixture) {
       fs.writeFileSync(
@@ -1034,20 +1034,19 @@ test('file resolution is independent of whether a private hoisted reference comp
       regions: [region(file('src/page.js'), 2, 3)],
     };
     const responses = [];
-    for (const present of [true, false]) {
+    for (const visibility of ['private', null, 'public']) {
       const rev = await setDefinition(project, (definition) => {
-        if (present)
+        if (visibility)
           definition.tokens.spacing.scopeGhost = {
             value: '12px',
-            visibility: 'private',
+            visibility,
           };
       });
       const checked = await project.dispatch('check', { rev });
-      expect(checked.result.document.ok).toBe(present);
-      if (!present)
-        expect(
-          checked.result.document.diagnostics.map(({ code }) => code),
-        ).toContain('PMS_UNKNOWN_TOKEN');
+      expect(checked.result.document.ok).toBe(visibility === 'public');
+      expect(
+        checked.result.document.diagnostics.map(({ code }) => code),
+      ).toEqual(visibility === 'public' ? [] : ['PMS_UNKNOWN_TOKEN']);
       const response = await project.dispatch('context', {
         rev,
         task,
@@ -1056,26 +1055,43 @@ test('file resolution is independent of whether a private hoisted reference comp
       });
       responses.push(assertPage(response));
     }
-    expect(responses[0]).toEqual(responses[1]);
-    expect(responses[0].summary.usage).toEqual({
+    const [hidden, absent, visible] = responses;
+    expect(hidden).toEqual(absent);
+    expect(JSON.stringify([hidden, absent])).not.toContain('scopeGhost');
+    expect(hidden.summary.inputs).toEqual(visible.summary.inputs);
+    expect(hidden.summary.inputs.files.resolved).toBe(1);
+    expect(hidden.summary.inputs.regions.resolved).toBe(1);
+    expect(hidden.summary.usage).toEqual({
       state: 'observed',
       files: 1,
       observed: 0,
     });
     expect(
-      responses[0].page.records.some(
+      hidden.page.records.some(
         ({ selection }) => selection.via === 'file-usage',
       ),
     ).toBe(false);
     expect(
-      responses[0].page.records.find(({ section }) => section === 'convention')
-        .body,
+      hidden.page.records.find(({ section }) => section === 'convention').body,
     ).toMatchObject({
       file: 'src/page.js',
       neighbours: { observed: 1, using: 1 },
       self: 'unknown',
     });
-    expect(JSON.stringify(responses)).not.toContain('scopeGhost');
+    expect(visible.summary.usage).toEqual({
+      state: 'observed',
+      files: 1,
+      observed: 1,
+    });
+    expect(visible.page.records).toContainEqual(
+      expect.objectContaining({
+        section: 'contract',
+        selection: expect.objectContaining({ via: 'file-usage' }),
+        body: expect.objectContaining({
+          entity: { token: 'spacing.scopeGhost' },
+        }),
+      }),
+    );
   } finally {
     await project.close();
   }

@@ -576,6 +576,49 @@ const ENTRIES = [
     retry: SAFE,
   }),
   sessionEntry({
+    name: 'diagnostics.compare',
+    status: 'implemented',
+    owner: 'AG-06.1',
+    summary:
+      'Compares a caller baseline to the validated current revision using compiler evidence.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'computes' }],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        baseline: obj({
+          origin: REVISION_INPUT,
+          entries: arr(
+            obj({
+              id: { type: 'string', format: 'sha256' },
+              site: { type: 'string', format: 'sha256' },
+              code: str(96),
+              rule: str(128),
+              anchor: enumOf(['structural', 'position', 'private-entity']),
+              scope: obj({
+                kind: constant('file'),
+                file: str(1024, { minLength: 1 }),
+              }),
+              sourceDigest: nullable({ type: 'string', format: 'sha256' }),
+            }),
+            256,
+          ),
+        }),
+        page: PAGE_INPUT,
+      },
+      ['rev', 'baseline'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      from: REVISION_INPUT,
+      to: REVISION_OUTPUT,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
+    retry: SAFE,
+  }),
+  sessionEntry({
     name: 'diagnostics.affected',
     status: 'implemented',
     owner: 'AG-01.1',

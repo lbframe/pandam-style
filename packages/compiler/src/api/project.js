@@ -18,6 +18,7 @@ import {
   sameRevisionIdentity,
 } from '../protocol/identities.js';
 import { buildDiagnosticsResult } from '../protocol/diagnostics-result-v1.js';
+import { compareDiagnostics } from '../protocol/diagnostic-contracts.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
 import { captureCandidateBase } from '../project/candidate/base.js';
@@ -557,7 +558,9 @@ export function createProjectSession(config) {
       revision: revision(legacy?.revisionId ?? revisionId),
       designSystem: {
         systemId: identity?.systemId ?? null,
-        registryDigest: identity?.registryDigest ?? null,
+        registryDigest: options.consult
+          ? null
+          : (identity?.registryDigest ?? null),
       },
       candidateLimit: options.candidateLimit,
       repairDomain:
@@ -576,7 +579,9 @@ export function createProjectSession(config) {
       onDomain: options.onDomain,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
-      artifactDigest: committed?.artifactDigest ?? null,
+      artifactDigest: options.consult
+        ? null
+        : (committed?.artifactDigest ?? null),
       associationRevision:
         committed?.associationRevision ??
         (legacy?.generation?.published === true ? revision() : null),
@@ -855,8 +860,8 @@ export function createProjectSession(config) {
   }
 
   const requireCurrentDesignSystem = (operation) => {
-    if (currentDesignSystem() != null) return;
     const identity = implementation._designSystemIdentity();
+    if (identity?.current === true) return identity;
     throw lifecycleError(
       Codes.INVALID_REVISION,
       `${operation} requires a design system built for the current revision.`,
@@ -1319,29 +1324,25 @@ export function createProjectSession(config) {
     typeof file === 'string' && path.isAbsolute(file)
       ? path.relative(normalized.rootDir, file).split(path.sep).join('/')
       : file;
+  const currentDiscoveryIdentity = () => {
+    const snapshot = implementation._currentDesignSystemSnapshot();
+    if (snapshot == null) return null;
+    const { schemaVersion, digest } = discoveryOf(snapshot);
+    return { schemaVersion, digest };
+  };
   const agentIdentities = () => {
     const identity = implementation?._designSystemIdentity() ?? null;
     const live = initialized && !closed;
-    const snapshot = live
-      ? implementation._currentDesignSystemSnapshot()
-      : null;
-    const discovery = snapshot == null ? null : discoveryOf(snapshot);
     return {
       projectId: project.projectId,
       sessionId: session.sessionId,
       revision: live ? revision() : null,
-      discovery:
-        discovery == null
-          ? null
-          : {
-              schemaVersion: discovery.schemaVersion,
-              digest: discovery.digest,
-            },
+      discovery: live ? currentDiscoveryIdentity() : null,
       designSystem:
         live && identity?.current === true
           ? {
               systemId: identity.systemId,
-              registryDigest: identity.registryDigest,
+              registryDigest: null,
             }
           : null,
       lastValidDesignSystem:
@@ -1376,6 +1377,7 @@ export function createProjectSession(config) {
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
       onDomain,
+      consult: true,
     });
   const candidateCategory = (selector, candidateLimit) => {
     if (selector.kind === 'category') return { category: selector.category };
@@ -1420,13 +1422,13 @@ export function createProjectSession(config) {
       const requestedRevision = snapshotRevision(expected);
       return enqueue(() => {
         requireValidated(requestedRevision, 'candidateBase');
-        requireCurrentDesignSystem('candidateBase');
-        const { revision, designSystem, discovery } = agentIdentities();
+        const { systemId, registryDigest } =
+          requireCurrentDesignSystem('candidateBase');
         return captureCandidateBase({
           ...implementation._candidateInputs(),
-          revision,
-          designSystem,
-          discovery,
+          revision: revision(),
+          designSystem: { systemId, registryDigest },
+          discovery: currentDiscoveryIdentity(),
         });
       });
     },
@@ -1466,6 +1468,34 @@ export function createProjectSession(config) {
       agentStep(beforeStart, () => {
         requireValidated(expected, 'records.read');
         return { document: currentDocument(options.candidateLimit) };
+      }),
+    compareDiagnostics: (expected, baseline, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'diagnostics.compare');
+        const coverage = implementation._consumerComparisonCoverage();
+        return compareDiagnostics(
+          baseline,
+          revision(),
+          currentDocument(0),
+          (file) => {
+            if (
+              path.isAbsolute(file) ||
+              file.includes('\\') ||
+              file
+                .split('/')
+                .some((part) => part === '' || part === '.' || part === '..')
+            )
+              return null;
+            const absolute = path.resolve(normalized.rootDir, file);
+            if (coverage.analysed.has(absolute)) {
+              return {
+                present: true,
+                sourceDigest: implementation._consumerSourceDigest(absolute),
+              };
+            }
+            return coverage.removed.has(absolute) ? { present: false } : null;
+          },
+        );
       }),
     describe: (expected, { selector, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {

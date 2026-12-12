@@ -115,6 +115,14 @@ async function discoveryFromManifest(descriptor) {
   };
 }
 
+function consultDesignSystem(descriptor) {
+  // The host retains the registry digest. Only the public identity crosses
+  // the consult boundary, both at attachment and after an edit.
+  const { systemId, registryDigest } = descriptor.designSystem;
+  assert.match(registryDigest, /^[0-9a-f]{16}$/);
+  return { systemId, registryDigest: null };
+}
+
 async function observeOwner(root, runtimeDir, handle, call) {
   const options = await readJSON(
     path.join(root, 'observed-loader-options.json'),
@@ -140,7 +148,7 @@ async function observeOwner(root, runtimeDir, handle, call) {
     projectId: options.projectId,
     sessionId: options.sessionId,
     revision: descriptor.associationRevision,
-    designSystem: descriptor.designSystem,
+    designSystem: consultDesignSystem(descriptor),
     discovery: await discoveryFromManifest(descriptor),
   };
   assert.deepEqual(reply.identities, identities);
@@ -295,7 +303,7 @@ async function qualifyDev(run, runtime, cli, runtimeHome) {
     assert.deepEqual(current.identities, {
       ...owner.identities,
       revision: descriptor.associationRevision,
-      designSystem: descriptor.designSystem,
+      designSystem: consultDesignSystem(descriptor),
       discovery: await discoveryFromManifest(descriptor),
     });
 
@@ -444,6 +452,7 @@ function strictInputs(rev, generationId, root) {
     check: { rev },
     'diagnostics.candidates': { rev, domain },
     'diagnostics.affected': { rev },
+    'diagnostics.compare': { rev, baseline: { origin: rev, entries: [] } },
     'records.read': {
       rev,
       address: { kind: 'candidate', index: 0, domain },
@@ -615,6 +624,22 @@ async function qualifyRegistry(
           assert.deepEqual(reply.identities, owner.identities, name);
         if (name === 'protocol.operations')
           assert.deepEqual(reply.result.granted, ['consult']);
+        if (name === 'check')
+          assert.deepEqual(
+            reply.result.document.designSystem,
+            owner.identities.designSystem,
+            name,
+          );
+        if (name === 'diagnostics.compare') {
+          // Compare the clean build with itself while publication is held.
+          assert.deepEqual(reply.result.from, input.baseline.origin, name);
+          assert.deepEqual(reply.result.to, owner.identities.revision, name);
+          const { list, total, records, withheld } = reply.result.page;
+          assert.equal(list, 'diagnostic-comparison', name);
+          assert.equal(total, 0, name);
+          assert.deepEqual(records, [], name);
+          assert.deepEqual(withheld, [], name);
+        }
         if (name === 'describe')
           assert.deepEqual(
             reply.result.page.records.map(({ entity }) => entity),
@@ -639,6 +664,7 @@ async function qualifyRegistry(
         operation: name,
         outcome: reply.outcome,
         reason: reply.failure?.reason,
+        ...(name === 'diagnostics.compare' && { result: reply.result }),
         ...(name === 'context' && {
           revision: reply.identities.revision,
           summary: reply.result.summary,
@@ -695,6 +721,11 @@ function loopingClient(root, runtimeDir, identities) {
           return;
         assert.equal(reply.outcome, 'success');
         assert.deepEqual(reply.identities, identities);
+        if (key === 'check')
+          assert.deepEqual(
+            reply.result.document.designSystem,
+            identities.designSystem,
+          );
         counts[key]++;
       }
       ready.resolve();

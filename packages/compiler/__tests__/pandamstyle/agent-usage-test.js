@@ -213,35 +213,48 @@ test('a hoisted private reference and an absent reference have the same public u
     'direct.js': use('spacing.sm'),
   };
   const results = [];
-  const verdicts = [];
-  for (const exists of [true, false]) {
+  for (const visibility of ['private', null, 'public']) {
     const def = definition();
-    if (exists)
-      def.tokens.spacing.shadowed = { value: '9px', visibility: 'private' };
+    if (visibility) def.tokens.spacing.shadowed = { value: '9px', visibility };
     const project = await openDiscoveryFixture(def, sources);
     try {
       const rev = await project.revision();
-      verdicts.push((await project.session.validate(rev)).ok);
+      const validation = await project.session.validate(rev);
       const reply = success(await usage(project, rev, small));
+      const shadowed = await usage(
+        project,
+        rev,
+        selector({ token: 'spacing.shadowed' }),
+      );
+      if (visibility === 'public') {
+        expect(validation.ok).toBe(true);
+        expect(reply.coverage).toEqual({ files: 2, observed: 2 });
+        expect(reply.page.records).toEqual([
+          { file: 'src/direct.js' },
+          { file: 'src/hoisted.js' },
+        ]);
+        expect(success(shadowed).page.records).toEqual([
+          { file: 'src/hoisted.js' },
+        ]);
+        continue;
+      }
+      expect(validation.ok).toBe(false);
+      expect(validation.diagnostics.map(({ code }) => code)).toEqual([
+        'PMS_UNKNOWN_TOKEN',
+      ]);
       expect(reply).toMatchObject({
         state: 'used',
         coverage: { files: 2, observed: 1 },
         page: { records: [{ file: 'src/direct.js' }] },
       });
-      const unknown = await usage(
-        project,
-        rev,
-        selector({ token: 'spacing.shadowed' }),
-      );
-      expect(unknown.failure.reason).toBe('unknown-entity');
-      expect(JSON.stringify(unknown)).not.toContain('shadowed');
-      results.push(reply);
+      expect(shadowed.failure.reason).toBe('unknown-entity');
+      expect(JSON.stringify(shadowed)).not.toContain('shadowed');
+      results.push({ reply, failure: shadowed.failure });
     } finally {
       await project.close();
     }
   }
-  // The fixture exercises the leak even though analysis actually differs.
-  expect(verdicts).toEqual([true, false]);
+  expect(results).toHaveLength(2);
   expect(results[0]).toEqual(results[1]);
 });
 

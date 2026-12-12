@@ -100,8 +100,9 @@ describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () =>
     const runtimeDir = makeRuntimeDir();
     const owner = await startChildOwner(fixture.project, runtimeDir);
     expect(fs.readdirSync(runtimeDir).length).toBe(3);
-    owner.child.kill('SIGUSR2');
+    expect(owner.child.kill('SIGUSR2')).toBe(true);
     expect(await owner.exited).toBe(0);
+    expect(owner.child.signalCode).toBeNull();
     expect(fs.readdirSync(runtimeDir)).toEqual([]);
   });
 });

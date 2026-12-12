@@ -111,6 +111,7 @@ for (const command of ['dev', 'build']) {
 
         const descriptor = current(owner);
         revision = descriptor.associationRevision;
+        assert.match(descriptor.designSystem.registryDigest, /^[0-9a-f]{16}$/);
         assert.equal(descriptor.accepted, command === 'dev');
         const manifest = descriptor.files.find(
           ({ kind }) => kind === 'manifest',
@@ -126,6 +127,21 @@ for (const command of ['dev', 'build']) {
           meta,
         );
         assert.match(semantics.discoveryDigest, /^[a-f0-9]{64}$/);
+        const publicIdentities = {
+          projectId: owner.projectId,
+          sessionId: owner.sessionId,
+          revision,
+          designSystem: {
+            systemId: descriptor.designSystem.systemId,
+            registryDigest: null,
+          },
+          discovery: {
+            schemaVersion: semantics.schemaVersion,
+            digest: semantics.discoveryDigest,
+          },
+        };
+        for (const reply of attaches)
+          assert.deepEqual(reply.identities, publicIdentities);
         const stateFile = item.file('.generated.pms-state.json');
         assert.equal(fs.existsSync(stateFile), command === 'dev');
 
@@ -151,16 +167,7 @@ for (const command of ['dev', 'build']) {
             clients.map(async (call) => {
               const status = await call('session.status', {});
               assert.equal(status.outcome, 'success');
-              assert.deepEqual(status.identities, {
-                projectId: owner.projectId,
-                sessionId: owner.sessionId,
-                revision,
-                designSystem: descriptor.designSystem,
-                discovery: {
-                  schemaVersion: semantics.schemaVersion,
-                  digest: semantics.discoveryDigest,
-                },
-              });
+              assert.deepEqual(status.identities, publicIdentities);
               assert.equal(
                 status.result.generationId,
                 descriptor.generationId ?? null,
@@ -168,6 +175,12 @@ for (const command of ['dev', 'build']) {
               const check = await call('check', { rev: revision });
               assert.equal(check.outcome, 'success');
               assert.deepEqual(check.identities, status.identities);
+              assert.equal(check.result.document.ok, true);
+              assert.deepEqual(check.result.document.revision, revision);
+              assert.deepEqual(
+                check.result.document.designSystem,
+                publicIdentities.designSystem,
+              );
             }),
           );
         } finally {

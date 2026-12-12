@@ -15,9 +15,45 @@ const established = (kind) => ({
   alternatives: [],
 });
 
+function declaredTokens({ context: { property } }, { repairDomain }) {
+  if (property == null) {
+    const categories = repairDomain?.({ kind: 'token' });
+    return categories == null ? undefined : Object.values(categories).flat();
+  }
+  const domain = repairDomain?.({ kind: 'property', property });
+  if (domain == null) return undefined;
+  return domain.tokens.flatMap(
+    (category) => repairDomain({ kind: 'token', category }) ?? [],
+  );
+}
+
 // Each registered rule states which public facts name the violation. Rules
 // outside this tranche retain the v1 projection and carry no continuity claim.
 const contracts = new Map([
+  [
+    'PMS_UNKNOWN_TOKEN/registry.tokens',
+    {
+      subject: ['property', 'conditionPath', 'tokenId'],
+      reason: 'token-unavailable',
+      kind: 'use-declared-token',
+      list: 'token',
+      target: ['property', 'tokenId'],
+      step: 'discover',
+      discover: declaredTokens,
+    },
+  ],
+  [
+    'PMS_INVALID_TOKEN_CATEGORY/category-strict',
+    {
+      subject: ['property', 'conditionPath', 'tokenId'],
+      reason: 'token-category-mismatch',
+      kind: 'use-token-of-category',
+      list: 'token',
+      target: ['property', 'tokenId'],
+      step: 'discover',
+      discover: declaredTokens,
+    },
+  ],
   [
     'PMS_FORBIDDEN_VALUE/structural-domain',
     {
@@ -171,6 +207,77 @@ function identityOf(record, contract, diagnostic, sourceDigestOf) {
   };
 }
 
+/** Only facts supplied by the compared revision can establish continuity. */
+export function compareDiagnostics(
+  baseline,
+  revision,
+  document,
+  fileEvidenceOf,
+) {
+  const sites = new Map();
+  for (const { identity } of document.diagnostics) {
+    if (identity == null) continue;
+    const records = sites.get(identity.site) ?? [];
+    records.push(identity.id);
+    sites.set(identity.site, records);
+  }
+  const sameProject = baseline.origin.projectId === revision.projectId;
+  const available = document.designSystem.systemId != null;
+  const accepted =
+    available && document.ok && document.completeness.status === 'complete';
+  return baseline.entries.map((entry, index) => {
+    const unknown = (evidence) => ({ index, state: 'unknown', evidence });
+    if (!sameProject) return unknown('foreign-baseline');
+    if (!contracts.has(`${entry.code}/${entry.rule}`))
+      return unknown('unknown-contract');
+    const proof = fileEvidenceOf(entry.scope.file);
+    if (proof?.present === false) return unknown('scope-absent');
+    const present = available && proof?.present === true;
+    const digest = present ? proof.sourceDigest : null;
+    // A validated whole revision proves acceptance only for a positively
+    // identified consumer file. Older adapters may have no digest.
+    const refused =
+      entry.anchor === 'private-entity'
+        ? 'private-anchor'
+        : entry.anchor === 'position' &&
+            digest != null &&
+            entry.sourceDigest != null &&
+            digest !== entry.sourceDigest
+          ? 'unanchored-source-changed'
+          : null;
+    if (
+      entry.anchor !== 'private-entity' &&
+      refused == null &&
+      present &&
+      (entry.anchor === 'structural' ||
+        (digest != null && entry.sourceDigest === digest))
+    ) {
+      const current = sites.get(entry.site) ?? [];
+      if (current.includes(entry.id))
+        return { index, state: 'persisting', evidence: 'same-id' };
+      if (current.length > 0)
+        return {
+          index,
+          state: 'superseded',
+          evidence: 'same-site',
+          replacements: current.slice(0, 8),
+          replacementsTotal: current.length,
+        };
+    }
+    if (accepted && present)
+      return { index, state: 'resolved', evidence: 'revision-accepted' };
+    if (refused != null) return unknown(refused);
+    if (!available) return unknown('design-system-unavailable');
+    if (
+      !present ||
+      (entry.anchor === 'position' &&
+        (entry.sourceDigest == null || digest == null))
+    )
+      return unknown('evidence-unavailable');
+    return unknown('revision-not-accepted');
+  });
+}
+
 export function actionableDiagnostic(record, diagnostic, options) {
   const { code, rule, role, context } = record;
   const contract = contracts.get(`${code}/${rule}`);
@@ -227,6 +334,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
     ...record.expected,
     domain: domain?.list === 'expected' ? { ...list, entries: prefix } : null,
   };
+  if (contract.list === 'token') expected.visibility = 'public';
   if (diagnostic.phase === 'targets') {
     expected.states = diagnostic.expected?.states ?? [];
     expected.profile = context.profile ?? null;
