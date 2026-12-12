@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire, isBuiltin } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import nextBrowserProfile from './next-browser-profile.js';
 import browserTooling from './browser.js';
 
@@ -646,7 +647,9 @@ export class MatrixRun {
       text += bytes;
       if (
         observation.nextReadyObservedAt == null &&
-        /Ready in [0-9]+ms/.test(text)
+        /^✓ Ready in \d+(?:\.\d+)?(?:ms|s|min)$/m.test(
+          stripVTControlCharacters(text),
+        )
       )
         observation.nextReadyObservedAt = Date.now();
       writes = writes.then(async () => (await logFile).write(bytes));
@@ -1784,6 +1787,30 @@ export async function packedInstall(run, tarballs) {
   }
 }
 
+function nextBindCollision(exit, port) {
+  if (
+    exit.code !== 1 ||
+    exit.signal != null ||
+    exit.nextReadyObservedAt != null
+  )
+    return false;
+  const reason =
+    'Error: listen EADDRINUSE: address already in use 127.0.0.1:' + port;
+  const lines = stripVTControlCharacters(exit.text).trim().split(/\r?\n/);
+  return (
+    lines.length === 9 &&
+    lines[0] === '⨯ Failed to start server' &&
+    lines[1] === reason &&
+    lines[2] === '    at <unknown> (' + reason + ') {' &&
+    lines[3] === "  code: 'EADDRINUSE'," &&
+    /^ {2}errno: -\d+,$/.test(lines[4]) &&
+    lines[5] === "  syscall: 'listen'," &&
+    lines[6] === "  address: '127.0.0.1'," &&
+    lines[7] === '  port: ' + port &&
+    lines[8] === '}'
+  );
+}
+
 export class DevLane {
   constructor(run, runtime) {
     this.run = run;
@@ -1821,70 +1848,117 @@ export class DevLane {
       '.qualification/public-loader-driver.mjs',
       PUBLIC_LOADER_DRIVER,
     );
-    this.port = await unusedPort();
-    this.origin = 'http://127.0.0.1:' + this.port;
   }
 
-  async start(label = 'dev') {
+  async start(label = 'dev', { freshPort = false } = {}) {
     assert(this.server == null, 'A dev owner is already running');
     const previousSessionId = this.options?.sessionId;
-    this.server = this.run.start(
-      this.runtime,
-      [
-        this.cli,
-        'dev',
-        '--turbopack',
-        '--hostname',
-        '127.0.0.1',
-        '--port',
-        String(this.port),
-      ],
-      label,
-      { environment: { PMS_QUALIFICATION_MODE: 'semantic-dev' } },
-    );
-    this.run.report.devLaunches ??= [];
-    this.run.report.devLaunches.push({
-      label,
-      cacheRetained: this.starts++ > 0,
-      pid: this.server.child.pid,
-      at: Date.now(),
-    });
-    await until(
-      async () => {
-        assert(
-          this.server.child.exitCode === null,
-          'Supervised dev exited: ' + this.server.text().slice(-3000),
-        );
-        const options = await readJSON(
-          path.join(this.run.root, 'observed-loader-options.json'),
-        );
-        const status = await readJSON(options.statusFile);
+    const selectPort = freshPort || this.port == null;
+    const deadline = performance.now() + 90000;
+    for (let attempt = 0; ; attempt++) {
+      const port = selectPort ? await unusedPort() : this.port;
+      const origin = 'http://127.0.0.1:' + port;
+      const launchLabel = attempt === 0 ? label : label + '-bind-retry';
+      const at = Date.now();
+      const handle = this.run.start(
+        this.runtime,
+        [
+          this.cli,
+          'dev',
+          '--turbopack',
+          '--hostname',
+          '127.0.0.1',
+          '--port',
+          String(port),
+        ],
+        launchLabel,
+        { environment: { PMS_QUALIFICATION_MODE: 'semantic-dev' } },
+      );
+      this.server = handle;
+      const closed = handle.closed.then((exit) => ({ exit }));
+      const result = await Promise.race([
+        closed,
+        until(
+          async () => {
+            if (
+              handle.child.exitCode != null ||
+              handle.child.signalCode != null
+            )
+              return { exited: true };
+            // Next announces readiness only after binding the requested port.
+            // Match the new supervisor session before probing HTTP.
+            if (handle.observation.nextReadyObservedAt == null) return false;
+            const options = await readJSON(
+              path.join(this.run.root, 'observed-loader-options.json'),
+            );
+            const status = await readJSON(options.statusFile);
+            if (
+              status.state !== 'ready' ||
+              status.sessionId !== options.sessionId ||
+              options.sessionId === previousSessionId
+            )
+              return false;
+            const response = await fetch(origin, {
+              signal: AbortSignal.timeout(3000),
+            });
+            if (response.status !== 200) return false;
+            const connection = await readJSON(options.credentialFile);
+            return { options, connection, httpReadyObservedAt: Date.now() };
+          },
+          'supervised semantic-dev ready with matching session and HTTP200',
+          deadline - performance.now(),
+        ),
+      ]);
+      if (
+        result.exit ||
+        result.exited ||
+        handle.child.exitCode != null ||
+        handle.child.signalCode != null
+      ) {
+        const { exit } = result.exit ? result : await closed;
+        this.server = null;
+        const collision = nextBindCollision(exit, port);
+        if (collision) handle.observation.bindCollision = { port };
         if (
-          status.state !== 'ready' ||
-          status.sessionId !== options.sessionId ||
-          options.sessionId === previousSessionId
+          collision &&
+          selectPort &&
+          attempt === 0 &&
+          performance.now() < deadline
         )
-          return false;
-        const response = await fetch(this.origin, {
-          signal: AbortSignal.timeout(3000),
-        });
-        if (response.status !== 200) return false;
-        this.run.report.devLaunches.at(-1).httpReadyObservedAt = Date.now();
-        this.run.report.devLaunches.at(-1).nextReadyObservedAt =
-          this.server.observation.nextReadyObservedAt;
-        this.options = options;
-        this.secrets ??= [];
-        const connection = await readJSON(options.credentialFile);
-        this.secrets.push(connection.authToken);
-        return true;
-      },
-      'supervised semantic-dev ready with matching session and HTTP200',
-      90000,
-    );
+          continue;
+        throw new Error(
+          'Supervised dev ' +
+            launchLabel +
+            ' exited (' +
+            (exit.code ?? exit.signal) +
+            '): ' +
+            exit.text.slice(-3000),
+        );
+      }
+      this.port = port;
+      this.origin = origin;
+      this.options = result.options;
+      this.secrets ??= [];
+      this.secrets.push(result.connection.authToken);
+      this.run.report.devLaunches ??= [];
+      this.run.report.devLaunches.push({
+        label: launchLabel,
+        cacheRetained: this.starts++ > 0,
+        pid: handle.child.pid,
+        at,
+        origin,
+        httpReadyObservedAt: result.httpReadyObservedAt,
+        nextReadyObservedAt: handle.observation.nextReadyObservedAt,
+      });
+      break;
+    }
     if (this.browser == null) {
       this.browser = new BrowserProbe(this.run, this.origin);
       await this.browser.launch();
-    } else await this.browser.reloadHealthy();
+    } else {
+      this.browser.origin = this.origin;
+      await this.browser.reloadHealthy();
+    }
     return this.state();
   }
 
@@ -2293,27 +2367,30 @@ export async function freshOracle(primary, secondary, label) {
     force: true,
   });
   const incremental = await primary.state();
-  const fresh = await secondary.start(label);
-  assert.deepEqual(
-    fresh.canonical.members,
-    incremental.canonical.members,
-    'Fresh and incremental canonical five-file bytes differ',
-  );
-  const observed = await primary.browser.observe();
-  const expected = Object.fromEntries(
-    ['color', 'background', 'padding', 'opacity'].map((key) => [
-      key,
-      observed[key],
-    ]),
-  );
-  const browser = await secondary.browser.expect(expected);
-  await secondary.stop();
-  return {
-    incremental,
-    fresh,
-    primaryBrowser: observed,
-    freshBrowser: browser,
-  };
+  try {
+    const fresh = await secondary.start(label, { freshPort: true });
+    assert.deepEqual(
+      fresh.canonical.members,
+      incremental.canonical.members,
+      'Fresh and incremental canonical five-file bytes differ',
+    );
+    const observed = await primary.browser.observe();
+    const expected = Object.fromEntries(
+      ['color', 'background', 'padding', 'opacity'].map((key) => [
+        key,
+        observed[key],
+      ]),
+    );
+    const browser = await secondary.browser.expect(expected);
+    return {
+      incremental,
+      fresh,
+      primaryBrowser: observed,
+      freshBrowser: browser,
+    };
+  } finally {
+    await secondary.stop();
+  }
 }
 
 export async function runDevMatrix(lane, secondary, strictProof) {
@@ -3031,14 +3108,34 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       const historical = await lane.state();
       const oldLoader = await lane.load('semantic/Server.jsx');
       assert.equal(oldLoader.ok, true);
-      const oldBrowser = await lane.browser.observe();
+      assertPairedImports(
+        oldLoader.javascript,
+        historical.descriptor,
+        path.join(run.root, 'semantic/Server.jsx'),
+      );
+      const expected = {
+        ...expectedDefinitionStyle(definition),
+        opacity: String(server.opacity),
+        text: server.label,
+      };
+      const oldBrowser = await lane.browser.expectBoundSnapshot(
+        historical.descriptor,
+        expected,
+      );
+      assert.equal(oldBrowser.href, new URL('/', lane.origin).href);
+      assert.equal(oldBrowser.text, expected.text);
       oldPage = await lane.browser.newPage();
       await lane.browser.navigate(lane.origin, oldPage);
-      await lane.browser.expect(
-        { opacity: String(server.opacity) },
+      const beforeOffline = await lane.browser.expectBoundSnapshot(
+        historical.descriptor,
+        expected,
         '#server-style',
         oldPage,
       );
+      assert.equal(beforeOffline.href, oldBrowser.href);
+      assert.equal(beforeOffline.className, oldBrowser.className);
+      assert.equal(beforeOffline.text, oldBrowser.text);
+      assert.notEqual(beforeOffline.boot, oldBrowser.boot);
       await oldPage.setOfflineMode(true);
       await writeServer({ opacity: 0.71, label: 'current-after-historical' });
       current = await lane.acceptedAfter(historical, { opacity: '0.71' });
@@ -3075,11 +3172,17 @@ export default function Historical() { return <p id="historical-style" className
         '#server-style',
         oldPage,
       );
+      assert.equal(offlineHistorical.boot, beforeOffline.boot);
+      assert.equal(offlineHistorical.href, beforeOffline.href);
+      assert.equal(offlineHistorical.className, beforeOffline.className);
+      for (const [key, value] of Object.entries(expected))
+        assert.equal(offlineHistorical[key], value);
       assert.equal(offlineHistorical.opacity, oldBrowser.opacity);
       history = {
         historical,
         oldLoader,
         oldBrowser,
+        beforeOffline,
         lazyHistorical,
         offlineHistorical,
         current,
