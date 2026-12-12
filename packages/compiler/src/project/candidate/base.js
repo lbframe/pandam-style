@@ -91,6 +91,20 @@ export function captureCandidateBase({
   });
 }
 
+// AG-07.1 §3.4 binds the compiler to the base, before any changes. Only the
+// declared identities belong to the digest, not the private storage shape.
+export function digestCandidateBase(base, compilerDigest) {
+  return digestCandidateData([
+    compilerDigest,
+    base.revision,
+    base.configDigest,
+    base.definitionVersion,
+    base.targetsDigest,
+    base.babelTargetsDigest,
+    base.sourcesDigest,
+  ]);
+}
+
 // Input is the private, schema-checked operation data. The live base and the
 // change list never share a mutable object with the caller.
 export function prepareCandidateChanges(base, changes) {

@@ -141,7 +141,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
         sha256: 6e89883b93fba899c530e89c7ba36ad7f7b5002c43f3e817167da9bea30dddc3
       - path: packages/compiler/src/project/candidate/base.js
-        sha256: 78d838c300f17d4509796045e22f82161388d594321ffe49f9b6545487deb195
+        sha256: 21ffd8c31a36d041564861a98e5b11bf81e87fa87f7e219ca34d4a44dbeb619b
       - path: packages/compiler/src/project/candidate/compiler-identity.js
         sha256: f6526fcd87165ddf5346b972874fbd7681f9125dfb9bda0575663ca867918379
       - path: packages/compiler/src/project/candidate/identity.js
@@ -1237,7 +1237,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: fdbe36348c1fc2144db3320ef3c3413b855046996102a5f61de09229255cf9d5
+        sha256: 95f42a877044de52c2f5ff463ae8adfdaf294353d00370ab87ef3b66de6ed24a
       - path: packages/compiler/src/project/candidate/worker-jobs.js
         sha256: 44c0efd2033cfbc4c6c85e4d56c8201213acec78f537b30a9027112305bf5e3f
       - path: packages/compiler/src/project/candidate/evidence-worker.js
@@ -1347,7 +1347,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 417d363736162b80adcfff204a212b4255b61e34b3b26e6f6ad78da8c32ae645
       - path: packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js
-        sha256: 88a23337126c36b3ed03fc7d0e33ab59de7d9d98451ecde00b93251a6f8cf95b
+        sha256: 7fc54a725120496d252258252bb7a12bbd8ae602c310ca251477c4d3ffe0b58d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision

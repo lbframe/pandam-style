@@ -17,7 +17,7 @@ import {
   captureTargetDataPackages,
   verifyTargetProjection,
 } from '../../targets/resolve.js';
-import { prepareCandidateChanges } from './base.js';
+import { digestCandidateBase, prepareCandidateChanges } from './base.js';
 import { COMPILER_GRAPH_NODE } from './compiler-graph.js';
 import {
   CandidateInputError,
@@ -194,8 +194,8 @@ export function createCandidateManager(jobs, limits) {
           return failed(
             outcome?.value?.reason ?? outcome?.reason ?? 'worker-crashed',
           );
-        const baseDigest = digestCandidateData(base);
         const compilerDigest = graph.graphDigest;
+        const baseDigest = digestCandidateBase(base, compilerDigest);
         const record = {
           id: randomUUID(),
           scope,
@@ -203,11 +203,7 @@ export function createCandidateManager(jobs, limits) {
           baseDigest,
           compilerDigest,
           ...prepared,
-          inputDigest: digestCandidateData([
-            baseDigest,
-            prepared.changeHash,
-            compilerDigest,
-          ]),
+          inputDigest: digestCandidateData([baseDigest, prepared.changeHash]),
         };
         table.set(record.id, record);
         transition(record, 'created');
