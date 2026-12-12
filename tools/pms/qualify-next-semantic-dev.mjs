@@ -1073,6 +1073,126 @@ export class BrowserProbe {
     }, 'actual browser stylesheet for exact accepted snapshot ' + descriptor.snapshotId);
   }
 
+  async expectRouteSnapshot(
+    response,
+    descriptor,
+    expected,
+    { route = '/', selector = '#server-style', previousBoot },
+  ) {
+    const page = this.page;
+    const href = new URL(route, this.origin).href;
+    assert.equal(response?.status(), 200, 'Route navigation must return 200');
+    assert.equal(
+      response.url(),
+      href,
+      'Response must target the expected route',
+    );
+    const request = response.request();
+    assert(
+      request.isNavigationRequest() && request.frame() === page.mainFrame(),
+      'Response must navigate the observed main frame',
+    );
+    // In the pinned Puppeteer CDP backend a document navigation request ID
+    // is its loader ID. It distinguishes repeated navigations to the same URL.
+    const session = await page.createCDPSession();
+    const assertDocument = async () => {
+      const { frameTree } = await session.send('Page.getFrameTree');
+      assert.equal(
+        frameTree.frame.loaderId,
+        request.id,
+        'Response must belong to the observed route document',
+      );
+    };
+    try {
+      await assertDocument();
+      const observation = await this.expectBoundSnapshot(
+        descriptor,
+        expected,
+        selector,
+        page,
+      );
+      assert.equal(observation.href, href);
+      assert(observation.boot);
+      assert.notEqual(observation.boot, previousBoot);
+      const stylesheet = await page.evaluate(
+        ({ boot, href, selector, snapshotId, opacity }) => {
+          if (window.__pmsQualificationBoot !== boot || location.href !== href)
+            return null;
+          const node = document.querySelector(selector);
+          if (node == null || getComputedStyle(node).opacity !== opacity)
+            return null;
+          const matchingRule = (rules) => {
+            for (const rule of rules) {
+              if (
+                rule instanceof CSSStyleRule &&
+                rule.style.opacity === opacity &&
+                node.matches(rule.selectorText)
+              )
+                return rule.cssText;
+              if (
+                rule instanceof CSSLayerBlockRule ||
+                (rule instanceof CSSMediaRule &&
+                  matchMedia(rule.conditionText).matches) ||
+                (rule instanceof CSSSupportsRule &&
+                  CSS.supports(rule.conditionText))
+              ) {
+                const nested = matchingRule(rule.cssRules);
+                if (nested) return nested;
+              }
+            }
+            return null;
+          };
+          for (const sheet of document.styleSheets) {
+            if (!sheet.href || sheet.disabled) continue;
+            const url = new URL(sheet.href);
+            // Turbopack names the generated snapshot's styles.css chunk
+            // from its source directory (the snapshot ID) and filename.
+            const chunk = url.pathname.match(
+              /^\/_next\/static\/chunks\/[a-z0-9_-]+_([a-f0-9]{64})_styles_[a-z0-9_-]+\.css$/,
+            );
+            if (
+              url.origin !== location.origin ||
+              chunk?.[1] !== snapshotId ||
+              !matchMedia(sheet.media.mediaText || 'all').matches
+            )
+              continue;
+            try {
+              const rule = matchingRule(sheet.cssRules);
+              if (rule) return { url: sheet.href, rule };
+            } catch (error) {
+              // A same-origin link can redirect to an opaque stylesheet.
+              if (error.name !== 'SecurityError') throw error;
+            }
+          }
+          return null;
+        },
+        {
+          boot: observation.boot,
+          href,
+          selector,
+          snapshotId: descriptor.snapshotId,
+          opacity: expected.opacity,
+        },
+      );
+      await assertDocument();
+      assert(
+        stylesheet,
+        'Route document lacks the active accepted snapshot opacity rule',
+      );
+      return {
+        ...observation,
+        navigation: {
+          status: response.status(),
+          url: href,
+          loaderId: request.id,
+        },
+        stylesheet,
+      };
+    } finally {
+      await session.detach();
+    }
+  }
+
   async leaveTemporaryRoute() {
     // Discard the dev client before deletion can make it reload this route.
     await this.navigate('about:blank');
@@ -2983,6 +3103,7 @@ export async function runDevMatrix(lane, secondary, strictProof) {
 
   await row('T10', async () => {
     let oldPage;
+    let history;
     try {
       const historical = await lane.state();
       const oldLoader = await lane.load('semantic/Server.jsx');
@@ -3027,14 +3148,21 @@ import ${JSON.stringify(relativeImport(routeFile, historical.descriptor.stylesCS
 export default function Historical() { return <p id="historical-style" className=${JSON.stringify(oldBrowser.className)} data-registry={__pandamstyle.designSystem.registryDigest}>historical accepted consumer</p>; }
 `,
       );
-      await lane.browser.reloadHealthy('/historical');
-      const lazyHistorical = await lane.browser.expect(
+      const historicalResponse =
+        await lane.browser.reloadHealthy('/historical');
+      const lazyHistorical = await lane.browser.expectRouteSnapshot(
+        historicalResponse,
+        historical.descriptor,
         {
           opacity: oldBrowser.opacity,
           padding: oldBrowser.padding,
           color: oldBrowser.color,
         },
-        '#historical-style',
+        {
+          route: '/historical',
+          selector: '#historical-style',
+          previousBoot: oldBrowser.boot,
+        },
       );
       assert.equal(
         lazyHistorical.dataset.registry,
@@ -3050,7 +3178,7 @@ export default function Historical() { return <p id="historical-style" className
       for (const [key, value] of Object.entries(expected))
         assert.equal(offlineHistorical[key], value);
       assert.equal(offlineHistorical.opacity, oldBrowser.opacity);
-      return {
+      history = {
         historical,
         oldLoader,
         oldBrowser,
@@ -3067,8 +3195,19 @@ export default function Historical() { return <p id="historical-style" className
       await run.remove('app/historical/page.jsx').catch((error) => {
         if (error.code !== 'ENOENT') throw error;
       });
-      await lane.browser.reloadHealthy();
     }
+    const recoveryResponse = await lane.browser.reloadHealthy();
+    const recovered = await lane.browser.expectRouteSnapshot(
+      recoveryResponse,
+      current.descriptor,
+      { text: server.label, opacity: String(server.opacity) },
+      { previousBoot: history.lazyHistorical.boot },
+    );
+    return {
+      ...history,
+      recoveredRouteStatus: recoveryResponse.status(),
+      recovered,
+    };
   });
 
   await row('T11', async () => {
@@ -3255,7 +3394,7 @@ export default function Page() { return <Added />; }
       'utf8',
     );
     assert(!hasOpacityDeclaration(css, 0.4213));
-    await lane.browser.reloadHealthy();
+    const recoveryResponse = await lane.browser.reloadHealthy();
     return {
       previous,
       addedRevision: renamed,
@@ -3265,7 +3404,12 @@ export default function Page() { return <Added />; }
       removalObservation,
       removed: current,
       removedRuleAbsent: true,
-      browser: await lane.browser.expect({ text: server.label }),
+      browser: await lane.browser.expectRouteSnapshot(
+        recoveryResponse,
+        current.descriptor,
+        { text: server.label, opacity: String(server.opacity) },
+        { previousBoot: beforeRemovalBrowser.boot },
+      ),
     };
   });
 
@@ -3918,13 +4062,12 @@ export default function Page() { return <Added />; }
     await lane.browser.leaveTemporaryRoute();
     await run.remove('app/fail/page.jsx');
     const recoveryResponse = await lane.browser.reloadHealthy();
-    assert.equal(recoveryResponse?.status(), 200);
-    const recovered = await lane.browser.expectBoundSnapshot(
+    const recovered = await lane.browser.expectRouteSnapshot(
+      recoveryResponse,
       previous.descriptor,
       { text: server.label, opacity: String(server.opacity), padding: '27px' },
+      { previousBoot: boundary.boot },
     );
-    assert.equal(recovered.href, new URL('/', lane.origin).href);
-    assert.notEqual(recovered.boot, boundary.boot);
     current = await lane.state();
     assert.equal(current.canonical.identity, previous.canonical.identity);
     assert.deepEqual(current.status.revision, previous.status.revision);
