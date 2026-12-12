@@ -165,7 +165,7 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack covers OS output exclusion and recovery independently of the Linux bridge. AG-02.3 §6.2 records webpack reuse, rejection around commit, bounded close and three SIGKILL boundaries. C3 binds inventory to the receipt. C4 records the failing phase. T2.5 verifies that the original HMR socket receives edit broadcasts before measuring audit silence. T3.7 checks signals at both barriers and wire identity through disconnect. Opt-in T3.8(a,e) compares Linux server and CLI outcomes and timing against agent:false."
+    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack covers OS output exclusion and recovery independently. AG-02.3 §6.2 records webpack reuse, rejection around commit, bounded close and three SIGKILL boundaries. C3 binds inventory to the receipt. C4 records the failing phase. T2.5 checks HMR before audit silence. T3.7 covers both build barriers and wire identity. T3.8(a,e) compares Linux server and CLI outcomes and timing. Idle T3.8(a) records one disabled SIGTERM kill and a SIGINT startup failure after 67 pairs."
     reviewWhen: "When pinned source, fixtures or the qualification record change, review lifecycle assertions and rerun the affected Turbopack coordinator or webpack dev and build cells before repinning."
     evidence:
       - path: packages/next/src/index.js
@@ -186,6 +186,8 @@ reviewedOverrides:
         sha256: 52e4104f576d3ce44b18115ed93d4867609771a3c3b06a9f5ed9b7867814a5cf
       - path: packages/next/test/fixtures/webpack-owner/preload.cjs
         sha256: 9568a1019a5fd00057fb2334bf53c64edb41edf83a72fbd9388d83f56302e192
+      - path: packages/next/test/fixtures/webpack-owner/t38a-idle-runs.jsonl
+        sha256: 44ffa9dc94b4d1e9100a534de6716084936e3653c76822ccbf81edc4f06a1d98
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.constraints-publication-and-integrations
