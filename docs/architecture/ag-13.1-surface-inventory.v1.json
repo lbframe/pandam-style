@@ -955,7 +955,7 @@
       "function": "Internal failures exposed only as stack traces.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "`internal-error` in the envelope. Only bounded, redacted frames may appear on stderr."
+      "replacement": "`internal-error` in the envelope. CLI fault records on stderr are bounded JSON with redacted frames. A missing SDK produces `sdk-load-failed` with an empty frame list."
     },
     {
       "id": "CLI-pandamstyle-next",
