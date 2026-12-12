@@ -117,21 +117,33 @@ if (process.env.PMS_FIXTURE_PARTIAL_EXIT === '1') {
   };
 }
 
-const emit = net.Server.prototype.emit;
-net.Server.prototype.emit = function (name, ...args) {
-  if (
-    name === 'connection' &&
-    args[0].localPort === Number(process.env.PMS_FIXTURE_PORT)
-  )
-    log('http-accepted', { remotePort: args[0].remotePort });
-  if (
-    observeDevStop &&
-    name === 'upgrade' &&
-    args[1].localPort === Number(process.env.PMS_FIXTURE_PORT)
-  )
-    log('http-upgrade', { remotePort: args[1].remotePort, url: args[0].url });
-  return emit.call(this, name, ...args);
-};
+if (process.argv[1]?.endsWith('/next/dist/server/lib/start-server.js')) {
+  const http = require('node:http');
+  let devServer;
+  let devPort;
+  const emit = net.Server.prototype.emit;
+  net.Server.prototype.emit = function (name, ...args) {
+    if (name === 'listening' && !devServer && this instanceof http.Server) {
+      // Next 16.3.8 binds its HTTP server before evaluating the fixture config.
+      const address = this.address();
+      if (address?.address === '127.0.0.1' && address.port > 0) {
+        devServer = this;
+        devPort = address.port;
+        log('http-listening', { port: devPort });
+      }
+    }
+    if (this === devServer) {
+      if (name === 'connection' && args[0].localPort === devPort)
+        log('http-accepted', { remotePort: args[0].remotePort });
+      if (observeDevStop && name === 'upgrade' && args[1].localPort === devPort)
+        log('http-upgrade', {
+          remotePort: args[1].remotePort,
+          url: args[0].url,
+        });
+    }
+    return emit.call(this, name, ...args);
+  };
+}
 
 if (!observeDevStop) {
   // Observe the stop handler inline while Next's own handler is still pending.

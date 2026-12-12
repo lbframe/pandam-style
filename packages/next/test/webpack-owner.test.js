@@ -197,16 +197,7 @@ async function openHttpConnection(
   return socket;
 }
 
-async function freePort() {
-  const listener = net.createServer();
-  await new Promise((resolve) => listener.listen(0, '127.0.0.1', resolve));
-  const { port } = listener.address();
-  await new Promise((resolve) => listener.close(resolve));
-  return port;
-}
-
 async function launch(project, mode, options = {}) {
-  const port = mode === 'dev' ? await freePort() : null;
   const eventsFile = path.join(
     project.tmp,
     `events-${options.label ?? mode}.jsonl`,
@@ -217,7 +208,7 @@ async function launch(project, mode, options = {}) {
       path.join(installed, 'next/dist/bin/next'),
       mode,
       '--webpack',
-      ...(port == null ? [] : ['-H', '127.0.0.1', '-p', String(port)]),
+      ...(mode === 'dev' ? ['-H', '127.0.0.1', '-p', '0'] : []),
     ],
     {
       cwd: project.root,
@@ -233,7 +224,6 @@ async function launch(project, mode, options = {}) {
         NODE_OPTIONS: `--require=${path.join(fixture, 'preload.cjs')}`,
         XDG_RUNTIME_DIR: project.runtime,
         PMS_FIXTURE_EVENTS: eventsFile,
-        PMS_FIXTURE_PORT: String(port),
         ...options.env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -289,8 +279,10 @@ async function launch(project, mode, options = {}) {
     events,
     wait,
     until,
-    port,
-    ready: () => until(() => /Ready in/.test(log)),
+    ready: async () => {
+      const { port } = await wait('http-listening', () => /Ready in/.test(log));
+      return port;
+    },
     output: () => log,
     cleanup: async () => {
       try {
@@ -1261,8 +1253,8 @@ qualification('direct Next webpack owner', () => {
       "if (typeof window === 'undefined') throw new Error('fixture error module failure'); export default function ErrorPage() { return 'error'; }",
     );
     const host = await start('dev');
-    await host.ready();
-    const url = `http://127.0.0.1:${host.port}`;
+    const port = await host.ready();
+    const url = `http://127.0.0.1:${port}`;
     const home = await fetch(url);
     expect(home.status).toBe(200);
     await home.text();
@@ -1364,7 +1356,13 @@ qualification('direct Next webpack owner', () => {
       expect(await host.exited).toEqual({ code: 1, signal: null });
       expect(host.output()).toContain('only supported Next webpack grants');
       expect(
-        host.events().filter((event) => event.type !== 'server-exit'),
+        host
+          .events()
+          .filter(
+            (event) =>
+              event.type !== 'server-exit' &&
+              !(mode === 'dev' && event.type === 'http-listening'),
+          ),
       ).toEqual([]);
       expect(entries(project.runtimeDir)).toEqual([]);
       expect(failure(await attach())).toEqual(outcome.absent);
@@ -1393,12 +1391,12 @@ qualification('direct Next webpack owner', () => {
     'W10 with open HTTP connection, forced=%s',
     async (forced) => {
       const host = await start('dev', { exitTimeout: forced ? 100 : 1000 });
-      await host.ready();
+      const port = await host.ready();
       await host.wait('committed');
       const revision = await assertAttached(host);
       const before = descriptor();
       const beforeEntries = entries(project.runtimeDir);
-      const socket = await openHttpConnection(host.port);
+      const socket = await openHttpConnection(port);
       try {
         await host.wait(
           'http-accepted',
@@ -1461,13 +1459,13 @@ qualification('direct Next webpack owner', () => {
         }),
       },
     });
-    await host.ready();
-    const response = await fetch(`http://127.0.0.1:${host.port}/`);
+    const port = await host.ready();
+    const response = await fetch(`http://127.0.0.1:${port}/`);
     expect(await response.text()).toContain('owner fixture');
     expect(response.status).toBe(200);
     await host.wait('committed');
     const messages = [];
-    const hmrUrl = `ws://127.0.0.1:${host.port}/_next/hmr`;
+    const hmrUrl = `ws://127.0.0.1:${port}/_next/hmr`;
     const webSocket = new WebSocket(hmrUrl);
     webSocket.addEventListener('message', (message) =>
       messages.push(JSON.parse(message.data)),
@@ -1507,7 +1505,7 @@ qualification('direct Next webpack owner', () => {
           .slice(beforeEdit)
           .find((event) => event.type === 'committed'),
       );
-      const edited = await fetch(`http://127.0.0.1:${host.port}/`);
+      const edited = await fetch(`http://127.0.0.1:${port}/`);
       expect(edited.status).toBe(200);
       expect(await edited.text()).toContain('edited fixture');
       expect((await attach()).result.granted).toEqual([
@@ -1683,7 +1681,7 @@ describe('direct Next webpack dev stop qualification', () => {
         exitTimeout,
         env: disabled ? { PMS_FIXTURE_AGENT: 'false' } : {},
       });
-      await host.ready();
+      const port = await host.ready();
       const {
         pid: cli,
         child: server,
@@ -1704,7 +1702,7 @@ describe('direct Next webpack dev stop qualification', () => {
       ).toEqual(disabled ? [] : ['.json', '.key', '.sock']);
 
       if (open) {
-        socket = await openHttpConnection(host.port, upgradeRequest);
+        socket = await openHttpConnection(port, upgradeRequest);
         socket.resume();
         const fromClient = (event) => event.remotePort === socket.localPort;
         expect((await host.wait('http-accepted', fromClient)).pid).toBe(server);
