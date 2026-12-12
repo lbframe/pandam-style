@@ -8,8 +8,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { digestTypedData } from '../../src/design-system/semantics/fingerprints.js';
 import { COMPILER_GRAPH_NODE } from '../../src/project/candidate/compiler-graph.js';
-import { compiler, request, sha256 } from './agent-helpers.js';
+import { compiler, emptyMutation, request, sha256 } from './agent-helpers.js';
 
 jest.setTimeout(180_000);
 
@@ -66,21 +67,33 @@ function layout({ copyFrom, conflict = false } = {}) {
   return { rootDir, cwd, conflict };
 }
 
-const browserslistOverrides = ['BROWSERSLIST', 'BROWSERSLIST_CONFIG'];
+const browserslistOverrides = [
+  'BROWSERSLIST',
+  'BROWSERSLIST_CONFIG',
+  'BROWSERSLIST_ROOT_PATH',
+];
 let previousEnv;
 beforeEach(() => {
   previousEnv = browserslistOverrides.map((key) => process.env[key]);
   for (const key of browserslistOverrides) delete process.env[key];
 });
 afterEach(() => {
+  for (const [index, key] of browserslistOverrides.entries()) {
+    if (previousEnv[index] === undefined) delete process.env[key];
+    else process.env[key] = previousEnv[index];
+  }
   process.chdir(originalCwd);
   for (const parent of parents.splice(0))
     fs.rmSync(parent, { recursive: true, force: true });
   locations.clear();
-  for (const [index, key] of browserslistOverrides.entries()) {
-    if (previousEnv[index] !== undefined) process.env[key] = previousEnv[index];
-  }
 });
+
+function receiptDigests(base, { changeHash, compilerDigest }) {
+  // Use the frozen owner inputs and the compiler graph of this check.
+  const baseDigest = digestTypedData(base);
+  const inputDigest = digestTypedData([baseDigest, changeHash, compilerDigest]);
+  return { baseDigest, inputDigest };
+}
 
 async function checkCandidates(
   { rootDir, cwd, conflict },
@@ -100,7 +113,14 @@ async function checkCandidates(
   const hooks = session[symbol];
   let retained;
   try {
-    await session.initialize();
+    const initialized = await session.initialize();
+    if (conflict) {
+      // Separate the owner's counter from the worker's first local revision.
+      const { revision } = await session.applyChanges(
+        emptyMutation(initialized.revision),
+      );
+      expect(revision.revisionId).toBeGreaterThan(1);
+    }
     const binding = await compiler.createAgentBinding({
       session: {
         ...session,
@@ -129,9 +149,11 @@ async function checkCandidates(
         expect.objectContaining({
           code: 'PMS_SESSION_INTERNAL',
           message: expect.stringContaining(fs.realpathSync.native(cwd)),
+          context: { revisionId: rev.revisionId },
         }),
       ]);
     }
+    const base = await hooks.candidateBase(rev);
     const results = [];
     for (let index = 0; index < count; index++) {
       const created = await dispatch('candidate.create', {
@@ -161,15 +183,84 @@ async function checkCandidates(
       });
       expect(retained?.receipt).toEqual(checked.result.receipt);
       const { payload, receipt } = retained;
+      const { baseDigest, inputDigest } = receiptDigests(base, receipt);
+      expect(receipt.base.baseDigest).toBe(baseDigest);
+      expect(receipt.inputDigest).toBe(inputDigest);
       expect(payload.verdict).toEqual(checked.result.verdict);
       expect(payload.incomplete).toEqual({ undeclared: [], outsideRoot: 0 });
       expect(payload.unconsumedChanges).toEqual([]);
-      results.push({ payload, receipt, sessionId, projectId });
+      results.push({ base, payload, receipt, sessionId, projectId });
     }
     return results;
   } finally {
     await session.close();
   }
+}
+
+function expectMovedReceipt(original, moved) {
+  const { config, configDigest, babelTargets, babelTargetsDigest, revision } =
+    moved.base;
+  // Keep the new session's revision while restoring the previous paths.
+  const unmovedBase = { ...original.base, revision };
+  expect(moved.base).toStrictEqual({
+    ...unmovedBase,
+    config,
+    configDigest,
+    babelTargets,
+    babelTargetsDigest,
+  });
+  expect(configDigest).not.toBe(unmovedBase.configDigest);
+  const unmoved = receiptDigests(unmovedBase, moved.receipt);
+  expect(moved.receipt.base.baseDigest).not.toBe(unmoved.baseDigest);
+  expect(moved.receipt.inputDigest).not.toBe(unmoved.inputDigest);
+}
+
+const receiptFields = new Set([
+  'base',
+  'baseDigest',
+  'candidateId',
+  'candidatesQuery',
+  'changeHash',
+  'compilerDigest',
+  'cost',
+  'designSystem',
+  'durationMs',
+  'evidenceDigest',
+  'inputDigest',
+  'outsideReads',
+  'payloadDigest',
+  'projectId',
+  'revisionId',
+  'sessionId',
+  'snapshotBytes',
+  'snapshotFiles',
+  'state',
+]);
+
+function portableBytes(payload) {
+  expect(Object.keys(payload).sort()).toEqual([
+    'artifacts',
+    'diagnostics',
+    'incomplete',
+    'modules',
+    'unconsumedChanges',
+    'verdict',
+  ]);
+  const internalContext = payload.diagnostics.find(
+    ({ code, rule }) =>
+      code === 'PMS_SESSION_INTERNAL' && rule === 'session.internal',
+  )?.context;
+  const leaked = [];
+  const json = JSON.stringify(payload, function (key, value) {
+    // The internal diagnostic can still carry the worker's local counter.
+    if (this === internalContext && key === 'revisionId' && value === 1)
+      return value;
+    if (receiptFields.has(key) || (key === 'revision' && value !== null))
+      leaked.push(key);
+    return value;
+  });
+  expect(leaked).toEqual([]);
+  return Buffer.from(json);
 }
 
 function expectPortable(results) {
@@ -184,16 +275,23 @@ function expectPortable(results) {
       sessionId,
       projectId,
       receipt.base.baseDigest,
+      receipt.changeHash,
+      receipt.compilerDigest,
+      receipt.evidenceDigest,
       receipt.inputDigest,
+      receipt.payloadDigest,
     ]) {
       expect(value).toEqual(expect.any(String));
       expect(value.length).toBeGreaterThan(0);
       privateValues.add(value);
     }
   }
-  const serialized = results.map(({ payload }) =>
-    Buffer.from(JSON.stringify(payload)),
-  );
+  const serialized = results.map(({ payload, receipt }) => {
+    const bytes = portableBytes(payload);
+    // AG-07.1 §3.9 hashes the typed encoding E of the complete payload.
+    expect(receipt.payloadDigest).toBe(digestTypedData(payload));
+    return bytes;
+  });
   for (const bytes of serialized) {
     // Include JSON escaping in the search for the setup's literal strings.
     expect(
@@ -201,7 +299,6 @@ function expectPortable(results) {
         bytes.includes(JSON.stringify(value).slice(1, -1)),
       ),
     ).toEqual([]);
-    expect(bytes.includes('"candidatesQuery":')).toBe(false);
   }
   for (const receipt of receipts) {
     expect(receipt.compilerDigest).toBe(receipts[0].compilerDigest);
@@ -274,6 +371,16 @@ qualifiedTest.each([
       repeated.receipt.base.baseDigest,
     );
     expect(initial.receipt.inputDigest).toBe(repeated.receipt.inputDigest);
+    for (const result of [otherOwner, fromOtherCwd]) {
+      expect(result.base).toStrictEqual({
+        ...initial.base,
+        revision: result.base.revision,
+      });
+    }
+    expect(fromMovedRoot.base.babelTargetsDigest).toBe(
+      fromOtherCwd.base.babelTargetsDigest,
+    );
+    expectMovedReceipt(fromOtherCwd, fromMovedRoot);
     expect(
       new Set(owners.map(({ receipt }) => receipt.base.baseDigest)).size,
     ).toBe(4);
@@ -315,6 +422,10 @@ qualifiedTest(
     const [initial] = await checkCandidates(first, scenario);
     const [relocated] = await checkCandidates(moved, scenario);
     expect(initial.sessionId).not.toBe(relocated.sessionId);
+    expect(initial.base.babelTargetsDigest).not.toBe(
+      relocated.base.babelTargetsDigest,
+    );
+    expectMovedReceipt(initial, relocated);
     expect(initial.receipt.base.baseDigest).not.toBe(
       relocated.receipt.base.baseDigest,
     );

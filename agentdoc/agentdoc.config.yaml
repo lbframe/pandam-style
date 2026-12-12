@@ -1319,7 +1319,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0008-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. The isolated candidate determinism suite exercises revision-bound receipts and portable diagnostic payloads across owner sessions and project locations."
+    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. The isolated candidate determinism suite checks portable diagnostic payloads, payload digests tied to the typed encoding and the effect of project relocation on receipt digests with revision identity held fixed."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -1333,7 +1333,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
       - path: packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js
-        sha256: 06fc3ac3e595afa36b5fdaaf943329fa308619f764eb33a4622b9883dc37a25c
+        sha256: 74a1ef4c85db7fa34d1e0ca05e363be00e9fb56c4cd6023777d1aef36b80d0a0
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
