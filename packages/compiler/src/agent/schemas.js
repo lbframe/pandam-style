@@ -38,6 +38,8 @@ export const RECORD_LISTS = Object.freeze([
   'bootstrap',
   'operations',
   'audit-entries',
+  'entities',
+  'matches',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -97,6 +99,10 @@ export const IDENTITIES_OUTPUT = obj(
     sessionId: { type: 'string', format: 'uuid' },
     revision: REVISION_OUTPUT,
     designSystem: DESIGN_SYSTEM_OUTPUT,
+    discovery: obj({
+      schemaVersion: constant(1),
+      digest: { type: 'string', format: 'hex-digest' },
+    }),
     lastValidDesignSystem: obj({
       systemId: str(BOUNDS.systemId),
       registryDigest: { type: 'string', format: 'hex-digest' },
@@ -125,20 +131,110 @@ export const CHUNK_PAGE_INPUT = obj({
  * enumeration of public token categories, so every category, whatever its
  * length, is reachable whether or not a diagnostic names it.
  */
+const CATEGORY_INDEX = obj({
+  kind: constant('category-index'),
+  index: int(0),
+});
+const CATEGORY_NAME = obj({
+  kind: constant('category'),
+  category: str(BOUNDS.category, { minLength: 1 }),
+});
 export const CANDIDATE_DOMAIN = oneOf(
-  obj({
-    kind: constant('category-index'),
-    index: int(0),
-  }),
-  obj({
-    kind: constant('category'),
-    category: str(BOUNDS.category, { minLength: 1 }),
-  }),
+  CATEGORY_INDEX,
+  CATEGORY_NAME,
   obj({
     kind: constant('from-diagnostic'),
     index: int(0),
   }),
 );
+
+const addressPart = str(256, { minLength: 1 });
+export const ENTITY_SELECTOR = oneOf(
+  obj({ kind: constant('index'), index: int(0) }),
+  obj({
+    kind: constant('address'),
+    address: oneOf(
+      obj({ system: constant(true) }),
+      obj({ token: addressPart }),
+      obj({ recipe: addressPart }),
+      obj({ recipe: addressPart, slot: addressPart }),
+      obj({ recipe: addressPart, variant: addressPart }),
+      obj({ recipe: addressPart, variant: addressPart, value: addressPart }),
+      obj({ theme: addressPart }),
+      obj({ condition: addressPart }),
+      obj({ pattern: addressPart }),
+      obj({ property: addressPart }),
+    ),
+  }),
+);
+
+export const QUERY_SELECTORS = {
+  text: str(256, { minLength: 1 }),
+  filter: obj(
+    {
+      kinds: arr(
+        enumOf([
+          'token',
+          'recipe',
+          'slot',
+          'variant',
+          'value',
+          'condition',
+          'theme',
+          'pattern',
+        ]),
+        8,
+      ),
+      category: oneOf(CATEGORY_INDEX, CATEGORY_NAME),
+      property: obj(
+        {
+          key: str(128, { minLength: 1 }),
+          show: enumOf(['compatible', 'all']),
+        },
+        ['key'],
+      ),
+      role: str(64, { minLength: 1 }),
+      relatedTo: ENTITY_SELECTOR,
+      component: obj(
+        { module: addressPart, export: str(128, { minLength: 1 }) },
+        ['module'],
+      ),
+      deprecation: enumOf(['include', 'exclude', 'only']),
+    },
+    [],
+  ),
+};
+
+const RESOLUTION = enumOf(['known', 'unknown']);
+export const QUERY_SUMMARY = obj({
+  lexicalVersion: int(1),
+  terms: arr(QUERY_SELECTORS.text, 16),
+  unmatchedTerms: arr(int(0, 15), 16),
+  counts: obj({ matches: int(0), suggestions: int(0) }),
+  excluded: obj({
+    kind: int(0),
+    category: int(0),
+    incompatible: int(0),
+    notApplicable: int(0),
+    role: int(0),
+    relation: int(0),
+    component: int(0),
+    deprecated: int(0),
+    usage: int(0),
+    usageUnknown: int(0),
+  }),
+  resolution: obj(
+    {
+      category: RESOLUTION,
+      property: RESOLUTION,
+      role: RESOLUTION,
+      relatedTo: RESOLUTION,
+      component: RESOLUTION,
+    },
+    [],
+  ),
+  usage: obj({ state: constant('not-requested') }),
+});
 
 export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('diagnostic'), index: int(0) }),
@@ -150,6 +246,11 @@ export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('affected'), index: int(0) }),
   obj({ kind: constant('bootstrap'), index: int(0) }),
   obj({ kind: constant('audit-entry'), index: int(0) }),
+  obj({ kind: constant('entity'), index: int(0) }),
+  obj({ kind: constant('match'), ...QUERY_SELECTORS, index: int(0) }, [
+    'kind',
+    'index',
+  ]),
 );
 
 export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);

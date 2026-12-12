@@ -133,7 +133,9 @@ function outputsOf(ds) {
     registryDigest: ds.snapshot.identity.registryDigest,
     propertiesDigest: ds.snapshot.properties.digest,
     module: compiler.generateDesignSystemModule({ designSystem: ds }),
-    declarations: compiler.generateDesignSystemDeclarations(ds.snapshot),
+    declarations: compiler
+      .generateDesignSystemDeclarations(ds.snapshot)
+      .split('\nexport type PmsSemantics = ', 1)[0],
     css: ds.renderCss(),
     manifest: JSON.stringify(ds.snapshot.tooling.manifest),
     candidates: JSON.stringify(compiler.candidateDomainOf(ds.snapshot, {})),
@@ -318,20 +320,37 @@ function metadataReads(file) {
 }
 
 describe('§5.4 structural test: metadata is read only by the semantics modules', () => {
-  test('no other compiler or core module reads a `meta` or `semantics` member', () => {
+  test('only discovery reads the listed public projection metadata outside the semantics boundary', () => {
     const files = [
       ...sourceFiles(path.join(REPO, 'packages/compiler/src')),
       ...sourceFiles(path.join(REPO, 'packages/core/src')),
     ];
     expect(files.length).toBeGreaterThan(100);
-    const offenders = [];
+    const reads = [];
     for (const file of files) {
       const relative = path.relative(REPO, file).split(path.sep).join('/');
       if (ALLOWED.some((allowed) => relative.startsWith(allowed))) continue;
       const hits = metadataReads(file);
-      if (hits.length > 0) offenders.push([relative, hits]);
+      if (hits.length > 0) {
+        const lines = fs.readFileSync(file, 'utf8').split('\n');
+        reads.push([relative, hits.map((line) => lines[line - 1].trim())]);
+      }
     }
-    expect(offenders).toEqual([]);
+    // Pin each read of a consumer projection. A new read anywhere, including
+    // in either of these modules, still fails the structural check.
+    expect(Object.fromEntries(reads)).toEqual({
+      'packages/compiler/src/agent/discovery/index.js': [
+        'const { entity, enforced, meta } = record;',
+        'record: { entity, enforced, meta },',
+        'row.components = (record.meta?.relations ?? [])',
+        'if (record.meta?.semanticRole !== undefined)',
+        'roles.add(record.meta.semanticRole);',
+      ],
+      'packages/compiler/src/agent/discovery/query.js': [
+        'record: { enforced, meta },',
+        'deprecated: Number(row.record.meta?.deprecated !== undefined),',
+      ],
+    });
   });
 
   test('the detector finds a read (positive control)', () => {
@@ -350,7 +369,7 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
     }
   });
 
-  test('build-system reads semantics only for the example stage', () => {
+  test('build-system reads semantics only for canonical snapshot assembly and example validation', () => {
     const file = path.join(
       REPO,
       'packages/compiler/src/design-system/registry/build-system.js',
@@ -360,6 +379,7 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
       text.split('\n')[line - 1].trim(),
     );
     expect(lines).toEqual([
+      'semantics: policy.semantics,',
       'if (!declaresExamples(registry.semantics)) return [];',
       'const entities = semanticEntities(registry.semantics, vocabulary);',
     ]);

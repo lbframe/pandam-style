@@ -47,6 +47,7 @@ const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
  * Retourne { varsByToken, themeClasses, injected }.
  */
 export function compileTokens(registry, options = {}) {
+  count('ds_token_compilations');
   const engineOptions = normalizeEngineOptions(options);
   const baseValues = {};
   const tokenIds =
@@ -446,6 +447,7 @@ export function compileStyles({
   locate = null,
   options = {},
 }) {
+  count('style_compilations');
   const diagnostics = [];
   const normalized = {};
   const systemId = registry.systemId;

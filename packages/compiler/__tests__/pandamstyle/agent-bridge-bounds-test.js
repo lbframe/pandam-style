@@ -149,6 +149,10 @@ function maximalReady(sessionId) {
         systemId: 's'.repeat(768),
         registryDigest: 'f'.repeat(64),
       },
+      discovery: {
+        schemaVersion: 1,
+        digest: 'f'.repeat(64),
+      },
       lastValidDesignSystem: {
         systemId: 's'.repeat(768),
         registryDigest: 'f'.repeat(64),
