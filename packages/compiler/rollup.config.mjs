@@ -18,6 +18,7 @@ import { babel } from '@rollup/plugin-babel';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'node:child_process';
 
 const __dirname = new URL('.', import.meta.url).pathname;
 const rootDir = path.resolve(__dirname, '../..');
@@ -163,6 +164,30 @@ function recognizedProperties({ inline }) {
   });
 }
 
+function agentTransportFallback() {
+  return {
+    name: 'pandamstyle-agent-transport-fallback',
+    writeBundle() {
+      const directory = path.resolve(rootDir, 'packages/agent/lib');
+      fs.mkdirSync(directory, { recursive: true });
+      // Read the freshly written public SDK in a new process on every build.
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `import { writeFileSync } from 'node:fs';
+           import { internalTransportError } from '@pandamstyle/compiler/agent/client';
+           const line = JSON.stringify(internalTransportError());
+           writeFileSync(process.argv[1], 'export default ' + JSON.stringify(line) + ';\\n');`,
+          path.join(directory, 'transport-fallback.js'),
+        ],
+        { cwd: __dirname },
+      );
+    },
+  };
+}
+
 function plugins({ inlineCompatData = false } = {}) {
   return [
     // The private test bundle inlines the compat data text, which is UTF-8.
@@ -206,6 +231,7 @@ export default [
     input: {
       index: './src/api/index.js',
       agent: './src/api/agent.js',
+      'agent-client': './src/api/agent-client.js',
     },
     external,
     output: [
@@ -217,7 +243,7 @@ export default [
         chunkFileNames: '[name]-[hash].mjs',
       },
     ],
-    plugins: plugins(),
+    plugins: [...plugins(), agentTransportFallback()],
   },
   {
     input: './src/api/config.js',
