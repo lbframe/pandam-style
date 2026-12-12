@@ -108,5 +108,6 @@ spec:
   context:
     docs:
       - docs/agent-install.md
+      - docs/architecture/ag-02.3-next-webpack-owner.md
       - docs/architecture/adr/0010-host-adapter-isolation.md
       - packages/next/ATTRIBUTIONS.md

@@ -137,16 +137,16 @@ export async function onBuildComplete(context) {
   );
 }
 
-function holdK4(project) {
+function wrapAgentEntry(project, file) {
   const state = path.join(project.adapter, 'src/state.js');
   const source = fs.readFileSync(state, 'utf8');
   const entry = "'@pandamstyle/compiler/agent'";
   expect(source.split(entry)).toHaveLength(2);
   fs.copyFileSync(
-    path.join(fixture, 'k4-agent.mjs'),
-    path.join(project.adapter, 'src/k4-agent.mjs'),
+    path.join(fixture, file),
+    path.join(project.adapter, 'src', file),
   );
-  fs.writeFileSync(state, source.replace(entry, "'./k4-agent.mjs'"));
+  fs.writeFileSync(state, source.replace(entry, `'./${file}'`));
 }
 
 async function openHttpConnection(port) {
@@ -214,14 +214,17 @@ async function launch(project, mode, options = {}) {
       resolve(exit);
     }),
   );
-  const events = () =>
-    fs.existsSync(eventsFile)
-      ? fs
-          .readFileSync(eventsFile, 'utf8')
-          .trimEnd()
-          .split('\n')
-          .map((line) => JSON.parse(line))
-      : [];
+  const events = () => {
+    if (!fs.existsSync(eventsFile)) return [];
+    const journal = fs.readFileSync(eventsFile, 'utf8');
+    // The host can still be appending the last record while we poll.
+    const end = journal.lastIndexOf('\n');
+    if (end < 0) return [];
+    return journal
+      .slice(0, end)
+      .split('\n')
+      .map((line) => JSON.parse(line));
+  };
   async function until(observe) {
     for (let tries = 0; tries < 1800; tries += 1) {
       const observed = observe();
@@ -283,6 +286,20 @@ function assertProcessOwnsSockets(project, descriptor) {
     expect(listeners).toHaveLength(1);
     expect(sockets.has(`socket:[${listeners[0][6]}]`)).toBe(true);
   }
+}
+
+function withinBuildClose(promise) {
+  const timeout = 1000;
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`Next build close exceeded ${timeout} ms`)),
+        timeout,
+      );
+    }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 qualification('direct Next webpack owner', () => {
@@ -379,6 +396,26 @@ qualification('direct Next webpack owner', () => {
       config: 'pandamstyle.config.js',
       mode: 'standalone',
     });
+
+  async function discover() {
+    const envelope = await dispatch('discover', {
+      include: ['owners', 'artifacts'],
+    });
+    expect(envelope.outcome).toBe('success');
+    return envelope.result;
+  }
+
+  function assertBuildProvenance(artifacts, commit, revision) {
+    expect(commit.revision).toEqual(revision);
+    expect(commit.receipt.revision).toEqual(revision);
+    expect(commit.receipt.generationId).toBeGreaterThan(0);
+    expect(artifacts).toMatchObject({
+      label: 'observed',
+      generationId: commit.receipt.generationId,
+      publishedBy: revision,
+      freshness: { status: 'unverified', reason: 'owner-absent' },
+    });
+  }
 
   async function assertAttached(host) {
     const initialized = await host.wait('initialized');
@@ -529,8 +566,164 @@ qualification('direct Next webpack owner', () => {
     },
   );
 
+  test('T3.6 build closes within one second with a dispatched request and an idle attachment', async () => {
+    holdBuildComplete(project);
+    wrapAgentEntry(project, 'held-request-agent.mjs');
+    const host = await start('build');
+    const before = await host.wait('build-complete-held');
+    expect(before.pid).toBe(host.child.pid);
+    const revision = await assertAttached(host);
+    const idle = await startDriver(project.root, project.runtimeDir);
+    try {
+      const attached = await idle.dispatch('session.attach', {
+        protocolVersions: [1],
+      });
+      expect(attached.outcome).toBe('success');
+      expect(attached.identities.revision).toEqual(revision);
+
+      project.write('hold-agent-request', '');
+      let settled = false;
+      const pending = dispatch('session.status').finally(() => {
+        settled = true;
+      });
+      await expect(host.wait('agent-request-held')).resolves.toMatchObject({
+        pid: before.pid,
+      });
+      expect(settled).toBe(false);
+      project.write('build-complete', '');
+      const [bridgeClosed, closed, response] = await withinBuildClose(
+        Promise.all([
+          host.wait('agent-bridge', (event) => event.closed != null),
+          host.wait('closed'),
+          pending,
+        ]),
+      );
+      expect(bridgeClosed).toMatchObject({ pid: before.pid, closed: true });
+      expect(closed).toMatchObject({ pid: before.pid, leaseHeld: false });
+      expect(failure(response)).toEqual(outcome.closed);
+      expect(failure(await idle.dispatch('session.status', {}))).toEqual(
+        outcome.closed,
+      );
+      expect(await host.exited).toEqual({ code: 0, signal: null });
+      expect(entries(project.runtimeDir)).toEqual([]);
+      expect(failure(await attach())).toEqual(outcome.absent);
+      const { owners, artifacts } = await discover();
+      expect(owners).toMatchObject({ total: 0, entries: [] });
+      assertBuildProvenance(
+        artifacts,
+        host.events().find((event) => event.type === 'committed'),
+        revision,
+      );
+      expect(leaseCalls()).toEqual([]);
+    } finally {
+      await idle.kill();
+    }
+  });
+
+  test.each([
+    { cell: 'C5', stage: 'before-publication' },
+    { cell: 'C6a', stage: 'committed' },
+    { cell: 'C6b', stage: 'bridge-closed' },
+  ])('$cell kills the build at $stage', async ({ stage }) => {
+    holdBuildComplete(project);
+    const host = await start('build', {
+      env: { PMS_FIXTURE_STOP_BUILD: stage },
+    });
+    const before = await host.wait('build-complete-held');
+    expect(before.pid).toBe(host.child.pid);
+    const revision = await assertAttached(host);
+    const advertised = descriptor();
+    const announced = entries(project.runtimeDir);
+    const state = path.join(project.root, '..pandamstyle.pms-state.json');
+    expect(fs.existsSync(state)).toBe(false);
+
+    const beforePublication = stage === 'before-publication';
+    if (!beforePublication) {
+      project.write('build-complete', '');
+      await host.until(() => {
+        try {
+          return /^State:\s+T\b/m.test(
+            fs.readFileSync(`/proc/${before.pid}/status`, 'utf8'),
+          );
+        } catch (error) {
+          // A premature exit can remove /proc before the child close event.
+          if (error.code !== 'ENOENT') throw error;
+          return false;
+        }
+      });
+    }
+    const withdrawn = stage === 'bridge-closed';
+    const remaining = withdrawn ? [] : announced;
+    const events = host.events();
+    const commits = events.filter((event) => event.type === 'committed');
+    const closes = events.filter(
+      (event) => event.type === 'agent-bridge' && event.closed != null,
+    );
+    expect(commits).toHaveLength(beforePublication ? 0 : 1);
+    expect(closes).toHaveLength(withdrawn ? 1 : 0);
+    if (withdrawn)
+      expect(closes[0]).toMatchObject({
+        pid: before.pid,
+        closed: true,
+        leaseHeld: true,
+      });
+    expect(events.filter((event) => event.type === 'closed')).toEqual([]);
+    expect(entries(project.runtimeDir)).toEqual(remaining);
+    const publishedState = beforePublication
+      ? null
+      : fs.readFileSync(state, 'utf8');
+
+    expect(host.child.kill('SIGKILL')).toBe(true);
+    expect(await host.exited).toEqual({ code: null, signal: 'SIGKILL' });
+    expect(host.events()).toEqual(events);
+    expect(failure(await attach())).toEqual(
+      withdrawn ? outcome.absent : outcome.unreachable,
+    );
+    const { owners, artifacts } = await discover();
+    expect(owners).toMatchObject({
+      label: 'advertised',
+      verified: false,
+      total: withdrawn ? 0 : 1,
+      entries: withdrawn
+        ? []
+        : [
+            {
+              rootDepth: 0,
+              outDir: advertised.outDir,
+              host: 'next-webpack',
+              createdAt: advertised.createdAt,
+            },
+          ],
+    });
+    if (beforePublication) {
+      expect(artifacts).toEqual({
+        label: 'unknown',
+        reason: 'requires-config',
+        outDir: '.pandamstyle',
+        directory: false,
+        generationId: null,
+        publishedBy: null,
+        freshness: null,
+      });
+      expect(fs.existsSync(state)).toBe(false);
+    } else {
+      expect(commits[0].pid).toBe(before.pid);
+      assertBuildProvenance(artifacts, commits[0], revision);
+      expect(fs.readFileSync(state, 'utf8')).toBe(publishedState);
+      expect(JSON.parse(publishedState)).toMatchObject({
+        generationId: commits[0].receipt.generationId,
+        artifactRevisionIdentity: revision,
+      });
+    }
+    expect(entries(project.runtimeDir)).toEqual(remaining);
+    expect(
+      socketRows().some((row) => row[7] === `@${leaseName(project.out)}`),
+    ).toBe(false);
+    expect(leaseCalls()).toEqual([]);
+  });
+
   test('K4 forced stop leaves three unusable entries and the next owner replaces them', async () => {
-    holdK4(project);
+    wrapAgentEntry(project, 'k4-agent.mjs');
     const host = await start('dev', {
       env: { PMS_FIXTURE_K4: '1' },
       label: 'k4',
