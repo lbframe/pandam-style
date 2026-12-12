@@ -83,17 +83,23 @@ async function fixture(t, options = {}) {
     plugins: [plugin],
   };
   const bridgeDir = path.join(runtime, 'pandamstyle');
-  const workspace = inspection.createWorkspaceBinding({
-    projectDir: root,
-    runtimeDir: bridgeDir,
-  });
-  t.after(() => workspace.dispose());
-  const capability = workspace.mintCapability({ grants: ['consult'] });
-  const request = (operation, input) =>
-    workspace.dispatch(
-      { protocolVersion: 1, operation, input },
-      { capability },
-    );
+  const client = () => {
+    const workspace = inspection.createWorkspaceBinding({
+      projectDir: root,
+      runtimeDir: bridgeDir,
+    });
+    t.after(() => workspace.dispose());
+    const capability = workspace.mintCapability({ grants: ['consult'] });
+    const request = (operation, input) =>
+      workspace.dispatch(
+        { protocolVersion: 1, operation, input },
+        { capability },
+      );
+    return {
+      request,
+      attach: () => request('session.attach', { protocolVersions: [1] }),
+    };
+  };
   return {
     directory,
     root,
@@ -104,8 +110,8 @@ async function fixture(t, options = {}) {
     config,
     plugin,
     pluginOptions,
-    request,
-    attach: () => request('session.attach', { protocolVersions: [1] }),
+    ...client(),
+    client,
     entries: async () =>
       fs.readdir(bridgeDir).catch((error) => {
         if (error.code !== 'ENOENT') throw error;
@@ -162,10 +168,12 @@ function readMembers(f) {
   );
 }
 
-async function cssRevision(server) {
-  const response = await fetch(
-    `http://127.0.0.1:${server.httpServer.address().port}/__pandamstyle.css`,
-  );
+function cssRevision(server) {
+  return cssRevisionAt(server.httpServer.address().port);
+}
+
+async function cssRevisionAt(port) {
+  const response = await fetch(`http://127.0.0.1:${port}/__pandamstyle.css`);
   assert.equal(response.status, 200);
   const value = response.headers.get('X-PandamStyle-Revision');
   await response.text();
@@ -259,7 +267,7 @@ test(
 );
 
 test(
-  'dev session matches CSS identity, survives checks and retires on close',
+  'T3.3: Vite dev session matches CSS identity, survives checks and retires on close',
   linux,
   async (t) => {
     const f = await fixture(t);
@@ -309,13 +317,48 @@ test(
         'stale-revision',
       );
       await matchesHost(f, current);
+      assert.equal((await f.entries()).length, 3);
     } finally {
       await server.close();
     }
     failure(await f.request('session.status', {}), 'owner-closed');
+    failure(await f.client().attach(), 'owner-absent');
     await idle(f);
   },
 );
+
+test('T3.3: Vite dev owner is unreachable after SIGKILL', linux, async (t) => {
+  const f = await fixture(t);
+  await idle(f);
+  const child = fork(
+    new URL('./owner-dev-child.mjs', import.meta.url),
+    [f.root, JSON.stringify(f.pluginOptions)],
+    { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], execArgv: [] },
+  );
+  const exited = once(child, 'exit');
+  try {
+    const [port] = await Promise.race([
+      once(child, 'message', { signal: t.signal }),
+      exited.then((status) =>
+        assert.fail(`Vite exited before dev readiness: ${status}`),
+      ),
+    ]);
+    await matchesHost(f, await cssRevisionAt(port));
+    const names = (await f.entries()).sort();
+    assert.equal(names.length, 3);
+
+    assert.equal(child.kill('SIGKILL'), true);
+    assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+    failure(await f.request('session.status', {}), 'owner-closed');
+    failure(await f.client().attach(), 'owner-unreachable');
+    assert.deepEqual((await f.entries()).sort(), names);
+    assert.equal(await f.leases(), 0);
+  } finally {
+    child.kill('SIGKILL');
+    await exited;
+  }
+});
 
 test(
   'T3.1 C1/C2 and T3.4: completed Vite builds publish or reuse independently of member readability',

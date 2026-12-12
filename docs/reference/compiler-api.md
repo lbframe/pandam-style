@@ -69,6 +69,14 @@ case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
 `closed: false` and `reason: 'bridge-close-fault'`.
 
+For the Vite and Rsbuild development servers on Linux, a fresh
+`session.attach` reports `owner-absent` after a clean server close and
+`owner-unreachable` after `SIGKILL` leaves the registration files behind.
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-dev.test.mjs) T3.3 fixtures first
+attach and verify the host revision. In both cases the previous attachment
+reports `owner-closed` on `session.status` and the output lease is released.
+
 For production builds on Linux with the default output directory, read
 completion from the Vite or Rsbuild build result. Clean completion and clean
 rejection both leave `session.attach` reporting `owner-absent`. After a killed
