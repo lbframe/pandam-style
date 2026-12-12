@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { digestTypedData } from '../../src/design-system/semantics/fingerprints.js';
 import { COMPILER_GRAPH_NODE } from '../../src/project/candidate/compiler-graph.js';
+import { logicalCandidateDiagnostics } from '../../src/project/candidate/diagnostics.js';
 import { compiler, emptyMutation, request, sha256 } from './agent-helpers.js';
 
 jest.setTimeout(180_000);
@@ -253,15 +254,8 @@ function portableBytes(payload) {
     'unconsumedChanges',
     'verdict',
   ]);
-  const internalContext = payload.diagnostics.find(
-    ({ code, rule }) =>
-      code === 'PMS_SESSION_INTERNAL' && rule === 'session.internal',
-  )?.context;
   const leaked = [];
-  const json = JSON.stringify(payload, function (key, value) {
-    // The internal diagnostic can still carry the worker's local counter.
-    if (this === internalContext && key === 'revisionId' && value === 1)
-      return value;
+  const json = JSON.stringify(payload, (key, value) => {
     if (nonPortableFields.has(key) || (key === 'revision' && value !== null))
       leaked.push(key);
     return value;
@@ -269,6 +263,27 @@ function portableBytes(payload) {
   expect(leaked).toEqual([]);
   return Buffer.from(json);
 }
+
+test.each([1, 37, null])(
+  'candidate diagnostics omit context.revisionId (%p) without changing the owner',
+  (revisionId) => {
+    const portable = { state: 'parse-failed', details: [{ cost: 3 }] };
+    const owner = {
+      code: 'PMS_SESSION_INTERNAL',
+      rule: 'session.internal',
+      context: { revisionId, ...portable },
+    };
+    const [projected] = logicalCandidateDiagnostics(
+      [owner],
+      originalCwd,
+      originalCwd,
+    );
+    expect(projected.context).toStrictEqual(portable);
+    expect(projected.revision).toBeNull();
+    expect(projected).not.toHaveProperty('candidatesQuery');
+    expect(owner.context).toStrictEqual({ revisionId, ...portable });
+  },
+);
 
 test('portable diagnostic context can share field names with a receipt', () => {
   const payload = {
