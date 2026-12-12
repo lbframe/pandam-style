@@ -2391,11 +2391,20 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 86e268a42d28c0ec2ecac72d0755531b3cdc6645b1857031a7114debf54dd978
+        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: dd49857c97451e24858620d13def78cc9eef9f745a4e54c24d60446420de95e4
       - path: packages/vite/test/owner-build-child.mjs
         sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.compiler-api-vite-owner-bridge
+    value: implemented
+    reason: "Q6 fixture teardown stops and awaits the CLI before removing the fixture directory, including after an assertion failure."
+    reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
+    evidence:
+      - path: packages/vite/test/agent-owner.test.mjs
+        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
@@ -2652,15 +2661,24 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.design-system-validation-boundary
     value: implemented
-    reason: "Source review corroborates revision-bound discovery and compiler authority. Consumer records and carriers derive from the same view. The Project Service checks the current revision and compares typed fingerprints of the effective definition before reusing compiled members. Context uses that consumer view and enforces essential-first budgeting and revision-bound references. File and region selection uses only the validated revision's covered paths."
+    reason: "Context uses the consumer view and enforces essential-first budgeting and revision-bound references. File and region selection uses only the validated revision's covered paths. Supporting usage and inferred conventions derive from the consumer-safe usage projection."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/agent/context/handler.js
-        sha256: ca12e1a35075b87417ac0dcf1393cb8f9ab206e92aaf83828c0f33049452ec88
+        sha256: e2dafd78ca005e76364f8f0cb3288a86bca20701e9c608bc8a8aef4f52aeb950
       - path: packages/compiler/src/agent/context/files.js
-        sha256: 312a1f0ac6340f5c0d2054e4557e239129f2babf184c282265cbe74a8dbc22e4
+        sha256: fd613bf6699e594c919f8f99be497710be9d8ee34e662736a9cfcd7331f6fcc7
       - path: packages/compiler/src/agent/context/items.js
-        sha256: 2bc935aa00e6e90293d78a254113cd08661695955615a850c0c9d2b187769168
+        sha256: d54277f0435be79a273ecd28930adc5d5f6f31b753d7d35916987a59ac247436
+      - path: packages/compiler/src/agent/context/usage.js
+        sha256: 8182086351126a21b566fe8a5f64e87297cec7edb57e6934deac9dc525964797
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/compiler
+    key: requirement.design-system-validation-boundary
+    value: implemented
+    reason: "Source review corroborates revision-bound discovery and compiler authority. Consumer records and carriers derive from the same view. The Project Service checks the current revision and compares typed fingerprints of the effective definition before reusing compiled members."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
       - path: packages/compiler/src/design-system/semantics/fingerprints.js
         sha256: 9b5e420ae419ec3ebaa665b37d1cdbb22b56f16862e0ce1e68639cfaca161bfc
       - path: packages/compiler/src/design-system/semantics/projections.js

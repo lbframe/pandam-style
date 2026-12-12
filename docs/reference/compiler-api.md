@@ -118,7 +118,8 @@ On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-ow
 observes the same `SIGINT` termination with `agent: false` and with an attached
 owner. A fresh `session.attach` reports `owner-unreachable` for the entries
 left by the signaled owner. A replacement owner registers and cleans up on
-normal close.
+normal close. The fixture stops any remaining CLI process and awaits its exit
+before removing its temporary directory, including after a failed assertion.
 
 ## Compiler Project Service
 

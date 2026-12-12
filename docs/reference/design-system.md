@@ -211,7 +211,15 @@ range fails with `invalid-region`. Continuations sort and consolidate file
 selectors and combine overlapping or adjacent ranges within a file. Unresolved
 selectors remain as `none`.
 
-Import, observed usage and diagnostic records belong to later increments of
+At `contract` and `examples`, scoped files can select supporting contracts
+through positive consumer-visible usage. The usage summary reports whether
+analysis was available and how many selected files were observed. At
+`examples`, convention items count observed neighbours in the same directory
+and identify whether the selected file uses the entity. Usage of an
+unobserved file is unknown. The item's entity index and revision can be
+passed to `query.usages` for details.
+
+Import and diagnostic records belong to later increments of
 [AG-05.1](../architecture/ag-05.1-task-context.md). The cost and task-success
 evaluation also remains pending.
 
