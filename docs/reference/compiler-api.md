@@ -71,11 +71,99 @@ Vite excludes the compiler's audit directory from its watcher.
 
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
-completed build removes the owner and leaves the published artifacts readable.
+completed build removes the owner.
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
 `closed: false` and `reason: 'bridge-close-fault'`.
+
+The [Vite dev fixture](../../packages/vite/test/agent-owner.test.mjs) verifies
+that a bridge path under an external `envDir` or `publicDir` is refused with
+`runtime-dir-overlap` before the bridge directory is created. It verifies
+the same refusal and `owner-absent` after an `envDir` restart. On Linux with
+Vite 8.3.1, the [watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-vite-dev-evidence-for-t62-and-t63)
+observe a `.env` change restart on the server that publishes the control
+entries. Before that change, the control entries under `envDir` leave the
+observed trace equal to the `agent: false` baseline. Under `publicDir`, the
+control watches the runtime parent before starting the bridge and observes
+`add` for each published entry.
+
+For the Vite and Rsbuild development servers on Linux, a fresh
+`session.attach` reports `owner-absent` after a clean server close and
+`owner-unreachable` after `SIGKILL` leaves the registration files behind.
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-dev.test.mjs) T3.3 fixtures first
+attach and verify the host revision. In both cases the previous attachment
+reports `owner-closed` on `session.status` and the output lease is released.
+
+For production builds on Linux with the default output directory, read
+completion from the Vite or Rsbuild build result. Clean completion and clean
+rejection both leave `session.attach` reporting `owner-absent`. After a killed
+build, a surviving descriptor appears in `discover.owners` as unverified
+advertising, and a fresh attach reports `owner-unreachable`. Use
+`discover.artifacts` for generation and publisher provenance. An unchanged
+build can reuse the previous publisher's generation, and a build that rejects
+after publication can be the publisher. Read the generated design module and
+`styles.css` to verify member readability.
+
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
+exercise the six cases in [AG-02.2 §4.7]
+and verify that a missing or mode-`000` stylesheet leaves the discovery
+metadata intact while the member read fails. The permissions control runs
+under a non-root UID.
+
+`discover.artifacts` reads the default `.pandamstyle/` output and its state
+record. A build with `outDir: 'generated'` leaves that observation at
+`unknown` with reason `requires-config` if the default state is absent. If a
+default build published earlier, discovery still reports that earlier
+generation and publisher. Read members at the configured path to verify the
+custom output. Both production fixtures exercise this behavior in T3.2.
+The T3.1 and T3.2 fixtures also load the generated module to check the entry's
+bindings and parse the stylesheet to check the expected display declaration
+on the fixture's CSS rule.
+
+[AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
+
+On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
+observes the same `SIGINT` termination with `agent: false` and with an attached
+owner. A fresh `session.attach` reports `owner-unreachable` for the entries
+left by the signaled owner. A replacement owner registers and cleans up on
+normal close. The fixture stops any remaining CLI process and awaits its exit
+before removing its temporary directory, including after a failed assertion.
+
+## Dev owner watcher traces
+
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, the T6.1 development fixtures
+use a runtime directory outside the project's watched roots. The trace
+matches an `agent: false` reference through the host commit and as a separate
+Project Service adds and removes its bridge entries in the same directory.
+The host retains its revision through these phases, and no watcher observation
+names a runtime path. Vite observes an added file under the project root.
+Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
+`removed` against the project root. It observes an added public file and an
+HMR reload, and compiles again after a source edit. Both Rsbuild variants check
+closure of the adapter's native watchers and of Chokidar. These checks cover
+the default `consult` owner and the 200 ms observation windows described in the
+[executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
+
+## Rsbuild dev watchFiles placement
+
+On Linux with Rsbuild 2.2.11, a `dev.watchFiles` directory given relative to
+the process working directory in `reload-page` mode protects that directory
+even when the Rsbuild project root is elsewhere. With the bridge runtime
+parent inside the watched directory, the host logs `runtime-dir-overlap`,
+leaves the parent empty and compiles successfully. A fresh `session.attach`
+reports `owner-absent`.
+
+The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
+that the refusal matches an `agent: false` reference before adding a witness
+file. When the test omits only the watched root from the real bridge call,
+attachment succeeds and the watcher sees the descriptor, key and socket.
+For both the witness and the bridge files, the fixture verifies that each
+reload-triggering event causes one `full-reload` send and a corresponding
+receipt on the real HMR socket, independent of order. See the
+[executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service
 
