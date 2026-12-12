@@ -1554,7 +1554,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 02b34e0d0c6f5ae13c53c0447e798d62626d8cb667c82458c5d96ad901dc378d
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js
-        sha256: 374b590be1b19c43cdd8e2abb6f8070c0888dd6fa7cc29e8c28ff8f273057b80
+        sha256: 3b125682b80b237b6819e3102202ce509c70f3b957b7b9467dfa8df4b991c39d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
