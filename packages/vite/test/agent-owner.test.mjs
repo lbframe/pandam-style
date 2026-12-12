@@ -20,7 +20,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build, createLogger, createServer, preview } from 'vite';
 import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
-import { assertCustomOutputPublication } from '../../../tools/pms/custom-output-publication.mjs';
+import {
+  assertCustomOutputPublication,
+  assertFixtureMembers,
+} from '../../../tools/pms/custom-output-publication.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const projectId = 'vite-agent-fixture';
@@ -378,8 +381,7 @@ test(
     );
     assert.equal(manifest.systemId, definition.systemId);
     const bytes = await readMembers(f);
-    assert.match(bytes[0].toString(), /export/);
-    assert.match(bytes[1].toString(), /display:\s*grid/);
+    await assertFixtureMembers(f.outDir, bytes, 'vite', 'grid');
     assert.deepEqual(
       bytes[1],
       await fs.readFile(path.join(f.root, 'dist/pandamstyle/styles.css')),
@@ -426,6 +428,7 @@ for (const seedDefault of [false, true]) {
     async (t) => {
       const f = await fixture(t);
       await assertCustomOutputPublication({
+        host: 'vite',
         root: f.root,
         seedDefault,
         discover: () => discoverPublication(f),
@@ -523,9 +526,7 @@ test(
     assert.equal(after.owners.total, 0);
     assert.deepEqual(after.owners.entries, []);
     assertPublisher(after.artifacts, previous, revision);
-    const [design, css] = await readMembers(f);
-    assert.match(design.toString(), /export/);
-    assert.match(css.toString(), /display:\s*grid/);
+    await assertFixtureMembers(f.outDir, await readMembers(f), 'vite', 'grid');
   },
 );
 
@@ -578,9 +579,12 @@ for (const stage of ['pre', 'post']) {
           assert.deepEqual(await readMembers(f), bytes);
         } else {
           assertPublisher(artifacts, previous, held.revision);
-          const [design, css] = await readMembers(f);
-          assert.match(design.toString(), /export/);
-          assert.match(css.toString(), /display:\s*grid/);
+          await assertFixtureMembers(
+            f.outDir,
+            await readMembers(f),
+            'vite',
+            'grid',
+          );
         }
       } finally {
         child.kill('SIGKILL');

@@ -92,6 +92,9 @@ record. A build with `outDir: 'generated'` leaves that observation at
 default build published earlier, discovery still reports that earlier
 generation and publisher. Read members at the configured path to verify the
 custom output. Both production fixtures exercise this behavior in T3.2.
+The T3.1 and T3.2 fixtures also load the generated module to check the entry's
+bindings and parse the stylesheet to check the expected display declaration
+on the fixture's CSS rule.
 
 [AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
 

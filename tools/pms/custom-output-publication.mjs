@@ -6,8 +6,67 @@
  */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { props } from '@pandamstyle/core';
+
+// Use the CSS parser supplied by the pinned Vite toolchain.
+const { parse } = createRequire(import.meta.resolve('vite'))('postcss');
+const displayClasses = {
+  block: 'x1lliihq',
+  flex: 'x78zum5',
+  grid: 'xrvj5dj',
+};
+
+export function assertFixtureDisplay(css, host, display) {
+  // Both entry bundles assign these classes to the fixture's box. Vite's
+  // sheet includes the specificity suffix that its runtime target requires.
+  const suffix = host === 'vite' ? String.raw`:not(#\#)` : '';
+  const selector = `.${displayClasses[display]}${suffix}`;
+  const declarations = [];
+  parse(css.toString()).walkRules(selector, (rule) => {
+    if (rule.parent.type !== 'root') return;
+    for (const node of rule.nodes) {
+      if (
+        node.type === 'decl' &&
+        node.prop.toLowerCase() === 'display' &&
+        !node.raws.before?.trim()
+      ) {
+        declarations.push([node.value.trim().toLowerCase(), !!node.important]);
+      }
+    }
+  });
+  assert.deepEqual(declarations, [[display, false]], `${selector} display`);
+}
+
+export async function assertFixtureMembers(
+  directory,
+  [design, css],
+  host,
+  display,
+) {
+  const url = pathToFileURL(path.join(directory, 'design.pandamstyle.js'));
+  // Recheck the module at a reused output path when its bytes change.
+  url.search = createHash('sha256').update(design).digest('hex');
+  const module = await import(url.href);
+  assert.throws(() => module.create({ box: { display } }), {
+    name: 'PmsSelectionError',
+    code: 'PMS_UNCOMPILED_CREATE',
+    rule: 'generated.create-runtime',
+  });
+  assert.equal(module.props, props);
+  if (host === 'vite') {
+    assert.throws(() => module.token('colors.ink'), {
+      name: 'PmsSelectionError',
+      code: 'PMS_TOKEN_RUNTIME',
+      rule: 'generated.token-runtime',
+    });
+  }
+  assertFixtureDisplay(css, host, display);
+}
 
 const defaultOutDir = '.pandamstyle';
 const customOutDir = 'generated';
@@ -28,12 +87,12 @@ function assertPublishedOutput(output, revision) {
   assert.ok(revision?.sessionId);
   assert.deepEqual(state.artifactRevisionIdentity, revision);
   assert.ok(Number.isSafeInteger(state.generationId) && state.generationId > 0);
-  assert.match(output.design.toString(), /export const create\b/);
   return state.generationId;
 }
 
 // T3.2 uses the same disk and discovery assertions for both real hosts.
 export async function assertCustomOutputPublication({
+  host,
   root,
   seedDefault,
   runBuild,
@@ -55,7 +114,12 @@ export async function assertCustomOutputPublication({
     const revision = await runBuild({ display: 'flex' });
     defaultOutput = await readOutput(root, defaultOutDir);
     const generationId = assertPublishedOutput(defaultOutput, revision);
-    assert.match(defaultOutput.css.toString(), /display:\s*flex/);
+    await assertFixtureMembers(
+      path.join(root, defaultOutDir),
+      [defaultOutput.design, defaultOutput.css],
+      host,
+      'flex',
+    );
     before = await discover();
     assert.deepEqual(before.artifacts, {
       label: 'observed',
@@ -78,7 +142,12 @@ export async function assertCustomOutputPublication({
   const revision = await runBuild({ outDir: customOutDir, display: 'grid' });
   const customOutput = await readOutput(root, customOutDir);
   assertPublishedOutput(customOutput, revision);
-  assert.match(customOutput.css.toString(), /display:\s*grid/);
+  await assertFixtureMembers(
+    path.join(root, customOutDir),
+    [customOutput.design, customOutput.css],
+    host,
+    'grid',
+  );
   assert.deepEqual(
     customOutput.css,
     await fs.readFile(path.join(root, 'dist/pandamstyle/styles.css')),

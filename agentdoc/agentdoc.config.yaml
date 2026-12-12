@@ -1409,7 +1409,7 @@ reviewedOverrides:
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "The Rsbuild adapter attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Separate dev and production fixtures cover host revision identity, serialized requests, and withdrawal. The Linux production fixture verifies AG-02.2 T3.1 C1–C6, T3.2 and T3.4. T3.2 compares the default discovery fact with independent state and member reads for default and custom outputs."
+    reason: "The Rsbuild adapter attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Separate dev and production fixtures cover host revision identity, serialized requests, and withdrawal. The Linux production fixture verifies AG-02.2 T3.1 C1–C6, T3.2 and T3.4. T3.2 compares the default discovery fact with independent state and member reads for default and custom outputs. T3.1 and T3.2 check the generated entry bindings and the fixture rule's display declaration."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
@@ -1419,7 +1419,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: b519e3d6ee660276f624fa463f5b704e356592bb53fab518979661d78f47498c
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: 2131291f8ba8e5ae53968655b24906ab7c17bbe12588a139a64ccb944cf155ee
+        sha256: a747b1d71c36b67daafd8a753cd9360d196883a40dbe242e167a35480b1569ca
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: fe0b629ad3247029f4b99ba85b9332c26b4de0cc7089a022ecc7860a34f9ef2a
       - path: packages/rsbuild/test/owner-build-child.mjs
@@ -1430,11 +1430,11 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The shared AG-02.2 T3.2 assertions were executed in Linux production builds of Vite and Rsbuild and independently read discovery, on-disk state and artifact members."
+    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The shared AG-02.2 assertions load the published design module and parse the expected fixture declaration in Linux production builds of Vite and Rsbuild. T3.2 independently reads discovery, on-disk state and artifact members."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/custom-output-publication.mjs
-        sha256: cb0406c818b0bfba64698a811a86e3dd7f0bb26b18d55c7a90753a4f09364b7c
+        sha256: ff7e6a4d8616097d8f8ab52773edf9fc47bed19f3ae62330b85887f2eadb3fc0
       - path: tools/pms/package-qualification.js
         sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
@@ -2328,7 +2328,7 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations. The Linux production fixture verifies AG-02.2 T3.1 C1–C6, T3.2 and T3.4. T3.2 compares the default discovery fact with independent state and member reads for default and custom outputs."
+    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations. The Linux production fixture verifies AG-02.2 T3.1 C1–C6, T3.2 and T3.4. T3.2 compares the default discovery fact with independent state and member reads for default and custom outputs. T3.1 and T3.2 check the generated entry bindings and the fixture rule's display declaration."
     reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion, release order or publication proof changes."
     evidence:
       - path: packages/vite/src/index.js
@@ -2336,7 +2336,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 40559194ced5ac69e111175a1ff49d275e37fc82faa89253ba3e627c4659f137
+        sha256: 622f75665fcff534eac254dc06bbbc39a91cd965114895a31198e6d243dde5b5
       - path: packages/vite/test/owner-build-child.mjs
         sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
   - fact: requirement-satisfaction

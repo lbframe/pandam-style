@@ -11,7 +11,11 @@ import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
-import { assertCustomOutputPublication } from '../../../tools/pms/custom-output-publication.mjs';
+import {
+  assertCustomOutputPublication,
+  assertFixtureDisplay,
+  assertFixtureMembers,
+} from '../../../tools/pms/custom-output-publication.mjs';
 import {
   files,
   host,
@@ -30,9 +34,10 @@ const discover = async (client) =>
     'success',
   ).result;
 
-const memberPaths = ({ root }) =>
+const outputDirectory = ({ root }) => path.join(root, '.pandamstyle');
+const memberPaths = (fixture) =>
   ['design.pandamstyle.js', 'styles.css'].map((file) =>
-    path.join(root, '.pandamstyle', file),
+    path.join(outputDirectory(fixture), file),
   );
 const readMembers = (fixture) =>
   Promise.all(memberPaths(fixture).map((file) => fs.readFile(file)));
@@ -167,9 +172,12 @@ test(
     assert.equal(facts.owners.total, 0);
     assert.deepEqual(facts.owners.entries, []);
     assertPublisher(facts.artifacts, previous, published);
-    const [design, css] = await readMembers(fixture);
-    assert.match(design.toString(), /export/);
-    assert.match(css.toString(), /display:\s*grid/);
+    await assertFixtureMembers(
+      outputDirectory(fixture),
+      await readMembers(fixture),
+      'rsbuild',
+      'grid',
+    );
 
     const cssPath = memberPaths(fixture)[1];
     await t.test('mode 000', { skip: process.getuid() === 0 }, async () => {
@@ -202,6 +210,7 @@ for (const seedDefault of [false, true]) {
       const fixture = await makeFixture(t);
       const client = workspace(t, fixture);
       await assertCustomOutputPublication({
+        host: 'rsbuild',
         root: fixture.root,
         seedDefault,
         discover: () => discover(client),
@@ -255,11 +264,12 @@ test(
       }
     }
     const seed = await build();
+    const directory = outputDirectory(fixture);
+    await assertFixtureMembers(directory, seed.bytes, 'rsbuild', 'flex');
     await fs.writeFile(fixture.sourceFile, source('grid'));
     const first = await build();
     assertPublisher(first.artifacts, seed.artifacts, first.revision);
-    assert.match(first.bytes[0].toString(), /export/);
-    assert.match(first.bytes[1].toString(), /display:\s*grid/);
+    await assertFixtureMembers(directory, first.bytes, 'rsbuild', 'grid');
     const reused = await build();
     assert.notEqual(reused.revision.sessionId, first.revision.sessionId);
     assert.deepEqual(reused.artifacts, first.artifacts);
@@ -292,8 +302,12 @@ test(
       first.artifacts,
       rejectedAfter.revision,
     );
-    assert.match(rejectedAfter.bytes[0].toString(), /export/);
-    assert.match(rejectedAfter.bytes[1].toString(), /display:\s*block/);
+    await assertFixtureMembers(
+      directory,
+      rejectedAfter.bytes,
+      'rsbuild',
+      'block',
+    );
   },
 );
 
@@ -367,9 +381,12 @@ for (const stage of ['pre', 'post']) {
         }
       } else {
         assertPublisher(artifacts, previous, held.revision);
-        const [design, css] = await readMembers(fixture);
-        assert.match(design.toString(), /export/);
-        assert.match(css.toString(), /display:\s*flex/);
+        await assertFixtureMembers(
+          outputDirectory(fixture),
+          await readMembers(fixture),
+          'rsbuild',
+          'flex',
+        );
       }
 
       const next = await host(fixture, 'production');
@@ -434,10 +451,8 @@ test(
       ]);
       assert.equal(await leaseCount(fixture), 0);
       assert.deepEqual(await files(fixture.runtimeDir), []);
-      assert.match(
-        (await readMembers(fixture))[1].toString(),
-        /display:\s*flex/,
-      );
+      const [, css] = await readMembers(fixture);
+      assertFixtureDisplay(css, 'rsbuild', 'flex');
     } finally {
       run.restoreSignals();
     }
