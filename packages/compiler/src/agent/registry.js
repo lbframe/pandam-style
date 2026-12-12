@@ -485,6 +485,12 @@ const ENTRIES = [
       contract('invalid-input', AgentCodes.UNKNOWN_OPERATION, [
         'unknown-operation',
       ]),
+      // Local registry reads are non-cancellable. An attached workspace
+      // instead forwards this request under the bridge's transport rules.
+      contract('cancelled', AgentCodes.CANCELLED, ['before-start']),
+      contract('denied-access', AgentCodes.ACCESS_DENIED, DENIAL_REASONS),
+      contract('owner-required', AgentCodes.OWNER_REQUIRED, ['owner-closed']),
+      contract('internal-error', AgentCodes.INTERNAL, ['owner-protocol-error']),
     ],
     retry: SAFE,
   }),
@@ -982,6 +988,7 @@ const ENTRIES = [
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
         'binding',
         'anchoring-unavailable',
+        'compiler-version-mismatch',
       ]),
       // The bootstrap of the session it creates (AG-01.1 §3.7).
       contract('constraint-violation', null, ['validation-errors']),

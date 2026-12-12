@@ -8,11 +8,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { createCoordinator } from '../../src/coordinator.js';
+import { createSupervisor } from '../../src/supervisor.js';
+import transport from '../../src/transport-client.cjs';
+import inspection from '../../../../.pms-test-support/compiler-inspection.cjs';
 import {
   fixture,
   definition,
@@ -25,6 +30,357 @@ import {
 } from './coordinator-fixture.mjs';
 
 const codeOf = (error) => error.code ?? error.diagnostics?.[0]?.code;
+
+function agentRuntime(t) {
+  const runtimeHome = fs.mkdtempSync(path.join(os.tmpdir(), 'pmsrt-'));
+  const previous = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = runtimeHome;
+  t.after(() => {
+    if (previous == null) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = previous;
+    fs.rmSync(runtimeHome, { recursive: true, force: true });
+  });
+  return path.join(runtimeHome, 'pandamstyle');
+}
+
+function agentClient(t, projectDir, runtimeDir) {
+  const workspace = inspection.createWorkspaceBinding({
+    projectDir,
+    runtimeDir,
+  });
+  t.after(() => workspace.dispose());
+  const capability = workspace.mintCapability({
+    grants: ['consult', 'materialize-audit', 'publish'],
+  });
+  return (operation, input) =>
+    workspace.dispatch(
+      { protocolVersion: 1, operation, input },
+      { capability },
+    );
+}
+
+const attach = (call) => call('session.attach', { protocolVersions: [1] });
+
+for (const command of ['dev', 'build']) {
+  test(
+    `supervised ${command} agents consult the exact revision during a host transform`,
+    { timeout: 15000 },
+    async (t) => {
+      const item = fixture();
+      t.after(() => item.cleanup());
+      const runtimeDir = agentRuntime(t);
+      const clients = Array.from({ length: 2 }, () =>
+        agentClient(t, item.root, runtimeDir),
+      );
+      const assertAbsent = async () => {
+        const reply = await attach(clients[0]);
+        assert.equal(reply.outcome, 'owner-required');
+        assert.equal(reply.failure.reason, 'owner-absent');
+      };
+      const supervisor = await createSupervisor(item.root, { command });
+      const host = (method, payload, identity) =>
+        transport.request(supervisor.credentialFile, method, payload, identity);
+      const registration = {
+        root: item.root,
+        command,
+        options: {
+          ...item.options,
+          agent: undefined,
+          publicationMode: command === 'dev' ? 'semantic-dev' : 'strict',
+        },
+      };
+      let revision;
+      try {
+        await assertAbsent();
+        const registered = await Promise.all([
+          host('register', registration),
+          host('register', registration),
+        ]);
+        assert.deepEqual(registered[0], registered[1]);
+        const owner = registered[0];
+        const attaches = await Promise.all(clients.map(attach));
+        for (const reply of attaches) {
+          assert.equal(reply.outcome, 'success');
+          assert.deepEqual(reply.result.granted, ['consult']);
+          assert.equal(reply.identities.sessionId, owner.sessionId);
+        }
+
+        const descriptor = current(owner);
+        revision = descriptor.associationRevision;
+        assert.equal(descriptor.accepted, command === 'dev');
+        const stateFile = item.file('.generated.pms-state.json');
+        assert.equal(fs.existsSync(stateFile), command === 'dev');
+
+        const entered = Promise.withResolvers();
+        const release = Promise.withResolvers();
+        const readFile = fsp.readFile;
+        const held = t.mock.method(fsp, 'readFile', async (file, ...args) => {
+          if (file === descriptor.descriptorFile) {
+            entered.resolve();
+            await release.promise;
+          }
+          return readFile(file, ...args);
+        });
+        const transforming = host('transform', request(owner, item), owner);
+        try {
+          await Promise.race([
+            entered.promise,
+            transforming.then(() =>
+              assert.fail('transform did not reach the read gate'),
+            ),
+          ]);
+          await Promise.all(
+            clients.map(async (call) => {
+              const status = await call('session.status', {});
+              assert.equal(status.outcome, 'success');
+              // AG-03.2 adds the discovery identity to every reply; its digest
+              // is computed by the owner, so check its shape here.
+              const { discovery } = status.identities;
+              assert.equal(discovery?.schemaVersion, 1);
+              assert.match(discovery.digest, /^[0-9a-f]{64}$/);
+              assert.deepEqual(status.identities, {
+                projectId: owner.projectId,
+                sessionId: owner.sessionId,
+                revision,
+                designSystem: descriptor.designSystem,
+                discovery,
+              });
+              assert.equal(
+                status.result.generationId,
+                descriptor.generationId ?? null,
+              );
+              const check = await call('check', { rev: revision });
+              assert.equal(check.outcome, 'success');
+              assert.deepEqual(check.identities, status.identities);
+            }),
+          );
+        } finally {
+          release.resolve();
+          held.mock.restore();
+          await transforming.catch(() => {});
+        }
+        const transformed = await transforming;
+        assert.deepEqual(transformed.revision, revision);
+        assert.deepEqual(
+          transformed.descriptor.designSystem,
+          descriptor.designSystem,
+        );
+        const refused = await clients[0]('audit.materialize', {
+          rev: revision,
+          expectedGenerationId: descriptor.generationId ?? null,
+        });
+        assert.equal(refused.outcome, 'denied-access');
+        assert.equal(refused.failure.reason, 'missing-grant');
+        assert.equal(refused.failure.capability, 'grant:materialize-audit');
+        assert.equal(fs.existsSync(item.file('.generated.pms-audit')), false);
+        const publish = await clients[0]('publish', { rev: revision });
+        assert.equal(publish.outcome, 'unsupported-capability');
+        assert.equal(publish.failure.reason, 'planned');
+
+        if (command === 'build') {
+          await host('production-complete', { projectDir: item.root }, owner);
+          assert.equal(fs.existsSync(stateFile), false);
+          await supervisor.recordNextProcessExit({ exitCode: 0, signal: null });
+          const receipt = await supervisor.finishSuccessfulProduction({
+            exitCode: 0,
+          });
+          assert.equal(
+            (await clients[0]('session.status', {})).result.generationId,
+            receipt.generationId,
+          );
+          assert.equal(canonical(item).length, 5);
+        } else {
+          fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
+          await host('synchronize', {}, owner);
+          const next = current(owner);
+          assert.ok(next.generationId > descriptor.generationId);
+          const stale = await clients[0]('check', { rev: revision });
+          assert.equal(stale.outcome, 'stale-revision');
+          assert.equal(stale.failure.reason, 'revision-mismatch');
+          revision = next.associationRevision;
+          const beforeInvalid = canonical(item);
+          fs.writeFileSync(item.file('semantic/page.js'), source('missing'));
+          await assert.rejects(host('synchronize', {}, owner));
+          const invalid = await clients[0]('session.status', {});
+          assert.equal(invalid.outcome, 'success');
+          assert.equal(invalid.result.generationId, next.generationId);
+          assert.notDeepEqual(invalid.identities.revision, revision);
+          const check = await clients[0]('check', {
+            rev: invalid.identities.revision,
+          });
+          assert.equal(check.outcome, 'constraint-violation');
+          assert.deepEqual(canonical(item), beforeInvalid);
+          fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
+          await host('synchronize', {}, owner);
+          revision = current(owner).associationRevision;
+          await supervisor.recordNextProcessExit({ exitCode: 0, signal: null });
+        }
+        await supervisor.close();
+        const ended = await clients[0]('check', { rev: revision });
+        assert.equal(ended.outcome, 'owner-required');
+        assert.equal(ended.failure.reason, 'owner-closed');
+        assert.deepEqual(fs.readdirSync(runtimeDir), []);
+      } finally {
+        await supervisor.close();
+      }
+
+      await assertAbsent();
+      const replacement = await createSupervisor(item.root, { command });
+      try {
+        await transport.request(
+          replacement.credentialFile,
+          'register',
+          registration,
+        );
+        const reattached = await attach(clients[0]);
+        assert.equal(reattached.outcome, 'success');
+        assert.equal(reattached.result.previousSessionId, revision.sessionId);
+        assert.notEqual(reattached.identities.sessionId, revision.sessionId);
+        const stale = await clients[0]('check', { rev: revision });
+        assert.equal(stale.outcome, 'stale-revision');
+        assert.equal(stale.failure.reason, 'session-changed');
+      } finally {
+        await replacement.close();
+      }
+    },
+  );
+}
+
+for (const partial of [false, true]) {
+  test(
+    `bridge close failure ${partial ? 'with' : 'without'} remaining entries releases the coordinator lease`,
+    { timeout: 10000, skip: partial && process.getuid?.() === 0 },
+    async (t) => {
+      const item = fixture();
+      t.after(() => item.cleanup());
+      const runtimeDir = agentRuntime(t);
+      const call = agentClient(t, item.root, runtimeDir);
+      const owner = await item.owner(
+        { agent: undefined },
+        {
+          async loadAgentBridge() {
+            const entry = await import('@pandamstyle/compiler/agent');
+            return {
+              async startOwnerBridge(options) {
+                const handle = await entry.startOwnerBridge(options);
+                if (!handle.started || partial) return handle;
+                return {
+                  ...handle,
+                  async close() {
+                    await handle.close();
+                    throw new Error('injected failure after bridge release');
+                  },
+                };
+              },
+            };
+          },
+        },
+      );
+      try {
+        const attached = await attach(call);
+        assert.equal(attached.outcome, 'success');
+        assert.equal(fs.readdirSync(runtimeDir).length, 3);
+        if (partial) fs.chmodSync(runtimeDir, 0o500);
+        await owner.close();
+        const ended = await call('session.status', {});
+        assert.equal(ended.outcome, 'owner-required');
+        assert.equal(ended.failure.reason, 'owner-closed');
+        if (partial) {
+          assert.equal(
+            (await attach(call)).failure.reason,
+            'runtime-dir-unusable',
+          );
+          fs.chmodSync(runtimeDir, 0o700);
+        }
+        assert.equal(fs.readdirSync(runtimeDir).length, partial ? 3 : 0);
+        assert.equal(
+          (await attach(call)).failure.reason,
+          partial ? 'owner-unreachable' : 'owner-absent',
+        );
+        const discovered = await call('discover', { include: ['owners'] });
+        assert.equal(discovered.outcome, 'success');
+        assert.equal(discovered.result.owners.label, 'advertised');
+        assert.equal(discovered.result.owners.verified, false);
+        assert.equal(discovered.result.owners.total, partial ? 1 : 0);
+        const trace = fs.readFileSync(owner.eventsFile, 'utf8');
+        assert.match(trace, /"reason":"bridge-close-fault"/);
+        assert.match(trace, /"type":"coordinator-closed"/);
+        const replacement = await item.owner();
+        await replacement.close();
+      } finally {
+        if (fs.existsSync(runtimeDir)) fs.chmodSync(runtimeDir, 0o700);
+        await owner.close();
+      }
+    },
+  );
+}
+
+test(
+  'a late bridge handle closes before registration settles even when its close fails',
+  { timeout: 10000 },
+  async (t) => {
+    const item = fixture();
+    const started = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    let stopping = false;
+    let closes = 0;
+    const opening = item.owner(
+      { agent: undefined },
+      {
+        isStopping: () => stopping,
+        loadAgentBridge: async () => ({
+          async startOwnerBridge() {
+            started.resolve();
+            await release.promise;
+            return {
+              started: true,
+              async close() {
+                closes += 1;
+                throw new Error('injected bridge teardown failure');
+              },
+            };
+          },
+        }),
+      },
+    );
+    t.after(async () => {
+      release.resolve();
+      try {
+        await (await opening.catch(() => null))?.close();
+      } finally {
+        item.cleanup();
+      }
+    });
+    try {
+      await Promise.race([
+        started.promise,
+        opening.then(() => assert.fail('bridge start did not reach the gate')),
+      ]);
+      assert.equal(canonical(item).length, 5);
+      await assert.rejects(item.owner(), { code: 'PMS_OUTPUT_OWNED' });
+      stopping = true;
+    } finally {
+      release.resolve();
+    }
+    const owner = await opening;
+    try {
+      assert.equal(closes, 1);
+      assert.equal(owner.agentAdvertised, false);
+      const bridgeEvents = owner.events.filter(
+        (event) => event.type === 'agent-bridge',
+      );
+      assert.deepEqual(
+        bridgeEvents.map((event) => event.reason),
+        ['bridge-close-fault', 'stopped'],
+      );
+    } finally {
+      await owner.close();
+    }
+    assert.equal(closes, 1);
+    const restarted = await item.owner();
+    await restarted.close();
+  },
+);
 
 test('one exact accepted descriptor binds SDK source, five bytes, JS/CSS, diagnostics and duplicate requests', async () => {
   const item = fixture();
@@ -463,6 +819,87 @@ test('strict completion observes an immediate consumed-source mutation and retai
   }
 });
 
+test('supervised strict mode keeps all canonical bytes until both production boundaries succeed', async (t) => {
+  const item = fixture();
+  t.after(() => item.cleanup());
+  const dev = await item.owner();
+  await dev.close();
+  const capture = () => ({
+    state: fs.readFileSync(item.file('.generated.pms-state.json')),
+    members: Object.fromEntries(
+      fs
+        .readdirSync(item.file('generated'), {
+          recursive: true,
+          withFileTypes: true,
+        })
+        .filter((entry) => entry.isFile())
+        .map((entry) => {
+          const file = path.join(entry.parentPath, entry.name);
+          return [
+            path.relative(item.file('generated'), file),
+            fs.readFileSync(file),
+          ];
+        }),
+    ),
+  });
+  const previous = capture();
+  fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
+
+  for (const [boundary, exitCode] of [
+    [false, 0],
+    [true, 1],
+    [true, 0],
+  ]) {
+    const supervisor = await createSupervisor(item.root, { command: 'build' });
+    const call = (method, payload, identity) =>
+      transport.request(supervisor.credentialFile, method, payload, identity);
+    try {
+      const owner = await call('register', {
+        root: item.root,
+        command: 'build',
+        options: { ...item.options, publicationMode: 'strict' },
+        distDir: '.next',
+      });
+      const preview = current(owner);
+      assert.equal(preview.accepted, false);
+      assert.ok(preview.candidateDigest);
+      assert.deepEqual(capture(), previous);
+
+      if (boundary)
+        await call('production-complete', { projectDir: item.root }, owner);
+      assert.deepEqual(capture(), previous);
+
+      await supervisor.recordNextProcessExit({ exitCode, signal: null });
+      if (!boundary || exitCode !== 0) {
+        await assert.rejects(
+          supervisor.finishSuccessfulProduction({ exitCode }),
+          {
+            code: 'PMS_INVALID_REVISION',
+          },
+        );
+        await supervisor.close();
+        assert.deepEqual(capture(), previous);
+      } else {
+        const receipt = await supervisor.finishSuccessfulProduction({
+          exitCode,
+        });
+        const committed = capture();
+        assert.notDeepEqual(committed.members, previous.members);
+        assert.equal(current(owner).accepted, true);
+        assert.equal(current(owner).candidateDigest, preview.candidateDigest);
+        assert.deepEqual(
+          receipt.associationRevision,
+          preview.associationRevision,
+        );
+        await supervisor.close();
+        assert.deepEqual(capture(), committed);
+      }
+    } finally {
+      await supervisor.close();
+    }
+  }
+});
+
 test('two projects isolate bytes and identities, foreign sessions reject, and one output rejects another owner', async () => {
   const leftItem = fixture();
   const rightItem = fixture();
@@ -496,15 +933,19 @@ test('two projects isolate bytes and identities, foreign sessions reject, and on
   }
 });
 
-test('OS output lease excludes another process, dies with crashed owner and restart rejects retired session', async () => {
+test('a crashed owner leaves an unreachable agent descriptor and restart rejects its retired revision', async (t) => {
   const item = fixture();
+  const runtimeDir = agentRuntime(t);
+  const call = agentClient(t, item.root, runtimeDir);
   const coordinatorURL = new URL('../../src/coordinator.js', import.meta.url)
     .href;
-  const script = `import { createCoordinator } from ${JSON.stringify(coordinatorURL)}; const owner = await createCoordinator(${JSON.stringify(item.root)}, ${JSON.stringify(item.options)}); process.stdout.write(JSON.stringify(owner.registerDescription())+'\\n'); setInterval(()=>{},1000);`;
-  const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+  const options = { ...item.options, agent: undefined };
+  const script = `import { createCoordinator } from ${JSON.stringify(coordinatorURL)}; const owner = await createCoordinator(${JSON.stringify(item.root)}, ${JSON.stringify(options)}); process.stdout.write(JSON.stringify(owner.registerDescription())+'\\n'); setInterval(()=>{},1000);`;
+  const child = spawn(process.execPath, ['--input-type=module', '-'], {
     cwd: path.dirname(fileURLToPath(import.meta.url)),
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
+  child.stdin.end(script);
   let childError = '';
   child.stderr.on('data', (bytes) => {
     childError += String(bytes);
@@ -521,6 +962,11 @@ test('OS output lease excludes another process, dies with crashed owner and rest
         reject(new Error(`Child owner exited ${code}: ${childError}`)),
       );
     });
+    const attached = await attach(call);
+    assert.equal(attached.outcome, 'success');
+    assert.equal(attached.identities.sessionId, retired.sessionId);
+    const before = canonical(item);
+    const beforeState = fs.readFileSync(item.file('.generated.pms-state.json'));
     await assert.rejects(
       item.owner(),
       (error) => error.code === 'PMS_OUTPUT_OWNED',
@@ -528,10 +974,26 @@ test('OS output lease excludes another process, dies with crashed owner and rest
     const exited = once(child, 'exit');
     child.kill('SIGKILL');
     await exited;
+    const unreachable = await attach(call);
+    assert.equal(unreachable.outcome, 'owner-required');
+    assert.equal(unreachable.failure.reason, 'owner-unreachable');
+    assert.equal(fs.readdirSync(runtimeDir).length, 3);
+    assert.deepEqual(canonical(item), before);
+    assert.deepEqual(
+      fs.readFileSync(item.file('.generated.pms-state.json')),
+      beforeState,
+    );
     fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
-    const restarted = await item.owner();
+    const restarted = await item.owner({ agent: undefined });
     try {
       assert.notEqual(restarted.sessionId, retired.sessionId);
+      const reattached = await attach(call);
+      assert.equal(reattached.outcome, 'success');
+      assert.equal(reattached.identities.sessionId, restarted.sessionId);
+      assert.equal(reattached.result.previousSessionId, retired.sessionId);
+      const stale = await call('check', { rev: attached.identities.revision });
+      assert.equal(stale.outcome, 'stale-revision');
+      assert.equal(stale.failure.reason, 'session-changed');
       assert.equal(
         fs.existsSync(
           path.join(
