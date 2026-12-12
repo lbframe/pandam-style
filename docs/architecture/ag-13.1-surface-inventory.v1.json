@@ -963,9 +963,9 @@
       "surface": "`pms-build` success line `pandamstyle build ok registryDigest=… files=… cssBytes=…` on stdout",
       "location": "packages/compiler/src/api/cli.js:131-134",
       "function": "Prose key=value summary (observed, exit 0).",
-      "owner": 17,
+      "owner": 25,
       "removalOwner": 32,
-      "replacement": "Publication receipt in the envelope (generation, revision, design-system identity)."
+      "replacement": "A publication receipt requires `publish` (#25). A successful `check` does not provide this receipt."
     },
     {
       "id": "CLI-pms-build-stack",
@@ -975,7 +975,7 @@
       "function": "Internal failures exposed only as stack traces.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "`internal` outcome in the envelope; stack only in the bounded technical log channel."
+      "replacement": "`internal-error` in the envelope. CLI fault records on stderr are bounded JSON with redacted frames. A missing SDK produces `sdk-load-failed` with an empty frame list."
     },
     {
       "id": "CLI-pandamstyle-next",
