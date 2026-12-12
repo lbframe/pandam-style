@@ -440,7 +440,8 @@ export type ProtocolOperationsOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -451,6 +452,10 @@ export type ProtocolOperationsOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -458,8 +463,10 @@ export type ProtocolOperationsOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -715,7 +722,8 @@ export type CheckOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -726,6 +734,10 @@ export type CheckOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -733,8 +745,10 @@ export type CheckOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -935,7 +949,8 @@ export type DiagnosticsCandidatesOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -946,6 +961,10 @@ export type DiagnosticsCandidatesOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -953,8 +972,10 @@ export type DiagnosticsCandidatesOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -1142,7 +1163,8 @@ export type DiagnosticsAffectedOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -1153,6 +1175,10 @@ export type DiagnosticsAffectedOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -1160,8 +1186,10 @@ export type DiagnosticsAffectedOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -1324,7 +1352,8 @@ export type RecordsReadInput = {
           | 'capability'
           | 'verification'
           | 'guidance'
-          | 'example';
+          | 'example'
+          | 'convention';
         readonly subject:
           | {
               readonly entity: number;
@@ -1335,6 +1364,10 @@ export type RecordsReadInput = {
           | {
               readonly entity: number;
               readonly example: number;
+            }
+          | {
+              readonly file: number;
+              readonly entity: number;
             };
         readonly selection: {
           readonly class: 'essential' | 'supporting';
@@ -1342,8 +1375,10 @@ export type RecordsReadInput = {
             | 'entity-input'
             | 'parent'
             | 'always'
+            | 'file-usage'
             | 'objective'
-            | 'of-selected';
+            | 'of-selected'
+            | 'neighbours';
         };
       };
   readonly page: {
@@ -1711,7 +1746,8 @@ export type QueryOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -1722,6 +1758,10 @@ export type QueryOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -1729,8 +1769,10 @@ export type QueryOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -1999,7 +2041,8 @@ export type QueryUsagesOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -2010,6 +2053,10 @@ export type QueryUsagesOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -2017,8 +2064,10 @@ export type QueryUsagesOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -2254,7 +2303,8 @@ export type DescribeOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -2265,6 +2315,10 @@ export type DescribeOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -2272,8 +2326,10 @@ export type DescribeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -2552,7 +2608,8 @@ export type ContextOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -2563,6 +2620,10 @@ export type ContextOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -2570,8 +2631,10 @@ export type ContextOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -2591,7 +2654,7 @@ export type ContextOutput = {
     }>;
   };
   readonly summary: {
-    readonly contextVersion: 2;
+    readonly contextVersion: 3;
     readonly level: 'summary' | 'contract' | 'examples';
     readonly inputs: {
       readonly files: {
@@ -2617,6 +2680,19 @@ export type ContextOutput = {
         readonly taken: number;
       };
     };
+    readonly usage:
+      | {
+          readonly state: 'not-requested';
+        }
+      | {
+          readonly state: 'unavailable';
+          readonly reason: 'usage-unavailable';
+        }
+      | {
+          readonly state: 'observed';
+          readonly files: number;
+          readonly observed: number;
+        };
     readonly essential: {
       readonly state: 'complete' | 'split';
       readonly total: number;
@@ -2692,6 +2768,23 @@ export type ContextOutput = {
           }
         | {
             readonly state: 'not-requested';
+          };
+      readonly convention:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          }
+        | {
+            readonly state: 'unavailable';
+            readonly reason: 'usage-unavailable';
           };
     };
     readonly budget: {
@@ -2878,7 +2971,8 @@ export type ImpactOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -2889,6 +2983,10 @@ export type ImpactOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -2896,8 +2994,10 @@ export type ImpactOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -3084,7 +3184,8 @@ export type RepairProposeOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -3095,6 +3196,10 @@ export type RepairProposeOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -3102,8 +3207,10 @@ export type RepairProposeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -3321,7 +3428,8 @@ export type ExtendProposeOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -3332,6 +3440,10 @@ export type ExtendProposeOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -3339,8 +3451,10 @@ export type ExtendProposeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -3722,7 +3836,8 @@ export type AuditComputeOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -3733,6 +3848,10 @@ export type AuditComputeOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -3740,8 +3859,10 @@ export type AuditComputeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -3955,7 +4076,8 @@ export type InstallPlanOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -3966,6 +4088,10 @@ export type InstallPlanOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -3973,8 +4099,10 @@ export type InstallPlanOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -4174,7 +4302,8 @@ export type MigrationPlanOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -4185,6 +4314,10 @@ export type MigrationPlanOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -4192,8 +4325,10 @@ export type MigrationPlanOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -4396,7 +4531,8 @@ export type MeasurementCollectOutput = {
               | 'capability'
               | 'verification'
               | 'guidance'
-              | 'example';
+              | 'example'
+              | 'convention';
             readonly subject:
               | {
                   readonly entity: number;
@@ -4407,6 +4543,10 @@ export type MeasurementCollectOutput = {
               | {
                   readonly entity: number;
                   readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
                 };
             readonly selection: {
               readonly class: 'essential' | 'supporting';
@@ -4414,8 +4554,10 @@ export type MeasurementCollectOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-usage'
                 | 'objective'
-                | 'of-selected';
+                | 'of-selected'
+                | 'neighbours';
             };
           }
         | {
@@ -5125,7 +5267,8 @@ export type AgentEnvelopeFrame = {
                   | 'capability'
                   | 'verification'
                   | 'guidance'
-                  | 'example';
+                  | 'example'
+                  | 'convention';
                 readonly subject:
                   | {
                       readonly entity: number;
@@ -5136,6 +5279,10 @@ export type AgentEnvelopeFrame = {
                   | {
                       readonly entity: number;
                       readonly example: number;
+                    }
+                  | {
+                      readonly file: number;
+                      readonly entity: number;
                     };
                 readonly selection: {
                   readonly class: 'essential' | 'supporting';
@@ -5143,8 +5290,10 @@ export type AgentEnvelopeFrame = {
                     | 'entity-input'
                     | 'parent'
                     | 'always'
+                    | 'file-usage'
                     | 'objective'
-                    | 'of-selected';
+                    | 'of-selected'
+                    | 'neighbours';
                 };
               };
           readonly page: {
@@ -5320,7 +5469,8 @@ export type AgentEnvelopeFrame = {
             | 'capability'
             | 'verification'
             | 'guidance'
-            | 'example';
+            | 'example'
+            | 'convention';
           readonly subject:
             | {
                 readonly entity: number;
@@ -5331,6 +5481,10 @@ export type AgentEnvelopeFrame = {
             | {
                 readonly entity: number;
                 readonly example: number;
+              }
+            | {
+                readonly file: number;
+                readonly entity: number;
               };
           readonly selection: {
             readonly class: 'essential' | 'supporting';
@@ -5338,8 +5492,10 @@ export type AgentEnvelopeFrame = {
               | 'entity-input'
               | 'parent'
               | 'always'
+              | 'file-usage'
               | 'objective'
-              | 'of-selected';
+              | 'of-selected'
+              | 'neighbours';
           };
         }
       | {
