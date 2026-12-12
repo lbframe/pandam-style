@@ -202,3 +202,29 @@ Removing mandatory fields or changing coordinate, `ok`, revision, or candidate
 semantics requires a new schema. Consumers must use structured fields rather
 than infer authority from message text, and compiler changes are checked against
 independent authored fixtures.
+
+### Agent envelope codes
+
+The SDK and machine CLI return the `pandamstyle-agent` v1 envelope. Read
+`outcome` and `failure.reason` to handle a failed operation, and use
+`failure.stage` and `failure.retry` for its stage and retry hint. The agent
+layer reports the codes below in `diagnostics[].code`, with `phase: "agent"`
+and `rule` formed from `agent.` and the outcome. A reason can vary within a
+code. The table gives representative reasons.
+
+| Code | Outcome | Meaning and example reasons |
+| --- | --- | --- |
+| `PMS_INVALID_REQUEST` | `invalid-input` | The request fails schema or limit checks, for example `schema-type` or `schema-enum`. A standalone open that cannot find its configuration or definition reports `config-not-found` at `bootstrap`. |
+| `PMS_UNKNOWN_OPERATION` | `invalid-input` | The registry handling the request has no entry for the name (`unknown-operation`). |
+| `PMS_OPERATION_UNSUPPORTED` | `unsupported-capability` | The requested operation or capability is unavailable, for example a registered operation with reason `planned` or a refusal with reason `protocol-version`. |
+| `PMS_ACCESS_DENIED` | `denied-access` | The agent layer refuses access, for example `missing-grant` when the caller lacks the grant required by the operation. |
+| `PMS_CANCELLED` | `cancelled` | Cancellation takes effect before the operation starts (`before-start`). The envelope carries `retry: "same-request"`. |
+| `PMS_INTERNAL` | `internal-error` | The agent layer reports a fault, for example `unclassified` for an unexpected failure. The original exception message is omitted. |
+| `PMS_OWNER_REQUIRED` | `owner-required` | No owner can serve the live operation in the current binding, for example `owner-absent` or `owner-closed`. The envelope carries `retry: "after-refresh"`. |
+| `PMS_CONFIG_LOAD` | `constraint-violation` | Standalone configuration loading fails at `bootstrap` with `config-threw`, `config-not-object` or `config-invalid`. |
+
+The [compiler diagnostic families](#stable-code-families-and-repairs) describe
+compiler and runtime rules. Compiler diagnostics carried in an agent envelope
+keep their original codes. For example, when a definition fails validation
+during bootstrap, `check` can report `PMS_INVALID_DEFINITION` in
+`result.document.diagnostics`.

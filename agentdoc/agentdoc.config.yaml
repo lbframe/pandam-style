@@ -1551,7 +1551,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
     value: implemented
-    reason: "Source review corroborates the diagnostics, lifecycle mechanisms required by this section, using the pinned implementation files. The detailed responsibilities remain in the cited section. This is reviewed source evidence, not a new test, build, browser or host qualification result."
+    reason: "The pinned sources support the documented diagnostics and audit lifecycle. The agent envelope defines eight failure codes, their diagnostic projection and the retry hints. Compiler diagnostics carried by the envelope retain their codes. This override records reviewed source."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -1576,6 +1576,8 @@ reviewedOverrides:
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
         sha256: 6e89883b93fba899c530e89c7ba36ad7f7b5002c43f3e817167da9bea30dddc3
+      - path: packages/compiler/src/protocol/envelope.js
+        sha256: d1ab132f9250d71c23b44d90d99a99e63cd86c87cb6334b6f7617891b82aafc6
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.generated-design-system-abi-v1-generated-artifacts
