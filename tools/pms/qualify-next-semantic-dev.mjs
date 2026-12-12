@@ -1070,6 +1070,12 @@ export class BrowserProbe {
     }, 'actual browser stylesheet for exact accepted snapshot ' + descriptor.snapshotId);
   }
 
+  async leaveTemporaryRoute() {
+    // Discard the dev client before deletion can make it reload this route.
+    await this.navigate('about:blank');
+    assert.equal(this.page.url(), 'about:blank');
+  }
+
   async reloadHealthy(route = '/', page = this.page) {
     const url = new URL(route, this.origin).href;
     await until(async () => {
@@ -2954,6 +2960,7 @@ export default function Historical() { return <p id="historical-style" className
       };
     } finally {
       if (oldPage != null && !oldPage.isClosed()) await oldPage.close();
+      await lane.browser.leaveTemporaryRoute();
       await run.remove('app/historical/page.jsx').catch((error) => {
         if (error.code !== 'ENOENT') throw error;
       });
@@ -3805,10 +3812,7 @@ export default function Page() { return <Added />; }
       '#error-boundary',
     );
     assert(Object.values(boundary.cssVariables).includes('27px'));
-    // Leave the observed error document before deleting its route. Its dev
-    // client can otherwise reload /fail while the harness is navigating to /.
-    await lane.browser.navigate('about:blank');
-    assert.equal(lane.browser.page.url(), 'about:blank');
+    await lane.browser.leaveTemporaryRoute();
     await run.remove('app/fail/page.jsx');
     const recoveryResponse = await lane.browser.reloadHealthy();
     assert.equal(recoveryResponse?.status(), 200);
