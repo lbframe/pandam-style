@@ -723,17 +723,13 @@ qualifiedTest(
   'server budgets and owner shutdown bound candidate jobs and retained handles',
   async () => {
     const project = await openAgentProject();
-    const { dispatch } = await bind(project, { capacity: 1 });
+    const { dispatch } = await bind(project, { capacity: 2 });
     const rev = await project.revision();
     try {
       await project.session.validate(rev);
-      const edit = sourceEdit(project);
-      const first = await create(dispatch, rev, [edit]);
-      expect(await dispatch('create', { rev, changes: [edit] })).toMatchObject({
-        outcome: 'limit-exceeded',
-        failure: { reason: 'candidate-capacity', retry: 'same-request' },
-      });
-      const outsider = await bind(project);
+      const changes = [sourceEdit(project)];
+      const first = await create(dispatch, rev, changes);
+      const outsider = await bind(project, { capacity: 4 });
       expect(
         await outsider.dispatch('read', {
           candidateId: first.candidateId,
@@ -742,6 +738,13 @@ qualifiedTest(
       ).toMatchObject({
         failure: { reason: 'unknown-candidate' },
       });
+      await create(outsider.dispatch, rev, changes);
+      expect(await outsider.dispatch('create', { rev, changes })).toMatchObject(
+        {
+          outcome: 'limit-exceeded',
+          failure: { reason: 'candidate-capacity', retry: 'same-request' },
+        },
+      );
       await outsider.dispose();
       const pending = dispatch('check', first);
       expect(
@@ -764,14 +767,18 @@ qualifiedTest(
 );
 
 qualifiedTest(
-  'a timed-out declaration releases the slot and creates no handle',
+  'rebinding applies the new worker timeout and timed-out declarations release their slot',
   async () => {
     const project = await openAgentProject();
-    const { dispatch } = await bind(project, { capacity: 1, timeoutMs: 1 });
     const rev = await project.revision();
     try {
       await project.session.validate(rev);
       const changes = [sourceEdit(project)];
+      const first = await bind(project);
+      await create(first.dispatch, rev, changes);
+      await first.dispose();
+
+      const { dispatch } = await bind(project, { capacity: 1, timeoutMs: 1 });
       for (let attempt = 0; attempt < 2; attempt++) {
         expect(await dispatch('create', { rev, changes })).toMatchObject({
           outcome: 'limit-exceeded',

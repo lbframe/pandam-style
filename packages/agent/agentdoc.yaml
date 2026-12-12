@@ -1,0 +1,21 @@
+apiVersion: agentdoc.dev/v1
+kind: Component
+metadata:
+  name: agent
+  description: Machine-only CLI for the compiler agent protocol.
+spec:
+  type: cli
+  system: pandamstyle
+  requirements:
+    - id: compiler-api-agent-cli-exit-status
+      key: requirement.compiler-api-agent-cli-exit-status
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: agent-cli-exit-status
+        sha256: 97e2cabcce85af108aca7c4b156f5377a94e573201a15c9db6e3372b42c5d75b
+  context:
+    docs:
+      - docs/architecture/adr/0011-agent-tooling-package.md
+      - docs/architecture/ag-02.5-sdk-cli.md
+      - docs/architecture/package-architecture-v1.md
