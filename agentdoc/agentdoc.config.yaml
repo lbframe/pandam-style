@@ -2387,9 +2387,18 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 219296c7720d825d8354df112bf05847431ba1e219ca98e0c7e258421b83d369
+        sha256: 2feda5c7aab29eafa60a307039ff765ef7639677aead8fe84b783aaeee67b04f
       - path: packages/vite/test/owner-build-child.mjs
         sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.compiler-api-vite-owner-bridge
+    value: implemented
+    reason: "Q6 fixture teardown stops and awaits the CLI before removing the fixture directory, including after an assertion failure."
+    reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
+    evidence:
+      - path: packages/vite/test/agent-owner.test.mjs
+        sha256: 2feda5c7aab29eafa60a307039ff765ef7639677aead8fe84b783aaeee67b04f
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
