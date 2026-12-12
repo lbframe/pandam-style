@@ -1613,10 +1613,10 @@ export function createProjectSession(config) {
           canonical: options.summary === true,
         });
       }),
-    auditRead: (expected, beforeStart) =>
+    auditReadEvidence: (expected, operation, beforeStart) =>
       agentStep(beforeStart, () => {
-        requireValidated(expected, 'audit.read');
-        return implementation._auditArtifacts();
+        requireValidated(expected, operation);
+        return implementation._auditReadEvidence();
       }),
     // One queued step: the revision, validity and generation checks and the
     // write see the same state. It never stages and never revokes a ticket.

@@ -40,6 +40,12 @@
   pre-publication staging branch, used by the CLI, is unchanged.
 - The agent layer implements `audit.read`, `audit.compute` and
   `audit.materialize` (private compiler source, no package export).
+- Agent audit consultation (AG-06.1 N4, #22) adds `audit.read.evidence`.
+  A location whose freshness needs private bytes reports
+  `indeterminate / private-evidence`. Legacy `audit.read` refuses the whole
+  result with `unsupported-capability / private-evidence` in that case.
+  Discover the new operation on the current owner and stop if it is
+  unavailable. See the [migration contract](docs/architecture/ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
 - The agent layer (AG-02.1, #11) implements `discover` and the standalone
   `session.open` on the workspace binding (private compiler source, no package
   export). `discover` reports labelled observations and executes nothing.

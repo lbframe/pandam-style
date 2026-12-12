@@ -11,6 +11,7 @@ jest.mock('node:crypto', () => ({
 }));
 
 const fs = require('node:fs');
+const path = require('node:path');
 const {
   compiler,
   emptyMutation,
@@ -19,6 +20,7 @@ const {
 } = require('./agent-helpers');
 const { openProject } = require('./session-helpers');
 const { evaluateDefinitionText } = require('./pms-helpers');
+const { auditDirOf, hashTree, sha256 } = require('./agent-audit-support');
 const file = 'src/privacy.js';
 const header =
   "import { create, token, recipes } from '../generated/design.pandamstyle';\n";
@@ -194,6 +196,181 @@ test('publication retains its attestation while the consultation omits artifact 
   } finally {
     await project.close();
   }
+});
+
+test('N4: whole audit consultation envelopes agree over fixed files across accepted revisions and reopening', async () => {
+  const fixture = openProject('valid');
+  const auditDir = auditDirOf(fixture);
+  const generationFile = path.join(fixture.outDir, 'coverage.json');
+  const stateFile = path.join(
+    path.dirname(fixture.outDir),
+    `.${path.basename(fixture.outDir)}.pms-state.json`,
+  );
+  const shortRoot = fixture.src('host-only');
+  const longRoot = fixture.src('host-only-with-a-longer-name');
+  // An empty host root changes the canonical byte count without changing
+  // coverage records. A private token on its own changes the fixed-width digest.
+  for (const root of [shortRoot, longRoot]) fs.mkdirSync(root);
+  const fixedFiles = new Map();
+
+  async function run(value, root) {
+    for (const target of [fixture.outDir, auditDir, stateFile])
+      fs.rmSync(target, { recursive: true, force: true });
+    const definitionOf = (privateValue) => {
+      const definition = evaluateDefinitionText(fixture.sharedDefinitionPath);
+      definition.tokens.spacing.privacyProbe = {
+        value: privateValue,
+        visibility: 'private',
+      };
+      return definition;
+    };
+    const definition = definitionOf(value);
+    const nextDefinition = definitionOf(`${parseInt(value, 10) + 1}px`);
+    const open = (definition) =>
+      fixture.openPublicSession({
+        definition,
+        roots: [...fixture.roots, root],
+      });
+    const samples = [];
+    const receipts = [];
+    async function observeSession(session, publish) {
+      try {
+        const binding = await compiler.createAgentBinding({
+          session,
+          initialize: true,
+        });
+        const consult = binding.mintCapability({ grants: ['consult'] });
+        const writer = binding.mintCapability({
+          grants: ['consult', 'materialize-audit'],
+        });
+        const dispatch = (
+          name,
+          input,
+          view = 'compact',
+          capability = consult,
+        ) =>
+          binding.dispatch(request(name, input, { view, requestId: 'n4' }), {
+            capability,
+          });
+        const sample = async (rev, receipt) => {
+          expect((await session.validate(rev)).ok).toBe(true);
+          fs.mkdirSync(auditDir, { recursive: true });
+          const adjacent = path.join(
+            auditDir,
+            `coverage-rev-${rev.revisionId}.json`,
+          );
+          if (receipt != null) {
+            const canonical = fs.readFileSync(receipt.path);
+            expect(receipt.bytes).toBe(canonical.length);
+            expect(receipt.sha256).toBe(sha256(canonical));
+            if (!fixedFiles.has(rev.revisionId))
+              fixedFiles.set(rev.revisionId, canonical);
+            receipts.push([receipt.bytes, receipt.sha256]);
+          }
+          const fixed = fixedFiles.get(rev.revisionId);
+          if (receipt != null)
+            for (const file of [generationFile, adjacent])
+              fs.writeFileSync(file, fixed);
+          expect(fs.readFileSync(adjacent)).toEqual(fixed);
+          expect(fs.readFileSync(generationFile)).toEqual(
+            fixedFiles.get(
+              receipt == null ? rev.revisionId + 1 : rev.revisionId,
+            ),
+          );
+          const files = hashTree(fixture.project);
+          const current = await session.current();
+          const reads = [];
+          for (const view of ['compact', 'detail']) {
+            for (const capability of [consult, writer]) {
+              const v1 = await dispatch(
+                'audit.read',
+                { rev },
+                view,
+                capability,
+              );
+              const evidence = await dispatch(
+                'audit.read.evidence',
+                { rev },
+                view,
+                capability,
+              );
+              reads.push({ v1, evidence });
+            }
+          }
+          expect(await session.current()).toEqual(current);
+          expect(hashTree(fixture.project)).toEqual(files);
+          samples.push(reads);
+        };
+        const rev = (await dispatch('session.status', {})).identities.revision;
+        if (!publish) {
+          await sample(rev, null);
+          return;
+        }
+        for (const revision of [
+          rev,
+          { ...rev, revisionId: rev.revisionId + 1 },
+        ]) {
+          if (revision !== rev)
+            await session.applyChanges({
+              ...emptyMutation(rev),
+              definition: nextDefinition,
+            });
+          expect((await session.validate(revision)).ok).toBe(true);
+          const publication = await session.compile(revision);
+          expect(publication.revision).toEqual(revision);
+          const materialized = await dispatch(
+            'audit.materialize',
+            { rev: revision, expectedGenerationId: publication.generationId },
+            'compact',
+            writer,
+          );
+          expect(materialized.outcome).toBe('success');
+          await sample(revision, materialized.result);
+        }
+      } finally {
+        await session.close();
+      }
+    }
+    await observeSession(open(definition), true);
+    await observeSession(open(nextDefinition), false);
+    return { receipts, samples };
+  }
+
+  const original = await run('4px', shortRoot);
+  const control = await run('4px', shortRoot);
+  const sameSize = await run('7px', shortRoot);
+  const otherSize = await run('123px', longRoot);
+  expect(control.receipts).toEqual(original.receipts);
+  for (const [index, [bytes, digest]] of original.receipts.entries()) {
+    expect(sameSize.receipts[index][0]).toBe(bytes);
+    expect(sameSize.receipts[index][1]).not.toBe(digest);
+    expect(otherSize.receipts[index][0]).not.toBe(bytes);
+  }
+  for (const other of [control, sameSize, otherSize])
+    expect(JSON.stringify(other.samples)).toBe(
+      JSON.stringify(original.samples),
+    );
+  for (const reads of original.samples)
+    for (const { v1, evidence } of reads) {
+      expect(v1).toMatchObject({
+        outcome: 'unsupported-capability',
+        failure: { reason: 'private-evidence', retry: 'never' },
+        result: null,
+        references: [],
+      });
+      expect(evidence.outcome).toBe('success');
+      expect(
+        evidence.result.artifacts.map(({ status, reason, bytes, sha256 }) => [
+          status,
+          reason,
+          bytes,
+          sha256,
+        ]),
+      ).toEqual([
+        ['indeterminate', 'private-evidence', null, null],
+        ['indeterminate', 'private-evidence', null, null],
+      ]);
+    }
 });
 
 test.each([
