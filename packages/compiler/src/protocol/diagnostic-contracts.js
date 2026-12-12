@@ -1,0 +1,298 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import path from 'node:path';
+import { recordInfo } from './canonical-json.js';
+
+const unknown = { class: null, confidence: 'unknown', alternatives: [] };
+const established = (kind) => ({
+  class: kind,
+  confidence: 'established',
+  alternatives: [],
+});
+
+// Each registered rule states which public facts name the violation. Rules
+// outside this tranche retain the v1 projection and carry no continuity claim.
+const contracts = new Map([
+  [
+    'PMS_FORBIDDEN_VALUE/structural-domain',
+    {
+      subject: ['property', 'conditionPath', 'value'],
+      reason: 'outside-structural-domain',
+      kind: 'replace-with-value',
+      list: 'value',
+      target: ['property'],
+      step: 'edit-source',
+      discover: ({ context }, { repairDomain }) =>
+        repairDomain?.({ kind: 'property', property: context.property })
+          ?.values,
+    },
+  ],
+  [
+    'PMS_UNSUPPORTED_FEATURE/registry.recipes',
+    {
+      subject: ['recipeId'],
+      reason: 'recipe-unavailable',
+      kind: 'use-declared-recipe',
+      list: 'recipe',
+      target: ['recipeId'],
+      step: 'discover',
+      discover: (_, { entities }) =>
+        entities?.().flatMap(({ entity }) =>
+          entity.recipe != null && Object.keys(entity).length === 1
+            ? [entity.recipe]
+            : [],
+        ),
+    },
+  ],
+  [
+    'PMS_INVALID_VARIANT_KEY/recipe.bounded-domain',
+    {
+      subject: ['recipeId', 'axis'],
+      reason: 'invalid-variant-selection',
+      kind: 'use-declared-variant',
+      list: 'variant-axis',
+      target: ['recipeId', 'axis'],
+      step: 'edit-source',
+      discover: ({ context }, { repairDomain }) =>
+        repairDomain?.({ kind: 'recipe', recipeId: context.recipeId })?.axes,
+    },
+  ],
+  [
+    'PMS_INVALID_VARIANT_VALUE/recipe.bounded-domain',
+    {
+      subject: ['recipeId', 'axis', 'value'],
+      reason: 'invalid-variant-value',
+      kind: 'use-declared-variant-value',
+      list: 'variant-value',
+      target: ['recipeId', 'axis'],
+      step: 'edit-source',
+      validate: true,
+      discover: ({ context }, { repairDomain }) => {
+        const recipe = repairDomain?.({
+          kind: 'recipe',
+          recipeId: context.recipeId,
+        });
+        return recipe?.axes.includes(context.axis)
+          ? recipe.values[context.axis]
+          : undefined;
+      },
+    },
+  ],
+  [
+    'PMS_FORBIDDEN_IMPORT/profile.closed.imports',
+    {
+      subject: ['source', 'form'],
+      reason: 'forbidden-module-request',
+      cause: established('composition'),
+      kind: 'remove-the-import',
+      target: ['source', 'form'],
+      step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_FORBIDDEN_IMPORT/module.forwarding',
+    {
+      subject: ['source', 'exported', 'local'],
+      reason: 'missing-or-ambiguous-export',
+      cause: {
+        class: null,
+        confidence: 'ambiguous',
+        alternatives: ['composition', 'project-vocabulary'],
+      },
+      kind: 'use-forwarded-binding',
+      target: ['source', 'exported'],
+      step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_TARGET_CAPABILITY_UNKNOWN/targets.capability.evidence',
+    {
+      subject: ['feature', 'profile'],
+      reason: 'support-evidence-missing',
+      cause: {
+        class: null,
+        confidence: 'ambiguous',
+        alternatives: ['target-incompatibility', 'compiler-capability'],
+      },
+      kind: 'unknown',
+      target: ['feature', 'profile'],
+      step: 'report',
+    },
+  ],
+  [
+    'PMS_TARGET_CAPABILITY_INCOMPATIBLE/targets.capability.required',
+    {
+      subject: ['feature', 'profile'],
+      reason: 'target-requirement-not-met',
+      cause: established('target-incompatibility'),
+      kind: 'unknown',
+      target: ['feature', 'profile'],
+      step: 'report',
+    },
+  ],
+]);
+
+function identityOf(record, contract, diagnostic, sourceDigestOf) {
+  const { source, role, code, rule, context } = record;
+  const file = source.file;
+  if (file == null || path.isAbsolute(file) || file.startsWith('../'))
+    return null;
+  const scope = { kind: 'file', file };
+  const structural = diagnostic.anchorPath;
+  const anchor = structural == null ? 'position' : 'structural';
+  const anchorPath = structural ?? [source.line, source.column];
+  const site = recordInfo([1, scope, role, anchor, anchorPath]).sha256;
+  const subject = contract.subject.map((key) => context[key] ?? null);
+  if (
+    subject.some(
+      (value, index) =>
+        contract.subject[index] === 'value' &&
+        value != null &&
+        typeof value === 'object',
+    )
+  )
+    return null;
+  // The runtime's non-scalar variant error does not carry the rejected value.
+  if (code === 'PMS_INVALID_VARIANT_VALUE' && !Object.hasOwn(context, 'value'))
+    return null;
+  return {
+    schemaVersion: 1,
+    id: recordInfo([1, site, code, rule, subject]).sha256,
+    site,
+    group: null,
+    anchor,
+    scope,
+    sourceDigest: sourceDigestOf?.(file) ?? null,
+  };
+}
+
+export function actionableDiagnostic(record, diagnostic, options) {
+  const { code, rule, role, context } = record;
+  const contract = contracts.get(`${code}/${rule}`);
+  // The added projection admits only consumer source facts. Definitions need
+  // typed, audience-safe references before their facts can feed an identity.
+  if (contract == null || role !== 'page' || context.enforcement === 'advisory')
+    return null;
+
+  const target = Object.fromEntries(
+    contract.target.map((key) => [key, context[key] ?? null]),
+  );
+  const discovered = contract.discover?.(record, options);
+  const validated =
+    contract.validate && Array.isArray(diagnostic.validatedValues)
+      ? diagnostic.validatedValues
+      : null;
+  const applicability =
+    validated?.length > 0
+      ? 'valid-choice'
+      : contract.kind === 'unknown'
+        ? 'not-applicable'
+        : 'placeholder';
+  const unavailable = applicability === 'not-applicable' ? 'unknown' : null;
+  const domain =
+    validated?.length > 0
+      ? { list: 'fix', values: validated }
+      : discovered == null
+        ? null
+        : { list: 'expected', values: discovered };
+  const reference =
+    domain == null
+      ? null
+      : {
+          kind: 'from-diagnostic',
+          index: options.index,
+          list: domain.list,
+        };
+  const entries = domain?.values.map((value) => ({ value })) ?? [];
+  const prefix = entries.slice(0, options.limit);
+  const list =
+    domain == null
+      ? null
+      : {
+          domain: reference,
+          kind: contract.list,
+          scope: 'consumer-visible',
+          complete: true,
+          total: entries.length,
+          truncated: prefix.length < entries.length,
+        };
+  if (domain != null) options.onDomain?.(reference, entries);
+
+  const expected = {
+    ...record.expected,
+    domain: domain?.list === 'expected' ? { ...list, entries: prefix } : null,
+  };
+  if (diagnostic.phase === 'targets') {
+    expected.states = diagnostic.expected?.states ?? [];
+    expected.profile = context.profile ?? null;
+  }
+  if (contract.list === 'value') {
+    expected.visibility = null;
+    expected.range =
+      options.repairDomain?.({ kind: 'property', property: context.property })
+        ?.range ?? null;
+  }
+  const fix = {
+    kind: contract.kind,
+    applicability,
+    target,
+    prerequisites: [],
+    unavailable,
+    ...(domain?.list === 'fix' ? { candidates: list } : {}),
+  };
+  // The canonical list has a single read path; avoid keeping an unbounded
+  // duplicate in either the legacy context or the compatibility repair.
+  const { admitted: _admitted, ...publicContext } = context;
+  return {
+    ...record,
+    context: publicContext,
+    expected,
+    candidates: domain?.list === 'fix' ? prefix : [],
+    candidatesTotal: domain?.list === 'fix' ? list.total : 0,
+    candidatesTruncated: domain?.list === 'fix' && list.truncated,
+    candidatesQuery:
+      reference == null
+        ? {}
+        : {
+            method: 'diagnostics.candidates',
+            domain: reference,
+            offset: 0,
+            limit: options.limit,
+            revision: record.revision,
+          },
+    repair: {
+      kind: fix.kind,
+      applicable: applicability !== 'not-applicable',
+      target,
+      expected: {
+        ...expected,
+        domain: domain?.list === 'expected' ? list : null,
+      },
+      reason: unavailable,
+    },
+    cause: {
+      ...(contract.cause ??
+        (applicability === 'valid-choice'
+          ? established('composition')
+          : discovered?.length === 0 && contract.list === 'recipe'
+            ? established('project-vocabulary')
+            : unknown)),
+      reason: contract.reason,
+      exhaustive: false,
+    },
+    fixes: [fix],
+    next: [
+      ...(applicability === 'valid-choice'
+        ? [{ step: 'choose-candidate' }]
+        : []),
+      { step: contract.step },
+    ],
+    identity: identityOf(record, contract, diagnostic, options.sourceDigestOf),
+    relations: [],
+  };
+}

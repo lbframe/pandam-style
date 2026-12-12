@@ -418,6 +418,10 @@ export function machineDiagnostic(
       label: diag?.source ?? null,
     },
     context: rest,
+    ...(diag?.anchorPath == null ? {} : { anchorPath: diag.anchorPath }),
+    ...(diag?.validatedValues == null
+      ? {}
+      : { validatedValues: diag.validatedValues }),
     expected: {
       category: context.category ?? null,
       admitted: context.admitted ?? null,

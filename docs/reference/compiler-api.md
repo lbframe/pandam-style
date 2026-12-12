@@ -15,6 +15,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
 | `@pandamstyle/compiler/agent` | `startOwnerBridge` and owner bridge types for compiler integrations. |
+| `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
 | `@pandamstyle/rsbuild` | `pandamstyle(options)` Rsbuild plugin. |
@@ -44,10 +45,17 @@ only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
 
+Direct Next webpack development and production expose the host's compiler
+session to local agents with the `consult` grant by default. Set `agent: false`
+to disable attachment, or set
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow coverage audit
+writes. The host keeps control of stylesheet publication. After a successful
+production build, the owner closes and the canonical artifacts remain available.
+
 The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
-(the default) or `agent: false`. In either mode, agents attach over the
-authenticated bridge to the supervisor's Project Service session. Strict
-publication requires Next's public completion and successful exit.
+(the default) or `agent: false` to disable attachment. With attachment enabled,
+agents use the authenticated bridge to the supervisor's Project Service session.
+Strict publication requires Next's public completion and successful exit.
 
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
@@ -105,6 +113,12 @@ bindings and parse the stylesheet to check the expected display declaration
 on the fixture's CSS rule.
 
 [AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
+
+On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
+observes the same `SIGINT` termination with `agent: false` and with an attached
+owner. A fresh `session.attach` reports `owner-unreachable` for the entries
+left by the signaled owner. A replacement owner registers and cleans up on
+normal close.
 
 ## Compiler Project Service
 

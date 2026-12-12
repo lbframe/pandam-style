@@ -18,6 +18,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { build, createLogger, createServer, preview } from 'vite';
 import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
 import {
@@ -208,14 +209,16 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function until(predicate) {
+async function until(predicate, describeTimeout) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     const result = await predicate();
     if (result) return result;
     await delay(25);
   }
-  assert.fail('timed out waiting for Vite lifecycle observation');
+  assert.fail(
+    describeTimeout?.() ?? 'timed out waiting for Vite lifecycle observation',
+  );
 }
 
 test('option rejects undeclared fields and grants', () => {
@@ -1185,12 +1188,18 @@ test(
     const f = await fixture(t);
     const configFile = path.join(f.root, 'vite.config.mjs');
     const run = async (agent) => {
+      const mode = agent === false ? 'control' : 'agent';
+      // The fixture's node_modules symlink leads to the workspace cache.
+      // Give each abrupt-exit run its own dependency optimizer state.
+      const cacheDir = path.join(f.directory, 'vite-cache', mode);
       await fs.writeFile(
         configFile,
         `import { pandamstyle } from ${JSON.stringify(branch)};
 export default { plugins: [pandamstyle(${JSON.stringify({ ...f.pluginOptions, agent })})],
+cacheDir: ${JSON.stringify(cacheDir)},
 server: { host: '127.0.0.1', port: 0, ws: false } };`,
       );
+      const start = performance.now();
       const child = spawn(process.execPath, [bin, '--configLoader', 'native'], {
         cwd: f.root,
         env: process.env,
@@ -1205,12 +1214,20 @@ server: { host: '127.0.0.1', port: 0, ws: false } };`,
       child.stderr.on('data', (data) => {
         log += data;
       });
+      const describeStartup = () =>
+        `Q6 Vite CLI (${mode}) did not announce its URL after ${Math.round(performance.now() - start)} ms (exit: ${child.exitCode}, signal: ${child.signalCode})\n${log}`;
       await until(() => {
-        if (child.exitCode != null) assert.fail(log);
-        return log.includes('http://127.0.0.1:');
-      });
-      if (agent !== false) assert.equal((await f.attach()).outcome, 'success');
-      child.kill('SIGINT');
+        if (child.exitCode != null || child.signalCode != null)
+          assert.fail(describeStartup());
+        return /Local:\s+http:\/\/127\.0\.0\.1:\d+\//.test(
+          stripVTControlCharacters(log),
+        );
+      }, describeStartup);
+      assert.equal(await f.leases(), 1);
+      const attached = await f.attach();
+      if (agent === false) failure(attached, 'owner-absent');
+      else assert.equal(attached.outcome, 'success');
+      assert.ok(child.kill('SIGINT'));
       return exited;
     };
     assert.deepEqual(await run(false), [null, 'SIGINT']);
