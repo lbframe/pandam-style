@@ -795,7 +795,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-05.1 #20',
     summary:
-      'Resolves file and region selectors and returns revision-bound consumer contracts for selected entities and an optional lexical objective, with exact record budgets and explicit essential coverage.',
+      'Returns revision-bound consumer contracts for explicit entities, observed file usage and lexical objectives, with exact budgets and explicit essential coverage. Examples can include inferred conventions.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
