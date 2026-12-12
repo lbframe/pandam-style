@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 124,
-    "retain": 84,
+    "total": 126,
+    "retain": 86,
     "retainByClass": {
-      "agent": 72,
+      "agent": 74,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -825,6 +825,26 @@
       "function": "Withdraw bridge advertisement synchronously or release the bridge asynchronously while retaining host session authority.",
       "workflow": "observe owner absence and reconnect without a silent rebuild",
       "evidence": "agent-bridge-close-test.js covers injected release failures, bounded close of live connections, withdrawn starts and exit during partial registration"
+    },
+    {
+      "id": "OPT-vite-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`agent` in the `@pandamstyle/vite` plugin options and types",
+      "location": "packages/vite/src/index.js, packages/vite/types/index.d.ts",
+      "function": "Select consultation and optional audit materialization, or disable owner registration.",
+      "workflow": "attach to the Project Service for Vite dev and production",
+      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant"
+    },
+    {
+      "id": "LOG-vite-agent-bridge",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Vite logger JSON record with `pandamstyle: 'agent-bridge'`",
+      "location": "packages/vite/src/index.js",
+      "function": "Report registration refusal or bridge close failure without ending host work.",
+      "workflow": "diagnose an absent Vite owner",
+      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision"
     },
     {
       "id": "EXP-vite",
