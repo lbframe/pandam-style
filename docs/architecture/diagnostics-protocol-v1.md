@@ -152,7 +152,48 @@ revision can be complete and invalid. Truncated candidates do not imply partial
 validation. External CSS/DOM manipulation outside configured coverage is outside
 the guarantee, never silently certified.
 
+A failed bootstrap has partial completeness. Resynchronization is required only
+when coverage reports a gap. In an agent envelope following an earlier
+successful bootstrap, `lastValidDesignSystem` identifies the system and its
+deriving revision with a null `registryDigest`. The current `check` document has
+a null system ID and registry digest on that failure. An agent operation refused
+for an unavailable current system also uses a null digest in the fallback
+identity in its diagnostic context.
+
+The selected page diagnostics below carry additive `cause`, `fixes`, `next`,
+`identity` and `relations` fields. The contract is selected by code and rule.
+Consumers can use `fixes` when present and treat a record without that field as
+a legacy diagnostic. `relations` is empty pending producer evidence for a causal
+edge. A structural identity names a bound import or module-scope recipe axis.
+Changing an import request changes its ID and preserves its site when the
+declared bindings stay the same. Changing a bound recipe axis changes the site.
+A position identity is evidence only for the same file text. A null identity
+carries no continuity claim. Compare within the owning project and consume the
+current record's fixes on every revision.
+
+For these records a `placeholder` describes an edit whose content requires
+validation. Discovery is reported through `expected.domain`, with entries, kind,
+total, truncation and its read selector. A `valid-choice` means the compiler
+accepted each offered substitution at the diagnosed site. A caller can page both
+lists using `diagnostics.candidates` with
+`{ kind: 'from-diagnostic', index, list: 'expected' | 'fix' }` and the owning
+revision. The legacy selector without `list` still selects a token category. The
+first fix supplies the compatibility `repair` and substitution prefix.
+Validation at a site grants no source-edit capability, and `autofix` stays null.
+
 ## Stable code families and repairs
+
+The first contract entries cover `PMS_FORBIDDEN_VALUE/structural-domain`
+(structural values and range, with a placeholder),
+`PMS_UNSUPPORTED_FEATURE` with `registry.recipes` (public recipe discovery), and
+`PMS_INVALID_VARIANT_KEY` and `PMS_INVALID_VARIANT_VALUE` for
+`recipe.bounded-domain` (public axes and values). Variant replacements are
+offered only when the recipe selector accepts the entire edited selection. A
+different failure in the same selection leaves discovery only. Closed-profile
+imports establish a composition cause, and forwarding remains ambiguous. The
+required target-capability rule identifies target incompatibility. The evidence
+rule distinguishes missing browser support evidence from a known
+incompatibility.
 
 | Codes                                                                                 | Structured expectation/repair                                                                                                            |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -169,7 +210,7 @@ the guarantee, never silently certified.
 | PMS_STALE_REVISION, PMS_SUPERSEDED_REVISION, PMS_INVALID_REVISION, PMS_SESSION_CLOSED | Lifecycle precondition; fetch current state/new transaction or reopen, no retry against silently substituted revision                    |
 | PMS_ABI_MISMATCH, PMS_GENERATED_ARTIFACT_MISMATCH                                     | Regenerate using supported compiler/core contract; no donor/raw fallback                                                                 |
 | PMS_INVALID_TARGET_CONFIG, PMS_INCOMPATIBLE_TARGET_ENGINE | Phase `targets` (CE-01.1). Deterministic `targets` configuration: replace a clock-dependent or ambient query term, an unknown profile (candidates are the built-in and project profile refs) or an invalid definition, or raise a query that reaches an engine below the minimum floor (`targets.below-minimum`, decision O13). An unannounced or obsolete engine is excluded with a warning; a profile with no announced engine is an error |
-| PMS_TARGET_CAPABILITY_INCOMPATIBLE, PMS_TARGET_CAPABILITY_UNKNOWN | Phase `targets`. A required emitted feature is `incompatible` or only `unknown` on a profile; `context` names feature, profile, per-engine state/reason/floor, property, value, selector, at-rules and conditions; `expected.states` lists the passing states. Page role: `replace-with-value` or `replace-condition` with candidates native on every profile. Design-system role: `declare-enhancement`, not applicable automatically. Error with explicit `targets`, warning (`context.enforcement: advisory`) without |
+| PMS_TARGET_CAPABILITY_INCOMPATIBLE, PMS_TARGET_CAPABILITY_UNKNOWN | Phase `targets`. A required emitted feature is `incompatible` or only `unknown` on a profile; `context` names feature, profile, per-engine state/reason/floor, property, value, selector, at-rules and conditions. Required page diagnostics carry cause and passing states without a substitution offer. Advisory page diagnostics retain the legacy value or condition alternatives native on every profile. The design-system role receives `declare-enhancement`. Explicit `targets` make these errors. The default profile reports advisory warnings |
 | PMS_TARGET_ENHANCEMENT_DEGRADED, PMS_TARGET_ENHANCEMENT_INEFFECTIVE | Phase `targets`. Warning: an author enhancement is not native on a profile and its fallback applies. Info: the policy covers a feature native everywhere. No repair |
 | PMS_INVALID_ENHANCEMENT_POLICY | Phase `targets`, design-system role only. An `enhancements` entry names an unknown feature key, has no or an invalid fallback, or uses `alternative-value`, whose emission CE-01.2 re-deferred to CE-07.3, #62 (`context.deferredTo`) |
 
