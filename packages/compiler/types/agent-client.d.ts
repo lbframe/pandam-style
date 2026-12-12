@@ -64,3 +64,6 @@ export function invalidTransportRequest(
   path?: readonly (string | number)[],
 ): AgentEnvelope<never>;
 export function internalTransportError(): AgentEnvelope<never>;
+
+/** Read inherited stdin through EOF, or resolve to null at MAX_REQUEST_BYTES + 1. */
+export function readBoundedStdin(): Promise<string | null>;

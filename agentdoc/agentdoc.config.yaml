@@ -201,7 +201,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Source review finds license and attribution files, derived-source headers and a packaged-file allowlist. In T2.6c the compiler's Linux tarball suite probes changes to both CLI writers synchronously after envelope flush and checks the raw streams through shutdown. Its qualification note records the executed scope."
+    reason: "Source review finds license and attribution files, derived-source headers and a packaged-file allowlist. The Linux suite checks the T2.6b transport source rule in the workspace and tarball, including imports through createRequire aliases. It counts spawn attempts and child processes separately in the packed CLI, including stage failures, and checks the actual stdin read bound with an inherited file and an open input writer. T2.6c probes both CLI writers after envelope flush through shutdown."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
@@ -213,7 +213,11 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: dab892b12d335959ff6514c17794dddb75e71a7d92c523a1a286e7e6d396f24c
+        sha256: dd5bffc89a6c37ae040c6275160c79d35f58a76d920f0ed03e698de195201f98
+      - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
+        sha256: e483fae62c3eaf8dd803ec600eb2038e68ab48f12700f17f399043a090720dcf
+      - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
+        sha256: 865ee3d33225bafc5aabcbec2e3918e2023ab8ee9fe056240543f3df1444a380
       - path: packages/compiler/__tests__/pandamstyle/agent-output-preload.mjs
         sha256: 003be274d07ca6d3245d38dd23457014d84c29b6cceef0499e81888a980e3d91
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
@@ -2318,15 +2322,17 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
     value: implemented
-    reason: "The compiler manifest and public entry/type source expose the documented package boundary. Rollup builds the public agent client and generates the CLI fallback from its envelope, while both candidate workers are emitted as private test support outside the package. This source review establishes exported names, declared dependencies and configured output paths."
+    reason: "The compiler manifest and public entry/type source expose the documented package boundary. The agent client declares the bounded descriptor 0 reader on its existing subpath. Rollup builds the client and CLI fallback and emits both candidate workers as private test support outside the package. The packed suite checks the closed client export list, reader type and owner boundary."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/types/agent-client.d.ts
-        sha256: 2eeb7db485eaea0e6ef6775ff96c58f9a66624945e5d569050cb07be6a7f4626
+        sha256: 25517977a9e7144a9aec328a068a05ec0d70a65aea61e222aeedf6081cab0800
       - path: packages/compiler/src/api/agent-client.js
-        sha256: 0e6a11ab68f5e30af25dd62fe4e0cd241c31b8f2d93bf67da5132d4ec54639bf
+        sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
+      - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
+        sha256: dd5bffc89a6c37ae040c6275160c79d35f58a76d920f0ed03e698de195201f98
       - path: packages/compiler/rollup.config.mjs
         sha256: b3f1c0115f6c02b18659fe65c51183ca53f33442488736bcd4dace331882edb9
       - path: packages/compiler/src/api/index.js

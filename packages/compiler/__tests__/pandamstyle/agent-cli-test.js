@@ -371,6 +371,7 @@ test('an outcome from a newer SDK is passed through with status 29', async () =>
     export const WORKSPACE_OPERATIONS = ['discover'], PLANNED_OPERATIONS = [];
     export function invalidTransportRequest() { throw new Error('unexpected refusal'); }
     export function internalTransportError() { throw new Error('unexpected failure'); }
+    export function readBoundedStdin() { throw new Error('unexpected stdin read'); }
     export function createWorkspaceBinding() {
       return { mintCapability() {}, async dispose() {}, async dispatch() {
         return ${JSON.stringify(future)};
