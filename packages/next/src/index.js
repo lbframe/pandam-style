@@ -9,7 +9,12 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { assertReactCompilerQualification } from './react-compiler-contract.js';
-import { createOwner, wireCompiler, unsupported } from './state.js';
+import {
+  armDevStopFence,
+  createOwner,
+  wireCompiler,
+  unsupported,
+} from './state.js';
 import { configureTurbopack } from './turbopack-config.js';
 import { validateTurbopackAgent } from './agent-options.js';
 
@@ -28,6 +33,27 @@ const adapter = fileURLToPath(new URL('./adapter.js', import.meta.url));
 // without that loader, so CSS loading, extraction and minification stay
 // Next's. This holds whatever browserslist the application declares.
 const TARGET_TRANSFORM_LOADER = /[\\/]postcss-loader[\\/]/;
+const AGENT_GRANTS = ['consult', 'materialize-audit'];
+
+function agentOption(option) {
+  if (option === undefined) return { grants: ['consult'] };
+  if (option === false) return false;
+  const grants = Array.isArray(option?.grants) ? [...option.grants] : [];
+  if (
+    option == null ||
+    typeof option !== 'object' ||
+    Array.isArray(option) ||
+    Reflect.ownKeys(option).some((key) => key !== 'grants') ||
+    !Object.hasOwn(option, 'grants') ||
+    !grants.includes('consult') ||
+    !grants.every((grant) => AGENT_GRANTS.includes(grant))
+  ) {
+    throw unsupported(
+      'Next webpack agent must be false or { grants } with consult and only supported Next webpack grants.',
+    );
+  }
+  return { grants };
+}
 
 function loaderOf(use) {
   return typeof use === 'string' ? use : (use?.loader ?? '');
@@ -99,6 +125,8 @@ export function withPandamStyle(options) {
       `Next ${version} is outside the candidate target 16.3.8. This package does not qualify another Next line.`,
     );
   const userOptions = { ...options, roots: [...options.roots] };
+  if (userOptions.backend === 'webpack')
+    userOptions.agent = agentOption(options.agent);
   return (input = {}) =>
     async (phase, context) => {
       const config =
@@ -169,6 +197,14 @@ export function withPandamStyle(options) {
             'Run Next 16.3.8 with --webpack explicitly (next dev --webpack / next build --webpack). Other launch modes are not qualified.',
           );
         }
+      }
+      if (
+        userOptions.agent !== false &&
+        phase === 'phase-development-server' &&
+        process.env.NEXT_PRIVATE_WORKER === '1' &&
+        process.send != null
+      ) {
+        armDevStopFence();
       }
       let owner;
       return {

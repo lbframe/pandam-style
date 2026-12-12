@@ -2689,6 +2689,10 @@ export function createProjectSession(config, isolatedInputs) {
         analyseCoveredFiles(closure, active),
       );
       active.analysisCoverage = analysis.coverage;
+      active.usageCoverage = {
+        covered: analysis.coveredFiles,
+        clean: analysis.outputs.map(({ file }) => file),
+      };
       active.coverageStage = 'analysed';
       if (analysis.failures.length > 0) throw new PmsError(analysis.failures);
       if (!analysis.consistency.ok) {
@@ -4881,6 +4885,22 @@ export function createProjectSession(config, isolatedInputs) {
       return state.designSystemCurrent ? state.designSystem.snapshot : null;
     },
 
+    /** Covered page paths from the current revision's closure, before analysis. */
+    _contextPageFiles() {
+      if (
+        state.active == null ||
+        state.active.coverageStage === 'none' ||
+        state.covered == null
+      )
+        return [];
+      const { rootDir } = state.config;
+      return [...state.covered.covered.keys()].filter(
+        (file) =>
+          file !== state.generatedModulePath &&
+          isWithinProjectRoot(rootDir, file),
+      );
+    },
+
     _candidateInputs() {
       const {
         rootDir,
@@ -4981,6 +5001,22 @@ export function createProjectSession(config, isolatedInputs) {
       };
     },
 
+    /** Read only units confirmed by the active revision's analysis. */
+    _usageFacts() {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const { covered, clean } = active.usageCoverage;
+      const cleanKeys = new Set(clean);
+      return covered
+        .filter((file) => file !== state.generatedModulePath)
+        .map((file) => ({
+          file,
+          units: cleanKeys.has(file)
+            ? state.fileStates.get(file).semanticUnits
+            : null,
+        }));
+    },
+
     /**
      * Both audit locations of the current revision, each verified against the
      * canonical document (AG-01.2 §3.4).
@@ -5076,6 +5112,11 @@ export function createProjectSession(config, isolatedInputs) {
     _repairDomain(query = {}) {
       const snapshot = state.designSystem?.snapshot;
       return snapshot == null ? null : repairDomainOf(snapshot, query);
+    },
+
+    _consumerSourceDigest(file) {
+      const entry = state.fileStates.get(file);
+      return entry?.role === 'page' ? entry.sourceHash : null;
     },
 
     _artifactFor(file) {

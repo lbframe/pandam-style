@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 120,
-    "retain": 80,
+    "total": 126,
+    "retain": 86,
     "retainByClass": {
-      "agent": 68,
+      "agent": 74,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -827,6 +827,26 @@
       "evidence": "agent-bridge-close-test.js covers injected release failures, bounded close of live connections, withdrawn starts and exit during partial registration"
     },
     {
+      "id": "OPT-vite-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`agent` in the `@pandamstyle/vite` plugin options and types",
+      "location": "packages/vite/src/index.js, packages/vite/types/index.d.ts",
+      "function": "Select consultation and optional audit materialization, or disable owner registration.",
+      "workflow": "attach to the Project Service for Vite dev and production",
+      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant"
+    },
+    {
+      "id": "LOG-vite-agent-bridge",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Vite logger JSON record with `pandamstyle: 'agent-bridge'`",
+      "location": "packages/vite/src/index.js",
+      "function": "Report registration refusal or bridge close failure without ending host work.",
+      "workflow": "diagnose an absent Vite owner",
+      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision"
+    },
+    {
       "id": "EXP-vite",
       "decision": "retain",
       "class": "agent",
@@ -867,6 +887,46 @@
       "evidence": "docs/agent-audit.md result shape reports stack versions"
     },
     {
+      "id": "EXP-compiler-agent-client",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent/client` and generated operation types",
+      "location": "packages/compiler/src/api/agent-client.js; packages/compiler/types/agent-client.d.ts",
+      "function": "Creates a workspace client and exposes protocol routing data and transport envelopes.",
+      "workflow": "programmatic discovery, owner attachment and revision-bound checks",
+      "evidence": "agent-package-test.js tests the packed imports, TypeScript and owner identity"
+    },
+    {
+      "id": "PKG-agent-tooling",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/agent` package and `./package.json`",
+      "location": "packages/agent/package.json",
+      "function": "Distributes the agent executable and pins the compiler exactly.",
+      "workflow": "install the agent CLI alongside the build toolchain",
+      "evidence": "agent-package-test.js pins the packed payload and starts the packed executable"
+    },
+    {
+      "id": "CLI-pandamstyle-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-agent <operation>` and the invocation options of AG-02.5 §5.2",
+      "location": "packages/agent/src/invocation.js",
+      "function": "Selects an owner mode and sends registry operation frames with explicit inputs.",
+      "workflow": "discover, attach, check and replay references",
+      "evidence": "agent-cli-test.js covers refused invocations, input bounds, session steps and field mapping"
+    },
+    {
+      "id": "OUT-pandamstyle-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-agent` envelope, closed stderr records and exit statuses of AG-02.5 §5.3–§5.4",
+      "location": "packages/agent/bin/pandamstyle-agent.js; packages/agent/src/cli.js",
+      "function": "Reports operation outcomes, bootstrap errors and transport failures to machine callers.",
+      "workflow": "consume operation and failure results from a subprocess",
+      "evidence": "agent-cli-test.js checks raw stdout, stderr and process exit"
+    },
+    {
       "id": "CLI-pms-build",
       "decision": "replace",
       "surface": "`pms-build --config <file>` (only option)",
@@ -875,7 +935,7 @@
       "owner": 17,
       "removalOwner": 32,
       "agentNeed": "baseline: an agent ran `npx pms-build --config` (1 of 396 run records); docs/reference/compiler-api.md:48-52",
-      "replacement": "The AG-02.5 machine CLI provides validate/compile with one envelope. Migrate TST-pms-build-parsers and package-qualification.js, then remove the bin and lib/cli.mjs."
+      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. Publication requires `publish` (#25). After that migration, #32 removes the legacy bin and lib/cli.mjs."
     },
     {
       "id": "CLI-pms-build-usage",

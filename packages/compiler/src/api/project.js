@@ -564,6 +564,16 @@ export function createProjectSession(config) {
         identity == null
           ? null
           : (query) => implementation._repairDomain(query),
+      entities:
+        identity == null
+          ? null
+          : () =>
+              entityRecordsOf(implementation._currentDesignSystemSnapshot()),
+      sourceDigestOf: (file) =>
+        implementation._consumerSourceDigest(
+          path.resolve(normalized.rootDir, file),
+        ),
+      onDomain: options.onDomain,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
       artifactDigest: committed?.artifactDigest ?? null,
@@ -1338,7 +1348,7 @@ export function createProjectSession(config) {
         live && identity != null && identity.current !== true
           ? {
               systemId: identity.systemId,
-              registryDigest: identity.registryDigest,
+              registryDigest: null,
               derivedFromRevision: revision(identity.derivedFromRevisionId),
             }
           : null,
@@ -1362,9 +1372,10 @@ export function createProjectSession(config) {
       })),
     };
   };
-  const currentDocument = (candidateLimit) =>
+  const currentDocument = (candidateLimit, onDomain) =>
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
+      onDomain,
     });
   const candidateCategory = (selector, candidateLimit) => {
     if (selector.kind === 'category') return { category: selector.category };
@@ -1375,6 +1386,23 @@ export function createProjectSession(config) {
         : { rejected: 'index-out-of-range' };
     }
     requireValidated(revision(), 'diagnostics.candidates');
+    if (selector.fix != null && selector.list !== 'fix')
+      return { rejected: 'no-candidate-domain' };
+    if (selector.list != null) {
+      let entries;
+      const { diagnostics } = currentDocument(
+        candidateLimit,
+        (domain, values) => {
+          if (domain.index === selector.index && domain.list === selector.list)
+            entries = values;
+        },
+      );
+      if (selector.index >= diagnostics.length)
+        return { rejected: 'index-out-of-range' };
+      return entries == null
+        ? { rejected: 'no-candidate-domain' }
+        : { entries };
+    }
     const diagnostics = currentDocument(candidateLimit).diagnostics;
     if (selector.index >= diagnostics.length)
       return { rejected: 'index-out-of-range' };
@@ -1470,14 +1498,32 @@ export function createProjectSession(config) {
           index
         ];
       }),
-    discoverySnapshot: (expected, operation, beforeStart) =>
+    discoverySnapshot: (
+      expected,
+      operation,
+      beforeStart,
+      { withFiles = false, observeUsage = false } = {},
+    ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         requireCurrentDesignSystem(operation);
-        return discoveryInputOf(
+        if (withFiles || observeUsage) requireValidated(expected, operation);
+        const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
           (discoveryScope ??= {}),
         );
+        if (withFiles)
+          projection.files = implementation
+            ._contextPageFiles()
+            .map(portableFile)
+            .sort();
+        if (observeUsage)
+          projection.usageFiles =
+            implementation._usageFacts()?.map(({ file, units }) => ({
+              file: portableFile(file),
+              units,
+            })) ?? null;
+        return projection;
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
@@ -1494,6 +1540,17 @@ export function createProjectSession(config) {
         );
         if (selected.rejected != null) return selected;
         const categories = implementation._candidateCategories();
+        if (selected.entries != null) {
+          return {
+            categoriesTotal: categories.length,
+            categoryIndex: null,
+            total: selected.entries.length,
+            entries: selected.entries.slice(
+              options.offset,
+              options.offset + options.limit,
+            ),
+          };
+        }
         // Membership is checked against the enumeration, never by property
         // lookup, so a category such as `constructor` is simply empty.
         const { tokens, total } = categories.includes(selected.category)

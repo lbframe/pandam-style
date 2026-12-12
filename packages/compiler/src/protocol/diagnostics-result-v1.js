@@ -6,6 +6,7 @@
  */
 
 import path from 'node:path';
+import { actionableDiagnostic } from './diagnostic-contracts.js';
 
 export const DIAGNOSTICS_RESULT_KIND = 'pandamstyle-diagnostics-result';
 export const DIAGNOSTICS_RESULT_SCHEMA_VERSION = 1;
@@ -101,7 +102,9 @@ function repairOf(diagnostic, expected) {
   return {
     kind:
       diagnostic?.code === 'PMS_FORBIDDEN_VALUE'
-        ? 'replace-with-token'
+        ? diagnostic.rule === 'structural-domain'
+          ? 'replace-with-value'
+          : 'replace-with-token'
         : (repair?.kind ?? 'unknown'),
     applicable,
     target:
@@ -173,6 +176,13 @@ function propertyCategoryOf(property, repairDomain) {
 
 export function protocolDiagnostic(diagnostic, revision, options = {}) {
   const context = normalizeContext(diagnostic?.context ?? {}, options.rootDir);
+  if (
+    diagnostic?.code === 'PMS_INVALID_REVISION' &&
+    context.reason === 'design-system-unavailable' &&
+    context.lastValidDesignSystem != null
+  ) {
+    context.lastValidDesignSystem.registryDigest = null;
+  }
   const contextualCategory =
     typeof context.expected === 'string'
       ? context.expected
@@ -251,7 +261,7 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
   const source = sourceOf(diagnostic, options.rootDir);
   const coverage = normalizeContext(diagnostic?.file ?? null, options.rootDir);
   const candidates = candidatesOf(diagnostic, revision, options.candidateLimit);
-  return {
+  const record = {
     schemaVersion: DIAGNOSTICS_RESULT_SCHEMA_VERSION,
     code: diagnostic?.code ?? null,
     severity: diagnostic?.severity ?? 'error',
@@ -279,6 +289,14 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     },
     revision,
   };
+  return (
+    actionableDiagnostic(record, diagnostic, {
+      ...options,
+      limit: Number.isInteger(options.candidateLimit)
+        ? Math.max(0, options.candidateLimit)
+        : 32,
+    }) ?? record
+  );
 }
 
 export function buildDiagnosticsResult({
@@ -292,14 +310,29 @@ export function buildDiagnosticsResult({
   associationRevision = null,
   rootDir = null,
   repairDomain = null,
+  entities,
+  sourceDigestOf,
+  onDomain,
 }) {
-  const diagnostics = (legacy?.diagnostics ?? []).map((diagnostic) =>
+  const diagnostics = (legacy?.diagnostics ?? []).map((diagnostic, index) =>
     protocolDiagnostic(diagnostic, revision, {
       candidateLimit,
       rootDir,
       repairDomain,
+      index,
+      entities,
+      sourceDigestOf,
+      onDomain,
     }),
   );
+  const counts = new Map();
+  for (const { identity } of diagnostics) {
+    if (identity != null)
+      counts.set(identity.id, (counts.get(identity.id) ?? 0) + 1);
+  }
+  for (const record of diagnostics) {
+    if (counts.get(record.identity?.id) > 1) record.identity = null;
+  }
   const mode = legacy?.mutation?.mode ?? 'full-discovery';
   const fullDiscovery = legacy?.incremental?.fullDiscovery === true;
   const discovery = fullDiscovery
@@ -330,7 +363,11 @@ export function buildDiagnosticsResult({
     ok: legacy?.ok === true,
     completeness: {
       status:
-        legacy == null ? 'unknown' : hasCoverageGap ? 'partial' : 'complete',
+        legacy == null
+          ? 'unknown'
+          : hasCoverageGap || designSystem?.systemId == null
+            ? 'partial'
+            : 'complete',
       scope: 'declared-project',
       discovery,
       evidence,
