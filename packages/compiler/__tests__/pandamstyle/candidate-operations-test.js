@@ -6,6 +6,12 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
+import { Worker } from 'node:worker_threads';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { observe, sha256 } from './agent-audit-support.js';
 import {
   compiler,
@@ -63,6 +69,304 @@ async function create(dispatch, rev, changes) {
   const { candidateId, changeHash } = response.result.receipt;
   return { candidateId, changeHash };
 }
+
+const ownerHooks = (project) => project.session[compiler.AGENT_SESSION_HOOKS];
+
+qualifiedTest(
+  'a tight result budget keeps artifact digests readable when bytes are dropped',
+  async () => {
+    const project = await openAgentProject();
+    const { dispatch } = await bind(project, { resultBytes: 16_384 });
+    const rev = await project.revision();
+    try {
+      await project.session.validate(rev);
+      const candidate = await create(dispatch, rev, [sourceEdit(project)]);
+      expect(await dispatch('check', candidate)).toMatchObject({
+        outcome: 'success',
+      });
+      const selector = { candidateId: candidate.candidateId, part: 'artifact' };
+      const metadata = await dispatch('read', selector);
+      expect(metadata.result.records[0]).toMatchObject({
+        sha256: expect.any(String),
+        bytes: expect.any(Number),
+      });
+      expect(
+        await dispatch('read', {
+          ...selector,
+          artifact: { index: 0, page: { offset: 0, limit: 32 } },
+        }),
+      ).toMatchObject({
+        outcome: 'invalid-input',
+        failure: { reason: 'artifact-bytes-unavailable' },
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'a disk race after validation refuses the verdict and preserves the owner and publication ticket',
+  async () => {
+    const project = await openAgentProject();
+    const workerPath = path.resolve(
+      __dirname,
+      '../../../../.pms-test-support/candidate-compiler-load-worker.mjs',
+    );
+    const workerSource = fs.readFileSync(workerPath, 'utf8');
+    const verify = 'const projectEvidence = project?.verifiedEvidence();';
+    expect(workerSource.split(verify)).toHaveLength(2);
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-phase4-'));
+    const gatedWorker = path.join(workDir, 'worker.mjs');
+    fs.writeFileSync(
+      gatedWorker,
+      workerSource.replace(
+        verify,
+        `
+    if (workerData.phase4Gate) {
+      const gate = new Int32Array(workerData.phase4Gate);
+      Atomics.store(gate, 0, 1);
+      Atomics.notify(gate, 0);
+      if (Atomics.wait(gate, 0, 1, 20000) === 'timed-out')
+        throw new Error('test barrier timed out');
+    }
+    ${verify}
+  `,
+      ),
+    );
+    let gate;
+    const workers = [];
+    const replies = [];
+    class GatedWorker extends Worker {
+      constructor(_entry, options) {
+        const workerData = options.workerData;
+        if (workerData.probe?.mode === 'project') {
+          gate = new Int32Array(new SharedArrayBuffer(4));
+          workerData.phase4Gate = gate.buffer;
+        }
+        super(gatedWorker, options);
+        workers.push(this);
+        if (workerData.probe?.mode === 'project')
+          this.once('message', ({ ok, reason, paths }) =>
+            replies.push({ ok, reason, paths }),
+          );
+      }
+    }
+    const hooks = ownerHooks(project);
+    await hooks.ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({ WorkerClass: GatedWorker }),
+    );
+    const { dispatch } = await bind(project);
+    const revision = await project.revision();
+    const onRevision = jest.fn();
+    const onError = jest.fn();
+    const onResync = jest.fn();
+    // Hold real watcher events behind the debounce window while testing the
+    // unreported-disk-change path. Closing the watcher drops pending events.
+    const watcher = await project.session.watch({
+      debounceMs: 60_000,
+      onRevision,
+      onError,
+      onResync,
+    });
+    try {
+      expect(await project.session.validate(revision)).toMatchObject({
+        ok: true,
+      });
+      const ticket = await project.session.preparePublication(revision);
+      const before = await observe(project, revision);
+      const artifacts = await project.session.readGeneratedArtifacts(revision);
+      const dependency = project.fixture.src('src/barrel.js');
+      const original = fs.readFileSync(dependency, 'utf8');
+      const added = project.fixture.src('src/late.ts');
+      const changed = original + '\nexport const afterValidation = true;\n';
+      const trials = [
+        { apply() {}, assert() {}, restore() {}, outcome: 'success' },
+        {
+          apply: () => fs.writeFileSync(dependency, changed),
+          assert: () =>
+            expect(fs.readFileSync(dependency, 'utf8')).toBe(changed),
+          restore: () => fs.writeFileSync(dependency, original),
+          outcome: 'stale-revision',
+          paths: ['src/barrel.js'],
+        },
+        {
+          apply: () => fs.writeFileSync(added, 'export const late = true;'),
+          assert: () =>
+            expect(fs.readFileSync(added, 'utf8')).toBe(
+              'export const late = true;',
+            ),
+          restore: () => fs.unlinkSync(added),
+          outcome: 'stale-revision',
+          paths: ['src'],
+        },
+      ];
+      for (const trial of trials) {
+        const candidate = await create(dispatch, revision, [
+          sourceEdit(project),
+        ]);
+        const pending = dispatch('check', candidate);
+        expect(
+          await dispatch('read', {
+            candidateId: candidate.candidateId,
+            part: 'summary',
+          }),
+        ).toMatchObject({ result: { receipt: { state: 'checking' } } });
+        const arrival = Atomics.waitAsync(gate, 0, 0, 20_000);
+        await Promise.race([arrival.value, pending]);
+        expect(Atomics.load(gate, 0)).toBe(1);
+        trial.apply();
+        try {
+          Atomics.store(gate, 0, 2);
+          Atomics.notify(gate, 0);
+          const checked = await pending;
+          trial.assert();
+          expect(checked).toMatchObject({
+            outcome: trial.outcome,
+            identities: { revision },
+          });
+          if (trial.outcome === 'stale-revision') {
+            expect(replies.at(-1)).toMatchObject({
+              ok: false,
+              reason: 'base-diverged',
+              paths: trial.paths,
+            });
+            expect(checked).toMatchObject({
+              failure: { reason: 'base-diverged' },
+              result: {
+                verdict: null,
+                receipt: {
+                  state: 'stale',
+                  payloadDigest: null,
+                  evidenceDigest: null,
+                },
+              },
+            });
+          }
+        } finally {
+          trial.restore();
+        }
+        expect(workers.at(-1).threadId).toBe(-1);
+        expect(await observe(project, revision)).toEqual(before);
+        expect(await project.session.readGeneratedArtifacts(revision)).toEqual(
+          artifacts,
+        );
+      }
+      expect(onRevision).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(onResync).not.toHaveBeenCalled();
+      watcher.close();
+      expect((await project.session.commitPrepared(ticket)).revision).toEqual(
+        revision,
+      );
+    } finally {
+      watcher.close();
+      await project.close();
+      fs.unlinkSync(gatedWorker);
+      fs.rmdirSync(workDir);
+    }
+  },
+);
+
+qualifiedTest(
+  'a bounded pair of checks releases its workers and expires its retained results',
+  async () => {
+    for (const extraModules of [0, 64]) {
+      const project = await openAgentProject('valid', {
+        initialize: false,
+        prepare(fixture) {
+          for (let index = 0; index < extraModules; index++)
+            fs.writeFileSync(
+              fixture.src(`src/load-${index}.ts`),
+              `export const number: number = ${index};\n`,
+            );
+        },
+      });
+      const idleMs = 1000;
+      const limits = { concurrency: 2, capacity: 2, idleMs };
+      const workers = [];
+      class ObservedWorker extends Worker {
+        constructor(...args) {
+          super(...args);
+          workers.push(this);
+        }
+      }
+      const loop = monitorEventLoopDelay({ resolution: 10 });
+      let sampler;
+      try {
+        await project.session.initialize();
+        const rev = await project.revision();
+        await project.session.validate(rev);
+        const initialRss = process.memoryUsage.rss();
+        let peakRss = initialRss;
+        sampler = setInterval(() => {
+          peakRss = Math.max(peakRss, process.memoryUsage.rss());
+        }, 10);
+        await ownerHooks(project).ownCandidateWorkerJobs(() =>
+          createCandidateWorkerJobs({
+            ...limits,
+            WorkerClass: ObservedWorker,
+          }),
+        );
+        const { dispatch } = await bind(project, limits);
+        const edit = sourceEdit(project);
+        const declareStart = performance.now();
+        const first = await create(dispatch, rev, [edit]);
+        const coldCreateMs = performance.now() - declareStart;
+        const second = await create(dispatch, rev, [edit]);
+        expect(
+          await dispatch('create', { rev, changes: [edit] }),
+        ).toMatchObject({
+          failure: { reason: 'candidate-capacity' },
+        });
+        loop.enable();
+        const start = performance.now();
+        const firstCheck = dispatch('check', first);
+        const secondCheck = dispatch('check', second);
+        const ownerStart = performance.now();
+        expect(await project.revision()).toEqual(rev);
+        const ownerReadMs = performance.now() - ownerStart;
+        const checked = await Promise.all([firstCheck, secondCheck]);
+        const checkPairMs = performance.now() - start;
+        loop.disable();
+        for (const reply of checked) {
+          expect(reply).toMatchObject({ outcome: 'success' });
+          expect(reply.result.counts.modules).toBe(9 + extraModules);
+        }
+        expect(workers).toHaveLength(3);
+        expect(workers.map(({ threadId }) => threadId)).toEqual([-1, -1, -1]);
+        expect(checked[0].result.receipt.payloadDigest).toBe(
+          checked[1].result.receipt.payloadDigest,
+        );
+        await delay(idleMs + 100);
+        for (const { candidateId } of [first, second])
+          expect(
+            await dispatch('read', { candidateId, part: 'summary' }),
+          ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
+        await create(dispatch, rev, [edit]);
+        if (process.env.PMS_MEASURE_CANDIDATES === '1') {
+          console.log(
+            'candidate load',
+            JSON.stringify({
+              extraModules,
+              modules: checked[0].result.counts.modules,
+              coldCreateMs: Math.round(coldCreateMs),
+              checkPairMs: Math.round(checkPairMs),
+              ownerReadMs: Math.round(ownerReadMs),
+              eventLoopMaxMs: Math.round(loop.max / 1e6),
+              initialRssMiB: Math.round(initialRss / 1048576),
+              peakRssMiB: Math.round(peakRss / 1048576),
+            }),
+          );
+        }
+      } finally {
+        clearInterval(sampler);
+        loop.disable();
+        await project.close();
+      }
+    }
+  },
+);
 
 qualifiedTest(
   'success, compiler rejection and both forms of cancellation preserve the active revision and ticket',
@@ -126,6 +430,46 @@ qualifiedTest(
           expect.objectContaining({ kind: 'css', sha256: expect.any(String) }),
         ]),
       );
+      const index = artifacts.result.records.findIndex(
+        ({ kind }) => kind === 'css',
+      );
+      const expected = artifacts.result.records[index];
+      let input = {
+        candidateId: good.candidateId,
+        part: 'artifact',
+        artifact: { index, page: { offset: 0, limit: 251 } },
+      };
+      const chunks = [];
+      let offset = 0;
+      do {
+        const reply = await dispatch('read', input);
+        expect(reply.outcome).toBe('success');
+        const slice = reply.result.artifactChunk;
+        expect(slice).toMatchObject({
+          encoding: 'base64',
+          offset,
+          bytes: expected.bytes,
+          sha256: expected.sha256,
+        });
+        expect(slice.chunk.length).toBe(slice.returned);
+        expect(slice.returned).toBeGreaterThan(0);
+        chunks.push(slice.chunk);
+        offset += slice.returned;
+        expect(slice.nextOffset).toBe(
+          offset === slice.encodedBytes ? null : offset,
+        );
+        input = reply.references[0]?.input;
+      } while (input != null);
+      const decoded = Buffer.from(chunks.join(''), 'base64');
+      expect(decoded.length).toBe(expected.bytes);
+      expect(sha256(decoded)).toBe(expected.sha256);
+      expect(
+        await project.dispatch('candidate.read', {
+          candidateId: good.candidateId,
+          part: 'artifact',
+          artifact: { index, page: { offset: 0, limit: 251 } },
+        }),
+      ).toMatchObject({ outcome: 'denied-access' });
       expect(await dispatch('check', good)).toMatchObject({
         failure: { reason: 'already-checked' },
       });
@@ -209,6 +553,16 @@ qualifiedTest(
       expect(await observe(project, rev)).toEqual(before);
       expect(onRevision).not.toHaveBeenCalled();
       expect(onError).not.toHaveBeenCalled();
+      expect(
+        await dispatch('discard', { candidateId: good.candidateId }),
+      ).toMatchObject({ outcome: 'success' });
+      expect(
+        await dispatch('read', {
+          candidateId: good.candidateId,
+          part: 'artifact',
+          artifact: { index, page: { offset: 0, limit: 251 } },
+        }),
+      ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
       expect((await project.session.commitPrepared(ticket)).revision).toEqual(
         rev,
       );

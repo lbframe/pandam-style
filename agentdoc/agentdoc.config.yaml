@@ -1190,7 +1190,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-decision
     value: implemented
-    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Under the server-granted simulate capability the candidate worker replays the explicit compiler graph and verifies the owner's targets before running a cold canonical project with observed reads."
+    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Under the server-granted simulate capability the candidate worker replays the explicit compiler graph, verifies the owner's targets and rechecks observed reads before the candidate verdict. Canonical artifacts stay in memory and their bytes can be read under the same capability within the result and response budgets."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
@@ -1210,9 +1210,9 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/compile-file.js
         sha256: e2258cc4d0d7a2704204368bc2476ee2783da2cd04800d16a836ab09e4cc0f70
       - path: packages/compiler/src/project/candidate/target-data-entry.js
-        sha256: 2122dd587d13790be3b21cea3c8e41bd2beb06e2766af5d2bbd7fa07ebabe38a
+        sha256: b4bd84e96f6f1d5388ec80af6c87c498f2dfe0b91df93eb0e9c7de2e6ce644c3
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 91e10c82122c147e60e0dd513fa49c07f9d0686bcc7b2de6eaa8e8b71e859ee3
+        sha256: 34e9aa43ff0cdd43c3e03c489c8965e85254ca3b970f8fa4a9452092b30418d0
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
@@ -1237,7 +1237,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: 984427b2f4008c2f3bbfe1f7153eb520c82b7e5a74dd63eda3c1d35201fa5b3d
+        sha256: fdbe36348c1fc2144db3320ef3c3413b855046996102a5f61de09229255cf9d5
       - path: packages/compiler/src/project/candidate/worker-jobs.js
         sha256: 44c0efd2033cfbc4c6c85e4d56c8201213acec78f537b30a9027112305bf5e3f
       - path: packages/compiler/src/project/candidate/evidence-worker.js
@@ -1245,7 +1245,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/seal-worker-fs.js
         sha256: 74f6d44c6c1a9c870851026275d39c14d8fcfbbf2ed6302b73df26d2d60a2b62
       - path: packages/compiler/src/project/candidate/compiler-load-worker.js
-        sha256: 1d2b95b192960dec69df37988883df5c01fe44e4b4fa9566a69928bfd88cea4c
+        sha256: 101e2539566b82e25efe7ec230d1d030fa7ab2425db06b9b677bcfe4eda7c74d
       - path: packages/compiler/src/project/candidate/loader-hooks.js
         sha256: 131a6b60593bf316eea0b386f1ac23676fa9357f3c67a69b651483aa4a28508c
   - fact: requirement-satisfaction
@@ -2323,7 +2323,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: e8081ec6b5e4433d564eba540167e8f2c854d45dec5c51f980eddb7e24eb80e5
       - path: packages/compiler/src/agent/handlers/candidate.js
-        sha256: c1d9308a69e7e5c8a32f439ea6d2883ce02c50c54aca026d7c9187ca5aadc63a
+        sha256: 6433e60cce5c7f01223835ded193c157424a702bb57a1371dab214dfb0167ff1
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
         sha256: de0d4e800c7bd6c34d45e3483899b9f2b1667ba5ba8b66e4a35001cab4d6b313
   - fact: requirement-satisfaction

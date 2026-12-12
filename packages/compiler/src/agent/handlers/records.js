@@ -8,7 +8,7 @@
 import { recordInfo } from '../../protocol/envelope.js';
 import { readContextItem } from '../context/handler.js';
 import { readMatch, readUsage } from '../discovery/handler.js';
-import { continuation, rejectRequest } from './pages.js';
+import { continuation, packChunk, rejectRequest } from './pages.js';
 import { candidateReferences } from './lists.js';
 
 async function recordAt(ctx) {
@@ -115,24 +115,19 @@ function nextBootstrapRecord(ctx) {
 export async function recordsRead(ctx) {
   const { identities, record } = await recordAt(ctx);
   const info = recordInfo(record);
-  const start = Math.min(ctx.input.page.offset, info.bytes);
-  const end = Math.min(start + ctx.input.page.limit, info.bytes);
-  let cost = 2;
-  let stop = start;
-  while (stop < end) {
-    const code = info.text.charCodeAt(stop);
-    const charCost = code === 34 || code === 92 ? 2 : 1;
-    if (cost + charCost > ctx.budget.remaining) break;
-    cost += charCost;
-    stop += 1;
-  }
-  ctx.budget.remaining -= cost;
-  const nextOffset = stop < info.bytes ? stop : null;
+  const chunk = packChunk(ctx, info.text, ctx.input.page);
   return {
     identities,
     references:
-      nextOffset != null
-        ? [continuation(ctx, 'records.read', nextOffset, ctx.input.page.limit)]
+      chunk.nextOffset != null
+        ? [
+            continuation(
+              ctx,
+              'records.read',
+              chunk.nextOffset,
+              ctx.input.page.limit,
+            ),
+          ]
         : [
             ...nextBootstrapRecord(ctx),
             ...(ctx.input.address.kind === 'diagnostic'
@@ -140,10 +135,7 @@ export async function recordsRead(ctx) {
               : []),
           ],
     result: {
-      chunk: info.text.slice(start, stop),
-      offset: start,
-      returned: stop - start,
-      nextOffset,
+      ...chunk,
       bytes: info.bytes,
       sha256: info.sha256,
     },

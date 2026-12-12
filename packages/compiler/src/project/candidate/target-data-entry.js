@@ -39,6 +39,7 @@ export function declare() {
 export function qualify(
   { base, captured, file, source, mode, includeOutputs },
   readSource,
+  resultBytes = Infinity,
 ) {
   const config = decodeCandidateData(base.config);
   const { rootDir, targets, engineOptions } = config;
@@ -96,15 +97,18 @@ export function qualify(
     try {
       project.applyChanges({ initial: true });
       const { ok, diagnostics } = project.validate();
-      const artifacts = includeOutputs
-        ? (project._canonicalArtifactsForCurrentRevision()?.files ?? []).map(
-            ({ kind, content }) => ({
-              kind,
-              bytes: Buffer.byteLength(content),
-              sha256: hashCandidateBytes(content),
-            }),
-          )
+      const files = includeOutputs
+        ? (project._canonicalArtifactsForCurrentRevision()?.files ?? [])
         : [];
+      const artifacts = files.map(({ kind, content }) => ({
+        kind,
+        bytes: Buffer.byteLength(content),
+        sha256: hashCandidateBytes(content),
+      }));
+      const encodedBytes = artifacts.reduce(
+        (size, artifact) => size + 4 * Math.ceil(artifact.bytes / 3),
+        0,
+      );
       const modules = includeOutputs
         ? project
             .fileStates()
@@ -134,7 +138,19 @@ export function qualify(
           fs.realpathSync.native(rootDir),
           base.babelTargets.failure?.lookupPaths,
         ),
-        ...(includeOutputs ? { artifacts, modules } : {}),
+        ...(includeOutputs
+          ? {
+              artifacts,
+              modules,
+              ...(encodedBytes <= resultBytes
+                ? {
+                    artifactContents: files.map(({ content }) =>
+                      Buffer.from(content).toString('base64'),
+                    ),
+                  }
+                : {}),
+            }
+          : {}),
       };
     } finally {
       project.close();

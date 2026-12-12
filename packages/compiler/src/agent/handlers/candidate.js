@@ -11,7 +11,13 @@ import {
   classifyError,
 } from '../../protocol/envelope.js';
 import { Codes } from '../../protocol/diagnostics.js';
-import { continuation, envelopePage, pack, pageWindow } from './pages.js';
+import {
+  continuation,
+  envelopePage,
+  pack,
+  packChunk,
+  pageWindow,
+} from './pages.js';
 
 const outcomes = [
   [
@@ -25,6 +31,8 @@ const outcomes = [
       'invalid-change-path',
       'invalid-edits',
       'no-result',
+      'artifact-bytes-unavailable',
+      'invalid-artifact-selector',
       'index-out-of-range',
     ],
   ],
@@ -96,8 +104,50 @@ function summary(value) {
 }
 
 function readPage(ctx, value, identities) {
-  const { part } = ctx.input;
+  const { part, artifact, page } = ctx.input;
   const result = summary(value);
+  if (artifact != null) {
+    if (part !== 'artifact' || page != null)
+      return { classified: classify('invalid-artifact-selector'), identities };
+    if (value.payload == null)
+      return { classified: classify('no-result'), identities };
+    const metadata = value.payload.artifacts[artifact.index];
+    if (metadata == null)
+      return { classified: classify('index-out-of-range'), identities };
+    const contents = value.artifactContents?.[artifact.index];
+    if (contents == null)
+      return { classified: classify('artifact-bytes-unavailable'), identities };
+    const chunk = packChunk(ctx, contents, artifact.page);
+    return {
+      identities,
+      result: {
+        ...result,
+        artifactChunk: {
+          ...chunk,
+          encoding: 'base64',
+          encodedBytes: contents.length,
+          bytes: metadata.bytes,
+          sha256: metadata.sha256,
+        },
+      },
+      references:
+        chunk.nextOffset == null
+          ? []
+          : [
+              {
+                operation: 'candidate.read',
+                view: ctx.view,
+                input: {
+                  ...ctx.input,
+                  artifact: {
+                    ...artifact,
+                    page: { ...artifact.page, offset: chunk.nextOffset },
+                  },
+                },
+              },
+            ],
+    };
+  }
   if (part === 'summary') return { result, identities };
   if (value.payload == null)
     return { classified: classify('no-result'), identities };
