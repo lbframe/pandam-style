@@ -67,13 +67,18 @@ export async function makeFixture(t) {
   return { dir, root, runtime, runtimeDir, sourceFile, cleanups };
 }
 
-export function workspace(t, fixture, runtimeDir = fixture.runtimeDir) {
+export function workspace(
+  t,
+  fixture,
+  runtimeDir = fixture.runtimeDir,
+  grants = ['consult'],
+) {
   const binding = createWorkspaceBinding({
     projectDir: fixture.root,
     runtimeDir,
   });
   t.after(() => binding.dispose());
-  const capability = binding.mintCapability({ grants: ['consult'] });
+  const capability = binding.mintCapability({ grants });
   const dispatch = (operation, input = {}, extra = {}) =>
     binding.dispatch(
       { protocolVersion: 1, operation, input, ...extra },
