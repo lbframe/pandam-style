@@ -90,7 +90,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: 3a4a5cbfbdddea8d0e2051d1574255652bbd763ec335b3dc3615910e325dddad
+        sha256: f93561fea56924f5328ea7bf2cd9ac1f75c0d826e693281a351bb120d1a14a02
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
