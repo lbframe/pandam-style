@@ -114,7 +114,7 @@ test(
 );
 
 test(
-  'dev attaches to the host revision, serializes checks with edits, and reconnects',
+  'T3.3: Rsbuild dev attaches to the host revision, serializes checks with edits, and reconnects after close',
   linux,
   async (t) => {
     const fixture = await makeFixture(t);
@@ -188,6 +188,11 @@ test(
       'owner-closed',
     );
     outcome(await client.attach(), 'owner-required', 'owner-absent');
+    outcome(
+      await workspace(t, fixture).attach(),
+      'owner-required',
+      'owner-absent',
+    );
 
     const restarted = await start(t, fixture);
     const current = await waitFor(
@@ -207,6 +212,63 @@ test(
       'session-changed',
     );
     assert.equal(await leaseCount(fixture), 1);
+  },
+);
+
+test(
+  'T3.3: Rsbuild dev owner is unreachable after SIGKILL',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const client = workspace(t, fixture);
+    outcome(await client.attach(), 'owner-required', 'owner-absent');
+    assert.deepEqual(await files(fixture.runtimeDir), []);
+    assert.equal(await leaseCount(fixture), 0);
+
+    const child = fork(
+      new URL('./owner-dev-child.mjs', import.meta.url),
+      [fixture.root],
+      { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], execArgv: [] },
+    );
+    const exited = once(child, 'exit');
+    fixture.cleanups.push(async () => {
+      child.kill('SIGKILL');
+      await exited;
+    });
+    const [revision] = await Promise.race([
+      once(child, 'message', { signal: t.signal }),
+      exited.then((status) =>
+        assert.fail(`Rsbuild exited before dev readiness: ${status}`),
+      ),
+    ]);
+    assert.deepEqual(
+      outcome(await client.attach(), 'success').identities.revision,
+      revision,
+    );
+    assert.deepEqual(
+      outcome(await client.dispatch('check', { rev: revision }), 'success')
+        .identities.revision,
+      revision,
+    );
+    const names = await files(fixture.runtimeDir);
+    assert.equal(names.length, 3);
+    assert.equal(await leaseCount(fixture), 1);
+
+    assert.equal(child.kill('SIGKILL'), true);
+    assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+    outcome(
+      await client.dispatch('session.status'),
+      'owner-required',
+      'owner-closed',
+    );
+    outcome(
+      await workspace(t, fixture).attach(),
+      'owner-required',
+      'owner-unreachable',
+    );
+    assert.deepEqual(await files(fixture.runtimeDir), names);
+    assert.equal(await leaseCount(fixture), 0);
   },
 );
 
