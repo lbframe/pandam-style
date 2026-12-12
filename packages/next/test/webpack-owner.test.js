@@ -10,7 +10,7 @@ const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const repo = path.resolve(__dirname, '../../..');
@@ -200,7 +200,7 @@ async function openHttpConnection(
 async function launch(project, mode, options = {}) {
   const eventsFile = path.join(
     project.tmp,
-    `events-${options.label ?? mode}.jsonl`,
+    `events-${options.label ?? mode}-${randomUUID()}.jsonl`,
   );
   const child = spawn(
     process.execPath,
@@ -1438,11 +1438,22 @@ qualification('direct Next webpack owner', () => {
         socket.destroy();
       }
 
-      const restarted = await start('dev', { label: 'after-stop' });
+      // Reuse the default label. Even a reused port must belong to this launch.
+      const restarted = await start('dev');
+      const restartedPort = await restarted.ready();
       expect((await assertAttached(restarted)).sessionId).not.toBe(
         revision.sessionId,
       );
-      expect(descriptor().keyId).not.toBe(before.keyId);
+      const after = descriptor();
+      expect(after.keyId).not.toBe(before.keyId);
+      const listeners = (run) =>
+        run.events().filter((event) => event.type === 'http-listening');
+      expect(listeners(restarted)).toEqual([
+        { type: 'http-listening', pid: after.owner.pid, port: restartedPort },
+      ]);
+      expect(listeners(host)).toEqual([
+        { type: 'http-listening', pid: before.owner.pid, port },
+      ]);
       expect(failure(await dispatch('check', { rev: revision }))).toEqual([
         'stale-revision',
         'session-changed',
