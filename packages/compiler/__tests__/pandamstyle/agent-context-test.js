@@ -1081,6 +1081,66 @@ test('file resolution is independent of whether a private hoisted reference comp
   }
 });
 
+test('only observed neighbours in the task directory contribute conventions across pages', async () => {
+  const use = (id, up = '..') =>
+    `import { create, token } from '${up}/generated/design.pandamstyle';\nexport const styles = create({ page: { padding: token('${id}') } });`;
+  const project = await openDiscoveryFixture(
+    {
+      systemId: 'context-neighbours',
+      tokens: {
+        spacing: {
+          sm: { value: '4px' },
+          md: { value: '8px' },
+          lg: { value: '16px' },
+        },
+      },
+    },
+    {
+      'a.js': use('spacing.sm'),
+      'b.js': use('spacing.md'),
+      'nested/c.js': use('spacing.lg', '../..'),
+    },
+  );
+  try {
+    const rev = await project.revision();
+    expect((await project.session.validate(rev)).ok).toBe(true);
+    const usages = new Map();
+    for (const [token, source] of [
+      ['spacing.sm', 'src/a.js'],
+      ['spacing.md', 'src/b.js'],
+      ['spacing.lg', 'src/nested/c.js'],
+    ]) {
+      const { result } = await project.dispatch('query.usages', {
+        rev,
+        entity: address({ token }),
+      });
+      expect(result.page.records).toEqual([{ file: source }]);
+      usages.set(token, result.entityIndex);
+    }
+    const response = await project.dispatch('context', {
+      rev,
+      task: { files: [file('src/a.js')] },
+      level: 'examples',
+      budget: { bytes: 1024, items: 1 },
+    });
+    const { records, pages } = await walk(project, response);
+    expect(pages.length).toBeGreaterThan(1);
+    const conventions = records.filter(
+      ({ section }) => section === 'convention',
+    );
+    expect(conventions.map(({ body }) => body)).toEqual([
+      expect.objectContaining({
+        file: 'src/a.js',
+        entityIndex: usages.get('spacing.md'),
+        neighbours: { observed: 1, using: 1 },
+        self: 'does-not-use',
+      }),
+    ]);
+  } finally {
+    await project.close();
+  }
+});
+
 test('positive scoped usage selects supporting contracts and links inferred conventions to published details', async () => {
   const use = (id, up = '..') =>
     `import { create, token } from '${up}/generated/design.pandamstyle';\nexport const styles = create({ page: { padding: token('${id}') } });`;
