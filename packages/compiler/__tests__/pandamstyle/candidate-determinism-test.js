@@ -89,9 +89,17 @@ afterEach(() => {
 });
 
 function receiptDigests(base, { changeHash, compilerDigest }) {
-  // Use the frozen owner inputs and the compiler graph of this check.
-  const baseDigest = digestTypedData(base);
-  const inputDigest = digestTypedData([baseDigest, changeHash, compilerDigest]);
+  // Reconstruct the public receipt from the owner's inputs (AG-07.1 §3.4).
+  const baseDigest = digestTypedData([
+    compilerDigest,
+    base.revision,
+    base.configDigest,
+    base.definitionVersion,
+    base.targetsDigest,
+    base.babelTargetsDigest,
+    base.sourcesDigest,
+  ]);
+  const inputDigest = digestTypedData([baseDigest, changeHash]);
   return { baseDigest, inputDigest };
 }
 
@@ -162,6 +170,13 @@ async function checkCandidates(
       });
       expect(created.outcome).toBe('success');
       const { candidateId, changeHash } = created.result.receipt;
+      expect(changeHash).toBe(digestTypedData([change]));
+      const { baseDigest, inputDigest } = receiptDigests(
+        base,
+        created.result.receipt,
+      );
+      expect(created.result.receipt.base.baseDigest).toBe(baseDigest);
+      expect(created.result.receipt.inputDigest).toBe(inputDigest);
       retained = undefined;
       const checked = await dispatch('candidate.check', {
         candidateId,
@@ -183,7 +198,10 @@ async function checkCandidates(
       });
       expect(retained?.receipt).toEqual(checked.result.receipt);
       const { payload, receipt } = retained;
-      const { baseDigest, inputDigest } = receiptDigests(base, receipt);
+      expect(receipt.compilerDigest).toBe(
+        created.result.receipt.compilerDigest,
+      );
+      expect(receipt.changeHash).toBe(changeHash);
       expect(receipt.base.baseDigest).toBe(baseDigest);
       expect(receipt.inputDigest).toBe(inputDigest);
       expect(payload.verdict).toEqual(checked.result.verdict);
