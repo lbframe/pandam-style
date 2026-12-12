@@ -1333,7 +1333,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 5909425393db3b7410d518cd7422cdb6ada4ec614ef3b5f90c6fc68ef4d54941
       - path: packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js
-        sha256: 7fc54a725120496d252258252bb7a12bbd8ae602c310ca251477c4d3ffe0b58d
+        sha256: 96218f64a3fac4a549aa7ef4d9e6d4ef6c6d862897042f1152bc9dab080464ad
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision

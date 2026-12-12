@@ -55,6 +55,8 @@ export function logicalCandidateDiagnostics(
   return diagnostics.map((diagnostic) => {
     const result = protocolDiagnostic(diagnostic, null, { rootDir });
     delete result.candidatesQuery;
+    // Session failures carry the worker's own counter even with revision: null.
+    delete result.context.revisionId;
     return rewrite(result);
   });
 }
