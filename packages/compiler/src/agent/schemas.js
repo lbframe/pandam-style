@@ -183,13 +183,16 @@ export const CONTEXT_SECTIONS = Object.freeze([
   'verification',
   'guidance',
   'example',
+  'convention',
 ]);
 export const CONTEXT_VIAS = Object.freeze([
   'entity-input',
   'parent',
   'always',
+  'file-usage',
   'objective',
   'of-selected',
+  'neighbours',
 ]);
 export const CONTEXT_LEVELS = Object.freeze([
   'summary',
@@ -310,6 +313,7 @@ export const RECORD_ADDRESS = oneOf(
       obj({ entity: int(0) }),
       obj({ step: int(0) }),
       obj({ entity: int(0), example: int(0) }),
+      obj({ file: int(0), entity: int(0) }),
     ),
     selection: obj({
       class: enumOf(['essential', 'supporting']),
