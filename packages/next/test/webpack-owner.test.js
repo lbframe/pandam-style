@@ -10,7 +10,7 @@ const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const repo = path.resolve(__dirname, '../../..');
@@ -197,19 +197,10 @@ async function openHttpConnection(
   return socket;
 }
 
-async function freePort() {
-  const listener = net.createServer();
-  await new Promise((resolve) => listener.listen(0, '127.0.0.1', resolve));
-  const { port } = listener.address();
-  await new Promise((resolve) => listener.close(resolve));
-  return port;
-}
-
 async function launch(project, mode, options = {}) {
-  const port = mode === 'dev' ? await freePort() : null;
   const eventsFile = path.join(
     project.tmp,
-    `events-${options.label ?? mode}.jsonl`,
+    `events-${options.label ?? mode}-${randomUUID()}.jsonl`,
   );
   const child = spawn(
     process.execPath,
@@ -217,7 +208,7 @@ async function launch(project, mode, options = {}) {
       path.join(installed, 'next/dist/bin/next'),
       mode,
       '--webpack',
-      ...(port == null ? [] : ['-H', '127.0.0.1', '-p', String(port)]),
+      ...(mode === 'dev' ? ['-H', '127.0.0.1', '-p', '0'] : []),
     ],
     {
       cwd: project.root,
@@ -233,7 +224,6 @@ async function launch(project, mode, options = {}) {
         NODE_OPTIONS: `--require=${path.join(fixture, 'preload.cjs')}`,
         XDG_RUNTIME_DIR: project.runtime,
         PMS_FIXTURE_EVENTS: eventsFile,
-        PMS_FIXTURE_PORT: String(port),
         ...options.env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -289,8 +279,10 @@ async function launch(project, mode, options = {}) {
     events,
     wait,
     until,
-    port,
-    ready: () => until(() => /Ready in/.test(log)),
+    ready: async () => {
+      const { port } = await wait('http-listening', () => /Ready in/.test(log));
+      return port;
+    },
     output: () => log,
     cleanup: async () => {
       try {
@@ -1261,8 +1253,8 @@ qualification('direct Next webpack owner', () => {
       "if (typeof window === 'undefined') throw new Error('fixture error module failure'); export default function ErrorPage() { return 'error'; }",
     );
     const host = await start('dev');
-    await host.ready();
-    const url = `http://127.0.0.1:${host.port}`;
+    const port = await host.ready();
+    const url = `http://127.0.0.1:${port}`;
     const home = await fetch(url);
     expect(home.status).toBe(200);
     await home.text();
@@ -1364,7 +1356,13 @@ qualification('direct Next webpack owner', () => {
       expect(await host.exited).toEqual({ code: 1, signal: null });
       expect(host.output()).toContain('only supported Next webpack grants');
       expect(
-        host.events().filter((event) => event.type !== 'server-exit'),
+        host
+          .events()
+          .filter(
+            (event) =>
+              event.type !== 'server-exit' &&
+              !(mode === 'dev' && event.type === 'http-listening'),
+          ),
       ).toEqual([]);
       expect(entries(project.runtimeDir)).toEqual([]);
       expect(failure(await attach())).toEqual(outcome.absent);
@@ -1393,12 +1391,12 @@ qualification('direct Next webpack owner', () => {
     'W10 with open HTTP connection, forced=%s',
     async (forced) => {
       const host = await start('dev', { exitTimeout: forced ? 100 : 1000 });
-      await host.ready();
+      const port = await host.ready();
       await host.wait('committed');
       const revision = await assertAttached(host);
       const before = descriptor();
       const beforeEntries = entries(project.runtimeDir);
-      const socket = await openHttpConnection(host.port);
+      const socket = await openHttpConnection(port);
       try {
         await host.wait(
           'http-accepted',
@@ -1440,11 +1438,22 @@ qualification('direct Next webpack owner', () => {
         socket.destroy();
       }
 
-      const restarted = await start('dev', { label: 'after-stop' });
+      // Reuse the default label. Even a reused port must belong to this launch.
+      const restarted = await start('dev');
+      const restartedPort = await restarted.ready();
       expect((await assertAttached(restarted)).sessionId).not.toBe(
         revision.sessionId,
       );
-      expect(descriptor().keyId).not.toBe(before.keyId);
+      const after = descriptor();
+      expect(after.keyId).not.toBe(before.keyId);
+      const listeners = (run) =>
+        run.events().filter((event) => event.type === 'http-listening');
+      expect(listeners(restarted)).toEqual([
+        { type: 'http-listening', pid: after.owner.pid, port: restartedPort },
+      ]);
+      expect(listeners(host)).toEqual([
+        { type: 'http-listening', pid: before.owner.pid, port },
+      ]);
       expect(failure(await dispatch('check', { rev: revision }))).toEqual([
         'stale-revision',
         'session-changed',
@@ -1461,13 +1470,13 @@ qualification('direct Next webpack owner', () => {
         }),
       },
     });
-    await host.ready();
-    const response = await fetch(`http://127.0.0.1:${host.port}/`);
+    const port = await host.ready();
+    const response = await fetch(`http://127.0.0.1:${port}/`);
     expect(await response.text()).toContain('owner fixture');
     expect(response.status).toBe(200);
     await host.wait('committed');
     const messages = [];
-    const hmrUrl = `ws://127.0.0.1:${host.port}/_next/hmr`;
+    const hmrUrl = `ws://127.0.0.1:${port}/_next/hmr`;
     const webSocket = new WebSocket(hmrUrl);
     webSocket.addEventListener('message', (message) =>
       messages.push(JSON.parse(message.data)),
@@ -1507,7 +1516,7 @@ qualification('direct Next webpack owner', () => {
           .slice(beforeEdit)
           .find((event) => event.type === 'committed'),
       );
-      const edited = await fetch(`http://127.0.0.1:${host.port}/`);
+      const edited = await fetch(`http://127.0.0.1:${port}/`);
       expect(edited.status).toBe(200);
       expect(await edited.text()).toContain('edited fixture');
       expect((await attach()).result.granted).toEqual([
@@ -1646,177 +1655,404 @@ const devStopQualification =
     ? qualification
     : describe.skip;
 
-devStopQualification(
-  'T3.8(a,e) deterministic direct Next webpack dev stops',
-  () => {
-    const repetitions = 10;
-    const raisedTimeout = 5000;
-    const upgradePath = '/_next/webpack-hmr';
-    const upgradeRequest = [
-      `GET ${upgradePath} HTTP/1.1`,
-      'Host: localhost',
-      'Connection: Upgrade',
-      'Upgrade: websocket',
-      'Sec-WebSocket-Version: 13',
-      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
-      '',
-      '',
-    ].join('\r\n');
+describe('direct Next webpack dev stop qualification', () => {
+  const idlePairs = 88;
+  const idleSignals = [
+    { signal: 'SIGINT', code: 130 },
+    { signal: 'SIGTERM', code: 143 },
+  ];
+  const upgradePath = '/_next/webpack-hmr';
+  const upgradeRequest = [
+    `GET ${upgradePath} HTTP/1.1`,
+    'Host: localhost',
+    'Connection: Upgrade',
+    'Upgrade: websocket',
+    'Sec-WebSocket-Version: 13',
+    'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+    '',
+    '',
+  ].join('\r\n');
 
-    beforeAll(() => {
-      expect(require(path.join(installed, 'next/package.json')).version).toBe(
-        '16.3.8',
-      );
-    });
+  function requireNextVersion() {
+    expect(require(path.join(installed, 'next/package.json')).version).toBe(
+      '16.3.8',
+    );
+  }
 
-    async function sample({ signal, exitTimeout }, disabled) {
-      const project = prepare();
-      let host;
-      let socket;
-      try {
-        host = await launch(project, 'dev', {
-          observeDevStop: true,
-          exitTimeout,
-          env: disabled ? { PMS_FIXTURE_AGENT: 'false' } : {},
-        });
-        await host.ready();
-        const {
-          pid: cli,
-          child: server,
-          exitTimeout: timer,
-        } = await host.wait('server-fork');
-        expect(cli).toBe(host.child.pid);
-        expect(server).not.toBe(cli);
-        expect(timer).toBe(exitTimeout === null ? null : String(exitTimeout));
-        expect(await host.wait('initialized')).toMatchObject({
+  async function sample(
+    { signal, exitTimeout, open = exitTimeout === null },
+    disabled,
+  ) {
+    const project = prepare();
+    let host;
+    let socket;
+    try {
+      host = await launch(project, 'dev', {
+        observeDevStop: true,
+        exitTimeout,
+        env: disabled ? { PMS_FIXTURE_AGENT: 'false' } : {},
+      });
+      const port = await host.ready();
+      const {
+        pid: cli,
+        child: server,
+        exitTimeout: timer,
+      } = await host.wait('server-fork');
+      expect(cli).toBe(host.child.pid);
+      expect(server).not.toBe(cli);
+      expect(timer).toBe(exitTimeout === null ? null : String(exitTimeout));
+      expect(await host.wait('initialized')).toMatchObject({
+        pid: server,
+        leaseHeld: true,
+      });
+      expect((await host.wait('committed')).pid).toBe(server);
+      expect(
+        entries(project.runtimeDir)
+          .map((file) => path.extname(file))
+          .sort(),
+      ).toEqual(disabled ? [] : ['.json', '.key', '.sock']);
+
+      if (open) {
+        socket = await openHttpConnection(port, upgradeRequest);
+        socket.resume();
+        const fromClient = (event) => event.remotePort === socket.localPort;
+        expect((await host.wait('http-accepted', fromClient)).pid).toBe(server);
+        expect(await host.wait('http-upgrade', fromClient)).toMatchObject({
           pid: server,
-          leaseHeld: true,
+          url: upgradePath,
         });
-        expect((await host.wait('committed')).pid).toBe(server);
-        expect(
-          entries(project.runtimeDir)
-            .map((file) => path.extname(file))
-            .sort(),
-        ).toEqual(disabled ? [] : ['.json', '.key', '.sock']);
+        expect(socket.readyState).toBe('open');
+        expect(socket.bytesRead).toBe(0);
+      }
 
-        if (exitTimeout === null) {
-          socket = await openHttpConnection(host.port, upgradeRequest);
-          socket.resume();
-          const fromClient = (event) => event.remotePort === socket.localPort;
-          expect((await host.wait('http-accepted', fromClient)).pid).toBe(
-            server,
-          );
-          expect(await host.wait('http-upgrade', fromClient)).toMatchObject({
-            pid: server,
-            url: upgradePath,
-          });
-          expect(socket.readyState).toBe('open');
-          expect(socket.bytesRead).toBe(0);
-        }
+      const sentAt = process.hrtime.bigint();
+      expect(host.child.kill(signal)).toBe(true);
+      const cliStatus = await host.exited;
+      const events = host.events();
+      const forks = events.filter((event) => event.type === 'server-fork');
+      const exits = events.filter((event) => event.type === 'server-exit');
+      expect(forks).toHaveLength(1);
+      expect(exits).toHaveLength(1);
+      const [serverExit] = exits;
+      expect(serverExit).toMatchObject({ pid: cli, child: server });
+      expect(host.cliExit()).toMatchObject(cliStatus);
+      expect(
+        events.filter((event) => event.type === 'http-accepted'),
+      ).toHaveLength(socket ? 1 : 0);
+      expect(
+        events.filter((event) =>
+          ['signal-dispatched', 'signal-withdrew'].includes(event.type),
+        ),
+      ).toEqual([]);
 
-        const sentAt = process.hrtime.bigint();
-        expect(host.child.kill(signal)).toBe(true);
-        const cliStatus = await host.exited;
-        const events = host.events();
-        const forks = events.filter((event) => event.type === 'server-fork');
-        const exits = events.filter((event) => event.type === 'server-exit');
-        expect(forks).toHaveLength(1);
-        expect(exits).toHaveLength(1);
-        const [serverExit] = exits;
-        expect(serverExit).toMatchObject({ pid: cli, child: server });
-        expect(host.cliExit()).toMatchObject(cliStatus);
-        expect(
-          events.filter((event) => event.type === 'http-accepted'),
-        ).toHaveLength(socket ? 1 : 0);
-        expect(
-          events.filter((event) =>
-            ['signal-dispatched', 'signal-withdrew'].includes(event.type),
-          ),
-        ).toEqual([]);
-
-        const serverEnd = BigInt(serverExit.at);
-        const cliEnd = BigInt(host.cliExit().at);
-        expect(serverEnd).toBeGreaterThanOrEqual(sentAt);
-        expect(cliEnd).toBeGreaterThanOrEqual(serverEnd);
-        return {
-          server: { code: serverExit.code, signal: serverExit.signal },
-          cli: cliStatus,
-          serverMs: Number(serverEnd - sentAt) / 1e6,
-          cliMs: Number(cliEnd - sentAt) / 1e6,
-        };
+      const serverEnd = BigInt(serverExit.at);
+      const cliEnd = BigInt(host.cliExit().at);
+      expect(serverEnd).toBeGreaterThanOrEqual(sentAt);
+      expect(cliEnd).toBeGreaterThanOrEqual(serverEnd);
+      return {
+        server: { code: serverExit.code, signal: serverExit.signal },
+        cli: cliStatus,
+        serverMs: Number(serverEnd - sentAt) / 1e6,
+        cliMs: Number(cliEnd - sentAt) / 1e6,
+      };
+    } finally {
+      socket?.destroy();
+      try {
+        await host?.cleanup();
       } finally {
-        socket?.destroy();
-        try {
-          await host?.cleanup();
-        } finally {
-          fs.rmSync(project.tmp, { force: true, recursive: true });
-        }
+        fs.rmSync(project.tmp, { force: true, recursive: true });
       }
     }
+  }
 
-    function compareDurations(disabled, enabled, endpoint) {
-      const ordered = (samples) =>
-        samples.map((run) => run[endpoint]).sort((a, b) => a - b);
-      const reference = ordered(disabled);
-      const candidate = ordered(enabled);
-      const middle = repetitions / 2;
-      const median = (series) => (series[middle - 1] + series[middle]) / 2;
-      return {
-        disabledMedian: median(reference),
-        enabledMedian: median(candidate),
-        difference: Math.abs(median(reference) - median(candidate)),
-        tolerance: Math.max(1, reference.at(-2) - reference[1]),
-      };
+  function compareDurations(disabled, enabled, endpoint) {
+    const ordered = (samples) =>
+      samples.map((run) => run[endpoint]).sort((a, b) => a - b);
+    const reference = ordered(disabled);
+    const candidate = ordered(enabled);
+    const middle = reference.length / 2;
+    const trim = Math.floor(reference.length / 10);
+    const median = (series) => (series[middle - 1] + series[middle]) / 2;
+    return {
+      disabledMedian: median(reference),
+      enabledMedian: median(candidate),
+      difference: Math.abs(median(reference) - median(candidate)),
+      tolerance: Math.max(1, reference.at(-1 - trim) - reference[trim]),
+    };
+  }
+
+  devStopQualification(
+    'T3.8(a,e) deterministic direct Next webpack dev stops',
+    () => {
+      const repetitions = 10;
+      const raisedTimeout = 5000;
+      beforeAll(requireNextVersion);
+
+      test.each([
+        { signal: 'SIGINT', code: 130, exitTimeout: null },
+        { signal: 'SIGTERM', code: 143, exitTimeout: null },
+        { signal: 'SIGINT', code: 130, exitTimeout: raisedTimeout },
+        { signal: 'SIGTERM', code: 143, exitTimeout: raisedTimeout },
+      ])(
+        '$signal, NEXT_EXIT_TIMEOUT_MS=$exitTimeout',
+        async (cell) => {
+          const disabled = [];
+          const enabled = [];
+          for (let pair = 0; pair < repetitions; pair += 1) {
+            disabled.push(await sample(cell, true));
+            enabled.push(await sample(cell, false));
+          }
+
+          const server = compareDurations(disabled, enabled, 'serverMs');
+          const cli = compareDurations(disabled, enabled, 'cliMs');
+          process.stdout.write(
+            `T3.8 ${JSON.stringify({ ...cell, disabled, enabled, server, cli })}\n`,
+          );
+
+          const open = cell.exitTimeout === null;
+          const expected = open
+            ? { code: null, signal: 'SIGKILL' }
+            : { code: cell.code, signal: null };
+          const baseline = disabled.map((run) => run.server);
+          if (
+            open &&
+            baseline.some(
+              ({ code, signal }) => code !== null || signal !== 'SIGKILL',
+            )
+          ) {
+            throw new Error(
+              `T3.8(e) open connection condition not reproduced for ${cell.signal}: ${JSON.stringify(baseline)}`,
+            );
+          }
+          expect(baseline).toEqual(Array(repetitions).fill(expected));
+          expect(enabled.map((run) => run.server)).toEqual(
+            Array(repetitions).fill(expected),
+          );
+          for (const [index, run] of enabled.entries()) {
+            expect(run.cli).toEqual(disabled[index].cli);
+            expect(run.cli).toEqual({ code: 0, signal: null });
+          }
+          expect(server.difference).toBeLessThan(server.tolerance);
+          expect(cli.difference).toBeLessThan(cli.tolerance);
+        },
+        300000,
+      );
+    },
+  );
+
+  function serverClass({ code, signal }, expectedCode) {
+    if (code === expectedCode && signal === null) return 'signal-code';
+    if (code === null && signal === 'SIGKILL') return 'kill';
+    return 'other';
+  }
+
+  function exactPairedP(disabledOnly, enabledOnly) {
+    const discordant = disabledOnly + enabledOnly;
+    const limit = Math.min(disabledOnly, enabledOnly);
+    let probability = 2 ** -discordant;
+    let tail = probability;
+    for (let count = 1; count <= limit; count += 1) {
+      probability *= (discordant - count + 1) / count;
+      tail += probability;
     }
+    return Math.min(1, 2 * tail);
+  }
 
-    test.each([
-      { signal: 'SIGINT', code: 130, exitTimeout: null },
-      { signal: 'SIGTERM', code: 143, exitTimeout: null },
-      { signal: 'SIGINT', code: 130, exitTimeout: raisedTimeout },
-      { signal: 'SIGTERM', code: 143, exitTimeout: raisedTimeout },
-    ])(
-      '$signal, NEXT_EXIT_TIMEOUT_MS=$exitTimeout',
+  function assessIdleRuns(cell, disabled, enabled) {
+    const reference = disabled.map((run) => serverClass(run.server, cell.code));
+    const candidate = enabled.map((run) => serverClass(run.server, cell.code));
+    const disabledKills = reference.filter((kind) => kind === 'kill').length;
+    const enabledKills = candidate.filter((kind) => kind === 'kill').length;
+    const disabledOnly = reference.filter(
+      (kind, index) => kind === 'kill' && candidate[index] !== 'kill',
+    ).length;
+    const enabledOnly = candidate.filter(
+      (kind, index) => kind === 'kill' && reference[index] !== 'kill',
+    ).length;
+    const difference = enabledKills - disabledKills;
+    const pValue = exactPairedP(disabledOnly, enabledOnly);
+    const lowerBound = disabledKills === 0 ? 'not-exercised' : 'exercised';
+    const server = compareDurations(disabled, enabled, 'serverMs');
+    const cli = compareDurations(disabled, enabled, 'cliMs');
+    const failures = [];
+    if (reference.includes('other') || candidate.includes('other'))
+      failures.push('unexpected-server-outcome');
+    if (
+      [...disabled, ...enabled].some(
+        (run) => run.cli.code !== 0 || run.cli.signal !== null,
+      )
+    )
+      failures.push('unexpected-cli-outcome');
+    if (disabledKills * 4 > idlePairs) failures.push('idle-not-reproduced');
+    if (lowerBound === 'not-exercised')
+      failures.push('lower-bound-not-exercised');
+    if (Math.abs(difference) * 10 > idlePairs) failures.push('kill-margin');
+    if (pValue <= 0.05) failures.push('kill-test');
+    if (server.difference >= server.tolerance) failures.push('server-timing');
+    if (cli.difference >= cli.tolerance) failures.push('cli-timing');
+    return {
+      disabledKills,
+      enabledKills,
+      disabledOnly,
+      enabledOnly,
+      difference: difference / idlePairs,
+      pValue,
+      lowerBound,
+      server,
+      cli,
+      failures,
+    };
+  }
+
+  devStopQualification('T3.8(a) idle direct Next webpack dev stops', () => {
+    beforeAll(requireNextVersion);
+
+    test.each(idleSignals)(
+      '$signal at the default timer',
       async (cell) => {
         const disabled = [];
         const enabled = [];
-        for (let pair = 0; pair < repetitions; pair += 1) {
-          disabled.push(await sample(cell, true));
-          enabled.push(await sample(cell, false));
+        for (let pair = 1; pair <= idlePairs; pair += 1) {
+          for (const [agent, runs] of [
+            ['disabled', disabled],
+            ['default', enabled],
+          ]) {
+            const run = await sample(
+              { ...cell, exitTimeout: null, open: false },
+              agent === 'disabled',
+            );
+            runs.push(run);
+            process.stdout.write(
+              `T3.8 idle ${JSON.stringify({
+                signal: cell.signal,
+                pair,
+                agent,
+                serverClass: serverClass(run.server, cell.code),
+                ...run,
+              })}\n`,
+            );
+          }
         }
-
-        const server = compareDurations(disabled, enabled, 'serverMs');
-        const cli = compareDurations(disabled, enabled, 'cliMs');
+        const result = assessIdleRuns(cell, disabled, enabled);
         process.stdout.write(
-          `T3.8 ${JSON.stringify({ ...cell, disabled, enabled, server, cli })}\n`,
+          `T3.8 idle ${JSON.stringify({ signal: cell.signal, ...result })}\n`,
         );
-
-        const open = cell.exitTimeout === null;
-        const expected = open
-          ? { code: null, signal: 'SIGKILL' }
-          : { code: cell.code, signal: null };
-        const baseline = disabled.map((run) => run.server);
-        if (
-          open &&
-          baseline.some(
-            ({ code, signal }) => code !== null || signal !== 'SIGKILL',
-          )
-        ) {
-          throw new Error(
-            `T3.8(e) open connection condition not reproduced for ${cell.signal}: ${JSON.stringify(baseline)}`,
-          );
-        }
-        expect(baseline).toEqual(Array(repetitions).fill(expected));
-        expect(enabled.map((run) => run.server)).toEqual(
-          Array(repetitions).fill(expected),
-        );
-        for (const [index, run] of enabled.entries()) {
-          expect(run.cli).toEqual(disabled[index].cli);
-          expect(run.cli).toEqual({ code: 0, signal: null });
-        }
-        expect(server.difference).toBeLessThan(server.tolerance);
-        expect(cli.difference).toBeLessThan(cli.tolerance);
+        expect(result.failures).toEqual([]);
       },
-      300000,
+      900000,
     );
-  },
-);
+  });
+
+  describe('idle stop oracle replay', () => {
+    const [interrupt] = idleSignals;
+    const samples = (cell, kills = 0, offset = 0) =>
+      Array.from({ length: idlePairs }, (_, index) => ({
+        server:
+          index >= offset && index < offset + kills
+            ? { code: null, signal: 'SIGKILL' }
+            : { code: cell.code, signal: null },
+        cli: { code: 0, signal: null },
+        serverMs: 40,
+        cliMs: 60,
+      }));
+
+    test('m6 and m7 reject a shift in either direction', () => {
+      const reference = samples(interrupt, 10);
+      expect(assessIdleRuns(interrupt, reference, reference).failures).toEqual(
+        [],
+      );
+      for (const candidate of [samples(interrupt, 20), samples(interrupt)]) {
+        expect(assessIdleRuns(interrupt, reference, candidate)).toMatchObject({
+          pValue: 0.001953125,
+          failures: ['kill-margin', 'kill-test'],
+        });
+      }
+      const aborted = samples(interrupt, 10);
+      aborted.at(-1).server = { code: 1, signal: null };
+      expect(assessIdleRuns(interrupt, reference, aborted).failures).toEqual([
+        'unexpected-server-outcome',
+      ]);
+    });
+
+    test.each(idleSignals)(
+      'm8 rejects the opposite code for $signal',
+      (cell) => {
+        const reference = samples(cell, 10);
+        const opposite = samples(cell, 10);
+        opposite.at(-1).server.code = cell.signal === 'SIGINT' ? 143 : 130;
+        for (const [disabled, enabled] of [
+          [reference, opposite],
+          [opposite, reference],
+        ]) {
+          expect(assessIdleRuns(cell, disabled, enabled).failures).toEqual([
+            'unexpected-server-outcome',
+          ]);
+        }
+      },
+    );
+
+    test('distinguishes an excessive control rate and an unexercised lower bound', () => {
+      for (const [kills, failures] of [
+        [22, []],
+        [23, ['idle-not-reproduced']],
+        [0, ['lower-bound-not-exercised']],
+      ]) {
+        const reference = samples(interrupt, kills);
+        expect(
+          assessIdleRuns(interrupt, reference, reference).failures,
+        ).toEqual(failures);
+      }
+      expect(
+        assessIdleRuns(interrupt, samples(interrupt), samples(interrupt, 6)),
+      ).toMatchObject({
+        lowerBound: 'not-exercised',
+        failures: ['lower-bound-not-exercised', 'kill-test'],
+      });
+    });
+
+    test('enforces the exact test and the empirical margin independently', () => {
+      for (const [kills, pValue, failures] of [
+        [5, 0.0625, []],
+        [6, 0.03125, ['kill-test']],
+      ]) {
+        expect(
+          assessIdleRuns(
+            interrupt,
+            samples(interrupt, kills),
+            samples(interrupt),
+          ),
+        ).toMatchObject({ pValue, failures });
+      }
+      const reference = samples(interrupt, 8);
+      expect(
+        assessIdleRuns(interrupt, reference, samples(interrupt, 16, 8))
+          .failures,
+      ).toEqual([]);
+      expect(
+        assessIdleRuns(interrupt, reference, samples(interrupt, 17, 8))
+          .failures,
+      ).toEqual(['kill-margin']);
+    });
+
+    test('rejects a CLI mismatch and either timing direction at both endpoints', () => {
+      const reference = samples(interrupt, 10);
+      const candidate = samples(interrupt, 10);
+      candidate.at(-1).cli.code = 1;
+      expect(assessIdleRuns(interrupt, reference, candidate).failures).toEqual([
+        'unexpected-cli-outcome',
+      ]);
+
+      for (const shift of [-1, 1]) {
+        const shifted = reference.map((run) => ({
+          ...run,
+          serverMs: run.serverMs + shift,
+          cliMs: run.cliMs + shift,
+        }));
+        expect(assessIdleRuns(interrupt, reference, shifted).failures).toEqual([
+          'server-timing',
+          'cli-timing',
+        ]);
+      }
+    });
+  });
+});
