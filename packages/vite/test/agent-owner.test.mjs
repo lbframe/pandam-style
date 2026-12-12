@@ -21,6 +21,10 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { build, createLogger, createServer, preview } from 'vite';
 import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
+import {
+  assertCustomOutputPublication,
+  assertFixtureMembers,
+} from '../../../tools/pms/custom-output-publication.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const projectId = 'vite-agent-fixture';
@@ -380,8 +384,7 @@ test(
     );
     assert.equal(manifest.systemId, definition.systemId);
     const bytes = await readMembers(f);
-    assert.match(bytes[0].toString(), /export/);
-    assert.match(bytes[1].toString(), /display:\s*grid/);
+    await assertFixtureMembers(f.outDir, bytes, 'vite', 'grid');
     assert.deepEqual(
       bytes[1],
       await fs.readFile(path.join(f.root, 'dist/pandamstyle/styles.css')),
@@ -420,6 +423,44 @@ test(
     await assert.rejects(readMembers(f), { code: 'ENOENT', path: css });
   },
 );
+
+for (const seedDefault of [false, true]) {
+  test(
+    `T3.2: Vite custom output ${seedDefault ? 'preserves an earlier default fact' : 'leaves default provenance unknown'}`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await assertCustomOutputPublication({
+        host: 'vite',
+        root: f.root,
+        seedDefault,
+        discover: () => discoverPublication(f),
+        async runBuild({ outDir, display }) {
+          const entry = editedSource
+            .replace("'grid'", `'${display}'`)
+            .replace('../.pandamstyle/', `../${outDir ?? '.pandamstyle'}/`);
+          await fs.writeFile(f.file, entry);
+          let revision;
+          await build({
+            ...f.config,
+            plugins: [
+              pandamstyle({ ...f.pluginOptions, outDir }),
+              {
+                name: 'host-identity',
+                moduleParsed(info) {
+                  if (info.id === f.file)
+                    revision = info.meta.pandamstyle?.revision;
+                },
+              },
+            ],
+          });
+          await idle(f);
+          return revision;
+        },
+      });
+    },
+  );
+}
 
 test(
   'T3.1 C3/C4: rejected Vite builds close cleanly and retain the committed generation',
@@ -488,9 +529,7 @@ test(
     assert.equal(after.owners.total, 0);
     assert.deepEqual(after.owners.entries, []);
     assertPublisher(after.artifacts, previous, revision);
-    const [design, css] = await readMembers(f);
-    assert.match(design.toString(), /export/);
-    assert.match(css.toString(), /display:\s*grid/);
+    await assertFixtureMembers(f.outDir, await readMembers(f), 'vite', 'grid');
   },
 );
 
@@ -543,9 +582,12 @@ for (const stage of ['pre', 'post']) {
           assert.deepEqual(await readMembers(f), bytes);
         } else {
           assertPublisher(artifacts, previous, held.revision);
-          const [design, css] = await readMembers(f);
-          assert.match(design.toString(), /export/);
-          assert.match(css.toString(), /display:\s*grid/);
+          await assertFixtureMembers(
+            f.outDir,
+            await readMembers(f),
+            'vite',
+            'grid',
+          );
         }
       } finally {
         child.kill('SIGKILL');
