@@ -177,7 +177,7 @@ reviewedOverrides:
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/webpack-owner.test.js
-        sha256: c697b66ebe8295ceda93fe3c21174106b56c348ddbfe4b123ba4311a110925b7
+        sha256: 351746bada9f57423adebf675e50ca44586a38d50d315f37b9ce15f0e6c7b4af
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
         sha256: 803603a384207503d8361e3e54730ab551cbd8194f23ee9e4fba7a48a0dff4a5
       - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs

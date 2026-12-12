@@ -1292,7 +1292,7 @@ qualification('direct Next webpack owner', () => {
       messages.push(JSON.parse(message.data)),
     );
     try {
-      await host.until(() =>
+      const sync = await host.until(() =>
         messages.find((message) => message.type === 'sync'),
       );
       const beforeEdit = host.events().length;
@@ -1310,26 +1310,54 @@ qualification('direct Next webpack owner', () => {
           .slice(beforeEdit)
           .find((event) => event.type === 'invalid'),
       );
-      await host.until(() =>
+      const built = await host.until(() =>
         messages
           .slice(beforeEditMessages)
-          .find((message) => message.type === 'built'),
+          .find(
+            (message) => message.type === 'built' && message.hash !== sync.hash,
+          ),
       );
-      await host.until(() =>
+      expect(built.hash).toBeTruthy();
+      expect(built.errors).toEqual([]);
+      const committed = await host.until(() =>
         host
           .events()
           .slice(beforeEdit)
           .find((event) => event.type === 'committed'),
       );
-      // The control above proves that both observers saw a real edit.
-      await delay(500);
+      const edited = await fetch(`http://127.0.0.1:${host.port}/`);
+      expect(edited.status).toBe(200);
+      expect(await edited.text()).toContain('edited fixture');
       expect((await attach()).result.granted).toEqual([
         'consult',
         'materialize-audit',
       ]);
       const status = await dispatch('session.status');
-      const beforeAudit = host.events().length;
-      const beforeAuditMessages = messages.length;
+      expect(status.identities.revision).toEqual(committed.revision);
+      // One edit can trigger several builds on the same revision. Require the
+      // full quiet interval after the last compiler and browser activity.
+      let quietSince;
+      let beforeAudit;
+      let beforeAuditMessages;
+      await host.until(() => {
+        const events = host.events();
+        if (
+          events.length !== beforeAudit ||
+          messages.length !== beforeAuditMessages
+        ) {
+          beforeAudit = events.length;
+          beforeAuditMessages = messages.length;
+          const running = new Set();
+          for (const event of events.slice(beforeEdit)) {
+            if (event.type === 'compilation-start') running.add(event.compiler);
+            if (event.type === 'compilation-done')
+              running.delete(event.compiler);
+          }
+          quietSince = running.size === 0 ? Date.now() : null;
+        }
+        return quietSince != null && Date.now() - quietSince >= 500;
+      });
+      expect(webSocket.readyState).toBe(WebSocket.OPEN);
       const start = Date.now();
       const audit = await dispatch('audit.materialize', {
         rev: status.identities.revision,
@@ -1344,14 +1372,19 @@ qualification('direct Next webpack owner', () => {
         audit.result.sha256,
       );
       await delay(700);
+      expect(webSocket.readyState).toBe(WebSocket.OPEN);
       expect(
         host
           .events()
           .slice(beforeAudit)
           .filter((event) =>
-            ['invalid', 'watchRun', 'compilation-start', 'committed'].includes(
-              event.type,
-            ),
+            [
+              'invalid',
+              'watchRun',
+              'compilation-start',
+              'compilation-done',
+              'committed',
+            ].includes(event.type),
           ),
       ).toEqual([]);
       expect(
