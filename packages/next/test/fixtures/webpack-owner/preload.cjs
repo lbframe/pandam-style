@@ -10,6 +10,7 @@ const path = require('node:path');
 const net = require('node:net');
 const childProcess = require('node:child_process');
 const { PMS_FIXTURE_EVENTS, XDG_RUNTIME_DIR } = process.env;
+const observeDevStop = process.env.PMS_FIXTURE_DEV_SIGNALS === '1';
 const log = (type, details = {}) =>
   fs.appendFileSync(
     PMS_FIXTURE_EVENTS,
@@ -86,8 +87,18 @@ const fork = childProcess.fork;
 childProcess.fork = function (file, ...args) {
   const child = fork.call(this, file, ...args);
   if (file.endsWith('/start-server.js')) {
+    if (observeDevStop)
+      log('server-fork', {
+        child: child.pid,
+        exitTimeout: process.env.NEXT_EXIT_TIMEOUT_MS ?? null,
+      });
     child.once('exit', (code, signal) =>
-      log('server-exit', { child: child.pid, code, signal }),
+      log('server-exit', {
+        child: child.pid,
+        code,
+        signal,
+        ...(observeDevStop && { at: process.hrtime.bigint().toString() }),
+      }),
     );
   }
   return child;
@@ -113,23 +124,32 @@ net.Server.prototype.emit = function (name, ...args) {
     args[0].localPort === Number(process.env.PMS_FIXTURE_PORT)
   )
     log('http-accepted', { remotePort: args[0].remotePort });
+  if (
+    observeDevStop &&
+    name === 'upgrade' &&
+    args[1].localPort === Number(process.env.PMS_FIXTURE_PORT)
+  )
+    log('http-upgrade', { remotePort: args[1].remotePort, url: args[0].url });
   return emit.call(this, name, ...args);
 };
 
-// Observe the stop handler inline while Next's own handler is still pending.
-const prepend = process.prependListener;
-process.prependListener = function (signal, callback) {
-  if (
-    !['SIGINT', 'SIGTERM'].includes(signal) ||
-    !new Error().stack.includes('armDevStopFence')
-  ) {
-    return prepend.call(this, signal, callback);
-  }
-  const runtime = path.join(XDG_RUNTIME_DIR, 'pandamstyle');
-  const entries = () => (fs.existsSync(runtime) ? fs.readdirSync(runtime) : []);
-  return prepend.call(this, signal, function () {
-    log('signal-dispatched', { signal, entries: entries() });
-    callback();
-    log('signal-withdrew', { signal, entries: entries() });
-  });
-};
+if (!observeDevStop) {
+  // Observe the stop handler inline while Next's own handler is still pending.
+  const prepend = process.prependListener;
+  process.prependListener = function (signal, callback) {
+    if (
+      !['SIGINT', 'SIGTERM'].includes(signal) ||
+      !new Error().stack.includes('armDevStopFence')
+    ) {
+      return prepend.call(this, signal, callback);
+    }
+    const runtime = path.join(XDG_RUNTIME_DIR, 'pandamstyle');
+    const entries = () =>
+      fs.existsSync(runtime) ? fs.readdirSync(runtime) : [];
+    return prepend.call(this, signal, function () {
+      log('signal-dispatched', { signal, entries: entries() });
+      callback();
+      log('signal-withdrew', { signal, entries: entries() });
+    });
+  };
+}
