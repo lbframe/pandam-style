@@ -454,10 +454,42 @@ function transformPatternCall(callPath, ctx, ds) {
   }
 }
 
+function recipeAxisAnchor(callPath, axis) {
+  const declaration = callPath.parentPath;
+  if (
+    typeof axis !== 'string' ||
+    !declaration.isVariableDeclarator() ||
+    declaration.node.init !== callPath.node ||
+    !declaration.get('id').isIdentifier() ||
+    !declaration.scope.path.isProgram() ||
+    !['const', 'let'].includes(declaration.parentPath.node.kind)
+  )
+    return null;
+  return ['recipe', declaration.node.id.name, axis];
+}
+
+function selectionAlternatives(select, selection, error) {
+  if (
+    error.code !== Codes.INVALID_VARIANT_VALUE ||
+    typeof error.context?.axis !== 'string' ||
+    !Array.isArray(error.context.admitted)
+  )
+    return null;
+  const { axis, admitted } = error.context;
+  return admitted.filter((value) => {
+    try {
+      select({ ...selection, [axis]: value });
+      return true;
+    } catch (failure) {
+      if (typeof failure?.code !== 'string') throw failure;
+      return false;
+    }
+  });
+}
+
 /**
- * `recipes.button({...})`:
- *  - literal selection -> validated at build, precompiled refs emitted;
- *  - props-dependent selection -> the bounded runtime guard.
+ * Validate literal selections and emit precompiled refs. Props-dependent
+ * selections continue through the bounded runtime guard.
  */
 function transformRecipeCall(callPath, ctx, ds) {
   const access = resolveDesignAccess(callPath.get('callee'), ctx, 'recipes');
@@ -507,12 +539,12 @@ function transformRecipeCall(callPath, ctx, ds) {
   }
 
   let selected;
+  let select;
   try {
-    selected = perfPhase('recipe_ms', () =>
-      defineRecipeSelector(toRecipeSpec(recipe, ds.registry.systemId))(
-        staticSelection,
-      ),
-    );
+    selected = perfPhase('recipe_ms', () => {
+      select = defineRecipeSelector(toRecipeSpec(recipe, ds.registry.systemId));
+      return select(staticSelection);
+    });
   } catch (err) {
     if (err != null && Array.isArray(err.diagnostics)) {
       for (const d of err.diagnostics) {
@@ -533,6 +565,11 @@ function transformRecipeCall(callPath, ctx, ds) {
           source: fullLoc(ctx, args[0]),
           rule: err.rule ?? 'recipe.bounded-domain',
           context: err.context ?? {},
+          anchorPath: recipeAxisAnchor(callPath, err.context?.axis),
+          validatedValues:
+            select == null
+              ? null
+              : selectionAlternatives(select, staticSelection, err),
         }),
       );
       return;

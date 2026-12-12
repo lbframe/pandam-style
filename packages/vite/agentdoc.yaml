@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: bf9647e3d8baf88bf317929fa135a52019d4e9b762a1a3c974efb079f78afde2
+        sha256: 84e8b8d3815c958b783592fbe302292e19f06645db78fd4370bbc23f1e20b329
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -90,21 +90,21 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 2306c7a13692269a6aac0764aea832471a6e786d592fa575c13c8209d97b66eb
+        sha256: f7f3a602116a8395161493e764f200579710f67944958c8187bffa1afc77125d
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: 3a4a5cbfbdddea8d0e2051d1574255652bbd763ec335b3dc3615910e325dddad
+        sha256: f93561fea56924f5328ea7bf2cd9ac1f75c0d826e693281a351bb120d1a14a02
     - id: compiler-api-vite-owner-bridge
       key: requirement.compiler-api-vite-owner-bridge
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: vite-owner-bridge
-        sha256: 5489f5145d8cb18faa4bb7df27b3fd6d90b7bbfa6a7e34824ae9589e32d31c4d
+        sha256: 981f3c3dfca7f572486a939a83ad055714c3f53ecb76c10e92fdeb5a1a426db5
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
