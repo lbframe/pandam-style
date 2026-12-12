@@ -98,6 +98,13 @@ spec:
         path: docs/reference/compiler-api.md
         section: rsbuild-dev-watchfiles-placement
         sha256: 6bc48a1b5cf7d6e8cb458e7df1df3b80b6f36fff187a85d0e365ff6eeca70981
+    - id: compiler-api-dev-owner-watcher-traces
+      key: requirement.compiler-api-dev-owner-watcher-traces
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: dev-owner-watcher-traces
+        sha256: cc1aeb67b4ea107f4a71576f69f95ce94b82d800471d991af478703481cf5cd9
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -116,5 +123,6 @@ spec:
     docs:
       - packages/rsbuild/README.md
       - docs/agent-install.md
+      - docs/architecture/ag-02.2-plugin-owners.md
       - docs/architecture/adr/0010-host-adapter-isolation.md
       - packages/rsbuild/ATTRIBUTIONS.md

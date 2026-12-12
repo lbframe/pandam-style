@@ -132,6 +132,19 @@ left by the signaled owner. A replacement owner registers and cleans up on
 normal close. The fixture stops any remaining CLI process and awaits its exit
 before removing its temporary directory, including after a failed assertion.
 
+## Dev owner watcher traces
+
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, the T6.1 development fixtures
+use a runtime directory outside the project's watched roots. The trace
+matches an `agent: false` reference through the host commit and as a separate
+Project Service adds and removes its bridge entries in the same directory.
+The host retains its revision through these phases, and no watcher observation
+names a runtime path. Vite observes an added file under the project root.
+Rsbuild observes an added public file and an HMR reload, and compiles again
+after a source edit. These checks cover the default `consult` owner and the
+200 ms observation windows described in the
+[executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
+
 ## Rsbuild dev watchFiles placement
 
 On Linux with Rsbuild 2.2.11, a `dev.watchFiles` directory given relative to
