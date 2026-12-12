@@ -213,6 +213,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-operations-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-target-data-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
