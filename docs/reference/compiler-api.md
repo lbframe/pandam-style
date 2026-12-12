@@ -15,6 +15,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
 | `@pandamstyle/compiler/agent` | `startOwnerBridge` and owner bridge types for compiler integrations. |
+| `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
 | `@pandamstyle/rsbuild` | `pandamstyle(options)` Rsbuild plugin. |
