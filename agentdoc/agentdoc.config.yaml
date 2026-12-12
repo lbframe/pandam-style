@@ -1455,7 +1455,7 @@ reviewedOverrides:
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "The Rsbuild adapter attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Separate dev and production fixtures cover host revision identity, serialized requests, and withdrawal. The Linux production fixture verifies AG-02.2 T3.1 C1–C6, T3.2 and T3.4. T3.2 compares the default discovery fact with independent state and member reads for default and custom outputs. T3.1 and T3.2 check the generated entry bindings and the fixture rule's display declaration."
+    reason: "Rsbuild attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Linux fixtures cover host revision identity, serialized requests and withdrawal. Dev T3.3 attaches before shutdown and checks fresh attach after close and SIGKILL. Production covers T3.1 C1–C6, T3.2 and T3.4. T3.2 compares default discovery with independent state and member reads for default and custom output. T3.1 and T3.2 check generated entry bindings and the fixture rule's display declaration."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
@@ -1463,7 +1463,9 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: b519e3d6ee660276f624fa463f5b704e356592bb53fab518979661d78f47498c
+        sha256: 4eb99174d44c202360f6c024ded6145ded29bafd0aeddf7162bc09731629e5fd
+      - path: packages/rsbuild/test/owner-dev-child.mjs
+        sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
         sha256: a747b1d71c36b67daafd8a753cd9360d196883a40dbe242e167a35480b1569ca
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -2387,15 +2389,17 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "Vite exposes the agent option, validates grants, registers after Project Service commit and closes the bridge before session release. Linux production covers T3.1 C1–C6, T3.2 and T3.4. T3.2 compares discovery with independent state and member reads for default and custom outputs. T3.1 and T3.2 verify generated bindings and the fixture rule’s display declaration. Q6 isolates CLI caches per mode and compares SIGINT outcomes, lease, attachment, stale entries and recovery."
-    reviewWhen: "When grants, startup, bridge scope, audit exclusion, release order, watcher behavior, CLI signals or publication evidence change."
+    reason: "Vite exposes the agent option, validates grants, registers after Project Service commit and closes the bridge before session release. Linux dev T3.3 checks revision, close and SIGKILL with fresh clients. Production covers T3.1 C1–C6, T3.2 and T3.4. T3.2 compares discovery with independent state and member reads for default and custom outputs. T3.1 and T3.2 verify generated bindings and the fixture rule’s display declaration. Q6 isolates CLI caches per mode and compares SIGINT outcomes, lease, attachment, stale entries and recovery."
+    reviewWhen: "When grants, startup, bridge scope, audit exclusion, release order, dev shutdown, watcher behavior, CLI signals or publication evidence change."
     evidence:
       - path: packages/vite/src/index.js
         sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 20d0dca616e578a12b86c2a67ce043c267a01452864072f2fb3ecb13aab7ba20
+        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
+      - path: packages/vite/test/owner-dev-child.mjs
+        sha256: dd49857c97451e24858620d13def78cc9eef9f745a4e54c24d60446420de95e4
       - path: packages/vite/test/owner-build-child.mjs
         sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
   - fact: requirement-satisfaction
@@ -2406,7 +2410,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 20d0dca616e578a12b86c2a67ce043c267a01452864072f2fb3ecb13aab7ba20
+        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
