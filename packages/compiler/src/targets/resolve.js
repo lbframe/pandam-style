@@ -217,67 +217,151 @@ function packageRoot(file, name) {
   }
 }
 
-function packageIdentity(requireFrom, name, entry, files) {
-  const resolved = requireFrom.resolve(entry);
-  const root = packageRoot(resolved, name);
-  if (root == null) return { version: null, digest: null };
+const DATA_FILES = Object.freeze({
+  browserslist: ['index.js', 'node.js', 'parse.js'],
+  'caniuse-lite': [
+    'data/agents.js',
+    'data/browsers.js',
+    'data/browserVersions.js',
+  ],
+  'electron-to-chromium': ['versions.js'],
+  'baseline-browser-mapping': [],
+});
+
+function packageIdentity(name, read) {
   const hash = crypto.createHash('sha256');
-  for (const file of ['package.json', ...files]) {
+  let version;
+  for (const file of ['package.json', ...DATA_FILES[name]]) {
+    const bytes = read(file);
+    if (!ArrayBuffer.isView(bytes))
+      throw new Error(`Missing target data: ${name}/${file}`);
+    if (file === 'package.json') {
+      const manifest = JSON.parse(Buffer.from(bytes).toString('utf8'));
+      if (manifest.name !== name || typeof manifest.version !== 'string')
+        throw new Error(`Invalid target data identity: ${name}`);
+      version = manifest.version;
+    }
     hash.update(`${file}\0`);
-    hash.update(fs.readFileSync(path.join(root.dir, file)));
+    hash.update(bytes);
     hash.update('\0');
   }
-  return {
-    version: root.version,
-    digest: `sha256:${hash.digest('hex')}`,
-    dir: root.dir,
+  return Object.freeze({ version, digest: `sha256:${hash.digest('hex')}` });
+}
+
+function installedReaders() {
+  const fromCompiler = createRequire(import.meta.url);
+  const list = packageRoot(
+    fromCompiler.resolve('browserslist'),
+    'browserslist',
+  );
+  const fromList = createRequire(path.join(list.dir, 'index.js'));
+  const entries = {
+    'caniuse-lite': 'caniuse-lite/dist/unpacker/agents',
+    'electron-to-chromium': 'electron-to-chromium/versions',
+    'baseline-browser-mapping': 'baseline-browser-mapping',
+  };
+  return (name) => {
+    const root =
+      name === 'browserslist'
+        ? list
+        : packageRoot(fromList.resolve(entries[name]), name);
+    return root == null
+      ? null
+      : (file) => fs.readFileSync(path.join(root.dir, file));
   };
 }
 
-let identityCache = null;
-
-/** Versions and digests of the data packages actually loaded. */
-export function dataPackages() {
-  if (identityCache != null) return identityCache;
-  const fromCompiler = createRequire(import.meta.url);
-  const list = packageIdentity(fromCompiler, 'browserslist', 'browserslist', [
-    'index.js',
-    'node.js',
-    'parse.js',
-  ]);
-  const fromList = createRequire(path.join(list.dir, 'index.js'));
-  const packages = {
-    browserslist: { version: list.version, digest: list.digest },
-    'caniuse-lite': packageIdentity(
-      fromList,
-      'caniuse-lite',
-      'caniuse-lite/dist/unpacker/agents',
-      ['data/agents.js', 'data/browsers.js', 'data/browserVersions.js'],
+function readDataPackages(reader) {
+  const packages = Object.freeze(
+    Object.fromEntries(
+      Object.keys(DATA_FILES).map((name) => {
+        const read = reader(name);
+        return [
+          name,
+          read == null
+            ? Object.freeze({ version: null, digest: null })
+            : packageIdentity(name, read),
+        ];
+      }),
     ),
-    'electron-to-chromium': packageIdentity(
-      fromList,
-      'electron-to-chromium',
-      'electron-to-chromium/versions',
-      ['versions.js'],
-    ),
-    'baseline-browser-mapping': packageIdentity(
-      fromList,
-      'baseline-browser-mapping',
-      'baseline-browser-mapping',
-      [],
-    ),
-  };
-  for (const key of Object.keys(packages)) {
-    const { version, digest } = packages[key];
-    packages[key] = { version, digest };
-  }
-  identityCache = Object.freeze({
+  );
+  return Object.freeze({
     packages,
     pinned: Object.entries(DATA_PINS).every(
       ([name, version]) => packages[name].version === version,
     ),
   });
-  return identityCache;
+}
+
+let identityCache = null;
+
+/** Projected bytes take the same identity path, without install resolution. */
+export function dataPackages(captured) {
+  if (captured !== undefined) {
+    return readDataPackages((name) => (file) => {
+      const files =
+        captured != null && Object.hasOwn(captured, name)
+          ? captured[name]
+          : null;
+      const value =
+        files != null && Object.hasOwn(files, file) ? files[file] : null;
+      return typeof value === 'string'
+        ? Buffer.from(value, 'base64')
+        : undefined;
+    });
+  }
+  return (identityCache ??= readDataPackages(installedReaders()));
+}
+
+/** Called in the trusted owner. The worker receives only these fixed files. */
+export function captureTargetDataPackages() {
+  const reader = installedReaders();
+  return Object.freeze(
+    Object.fromEntries(
+      Object.keys(DATA_FILES).map((name) => {
+        const read = reader(name);
+        if (read == null)
+          throw new Error(`Missing target data package: ${name}`);
+        return [
+          name,
+          Object.freeze(
+            Object.fromEntries(
+              ['package.json', ...DATA_FILES[name]].map((file) => [
+                file,
+                read(file).toString('base64'),
+              ]),
+            ),
+          ),
+        ];
+      }),
+    ),
+  );
+}
+
+/** Verify the successful resolution already made by the revision owner. */
+export function verifyTargetProjection(
+  resolution,
+  input,
+  captured,
+  expectedDigest,
+) {
+  // Missing bytes must not enter the normal dataPackages() route.
+  const observed = dataPackages(captured ?? null);
+  const { digest, ...body } = resolution.record;
+  if (
+    digest !== expectedDigest ||
+    digest !== sha256(stableJson(body)) ||
+    body.provenance.inputDigest !== sha256(stableJson(input ?? null)) ||
+    observed.pinned !== body.data.pinned ||
+    Object.entries(observed.packages).some(
+      ([name, value]) =>
+        value.version !== body.data[name]?.version ||
+        value.digest !== body.data[name]?.digest,
+    )
+  ) {
+    throw new Error('Target projection does not match the owner revision');
+  }
+  return deepFreeze(resolution);
 }
 
 // ------------------------------------------------------------- resolution --
