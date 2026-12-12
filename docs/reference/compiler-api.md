@@ -96,6 +96,12 @@ under a non-root UID.
 
 [AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
 
+On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
+observes the same `SIGINT` termination with `agent: false` and with an attached
+owner. A fresh `session.attach` reports `owner-unreachable` for the entries
+left by the signaled owner. A replacement owner registers and cleans up on
+normal close.
+
 ## Compiler Project Service
 
 `createProjectSession` is a programmatic compiler SDK, not a project discovery,

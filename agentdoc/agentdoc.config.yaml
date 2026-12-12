@@ -2379,15 +2379,15 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations. The production fixture verifies AG-02.2 T3.1 C1–C6 and T3.4 on Linux through independent host, attach, provenance and member-read observations."
-    reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion, release order or publication proof changes."
+    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations. The production fixture verifies AG-02.2 T3.1 C1–C6 and T3.4 on Linux through independent host, attach, provenance and member-read observations. The Linux Q6 CLI fixture uses distinct caches for both modes and compares SIGINT termination after observing the lease and attach state. It checks stale registration and recovery after the signal."
+    reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion, release order, CLI signal proof or publication proof changes."
     evidence:
       - path: packages/vite/src/index.js
         sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 698480804b839bdd42c64d832362a3abe407012b7fe1ba2294a691d88cc818df
+        sha256: 219296c7720d825d8354df112bf05847431ba1e219ca98e0c7e258421b83d369
       - path: packages/vite/test/owner-build-child.mjs
         sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
   - fact: requirement-satisfaction
