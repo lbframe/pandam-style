@@ -248,6 +248,7 @@ function inspectRootWorkspace(repoRoot, findings) {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   const expectedWorkspaces = [
     { path: 'packages/compiler', name: '@pandamstyle/compiler' },
+    { path: 'packages/agent', name: '@pandamstyle/agent' },
     { path: 'packages/core', name: '@pandamstyle/core' },
     { path: 'packages/vite', name: '@pandamstyle/vite' },
     { path: 'packages/next', name: '@pandamstyle/next' },
