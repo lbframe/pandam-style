@@ -2684,6 +2684,10 @@ export function createProjectSession(config) {
         analyseCoveredFiles(closure, active),
       );
       active.analysisCoverage = analysis.coverage;
+      active.usageCoverage = {
+        covered: analysis.coveredFiles,
+        clean: analysis.outputs.map(({ file }) => file),
+      };
       active.coverageStage = 'analysed';
       if (analysis.failures.length > 0) throw new PmsError(analysis.failures);
       if (!analysis.consistency.ok) {
@@ -4971,6 +4975,22 @@ export function createProjectSession(config) {
           ? canonicalAuditMeta(canonicalAuditOf(active))
           : null,
       };
+    },
+
+    /** Read only units confirmed by the active revision's analysis. */
+    _usageFacts() {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const { covered, clean } = active.usageCoverage;
+      const cleanKeys = new Set(clean);
+      return covered
+        .filter((file) => file !== state.generatedModulePath)
+        .map((file) => ({
+          file,
+          units: cleanKeys.has(file)
+            ? state.fileStates.get(file).semanticUnits
+            : null,
+        }));
     },
 
     /**

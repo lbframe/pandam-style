@@ -1454,7 +1454,8 @@ qualification('direct Next webpack owner', () => {
     expect(response.status).toBe(200);
     await host.wait('committed');
     const messages = [];
-    const webSocket = new WebSocket(`ws://127.0.0.1:${host.port}/_next/hmr`);
+    const hmrUrl = `ws://127.0.0.1:${host.port}/_next/hmr`;
+    const webSocket = new WebSocket(hmrUrl);
     webSocket.addEventListener('message', (message) =>
       messages.push(JSON.parse(message.data)),
     );
@@ -1462,6 +1463,7 @@ qualification('direct Next webpack owner', () => {
       const sync = await host.until(() =>
         messages.find((message) => message.type === 'sync'),
       );
+      expect(sync.hash).toMatch(/\S/);
       const beforeEdit = host.events().length;
       const beforeEditMessages = messages.length;
       const client = path.join(project.root, 'app/client.jsx');
@@ -1484,7 +1486,7 @@ qualification('direct Next webpack owner', () => {
             (message) => message.type === 'built' && message.hash !== sync.hash,
           ),
       );
-      expect(built.hash).toBeTruthy();
+      expect(built.hash).toMatch(/\S/);
       expect(built.errors).toEqual([]);
       const committed = await host.until(() =>
         host
@@ -1501,6 +1503,20 @@ qualification('direct Next webpack owner', () => {
       ]);
       const status = await dispatch('session.status');
       expect(status.identities.revision).toEqual(committed.revision);
+      // Next broadcasts sync when a client connects. Read that frame on
+      // the original socket so earlier edit frames have arrived in order.
+      const beforeSync = messages.length;
+      const probe = new WebSocket(hmrUrl);
+      try {
+        const afterEdit = await host.until(() =>
+          messages.slice(beforeSync).find((message) => message.type === 'sync'),
+        );
+        expect(afterEdit.hash).toMatch(/\S/);
+        expect(afterEdit.hash).not.toBe(sync.hash);
+        expect(afterEdit.errors).toEqual([]);
+      } finally {
+        probe.close();
+      }
       // One edit can trigger several builds on the same revision. Require the
       // full quiet interval after the last compiler and browser activity.
       let quietSince;
@@ -1561,8 +1577,14 @@ qualification('direct Next webpack owner', () => {
             [
               'building',
               'built',
+              'addedPage',
+              'removedPage',
               'reloadPage',
               'serverComponentChanges',
+              'middlewareChanges',
+              'clientChanges',
+              'serverOnlyChanges',
+              'staticParamsChanged',
             ].includes(message.type),
           ),
       ).toEqual([]);
