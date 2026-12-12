@@ -209,6 +209,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/definition-fingerprints-test.js',
         'packages/compiler/__tests__/pandamstyle/semantic-invalidation-test.js',
         'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
+        'packages/compiler/__tests__/pandamstyle/project-candidate-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
         'packages/compiler/__tests__/pandamstyle/source-map-test.js',
         // CE-01.1 browser targets.
