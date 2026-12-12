@@ -94,6 +94,16 @@ and verify that a missing or mode-`000` stylesheet leaves the discovery
 metadata intact while the member read fails. The permissions control runs
 under a non-root UID.
 
+`discover.artifacts` reads the default `.pandamstyle/` output and its state
+record. A build with `outDir: 'generated'` leaves that observation at
+`unknown` with reason `requires-config` if the default state is absent. If a
+default build published earlier, discovery still reports that earlier
+generation and publisher. Read members at the configured path to verify the
+custom output. Both production fixtures exercise this behavior in T3.2.
+The T3.1 and T3.2 fixtures also load the generated module to check the entry's
+bindings and parse the stylesheet to check the expected display declaration
+on the fixture's CSS rule.
+
 [AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
 
 On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
