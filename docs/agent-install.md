@@ -59,6 +59,11 @@ edits and report the mismatch.
    as direct dependencies. `core` is imported by generated runtime output;
    `compiler/config` is imported by a design-system definition. Add them
    directly so Plug'n'Play and non-hoisting package managers can resolve them.
+   For [machine-readable validation](#expected-checks), also add
+   `@pandamstyle/agent` as a direct dev dependency at the exact installed
+   version of `@pandamstyle/compiler`. This package provides the local
+   `pandamstyle-agent` binary. If the matching package is unavailable, report
+   that check as unavailable and continue the host checks.
 3. Add the host package integration to the existing config without replacing
    unrelated plugins or config callbacks. Create a design-system definition
    only if none exists; use the project's vocabulary and never invent a visual
@@ -81,8 +86,12 @@ npm install @pandamstyle/core@alpha
 npm install --save-dev @pandamstyle/compiler@alpha @pandamstyle/vite@alpha
 ```
 
-Keep `@alpha` on every direct PandamStyle package during Alpha 1, or pin all
-packages to the exact version `0.1.0-alpha.1`. Do not rely on bare package
+For example, when the resolved compiler version is `0.1.0-alpha.1`, install
+the validation CLI with `npm install --save-dev --save-exact @pandamstyle/agent@0.1.0-alpha.1`.
+
+During Alpha 1, use `@alpha` for core, compiler and the host package or pin
+all three to `0.1.0-alpha.1`. Keep the CLI pin aligned with the compiler
+whenever the lockfile changes. Do not rely on bare package
 requests or treat npm's `latest` tag as the stable PandamStyle channel. The
 first stable PandamStyle release will make `latest` authoritative for stable
 installation.
