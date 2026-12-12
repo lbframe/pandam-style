@@ -32,6 +32,7 @@ export {
 export {
   beginGeneration,
   digestOfTree,
+  readPublishedGenerationMembers,
   withGeneration,
 } from '../../packages/compiler/src/artifacts/publication/transaction.js';
 export { generateDesignSystemModule } from '../../packages/compiler/src/artifacts/javascript/design-module.js';
