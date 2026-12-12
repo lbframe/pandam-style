@@ -1003,7 +1003,7 @@ describe('AG-01.1 oversized values inside records (I11, T14)', () => {
     }
   });
 
-  test('a diagnostic: a context array of 256 strings of 16 KiB', async () => {
+  test('a diagnostic: an oversized condition candidate prefix', async () => {
     const base = openProject('valid');
     const project = await openAgentProject('valid', {
       definition: definitionWith(base, (definition) => {
@@ -1021,14 +1021,19 @@ describe('AG-01.1 oversized values inside records (I11, T14)', () => {
       const rev = await project.revision();
       for (const view of ['compact', 'detail']) {
         const response = await project.dispatch('check', { rev }, { view });
-        const { entry } = await expectWithheld(
+        const { entry, parsed } = await expectWithheld(
           project,
           response,
           { kind: 'diagnostic', index: 0 },
           rev,
         );
         expect(entry.code).toBe('PMS_UNKNOWN_CONDITION');
-        expect(entry.bytes).toBeGreaterThan(12000000);
+        const limit = view === 'compact' ? 8 : 32;
+        expect(parsed.context).not.toHaveProperty('admitted');
+        expect(parsed.candidates).toHaveLength(limit);
+        expect(parsed.candidatesTotal).toBeGreaterThanOrEqual(256);
+        expect(parsed.candidatesTruncated).toBe(true);
+        expect(entry.bytes).toBeLessThan(limit * 16384 + 8192);
       }
     } finally {
       await project.close();
