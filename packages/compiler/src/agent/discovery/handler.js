@@ -25,7 +25,7 @@ async function compute(ctx, input, offset, limit, operation) {
     ctx.input.rev,
     operation,
     ctx.beforeStart,
-    usageFilter !== undefined,
+    { observeUsage: usageFilter !== undefined },
   );
   return {
     identities,
@@ -93,7 +93,7 @@ async function usageAt(ctx, selector, operation) {
     ctx.input.rev,
     operation,
     ctx.beforeStart,
-    true,
+    { observeUsage: true },
   );
   const usage = observedUsage(value);
   const entityIndex = value.select(selector).index;
