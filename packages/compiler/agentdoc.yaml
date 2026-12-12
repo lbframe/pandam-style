@@ -55,7 +55,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: bf9647e3d8baf88bf317929fa135a52019d4e9b762a1a3c974efb079f78afde2
+        sha256: 84e8b8d3815c958b783592fbe302292e19f06645db78fd4370bbc23f1e20b329
     - id: agent-repair-read-the-diagnostic
       key: requirement.agent-repair-read-the-diagnostic
       value: implemented
