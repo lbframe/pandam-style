@@ -172,6 +172,17 @@ function pushDiag(ctx, diag) {
   ctx.diags.push(diag);
 }
 
+function importAnchor(stmt) {
+  if (stmt.node.importKind === 'type' || stmt.node.importKind === 'typeof')
+    return null;
+  const bindings = stmt.node.specifiers
+    .filter(
+      (spec) => spec.importKind !== 'type' && spec.importKind !== 'typeof',
+    )
+    .map((spec) => spec.local.name);
+  return bindings.length === 0 ? null : ['import', ...bindings];
+}
+
 function helperOf(binding, namespaceChain = []) {
   if (binding?.kind === 'namespace') {
     const members = new Map();
@@ -265,9 +276,11 @@ export function readStaticModuleFacts(programPath, ctx) {
               message: `No unambiguous export "${exported}" is forwarded by "${source}".`,
               source: locationOf(stmt, ctx),
               rule: 'module.forwarding',
+              anchorPath: importAnchor(stmt),
               context: {
                 source,
                 exported,
+                local: spec.local.name,
                 reason: 'missing-or-ambiguous-export',
                 forwardingIssues: resolved.issues,
                 repairShape:
@@ -293,6 +306,7 @@ export function readStaticModuleFacts(programPath, ctx) {
               `(${pattern.reason}). Styles must go through the PandamStyle exports.`,
             source: locationOf(stmt, ctx),
             rule: 'profile.closed.imports',
+            anchorPath: importAnchor(stmt),
             context: { source, reason: pattern.reason },
           }),
         );
