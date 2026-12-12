@@ -14,26 +14,64 @@ import { createProjectSession } from '@pandamstyle/compiler';
 import { startOwnerBridge } from '@pandamstyle/compiler/agent';
 import { createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
 
-export function ownerWatchTrace(runtime) {
+export function ownerWatchTrace(runtime, auditDir) {
   const events = [];
   return {
     record(kind, ...details) {
       events.push([kind, ...details]);
     },
-    snapshot(phase) {
+    snapshot(phase, check = assert.ok) {
       for (const event of events) {
         for (const value of event.slice(1)) {
           if (typeof value !== 'string' || !path.isAbsolute(value)) continue;
-          const relative = path.relative(runtime, value);
-          assert.ok(
-            relative === '..' || relative.startsWith('..' + path.sep),
-            `${phase}: watcher observation names runtime: ${JSON.stringify(event)}`,
-          );
+          for (const [label, directory] of [
+            ['runtime', runtime],
+            ['audit', auditDir],
+          ]) {
+            if (directory == null) continue;
+            const relative = path.relative(directory, value);
+            check(
+              relative === '..' || relative.startsWith('..' + path.sep),
+              `${phase}: watcher observation names ${label}: ${JSON.stringify(event)}`,
+            );
+          }
         }
       }
       return events.map((event) => JSON.stringify(event)).sort();
     },
   };
+}
+
+export async function verifyMaterializedAudit({
+  auditDir,
+  audit,
+  revision,
+  generationId,
+  coveredRoots,
+}) {
+  assert.equal(audit.outcome, 'success', JSON.stringify(audit.failure));
+  assert.deepEqual(audit.identities.revision, revision);
+  const receipt = audit.result;
+  assert.equal(receipt.receiptKind, 'pandamstyle-audit-receipt');
+  assert.equal(receipt.location, 'audit-directory');
+  assert.deepEqual(receipt.revision, revision);
+  assert.equal(receipt.generationId, generationId);
+  const name = `coverage-rev-${revision.revisionId}.json`;
+  const file = path.join(auditDir, name);
+  assert.equal(receipt.path, file);
+  assert.deepEqual(await fs.readdir(auditDir), [name]);
+  assert.ok((await fs.lstat(file)).isFile());
+  const bytes = await fs.readFile(file);
+  assert.equal(bytes.length, receipt.bytes);
+  assert.equal(
+    createHash('sha256').update(bytes).digest('hex'),
+    receipt.sha256,
+  );
+  const document = JSON.parse(bytes);
+  assert.equal(document.documentKind, 'pandamstyle-coverage-report');
+  assert.equal(document.revisionId, revision.revisionId);
+  assert.equal(document.generationId, generationId);
+  assert.deepEqual(document.coveredRoots, coveredRoots);
 }
 
 async function assertEntries(runtimeDir, revision, root, host) {
@@ -72,6 +110,9 @@ export async function verifyRuntimeRegistration({
   disabled,
   trace,
   checkHost,
+  materializeAudit,
+  assertTraceEqual = assert.deepEqual,
+  assertObservation,
 }) {
   const initial = disabled
     ? []
@@ -79,9 +120,9 @@ export async function verifyRuntimeRegistration({
   const phases = {};
   const sample = async (phase, expected) => {
     await delay(200);
-    await checkHost();
+    phases[phase] = trace.snapshot(phase, assertObservation);
+    await checkHost(phase, phases[phase]);
     assert.deepEqual((await entries()).sort(), expected, phase);
-    phases[phase] = trace.snapshot(phase);
   };
   await sample('commit', initial);
 
@@ -119,7 +160,17 @@ export async function verifyRuntimeRegistration({
       );
       assert.deepEqual(attached.identities.revision, second);
       const added = await assertEntries(runtimeDir, second, sibling, host);
-      await sample('second owner present', [...initial, ...added].sort());
+      const both = [...initial, ...added].sort();
+      await sample('second owner present', both);
+      if (materializeAudit) {
+        await materializeAudit();
+        await sample('audit operation', both);
+        assertTraceEqual(
+          phases['audit operation'],
+          phases['second owner present'],
+          'audit phase changed the trace',
+        );
+      }
     } finally {
       await bridge.close();
     }
@@ -143,12 +194,12 @@ export async function verifyRuntimeRegistration({
       .some((line) => line.endsWith(`@pandamstyle-output-${lease}`)),
     'second owner output lease released',
   );
-  assert.deepEqual(
+  assertTraceEqual(
     phases['second owner present'],
     phases.commit,
     'entry creation changed the trace',
   );
-  assert.deepEqual(
+  assertTraceEqual(
     phases['second owner removed'],
     phases.commit,
     'entry removal changed the trace',

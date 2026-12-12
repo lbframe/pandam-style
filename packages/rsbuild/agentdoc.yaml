@@ -104,7 +104,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: dev-owner-watcher-traces
-        sha256: ba08a15e2e25202d8e05b68ca54ee387935e7e1cab7722196277bbf7b0014ade
+        sha256: ad27cb9f61d5d05b7fe9da36b3d587f08214b608aa4b279969fb8d9801ee5184
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented

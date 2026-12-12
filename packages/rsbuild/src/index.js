@@ -124,40 +124,47 @@ function inside(root, file) {
   );
 }
 
-function ignoreGeneratedWatchPaths(config, root, generatedPaths) {
-  const existing = config.watchOptions?.ignored;
-  const generated = generatedPaths.map((entry) => {
-    const absolute = path.resolve(root, entry);
-    // A trailing star marks atomic-write temporary files, which do not exist
-    // yet and therefore cannot be canonicalized through the filesystem.
-    return absolute.endsWith('*') ? absolute : canonical(absolute);
-  });
-  const ignored = (entry) => {
-    const absolute = canonical(path.resolve(root, entry));
-    if (
-      generated.some((item) =>
-        item.endsWith('*')
-          ? absolute.startsWith(item.slice(0, -1))
-          : absolute === item || inside(item, absolute),
-      )
-    )
-      return true;
-    if (typeof existing === 'function') return existing(entry);
-    if (existing instanceof RegExp) {
-      existing.lastIndex = 0;
-      return existing.test(absolute.split(path.sep).join('/'));
-    }
-    return false;
-  };
+function generatedWatchPaths(output) {
+  const prefix = path.join(path.dirname(output), `.${path.basename(output)}`);
+  const state = `${prefix}.pms-state.json`;
+  const pending = `${prefix}.pms-state.pending.json`;
+  return [
+    output,
+    `${prefix}.pms-staging`,
+    `${prefix}.pms-backup`,
+    `${prefix}.pms-audit`,
+    state,
+    `${state}.tmp`,
+    pending,
+    `${pending}.tmp`,
+  ];
+}
 
+function ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated) {
+  const existing = config.watchOptions?.ignored;
   config.watchOptions ??= {};
   if (typeof existing === 'function' || existing instanceof RegExp) {
-    config.watchOptions.ignored = ignored;
+    config.watchOptions.ignored = (entry) => {
+      const absolute = path.resolve(root, entry);
+      const resolved = canonical(absolute);
+      if (isGenerated(absolute) || isGenerated(resolved)) return true;
+      if (typeof existing === 'function') return existing(entry);
+      existing.lastIndex = 0;
+      return existing.test(resolved.split(path.sep).join('/'));
+    };
     return;
   }
   const patterns =
     existing == null ? [] : Array.isArray(existing) ? existing : [existing];
-  config.watchOptions.ignored = [...patterns, ...generatedPaths];
+  // Watchpack interprets strings as globs. Keep caller globs intact and
+  // encode metacharacters in the compiler's literal filesystem paths.
+  const literals = generatedPaths.map((entry) =>
+    entry
+      .split(path.sep)
+      .join('/')
+      .replace(/[*?[\]{}]/g, (char) => `\\x${char.charCodeAt(0).toString(16)}`),
+  );
+  config.watchOptions.ignored = [...patterns, ...literals];
 }
 
 function fail(code, message, context = {}) {
@@ -256,6 +263,9 @@ export function pandamstyle(options = {}) {
       const output = canonical(
         path.resolve(root, input.outDir ?? '.pandamstyle'),
       );
+      const generatedPaths = generatedWatchPaths(output);
+      const isGenerated = (file) =>
+        generatedPaths.some((entry) => inside(entry, file));
       const designFile = path.join(
         output,
         input.designSystemFile ?? 'design.pandamstyle.js',
@@ -826,26 +836,7 @@ export function pandamstyle(options = {}) {
           // bundle with error stubs that can destroy its reload client.
           config.optimization ??= {};
           config.optimization.emitOnErrors = false;
-          const outputBase = path.basename(output);
-          const parent = path.dirname(output);
-          const currentState = path.join(
-            parent,
-            `.${outputBase}.pms-state.json`,
-          );
-          const pendingState = path.join(
-            parent,
-            `.${outputBase}.pms-state.pending.json`,
-          );
-          ignoreGeneratedWatchPaths(config, root, [
-            output,
-            path.join(parent, `.${outputBase}.pms-staging`),
-            path.join(parent, `.${outputBase}.pms-backup`),
-            path.join(parent, `.${outputBase}.pms-audit`),
-            currentState,
-            `${currentState}.tmp-*`,
-            pendingState,
-            `${pendingState}.tmp-*`,
-          ]);
+          ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         }
         const destination = canonical(config.output.path);
         distPaths.add(environment.distPath);
@@ -939,7 +930,7 @@ export function pandamstyle(options = {}) {
           // File notifications are host evidence only. Advancing the service
           // here would race a prepared compilation; begin() alone applies it.
           const notify = (file) => {
-            if (isClosing()) return;
+            if (isClosing() || isGenerated(file)) return;
             const owned = covered(file) || observedFiles.has(file);
             if (!owned && file !== definitionFile && !pendingDiscovery) return;
             if (owned) pendingFiles.add(file);
@@ -976,7 +967,7 @@ export function pandamstyle(options = {}) {
                     notify(target);
                     return;
                   }
-                  if (!isLocal(target) || !SOURCE.test(target)) return;
+                  if (isGenerated(target) || !isLocal(target)) return;
                   if (event === 'rename') pendingDiscovery = true;
                   notify(target);
                 });
@@ -990,11 +981,14 @@ export function pandamstyle(options = {}) {
             // resources only. The Service still owns source discovery.
             const directories = new Map();
             const refreshDirectories = (base) => {
-              if (!fs.existsSync(base)) return;
+              if (isGenerated(base) || !fs.existsSync(base)) return;
               if (!directories.has(base)) {
                 const watcher = fs.watch(base, (event, file) => {
                   if (!file || isClosing()) return;
                   const target = path.join(base, String(file));
+                  // Publication renames directories under the source root.
+                  // Filter before refresh can mark source discovery pending.
+                  if (isGenerated(target)) return;
                   if (event === 'rename') {
                     const wasDirectory = directories.has(target);
                     let isDirectory = false;
@@ -1017,8 +1011,7 @@ export function pandamstyle(options = {}) {
                 withFileTypes: true,
               })) {
                 if (entry.isDirectory() && entry.name !== 'node_modules') {
-                  const child = path.join(base, entry.name);
-                  if (!inside(output, child)) refreshDirectories(child);
+                  refreshDirectories(path.join(base, entry.name));
                 }
               }
               for (const [watched, watcher] of directories) {
@@ -1032,7 +1025,12 @@ export function pandamstyle(options = {}) {
             refreshDirectories(sourceRoot);
           };
           watchObservedFile = (file) => {
-            if (watchedObservedFiles.has(file) || !fs.existsSync(file)) return;
+            if (
+              isGenerated(file) ||
+              watchedObservedFiles.has(file) ||
+              !fs.existsSync(file)
+            )
+              return;
             watchedObservedFiles.add(file);
             watchers.push(
               fs.watch(path.dirname(file), (_event, name) => {
