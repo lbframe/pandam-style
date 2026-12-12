@@ -198,7 +198,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The packed Next qualification checks Turbopack agent ownership and publication in separate development and strict processes. This override pins verification source."
+    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The packed Next qualification incorporates direct webpack owner tests and checks Turbopack agent ownership and publication in separate development and strict processes. The semantic-dev route recovery row checks HTTP, browser CSS bound to the accepted snapshot and unchanged canonical and revision identity. This override pins verification source."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -212,9 +212,9 @@ reviewedOverrides:
       - path: tools/pms/step-contracts.js
         sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
       - path: tools/pms/qualify-next.mjs
-        sha256: 0904fc7c3456c1f1ab02cda27e38a3716f3f4f5c3234fc835631e2b439d93c7f
+        sha256: a0d3ba475de327f5e9d49a87ce05591bf0ad3629d2a69d00b81a61b6f27a065e
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 0b4047eaa04df725af8b6d509675445cefedbe805a7be1aa8a69aad90725b947
+        sha256: a0c9f5430b8d3dc467b65ea456de967feeb424188e0cb9d185e7d5ea0ff62b46
       - path: tools/pms/qualify-next-turbopack-agent.mjs
         sha256: 640980287af6411d63eaa02e406de683eec0241ae18274cecd2eea915bac55f1
   - fact: requirement-satisfaction

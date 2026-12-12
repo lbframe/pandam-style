@@ -1084,10 +1084,12 @@ export class BrowserProbe {
     for (let attempt = 0; attempt < 4; attempt++) {
       const operation = attempt === 0 && reload ? 'reload' : 'goto';
       try {
-        if (operation === 'reload')
-          await page.reload({ waitUntil: 'domcontentloaded' });
-        else await page.goto(url, { waitUntil: 'domcontentloaded' });
-        return;
+        const options = { waitUntil: 'domcontentloaded' };
+        const response =
+          operation === 'reload'
+            ? await page.reload(options)
+            : await page.goto(url, options);
+        return response;
       } catch (error) {
         if (
           attempt === 3 ||
@@ -3803,8 +3805,19 @@ export default function Page() { return <Added />; }
       '#error-boundary',
     );
     assert(Object.values(boundary.cssVariables).includes('27px'));
+    // Leave the observed error document before deleting its route. Its dev
+    // client can otherwise reload /fail while the harness is navigating to /.
+    await lane.browser.navigate('about:blank');
+    assert.equal(lane.browser.page.url(), 'about:blank');
     await run.remove('app/fail/page.jsx');
-    await lane.browser.reloadHealthy();
+    const recoveryResponse = await lane.browser.reloadHealthy();
+    assert.equal(recoveryResponse?.status(), 200);
+    const recovered = await lane.browser.expectBoundSnapshot(
+      previous.descriptor,
+      { text: server.label, opacity: String(server.opacity), padding: '27px' },
+    );
+    assert.equal(recovered.href, new URL('/', lane.origin).href);
+    assert.notEqual(recovered.boot, boundary.boot);
     current = await lane.state();
     assert.equal(current.canonical.identity, previous.canonical.identity);
     assert.deepEqual(current.status.revision, previous.status.revision);
@@ -3815,6 +3828,8 @@ export default function Page() { return <Added />; }
       missing,
       failedRouteStatus: failed.status,
       boundary,
+      recoveredRouteStatus: recoveryResponse.status(),
+      recovered,
     };
   });
 

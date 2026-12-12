@@ -127,6 +127,15 @@ Run the full required qualification from the repository root with
 qualification phase; this repository currently keeps its root workspace
 private.
 
+## Next semantic-dev route recovery
+
+T24 checks the empty route, not-found route and error boundary in Chrome. It
+leaves the observed error document before deleting its route so that Fast
+Refresh cannot race the intentional navigation home. Recovery requires the
+HTTP readiness check, a fresh browser document with status 200, computed
+styles from the exact accepted snapshot, and the same canonical files and
+semantic revision.
+
 ## Next Turbopack agent qualification
 
 The Next qualification includes separate agent rows for Turbopack
