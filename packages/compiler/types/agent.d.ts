@@ -22,7 +22,8 @@ export interface OwnerBridgeOptions {
   /** Defaults to consult. An explicit grant list must include consult. */
   readonly grants?: readonly AgentBridgeGrant[];
   /** Shared owner budgets for candidate jobs and retained results.
-   * Omitted keys use server defaults.
+   * Omitted keys use server defaults. A bridge restarted after close uses
+   * its own limits when no other binding is using the candidate manager.
    */
   readonly candidateLimits?: {
     readonly capacity?: number;

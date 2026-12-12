@@ -151,37 +151,28 @@ async function assertCandidateCli(action, input, envelope, status) {
   assert.deepEqual(stdout, Buffer.from(JSON.stringify(envelope) + '\\n'));
 }
 
-async function withCandidateOwner(candidateLimits, run) {
-  const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
+async function withCandidateOwner(session, candidateLimits, run) {
   const options = { session, host: 'vite', grants: ['consult', 'simulate'], candidateLimits };
   const workspace = client.createWorkspaceBinding({ projectDir: rootDir });
+  let owner;
   try {
-    await session.initialize();
-    const owner = await agent.startOwnerBridge({
+    owner = await agent.startOwnerBridge({
       ...options, registry: null, runtimeDir: path.join(rootDir, 'private-option'),
     });
     assert.equal(owner.started, true, JSON.stringify(owner));
-    try {
-      const capability = workspace.mintCapability({ grants: ['consult'] });
-      const dispatch = (operation, input) =>
-        workspace.dispatch({ operation, protocolVersion: 1, input }, { capability });
-      const attached = await dispatch('session.attach', { protocolVersions: [1] });
-      assert.equal(attached.outcome, 'success');
-      const rev = attached.identities.revision;
-      assert.equal((await session.validate(rev)).ok, true);
-      await run((action, input) => dispatch('candidate.' + action, input), { rev, changes: candidateChanges() });
-      await assert.rejects(agent.startOwnerBridge({
-        ...options, candidateLimits: { capacity: 0 },
-      }), { name: 'TypeError', message: 'Invalid host candidate limit: capacity' });
-    } finally {
-      try {
-        await workspace.dispose();
-      } finally {
-        await owner.close();
-      }
-    }
+    const capability = workspace.mintCapability({ grants: ['consult'] });
+    const dispatch = (operation, input) =>
+      workspace.dispatch({ operation, protocolVersion: 1, input }, { capability });
+    const attached = await dispatch('session.attach', { protocolVersions: [1] });
+    assert.equal(attached.outcome, 'success');
+    return await run((action, input) => dispatch('candidate.' + action, input), attached.identities);
   } finally {
-    await session.close();
+    try {
+      await workspace.dispose();
+    } finally {
+      if (owner?.started) await owner.close();
+    }
+    assert.deepEqual(fs.readdirSync(path.join(process.env.XDG_RUNTIME_DIR, 'pandamstyle')), []);
   }
 }
 
@@ -195,12 +186,34 @@ async function assertCandidateLimit(dispatch, input, reason, retry) {
   await assertCandidateCli('create', input, envelope, 30);
 }
 
-if (process.version === 'v22.22.0') {
+async function assertCandidateRebind(session) {
+  const defaults = {
+    capacity: 4, concurrency: 1, timeoutMs: 30000, heapMb: 512,
+    snapshotBytes: 16 * 1024 ** 2, resultBytes: 8 * 1024 ** 2, idleMs: 600000,
+  };
   const limits = {
     capacity: 1, concurrency: 2, timeoutMs: 60000, heapMb: 768,
     snapshotBytes: 32 * 1024 ** 2, resultBytes: 16 * 1024 ** 2, idleMs: 120000,
   };
-  await withCandidateOwner(limits, async (dispatch, input) => {
+  const { identities, input, candidateId: previousId } = await withCandidateOwner(
+    session, undefined, async (dispatch, identities) => {
+      const rev = identities.revision;
+      assert.equal((await session.validate(rev)).ok, true);
+      const input = { rev, changes: candidateChanges() };
+      const created = await dispatch('create', input);
+      assert.equal(created.outcome, 'success', JSON.stringify(created));
+      assert.deepEqual(created.result.limits, defaults);
+      return { identities, input, candidateId: created.result.receipt.candidateId };
+    },
+  );
+
+  await withCandidateOwner(session, limits, async (dispatch, attached) => {
+    assert.deepEqual(attached, identities);
+    const old = await dispatch('read', { candidateId: previousId, part: 'summary' });
+    assert.equal(old.failure.reason, 'unknown-candidate');
+    await assert.rejects(agent.startOwnerBridge({
+      session, host: 'vite', grants: ['consult', 'simulate'], candidateLimits: { capacity: 0 },
+    }), { name: 'TypeError', message: 'Invalid host candidate limit: capacity' });
     const unauthorized = { ...input, candidateLimits: { capacity: 2 } };
     const invalid = await dispatch('create', unauthorized);
     assert.equal(invalid.outcome, 'invalid-input');
@@ -223,9 +236,30 @@ if (process.version === 'v22.22.0') {
     assert.equal((await dispatch('create', input)).outcome, 'success');
   });
 
-  await withCandidateOwner({ snapshotBytes: 1 }, async (dispatch, input) => {
+  await withCandidateOwner(session, { capacity: 4 }, async (dispatch, attached) => {
+    assert.deepEqual(attached, identities);
+    for (let count = 0; count < defaults.capacity; count++) {
+      const created = await dispatch('create', input);
+      assert.equal(created.outcome, 'success', JSON.stringify(created));
+      assert.deepEqual(created.result.limits, defaults);
+    }
+    await assertCandidateLimit(dispatch, input, 'candidate-capacity', 'same-request');
+  });
+
+  await withCandidateOwner(session, { snapshotBytes: 1 }, async (dispatch, attached) => {
+    assert.deepEqual(attached, identities);
     await assertCandidateLimit(dispatch, input, 'snapshot-limit', 'never');
   });
+}
+
+if (process.version === 'v22.22.0') {
+  const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
+  try {
+    await session.initialize();
+    await assertCandidateRebind(session);
+  } finally {
+    await session.close();
+  }
 }
 
 assert.deepEqual(Object.keys(EXIT_STATUS).sort(), [...client.OUTCOMES].sort());

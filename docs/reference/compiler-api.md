@@ -31,7 +31,12 @@ Pass absolute host watch roots to keep bridge files out of watched trees.
 To enable candidate operations, include `simulate` in the host's grant list.
 The host can set `candidateLimits` to override shared owner budgets. The owner
 validates the values against its ceilings and fills omitted keys from its
-defaults. See the [candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
+defaults. The first binding to use `candidate.create` selects the budgets while
+bindings using that manager remain active. When the last such binding closes,
+the owner clears candidate handles and waits for its workers to exit. A bridge
+started again on the same session then uses the new limits and retains the
+session revision. See the
+[candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
 connections can still use the session until the bridge closes. If startup was
