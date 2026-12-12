@@ -232,7 +232,7 @@ reviewedOverrides:
       - path: tools/pms/qualify-next.mjs
         sha256: a0d3ba475de327f5e9d49a87ce05591bf0ad3629d2a69d00b81a61b6f27a065e
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 101caf28c30542d82033dafb5f562b9a1f32f033b7fba6c1f9eedfeb1bb391de
+        sha256: 238dac1e05ac31b25915dc7846bc30d5b3d91e99986a9b1a26808b40fa3cd3d7
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs

@@ -2781,10 +2781,7 @@ export async function runDevMatrix(lane, secondary, strictProof) {
     const externalFile = 'external/race-padding/zz-late.js';
     const beforePadding = await lane.state();
     const externalInputs = [];
-    await run.write(
-      externalFile,
-      'export const lateDiskInput = 0;\n',
-    );
+    await run.write(externalFile, 'export const lateDiskInput = 0;\n');
     for (let index = 0; index < 512; index++) {
       const file =
         'external/race-padding/' + String(index).padStart(3, '0') + '.js';
@@ -2992,7 +2989,10 @@ export async function runDevMatrix(lane, secondary, strictProof) {
             coldCache: true,
           });
           assert.equal(restarted.status.projectId, previous.status.projectId);
-          assert.notEqual(restarted.status.sessionId, previous.status.sessionId);
+          assert.notEqual(
+            restarted.status.sessionId,
+            previous.status.sessionId,
+          );
           evidence.reset = {
             closed,
             restarted,
