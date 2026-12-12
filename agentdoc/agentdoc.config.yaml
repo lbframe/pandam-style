@@ -2334,7 +2334,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 71cbdd0c99bece49a6d4d01f8e60333771ca30e6ba6ef37910be98a7beecba20
+        sha256: 698480804b839bdd42c64d832362a3abe407012b7fe1ba2294a691d88cc818df
       - path: packages/vite/test/owner-build-child.mjs
         sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
   - fact: requirement-satisfaction

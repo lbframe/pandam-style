@@ -384,6 +384,7 @@ test(
       await fs.readFile(path.join(f.root, 'dist/pandamstyle/styles.css')),
     );
     const published = await discoverPublication(f);
+    assert.equal(published.owners.total, 0);
     assert.deepEqual(published.owners.entries, []);
     assert.equal(published.artifacts.generationId, state.generationId);
     assertPublisher(published.artifacts, previous, revision);
@@ -395,6 +396,7 @@ test(
       published.artifacts.publishedBy.sessionId,
     );
     const reused = await discoverPublication(f);
+    assert.equal(reused.owners.total, 0);
     assert.deepEqual(reused.owners.entries, []);
     assert.deepEqual(reused.artifacts, published.artifacts);
     assert.deepEqual(await readMembers(f), bytes);
@@ -447,6 +449,7 @@ test(
     );
     await idle(f);
     const before = await discoverPublication(f);
+    assert.equal(before.owners.total, 0);
     assert.deepEqual(before.owners.entries, []);
     assert.deepEqual(before.artifacts, previous);
     assert.deepEqual(await readMembers(f), bytes);
@@ -479,6 +482,7 @@ test(
     );
     await idle(f);
     const after = await discoverPublication(f);
+    assert.equal(after.owners.total, 0);
     assert.deepEqual(after.owners.entries, []);
     assertPublisher(after.artifacts, previous, revision);
     const [design, css] = await readMembers(f);
