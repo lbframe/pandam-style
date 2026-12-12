@@ -24,9 +24,14 @@ Do not import package-private files or infer an export from an internal source
 module. The consumer authoring API is the host-generated design-system module,
 not direct calls to internal compiler functions.
 
-On Linux, `startOwnerBridge({ session, host, grants, watchRoots })` advertises
-an initialized session from the compiler SDK. The default grant is `consult`.
+On Linux, `startOwnerBridge({ session, host, grants, candidateLimits, watchRoots })`
+advertises an initialized session from the compiler SDK. The default grant is
+`consult`.
 Pass absolute host watch roots to keep bridge files out of watched trees.
+To enable candidate operations, include `simulate` in the host's grant list.
+The host can set `candidateLimits` to override shared owner budgets. The owner
+validates the values against its ceilings and fills omitted keys from its
+defaults. See the [candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
 connections can still use the session until the bridge closes. If startup was
@@ -34,6 +39,13 @@ withdrawn before acquiring a listener, the promise can resolve with reason
 `withdrawn`. If it resolves with `started: true`, await the result's `close()`
 before closing the session, even after withdrawal. Close attempts every bridge
 release step before reporting a cleanup failure.
+
+## Agent CLI exit status
+
+The `pandamstyle-agent` executable in `@pandamstyle/agent` returns status 30
+for a written `limit-exceeded` envelope. Its `failure.reason` and
+`failure.retry` describe the limit and retry conditions. See the
+[exit status table](../architecture/ag-02.5-sdk-cli.md#54-exit-status).
 
 ## Host option types
 
