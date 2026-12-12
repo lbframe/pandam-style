@@ -30,7 +30,7 @@ import * as agent from '@pandamstyle/compiler/agent';
 import * as client from '@pandamstyle/compiler/agent/client';
 import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
-const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands } = await import(process.argv[2]);
+const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands, assertNoisyStandalone } = await import(process.argv[2]);
 const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
@@ -70,6 +70,7 @@ try {
   await discovery.dispose();
 }
 assertStageLaunches(executable, rootDir, client);
+await assertNoisyStandalone(executable);
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
   await session.initialize();
