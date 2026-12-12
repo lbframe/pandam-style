@@ -124,6 +124,80 @@ function assertEnvelope(result, expected, label) {
   assert.equal(compiler.validateSchema(schema, envelope), null, label);
 }
 
+// T1.3. Without an implicit attach, even a session operation reaches the
+// registry. An owner refusal must not hide a missing command or an alias.
+export async function assertRegistryCommands(
+  executable,
+  projectDir,
+  workspace,
+  capability,
+  exitStatus,
+) {
+  async function invoke({ operation, view = 'compact', input = {} }) {
+    const frame = { operation, protocolVersion: 1, view, input };
+    const envelope = await workspace.dispatch(frame, { capability });
+    const result = await capture(executable, [
+      operation,
+      '--project',
+      projectDir,
+      '--owner',
+      'none',
+      '--view',
+      view,
+      '--input',
+      JSON.stringify(input),
+    ]);
+    assertEnvelope(
+      result,
+      {
+        envelope,
+        status: exitStatus[envelope.outcome],
+        operation: envelope.operation,
+        outcome: envelope.outcome,
+        reason: envelope.failure?.reason,
+      },
+      operation,
+    );
+    return JSON.parse(result.stdout);
+  }
+
+  const names = [];
+  const limit = 7;
+  let request = {
+    operation: 'protocol.operations',
+    input: { page: { offset: 0, limit } },
+  };
+  for (;;) {
+    const response = await invoke(request);
+    assert.equal(response.outcome, 'success');
+    assert.equal(response.page.offset, names.length);
+    assert.equal(response.page.limit, limit);
+    assert.equal(response.page.total, compiler.REGISTRY.names.length);
+    assert.deepEqual(response.withheld, []);
+    const { records } = response.result.page;
+    assert.ok(records.length > 0 && records.length <= limit);
+    names.push(...records.map((record) => record.name));
+    if (!response.page.truncated) break;
+    assert.ok(names.length < response.page.total);
+    assert.equal(response.references.length, 1);
+    [request] = response.references;
+    assert.equal(request.operation, 'protocol.operations');
+    assert.equal(request.input.page.offset, names.length);
+  }
+  assert.deepEqual(names, compiler.REGISTRY.names);
+  for (const operation of names) {
+    const response = await invoke({ operation });
+    assert.equal(response.operation, operation);
+    assert.notEqual(response.failure?.reason, 'unknown-operation');
+  }
+  for (const operation of ['help', 'version', 'protocol.no-such-operation']) {
+    assert.ok(!names.includes(operation));
+    const response = await invoke({ operation });
+    assert.equal(response.outcome, 'invalid-input');
+    assert.equal(response.failure.reason, 'unknown-operation');
+  }
+}
+
 export async function assertCaptureControls() {
   // Different invalid UTF-8 bytes, CR, LF and ESC catch decoding, newline
   // translation, ANSI stripping, crossed descriptors and merged streams.

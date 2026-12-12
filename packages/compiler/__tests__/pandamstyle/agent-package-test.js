@@ -30,7 +30,7 @@ import * as agent from '@pandamstyle/compiler/agent';
 import * as client from '@pandamstyle/compiler/agent/client';
 import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
-const { assertCaptureControls, assertOutputParity, assertLateWrites } = await import(process.argv[2]);
+const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands } = await import(process.argv[2]);
 const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
@@ -55,10 +55,12 @@ const executable = 'node_modules/.bin/pandamstyle-agent';
 await assertCaptureControls();
 const discovery = client.createWorkspaceBinding({ projectDir: rootDir });
 try {
+  const capability = discovery.mintCapability({ grants: ['consult'] });
+  await assertRegistryCommands(executable, rootDir, discovery, capability, EXIT_STATUS);
   const input = { include: ['owners'] };
   const discovered = await discovery.dispatch({
     operation: 'discover', protocolVersion: 1, input,
-  }, { capability: discovery.mintCapability({ grants: ['consult'] }) });
+  }, { capability });
   const args = ['discover', '--project', rootDir, '--input', JSON.stringify(input)];
   const expected = { envelope: discovered, status: 0, operation: 'discover', outcome: 'success' };
   await assertBoundedStdin(executable, rootDir, input, discovered, client);
