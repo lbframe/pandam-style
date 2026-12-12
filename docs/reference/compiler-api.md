@@ -60,6 +60,22 @@ The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.
 
+## Vite owner bridge
+
+The Vite plugin registers its Project Service with the local owner bridge
+during development and production builds. It defaults to `consult`.
+Set `agent: false` to skip registration or use
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow audit writes.
+Vite excludes the compiler's audit directory from its watcher.
+
+The owner appears after the host commits its session. Preview holds no owner,
+and middleware mode waits for a request after server startup. A normally
+completed build removes the owner and leaves the published artifacts readable.
+The host can continue without an owner if registration is refused. In that
+case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
+`started: false` and a machine-readable reason. A bridge close fault uses
+`closed: false` and `reason: 'bridge-close-fault'`.
+
 ## Compiler Project Service
 
 `createProjectSession` is a programmatic compiler SDK, not a project discovery,
