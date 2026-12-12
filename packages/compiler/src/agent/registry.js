@@ -15,9 +15,19 @@ import {
   STAGES,
 } from '../protocol/envelope.js';
 import { DENIAL_REASONS, GRANTS } from './capabilities.js';
+import {
+  CONTEXT_INPUT,
+  CONTEXT_REFERENCE,
+  CONTEXT_SUMMARY,
+} from './context/schema.js';
 import { HANDLERS } from './handlers/index.js';
 import { describeOperation } from './handlers/operations.js';
-import { own, ownIndex, recordInfo } from '../protocol/envelope.js';
+import {
+  canonicalJson,
+  own,
+  ownIndex,
+  recordInfo,
+} from '../protocol/envelope.js';
 import { compileSchema, maxJsonBytes } from './schema.js';
 import {
   AGENT_PAGE,
@@ -48,6 +58,8 @@ import {
   REVISION_INPUT,
   REVISION_OUTPUT,
   str,
+  USAGE_COVERAGE,
+  USAGE_STATE,
   V1_DOCUMENT,
   VIEWS,
   WITHHELD,
@@ -260,6 +272,12 @@ const QUERY_INPUT_ERRORS = contract(
   'invalid-input',
   AgentCodes.INVALID_REQUEST,
   ['too-many-terms', 'ill-formed-text', 'text-not-normalized', 'invalid-kinds'],
+);
+
+const USAGE_UNAVAILABLE = contract(
+  'constraint-violation',
+  Codes.INVALID_REVISION,
+  ['usage-unavailable'],
 );
 
 const SESSION_INITIALIZED = {
@@ -642,6 +660,7 @@ const ENTRIES = [
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
       QUERY_INPUT_ERRORS,
+      USAGE_UNAVAILABLE,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'index-out-of-range',
         'no-candidate-domain',
@@ -745,6 +764,41 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       DESIGN_SYSTEM_UNAVAILABLE,
       QUERY_INPUT_ERRORS,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'query.usages',
+    status: 'implemented',
+    owner: 'AG-04.1 #19',
+    summary:
+      'Pages the files observed using one consumer entity in the validated current revision, with the usage state and analysis coverage.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+      { id: 'revision-validated', outcome: 'invalid-input' },
+    ],
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj(
+      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      ['rev', 'entity'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      entityIndex: int(0),
+      support: enumOf(['file', 'unsupported']),
+      state: USAGE_STATE,
+      coverage: USAGE_COVERAGE,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-entity']),
     ],
     retry: SAFE,
   }),
@@ -781,32 +835,30 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'context',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-05.1 #20',
     summary:
-      'Assembles a byte-budgeted context for a task over files and entities, with references and an explicit omitted list.',
+      'Resolves file and region selectors and returns revision-bound consumer contracts for selected entities and an optional lexical objective, with exact record budgets and explicit essential coverage.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    effects: [
-      { kind: 'reads-registry' },
-      { kind: 'reads-sources' },
-      { kind: 'computes' },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
     ],
-    input: obj({
-      rev: REVISION_INPUT,
-      task: obj(
-        {
-          files: arr({ type: 'string', format: 'project-relative-path' }, 64),
-          entities: arr(str(1024), 64),
-        },
-        [],
-      ),
-      budgetBytes: int(1024, 2097152),
-    }),
-    output: obj({ page: AGENT_PAGE, omitted: int(0) }),
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: CONTEXT_INPUT,
+    reference: CONTEXT_REFERENCE,
+    output: obj({ page: AGENT_PAGE, summary: CONTEXT_SUMMARY }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
     errors: [
       ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      NOT_VALIDATED,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
-        'budget-too-small',
+        'empty-task',
+        'index-out-of-range',
+        'invalid-region',
+        'too-many-terms',
+        'ill-formed-text',
+        'text-not-normalized',
       ]),
     ],
     retry: SAFE,
@@ -1326,6 +1378,8 @@ const REFERENCE_TARGETS = [
   'check',
   'describe',
   'query',
+  'query.usages',
+  'context',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',
@@ -1345,10 +1399,15 @@ const REFERENCE = oneOf(
     obj({
       operation: constant(name),
       view: enumOf(VIEWS),
-      input: ENTRIES.find((entry) => entry.name === name).input,
+      input: referenceInput(name),
     }),
   ),
 );
+
+function referenceInput(name) {
+  const { input, reference } = ENTRIES.find((entry) => entry.name === name);
+  return reference ?? input;
+}
 
 /**
  * The envelope as an output schema. Every frame component is bounded here;
@@ -1442,6 +1501,38 @@ const ENTRY_KEYS = [
   'retry',
 ];
 
+// Reference schemas may remove alternatives inside closed objects and arrays.
+// All other constraints must be identical to those of the target input.
+function referenceSubset(reference, input) {
+  if (input.oneOf !== undefined) {
+    return (reference.oneOf ?? [reference]).every((branch) =>
+      input.oneOf.some((candidate) => referenceSubset(branch, candidate)),
+    );
+  }
+  const { items, properties, ...bounds } = reference;
+  const {
+    items: inputItems,
+    properties: inputProperties,
+    ...inputBounds
+  } = input;
+  if (canonicalJson(bounds) !== canonicalJson(inputBounds)) return false;
+  if (
+    (items === undefined) !== (inputItems === undefined) ||
+    (items !== undefined && !referenceSubset(items, inputItems))
+  )
+    return false;
+  if (properties === undefined) return inputProperties === undefined;
+  return (
+    inputProperties !== undefined &&
+    Object.keys(properties).length === Object.keys(inputProperties).length &&
+    Object.entries(properties).every(
+      ([name, schema]) =>
+        Object.hasOwn(inputProperties, name) &&
+        referenceSubset(schema, inputProperties[name]),
+    )
+  );
+}
+
 /** `grant`: the one other grant a conditional effect needs (rule 3). */
 const EFFECT_KEYS = Object.freeze(['kind', 'detail', 'grant']);
 
@@ -1462,7 +1553,8 @@ function sameContract(declared, required) {
 function checkEntry(entry, handlers) {
   const name = typeof entry?.name === 'string' ? entry.name : '<unnamed>';
   for (const key of Object.keys(entry)) {
-    if (!ENTRY_KEYS.includes(key)) refuse(name, `field ${key} is closed`);
+    if (!ENTRY_KEYS.includes(key) && key !== 'reference')
+      refuse(name, `field ${key} is closed`);
   }
   for (const key of ENTRY_KEYS) {
     if (!(key in entry)) refuse(name, `field ${key} is required`);
@@ -1542,6 +1634,11 @@ function checkEntry(entry, handlers) {
   // revision where the operation needs one.
   compileSchema(entry.input, 'input', [name, 'input']);
   compileSchema(entry.output, 'output', [name, 'output']);
+  if (Object.hasOwn(entry, 'reference')) {
+    compileSchema(entry.reference, 'input', [name, 'reference']);
+    if (!referenceSubset(entry.reference, entry.input))
+      refuse(name, 'reference must be a subset of input');
+  }
   if (entry.input.type !== 'object') refuse(name, 'input must be an object');
   if (entry.output.type !== 'object') refuse(name, 'output must be an object');
   const inputFields = Object.keys(entry.input.properties ?? {});

@@ -39,10 +39,7 @@ jest.setTimeout(180000);
 
 const { REGISTRY, validateSchema, canonicalJson, recordInfo } = compiler;
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
-const GENERATED = path.resolve(
-  __dirname,
-  '../../src/agent/generated/operations.d.ts',
-);
+const GENERATED = path.resolve(__dirname, '../../types/agent-operations.d.ts');
 const BIG = 'x'.repeat(1200000);
 const HEADER =
   "import { create, token } from '../generated/design.pandamstyle';\n";
