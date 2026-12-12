@@ -33,6 +33,8 @@ export type PandamStyleNextOptions = PandamStyleNextBaseOptions &
     | {
         readonly backend: 'turbopack';
         readonly publicationMode: 'semantic-dev' | 'strict';
+        /** The supervised owner grants consult by default. Set false to disable agent access. */
+        readonly agent?: false | { readonly grants: readonly ['consult'] };
       }
   );
 

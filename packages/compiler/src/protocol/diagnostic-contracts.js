@@ -15,11 +15,12 @@ const established = (kind) => ({
   alternatives: [],
 });
 
-function declaredTokens({ context }, { repairDomain }) {
-  const domain = repairDomain?.({
-    kind: 'property',
-    property: context.property,
-  });
+function declaredTokens({ context: { property } }, { repairDomain }) {
+  if (property == null) {
+    const categories = repairDomain?.({ kind: 'token' });
+    return categories == null ? undefined : Object.values(categories).flat();
+  }
+  const domain = repairDomain?.({ kind: 'property', property });
   if (domain == null) return undefined;
   return domain.tokens.flatMap(
     (category) => repairDomain({ kind: 'token', category }) ?? [],

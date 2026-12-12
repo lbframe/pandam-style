@@ -99,6 +99,14 @@ export function compileTokens(registry, options = {}) {
 
 const BASE_CONDITION = 'default';
 
+/** Resolve a token before a style use can read its category or compiled value. */
+export function lookupStyleToken(registry, tokenId, role) {
+  const entry = Object.hasOwn(registry.tokens, tokenId)
+    ? registry.tokens[tokenId]
+    : null;
+  return role === 'consumer' && entry?.visibility !== 'public' ? null : entry;
+}
+
 /**
  * Memoised admissible-token lists, keyed on the REGISTRY OBJECT.
  *
@@ -355,11 +363,7 @@ function checkValue({
   }
   const admitted = admittedTokens(registry, categories, allowPrivateTokens);
 
-  const declared = Object.hasOwn(registry.tokens, tokenId)
-    ? registry.tokens[tokenId]
-    : null;
-  const entry =
-    role === 'consumer' && declared?.visibility !== 'public' ? null : declared;
+  const entry = lookupStyleToken(registry, tokenId, role);
   if (entry == null) {
     diagnostics.push(
       diagnostic({
