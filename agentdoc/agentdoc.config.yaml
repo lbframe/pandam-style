@@ -197,7 +197,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Source review finds license and attribution files, derived-source headers and a packaged-file allowlist. The compiler's Linux tarball suite checks both CLI streams in T2.6c after the envelope write callback, during disposal and through shutdown. Its qualification note records the executed scope."
+    reason: "Source review finds license and attribution files, derived-source headers and a packaged-file allowlist. In T2.6c the compiler's Linux tarball suite probes changes to both CLI writers synchronously after envelope flush and checks the raw streams through shutdown. Its qualification note records the executed scope."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
@@ -211,9 +211,9 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
         sha256: dab892b12d335959ff6514c17794dddb75e71a7d92c523a1a286e7e6d396f24c
       - path: packages/compiler/__tests__/pandamstyle/agent-output-preload.mjs
-        sha256: f34bddd2de823507145a3b755c9d8be159be016cd0d6eb973b084c6d36569953
+        sha256: 003be274d07ca6d3245d38dd23457014d84c29b6cceef0499e81888a980e3d91
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
-        sha256: c61310e4de34f944c56e4fe0fe93e5cd2202b1646697ee5de838b2b3328b20cf
+        sha256: 36d230f8a928f84484d2eff20df0b1fbd963f77595ba69e131fd9f0bf00e8cce
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification

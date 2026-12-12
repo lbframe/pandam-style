@@ -198,6 +198,49 @@ export async function assertCaptureControls() {
         `${label} ${channel}`,
       );
     }
+
+    fs.rmSync(trace);
+    const brief = await capture(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      const streams = [process.stdout, process.stderr];
+      const original = streams.map((stream) => stream.write.bind(stream));
+      const discard = () => true;
+      for (const stream of streams) stream.write = discard;
+      process.on('SIGINT', () => {});
+      original[0]('{}\\n', () => {
+        Promise.resolve().then(() => queueMicrotask(() => {
+          for (const [index, stream] of streams.entries()) {
+            stream.write = (...args) => discard(...args);
+            stream.write = original[index];
+            stream.write = discard;
+            Object.defineProperty(stream, 'write', { value: original[index] });
+            stream.write = discard;
+            delete stream.write;
+            stream.write = discard;
+          }
+          process.exit(31);
+        }));
+      });
+    `,
+      ],
+      { tty, overrides: probeEnv },
+    );
+    const briefLabel = `brief writer control ${tty ? 'PTY' : 'pipe'}`;
+    assertExit(brief, 31, briefLabel);
+    assertTrace(briefLabel);
+    for (const channel of ['stdout', 'stderr']) {
+      const envelope = channel === 'stdout' ? '{}\n' : '';
+      const probes = `${marker}writer-change:${channel}.write\n`.repeat(3);
+      assert.deepEqual(
+        brief[channel],
+        Buffer.from(envelope + probes),
+        `${briefLabel} ${channel}`,
+      );
+    }
   }
 }
 

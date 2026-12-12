@@ -45,16 +45,46 @@ process.stdout.write = function (chunk, ...args) {
     typeof callback === 'function'
   ) {
     args[args.length - 1] = (error) => {
-      callback(error);
       if (error == null) {
         flushed = true;
         witness('stdout-flushed');
-        attemptWrites('post-flush');
       }
+      callback(error);
+      if (error == null) attemptWrites('post-flush');
     };
   }
   return write.call(this, chunk, ...args);
 };
+
+// Probe a changed writer synchronously while it is installed. A sample in a
+// callback, microtask or timer can miss a writer restored before that sample.
+function observeWriter(channel) {
+  const stream = process[channel];
+  const observed = new Proxy(stream, {
+    // Ordinary assignments to the writable method also define an own property
+    // on the receiver, so this catches them as well as explicit definitions.
+    defineProperty(target, key, descriptor) {
+      const defined = Reflect.defineProperty(target, key, descriptor);
+      if (defined && flushed && key === 'write') probe();
+      return defined;
+    },
+    deleteProperty(target, key) {
+      const deleted = Reflect.deleteProperty(target, key);
+      if (deleted && flushed && key === 'write') probe();
+      return deleted;
+    },
+  });
+  function probe() {
+    try {
+      observed.write(`pms-output-probe:writer-change:${channel}.write\n`);
+    } catch {
+      // Only bytes reaching the capture count as a leak for this probe.
+    }
+  }
+  Object.defineProperty(process, channel, { get: () => observed });
+}
+observeWriter('stdout');
+observeWriter('stderr');
 
 const exit = process.exit.bind(process);
 let exitRequested = false;
