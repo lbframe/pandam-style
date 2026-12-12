@@ -69,6 +69,15 @@ case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
 `closed: false` and `reason: 'bridge-close-fault'`.
 
+The [Vite dev fixture](../../packages/vite/test/agent-owner.test.mjs) verifies
+that a bridge path under an external `envDir` or `publicDir` is refused with
+`runtime-dir-overlap` before the runtime directory is created. On Linux with
+Vite 8.3.1, the [watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-vite-dev-evidence-for-t62-and-t63)
+observe a restart after a change to `.env` and `add` events for the bridge
+entries when the placement control allows them under `publicDir`. The real
+bridge entries under `envDir` leave the observed trace equal to the
+`agent: false` baseline.
+
 For the Vite and Rsbuild development servers on Linux, a fresh
 `session.attach` reports `owner-absent` after a clean server close and
 `owner-unreachable` after `SIGKILL` leaves the registration files behind.
