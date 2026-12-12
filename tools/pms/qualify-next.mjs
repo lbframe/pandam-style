@@ -18,6 +18,7 @@ import net from 'node:net';
 import { createRequire, isBuiltin } from 'node:module';
 import { writeSemanticDevPerformance } from './next-semantic-dev-performance.mjs';
 import nextBrowserProfile from './next-browser-profile.js';
+import { verifyAgentReport } from './next-agent-report.js';
 import browserTooling from './browser.js';
 import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
 import pageReadiness from './page-readiness.js';
@@ -534,17 +535,13 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
       assert.equal(lane.pass, true);
       assert.equal(lane.matrix.pass, true);
       assert.equal(lane.strictProduction.pass, true);
-      assert.equal(lane.turbopackAgent.pass, true);
-      assert.deepEqual(
-        lane.turbopackAgent.rows.map(({ id, mode, status }) => [
-          id,
-          mode,
-          status,
-        ]),
-        [
-          ['T1.1', 'semantic-dev', 'PASS'],
-          ['T1.2', 'strict', 'PASS'],
-        ],
+      await verifyAgentReport(
+        lane.turbopackAgent,
+        path.join(
+          semanticOutput,
+          'node' + lane.node.split('.')[0],
+          'turbopack-agent',
+        ),
       );
       assert.deepEqual(
         lane.matrix.rows.map((row) => row.id),

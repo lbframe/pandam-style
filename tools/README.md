@@ -162,8 +162,13 @@ export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
 node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
 ```
 
-The report contains separate mode results, the held strict registry outcomes,
-and four strict rebuild trials in idle, loaded, loaded, idle order. Each trial
+The aggregate check compares each lane with its saved agent report. It matches
+the dev session and both strict builds to their own coordinator traces by
+command, supervisor, session and revision. Each strict publication must follow
+the successful build exit and match the recorded receipt.
+
+The report includes the held strict registry outcomes and four strict
+rebuild trials in idle, loaded, loaded, idle order. Each trial
 starts with a cold Next cache and an existing generation. The loaded trials
 run two authenticated clients that alternate `session.status` and `check`.
 The probe reports total and post-release wall time and sampled peak supervisor

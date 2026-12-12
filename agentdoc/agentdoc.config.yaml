@@ -228,7 +228,9 @@ reviewedOverrides:
       - path: tools/pms/step-contracts.js
         sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
       - path: tools/pms/qualify-next.mjs
-        sha256: a0d3ba475de327f5e9d49a87ce05591bf0ad3629d2a69d00b81a61b6f27a065e
+        sha256: 35c430c70c681c9cf8edce89cfc607798108c0e015ea5121c33e032d59a21c38
+      - path: tools/pms/next-agent-report.js
+        sha256: a0ef9a9b691b83bad31882f85f701b886163306d7f647cc41ed4c737be82ba1d
       - path: tools/pms/qualify-next-semantic-dev.mjs
         sha256: ee3da77b7877cbffdfbb3cecd4eaf3f5e642d62d793f8a6a134989c9ffb918ae
       - path: tools/pms/qualify-next-turbopack-agent.mjs
