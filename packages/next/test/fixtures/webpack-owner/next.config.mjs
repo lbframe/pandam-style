@@ -56,6 +56,16 @@ export default withPandamStyle({
     });
     if (event.type === process.env.PMS_FIXTURE_THROW_EVENT)
       throw new Error('fixture observer failure');
+    const stop = process.env.PMS_FIXTURE_STOP_BUILD;
+    if (
+      (stop === 'committed' && event.type === 'committed') ||
+      (stop === 'bridge-closed' &&
+        event.type === 'agent-bridge' &&
+        event.closed === true)
+    ) {
+      // Stop inside the synchronous observer so the next release step cannot run.
+      process.kill(process.pid, 'SIGSTOP');
+    }
   },
 })({
   experimental: { cpus: 2 },
