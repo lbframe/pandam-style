@@ -68,6 +68,9 @@ for (const command of ['dev', 'build']) {
     async (t) => {
       const item = fixture();
       t.after(() => item.cleanup());
+      const meta = { description: 'Ink used by the supervised transform.' };
+      const agentDefinition = structuredClone(definition);
+      agentDefinition.tokens.colors.ink.meta = meta;
       const runtimeDir = agentRuntime(t);
       const clients = Array.from({ length: 2 }, () =>
         agentClient(t, item.root, runtimeDir),
@@ -85,6 +88,7 @@ for (const command of ['dev', 'build']) {
         command,
         options: {
           ...item.options,
+          definition: agentDefinition,
           agent: undefined,
           publicationMode: command === 'dev' ? 'semantic-dev' : 'strict',
         },
@@ -108,9 +112,21 @@ for (const command of ['dev', 'build']) {
         const descriptor = current(owner);
         revision = descriptor.associationRevision;
         assert.match(descriptor.designSystem.registryDigest, /^[0-9a-f]{16}$/);
-        const { discovery } = attaches[0].identities;
-        assert.equal(discovery?.schemaVersion, 1);
-        assert.match(discovery.digest, /^[0-9a-f]{64}$/);
+        assert.equal(descriptor.accepted, command === 'dev');
+        const manifest = descriptor.files.find(
+          ({ kind }) => kind === 'manifest',
+        );
+        assert.ok(manifest);
+        const manifestBytes = fs.readFileSync(manifest.path);
+        assert.equal(hash(manifestBytes), manifest.sha256);
+        const { semantics } = JSON.parse(manifestBytes);
+        assert.equal(semantics.schemaVersion, 1);
+        assert.deepEqual(
+          semantics.entities.find(({ entity }) => entity.token === 'colors.ink')
+            ?.meta,
+          meta,
+        );
+        assert.match(semantics.discoveryDigest, /^[a-f0-9]{64}$/);
         const publicIdentities = {
           projectId: owner.projectId,
           sessionId: owner.sessionId,
@@ -119,11 +135,13 @@ for (const command of ['dev', 'build']) {
             systemId: descriptor.designSystem.systemId,
             registryDigest: null,
           },
-          discovery: { schemaVersion: 1, digest: discovery.digest },
+          discovery: {
+            schemaVersion: semantics.schemaVersion,
+            digest: semantics.discoveryDigest,
+          },
         };
         for (const reply of attaches)
           assert.deepEqual(reply.identities, publicIdentities);
-        assert.equal(descriptor.accepted, command === 'dev');
         const stateFile = item.file('.generated.pms-state.json');
         assert.equal(fs.existsSync(stateFile), command === 'dev');
 
