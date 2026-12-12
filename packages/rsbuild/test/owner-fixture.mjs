@@ -32,7 +32,7 @@ document.body.className = props(styles.box).className;
 `;
 }
 
-export async function makeFixture(t) {
+export async function makeFixture(t, { watchProjectRoot = false } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-rs-owner-'));
   const cleanups = [];
   t.after(async () => {
@@ -46,18 +46,28 @@ export async function makeFixture(t) {
   const runtime = path.join(dir, 'runtime');
   const runtimeDir = path.join(runtime, 'pandamstyle');
   const sourceFile = path.join(root, 'src/index.js');
+  const dependencies = path.join(root, 'node_modules');
   await fs.mkdir(runtime, { mode: 0o700 });
   await fs.mkdir(path.dirname(sourceFile), { recursive: true });
   await fs.symlink(
     fileURLToPath(new URL('../../../node_modules', import.meta.url)),
-    path.join(root, 'node_modules'),
+    dependencies,
     'dir',
   );
   await fs.writeFile(sourceFile, source());
-  // Model an existing source file so Watchpack's initial scan does not
-  // report the fixture write as a possible edit during the first compile.
+  // Model existing inputs so Watchpack's initial scan does not report fixture
+  // setup as a possible edit during the first compile.
   const initialSourceTime = new Date('2000-01-01T00:00:00Z');
   await fs.utimes(sourceFile, initialSourceTime, initialSourceTime);
+  await fs.lutimes(dependencies, initialSourceTime, initialSourceTime);
+  if (watchProjectRoot) {
+    // Watchpack's initial scan uses subdirectory birth times and can add
+    // up to 2 s for filesystem timestamp precision. Age src before starting
+    // the host so the scan sees an existing input. utimes cannot set birth time.
+    const { birthtimeMs } = await fs.stat(path.dirname(sourceFile));
+    const remaining = Math.floor(birthtimeMs + 2000 - Date.now()) + 1;
+    if (remaining > 0) await delay(remaining);
+  }
   const oldRuntime = process.env.XDG_RUNTIME_DIR;
   process.env.XDG_RUNTIME_DIR = runtime;
   t.after(() => {

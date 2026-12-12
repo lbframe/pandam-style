@@ -17,7 +17,6 @@ import {
   setTimeout as delay,
 } from 'node:timers/promises';
 import test from 'node:test';
-import { isDeepStrictEqual } from 'node:util';
 import {
   ownerWatchTrace,
   verifyMaterializedAudit,
@@ -440,22 +439,16 @@ const reloadEvents = new Set(['add', 'change', 'unlink']);
 
 function verifyRsbuildWatchTrace(roots) {
   return async (t) => {
-    const fixture = await makeFixture(t);
+    const fixture = await makeFixture(t, {
+      watchProjectRoot: roots?.[0] === '.',
+    });
     const auditDir =
       roots && path.join(fixture.root, '..pandamstyle.pms-audit');
     const grants = roots ? ['consult', 'materialize-audit'] : ['consult'];
-    const projectRoot = roots?.[0] === '.';
-    const violations = new Set();
-    const assertObservation = projectRoot
-      ? (valid, message) => {
-          if (!valid) violations.add(message);
-        }
-      : assert.ok;
-    const assertTraceEqual = projectRoot
-      ? (actual, expected, message) =>
-          assertObservation(isDeepStrictEqual(actual, expected), message)
-      : assert.deepEqual;
-    const publicDir = path.join(fixture.root, 'public');
+    const diagnostic =
+      roots?.[0] === '.' && process.env.PMS_T61_RSBUILD_AUDIT_ROOT === '1';
+    // Keep the reload witness outside Rspack's project-root dependency.
+    const publicDir = path.join(fixture.dir, 'public');
     const witness = path.join(publicDir, 'witness.txt');
     await fs.mkdir(publicDir);
     const core = import.meta.resolve('@rsbuild/core');
@@ -601,7 +594,7 @@ function verifyRsbuildWatchTrace(roots) {
           assert.deepEqual(run.failures, []);
           const current = settlements();
           const variant = `agent=${disabled ? 'false' : grants.at(-1)}`;
-          if (projectRoot) {
+          if (diagnostic) {
             const revisions = current.map(({ revision, generation }) => [
               revision.revisionId,
               generation,
@@ -613,12 +606,12 @@ function verifyRsbuildWatchTrace(roots) {
               `${variant}, ${phase}: ${compileCount} compilations, revision/generation ${JSON.stringify(revisions)}`,
             );
           }
-          assertTraceEqual(
+          assert.deepEqual(
             current,
             [first],
             `${variant}, ${phase}: host settlements changed`,
           );
-          assertTraceEqual(
+          assert.deepEqual(
             messages.filter((type) => ['errors', 'full-reload'].includes(type)),
             [],
             `${variant}, ${phase}: unexpected HMR error or reload`,
@@ -627,7 +620,7 @@ function verifyRsbuildWatchTrace(roots) {
           const attached = await client.attach();
           if (disabled) outcome(attached, 'owner-required', 'owner-absent');
           else
-            assertTraceEqual(
+            assert.deepEqual(
               outcome(attached, 'success').identities.revision,
               first.revision,
               `${variant}, ${phase}: attached revision changed`,
@@ -641,32 +634,16 @@ function verifyRsbuildWatchTrace(roots) {
           disabled,
           trace,
           checkHost,
-          assertTraceEqual,
-          assertObservation,
           materializeAudit:
             roots &&
             (async () => {
               await assert.rejects(fs.lstat(auditDir), { code: 'ENOENT' });
               if (disabled) return;
-              const { audit, revision, generation } = await waitFor(
-                async () => {
-                  const { revision, generation } = projectRoot
-                    ? settlements().at(-1)
-                    : first;
-                  const audit = await client.dispatch('audit.materialize', {
-                    rev: revision,
-                    expectedGenerationId: generation,
-                  });
-                  if (projectRoot && audit.outcome === 'stale-revision') {
-                    violations.add(
-                      'audit attempt raced a host revision change',
-                    );
-                    return;
-                  }
-                  return { audit, revision, generation };
-                },
-                'an audit attempt for the current host revision',
-              );
+              const { revision, generation } = first;
+              const audit = await client.dispatch('audit.materialize', {
+                rev: revision,
+                expectedGenerationId: generation,
+              });
               await verifyMaterializedAudit({
                 auditDir,
                 audit,
@@ -676,13 +653,13 @@ function verifyRsbuildWatchTrace(roots) {
                   path.resolve(fixture.root, root),
                 ),
               });
-              if (projectRoot)
+              if (diagnostic)
                 t.diagnostic(
                   `audit verified on disk for revision ${revision.revisionId}, generation ${generation}`,
                 );
             }),
         });
-        assertTraceEqual(
+        assert.equal(
           phases.commit.filter((event) => event.startsWith('["compile",'))
             .length,
           1,
@@ -691,7 +668,7 @@ function verifyRsbuildWatchTrace(roots) {
         assert.ok(phases.commit.includes(JSON.stringify(['compile', false])));
         if (disabled) baseline = phases;
         else
-          assertTraceEqual(
+          assert.deepEqual(
             phases,
             baseline,
             'host traces differ from agent opt-out',
@@ -704,13 +681,12 @@ function verifyRsbuildWatchTrace(roots) {
         const event = JSON.stringify(['add', witness]);
         await waitFor(
           () =>
-            trace
-              .snapshot('public witness', assertObservation)
-              .includes(event) && reloadCount() > beforeWitness,
+            trace.snapshot('public witness').includes(event) &&
+            reloadCount() > beforeWitness,
           'the public witness event and HMR reload',
         );
-        assertTraceEqual(
-          trace.snapshot('public witness', assertObservation),
+        assert.deepEqual(
+          trace.snapshot('public witness'),
           [
             ...phases.commit,
             event,
@@ -728,11 +704,11 @@ function verifyRsbuildWatchTrace(roots) {
         assert.ok(next.revision.revisionId > first.revision.revisionId);
         assert.ok(
           trace
-            .snapshot('source witness', assertObservation)
+            .snapshot('source witness')
             .includes(JSON.stringify(['invalid', fixture.sourceFile])),
         );
         if (!disabled)
-          assertTraceEqual(
+          assert.deepEqual(
             outcome(await client.attach(), 'success').identities.revision,
             next.revision,
             'attached revision differs from the source witness compilation',
@@ -781,7 +757,6 @@ function verifyRsbuildWatchTrace(roots) {
       const past = new Date('2000-01-01T00:00:00Z');
       await fs.utimes(fixture.sourceFile, past, past);
     }
-    assert.deepEqual([...violations], [], 'T6.1 Rsbuild trace violations');
   };
 }
 
@@ -794,12 +769,180 @@ test(
 for (const roots of [['src'], ['.']]) {
   test(
     `T6.1 Rsbuild dev audit materialization leaves the watcher trace unchanged (roots=${roots})`,
-    roots[0] === '.' && process.env.PMS_T61_RSBUILD_AUDIT_ROOT !== '1'
-      ? { ...linux, skip: 'known failing project-root diagnostic' }
-      : linux,
+    linux,
     verifyRsbuildWatchTrace(roots),
   );
 }
+
+test(
+  'Rsbuild project-root watchers exclude only the compiler publication paths',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t, { watchProjectRoot: true });
+    const outDir = 'generated-[pms]';
+    const output = path.join(fixture.root, outDir);
+    const prefix = path.join(fixture.root, `.${outDir}`);
+    const directories = [
+      output,
+      `${prefix}.pms-audit`,
+      `${prefix}.pms-staging`,
+      `${prefix}.pms-backup`,
+    ];
+    const states = [
+      `${prefix}.pms-state.json`,
+      `${prefix}.pms-state.pending.json`,
+    ];
+    const temporaries = states.map((file) => `${file}.tmp`);
+    const generated = [...directories, ...states, ...temporaries];
+    const neighbor = `${directories[1]}-neighbor`;
+    const callerIgnored = path.join(fixture.root, 'caller-ignored.txt');
+    const entry = source().replace('../.pandamstyle/', `../${outDir}/`);
+    await fs.writeFile(fixture.sourceFile, entry);
+    const past = new Date('2000-01-01T00:00:00Z');
+    await fs.utimes(fixture.sourceFile, past, past);
+    for (const directory of directories) {
+      await fs.mkdir(path.join(directory, 'leaf'), { recursive: true });
+      await fs.utimes(directory, past, past);
+    }
+
+    const opens = [];
+    const generatedHandles = () =>
+      opens.filter((file) =>
+        directories.some(
+          (directory) =>
+            file === directory || file.startsWith(directory + path.sep),
+        ),
+      );
+    const notifications = new Set();
+    const traversals = [];
+    const watch = nodeFs.watch;
+    const readdir = nodeFs.readdirSync;
+    const adapterSource = new URL('../src/index.js', import.meta.url).href;
+    const calledByAdapter = () =>
+      new Error().stack.split('\n')[3]?.includes(adapterSource + ':');
+    nodeFs.readdirSync = function (base, ...args) {
+      if (calledByAdapter()) traversals.push(base);
+      return readdir.call(this, base, ...args);
+    };
+    nodeFs.watch = function (base, ...args) {
+      if (!calledByAdapter()) return watch.call(this, base, ...args);
+      opens.push(base);
+      const callback = args.at(-1);
+      args[args.length - 1] = function (event, name) {
+        if (name) notifications.add(path.join(base, String(name)));
+        return callback.call(this, event, name);
+      };
+      return watch.call(this, base, ...args);
+    };
+    let server;
+    const compilations = [];
+    try {
+      const run = await host(fixture, 'development', {
+        options: { roots: ['.'], agent: false, outDir },
+        setup(api) {
+          api.modifyRspackConfig({
+            order: 'pre',
+            handler(config) {
+              config.watchOptions ??= {};
+              config.watchOptions.ignored = ['**/caller-ignored.txt'];
+            },
+          });
+          api.onAfterDevCompile(({ stats }) =>
+            compilations.push(stats.hasErrors()),
+          );
+        },
+      });
+      fixture.cleanups.push(run.restoreSignals);
+      ({ server } = await run.instance.startDevServer());
+      const first = await waitFor(() => settled(run)[0], 'initial publication');
+      const watchpack = await waitFor(
+        () => run.compiler.watchFileSystem.watcher,
+        'Watchpack ready',
+      );
+      const ignored = watchpack.watcherOptions.ignored;
+      assert.ok(ignored(callerIgnored), 'keeps the configured Watchpack glob');
+      for (const file of generated) {
+        assert.ok(ignored(file), `Watchpack excludes ${file}`);
+        assert.equal(
+          ignored(`${file}-neighbor`),
+          false,
+          `Watchpack keeps ${file}-neighbor`,
+        );
+      }
+      for (const directory of directories)
+        assert.ok(ignored(path.join(directory, 'leaf.js')));
+      assert.ok(opens.includes(fixture.root));
+      assert.ok(opens.includes(path.dirname(fixture.sourceFile)));
+      assert.ok(traversals.includes(fixture.root));
+      assert.deepEqual(generatedHandles(), [], 'initial traversal');
+
+      const invalidate = t.mock.method(run.compiler.watching, 'invalidate');
+      const outputProbe = path.join(output, 'watcher-probe.txt');
+      const scratch = directories.slice(1);
+      notifications.clear();
+      const traversalCount = traversals.length;
+      for (const directory of scratch) {
+        await fs.rm(directory, { recursive: true, force: true });
+        await fs.mkdir(directory);
+        await fs.writeFile(path.join(directory, 'leaf.txt'), 'watcher probe');
+      }
+      await fs.writeFile(outputProbe, 'watcher probe');
+      for (const file of temporaries) await fs.writeFile(file, 'watcher probe');
+      await waitFor(
+        () =>
+          [...scratch, ...temporaries].every((file) => notifications.has(file)),
+        'native scratch notifications',
+      );
+      await delay(200);
+      for (const directory of scratch)
+        await fs.rm(directory, { recursive: true });
+      for (const file of [outputProbe, ...temporaries]) await fs.rm(file);
+      await delay(200);
+      assert.deepEqual(generatedHandles(), [], 'scratch notifications');
+      assert.equal(
+        traversals.length,
+        traversalCount,
+        'scratch notifications do not refresh directories',
+      );
+      assert.equal(
+        invalidate.mock.callCount(),
+        0,
+        'native scratch notifications do not invalidate',
+      );
+      assert.deepEqual(compilations, [false]);
+      assert.deepEqual(settled(run), [first]);
+
+      await fs.mkdir(neighbor);
+      await waitFor(
+        () => opens.includes(neighbor),
+        'native traversal of the same-prefix neighbor',
+      );
+      await waitFor(
+        () => invalidate.mock.callCount() > 0,
+        'native invalidation for the same-prefix neighbor',
+      );
+      await fs.writeFile(fixture.sourceFile, entry.replace('flex', 'grid'));
+      const next = await waitFor(
+        () =>
+          settled(run).find(
+            ({ cssDigest, invalidatedModules, revision }) =>
+              revision.revisionId > first.revision.revisionId &&
+              invalidatedModules.includes('src/index.js') &&
+              cssDigest !== first.cssDigest,
+          ),
+        'new revision after a source edit',
+      );
+      assert.equal(next.revision.sessionId, first.revision.sessionId);
+    } finally {
+      try {
+        await server?.close();
+      } finally {
+        nodeFs.watch = watch;
+        nodeFs.readdirSync = readdir;
+      }
+    }
+  },
+);
 
 for (const root of ['publicDir', 'dev.watchFiles']) {
   test(
