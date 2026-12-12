@@ -18,6 +18,12 @@ import {
 } from 'node:timers/promises';
 import test from 'node:test';
 import {
+  holdBridgeClose,
+  observeBridge,
+  verifyClientDescriptors,
+  withDevHost,
+} from '../../../tools/pms/owner-lifecycle.mjs';
+import {
   ownerWatchTrace,
   verifyMaterializedAudit,
   verifyRuntimeRegistration,
@@ -373,6 +379,116 @@ test(
     assert.equal(await leaseCount(fixture), 0);
     assert.deepEqual(await files(fixture.runtimeDir), []);
     await server.close();
+  },
+);
+
+test(
+  'T4.4 Rsbuild dev holds the lease after bridge close',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const held = holdBridgeClose(fixture.runtimeDir, () => leaseCount(fixture));
+    wrapAgentEntry(t, held.wrap);
+    const { run, server } = await start(t, fixture);
+    const first = await waitFor(
+      () => settled(run).at(-1),
+      'the initial compile',
+    );
+    assert.deepEqual(
+      outcome(await workspace(t, fixture).attach(), 'success').identities
+        .revision,
+      first.revision,
+    );
+    await held.verify(() => server.close());
+    assert.deepEqual(run.warnings, []);
+    outcome(
+      await workspace(t, fixture).attach(),
+      'owner-required',
+      'owner-absent',
+    );
+  },
+);
+
+test(
+  'T4.12 Rsbuild dev returns to its pre-client fd count',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    await withDevHost(
+      t,
+      new URL('./owner-dev-child.mjs', import.meta.url),
+      [fixture.root],
+      async (pid, revision) => {
+        assert.deepEqual(
+          await verifyClientDescriptors(pid, fixture.root, fixture.runtimeDir),
+          revision,
+        );
+        assert.equal(await leaseCount(fixture), 1);
+      },
+    );
+  },
+);
+
+test(
+  'T4.5(b) Rsbuild dev releases resources when mode 0500 retains bridge entries',
+  { ...linux, skip: linux.skip || process.getuid?.() === 0 },
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const { run, server } = await start(t, fixture);
+    const first = await waitFor(
+      () => settled(run).at(-1),
+      'the initial compile',
+    );
+    assert.deepEqual(
+      outcome(await workspace(t, fixture).attach(), 'success').identities
+        .revision,
+      first.revision,
+    );
+    assert.equal(await leaseCount(fixture), 1);
+    const probe = await observeBridge(fixture.runtimeDir);
+    await fs.chmod(fixture.runtimeDir, 0o500);
+    try {
+      await server.close();
+      await probe.assertClosed({ entriesRemain: true });
+      assert.equal(await leaseCount(fixture), 0);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'runtime-dir-unusable',
+      );
+    } finally {
+      await fs.chmod(fixture.runtimeDir, 0o700);
+      run.restoreSignals();
+    }
+    assert.deepEqual(run.warnings.map(JSON.parse), [
+      {
+        pandamstyle: 'agent-bridge',
+        closed: false,
+        reason: 'bridge-close-fault',
+      },
+    ]);
+    outcome(
+      await workspace(t, fixture).attach(),
+      'owner-required',
+      'owner-unreachable',
+    );
+    await probe.assertClosed({ entriesRemain: true });
+
+    const replacement = await start(t, fixture);
+    const current = await waitFor(
+      () => settled(replacement.run).at(-1),
+      'the replacement compile',
+    );
+    assert.notEqual(current.revision.sessionId, first.revision.sessionId);
+    assert.deepEqual(
+      outcome(await workspace(t, fixture).attach(), 'success').identities
+        .revision,
+      current.revision,
+    );
+    await observeBridge(fixture.runtimeDir);
+    await replacement.server.close();
+    assert.deepEqual(await files(fixture.runtimeDir), []);
+    assert.equal(await leaseCount(fixture), 0);
   },
 );
 
