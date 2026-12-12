@@ -342,6 +342,88 @@ test('budget boundaries, withheld progress and essential receipt are independent
   }
 });
 
+test('context applies the view, page and envelope limits before claiming complete coverage', async () => {
+  const project = await openAgentProject();
+  try {
+    const entities = Array.from({ length: 21 }, (_, i) =>
+      address({ token: `spacing.cap${i}` }),
+    );
+    const rev = await setDefinition(project, (definition) => {
+      for (const i of entities.keys())
+        definition.tokens.spacing[`cap${i}`] = {
+          value: '4px',
+          visibility: 'public',
+        };
+    });
+    const input = {
+      rev,
+      task: { entities },
+      level: 'summary',
+      budget: { bytes: 2097152, items: 256 },
+    };
+    const full = assertPage(
+      await project.dispatch('context', input, { view: 'detail' }),
+    ).page.records;
+    expect(full).toHaveLength(21);
+    expect(full.every((item) => item.selection.class === 'essential')).toBe(
+      true,
+    );
+    const { compact, detail } = compiler.REGISTRY.views;
+    expect(compact.pageLimit).toBe(20);
+    expect(listBytes(full)).toBeGreaterThan(compact.floor - compact.frameMax);
+    expect(listBytes(full)).toBeLessThan(detail.floor - detail.frameMax);
+    expect(Math.max(...full.map(bytesOf))).toBeLessThan(1024);
+
+    for (const view of ['compact', 'detail']) {
+      const limits = compiler.REGISTRY.views[view];
+      for (const [maxResponseBytes, items, pageLimit, bytes] of [
+        [limits.maxResponseBytes, 256, 256, input.budget.bytes],
+        [limits.floor, 256, 256, input.budget.bytes],
+        [limits.floor, 7, 12, input.budget.bytes],
+        [limits.floor, 12, 7, input.budget.bytes],
+        [limits.floor, 256, 256, 1024],
+      ]) {
+        const response = await project.dispatch(
+          'context',
+          {
+            ...input,
+            budget: { items, bytes },
+            page: { offset: 0, limit: pageLimit },
+          },
+          { view, maxResponseBytes },
+        );
+        const { page, summary } = assertPage(response);
+        const itemLimit = Math.min(items, pageLimit, limits.pageLimit);
+        const byteLimit = Math.min(bytes, maxResponseBytes - limits.frameMax);
+        const expected = full.slice(0, itemLimit);
+        while (listBytes(expected) > byteLimit) expected.pop();
+        const complete = expected.length === full.length;
+        expect(page.records).toEqual(expected);
+        expect(summary.budget).toMatchObject({
+          items: { requested: items, limit: itemLimit, used: expected.length },
+          bytes: {
+            requested: bytes,
+            limit: byteLimit,
+            used: listBytes(expected),
+          },
+          ceiling: Math.min(limits.recordCeiling, byteLimit),
+        });
+        expect(summary.essential).toMatchObject({
+          total: full.length,
+          returned: expected.length,
+          after: full.length - expected.length,
+          state: complete ? 'complete' : 'split',
+        });
+        expect(response.page.nextOffset).toBe(
+          complete ? null : expected.length,
+        );
+      }
+    }
+  } finally {
+    await project.close();
+  }
+});
+
 test('a lexical objective selects the first eight matches without promoting any to essential', async () => {
   const project = await openAgentProject();
   try {
