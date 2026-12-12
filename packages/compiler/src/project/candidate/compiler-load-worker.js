@@ -9,6 +9,12 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
 import { createCompilerLoadLedger } from './compiler-identity.js';
+import {
+  COMPILER_GRAPH_NODE,
+  captureCompilerGraph,
+  installCompilerGraph,
+} from './compiler-graph.js';
+import { CandidateInputError } from './identity.js';
 import { installCandidateLoaderHooks } from './loader-hooks.js';
 import { sealWorkerFilesystem } from './seal-worker-fs.js';
 
@@ -35,24 +41,46 @@ const readFlags = new Set([
 let hooks;
 let violated = () => false;
 try {
-  const ledger = createCompilerLoadLedger({ declared: workerData.declared });
+  const { entry, declared, captureGraph, graph, expectedDigest } = workerData;
+  if (
+    (captureGraph || graph != null) &&
+    process.version !== COMPILER_GRAPH_NODE
+  )
+    throw new CandidateInputError('compiler-graph-runtime-unqualified');
+  const ledger = graph == null ? createCompilerLoadLedger({ declared }) : null;
+  const capture = captureGraph ? captureCompilerGraph() : null;
   const loadEntry = createRequire(import.meta.url);
-  hooks = installCandidateLoaderHooks(ledger);
-  violated = sealWorkerFilesystem((method, [, options]) => {
-    if (!hooks.inDefaultStep()) return false;
-    if (method === 'openSync') return readFlags.has(options);
-    if (method === 'readFileSync') return readFlags.has(options?.flag);
-    return loaderReads.has(method);
-  });
+  if (graph == null) {
+    hooks = installCandidateLoaderHooks(ledger, capture);
+    violated = sealWorkerFilesystem((method, [, options]) => {
+      if (!hooks.inDefaultStep()) return false;
+      if (method === 'openSync') return readFlags.has(options);
+      if (method === 'readFileSync') return readFlags.has(options?.flag);
+      return loaderReads.has(method);
+    });
+  } else {
+    hooks = installCompilerGraph(graph, expectedDigest);
+    violated = sealWorkerFilesystem();
+  }
   try {
     // The entry is supplied by the compiler's private worker owner.
-    loadEntry(workerData.entry);
+    loadEntry(entry);
   } finally {
     // An optional dependency may have caught a hook failure.
     hooks.assertIdentity();
   }
   if (violated()) throw new Error('isolation-violation');
-  parentPort.postMessage({ ok: true, ...ledger.identity() });
+  if (graph != null) {
+    parentPort.postMessage({
+      ok: true,
+      graphDigest: expectedDigest,
+      loadedFiles: hooks.loadedFiles(),
+    });
+  } else if (capture != null) {
+    parentPort.postMessage({ ok: true, graph: capture.snapshot(ledger) });
+  } else {
+    parentPort.postMessage({ ok: true, ...ledger.identity() });
+  }
 } catch (error) {
   parentPort.postMessage({
     ok: false,

@@ -143,7 +143,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/base.js
         sha256: 9639945072a5057d7d60a7822e9271e3d4477c3d281643b26885ad9a6f1c3cff
       - path: packages/compiler/src/project/candidate/compiler-identity.js
-        sha256: 39eb1f4412aea04933a7cac9ed4a9b588b411a1cd7fd711fa50a8beddd1c97a8
+        sha256: f6526fcd87165ddf5346b972874fbd7681f9125dfb9bda0575663ca867918379
       - path: packages/compiler/src/project/candidate/identity.js
         sha256: d2a8df55516e9d11fcad5af6ef66f8a851c1d4dab5b2973e50582c70f8194722
       - path: packages/compiler/src/project/candidate/read-set.js
@@ -1196,7 +1196,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-decision
     value: implemented
-    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. The Project Service records Babel targets for each revision and supplies them to both compiler passes."
+    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. The Project Service records Babel targets for each revision and supplies them to both compiler passes. The private loader qualification replays module sources from an explicit graph and checks their identities before supplying them to Node."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
@@ -1219,6 +1219,10 @@ reviewedOverrides:
         sha256: a462530ba625fb684913ec4b92ce4e0af1d03b3f7915e691c77ef228ded691ad
       - path: packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js
         sha256: ffa48cb1ffb8ab7df79505e491df4513d468c1739bee4fb26fcb489f4fb197bb
+      - path: packages/compiler/src/project/candidate/compiler-graph.js
+        sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
+      - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
+        sha256: d1cf2a155c99e93f39055bf3a65022ea7079e38a612c344645e72de27638c2ff
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-consequences-and-acceptance-evidence
@@ -1247,9 +1251,9 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/seal-worker-fs.js
         sha256: 829a713949c39c6807b5ede0b7d919fc7a18e0a631f2a92e04e6321776664680
       - path: packages/compiler/src/project/candidate/compiler-load-worker.js
-        sha256: dcad5c943d6a6a0d0e042b608388c1e6f11ee3a7337aea07e221e9ecf60f75cd
+        sha256: d9d7b1002d0b123ec8158cf30606d2b8eb60a00187360b49c4902580dcf059f9
       - path: packages/compiler/src/project/candidate/loader-hooks.js
-        sha256: 4cbf7103a01c7991ffa17b7f8398ade35dfc6379a0894a3270b0ce494ea3b08e
+        sha256: 131a6b60593bf316eea0b386f1ac23676fa9357f3c67a69b651483aa4a28508c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0007-decision
