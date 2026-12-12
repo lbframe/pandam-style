@@ -1447,7 +1447,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-build.test.mjs
         sha256: 2bfcee37e24e89ce51ea9d2d5d3bbb18a04fc4a034f58f74bb533d38210aef97
       - path: packages/rsbuild/test/owner-fixture.mjs
-        sha256: dfcd0d2a90fdcb041c650d7b23c27aae38ed97aeece8a59633c607d4a2bcaa50
+        sha256: fe0b629ad3247029f4b99ba85b9332c26b4de0cc7089a022ecc7860a34f9ef2a
       - path: packages/rsbuild/test/owner-build-child.mjs
         sha256: ff954fbbc3ecd0d4df801e7e45215c4b4834652f12d581aae580a4edd5f19cf1
       - path: packages/rsbuild/test/owner-cli-probe.mjs
