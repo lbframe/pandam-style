@@ -179,6 +179,7 @@ export const ENTITY_SELECTOR = oneOf(
 export const CONTEXT_SECTIONS = Object.freeze([
   'contract',
   'capability',
+  'import',
   'verification',
   'guidance',
   'example',
@@ -188,6 +189,7 @@ export const CONTEXT_VIAS = Object.freeze([
   'entity-input',
   'parent',
   'always',
+  'file-input',
   'file-usage',
   'objective',
   'of-selected',
@@ -312,6 +314,7 @@ export const RECORD_ADDRESS = oneOf(
       obj({ entity: int(0) }),
       obj({ step: int(0) }),
       obj({ entity: int(0), example: int(0) }),
+      obj({ file: int(0) }),
       obj({ file: int(0), entity: int(0) }),
     ),
     selection: obj({

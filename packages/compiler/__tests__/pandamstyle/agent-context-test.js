@@ -17,6 +17,7 @@ const {
   sha256,
 } = require('./agent-helpers');
 const { openDiscoveryFixture } = require('./discovery-fixture');
+const { makeParseCounter } = require('./session-helpers');
 
 const address = (address) => ({ kind: 'address', address });
 const index = (index) => ({ kind: 'index', index });
@@ -140,9 +141,9 @@ async function walk(project, first) {
         sectionBytes += counts.bytes;
       } else {
         expect(counts).toEqual(
-          section === 'convention' &&
-            summary.level === 'examples' &&
-            summary.usage.state === 'unavailable'
+          summary.usage.state === 'unavailable' &&
+            (section === 'import' ||
+              (section === 'convention' && summary.level === 'examples'))
             ? summary.usage
             : { state: 'not-requested' },
         );
@@ -873,7 +874,7 @@ test('file and region continuations use sorted revision indexes and preserve unr
     expect(ordinal).toBeGreaterThanOrEqual(0);
     const first = await project.dispatch('context', input);
     const result = assertPage(first);
-    expect(result.summary.contextVersion).toBe(3);
+    expect(result.summary.contextVersion).toBe(4);
     expect(result.summary.inputs.files).toEqual({
       given: 9,
       resolved: 2,
@@ -967,6 +968,287 @@ test('file and region continuations use sorted revision indexes and preserve unr
       }),
     );
     expect(afterRemoval.summary.inputs.files.resolved).toBe(0);
+  } finally {
+    await project.close();
+  }
+});
+
+test('import facts use the compiler resolution across a zero-compile revision and expire with its handles', async () => {
+  const module = 'generated/design.pandamstyle.js';
+  const direct = `import { token } from '../${module}'; export const c = token('spacing.sm');`;
+  const relay = `export { token as t } from '../${module}';`;
+  const via =
+    "import { t } from './relay'; import 'external-package'; export const c = t('spacing.sm');";
+  const plain = "import './decoy/design.pandamstyle.js'; export const c = 1;";
+  const typeOnly = `import type { token } from '../${module}'; export type T = typeof token;`;
+  const project = await openDiscoveryFixture(
+    {
+      systemId: 'context-import-facts',
+      tokens: { spacing: { sm: { value: '4px' } } },
+    },
+    {
+      'direct.js': direct,
+      'via.js': via,
+      'relay.js': relay,
+      'plain.js': plain,
+      'type-only.ts': typeOnly,
+      'decoy/design.pandamstyle.js': 'export const noop = 1;',
+    },
+  );
+  const task = {
+    files: ['via.js', 'plain.js', 'relay.js', 'type-only.ts'].map((name) =>
+      file(`src/${name}`),
+    ),
+    regions: [
+      region(file('src/direct.js'), 100, 101),
+      region(file('src/via.js'), 100, 101),
+    ],
+  };
+  const input = (rev) => ({ rev, task, budget: { bytes: 1024, items: 1 } });
+  const body = (name, source, designSystem, total, local) => ({
+    file: `src/${name}`,
+    sourceDigest: sha256(source),
+    designSystem,
+    edges: { total, local, unresolved: 0 },
+  });
+  const imported = { state: 'imported', module };
+  const absent = { state: 'not-imported' };
+  const onlyImports = ({ records }) =>
+    records.filter(({ section }) => section === 'import');
+  try {
+    const rev = await project.revision();
+    expect((await project.session.validate(rev)).ok).toBe(true);
+    const first = await project.dispatch('context', input(rev));
+    const imports = onlyImports(await walk(project, first));
+    expect(imports.map(({ body }) => body)).toEqual([
+      body('direct.js', direct, imported, 1, 1),
+      body('plain.js', plain, absent, 1, 1),
+      body('relay.js', relay, absent, 1, 1),
+      body('type-only.ts', typeOnly, absent, 0, 0),
+      body('via.js', via, imported, 2, 1),
+    ]);
+    const last = imports.at(-1);
+    expect(last).toMatchObject({
+      basis: 'observed',
+      binding: 'revision',
+      subject: { file: 5 },
+      selection: { class: 'supporting', via: 'file-input' },
+      digest: sha256(compiler.canonicalJson(last.body)),
+    });
+    expect(Object.keys(last.subject)).toEqual(['file']);
+    const address = {
+      kind: 'context-item',
+      section: 'import',
+      subject: last.subject,
+      selection: last.selection,
+    };
+    const read = (rev, address) => ({
+      operation: 'records.read',
+      view: 'compact',
+      input: { rev, address, page: { offset: 0, limit: 37 } },
+    });
+    expect(
+      (await readReferenced(project.dispatch, read(rev, address))).text,
+    ).toBe(compiler.canonicalJson(last));
+    for (const bad of [
+      { ...address, subject: { file: 5, entity: 0 } },
+      { ...address, subject: { file: 6 } },
+      { ...address, selection: { ...last.selection, via: 'neighbours' } },
+      { ...address, selection: { ...last.selection, class: 'essential' } },
+    ]) {
+      expect(
+        (await follow(project.dispatch, read(rev, bad))).failure.reason,
+      ).toBe('index-out-of-range');
+    }
+
+    await project.session.applyChanges(emptyMutation(rev));
+    const next = await project.revision();
+    const parses = makeParseCounter();
+    const uninstall = compiler.installPerfCollector(parses);
+    try {
+      const validated = await project.session.validate(next);
+      expect(validated.ok).toBe(true);
+      expect(parses.events).toEqual([]);
+      expect(
+        onlyImports(
+          await walk(project, await project.dispatch('context', input(next))),
+        ),
+      ).toEqual(imports);
+      expect(parses.events).toEqual([]);
+    } finally {
+      uninstall();
+    }
+    for (const ref of [first.references[0], read(rev, address)])
+      expect((await follow(project.dispatch, ref)).failure.reason).toBe(
+        'revision-mismatch',
+      );
+
+    project.write('relay.js', 'export function t(value) { return value; }');
+    await project.session.applyChanges(emptyMutation(next));
+    const changed = await project.revision();
+    expect((await project.session.validate(changed)).ok).toBe(true);
+    const response = assertPage(
+      await project.dispatch('context', {
+        ...input(changed),
+        level: 'examples',
+        budget,
+      }),
+    );
+    expect(onlyImports(response.page).at(-1).body).toEqual(
+      body('via.js', via, absent, 2, 1),
+    );
+  } finally {
+    await project.close();
+  }
+});
+
+test('import coverage follows usage observation, including private and incomplete analysis', async () => {
+  const source =
+    "import { token } from '../generated/design.pandamstyle.js'; export const hidden = token('spacing.shadowed');";
+  const task = {
+    files: [file('src/page.js')],
+    entities: [address({ token: 'spacing.sm' })],
+  };
+  const snapshots = [];
+  for (const exists of [true, false]) {
+    const spacing = { sm: { value: '4px' } };
+    if (exists) spacing.shadowed = { value: '8px', visibility: 'private' };
+    const project = await openDiscoveryFixture(
+      { systemId: 'context-import-privacy', tokens: { spacing } },
+      { 'page.js': source },
+    );
+    try {
+      const rev = await project.revision();
+      expect((await project.session.validate(rev)).ok).toBe(exists);
+      const input = { rev, task, budget, level: 'examples' };
+      const response = assertPage(await project.dispatch('context', input));
+      const imports = response.page.records.filter(
+        ({ section }) => section === 'import',
+      );
+      expect(imports.map(({ body }) => body)).toEqual([
+        {
+          file: 'src/page.js',
+          sourceDigest: sha256(source),
+          designSystem: { state: 'unknown' },
+        },
+      ]);
+      expect(response.summary.usage).toEqual({
+        state: 'observed',
+        files: 1,
+        observed: 0,
+      });
+      snapshots.push({ imports, summary: response.summary });
+      project.write('page.js', `${source}\nimport './missing-local';`);
+      await project.session.applyChanges(emptyMutation(rev));
+      const next = await project.revision();
+      expect((await project.session.validate(next)).ok).toBe(false);
+      const partial = assertPage(
+        await project.dispatch('context', { ...input, rev: next }),
+      );
+      expect(partial.summary.sections.import).toEqual({
+        state: 'unavailable',
+        reason: 'usage-unavailable',
+      });
+      expect(partial.page.records.map(({ section }) => section)).toEqual([
+        'contract',
+        'capability',
+        'verification',
+      ]);
+      expect(
+        (
+          await follow(project.dispatch, {
+            operation: 'records.read',
+            view: 'compact',
+            input: {
+              rev: next,
+              address: {
+                kind: 'context-item',
+                section: 'import',
+                subject: { file: 0 },
+                selection: { class: 'supporting', via: 'file-input' },
+              },
+              page: { offset: 0, limit: 32 },
+            },
+          })
+        ).failure.reason,
+      ).toBe('index-out-of-range');
+      const summary = assertPage(
+        await project.dispatch('context', {
+          ...input,
+          rev: next,
+          level: 'summary',
+        }),
+      );
+      expect(summary.summary.sections.import).toEqual({
+        state: 'not-requested',
+      });
+    } finally {
+      await project.close();
+    }
+  }
+  expect(snapshots[0]).toEqual(snapshots[1]);
+});
+
+test('both context views reconstruct a withheld import with exact per-page item budgets', async () => {
+  const nested = Array.from({ length: 8 }, () => 'a'.repeat(160)).join('/');
+  const long = `${nested}/page.js`;
+  const text = 'export const page = 1;';
+  const project = await openDiscoveryFixture(
+    {
+      systemId: 'context-long-import',
+      tokens: { spacing: { sm: { value: '4px' } } },
+    },
+    { [long]: text, 'short.js': text },
+  );
+  try {
+    const rev = await project.revision();
+    expect((await project.session.validate(rev)).ok).toBe(true);
+    const input = {
+      rev,
+      task: { files: [file('src/' + long), file('src/short.js')] },
+      budget: { bytes: 1024, items: 1 },
+    };
+    for (const view of ['compact', 'detail']) {
+      const response = await project.dispatch('context', input, { view });
+      const { pages, records } = await walk(project, response);
+      expect(pages.map(({ summary }) => summary.budget.items.used)).toEqual([
+        1, 0, 1, 1,
+      ]);
+      expect(pages[1].page.withheld).toEqual([
+        expect.objectContaining({
+          address: {
+            kind: 'context-item',
+            section: 'import',
+            subject: { file: 0 },
+            selection: { class: 'supporting', via: 'file-input' },
+          },
+        }),
+      ]);
+      expect(records.map(({ section }) => section)).toEqual([
+        'capability',
+        'import',
+        'import',
+        'verification',
+      ]);
+      expect(
+        records
+          .filter(({ section }) => section === 'import')
+          .map(({ body }) => body.file),
+      ).toEqual(['src/' + long, 'src/short.js']);
+      const exact = bytesOf(records[1]);
+      const at = (bytes) =>
+        project.dispatch(
+          'context',
+          {
+            ...input,
+            budget: { bytes, items: 1 },
+            page: { offset: 1, limit: 1 },
+          },
+          { view },
+        );
+      expect(assertPage(await at(exact)).page.records).toEqual([records[1]]);
+      expect(assertPage(await at(exact - 1)).page.withheld).toHaveLength(1);
+    }
   } finally {
     await project.close();
   }

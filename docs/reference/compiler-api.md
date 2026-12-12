@@ -87,6 +87,16 @@ generated artifacts, diagnostics, audit and lifecycle methods. Consult
 `packages/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
 
+On a validated revision, `context` version 4 includes `import` items at
+`contract` and `examples` for covered files named by the task. Regions use
+file-level evidence. An item carries the source SHA-256 and the compiler's
+project-root-relative module name when the file imports the generated design
+system. A file observed without such an import reports `not-imported`. Both
+observed states include coverage graph edge counts. A file outside consumer
+observation reports `unknown` with its source digest. If analysis cannot run,
+the section reports `unavailable`. Import items share the context budgets and
+revision-bound continuation and `records.read` references.
+
 The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile
 for that config shape. It is not an audit, migration planner, host dev server,

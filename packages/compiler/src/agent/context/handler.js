@@ -17,7 +17,7 @@ import {
 } from '../handlers/pages.js';
 import { CONTEXT_SECTIONS } from '../schemas.js';
 import { buildContext, contextItem } from './items.js';
-import { resolveFileScope } from './files.js';
+import { contextImportOf, resolveFileScope } from './files.js';
 import { CONTEXT_VERSION } from './schema.js';
 import { contextUsageOf } from './usage.js';
 
@@ -32,7 +32,7 @@ const emptyCounts = () => ({
 
 const usageUnavailable = { state: 'unavailable', reason: 'usage-unavailable' };
 
-function coverage(items, level, offset, packed, usage) {
+function coverage(items, level, offset, packed, usage, imports) {
   const sections = Object.fromEntries(
     CONTEXT_SECTIONS.map((section) => [section, { state: 'not-requested' }]),
   );
@@ -41,9 +41,14 @@ function coverage(items, level, offset, packed, usage) {
       ? ['contract']
       : level === 'contract'
         ? ['contract', 'capability', 'verification']
-        : CONTEXT_SECTIONS.filter((section) => section !== 'convention');
+        : ['contract', 'capability', 'verification', 'guidance', 'example'];
   for (const section of listed)
     sections[section] = { state: 'listed', ...emptyCounts() };
+  if (imports !== undefined)
+    sections.import =
+      imports === null
+        ? usageUnavailable
+        : { state: 'listed', ...emptyCounts() };
   if (level === 'examples') {
     if (usage.state === 'observed')
       sections.convention = { state: 'listed', ...emptyCounts() };
@@ -99,7 +104,7 @@ export async function context(ctx) {
     ctx.input.rev,
     'context',
     ctx.beforeStart,
-    { withFiles, observeUsage },
+    { withFiles, observeUsage, observeImports: observeUsage },
   );
   const fileScope = resolveFileScope(value.files ?? [], task);
   const usage = contextUsageOf(value);
@@ -162,7 +167,7 @@ export async function context(ctx) {
     level,
     inputs: { ...fileScope.inputs, ...built.inputs },
     usage: usageSummary,
-    ...coverage(items, level, offset, packed, usageSummary),
+    ...coverage(items, level, offset, packed, usageSummary, value.imports),
     budget: {
       unit: 'record-bytes',
       bytes: { requested: budget.bytes, limit: bytes, used: packed.used },
@@ -190,13 +195,14 @@ export async function context(ctx) {
 
 export async function readContextItem(ctx, address) {
   const { section, subject, selection } = address;
-  const withFiles = section === 'convention';
+  const observeImports = section === 'import';
+  const withFiles = section === 'convention' || observeImports;
   const observeUsage = withFiles || selection.via === 'file-usage';
   const { identities, value } = await ctx.hooks.discoverySnapshot(
     ctx.input.rev,
     'records.read',
     ctx.beforeStart,
-    { withFiles, observeUsage },
+    { withFiles, observeUsage, observeImports },
   );
   const usage = contextUsageOf(value);
   if (
@@ -210,7 +216,11 @@ export async function readContextItem(ctx, address) {
     section,
     subject,
     selection.via,
-    withFiles ? usage?.convention(subject) : undefined,
+    observeImports
+      ? contextImportOf(value, usage, subject.file)
+      : withFiles
+        ? usage?.convention(subject)
+        : undefined,
   );
   if (record.selection.class !== selection.class)
     throw rejectRequest('index-out-of-range');

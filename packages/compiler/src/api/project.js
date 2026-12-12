@@ -1502,27 +1502,37 @@ export function createProjectSession(config) {
       expected,
       operation,
       beforeStart,
-      { withFiles = false, observeUsage = false } = {},
+      { withFiles = false, observeUsage = false, observeImports = false } = {},
     ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         requireCurrentDesignSystem(operation);
-        if (withFiles || observeUsage) requireValidated(expected, operation);
+        if (withFiles || observeUsage || observeImports)
+          requireValidated(expected, operation);
         const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
           (discoveryScope ??= {}),
         );
-        if (withFiles)
-          projection.files = implementation
-            ._contextPageFiles()
-            .map(portableFile)
-            .sort();
+        const pageFiles = withFiles ? implementation._contextPageFiles() : [];
+        if (withFiles) projection.files = pageFiles.map(portableFile).sort();
         if (observeUsage)
           projection.usageFiles =
             implementation._usageFacts()?.map(({ file, units }) => ({
               file: portableFile(file),
               units,
             })) ?? null;
+        if (observeImports) {
+          const facts = implementation._contextImportFacts(pageFiles);
+          projection.imports =
+            facts === null
+              ? null
+              : new Map(
+                  facts.map(({ file, module, ...fact }) => [
+                    portableFile(file),
+                    { ...fact, module: portableFile(module) },
+                  ]),
+                );
+        }
         return projection;
       }),
     affected: (expected, { offset, limit }, beforeStart) =>

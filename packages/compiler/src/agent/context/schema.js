@@ -70,7 +70,7 @@ export const CONTEXT_REFERENCE = contextInput(
   CONTEXT_REFERENCE_ENTITY,
   oneOf(FILE_INDEX, FILE_NONE),
 );
-export const CONTEXT_VERSION = 3;
+export const CONTEXT_VERSION = 4;
 
 const counts = {
   total: int(0),
@@ -124,7 +124,7 @@ export const CONTEXT_SUMMARY = obj({
         oneOf(
           obj({ state: constant('listed'), ...counts }),
           obj({ state: constant('not-requested') }),
-          ...(section === 'convention'
+          ...(section === 'convention' || section === 'import'
             ? [
                 obj({
                   state: constant('unavailable'),

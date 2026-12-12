@@ -242,6 +242,7 @@ export type ProtocolOperationsOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -259,6 +260,9 @@ export type ProtocolOperationsOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -267,6 +271,7 @@ export type ProtocolOperationsOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -514,6 +519,7 @@ export type CheckOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -531,6 +537,9 @@ export type CheckOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -539,6 +548,7 @@ export type CheckOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -731,6 +741,7 @@ export type DiagnosticsCandidatesOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -748,6 +759,9 @@ export type DiagnosticsCandidatesOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -756,6 +770,7 @@ export type DiagnosticsCandidatesOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -935,6 +950,7 @@ export type DiagnosticsAffectedOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -952,6 +968,9 @@ export type DiagnosticsAffectedOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -960,6 +979,7 @@ export type DiagnosticsAffectedOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -1114,6 +1134,7 @@ export type RecordsReadInput = {
         readonly section:
           | 'contract'
           | 'capability'
+          | 'import'
           | 'verification'
           | 'guidance'
           | 'example'
@@ -1131,6 +1152,9 @@ export type RecordsReadInput = {
             }
           | {
               readonly file: number;
+            }
+          | {
+              readonly file: number;
               readonly entity: number;
             };
         readonly selection: {
@@ -1139,6 +1163,7 @@ export type RecordsReadInput = {
             | 'entity-input'
             | 'parent'
             | 'always'
+            | 'file-input'
             | 'file-usage'
             | 'objective'
             | 'of-selected'
@@ -1508,6 +1533,7 @@ export type QueryOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -1525,6 +1551,9 @@ export type QueryOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -1533,6 +1562,7 @@ export type QueryOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -1793,6 +1823,7 @@ export type QueryUsagesOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -1810,6 +1841,9 @@ export type QueryUsagesOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -1818,6 +1852,7 @@ export type QueryUsagesOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -2045,6 +2080,7 @@ export type DescribeOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -2062,6 +2098,9 @@ export type DescribeOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -2070,6 +2109,7 @@ export type DescribeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -2340,6 +2380,7 @@ export type ContextOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -2357,6 +2398,9 @@ export type ContextOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -2365,6 +2409,7 @@ export type ContextOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -2378,7 +2423,7 @@ export type ContextOutput = {
     }>;
   };
   readonly summary: {
-    readonly contextVersion: 3;
+    readonly contextVersion: 4;
     readonly level: 'summary' | 'contract' | 'examples';
     readonly inputs: {
       readonly files: {
@@ -2453,6 +2498,23 @@ export type ContextOutput = {
           }
         | {
             readonly state: 'not-requested';
+          };
+      readonly import:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          }
+        | {
+            readonly state: 'unavailable';
+            readonly reason: 'usage-unavailable';
           };
       readonly verification:
         | {
@@ -2693,6 +2755,7 @@ export type ImpactOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -2710,6 +2773,9 @@ export type ImpactOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -2718,6 +2784,7 @@ export type ImpactOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -2896,6 +2963,7 @@ export type RepairProposeOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -2913,6 +2981,9 @@ export type RepairProposeOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -2921,6 +2992,7 @@ export type RepairProposeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -3130,6 +3202,7 @@ export type ExtendProposeOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -3147,6 +3220,9 @@ export type ExtendProposeOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -3155,6 +3231,7 @@ export type ExtendProposeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -3527,6 +3604,7 @@ export type AuditComputeOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -3544,6 +3622,9 @@ export type AuditComputeOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -3552,6 +3633,7 @@ export type AuditComputeOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -3757,6 +3839,7 @@ export type InstallPlanOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -3774,6 +3857,9 @@ export type InstallPlanOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -3782,6 +3868,7 @@ export type InstallPlanOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -3973,6 +4060,7 @@ export type MigrationPlanOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -3990,6 +4078,9 @@ export type MigrationPlanOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -3998,6 +4089,7 @@ export type MigrationPlanOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -4192,6 +4284,7 @@ export type MeasurementCollectOutput = {
             readonly section:
               | 'contract'
               | 'capability'
+              | 'import'
               | 'verification'
               | 'guidance'
               | 'example'
@@ -4209,6 +4302,9 @@ export type MeasurementCollectOutput = {
                 }
               | {
                   readonly file: number;
+                }
+              | {
+                  readonly file: number;
                   readonly entity: number;
                 };
             readonly selection: {
@@ -4217,6 +4313,7 @@ export type MeasurementCollectOutput = {
                 | 'entity-input'
                 | 'parent'
                 | 'always'
+                | 'file-input'
                 | 'file-usage'
                 | 'objective'
                 | 'of-selected'
@@ -4877,6 +4974,7 @@ export type AgentEnvelopeFrame = {
                 readonly section:
                   | 'contract'
                   | 'capability'
+                  | 'import'
                   | 'verification'
                   | 'guidance'
                   | 'example'
@@ -4894,6 +4992,9 @@ export type AgentEnvelopeFrame = {
                     }
                   | {
                       readonly file: number;
+                    }
+                  | {
+                      readonly file: number;
                       readonly entity: number;
                     };
                 readonly selection: {
@@ -4902,6 +5003,7 @@ export type AgentEnvelopeFrame = {
                     | 'entity-input'
                     | 'parent'
                     | 'always'
+                    | 'file-input'
                     | 'file-usage'
                     | 'objective'
                     | 'of-selected'
@@ -5079,6 +5181,7 @@ export type AgentEnvelopeFrame = {
           readonly section:
             | 'contract'
             | 'capability'
+            | 'import'
             | 'verification'
             | 'guidance'
             | 'example'
@@ -5096,6 +5199,9 @@ export type AgentEnvelopeFrame = {
               }
             | {
                 readonly file: number;
+              }
+            | {
+                readonly file: number;
                 readonly entity: number;
               };
           readonly selection: {
@@ -5104,6 +5210,7 @@ export type AgentEnvelopeFrame = {
               | 'entity-input'
               | 'parent'
               | 'always'
+              | 'file-input'
               | 'file-usage'
               | 'objective'
               | 'of-selected'

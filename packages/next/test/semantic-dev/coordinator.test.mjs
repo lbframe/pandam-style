@@ -168,6 +168,43 @@ for (const command of ['dev', 'build']) {
               const check = await call('check', { rev: revision });
               assert.equal(check.outcome, 'success');
               assert.deepEqual(check.identities, status.identities);
+              const context = await call('context', {
+                rev: revision,
+                task: { files: [{ kind: 'file', file: 'semantic/page.js' }] },
+                budget: { bytes: 16384 },
+              });
+              assert.equal(context.outcome, 'success');
+              assert.deepEqual(context.identities, check.identities);
+              const { records } = context.result.page;
+              assert.equal(
+                context.result.summary.budget.items.used,
+                records.length,
+              );
+              assert.deepEqual(
+                records
+                  .filter(({ section }) => section === 'import')
+                  .map(({ body }) => body),
+                [
+                  {
+                    file: 'semantic/page.js',
+                    sourceDigest: hash(source()),
+                    designSystem: {
+                      state: 'imported',
+                      module: 'generated/design.js',
+                    },
+                    edges: { total: 1, local: 1, unresolved: 0 },
+                  },
+                ],
+              );
+              const usages = await call('query.usages', {
+                rev: revision,
+                entity: { kind: 'address', address: { token: 'colors.ink' } },
+              });
+              assert.equal(usages.outcome, 'success');
+              assert.deepEqual(usages.identities, context.identities);
+              assert.deepEqual(usages.result.page.records, [
+                { file: 'semantic/page.js' },
+              ]);
             }),
           );
         } finally {

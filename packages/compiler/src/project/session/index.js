@@ -1282,6 +1282,7 @@ export function createProjectSession(config) {
         validity: null,
         validityInputs: null,
         contribution: null,
+        resolvedDesignSystemModule: null,
         semanticUnits: [],
         // The coverage record of the last revision in which this file FAILED to
         // compile. Kept beside the contribution rather than inside it, because
@@ -3013,6 +3014,10 @@ export function createProjectSession(config) {
           diagnostics: [],
         };
         fileState.failureCoverage = null;
+        // Keep the transform's authenticated answer alongside the validity
+        // state so a reused compilation carries the same import fact.
+        fileState.resolvedDesignSystemModule =
+          coverageEntry.designSystemModule ?? null;
         fileState.compiledRevision = active.revisionId;
         replaceSemanticUnits(
           fileState,
@@ -4894,6 +4899,30 @@ export function createProjectSession(config) {
           file !== state.generatedModulePath &&
           isWithinProjectRoot(rootDir, file),
       );
+    },
+
+    /** File facts joined to this revision's analysis, without reading source. */
+    _contextImportFacts(pageFiles) {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const clean = new Set(active.usageCoverage.clean);
+      return pageFiles.map((file) => {
+        const { sourceHash, resolvedDesignSystemModule } =
+          state.fileStates.get(file);
+        const fact = { file, sourceDigest: sourceHash };
+        if (!clean.has(file)) return fact;
+        const edges = state.coverageGraph.nodes.get(file).edges;
+        return {
+          ...fact,
+          module: resolvedDesignSystemModule,
+          edges: {
+            total: edges.length,
+            local: edges.filter((edge) => edge.local).length,
+            // An unresolved edge stops validation before analysis.
+            unresolved: 0,
+          },
+        };
+      });
     },
 
     _candidateInputs() {
