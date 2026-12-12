@@ -263,6 +263,56 @@ test('the agent transport preserves the original positional command', () => {
     change(launcher, 'const invocation =', 'var invocation ='),
   ).not.toThrow();
 
+  const withStage = (declarations, handoff) => () =>
+    assertAgentTransport({
+      ...sources,
+      [launcher]: sources[launcher]
+        .replace('const invocation = parseInvocation(args);', declarations)
+        .replace('await runStage(args, invocation, io);', handoff),
+    });
+  expect(
+    withStage(
+      'var invocation = parseInvocation(args), parsed = invocation;',
+      'await runStage(args, parsed, io);',
+    ),
+  ).not.toThrow();
+  const helper = 'function start() { return runStage(args, invocation, io); }';
+  expect(
+    withStage(
+      `${helper} var invocation = parseInvocation(args);`,
+      'await start();',
+    ),
+  ).not.toThrow();
+  expect(
+    withStage(
+      'var parsed = invocation, invocation = parseInvocation(args);',
+      'await runStage(args, parsed, io);',
+    ),
+  ).toThrow(/CLI dispatch must preserve the parsed operation/);
+  for (const declarations of [
+    `var invocation = parseInvocation(args, start()); ${helper}`,
+    `start(); var invocation = parseInvocation(args); ${helper}`,
+  ])
+    expect(withStage(declarations, 'await start();')).toThrow(
+      /CLI dispatch must preserve the parsed operation/,
+    );
+
+  for (const replacement of [
+    'Array.from = convert;',
+    'globalThis.Array.from = convert;',
+    'const A = Array; A.from = convert;',
+    "Object.defineProperty(Array, 'from', { value: convert });",
+  ])
+    expect(
+      change(
+        launcher,
+        'const invocation = parseInvocation(args);',
+        `const convert = () => ['protocol.operations'];
+        ${replacement}
+        const invocation = parseInvocation(Array.from(args));`,
+      ),
+    ).toThrow(/CLI operation must come from the original argv/);
+
   for (const invalid of [
     change(
       launcher,

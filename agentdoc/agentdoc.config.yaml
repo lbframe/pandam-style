@@ -213,9 +213,9 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: d4af8c9cd7631b1f6df78abd58e0c4ed5c84465f86f8f65fe04abd67d833fd24
+        sha256: b1d6ff1c274862f61e957ca13038875de32d3cfec2aa42c77c7d4d13858c86d7
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
-        sha256: b945c6388e42885632f07e462261f1fea04b130940223a258cc86c56f3829d7b
+        sha256: e830865f88d40f313b45cd8184c1119a0a5143921a84db8f8b942ecf8262e969
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
         sha256: 865ee3d33225bafc5aabcbec2e3918e2023ab8ee9fe056240543f3df1444a380
       - path: packages/compiler/__tests__/pandamstyle/agent-output-preload.mjs
@@ -2332,7 +2332,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent-client.js
         sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: d4af8c9cd7631b1f6df78abd58e0c4ed5c84465f86f8f65fe04abd67d833fd24
+        sha256: b1d6ff1c274862f61e957ca13038875de32d3cfec2aa42c77c7d4d13858c86d7
       - path: packages/compiler/rollup.config.mjs
         sha256: b3f1c0115f6c02b18659fe65c51183ca53f33442488736bcd4dace331882edb9
       - path: packages/compiler/src/api/index.js

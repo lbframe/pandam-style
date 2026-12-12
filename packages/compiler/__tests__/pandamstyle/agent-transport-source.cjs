@@ -119,6 +119,29 @@ function callUsing(use) {
     : null;
 }
 
+// A one-argument Array.from is a copy only while the transport leaves the
+// built-in intact. Follow aliases of the constructor, including globalThis.Array.
+function assertArrayUse(value) {
+  inspectUses(
+    value,
+    (use) => {
+      const member = use.parentPath;
+      if (member.node.callee === use.node) return;
+      if (member.isBinaryExpression({ operator: 'instanceof' })) return;
+      assert(member.node.object === use.node && memberName(member.node), ARGV);
+      if (memberName(member.node) !== 'from') return;
+      const parent = member.parentPath;
+      assert(
+        member.isReferenced() &&
+          !parent.isUpdateExpression() &&
+          !parent.isUnaryExpression({ operator: 'delete' }),
+        ARGV,
+      );
+    },
+    ARGV,
+  );
+}
+
 function inspectArgvUses(value, inspect, label) {
   inspectUses(
     value,
@@ -213,21 +236,44 @@ function stageCall(call) {
   return stage?.isFunctionDeclaration() && stage.node.id.name === 'runStage';
 }
 
+// Check where a nested function is called, not where its body is written.
+// A hoisted function can run while the parser arguments are being evaluated.
+function assertInitialized(binding, use, seen = new Set()) {
+  const fn = use.getFunctionParent();
+  if (fn !== binding.path.getFunctionParent()) {
+    assert(fn && !seen.has(fn.node), DISPATCH);
+    seen.add(fn.node);
+    const check = (call) => assertInitialized(binding, call, seen);
+    if (fn.isFunctionDeclaration()) {
+      const local = fn.parentPath.scope.getBinding(fn.node.id.name);
+      assert(local?.constant && local.path === fn, DISPATCH);
+      for (const reference of local.referencePaths)
+        inspectCalls(reference, check, DISPATCH);
+    } else inspectCalls(fn, check, DISPATCH);
+    seen.delete(fn.node);
+    return;
+  }
+  const declaration = binding.path.parentPath;
+  const statement = use.find(
+    (path) => path.parentPath === declaration.parentPath,
+  );
+  if (statement === declaration) {
+    const item = use.find((path) => path.parentPath === declaration);
+    assert(item && item.key > binding.path.key, DISPATCH);
+  } else {
+    assert(
+      declaration.inList && statement && statement.key > declaration.key,
+      DISPATCH,
+    );
+  }
+}
+
 // Lexical bindings cannot yield a value before initialization. A hoisted
 // var can yield undefined, including through a local alias of the result.
 function assertStageInput(value) {
   while (value.isIdentifier()) {
     const binding = localDeclaration(value, DISPATCH);
-    if (binding.kind === 'var') {
-      const declaration = binding.path.parentPath;
-      const statement = value.find(
-        (path) => path.parentPath === declaration.parentPath,
-      );
-      assert(
-        declaration.inList && statement && statement.key > declaration.key,
-        DISPATCH,
-      );
-    }
+    if (binding.kind === 'var') assertInitialized(binding, value);
     value = binding.path.get('init');
   }
 }
@@ -697,8 +743,17 @@ function assertAgentTransport(sources) {
           launches.push(call);
         }
       },
-      ReferencedIdentifier({ node, parentPath, scope }) {
+      ReferencedIdentifier(path) {
+        const { node, parentPath, scope } = path;
         const member = memberName(parentPath.node);
+        if (node.name === 'Array' && !scope.getBinding('Array'))
+          assertArrayUse(path);
+        if (
+          (node.name === 'global' || node.name === 'globalThis') &&
+          member === 'Array' &&
+          !scope.getBinding(node.name)
+        )
+          assertArrayUse(parentPath);
         assert(node.name !== 'console', file + ': console write');
         if (node.name === 'global' || node.name === 'globalThis')
           assert(
