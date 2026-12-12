@@ -69,6 +69,14 @@ const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
     bridgeMode === 'bridge' || bridgeMode.startsWith('exit-after-')
       ? await compiler.startOwnerBridge({ session, host: 'test', runtimeDir })
       : { started: false, reason: 'not-requested' };
+  process.on('SIGTERM', async () => {
+    await bridge.close?.();
+    await session.close();
+    process.exit(0);
+  });
+  // Exit without closing: only the bridge's exit handler cleans up.
+  process.on('SIGUSR2', () => process.exit(0));
+  // The parent may signal the owner as soon as it reads this line.
   print({
     owner: true,
     started: bridge.started,
@@ -77,12 +85,5 @@ const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
     name: bridge.name ?? null,
     pid: process.pid,
   });
-  process.on('SIGTERM', async () => {
-    await bridge.close?.();
-    await session.close();
-    process.exit(0);
-  });
-  // Exit without closing: only the bridge's exit handler cleans up.
-  process.on('SIGUSR2', () => process.exit(0));
   setInterval(() => {}, 1 << 30);
 })();
