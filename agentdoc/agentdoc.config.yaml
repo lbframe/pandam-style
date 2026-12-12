@@ -230,11 +230,11 @@ reviewedOverrides:
       - path: tools/pms/qualify-next.mjs
         sha256: e7c32303b49ef767cfd22a5158624356b007708d6744b3d3c2f41bfe6c104b85
       - path: tools/pms/next-agent-report.js
-        sha256: 79e02616ebfdc529eaacea55a6e4a36f54b6fbc88ca65d576a194a9a1bc0db27
+        sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
         sha256: ee3da77b7877cbffdfbb3cecd4eaf3f5e642d62d793f8a6a134989c9ffb918ae
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: 6977a66cbea66c91ef4cac8d246b3812ced878f4260bd2cd9587d38a95a07f51
+        sha256: 1860b9130eadaec7342e1eb9b203b95cc99c39fb62b5b9180cf39bcdc9339802
   - fact: requirement-satisfaction
     subject: component:pandamstyle/automation
     key: requirement.constraints-documentation-integrity

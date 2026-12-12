@@ -7,6 +7,7 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const { createHash } = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 const { verifyAgentReport } = require('../next-agent-report');
@@ -40,6 +41,8 @@ async function replay(change) {
     const receipt = { associationRevision: revision, generationId: 1 };
     const commit = {
       type: 'semantic-committed',
+      time:
+        sessionId === 'clean' ? '2026-01-01T00:00:00Z' : '2026-01-01T00:01:00Z',
       ...owner,
       receipt,
       generationId: 1,
@@ -118,7 +121,42 @@ async function replay(change) {
       ],
     };
     const saved = JSON.parse(JSON.stringify(report));
-    change?.(saved.rows, traces, matrix);
+    const launch = (label, cell, file, command) => {
+      return {
+        label,
+        command: [runtime, '/bin/cli.js', command, '--turbopack'],
+        pid: cell.supervisorPid,
+        cwd: cell.identities.projectId,
+        code: 0,
+        signal: null,
+        agentEvidenceSha256: createHash('sha256')
+          .update(JSON.stringify([label, cell, traces[file]]))
+          .digest('hex'),
+      };
+    };
+    const launches = {
+      'dev/report.json': {
+        pass: true,
+        root: dev.identities.projectId,
+        commands: [
+          launch('T1.1-dev', saved.rows[0], 'dev/dev-events.json', 'dev'),
+        ],
+      },
+      'strict/report.json': {
+        pass: true,
+        root: clean.identities.projectId,
+        commands: [
+          launch('T1.2-clean', clean, 'strict/T1.2-clean-events.json', 'build'),
+          launch(
+            'T1.2-unchanged',
+            unchanged,
+            'strict/T1.2-unchanged-events.json',
+            'build',
+          ),
+        ],
+      },
+    };
+    change?.(saved.rows, traces, matrix, launches);
     await fs.writeFile(
       path.join(directory, 'report.json'),
       JSON.stringify(matrix),
@@ -126,6 +164,7 @@ async function replay(change) {
     const agent = path.join(directory, 'turbopack-agent');
     for (const [file, value] of Object.entries({
       ...traces,
+      ...launches,
       'report.json': saved,
     })) {
       const target = path.join(agent, file);
@@ -146,6 +185,48 @@ test('T1.3 accepts three sessions even with recycled PIDs and unchanged artifact
 });
 
 test.each([
+  [
+    'an A/B run substituted for the rebuild even with a recycled PID',
+    ([, strict], traces) => {
+      const file = 'strict/T1.2-unchanged-events.json';
+      const substitute = (value) =>
+        JSON.parse(JSON.stringify(value).replaceAll('"rebuild"', '"ab-0"'));
+      strict.unchanged = substitute(strict.unchanged);
+      traces[file] = substitute(traces[file]);
+    },
+  ],
+  [
+    'a clean trace relabelled with the rebuild session and matching receipt',
+    ([, strict], traces) => {
+      const copy = JSON.parse(
+        JSON.stringify(traces['strict/T1.2-clean-events.json']).replaceAll(
+          '"clean"',
+          '"rebuild"',
+        ),
+      );
+      copy[2].receipt.artifactRevision = strict.clean.identities.revision;
+      traces['strict/T1.2-unchanged-events.json'] = copy;
+    },
+  ],
+  [
+    'a different launch of the same command',
+    (_, __, ___, launches) => {
+      launches['strict/report.json'].commands[1].pid++;
+    },
+  ],
+  [
+    'an ambiguous launch label',
+    (_, __, ___, launches) => {
+      const { commands } = launches['strict/report.json'];
+      commands.push(commands[0]);
+    },
+  ],
+  [
+    'an agent assertion from another build',
+    ([, strict]) => {
+      strict.clean.registry = false;
+    },
+  ],
   [
     'dev evidence labelled as a build',
     ([dev, strict]) => {

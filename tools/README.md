@@ -169,6 +169,9 @@ project, session and revision. Each strict trace must record public framework
 completion, successful build exit and publication in that order. The clean
 build starts without a generation. The unchanged rebuild must retain its
 generation, artifact revision, digest and members in the new session.
+The fixture's command journal records a SHA-256 digest of the command label,
+cell result and coordinator events before aggregation. This distinguishes the
+designated rebuild from the A/B trials even when a supervisor PID is reused.
 
 The report includes the held strict registry outcomes and four strict
 rebuild trials in idle, loaded, loaded, idle order. Each trial

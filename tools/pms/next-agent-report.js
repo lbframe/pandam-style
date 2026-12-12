@@ -7,8 +7,26 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+
+function evidenceDigest(label, cell, events) {
+  return createHash('sha256')
+    .update(JSON.stringify([label, cell, events]))
+    .digest('hex');
+}
+
+// Record the exact result before it is copied into either summary. A PID
+// alone cannot distinguish sequential builds when the OS reuses it.
+function recordAgentCell(observation, cell, events) {
+  observation.agentEvidenceSha256 = evidenceDigest(
+    observation.label,
+    cell,
+    events,
+  );
+  return cell;
+}
 
 // T1.3. The coordinator traces are written independently of the lane summary.
 // Sessions identify runs even when the OS recycles a supervisor PID.
@@ -43,7 +61,7 @@ async function verifyAgentReport(report, directory, { node, consumerRoot }) {
   );
   const [dev, { clean, unchanged }] = report.rows;
   const sessions = new Set();
-  async function trace(cell, file, command) {
+  async function trace(cell, file, command, label) {
     const { projectId, sessionId, revision } = cell.identities;
     assert.equal(path.dirname(projectId), root, file);
     assert.equal(revision.projectId, projectId, file);
@@ -52,6 +70,27 @@ async function verifyAgentReport(report, directory, { node, consumerRoot }) {
     assert.equal(revision.sessionId, sessionId, file);
     sessions.add(sessionId);
     const events = await read(file);
+    const journal = await read(path.join(path.dirname(file), 'report.json'));
+    assert.equal(journal.pass, true, file);
+    assert.equal(journal.root, projectId, file);
+    const matching = journal.commands.filter((entry) => entry.label === label);
+    assert.equal(matching.length, 1, file);
+    const [launch] = matching;
+    assert.equal(launch.pid, cell.supervisorPid, file);
+    assert.equal(launch.cwd, projectId, file);
+    assert.equal(launch.code, 0, file);
+    assert.equal(launch.signal, null, file);
+    assert.equal(launch.command[0], report.runtime, file);
+    assert.deepEqual(
+      launch.command.slice(2, 4),
+      [command, '--turbopack'],
+      file,
+    );
+    assert.equal(
+      launch.agentEvidenceSha256,
+      evidenceDigest(label, cell, events),
+      file,
+    );
     const exits = events.filter(({ type }) => type === 'installed-next-exited');
     assert.equal(exits.length, 1, file);
     const [exit] = exits;
@@ -77,6 +116,7 @@ async function verifyAgentReport(report, directory, { node, consumerRoot }) {
     dev,
     'dev/dev-events.json',
     'dev',
+    'T1.1-dev',
   );
   assert.deepEqual(exit, dev.nextExit);
   assert.equal(exit.childPid, dev.serverExit.parent);
@@ -106,7 +146,7 @@ async function verifyAgentReport(report, directory, { node, consumerRoot }) {
     ['unchanged', unchanged],
   ]) {
     const file = 'strict/T1.2-' + name + '-events.json';
-    const build = await trace(cell, file, 'build');
+    const build = await trace(cell, file, 'build', 'T1.2-' + name);
     assert.equal(build.commits.length, 1, file);
     const [commit] = build.commits;
     const boundaries = build.events.filter(
@@ -162,4 +202,4 @@ async function verifyAgentReport(report, directory, { node, consumerRoot }) {
   }
 }
 
-module.exports = { verifyAgentReport };
+module.exports = { recordAgentCell, verifyAgentReport };
