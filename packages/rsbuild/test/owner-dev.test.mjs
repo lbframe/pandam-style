@@ -12,7 +12,10 @@ import nodeFs from 'node:fs';
 import fs from 'node:fs/promises';
 import { once } from 'node:events';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import {
+  setImmediate as nextTurn,
+  setTimeout as delay,
+} from 'node:timers/promises';
 import test from 'node:test';
 import {
   ownerWatchTrace,
@@ -446,40 +449,34 @@ test(
       chokidar_namespaceObject: { default: chokidar },
     } = await import(new URL('./chokidar.js', core));
     const watch = chokidar.watch;
+    const watchNative = nodeFs.watch;
+    const adapterSource = new URL('../src/index.js', import.meta.url).href;
+    const filePaths = (paths = []) =>
+      paths.map((file) => path.resolve(fixture.root, file)).sort();
     let baseline;
     for (const disabled of [true, false]) {
       const client = workspace(t, fixture);
       const trace = ownerWatchTrace(fixture.runtime);
       const gate = Promise.withResolvers();
       const watchers = [];
+      const nativeWatchers = new Map();
       const events = [];
       const settlements = () => settled({ events });
       let publicWatcher;
-      const intercept = t.mock.method(chokidar, 'watch', (paths, options) => {
-        const watcher = watch(paths, options);
-        watchers.push(watcher);
-        const cwd = options?.cwd ?? process.cwd();
-        const watched = [paths].flat().map((entry) => path.resolve(cwd, entry));
-        trace.record('chokidar', ...watched.sort());
-        if (watched.includes(publicDir)) {
-          watcher.once('ready', () => {
-            publicWatcher = watcher;
-          });
-        }
-        watcher.on('all', (kind, file) =>
-          trace.record(kind, path.resolve(cwd, file)),
-        );
-        return watcher;
-      });
       const run = await host(fixture, 'development', {
         options: {
           agent: disabled ? false : undefined,
           onEvent(event) {
             events.push(event);
+            // Keep path fields distinct and visible to the runtime-path check.
             trace.record(
               'plugin',
               event.kind,
               event.file && path.resolve(fixture.root, event.file),
+              'invalidatedModules',
+              ...filePaths(event.invalidatedModules),
+              'removed',
+              ...filePaths(event.removed),
             );
           },
         },
@@ -521,6 +518,32 @@ test(
       let server;
       let socket;
       const messages = [];
+      const intercept = t.mock.method(chokidar, 'watch', (paths, options) => {
+        const watcher = watch(paths, options);
+        watchers.push(watcher);
+        const cwd = options?.cwd ?? process.cwd();
+        const watched = [paths].flat().map((entry) => path.resolve(cwd, entry));
+        trace.record('chokidar', ...watched.sort());
+        if (watched.includes(publicDir)) {
+          watcher.once('ready', () => {
+            publicWatcher = watcher;
+          });
+        }
+        watcher.on('all', (kind, file) =>
+          trace.record(kind, path.resolve(cwd, file)),
+        );
+        return watcher;
+      });
+      nodeFs.watch = function (file, ...args) {
+        // Chokidar and Rsbuild can also allocate native watches.
+        const caller = new Error().stack.split('\n')[2];
+        const watcher = watchNative.call(this, file, ...args);
+        if (caller?.includes(adapterSource + ':')) {
+          nativeWatchers.set(watcher, file);
+          watcher.once('close', () => nativeWatchers.delete(watcher));
+        }
+        return watcher;
+      };
       try {
         ({ server } = await run.instance.startDevServer());
         await waitFor(() => publicWatcher, 'the public watcher ready event');
@@ -546,6 +569,12 @@ test(
         const first = await waitFor(
           () => settlements()[0],
           'the initial compile',
+        );
+        assert.ok(
+          [...nativeWatchers.values()].includes(
+            path.dirname(fixture.sourceFile),
+          ),
+          'observed the adapter native source watcher',
         );
         await waitFor(
           () => messages.includes('ok'),
@@ -624,11 +653,27 @@ test(
         gate.resolve();
         try {
           socket?.close();
-          if (server) await server.close();
-          else await Promise.all(watchers.map((watcher) => watcher.close()));
+          if (server) {
+            await server.close();
+            // FSWatcher delivers its close event on the next tick.
+            await nextTurn();
+            assert.deepEqual(
+              [...nativeWatchers.values()],
+              [],
+              `adapter native watchers still open after server.close (agent: ${disabled ? 'false' : 'consult'})`,
+            );
+            assert.ok(watchers.every(({ closed }) => closed));
+          }
         } finally {
+          nodeFs.watch = watchNative;
           intercept.mock.restore();
           run.restoreSignals();
+          for (const watcher of nativeWatchers.keys()) watcher.close();
+          await Promise.all(
+            watchers
+              .filter(({ closed }) => !closed)
+              .map((watcher) => watcher.close()),
+          );
           if (socket)
             await waitFor(
               () => socket.readyState === WebSocket.CLOSED,
@@ -636,7 +681,6 @@ test(
             );
         }
       }
-      assert.ok(watchers.every(({ closed }) => closed));
       assert.deepEqual(await files(fixture.runtimeDir), []);
       assert.equal(await leaseCount(fixture), 0);
       outcome(

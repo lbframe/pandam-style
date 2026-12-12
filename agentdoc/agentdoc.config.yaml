@@ -1463,7 +1463,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 6d46274d6c6185a59686c8eb2121a3a9b6ac4dbc4820d81cbe125760bd196ce8
+        sha256: 3b51eff727c5a8958863add96c330d61a269dabbab2fc3dc6f6d3aa3f53e9f03
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1484,18 +1484,18 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: c8d3cfa4ef0cf5ea38255c84d5497ee8616f175bb340a5662c3b7c96843112dc
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 6d46274d6c6185a59686c8eb2121a3a9b6ac4dbc4820d81cbe125760bd196ce8
+        sha256: 3b51eff727c5a8958863add96c330d61a269dabbab2fc3dc6f6d3aa3f53e9f03
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: fe0b629ad3247029f4b99ba85b9332c26b4de0cc7089a022ecc7860a34f9ef2a
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-dev-owner-watcher-traces
     value: implemented
-    reason: "The Linux T6.1 fixture opens HMR and awaits the public watcher before first watchRun. It compares watcher, compiler, adapter and HMR traces with agent opt-out through commit and through creation and withdrawal of a second owner's entries. Public and source witnesses exercise the observed channels."
+    reason: "The Linux T6.1 fixture opens HMR and awaits the public watcher before first watchRun. It compares watcher, compiler, adapter and HMR traces with agent opt-out through commit and through creation and withdrawal of a second owner's entries. The trace resolves adapter file, invalidatedModules and removed paths against the project root. After server.close, both variants check closure of the adapter's native watchers and Chokidar. Public and source witnesses exercise the observed channels."
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 6d46274d6c6185a59686c8eb2121a3a9b6ac4dbc4820d81cbe125760bd196ce8
+        sha256: 3b51eff727c5a8958863add96c330d61a269dabbab2fc3dc6f6d3aa3f53e9f03
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0010-consequences-and-acceptance-evidence
