@@ -165,6 +165,21 @@ async function main() {
       'external-install',
     );
     assert.equal(installed.code, 0, installed.text);
+    if (process.platform === 'linux') {
+      const ownerQualification = await run(
+        repo,
+        process.execPath,
+        [
+          path.join(repo, 'node_modules/jest/bin/jest.js'),
+          '--runInBand',
+          '--runTestsByPath',
+          'packages/next/test/webpack-owner.test.js',
+        ],
+        'webpack-owner',
+        { PMS_NEXT_WEBPACK_TEST_NODE_MODULES: path.join(app, 'node_modules') },
+      );
+      assert.equal(ownerQualification.code, 0, ownerQualification.text);
+    }
     for (const slug of ['core', 'compiler', 'vite', 'next']) {
       const installedPath = await fs.realpath(
         path.join(app, 'node_modules/@pandamstyle', slug),

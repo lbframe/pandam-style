@@ -44,14 +44,37 @@ only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
 
+Direct Next webpack development and production expose the host's compiler
+session to local agents with the `consult` grant by default. Set `agent: false`
+to disable attachment, or set
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow coverage audit
+writes. The host keeps control of stylesheet publication. After a successful
+production build, the owner closes and the canonical artifacts remain available.
+
 The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
-(the default) or `agent: false`. In either mode, agents attach over the
-authenticated bridge to the supervisor's Project Service session. Strict
-publication requires Next's public completion and successful exit.
+(the default) or `agent: false` to disable attachment. With attachment enabled,
+agents use the authenticated bridge to the supervisor's Project Service session.
+Strict publication requires Next's public completion and successful exit.
 
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.
+
+## Vite owner bridge
+
+The Vite plugin registers its Project Service with the local owner bridge
+during development and production builds. It defaults to `consult`.
+Set `agent: false` to skip registration or use
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow audit writes.
+Vite excludes the compiler's audit directory from its watcher.
+
+The owner appears after the host commits its session. Preview holds no owner,
+and middleware mode waits for a request after server startup. A normally
+completed build removes the owner and leaves the published artifacts readable.
+The host can continue without an owner if registration is refused. In that
+case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
+`started: false` and a machine-readable reason. A bridge close fault uses
+`closed: false` and `reason: 'bridge-close-fault'`.
 
 ## Compiler Project Service
 
