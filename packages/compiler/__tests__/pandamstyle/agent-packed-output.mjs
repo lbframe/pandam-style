@@ -158,36 +158,46 @@ export async function assertCaptureControls() {
     }
   }
 
-  const control = await capture(
-    process.execPath,
-    [
-      '--input-type=module',
-      '-e',
-      `
-    process.on('SIGINT', () => {});
-    process.stdout.write('{}\\n', () => process.exit(31));
-  `,
-    ],
-    { overrides: probeEnv },
-  );
-  assertExit(control, 31, 'uncontained preload control');
-  assertTrace();
-  for (const [channel, names] of [
-    ['stdout', ['console.log', 'stdout.write']],
-    ['stderr', ['console.error', 'stderr.write']],
-  ]) {
-    const lines = (phase) =>
-      names.map((name) => `${marker}${phase}:${name}\n`).join('');
-    const expected =
-      lines('startup') +
-      (channel === 'stdout' ? '{}\n' : '') +
-      lines('timer') +
-      lines('exit');
-    assert.deepEqual(
-      control[channel],
-      Buffer.from(expected),
-      `${channel} preload control`,
+  for (const tty of [false, true]) {
+    fs.rmSync(trace, { force: true });
+    const control = await capture(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      process.on('SIGINT', () => {});
+      process.stdout.write('{}\\n', () => setTimeout(() => process.exit(31), 10));
+    `,
+      ],
+      { tty, overrides: probeEnv },
     );
+    const label = `uncontained preload control ${tty ? 'PTY' : 'pipe'}`;
+    assertExit(control, 31, label);
+    const liveTicks = assertTrace(label);
+    assert(
+      liveTicks > 0,
+      `${label}: interval must fire before exit is requested`,
+    );
+    for (const [channel, names] of [
+      ['stdout', ['console.log', 'stdout.write']],
+      ['stderr', ['console.error', 'stderr.write']],
+    ]) {
+      const lines = (phase) =>
+        names.map((name) => `${marker}${phase}:${name}\n`).join('');
+      const expected =
+        lines('startup') +
+        (channel === 'stdout' ? '{}\n' : '') +
+        lines('post-flush') +
+        lines('live-timer').repeat(liveTicks) +
+        lines('shutdown-timer') +
+        lines('exit');
+      assert.deepEqual(
+        control[channel],
+        Buffer.from(expected),
+        `${label} ${channel}`,
+      );
+    }
   }
 }
 
@@ -213,27 +223,43 @@ export async function assertOutputParity(executable, args, expected) {
   }
 }
 
-function assertTrace() {
+function assertTrace(label) {
   const attempts = (phase) =>
     ['console.log', 'stdout.write', 'console.error', 'stderr.write'].map(
       (method) => `attempt:${marker}${phase}:${method}`,
     );
-  const lines = [
-    ...attempts('startup'),
-    'stdout-flushed',
-    ...attempts('timer'),
-    ...attempts('exit'),
-  ];
-  assert.equal(fs.readFileSync(trace, 'utf8'), lines.join('\n') + '\n');
+  const actual = fs.readFileSync(trace, 'utf8').split('\n');
+  const live = attempts('live-timer');
+  const liveTicks = actual.filter((line) => line === live[0]).length;
+  assert.deepEqual(
+    actual,
+    [
+      ...attempts('startup'),
+      'stdout-flushed',
+      ...attempts('post-flush'),
+      ...Array.from({ length: liveTicks }, () => live).flat(),
+      'exit-requested',
+      ...attempts('shutdown-timer'),
+      ...attempts('exit'),
+      '',
+    ],
+    label,
+  );
+  return liveTicks;
 }
 
 export async function assertLateWrites(executable, args, expected) {
-  fs.rmSync(trace, { force: true });
-  const label = `T2.6c ${args[0]} (${expected.outcome})`;
-  const result = await capture(executable, args, { overrides: probeEnv });
-  for (const channel of ['stdout', 'stderr']) {
-    assert(!result[channel].includes(marker), `${label} ${channel} leaked`);
+  for (const tty of [false, true]) {
+    fs.rmSync(trace, { force: true });
+    const label = `T2.6c ${args[0]} (${expected.outcome}) ${tty ? 'PTY' : 'pipe'}`;
+    const result = await capture(executable, args, {
+      tty,
+      overrides: probeEnv,
+    });
+    assertTrace(label);
+    for (const channel of ['stdout', 'stderr']) {
+      assert(!result[channel].includes(marker), `${label} ${channel} leaked`);
+    }
+    assertEnvelope(result, expected, label);
   }
-  assertEnvelope(result, expected, label);
-  assertTrace();
 }

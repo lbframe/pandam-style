@@ -36,6 +36,7 @@ process.on('newListener', onStartup);
 // The bin saves this writer before installing its stream replacements.
 // Mark completion of its actual stdout write on an independent channel.
 const write = process.stdout.write;
+let flushed = false;
 process.stdout.write = function (chunk, ...args) {
   const callback = args.at(-1);
   if (
@@ -44,8 +45,12 @@ process.stdout.write = function (chunk, ...args) {
     typeof callback === 'function'
   ) {
     args[args.length - 1] = (error) => {
-      if (error == null) witness('stdout-flushed');
       callback(error);
+      if (error == null) {
+        flushed = true;
+        witness('stdout-flushed');
+        attemptWrites('post-flush');
+      }
     };
   }
   return write.call(this, chunk, ...args);
@@ -55,15 +60,19 @@ const exit = process.exit.bind(process);
 let exitRequested = false;
 let exitCode;
 const timer = setInterval(() => {
-  if (!exitRequested) return;
-  attemptWrites('timer');
-  clearInterval(timer);
-  exit(exitCode);
+  if (exitRequested) {
+    attemptWrites('shutdown-timer');
+    clearInterval(timer);
+    exit(exitCode);
+  } else if (flushed) {
+    attemptWrites('live-timer');
+  }
 }, 1);
 timer.unref();
-// Even the synchronous refusal reaches a real interval tick after writing
-// its envelope. Then Node runs the real exit listener at process shutdown.
+// The live timer can write during disposal. Mark the exit request before
+// keeping the timer alive for one final tick, even on a synchronous refusal.
 process.exit = (code) => {
+  witness('exit-requested');
   exitCode = code;
   exitRequested = true;
   timer.ref();
