@@ -35,6 +35,10 @@
       "types": "./types/agent.d.ts",
       "import": "./lib/agent.mjs"
     },
+    "./agent/client": {
+      "types": "./types/agent-client.d.ts",
+      "import": "./lib/agent-client.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
