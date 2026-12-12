@@ -16,6 +16,9 @@ const BIN = 'bin/pandamstyle-agent.js';
 const STAGE = 'src/stage.js';
 const LAUNCHER = 'src/cli.js';
 const INVOCATION = 'src/invocation.js';
+const RUNNER = 'src/run.js';
+const ARGV = 'CLI operation must come from the original argv';
+const DISPATCH = 'CLI dispatch must preserve the parsed operation';
 const STAGE_PATH = parseExpression(
   "fileURLToPath(new URL('./stage.js', import.meta.url))",
   {
@@ -41,7 +44,7 @@ function memberName(node) {
 }
 
 function inspectBinding(binding, inspect, file) {
-  assert(binding.constant, file + ': reassigned module loader binding');
+  assert(binding.constant, file + ': reassigned binding');
   for (const reference of binding.referencePaths)
     inspectUses(reference, inspect, file);
 }
@@ -91,12 +94,260 @@ function objectField(object, name) {
   return fields.length === 1 ? fields[0].get('value') : null;
 }
 
-function isFirstElement(node) {
-  return (
+function firstElement(node) {
+  if (
     types.isMemberExpression(node) &&
     node.computed &&
-    types.isNumericLiteral(node.property, { value: 0 })
+    (types.isNumericLiteral(node.property, { value: 0 }) ||
+      types.isStringLiteral(node.property, { value: '0' }))
+  )
+    return node.object;
+  if (
+    types.isCallExpression(node) &&
+    memberName(node.callee) === 'at' &&
+    node.arguments.length === 1 &&
+    types.isNumericLiteral(node.arguments[0], { value: 0 })
+  )
+    return node.callee.object;
+  return null;
+}
+
+function callUsing(use) {
+  const call = use.parentPath;
+  return call.isCallExpression() && call.node.arguments[0] === use.node
+    ? call
+    : null;
+}
+
+function inspectArgvUses(value, inspect, label) {
+  inspectUses(
+    value,
+    (use) => {
+      const parent = use.parentPath;
+      const expression = parent.parentPath;
+      if (
+        parent.isSpreadElement() &&
+        expression.isArrayExpression() &&
+        expression.node.elements.length === 1
+      ) {
+        inspectArgvUses(expression, inspect, label);
+      } else if (
+        parent.node.object === use.node &&
+        memberName(parent.node) === 'slice' &&
+        expression.isCallExpression() &&
+        expression.node.callee === parent.node &&
+        (expression.node.arguments.length === 0 ||
+          (expression.node.arguments.length === 1 &&
+            types.isNumericLiteral(expression.node.arguments[0], { value: 0 })))
+      ) {
+        inspectArgvUses(expression, inspect, label);
+      } else inspect(use);
+    },
+    label,
   );
+}
+
+function assertArgvSource(argv) {
+  const slice = argv.parentPath;
+  const tail = slice.parentPath;
+  assert(
+    slice.node.object === argv.node &&
+      memberName(slice.node) === 'slice' &&
+      tail.isCallExpression() &&
+      tail.node.callee === slice.node &&
+      tail.node.arguments.length === 1 &&
+      types.isNumericLiteral(tail.node.arguments[0], { value: 2 }),
+    ARGV,
+  );
+  const targets = [];
+  inspectArgvUses(
+    tail,
+    (use) => {
+      const call = callUsing(use);
+      const execute = call?.scope.getBinding(call.node.callee.name);
+      const [load] = execute?.constantViolations ?? [];
+      assert(
+        execute?.constantViolations.length === 1 &&
+          load?.isAssignmentExpression({ operator: '=' }) &&
+          types.isObjectPattern(load.node.left) &&
+          load.node.left.properties.some(
+            (field) =>
+              types.isObjectProperty(field) &&
+              !field.computed &&
+              field.key.name === 'execute' &&
+              field.value.name === execute.identifier.name,
+          ) &&
+          types.isAwaitExpression(load.node.right) &&
+          types.isCallExpression(load.node.right.argument) &&
+          types.isImport(load.node.right.argument.callee) &&
+          load.node.right.argument.arguments[0]?.value === '../src/cli.js',
+        ARGV,
+      );
+      targets.push(call);
+    },
+    ARGV,
+  );
+  assert.equal(targets.length, 1, ARGV);
+}
+
+function importedFunction(call, name, source) {
+  const binding = call.scope.getBinding(call.node.callee.name)?.path;
+  return (
+    binding?.isImportSpecifier() &&
+    binding.node.imported.name === name &&
+    binding.parentPath.node.source.value === source
+  );
+}
+
+function stageCall(call) {
+  const stage = call.scope.getBinding(call.node.callee.name)?.path;
+  return stage?.isFunctionDeclaration() && stage.node.id.name === 'runStage';
+}
+
+function assertInvocationHandoff(parseCall) {
+  let runs = 0;
+  inspectUses(
+    parseCall,
+    (use) => {
+      const parent = use.parentPath;
+      if (
+        parent.node.object === use.node &&
+        ['failure', 'standalone'].includes(memberName(parent.node))
+      )
+        return;
+      const call = callUsing(use);
+      if (call && importedFunction(call, 'runInvocation', './run.js')) {
+        runs += 1;
+        return;
+      }
+      assert(
+        parent.isCallExpression() &&
+          parent.node.arguments[1] === use.node &&
+          stageCall(parent),
+        DISPATCH,
+      );
+    },
+    DISPATCH,
+  );
+  assert.equal(runs, 1, DISPATCH);
+}
+
+function assertLauncherArgs(fn) {
+  const argv = fn.get('params.0');
+  assert(argv.isIdentifier(), ARGV);
+  const calls = [];
+  const stages = [];
+  const binding = fn.scope.getBinding(argv.node.name);
+  assert(binding.constant, ARGV);
+  for (const reference of binding.referencePaths)
+    inspectArgvUses(
+      reference,
+      (use) => {
+        const call = callUsing(use);
+        assert(call, ARGV);
+        if (importedFunction(call, 'parseInvocation', './invocation.js')) {
+          calls.push(call);
+          return;
+        }
+        // The stage receives the same argv for its process metadata. Its
+        // request comes from the already parsed invocation over IPC.
+        assert(stageCall(call), ARGV);
+        stages.push(call);
+      },
+      ARGV,
+    );
+  assert.equal(calls.length, 1, ARGV);
+  const [parseCall] = calls;
+  assert(
+    stages.every((stage) => stage.node.start > parseCall.node.start),
+    ARGV,
+  );
+  assertInvocationHandoff(parseCall);
+}
+
+function assertWorkspaceDispatch(call) {
+  const receiver = call.get('callee.object');
+  assert(receiver?.isIdentifier(), DISPATCH);
+  const binding = receiver.scope.getBinding(receiver.node.name);
+  assert(binding?.path.isVariableDeclarator(), DISPATCH);
+  const writes = binding.constantViolations;
+  assert(writes.length <= 1, DISPATCH);
+  const create =
+    writes.length === 0 ? binding.path.get('init') : writes[0].get('right');
+  assert(
+    create.isCallExpression() &&
+      importedFunction(
+        create,
+        'createWorkspaceBinding',
+        '@pandamstyle/compiler/agent/client',
+      ),
+    DISPATCH,
+  );
+  for (const reference of binding.referencePaths) {
+    const parent = reference.parentPath;
+    if (parent.isBinaryExpression() && types.isNullLiteral(parent.node.right))
+      continue;
+    const method = memberName(parent.node);
+    assert(
+      parent.node.object === reference.node &&
+        ['dispatch', 'dispose', 'mintCapability'].includes(method) &&
+        parent.parentPath.isCallExpression() &&
+        parent.parentPath.node.callee === parent.node,
+      DISPATCH,
+    );
+  }
+}
+
+function assertRunnerFrame(fn) {
+  const invocation = fn.get('params.0');
+  assert(invocation.isIdentifier(), DISPATCH);
+  const binding = fn.scope.getBinding(invocation.node.name);
+  assert(binding.constant, DISPATCH);
+  const frames = [];
+  for (const reference of binding.referencePaths) {
+    const access = reference.parentPath;
+    const field = memberName(access.node);
+    assert(
+      access.node.object === reference.node && typeof field === 'string',
+      DISPATCH,
+    );
+    if (field === 'frame') frames.push(access);
+  }
+  assert.equal(frames.length, 1, DISPATCH);
+  const spread = frames[0].parentPath;
+  const object = spread.parentPath;
+  assert(
+    spread.isSpreadElement() &&
+      object.isObjectExpression() &&
+      object.node.properties[0] === spread.node &&
+      object.node.properties
+        .slice(1)
+        .every(
+          (property) =>
+            types.isObjectProperty(property) &&
+            !property.computed &&
+            (property.key.name ?? property.key.value) === 'input',
+        ),
+    DISPATCH,
+  );
+  let dispatches = 0;
+  inspectUses(
+    object,
+    (use) => {
+      const parent = use.parentPath;
+      if (
+        parent.node.object === use.node &&
+        memberName(parent.node) === 'input'
+      )
+        return;
+      const call = callUsing(use);
+      assert(call && memberName(call.node.callee) === 'dispatch', DISPATCH);
+      assertWorkspaceDispatch(call);
+      dispatches += 1;
+    },
+    DISPATCH,
+  );
+  assert.equal(dispatches, 1, DISPATCH);
 }
 
 function localDeclaration(value, label) {
@@ -108,7 +359,8 @@ function localDeclaration(value, label) {
 
 function assertCommandUses(binding, forwarded, label) {
   const name = binding.identifier.name;
-  const ownerLookups = [
+  const reads = [
+    `${name}.length`,
     `ownerModes(${name})`,
     `OPERATION_BINDINGS[${name}]`,
     `PLANNED_OPERATIONS.includes(${name})`,
@@ -117,8 +369,8 @@ function assertCommandUses(binding, forwarded, label) {
   for (const reference of binding.referencePaths)
     assert(
       reference.node === forwarded.node ||
-        ownerLookups.some((lookup) =>
-          types.isNodesEquivalent(reference.parentPath.node, lookup),
+        reads.some((read) =>
+          types.isNodesEquivalent(reference.parentPath.node, read),
         ),
       label,
     );
@@ -136,9 +388,23 @@ function assertPositionalFrame(ast) {
         !fn.parentPath.isExportNamedDeclaration()
       )
         return;
-      const returns = fn
-        .get('body.body')
-        .filter((statement) => statement.isReturnStatement());
+      const returns = [];
+      const optionFailure = fn.scope.getBinding('optionFailure');
+      fn.traverse({
+        Function(nested) {
+          nested.skip();
+        },
+        ReturnStatement(statement) {
+          const value = statement.get('argument');
+          if (
+            value.isCallExpression() &&
+            optionFailure &&
+            value.scope.getBinding(value.node.callee.name) === optionFailure
+          )
+            return;
+          returns.push(statement);
+        },
+      });
       assert.equal(returns.length, 1, label);
       const frame = objectField(returns[0].get('argument'), 'frame');
       const binding = localDeclaration(frame, label);
@@ -156,11 +422,19 @@ function assertPositionalFrame(ast) {
         name = origin;
       }
       const { id, init } = name.path.node;
+      const element = types.isArrayPattern(id) ? id.elements[0] : null;
+      const selected = types.isAssignmentPattern(element)
+        ? element.left
+        : element;
       const positionals =
-        types.isArrayPattern(id) && id.elements[0]?.name === operation.node.name
+        selected?.name === operation.node.name
           ? name.path.get('init')
-          : isFirstElement(init)
-            ? name.path.get('init.object')
+          : firstElement(init) != null
+            ? name.path.get(
+                types.isCallExpression(init)
+                  ? 'init.callee.object'
+                  : 'init.object',
+              )
             : null;
       const positionalBinding = localDeclaration(positionals, label);
       const { id: pattern, init: parsed } = positionalBinding.path.node;
@@ -187,26 +461,33 @@ function assertPositionalFrame(ast) {
           ? parserResult.path.get('init')
           : writes[0].get('right');
       assert(parseCall.isCallExpression(), label);
-      const parserImport = parseCall.scope.getBinding(
-        parseCall.node.callee.name,
-      )?.path;
       const forwarded = objectField(parseCall.get('arguments.0'), 'args');
       const argv = fn.get('params.0');
       assert(
-        parseCall.get('callee').isIdentifier() &&
-          parserImport?.isImportSpecifier() &&
-          parserImport.node.imported.name === 'parseArgs' &&
-          parserImport.parentPath.node.source.value === 'node:util' &&
-          argv.isIdentifier() &&
-          forwarded?.isIdentifier({ name: argv.node.name }) &&
-          fn.scope.getBinding(argv.node.name)?.constant &&
-          fn.scope.getBinding(argv.node.name).referencePaths.length === 1,
+        importedFunction(parseCall, 'parseArgs', 'node:util') &&
+          argv.isIdentifier(),
         label,
       );
+      const forwardedUses = [];
+      const argvBinding = fn.scope.getBinding(argv.node.name);
+      assert(argvBinding.constant, label);
+      for (const reference of argvBinding.referencePaths)
+        inspectArgvUses(
+          reference,
+          (use) => {
+            assert.equal(use.node, forwarded?.node, label);
+            forwardedUses.push(use);
+          },
+          label,
+        );
+      assert.equal(forwardedUses.length, 1, label);
       for (const reference of positionalBinding.referencePaths) {
         if (reference.node === positionals.node) continue;
         const access = reference.parentPath;
-        const value = isFirstElement(access.node) ? access : reference;
+        const element =
+          memberName(access.node) === 'at' ? access.parentPath : access;
+        const value =
+          firstElement(element.node) === reference.node ? element : reference;
         const length = value.parentPath.node;
         assert(
           length.object === value.node &&
@@ -252,6 +533,9 @@ function assertAgentTransport(sources) {
   const childProcessImports = [];
   const launches = [];
   const mutedStreams = [];
+  const argvSources = [];
+  const launcherEntries = [];
+  const runnerEntries = [];
   for (const [file, source] of Object.entries(sources)) {
     const ast = parse(source, { sourceType: 'module', sourceFilename: file });
     if (file === INVOCATION) assertPositionalFrame(ast);
@@ -296,6 +580,24 @@ function assertAgentTransport(sources) {
         inspectUses(member, inspectModule, file);
     };
     traverse(ast, {
+      FunctionDeclaration(fn) {
+        if (
+          file === LAUNCHER &&
+          fn.node.id?.name === 'execute' &&
+          fn.parentPath.isExportNamedDeclaration()
+        ) {
+          assertLauncherArgs(fn);
+          launcherEntries.push(fn.node);
+        }
+        if (
+          file === RUNNER &&
+          fn.node.id?.name === 'runInvocation' &&
+          fn.parentPath.isExportNamedDeclaration()
+        ) {
+          assertRunnerFrame(fn);
+          runnerEntries.push(fn.node);
+        }
+      },
       ImportDeclaration({ node, scope }) {
         if (['node:module', 'module'].includes(node.source.value)) {
           for (const specifier of node.specifiers) {
@@ -363,7 +665,7 @@ function assertAgentTransport(sources) {
           launches.push(call);
         }
       },
-      ReferencedIdentifier({ node, parentPath }) {
+      ReferencedIdentifier({ node, parentPath, scope }) {
         const member = memberName(parentPath.node);
         assert(node.name !== 'console', file + ': console write');
         if (node.name === 'global' || node.name === 'globalThis')
@@ -378,6 +680,11 @@ function assertAgentTransport(sources) {
             member !== 'getBuiltinModule',
           file + ': indirect process access',
         );
+        if (member === 'argv') {
+          assert(file === BIN && !scope.getBinding('process'), ARGV);
+          assertArgvSource(parentPath);
+          argvSources.push(parentPath.node);
+        }
         assert(member !== 'stdin', file + ': unbounded stdin access');
         if (file === BIN || !['stdout', 'stderr'].includes(member)) return;
         const writer = parentPath.parentPath;
@@ -397,6 +704,9 @@ function assertAgentTransport(sources) {
   }
   assert.equal(childProcessImports.length, 1, 'one child_process import');
   assert.equal(launches.length, 1, 'one stage spawn');
+  assert.equal(argvSources.length, 1, ARGV);
+  assert.equal(launcherEntries.length, 1, ARGV);
+  assert.equal(runnerEntries.length, 1, DISPATCH);
   assert.deepEqual(
     mutedStreams.sort(),
     ['stderr', 'stdout'],

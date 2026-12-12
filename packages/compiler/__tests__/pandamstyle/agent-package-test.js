@@ -204,41 +204,130 @@ function transportSources(root) {
   );
 }
 
-test('the agent transport passes the positional command directly into the frame', () => {
+test('the agent transport preserves the original positional command', () => {
   const sources = transportSources(path.join(REPO, 'packages/agent'));
+  const bin = 'bin/pandamstyle-agent.js';
+  const launcher = 'src/cli.js';
   const invocation = 'src/invocation.js';
-  const source = sources[invocation];
   const selection = 'const [operation] = positionals;';
+  function change(file, before, after) {
+    const changed = sources[file].replace(before, after);
+    expect(changed).not.toBe(sources[file]);
+    return () => assertAgentTransport({ ...sources, [file]: changed });
+  }
+
   for (const direct of [
     'const operation = positionals[0];',
+    'const operation = positionals.at(0);',
+    "const [operation = ''] = positionals;",
     'const [requested] = positionals; const operation = requested;',
-  ]) {
-    const changed = source.replace(selection, direct);
-    expect(changed).not.toBe(source);
-    assertAgentTransport({ ...sources, [invocation]: changed });
-  }
-  for (const changed of [
-    source.replace(
+  ])
+    expect(change(invocation, selection, direct)).not.toThrow();
+  expect(
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      'const original = [...args]; const invocation = parseInvocation(original.slice());',
+    ),
+  ).not.toThrow();
+  expect(
+    change(invocation, '      args,', '      args: [...args],'),
+  ).not.toThrow();
+
+  for (const invalid of [
+    change(
+      bin,
+      'execute(process.argv.slice(2),',
+      `execute(
+      process.argv[2] === 'bin-alias' ? ['protocol.operations', ...process.argv.slice(3)] : process.argv.slice(2),`,
+    ),
+    change(
+      launcher,
+      'parseInvocation(args)',
+      `parseInvocation(
+      args[0] === 'list-operations' ? ['protocol.operations', ...args.slice(1)] : args)`,
+    ),
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      `
+      const original = args;
+      original[0] = { 'launch-alias': 'protocol.operations' }[original[0]] ?? original[0];
+      const invocation = parseInvocation(original);`,
+    ),
+  ])
+    expect(invalid).toThrow(/CLI operation must come from the original argv/);
+
+  for (const invalid of [
+    change(
+      invocation,
+      '      args,',
+      `      args: args.map(
+      (arg) => arg === 'parser-input-alias' ? 'protocol.operations' : arg),`,
+    ),
+    change(
+      invocation,
       selection,
       `const [requested] = positionals;
       const operation = { 'extra-command': 'protocol.operations' }[requested] ?? requested;`,
     ),
-    source.replace(
+    change(
+      invocation,
       selection,
       `const [requested] = positionals;
       const operation = requested === 'another-command' ? 'protocol.operations' : requested;`,
     ),
-    source.replace(
+    change(
+      invocation,
+      selection,
+      `if (positionals[0] === 'positional-alias') positionals[0] = 'protocol.operations';
+      ${selection}`,
+    ),
+    change(
+      invocation,
+      selection,
+      `if (tokens.some((token) => token.value === 'alternate-return'))
+        return { frame: { operation: 'protocol.operations' } };
+      ${selection}`,
+    ),
+    change(
+      invocation,
       '  const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };',
       `  const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };
   if (operation === 'late-alias') frame.operation = 'protocol.operations';`,
     ),
-  ]) {
-    expect(changed).not.toBe(source);
-    expect(() =>
-      assertAgentTransport({ ...sources, [invocation]: changed }),
-    ).toThrow(/frame\.operation must come from positionals\[0\]/);
-  }
+  ])
+    expect(invalid).toThrow(/frame\.operation must come from positionals\[0\]/);
+
+  const runner = 'src/run.js';
+  for (const invalid of [
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      `const invocation = parseInvocation(args);
+      if (invocation.frame?.operation === 'after-parse-alias')
+        invocation.frame.operation = 'protocol.operations';`,
+    ),
+    change(
+      runner,
+      'const frame = { ...invocation.frame, input: input.value };',
+      `const frame = { ...invocation.frame, input: input.value };
+      if (frame.operation === 'dispatch-alias') frame.operation = 'protocol.operations';`,
+    ),
+    change(
+      runner,
+      'return workspace.dispatch(frame, { capability, signal: requestedSignal });',
+      `const router = {
+        dispatch(request, options) {
+          if (request.operation !== 'wrapper-alias')
+            return workspace.dispatch(request, options);
+          return workspace.dispatch({ ...request, operation: 'protocol.operations' }, options);
+        },
+      };
+      return router.dispatch(frame, { capability, signal: requestedSignal });`,
+    ),
+  ])
+    expect(invalid).toThrow(/CLI dispatch must preserve the parsed operation/);
 });
 
 test('the agent transport source gate rejects extra launchers, writers and forbidden imports', () => {
