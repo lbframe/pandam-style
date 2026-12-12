@@ -77,6 +77,17 @@ case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
 `closed: false` and `reason: 'bridge-close-fault'`.
 
+The [Vite dev fixture](../../packages/vite/test/agent-owner.test.mjs) verifies
+that a bridge path under an external `envDir` or `publicDir` is refused with
+`runtime-dir-overlap` before the bridge directory is created. It verifies
+the same refusal and `owner-absent` after an `envDir` restart. On Linux with
+Vite 8.3.1, the [watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-vite-dev-evidence-for-t62-and-t63)
+observe a `.env` change restart on the server that publishes the control
+entries. Before that change, the control entries under `envDir` leave the
+observed trace equal to the `agent: false` baseline. Under `publicDir`, the
+control watches the runtime parent before starting the bridge and observes
+`add` for each published entry.
+
 For the Vite and Rsbuild development servers on Linux, a fresh
 `session.attach` reports `owner-absent` after a clean server close and
 `owner-unreachable` after `SIGKILL` leaves the registration files behind.
@@ -120,6 +131,24 @@ owner. A fresh `session.attach` reports `owner-unreachable` for the entries
 left by the signaled owner. A replacement owner registers and cleans up on
 normal close. The fixture stops any remaining CLI process and awaits its exit
 before removing its temporary directory, including after a failed assertion.
+
+## Rsbuild dev watchFiles placement
+
+On Linux with Rsbuild 2.2.11, a `dev.watchFiles` directory given relative to
+the process working directory in `reload-page` mode protects that directory
+even when the Rsbuild project root is elsewhere. With the bridge runtime
+parent inside the watched directory, the host logs `runtime-dir-overlap`,
+leaves the parent empty and compiles successfully. A fresh `session.attach`
+reports `owner-absent`.
+
+The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
+that the refusal matches an `agent: false` reference before adding a witness
+file. When the test omits only the watched root from the real bridge call,
+attachment succeeds and the watcher sees the descriptor, key and socket.
+For both the witness and the bridge files, the fixture verifies that each
+reload-triggering event causes one `full-reload` send and a corresponding
+receipt on the real HMR socket, independent of order. See the
+[executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service
 
