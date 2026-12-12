@@ -85,12 +85,20 @@ function contractBody(projection, record, entityIndex) {
   };
 }
 
-export function contextItem(projection, registry, section, subject, via) {
-  const { entity: entityIndex, example: exampleIndex, step } = subject;
+export function contextItem(
+  projection,
+  registry,
+  section,
+  subject,
+  via,
+  convention,
+) {
+  const { entity: entityIndex, example: exampleIndex, step, file } = subject;
   const record = projection.records[entityIndex];
   const kind =
     record === undefined ? undefined : projection.kindOfAddress(record.entity);
-  const entityOnly = record !== undefined && exampleIndex === undefined;
+  const entityOnly =
+    record !== undefined && exampleIndex === undefined && file === undefined;
   const declared = DECLARED.has(section);
   let body;
   switch (section) {
@@ -98,6 +106,7 @@ export function contextItem(projection, registry, section, subject, via) {
       if (
         entityOnly &&
         (via === 'entity-input' ||
+          via === 'file-usage' ||
           via === 'objective' ||
           (via === 'parent' && (kind === 'recipe' || kind === 'axis')))
       )
@@ -137,6 +146,9 @@ export function contextItem(projection, registry, section, subject, via) {
         };
       break;
     }
+    case 'convention':
+      if (via === 'neighbours') body = convention;
+      break;
     default:
       throw rejectRequest('index-out-of-range');
   }
@@ -145,14 +157,26 @@ export function contextItem(projection, registry, section, subject, via) {
     kind: 'pandamstyle-context-item',
     schemaVersion: 1,
     section,
-    basis: declared ? 'declared' : 'enforced',
-    binding: section === 'verification' ? 'build' : 'discovery',
+    basis:
+      section === 'convention'
+        ? 'inferred'
+        : declared
+          ? 'declared'
+          : 'enforced',
+    binding:
+      section === 'convention'
+        ? 'revision'
+        : section === 'verification'
+          ? 'build'
+          : 'discovery',
     subject:
-      step !== undefined
-        ? { step }
-        : exampleIndex !== undefined
-          ? { entity: entityIndex, example: exampleIndex }
-          : { entity: entityIndex },
+      file !== undefined
+        ? { file, entity: entityIndex }
+        : step !== undefined
+          ? { step }
+          : exampleIndex !== undefined
+            ? { entity: entityIndex, example: exampleIndex }
+            : { entity: entityIndex },
     selection: { class: selectionClass(via), via },
     digest: recordInfo(body).sha256,
     body,
@@ -167,7 +191,15 @@ function compareTuple(a, b) {
   return 0;
 }
 
-export function buildContext(projection, registry, task, level, terms) {
+export function buildContext(
+  projection,
+  registry,
+  task,
+  level,
+  terms,
+  usage,
+  fileIndexes,
+) {
   const entities = resolveEntities(projection, task.entities ?? []);
   const selected = new Map(
     entities.indexes.map((index) => [index, 'entity-input']),
@@ -191,8 +223,15 @@ export function buildContext(projection, registry, task, level, terms) {
   }
 
   const ordered = [];
-  const add = (section, subject, via, weight = 0) => {
-    const item = contextItem(projection, registry, section, subject, via);
+  const add = (section, subject, via, weight = 0, convention) => {
+    const item = contextItem(
+      projection,
+      registry,
+      section,
+      subject,
+      via,
+      convention,
+    );
     ordered.push({
       item,
       order: [
@@ -207,6 +246,28 @@ export function buildContext(projection, registry, task, level, terms) {
   const objective = objectiveMatches(projection, terms);
   const objectiveRanks = new Map();
   if (level !== 'summary') {
+    if (usage !== null && fileIndexes.length !== 0) {
+      const scopedNames = new Set(
+        fileIndexes.map((file) => projection.files[file]),
+      );
+      records.forEach((_, entity) => {
+        const using = usage.usingFiles(entity);
+        if (
+          !selected.has(entity) &&
+          using.some((file) => scopedNames.has(file))
+        )
+          selected.set(entity, 'file-usage');
+        if (level !== 'examples' || using.length === 0) return;
+        for (const file of fileIndexes) {
+          const subject = { file, entity };
+          const body = usage.convention(subject);
+          if (body !== undefined) {
+            const { observed, using } = body.neighbours;
+            add('convention', subject, 'neighbours', observed - using, body);
+          }
+        }
+      });
+    }
     objective.entries.forEach(({ entityIndex }, rank) => {
       objectiveRanks.set(entityIndex, rank);
       if (!selected.has(entityIndex)) selected.set(entityIndex, 'objective');
