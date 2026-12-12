@@ -1443,6 +1443,7 @@ qualification('direct Next webpack owner', () => {
   test('the opt-in audit write leaves webpack and its browser channel quiet', async () => {
     const host = await start('dev', {
       env: {
+        PMS_FIXTURE_HMR_SEQUENCE: '1',
         PMS_FIXTURE_AGENT: JSON.stringify({
           grants: ['consult', 'materialize-audit'],
         }),
@@ -1503,25 +1504,25 @@ qualification('direct Next webpack owner', () => {
       ]);
       const status = await dispatch('session.status');
       expect(status.identities.revision).toEqual(committed.revision);
-      // Next broadcasts sync when a client connects. Read that frame on
-      // the original socket so earlier edit frames have arrived in order.
+      // Check the updated Next stats on the original socket. A sync can
+      // arrive while other broadcasts are still waiting to be sent.
       const beforeSync = messages.length;
       const probe = new WebSocket(hmrUrl);
-      try {
-        const afterEdit = await host.until(() =>
+      const afterEdit = await host
+        .until(() =>
           messages.slice(beforeSync).find((message) => message.type === 'sync'),
-        );
-        expect(afterEdit.hash).toMatch(/\S/);
-        expect(afterEdit.hash).not.toBe(sync.hash);
-        expect(afterEdit.errors).toEqual([]);
-      } finally {
-        probe.close();
-      }
-      // One edit can trigger several builds on the same revision. Require the
-      // full quiet interval after the last compiler and browser activity.
+        )
+        .finally(() => probe.close());
+      expect(afterEdit.hash).toMatch(/\S/);
+      expect(afterEdit.hash).not.toBe(sync.hash);
+      expect(afterEdit.errors).toEqual([]);
+      // A client-only build can carry the same hash as the later build that
+      // follows the App Router refresh. Observe the latter in publish order
+      // and require receipt of every outstanding broadcast on this socket.
       let quietSince;
       let beforeAudit;
       let beforeAuditMessages;
+      let completedBuild;
       await host.until(() => {
         const events = host.events();
         if (
@@ -1530,16 +1531,43 @@ qualification('direct Next webpack owner', () => {
         ) {
           beforeAudit = events.length;
           beforeAuditMessages = messages.length;
+          const editEvents = events.slice(beforeEdit);
           const running = new Set();
-          for (const event of events.slice(beforeEdit)) {
+          for (const event of editEvents) {
             if (event.type === 'compilation-start') running.add(event.compiler);
             if (event.type === 'compilation-done')
               running.delete(event.compiler);
           }
-          quietSince = running.size === 0 ? Date.now() : null;
+          const published = editEvents.filter(
+            (event) => event.type === 'hmr-published',
+          );
+          const refresh = published.findIndex(
+            (event) => event.messageType === 'serverComponentChanges',
+          );
+          const finishingBuild = published
+            .slice(refresh + 1)
+            .find((event) => event.messageType === 'built');
+          const received = new Map(
+            messages
+              .slice(beforeEditMessages)
+              .map((message) => [message.fixtureSequence, message]),
+          );
+          completedBuild =
+            refresh >= 0 &&
+            finishingBuild &&
+            received.get(finishingBuild.fixtureSequence);
+          quietSince =
+            running.size === 0 &&
+            completedBuild &&
+            published.every((event) => received.has(event.fixtureSequence))
+              ? Date.now()
+              : null;
         }
         return quietSince != null && Date.now() - quietSince >= 500;
       });
+      expect(completedBuild.hash).toMatch(/\S/);
+      expect(completedBuild.hash).not.toBe(sync.hash);
+      expect(completedBuild.errors).toEqual([]);
       expect(webSocket.readyState).toBe(WebSocket.OPEN);
       const start = Date.now();
       const audit = await dispatch('audit.materialize', {
@@ -1556,37 +1584,41 @@ qualification('direct Next webpack owner', () => {
       );
       await delay(700);
       expect(webSocket.readyState).toBe(WebSocket.OPEN);
+      const hmrActivity = [
+        'building',
+        'built',
+        'addedPage',
+        'removedPage',
+        'reloadPage',
+        'serverComponentChanges',
+        'middlewareChanges',
+        'clientChanges',
+        'serverOnlyChanges',
+        'staticParamsChanged',
+      ];
+      const auditEvents = host.events().slice(beforeAudit);
       expect(
-        host
-          .events()
-          .slice(beforeAudit)
-          .filter((event) =>
-            [
-              'invalid',
-              'watchRun',
-              'compilation-start',
-              'compilation-done',
-              'committed',
-            ].includes(event.type),
-          ),
+        auditEvents.filter((event) =>
+          [
+            'invalid',
+            'watchRun',
+            'compilation-start',
+            'compilation-done',
+            'committed',
+          ].includes(event.type),
+        ),
       ).toEqual([]);
       expect(
         messages
           .slice(beforeAuditMessages)
-          .filter((message) =>
-            [
-              'building',
-              'built',
-              'addedPage',
-              'removedPage',
-              'reloadPage',
-              'serverComponentChanges',
-              'middlewareChanges',
-              'clientChanges',
-              'serverOnlyChanges',
-              'staticParamsChanged',
-            ].includes(message.type),
-          ),
+          .filter((message) => hmrActivity.includes(message.type)),
+      ).toEqual([]);
+      expect(
+        auditEvents.filter(
+          (event) =>
+            event.type === 'hmr-published' &&
+            hmrActivity.includes(event.messageType),
+        ),
       ).toEqual([]);
       expect((await dispatch('session.status')).identities).toEqual(
         status.identities,
