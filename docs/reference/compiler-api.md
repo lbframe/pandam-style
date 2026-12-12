@@ -15,6 +15,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
 | `@pandamstyle/compiler/agent` | `startOwnerBridge` and owner bridge types for compiler integrations. |
+| `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
 | `@pandamstyle/rsbuild` | `pandamstyle(options)` Rsbuild plugin. |
@@ -23,9 +24,19 @@ Do not import package-private files or infer an export from an internal source
 module. The consumer authoring API is the host-generated design-system module,
 not direct calls to internal compiler functions.
 
-On Linux, `startOwnerBridge({ session, host, grants, watchRoots })` advertises
-an initialized session from the compiler SDK. The default grant is `consult`.
+On Linux, `startOwnerBridge({ session, host, grants, candidateLimits, watchRoots })`
+advertises an initialized session from the compiler SDK. The default grant is
+`consult`.
 Pass absolute host watch roots to keep bridge files out of watched trees.
+To enable candidate operations, include `simulate` in the host's grant list.
+The host can set `candidateLimits` to override shared owner budgets. The owner
+validates the values against its ceilings and fills omitted keys from its
+defaults. The first binding to use `candidate.create` selects the budgets while
+bindings using that manager remain active. When the last such binding closes,
+the owner clears candidate handles and waits for its workers to exit. A bridge
+started again on the same session then uses the new limits and retains the
+session revision. See the
+[candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
 connections can still use the session until the bridge closes. If startup was
@@ -33,6 +44,13 @@ withdrawn before acquiring a listener, the promise can resolve with reason
 `withdrawn`. If it resolves with `started: true`, await the result's `close()`
 before closing the session, even after withdrawal. Close attempts every bridge
 release step before reporting a cleanup failure.
+
+## Agent CLI exit status
+
+The `pandamstyle-agent` executable in `@pandamstyle/agent` returns status 30
+for a written `limit-exceeded` envelope. Its `failure.reason` and
+`failure.retry` describe the limit and retry conditions. See the
+[exit status table](../architecture/ag-02.5-sdk-cli.md#54-exit-status).
 
 ## Host option types
 
@@ -44,14 +62,37 @@ only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
 
+Direct Next webpack development and production expose the host's compiler
+session to local agents with the `consult` grant by default. Set `agent: false`
+to disable attachment, or set
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow coverage audit
+writes. The host keeps control of stylesheet publication. After a successful
+production build, the owner closes and the canonical artifacts remain available.
+
 The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
-(the default) or `agent: false`. In either mode, agents attach over the
-authenticated bridge to the supervisor's Project Service session. Strict
-publication requires Next's public completion and successful exit.
+(the default) or `agent: false` to disable attachment. With attachment enabled,
+agents use the authenticated bridge to the supervisor's Project Service session.
+Strict publication requires Next's public completion and successful exit.
 
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.
+
+## Vite owner bridge
+
+The Vite plugin registers its Project Service with the local owner bridge
+during development and production builds. It defaults to `consult`.
+Set `agent: false` to skip registration or use
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow audit writes.
+Vite excludes the compiler's audit directory from its watcher.
+
+The owner appears after the host commits its session. Preview holds no owner,
+and middleware mode waits for a request after server startup. A normally
+completed build removes the owner and leaves the published artifacts readable.
+The host can continue without an owner if registration is refused. In that
+case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
+`started: false` and a machine-readable reason. A bridge close fault uses
+`closed: false` and `reason: 'bridge-close-fault'`.
 
 ## Compiler Project Service
 
