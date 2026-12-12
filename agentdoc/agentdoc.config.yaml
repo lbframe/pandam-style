@@ -165,8 +165,8 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "The Next adapter source and exported options use public compiler/session and host-bridge interfaces with revision-bound artifacts. The Linux webpack build tests exercise bounded close with active and idle clients and three SIGKILL boundaries. Section 6.2 of the design note records the run and its scope."
-    reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected build cells before repinning."
+    reason: "The Next adapter and its exported options use public compiler/session and host-bridge interfaces with revision-bound artifacts. The Turbopack coordinator suite exercises OS output exclusion and recovery independently of the Linux bridge. The Linux webpack build tests exercise bounded close with active and idle clients and three SIGKILL boundaries. AG-02.3 §6.2 records the webpack run and its scope."
+    reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected coordinator or webpack tests before repinning."
     evidence:
       - path: packages/next/src/index.js
         sha256: 66131d3ba25feed48a30dd2980944fe150077b75d094a100988854b0ddb65e98
@@ -176,6 +176,8 @@ reviewedOverrides:
         sha256: 4351cbc838ba3784a5dc23ab63bd0a0aab30d2b54d3f8b8374315ddcae2ec46f
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
+      - path: packages/next/test/semantic-dev/coordinator.test.mjs
+        sha256: c96d0fa97e2591a1bb20bf457dd14264cb1eeed27e5f104184ad4b906c4f2954
       - path: packages/next/test/webpack-owner.test.js
         sha256: 785a4a65985fef8bbd31cdb63c89ef57400e21617dd700fca1a8776adac3c64d
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
@@ -212,7 +214,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The obligation is retaining those checks; no product tests, build or qualification workloads were executed in this migration."
+    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The packed Next qualification incorporates direct webpack owner tests and checks Turbopack agent ownership and publication in separate development and strict processes. The semantic-dev route recovery row checks HTTP, browser CSS bound to the accepted snapshot and unchanged canonical and revision identity. This override pins verification source."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -225,6 +227,12 @@ reviewedOverrides:
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
         sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+      - path: tools/pms/qualify-next.mjs
+        sha256: a0d3ba475de327f5e9d49a87ce05591bf0ad3629d2a69d00b81a61b6f27a065e
+      - path: tools/pms/qualify-next-semantic-dev.mjs
+        sha256: 3d5883024bee59ee277536e01e63d627c51308b53faf65f505d4b5fa3e4cb205
+      - path: tools/pms/qualify-next-turbopack-agent.mjs
+        sha256: 6977a66cbea66c91ef4cac8d246b3812ced878f4260bd2cd9587d38a95a07f51
   - fact: requirement-satisfaction
     subject: component:pandamstyle/automation
     key: requirement.constraints-documentation-integrity
@@ -2640,15 +2648,24 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.design-system-validation-boundary
     value: implemented
-    reason: "Source review corroborates revision-bound discovery and compiler authority. Consumer records and carriers derive from the same view. The Project Service checks the current revision and compares typed fingerprints of the effective definition before reusing compiled members. Context uses that consumer view and enforces essential-first budgeting and revision-bound references. File and region selection uses only the validated revision's covered paths."
+    reason: "Context uses the consumer view and enforces essential-first budgeting and revision-bound references. File and region selection uses only the validated revision's covered paths. Supporting usage and inferred conventions derive from the consumer-safe usage projection."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/agent/context/handler.js
-        sha256: ca12e1a35075b87417ac0dcf1393cb8f9ab206e92aaf83828c0f33049452ec88
+        sha256: e2dafd78ca005e76364f8f0cb3288a86bca20701e9c608bc8a8aef4f52aeb950
       - path: packages/compiler/src/agent/context/files.js
-        sha256: 312a1f0ac6340f5c0d2054e4557e239129f2babf184c282265cbe74a8dbc22e4
+        sha256: fd613bf6699e594c919f8f99be497710be9d8ee34e662736a9cfcd7331f6fcc7
       - path: packages/compiler/src/agent/context/items.js
-        sha256: 2bc935aa00e6e90293d78a254113cd08661695955615a850c0c9d2b187769168
+        sha256: d54277f0435be79a273ecd28930adc5d5f6f31b753d7d35916987a59ac247436
+      - path: packages/compiler/src/agent/context/usage.js
+        sha256: 8182086351126a21b566fe8a5f64e87297cec7edb57e6934deac9dc525964797
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/compiler
+    key: requirement.design-system-validation-boundary
+    value: implemented
+    reason: "Source review corroborates revision-bound discovery and compiler authority. Consumer records and carriers derive from the same view. The Project Service checks the current revision and compares typed fingerprints of the effective definition before reusing compiled members."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
       - path: packages/compiler/src/design-system/semantics/fingerprints.js
         sha256: 9b5e420ae419ec3ebaa665b37d1cdbb22b56f16862e0ce1e68639cfaca161bfc
       - path: packages/compiler/src/design-system/semantics/projections.js
@@ -2851,9 +2868,9 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-install.md
     section: expected-checks
-    sha256: e8d08cabd00bca06c7f9bb8ab9ccc8c2060e8f1621da0c77ea7af1221aa70983
+    sha256: 853b5cb5b7c0c333977def17925f25602da876a4f5500ee863dcc3814fd2897f
     disposition: no-implementation-obligation
-    reason: "Lists checks the installing agent must run or report unverified in a consumer project; it is not evidence of a check run during this documentation migration."
+    reason: "Directs the installing agent to select and interpret validation separately from host builds and dev checks. This procedure grants no additional host or release qualification."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-install.md
     section: stop-conditions
