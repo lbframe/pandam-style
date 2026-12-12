@@ -11,7 +11,7 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { props } from '@pandamstyle/core';
+import { PmsSelectionError, props } from '@pandamstyle/core';
 
 // Use the CSS parser supplied by the pinned Vite toolchain.
 const { parse } = createRequire(import.meta.resolve('vite'))('postcss');
@@ -42,6 +42,22 @@ export function assertFixtureDisplay(css, host, display) {
   assert.deepEqual(declarations, [[display, false]], `${selector} display`);
 }
 
+function assertCompileOnly(call, code, rule, context) {
+  assert.throws(call, (error) => {
+    assert.ok(error instanceof PmsSelectionError);
+    assert.equal(error.name, 'PmsSelectionError');
+    for (const diagnostic of [error, error.diagnostic]) {
+      assert.equal(diagnostic.schemaVersion, 1);
+      assert.equal(diagnostic.phase, 'runtime-selection');
+      assert.equal(diagnostic.severity, 'error');
+      assert.equal(diagnostic.code, code);
+      assert.equal(diagnostic.rule, rule);
+      assert.deepEqual(diagnostic.context, context);
+    }
+    return true;
+  });
+}
+
 export async function assertFixtureMembers(
   directory,
   [design, css],
@@ -52,18 +68,20 @@ export async function assertFixtureMembers(
   // Recheck the module at a reused output path when its bytes change.
   url.search = createHash('sha256').update(design).digest('hex');
   const module = await import(url.href);
-  assert.throws(() => module.create({ box: { display } }), {
-    name: 'PmsSelectionError',
-    code: 'PMS_UNCOMPILED_CREATE',
-    rule: 'generated.create-runtime',
-  });
+  assertCompileOnly(
+    () => module.create({ box: { display } }),
+    'PMS_UNCOMPILED_CREATE',
+    'generated.create-runtime',
+    {},
+  );
   assert.equal(module.props, props);
   if (host === 'vite') {
-    assert.throws(() => module.token('colors.ink'), {
-      name: 'PmsSelectionError',
-      code: 'PMS_TOKEN_RUNTIME',
-      rule: 'generated.token-runtime',
-    });
+    assertCompileOnly(
+      () => module.token('colors.ink'),
+      'PMS_TOKEN_RUNTIME',
+      'generated.token-runtime',
+      { path: 'colors.ink' },
+    );
   }
   assertFixtureDisplay(css, host, display);
 }

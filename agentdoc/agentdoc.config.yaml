@@ -1434,7 +1434,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/custom-output-publication.mjs
-        sha256: ff7e6a4d8616097d8f8ab52773edf9fc47bed19f3ae62330b85887f2eadb3fc0
+        sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
         sha256: 648d6f134914a13b19ec90f21ca4f64a2b18bddfc8ba9790e9105a2e006e7818
       - path: tools/pms/donor-closure.js
