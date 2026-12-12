@@ -1070,6 +1070,68 @@ export class BrowserProbe {
     }, 'actual browser stylesheet for exact accepted snapshot ' + descriptor.snapshotId);
   }
 
+  async expectRouteSnapshot(
+    response,
+    descriptor,
+    expected,
+    { route = '/', selector = '#server-style', previousBoot },
+  ) {
+    assert.equal(response?.status(), 200);
+    const observation = await this.expectBoundSnapshot(
+      descriptor,
+      expected,
+      selector,
+    );
+    assert.equal(observation.href, new URL(route, this.origin).href);
+    assert(observation.boot);
+    assert.notEqual(observation.boot, previousBoot);
+    const stylesheet = await this.page.evaluate(
+      ({ boot, href, selector, snapshotId, opacity }) => {
+        if (window.__pmsQualificationBoot !== boot || location.href !== href)
+          return null;
+        const node = document.querySelector(selector);
+        if (node == null || getComputedStyle(node).opacity !== opacity)
+          return null;
+        const matchingRule = (rules) => {
+          for (const rule of rules) {
+            if (
+              rule.style?.opacity === opacity &&
+              node.matches(rule.selectorText)
+            )
+              return rule.cssText;
+            const nested = rule.cssRules && matchingRule(rule.cssRules);
+            if (nested) return nested;
+          }
+          return null;
+        };
+        for (const sheet of document.styleSheets) {
+          if (!sheet.href?.includes(snapshotId)) continue;
+          const rule = matchingRule(sheet.cssRules);
+          if (rule) return { url: sheet.href, rule };
+        }
+        return null;
+      },
+      {
+        boot: observation.boot,
+        href: observation.href,
+        selector,
+        snapshotId: descriptor.snapshotId,
+        opacity: expected.opacity,
+      },
+    );
+    assert(
+      stylesheet,
+      'Route document lacks the accepted snapshot opacity rule',
+    );
+    return { ...observation, stylesheet };
+  }
+
+  async leaveTemporaryRoute() {
+    // Discard the dev client before deletion can make it reload this route.
+    await this.navigate('about:blank');
+    assert.equal(this.page.url(), 'about:blank');
+  }
+
   async reloadHealthy(route = '/', page = this.page) {
     const url = new URL(route, this.origin).href;
     await until(async () => {
@@ -2900,6 +2962,7 @@ export async function runDevMatrix(lane, secondary, strictProof) {
 
   await row('T10', async () => {
     let oldPage;
+    let history;
     try {
       const historical = await lane.state();
       const oldLoader = await lane.load('semantic/Server.jsx');
@@ -2924,14 +2987,21 @@ import ${JSON.stringify(relativeImport(routeFile, historical.descriptor.stylesCS
 export default function Historical() { return <p id="historical-style" className=${JSON.stringify(oldBrowser.className)} data-registry={__pandamstyle.designSystem.registryDigest}>historical accepted consumer</p>; }
 `,
       );
-      await lane.browser.reloadHealthy('/historical');
-      const lazyHistorical = await lane.browser.expect(
+      const historicalResponse =
+        await lane.browser.reloadHealthy('/historical');
+      const lazyHistorical = await lane.browser.expectRouteSnapshot(
+        historicalResponse,
+        historical.descriptor,
         {
           opacity: oldBrowser.opacity,
           padding: oldBrowser.padding,
           color: oldBrowser.color,
         },
-        '#historical-style',
+        {
+          route: '/historical',
+          selector: '#historical-style',
+          previousBoot: oldBrowser.boot,
+        },
       );
       assert.equal(
         lazyHistorical.dataset.registry,
@@ -2942,7 +3012,7 @@ export default function Historical() { return <p id="historical-style" className
         oldPage,
       );
       assert.equal(offlineHistorical.opacity, oldBrowser.opacity);
-      return {
+      history = {
         historical,
         oldLoader,
         oldBrowser,
@@ -2954,11 +3024,23 @@ export default function Historical() { return <p id="historical-style" className
       };
     } finally {
       if (oldPage != null && !oldPage.isClosed()) await oldPage.close();
+      await lane.browser.leaveTemporaryRoute();
       await run.remove('app/historical/page.jsx').catch((error) => {
         if (error.code !== 'ENOENT') throw error;
       });
-      await lane.browser.reloadHealthy();
     }
+    const recoveryResponse = await lane.browser.reloadHealthy();
+    const recovered = await lane.browser.expectRouteSnapshot(
+      recoveryResponse,
+      current.descriptor,
+      { text: server.label, opacity: String(server.opacity) },
+      { previousBoot: history.lazyHistorical.boot },
+    );
+    return {
+      ...history,
+      recoveredRouteStatus: recoveryResponse.status(),
+      recovered,
+    };
   });
 
   await row('T11', async () => {
@@ -3145,7 +3227,7 @@ export default function Page() { return <Added />; }
       'utf8',
     );
     assert(!hasOpacityDeclaration(css, 0.4213));
-    await lane.browser.reloadHealthy();
+    const recoveryResponse = await lane.browser.reloadHealthy();
     return {
       previous,
       addedRevision: renamed,
@@ -3155,7 +3237,12 @@ export default function Page() { return <Added />; }
       removalObservation,
       removed: current,
       removedRuleAbsent: true,
-      browser: await lane.browser.expect({ text: server.label }),
+      browser: await lane.browser.expectRouteSnapshot(
+        recoveryResponse,
+        current.descriptor,
+        { text: server.label, opacity: String(server.opacity) },
+        { previousBoot: beforeRemovalBrowser.boot },
+      ),
     };
   });
 
@@ -3805,19 +3892,15 @@ export default function Page() { return <Added />; }
       '#error-boundary',
     );
     assert(Object.values(boundary.cssVariables).includes('27px'));
-    // Leave the observed error document before deleting its route. Its dev
-    // client can otherwise reload /fail while the harness is navigating to /.
-    await lane.browser.navigate('about:blank');
-    assert.equal(lane.browser.page.url(), 'about:blank');
+    await lane.browser.leaveTemporaryRoute();
     await run.remove('app/fail/page.jsx');
     const recoveryResponse = await lane.browser.reloadHealthy();
-    assert.equal(recoveryResponse?.status(), 200);
-    const recovered = await lane.browser.expectBoundSnapshot(
+    const recovered = await lane.browser.expectRouteSnapshot(
+      recoveryResponse,
       previous.descriptor,
       { text: server.label, opacity: String(server.opacity), padding: '27px' },
+      { previousBoot: boundary.boot },
     );
-    assert.equal(recovered.href, new URL('/', lane.origin).href);
-    assert.notEqual(recovered.boot, boundary.boot);
     current = await lane.state();
     assert.equal(current.canonical.identity, previous.canonical.identity);
     assert.deepEqual(current.status.revision, previous.status.revision);
