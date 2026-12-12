@@ -104,7 +104,14 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: vite-owner-bridge
-        sha256: 594bf5257a002d2e3c03b22ee84f5a1ac6dc7f84b4dd7e0241989538e36a7541
+        sha256: 93f3129de96e034252e489cdacbdc37d626bfe61f0afe0a83e7ab6e0f2e5bdf6
+    - id: compiler-api-dev-owner-watcher-traces
+      key: requirement.compiler-api-dev-owner-watcher-traces
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: dev-owner-watcher-traces
+        sha256: ba08a15e2e25202d8e05b68ca54ee387935e7e1cab7722196277bbf7b0014ade
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -122,6 +129,7 @@ spec:
   context:
     docs:
       - docs/agent-install.md
+      - docs/architecture/ag-02.2-plugin-owners.md
       - docs/architecture/adr/0010-host-adapter-isolation.md
       - packages/vite/ATTRIBUTIONS.md
       - docs/architecture/phase-4-engine-absorption-map.md

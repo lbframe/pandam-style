@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fsSync from 'node:fs';
@@ -18,8 +18,17 @@ import path from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import { build, createLogger, createServer, preview } from 'vite';
 import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
+import {
+  assertCustomOutputPublication,
+  assertFixtureMembers,
+} from '../../../tools/pms/custom-output-publication.mjs';
+import {
+  ownerWatchTrace,
+  verifyRuntimeRegistration,
+} from '../../../tools/pms/owner-runtime-watch.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const projectId = 'vite-agent-fixture';
@@ -33,16 +42,20 @@ const styles = create({ box: { color: token('colors.ink') } });
 export const box = props(styles.box);
 document.body.className = box.className;
 `;
+const editedSource = source.replace(
+  "color: token('colors.ink')",
+  "display: 'grid'",
+);
 const branch = fileURLToPath(new URL('../src/index.js', import.meta.url));
 const bin = fileURLToPath(
   new URL('../../../node_modules/vite/bin/vite.js', import.meta.url),
 );
 const linux = { skip: process.platform !== 'linux', timeout: 15000 };
 
-async function fixture(t, options = {}) {
+async function fixture(t, options = {}, runtimeParent = '') {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-vite-owner-'));
   const root = path.join(directory, 'app');
-  const runtime = path.join(directory, 'runtime');
+  const runtime = path.join(directory, runtimeParent, 'runtime');
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const previous = process.env.XDG_RUNTIME_DIR;
   process.env.XDG_RUNTIME_DIR = runtime;
@@ -50,7 +63,7 @@ async function fixture(t, options = {}) {
     if (previous === undefined) delete process.env.XDG_RUNTIME_DIR;
     else process.env.XDG_RUNTIME_DIR = previous;
   });
-  await fs.mkdir(runtime, { mode: 0o700 });
+  await fs.mkdir(runtime, { mode: 0o700, recursive: true });
   await fs.mkdir(path.join(root, 'src'), { recursive: true });
   await fs.symlink(
     fileURLToPath(new URL('../../../node_modules', import.meta.url)),
@@ -75,17 +88,23 @@ async function fixture(t, options = {}) {
     plugins: [plugin],
   };
   const bridgeDir = path.join(runtime, 'pandamstyle');
-  const workspace = inspection.createWorkspaceBinding({
-    projectDir: root,
-    runtimeDir: bridgeDir,
-  });
-  t.after(() => workspace.dispose());
-  const capability = workspace.mintCapability({ grants: ['consult'] });
-  const request = (operation, input) =>
-    workspace.dispatch(
-      { protocolVersion: 1, operation, input },
-      { capability },
-    );
+  const client = () => {
+    const workspace = inspection.createWorkspaceBinding({
+      projectDir: root,
+      runtimeDir: bridgeDir,
+    });
+    t.after(() => workspace.dispose());
+    const capability = workspace.mintCapability({ grants: ['consult'] });
+    const request = (operation, input) =>
+      workspace.dispatch(
+        { protocolVersion: 1, operation, input },
+        { capability },
+      );
+    return {
+      request,
+      attach: () => request('session.attach', { protocolVersions: [1] }),
+    };
+  };
   return {
     directory,
     root,
@@ -96,8 +115,8 @@ async function fixture(t, options = {}) {
     config,
     plugin,
     pluginOptions,
-    request,
-    attach: () => request('session.attach', { protocolVersions: [1] }),
+    ...client(),
+    client,
     entries: async () =>
       fs.readdir(bridgeDir).catch((error) => {
         if (error.code !== 'ENOENT') throw error;
@@ -120,15 +139,46 @@ function failure(response, reason) {
 }
 
 async function idle(f) {
+  failure(await f.attach(), 'owner-absent');
   assert.equal(await f.leases(), 0);
   assert.deepEqual(await f.entries(), []);
-  failure(await f.attach(), 'owner-absent');
 }
 
-async function cssRevision(server) {
-  const response = await fetch(
-    `http://127.0.0.1:${server.httpServer.address().port}/__pandamstyle.css`,
+async function discoverPublication(f) {
+  const response = await f.request('discover', {
+    include: ['owners', 'artifacts'],
+  });
+  assert.equal(response.outcome, 'success');
+  return response.result;
+}
+
+function assertPublisher(artifacts, previous, revision) {
+  assert.ok(revision);
+  assert.equal(artifacts.label, 'observed');
+  assert.equal(artifacts.directory, true);
+  assert.ok(artifacts.generationId > previous.generationId);
+  assert.deepEqual(artifacts.publishedBy, revision);
+  assert.deepEqual(artifacts.freshness, {
+    status: 'unverified',
+    reason: 'owner-absent',
+    ownerSessionId: null,
+  });
+}
+
+function readMembers(f) {
+  return Promise.all(
+    ['design.pandamstyle.js', 'styles.css'].map((name) =>
+      fs.readFile(path.join(f.outDir, name)),
+    ),
   );
+}
+
+function cssRevision(server) {
+  return cssRevisionAt(server.httpServer.address().port);
+}
+
+async function cssRevisionAt(port) {
+  const response = await fetch(`http://127.0.0.1:${port}/__pandamstyle.css`);
   assert.equal(response.status, 200);
   const value = response.headers.get('X-PandamStyle-Revision');
   await response.text();
@@ -163,14 +213,16 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function until(predicate) {
+async function until(predicate, describeTimeout) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     const result = await predicate();
     if (result) return result;
     await delay(25);
   }
-  assert.fail('timed out waiting for Vite lifecycle observation');
+  assert.fail(
+    describeTimeout?.() ?? 'timed out waiting for Vite lifecycle observation',
+  );
 }
 
 test('option rejects undeclared fields and grants', () => {
@@ -222,7 +274,7 @@ test(
 );
 
 test(
-  'dev session matches CSS identity, survives checks and retires on close',
+  'T3.3: Vite dev session matches CSS identity, survives checks and retires on close',
   linux,
   async (t) => {
     const f = await fixture(t);
@@ -272,23 +324,61 @@ test(
         'stale-revision',
       );
       await matchesHost(f, current);
+      assert.equal((await f.entries()).length, 3);
     } finally {
       await server.close();
     }
     failure(await f.request('session.status', {}), 'owner-closed');
+    failure(await f.client().attach(), 'owner-absent');
     await idle(f);
   },
 );
 
+test('T3.3: Vite dev owner is unreachable after SIGKILL', linux, async (t) => {
+  const f = await fixture(t);
+  await idle(f);
+  const child = fork(
+    new URL('./owner-dev-child.mjs', import.meta.url),
+    [f.root, JSON.stringify(f.pluginOptions)],
+    { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], execArgv: [] },
+  );
+  const exited = once(child, 'exit');
+  try {
+    const [port] = await Promise.race([
+      once(child, 'message', { signal: t.signal }),
+      exited.then((status) =>
+        assert.fail(`Vite exited before dev readiness: ${status}`),
+      ),
+    ]);
+    await matchesHost(f, await cssRevisionAt(port));
+    const names = (await f.entries()).sort();
+    assert.equal(names.length, 3);
+
+    assert.equal(child.kill('SIGKILL'), true);
+    assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+    failure(await f.request('session.status', {}), 'owner-closed');
+    failure(await f.client().attach(), 'owner-unreachable');
+    assert.deepEqual((await f.entries()).sort(), names);
+    assert.equal(await f.leases(), 0);
+  } finally {
+    child.kill('SIGKILL');
+    await exited;
+  }
+});
+
 test(
-  'prod held publication uses the host transform identity and leaves readable artifacts',
+  'T3.1 C1/C2 and T3.4: completed Vite builds publish or reuse independently of member readability',
   linux,
   async (t) => {
     const f = await fixture(t);
+    await build(f.config);
+    const previous = (await discoverPublication(f)).artifacts;
+    await fs.writeFile(f.file, editedSource);
     const observed = deferred();
     const go = deferred();
     let revision;
-    const task = build({
+    const config = {
       ...f.config,
       plugins: [
         ...f.config.plugins,
@@ -306,7 +396,8 @@ test(
           },
         },
       ],
-    });
+    };
+    const task = build(config);
     try {
       await Promise.race([
         observed.promise,
@@ -318,9 +409,10 @@ test(
         (await f.request('check', { rev: revision })).outcome,
         'success',
       );
-      await assert.rejects(fs.access(path.join(f.outDir, 'artifacts.json')), {
-        code: 'ENOENT',
-      });
+      assert.equal(
+        (await discoverPublication(f)).artifacts.generationId,
+        previous.generationId,
+      );
     } finally {
       go.resolve();
       await task;
@@ -338,22 +430,219 @@ test(
       await fs.readFile(path.join(f.outDir, 'manifest.json'), 'utf8'),
     );
     assert.equal(manifest.systemId, definition.systemId);
-    const bytes = await fs.readFile(path.join(f.outDir, 'styles.css'));
-    assert.ok(bytes.length > 0);
+    const bytes = await readMembers(f);
+    await assertFixtureMembers(f.outDir, bytes, 'vite', 'grid');
     assert.deepEqual(
-      bytes,
+      bytes[1],
       await fs.readFile(path.join(f.root, 'dist/pandamstyle/styles.css')),
     );
-    const discovered = await f.request('discover', {
-      include: ['owners', 'artifacts'],
+    const published = await discoverPublication(f);
+    assert.equal(published.owners.total, 0);
+    assert.deepEqual(published.owners.entries, []);
+    assert.equal(published.artifacts.generationId, state.generationId);
+    assertPublisher(published.artifacts, previous, revision);
+
+    await build(config);
+    await idle(f);
+    assert.notEqual(
+      revision.sessionId,
+      published.artifacts.publishedBy.sessionId,
+    );
+    const reused = await discoverPublication(f);
+    assert.equal(reused.owners.total, 0);
+    assert.deepEqual(reused.owners.entries, []);
+    assert.deepEqual(reused.artifacts, published.artifacts);
+    assert.deepEqual(await readMembers(f), bytes);
+
+    const css = path.join(f.outDir, 'styles.css');
+    await t.test('mode 000', { skip: process.getuid() === 0 }, async () => {
+      const { mode } = await fs.stat(css);
+      await fs.chmod(css, 0o000);
+      try {
+        assert.deepEqual(await discoverPublication(f), reused);
+        await assert.rejects(readMembers(f), { code: 'EACCES', path: css });
+      } finally {
+        await fs.chmod(css, mode & 0o777);
+      }
     });
-    assert.equal(discovered.outcome, 'success');
-    assert.deepEqual(discovered.result.owners.entries, []);
-    assert.equal(discovered.result.artifacts.generationId, state.generationId);
-    assert.deepEqual(discovered.result.artifacts.publishedBy, revision);
-    assert.equal(discovered.result.artifacts.freshness.reason, 'owner-absent');
+    await fs.unlink(css);
+    assert.deepEqual(await discoverPublication(f), reused);
+    await assert.rejects(readMembers(f), { code: 'ENOENT', path: css });
   },
 );
+
+for (const seedDefault of [false, true]) {
+  test(
+    `T3.2: Vite custom output ${seedDefault ? 'preserves an earlier default fact' : 'leaves default provenance unknown'}`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await assertCustomOutputPublication({
+        host: 'vite',
+        root: f.root,
+        seedDefault,
+        discover: () => discoverPublication(f),
+        async runBuild({ outDir, display }) {
+          const entry = editedSource
+            .replace("'grid'", `'${display}'`)
+            .replace('../.pandamstyle/', `../${outDir ?? '.pandamstyle'}/`);
+          await fs.writeFile(f.file, entry);
+          let revision;
+          await build({
+            ...f.config,
+            plugins: [
+              pandamstyle({ ...f.pluginOptions, outDir }),
+              {
+                name: 'host-identity',
+                moduleParsed(info) {
+                  if (info.id === f.file)
+                    revision = info.meta.pandamstyle?.revision;
+                },
+              },
+            ],
+          });
+          await idle(f);
+          return revision;
+        },
+      });
+    },
+  );
+}
+
+test(
+  'T3.1 C3/C4: rejected Vite builds close cleanly and retain the committed generation',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    await build(f.config);
+    const previous = (await discoverPublication(f)).artifacts;
+    const bytes = await readMembers(f);
+    await fs.writeFile(f.file, editedSource);
+
+    await assert.rejects(
+      build({
+        ...f.config,
+        plugins: [
+          f.plugin,
+          {
+            name: 'reject-before-publication',
+            buildStart: {
+              order: 'post',
+              async handler() {
+                assert.equal((await f.attach()).outcome, 'success');
+                throw new Error('injected rejection before publication');
+              },
+            },
+          },
+        ],
+      }),
+      /injected rejection before publication/,
+    );
+    await idle(f);
+    const before = await discoverPublication(f);
+    assert.equal(before.owners.total, 0);
+    assert.deepEqual(before.owners.entries, []);
+    assert.deepEqual(before.artifacts, previous);
+    assert.deepEqual(await readMembers(f), bytes);
+
+    let revision;
+    await assert.rejects(
+      build({
+        ...f.config,
+        plugins: [
+          f.plugin,
+          {
+            name: 'reject-after-publication',
+            enforce: 'post',
+            moduleParsed(info) {
+              if (info.id === f.file)
+                revision = info.meta.pandamstyle?.revision;
+            },
+            writeBundle: {
+              order: 'post',
+              sequential: true,
+              async handler() {
+                await matchesHost(f, revision);
+                throw new Error('injected rejection after publication');
+              },
+            },
+          },
+        ],
+      }),
+      /injected rejection after publication/,
+    );
+    await idle(f);
+    const after = await discoverPublication(f);
+    assert.equal(after.owners.total, 0);
+    assert.deepEqual(after.owners.entries, []);
+    assertPublisher(after.artifacts, previous, revision);
+    await assertFixtureMembers(f.outDir, await readMembers(f), 'vite', 'grid');
+  },
+);
+
+for (const stage of ['pre', 'post']) {
+  test(
+    `T3.1 ${stage === 'pre' ? 'C5' : 'C6'}: Vite SIGKILL (${stage} publication)`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await build(f.config);
+      const previous = (await discoverPublication(f)).artifacts;
+      const bytes = await readMembers(f);
+      await fs.writeFile(f.file, editedSource);
+      const child = fork(
+        new URL('./owner-build-child.mjs', import.meta.url),
+        [f.root, f.file, stage, JSON.stringify(f.pluginOptions)],
+        { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], execArgv: [] },
+      );
+      const exited = once(child, 'exit');
+      try {
+        const [held] = await Promise.race([
+          once(child, 'message', { signal: t.signal }),
+          exited.then((status) =>
+            assert.fail(
+              `Vite exited before the ${stage} publication hold: ${status}`,
+            ),
+          ),
+        ]);
+        assert.equal(held.stage, stage);
+        await matchesHost(f, held.revision);
+        const names = (await f.entries()).sort();
+        assert.equal(names.length, 3);
+        child.kill('SIGKILL');
+        assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+        failure(await f.request('session.status', {}), 'owner-closed');
+        failure(await f.attach(), 'owner-unreachable');
+        assert.deepEqual((await f.entries()).sort(), names);
+        assert.equal(await f.leases(), 0);
+        const { owners, artifacts } = await discoverPublication(f);
+        assert.equal(owners.label, 'advertised');
+        assert.equal(owners.verified, false);
+        assert.equal(owners.total, 1);
+        assert.deepEqual(
+          owners.entries.map(({ host }) => host),
+          ['vite'],
+        );
+        if (stage === 'pre') {
+          assert.deepEqual(artifacts, previous);
+          assert.deepEqual(await readMembers(f), bytes);
+        } else {
+          assertPublisher(artifacts, previous, held.revision);
+          await assertFixtureMembers(
+            f.outDir,
+            await readMembers(f),
+            'vite',
+            'grid',
+          );
+        }
+      } finally {
+        child.kill('SIGKILL');
+        await exited;
+      }
+    },
+  );
+}
 
 test(
   'prod rejected build releases the bridge and permits reuse',
@@ -505,45 +794,410 @@ for (const roots of [['src'], ['.']]) {
   );
 }
 
+async function runtimeDirectoryState(directory) {
+  const { dev, ino, mtimeNs, ctimeNs } = await fs.stat(directory, {
+    bigint: true,
+  });
+  return { dev, ino, mtimeNs, ctimeNs };
+}
+
+function watchesPath(watcher, file) {
+  // Vite 8.3.1's Chokidar can emit ready during the initial crawl. A path
+  // appears in _closers only after its watch has actually been installed.
+  return watcher?._closers?.has(file) === true;
+}
+
 test(
-  'dev external public tree refuses the owner before writing files',
+  'T6.1 Vite dev bridge entries leave the watcher trace unchanged',
   linux,
   async (t) => {
     const f = await fixture(t);
-    const messages = [];
-    const server = await createServer({
-      ...f.config,
-      publicDir: f.directory,
-      customLogger: {
-        info() {},
-        warnOnce() {},
-        error() {},
-        clearScreen() {},
-        hasErrorLogged() {
-          return false;
-        },
-        warn(line) {
-          messages.push(line);
-        },
-      },
-    });
-    try {
-      await server.listen();
-      await cssRevision(server);
-      assert.equal(await f.leases(), 1);
-      assert.deepEqual(await fs.readdir(f.runtime), []);
-      failure(await f.attach(), 'owner-absent');
-      assert.ok(
-        messages.includes(
-          '{"pandamstyle":"agent-bridge","started":false,"reason":"runtime-dir-overlap"}',
-        ),
-      );
-    } finally {
-      await server.close();
+    const witness = path.join(f.root, 'witness.txt');
+    let baseline;
+    for (const disabled of [true, false]) {
+      const client = f.client();
+      const trace = ownerWatchTrace(f.runtime);
+      const logger = createLogger('silent');
+      const warnings = [];
+      const errors = [];
+      logger.warn = (line) => warnings.push(line);
+      logger.error = (line) => errors.push(line);
+      logger.info = (line) => {
+        const file = stripVTControlCharacters(line).match(
+          /^(.*) changed, restarting server\.\.\./,
+        )?.[1];
+        if (file) trace.record('restart', path.resolve(file));
+      };
+      let ready = false;
+      const server = await createServer({
+        ...f.config,
+        customLogger: logger,
+        plugins: [
+          pandamstyle({
+            ...f.pluginOptions,
+            agent: disabled ? false : undefined,
+          }),
+          {
+            name: 'observe-owner-watcher',
+            configResolved() {
+              trace.record('configResolved');
+            },
+            configureServer({ watcher }) {
+              watcher.once('ready', () => {
+                ready = true;
+              });
+              watcher.on('all', (kind, file) =>
+                trace.record(kind, path.resolve(f.root, file)),
+              );
+            },
+          },
+        ],
+      });
+      try {
+        await until(
+          () => ready && watchesPath(server.watcher, f.root),
+          () => 'Vite watcher did not become ready for the project root',
+        );
+        assert.deepEqual(
+          await f.entries(),
+          [],
+          'before the server listens and commits',
+        );
+        await server.listen();
+        const revision = await cssRevision(server);
+        assert.match(
+          (await server.transformRequest('/src/main.js')).code,
+          /className/,
+        );
+        const checkHost = async () => {
+          assert.deepEqual(warnings, []);
+          assert.deepEqual(errors, []);
+          assert.equal(await f.leases(), 1);
+          assert.deepEqual(await cssRevision(server), revision);
+          if (disabled) failure(await client.attach(), 'owner-absent');
+          else await matchesHost({ ...f, ...client }, revision);
+        };
+        const phases = await verifyRuntimeRegistration({
+          ...f,
+          runtimeDir: f.bridgeDir,
+          host: 'vite',
+          revision,
+          disabled,
+          trace,
+          checkHost,
+        });
+        if (disabled) baseline = phases;
+        else assert.deepEqual(phases, baseline);
+
+        await fs.writeFile(witness, 'watcher witness');
+        const event = JSON.stringify(['add', witness]);
+        await until(
+          () => trace.snapshot('source witness').includes(event),
+          () => 'Vite watcher did not emit add for the witness',
+        );
+        assert.deepEqual(
+          trace.snapshot('source witness'),
+          [...phases.commit, event].sort(),
+        );
+        await checkHost();
+      } finally {
+        await server.close();
+        await fs.rm(witness, { force: true });
+      }
+      assert.equal(server.watcher.closed, true);
+      await idle({ ...f, attach: f.client().attach });
     }
-    await idle(f);
   },
 );
+
+for (const name of ['envDir', 'publicDir']) {
+  test(
+    `T6.2/T6.3 observes the external Vite ${name} root`,
+    linux,
+    async (t) => {
+      const f = await fixture(t, {}, 'external');
+      const external = path.dirname(f.runtime);
+      const isEnv = name === 'envDir';
+      const witness = path.join(
+        external,
+        isEnv ? '.env' : 'public-witness.txt',
+      );
+      const envKey =
+        'VITE_PMS_WATCH_WITNESS_' +
+        path.basename(f.directory).replaceAll('-', '_');
+      const watchedPath = isEnv ? witness : f.runtime;
+      const overlapWarning =
+        '{"pandamstyle":"agent-bridge","started":false,"reason":"runtime-dir-overlap"}';
+      const configFile = path.join(f.root, 'vite.config.mjs');
+      const entry = '@pandamstyle/compiler/agent';
+      const adapter = new URL('../src/index.js', import.meta.url).href;
+      const key = 'pandamstyle.vite.fixture.bridge';
+      const wrap = Symbol.for(key);
+      const url = `data:text/javascript,${encodeURIComponent(
+        `import { startOwnerBridge as start } from ${JSON.stringify(import.meta.resolve(entry))};
+       export const startOwnerBridge = (options) =>
+         globalThis[Symbol.for(${JSON.stringify(key)})](start, options);`,
+      )}`;
+      const hook = registerHooks({
+        resolve(specifier, context, next) {
+          if (specifier === entry && context.parentURL === adapter)
+            return { url, shortCircuit: true };
+          return next(specifier, context);
+        },
+      });
+      t.after(() => {
+        hook.deregister();
+        delete globalThis[wrap];
+      });
+
+      let baseline;
+      for (const run of ['baseline', 'refused', 'control']) {
+        if (isEnv) await fs.writeFile(witness, envKey + '=initial\n');
+
+        const attempts = [];
+        let configuredWatcher;
+        globalThis[wrap] = (start, options) => {
+          attempts.push({
+            roots: options.watchRoots,
+            parentWatched: watchesPath(configuredWatcher, f.runtime),
+          });
+          return start(
+            run === 'control'
+              ? {
+                  ...options,
+                  watchRoots: options.watchRoots.filter(
+                    (dir) => dir !== external,
+                  ),
+                }
+              : options,
+          );
+        };
+        await fs.writeFile(
+          configFile,
+          `import { pandamstyle } from '@pandamstyle/vite';
+export default { plugins: [pandamstyle(${JSON.stringify({
+            ...f.pluginOptions,
+            agent: run === 'baseline' ? false : undefined,
+          })})] };`,
+        );
+        const trace = { events: [], resolutions: [], restarts: [] };
+        const warnings = [];
+        const errors = [];
+        const logger = createLogger('silent');
+        logger.warn = (line) => warnings.push(line);
+        logger.error = (line) => errors.push(line);
+        logger.info = (line) => {
+          if (line.includes('changed, restarting server...'))
+            trace.restarts.push(line);
+        };
+        const readyWatchers = new Set();
+        let sawBridgeCreation = false;
+        // Backdate the parent's mtime so even an immediate mkdir/rmdir
+        // changes its metadata. This also covers the envDir's unwatched parent.
+        const past = new Date('2000-01-01T00:00:00Z');
+        await fs.utimes(f.runtime, past, past);
+        const initialRuntime = await runtimeDirectoryState(f.runtime);
+        assert.deepEqual(await fs.readdir(f.runtime), []);
+
+        const assertNoRegistration = async (client) => {
+          assert.deepEqual(await fs.readdir(f.runtime), []);
+          assert.deepEqual(
+            await runtimeDirectoryState(f.runtime),
+            initialRuntime,
+            'the runtime parent changed during a run without registration',
+          );
+          failure(await client.attach(), 'owner-absent');
+        };
+
+        const assertBridgeState = async (revision, starts, client = f) => {
+          assert.equal(attempts.length, starts);
+          if (starts > 0) {
+            const { roots, parentWatched } = attempts.at(-1);
+            const containing = [f.root, f.outDir, ...roots].filter(
+              (dir) =>
+                f.bridgeDir === dir || f.bridgeDir.startsWith(dir + path.sep),
+            );
+            assert.deepEqual(containing, [external]);
+            if (!isEnv)
+              assert.ok(
+                parentWatched,
+                'Vite must watch the runtime parent before bridge start',
+              );
+          }
+          assert.deepEqual(
+            warnings,
+            run === 'refused' ? Array(starts).fill(overlapWarning) : [],
+          );
+          if (run !== 'control') {
+            await assertNoRegistration(client);
+            return [];
+          }
+          await matchesHost(client, revision);
+          assert.notDeepEqual(
+            await runtimeDirectoryState(f.runtime),
+            initialRuntime,
+          );
+          const entries = (await f.entries()).map((file) =>
+            path.join(f.bridgeDir, file),
+          );
+          assert.deepEqual(entries.map((file) => path.extname(file)).sort(), [
+            '.json',
+            '.key',
+            '.sock',
+          ]);
+          for (const entry of entries) {
+            const stat = await fs.lstat(entry);
+            assert.ok(
+              entry.endsWith('.sock') ? stat.isSocket() : stat.isFile(),
+              entry,
+            );
+          }
+          return entries;
+        };
+
+        const server = await createServer({
+          ...f.config,
+          configFile,
+          [name]: external,
+          customLogger: logger,
+          plugins: [
+            {
+              name: 'observe-external-watch-root',
+              configResolved(config) {
+                trace.resolutions.push([config[name], config.env[envKey]]);
+              },
+              configureServer: {
+                order: 'pre',
+                handler(server) {
+                  const { watcher } = server;
+                  configuredWatcher = watcher;
+                  watcher.once('ready', () => readyWatchers.add(watcher));
+                  watcher.on('all', (event, file) =>
+                    trace.events.push([event, file]),
+                  );
+                  if (!isEnv) {
+                    watcher.on('raw', (event, file, details) => {
+                      if (
+                        event === 'rename' &&
+                        file === path.basename(f.bridgeDir) &&
+                        details.watchedPath === f.runtime
+                      )
+                        sawBridgeCreation = true;
+                    });
+                  }
+                },
+              },
+            },
+          ],
+        });
+        const watcherReady = () =>
+          readyWatchers.has(server.watcher) &&
+          watchesPath(server.watcher, watchedPath);
+        try {
+          await until(watcherReady);
+          assert.equal(
+            attempts.length,
+            0,
+            'bridge started before watcher readiness',
+          );
+          await server.listen();
+          const revision = await cssRevision(server);
+          assert.equal(await f.leases(), 1);
+          assert.deepEqual(trace.resolutions, [
+            [external, isEnv ? 'initial' : undefined],
+          ]);
+          const entries = await assertBridgeState(
+            revision,
+            run === 'baseline' ? 0 : 1,
+          );
+          if (run === 'control' && !isEnv) {
+            await until(
+              () =>
+                sawBridgeCreation &&
+                entries.every((entry) =>
+                  trace.events.some(
+                    ([event, file]) => event === 'add' && file === entry,
+                  ),
+                ),
+            );
+          }
+
+          // Use the Rsbuild effect control's observation window in all three runs.
+          await delay(200);
+          assert.deepEqual(errors, []);
+          if (run === 'baseline') {
+            baseline = structuredClone(trace);
+          } else if (run === 'control' && !isEnv) {
+            assert.deepEqual(
+              {
+                ...trace,
+                events: trace.events.filter(
+                  ([, file]) =>
+                    file !== f.bridgeDir &&
+                    !file.startsWith(f.bridgeDir + path.sep),
+                ),
+              },
+              baseline,
+            );
+          } else {
+            assert.deepEqual(trace, baseline);
+          }
+          assert.deepEqual(await cssRevision(server), revision);
+
+          if (run !== 'baseline' && isEnv) {
+            const initialConfig = server.config;
+            await fs.writeFile(witness, envKey + '=changed\n');
+            await until(
+              () =>
+                server.config !== initialConfig &&
+                server.httpServer.listening &&
+                watcherReady(),
+            );
+            assert.ok(
+              trace.events.some(
+                ([event, file]) => event === 'change' && file === witness,
+              ),
+            );
+            assert.equal(trace.restarts.length, 1);
+            assert.ok(
+              trace.restarts[0].includes(
+                path.relative(process.cwd(), witness) +
+                  ' changed, restarting server...',
+              ),
+            );
+            assert.deepEqual(trace.resolutions, [
+              [external, 'initial'],
+              [external, 'changed'],
+            ]);
+            assert.deepEqual(errors, []);
+            const restartedRevision = await cssRevision(server);
+            assert.notEqual(restartedRevision.sessionId, revision.sessionId);
+            await assertBridgeState(restartedRevision, 2, {
+              ...f,
+              ...f.client(),
+            });
+          } else if (run === 'refused') {
+            await fs.writeFile(witness, 'public witness');
+            await until(() =>
+              trace.events.some(
+                ([event, file]) => event === 'add' && file === witness,
+              ),
+            );
+            assert.deepEqual(trace, {
+              ...baseline,
+              events: [...baseline.events, ['add', witness]],
+            });
+          }
+        } finally {
+          await server.close();
+        }
+        await idle(f);
+        if (run !== 'control') await assertNoRegistration(f);
+        if (run === 'refused' && !isEnv) await fs.unlink(witness);
+      }
+    },
+  );
+}
 
 test(
   'dev bridge close fault logs once and the host releases the lease',
@@ -588,7 +1242,6 @@ test(
 );
 
 for (const name of [
-  'envDir',
   'cacheDir',
   'build.outDir',
   'definition',
@@ -900,22 +1553,46 @@ test(
   'Q6 Vite CLI SIGINT keeps the host exit status and leaves unreachable stale entries',
   linux,
   async (t) => {
+    let stop;
+    // Register before fixture() adds its directory removal hook.
+    t.after(() => stop?.());
     const f = await fixture(t);
     const configFile = path.join(f.root, 'vite.config.mjs');
     const run = async (agent) => {
+      const mode = agent === false ? 'control' : 'agent';
+      // The fixture's node_modules symlink leads to the workspace cache.
+      // Give each abrupt-exit run its own dependency optimizer state.
+      const cacheDir = path.join(f.directory, 'vite-cache', mode);
       await fs.writeFile(
         configFile,
         `import { pandamstyle } from ${JSON.stringify(branch)};
 export default { plugins: [pandamstyle(${JSON.stringify({ ...f.pluginOptions, agent })})],
+cacheDir: ${JSON.stringify(cacheDir)},
 server: { host: '127.0.0.1', port: 0, ws: false } };`,
       );
+      const start = performance.now();
       const child = spawn(process.execPath, [bin, '--configLoader', 'native'], {
         cwd: f.root,
         env: process.env,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      t.after(() => child.kill('SIGKILL'));
-      const exited = once(child, 'exit');
+      let childError;
+      child.on('error', (error) => {
+        childError = error;
+      });
+      const closed = new Promise((resolve) => {
+        child.once('close', (code, signal) => resolve([code, signal]));
+      });
+      stop = async () => {
+        if (
+          child.pid !== undefined &&
+          child.exitCode === null &&
+          child.signalCode === null
+        ) {
+          child.kill('SIGKILL');
+        }
+        await closed;
+      };
       let log = '';
       child.stdout.on('data', (data) => {
         log += data;
@@ -923,13 +1600,24 @@ server: { host: '127.0.0.1', port: 0, ws: false } };`,
       child.stderr.on('data', (data) => {
         log += data;
       });
+      const describeStartup = () =>
+        `Q6 Vite CLI (${mode}) did not announce its URL after ${Math.round(performance.now() - start)} ms (exit: ${child.exitCode}, signal: ${child.signalCode})\n${log}`;
       await until(() => {
-        if (child.exitCode != null) assert.fail(log);
-        return log.includes('http://127.0.0.1:');
-      });
-      if (agent !== false) assert.equal((await f.attach()).outcome, 'success');
-      child.kill('SIGINT');
-      return exited;
+        if (childError) throw childError;
+        if (child.exitCode != null || child.signalCode != null)
+          assert.fail(describeStartup());
+        return /Local:\s+http:\/\/127\.0\.0\.1:\d+\//.test(
+          stripVTControlCharacters(log),
+        );
+      }, describeStartup);
+      assert.equal(await f.leases(), 1);
+      const attached = await f.attach();
+      if (agent === false) failure(attached, 'owner-absent');
+      else assert.equal(attached.outcome, 'success');
+      assert.ok(child.kill('SIGINT'));
+      const status = await closed;
+      if (childError) throw childError;
+      return status;
     };
     assert.deepEqual(await run(false), [null, 'SIGINT']);
     await idle(f);

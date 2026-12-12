@@ -6,13 +6,21 @@
  */
 
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { fork } from 'node:child_process';
 import nodeFs from 'node:fs';
 import fs from 'node:fs/promises';
 import { once } from 'node:events';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import {
+  setImmediate as nextTurn,
+  setTimeout as delay,
+} from 'node:timers/promises';
 import test from 'node:test';
+import {
+  ownerWatchTrace,
+  verifyRuntimeRegistration,
+} from '../../../tools/pms/owner-runtime-watch.mjs';
 import {
   definition,
   files,
@@ -114,7 +122,7 @@ test(
 );
 
 test(
-  'dev attaches to the host revision, serializes checks with edits, and reconnects',
+  'T3.3: Rsbuild dev attaches to the host revision, serializes checks with edits, and reconnects after close',
   linux,
   async (t) => {
     const fixture = await makeFixture(t);
@@ -188,6 +196,11 @@ test(
       'owner-closed',
     );
     outcome(await client.attach(), 'owner-required', 'owner-absent');
+    outcome(
+      await workspace(t, fixture).attach(),
+      'owner-required',
+      'owner-absent',
+    );
 
     const restarted = await start(t, fixture);
     const current = await waitFor(
@@ -207,6 +220,63 @@ test(
       'session-changed',
     );
     assert.equal(await leaseCount(fixture), 1);
+  },
+);
+
+test(
+  'T3.3: Rsbuild dev owner is unreachable after SIGKILL',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const client = workspace(t, fixture);
+    outcome(await client.attach(), 'owner-required', 'owner-absent');
+    assert.deepEqual(await files(fixture.runtimeDir), []);
+    assert.equal(await leaseCount(fixture), 0);
+
+    const child = fork(
+      new URL('./owner-dev-child.mjs', import.meta.url),
+      [fixture.root],
+      { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], execArgv: [] },
+    );
+    const exited = once(child, 'exit');
+    fixture.cleanups.push(async () => {
+      child.kill('SIGKILL');
+      await exited;
+    });
+    const [revision] = await Promise.race([
+      once(child, 'message', { signal: t.signal }),
+      exited.then((status) =>
+        assert.fail(`Rsbuild exited before dev readiness: ${status}`),
+      ),
+    ]);
+    assert.deepEqual(
+      outcome(await client.attach(), 'success').identities.revision,
+      revision,
+    );
+    assert.deepEqual(
+      outcome(await client.dispatch('check', { rev: revision }), 'success')
+        .identities.revision,
+      revision,
+    );
+    const names = await files(fixture.runtimeDir);
+    assert.equal(names.length, 3);
+    assert.equal(await leaseCount(fixture), 1);
+
+    assert.equal(child.kill('SIGKILL'), true);
+    assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+    outcome(
+      await client.dispatch('session.status'),
+      'owner-required',
+      'owner-closed',
+    );
+    outcome(
+      await workspace(t, fixture).attach(),
+      'owner-required',
+      'owner-unreachable',
+    );
+    assert.deepEqual(await files(fixture.runtimeDir), names);
+    assert.equal(await leaseCount(fixture), 0);
   },
 );
 
@@ -357,135 +427,623 @@ test(
   },
 );
 
+async function runtimeState(directory) {
+  const { dev, ino, mode, mtimeNs, ctimeNs } = await fs.stat(directory, {
+    bigint: true,
+  });
+  return { dev, ino, mode, mtimeNs, ctimeNs };
+}
+
+const reloadEvents = new Set(['add', 'change', 'unlink']);
+
 test(
-  'N5 waits for the real Rsbuild watcher and HMR before allowing bridge writes',
+  'T6.1 Rsbuild dev bridge entries leave the watcher trace unchanged',
   linux,
   async (t) => {
     const fixture = await makeFixture(t);
-    const watched = path.join(fixture.dir, 'watched');
-    const runtime = path.join(watched, 'runtime');
-    await fs.mkdir(watched);
-    // Watch the existing parent and place the candidate directly below it.
-    await fs.mkdir(runtime, { mode: 0o700 });
-    process.env.XDG_RUNTIME_DIR = runtime;
-    const candidate = path.join(runtime, 'pandamstyle');
-    const client = workspace(t, fixture, candidate);
+    const publicDir = path.join(fixture.root, 'public');
+    const witness = path.join(publicDir, 'witness.txt');
+    await fs.mkdir(publicDir);
     const core = import.meta.resolve('@rsbuild/core');
     const {
       chokidar_namespaceObject: { default: chokidar },
     } = await import(new URL('./chokidar.js', core));
     const watch = chokidar.watch;
-    let ready;
-    chokidar.watch = (...args) => {
-      const watcher = watch(...args);
-      if (args[0].includes(watched)) ready = once(watcher, 'ready');
-      return watcher;
-    };
-    t.after(() => {
-      chokidar.watch = watch;
-    });
-    const entered = [];
-    const gates = [];
-    const observedRoots = [];
-    let removeWatchRoot = false;
-    wrapAgentEntry(t, async (startBridge, options) => {
+    const watchNative = nodeFs.watch;
+    const adapterSource = new URL('../src/index.js', import.meta.url).href;
+    const filePaths = (paths = []) =>
+      paths.map((file) => path.resolve(fixture.root, file)).sort();
+    let baseline;
+    for (const disabled of [true, false]) {
+      const client = workspace(t, fixture);
+      const trace = ownerWatchTrace(fixture.runtime);
       const gate = Promise.withResolvers();
-      gates.push(gate);
-      observedRoots.push(
-        options.watchRoots.filter((dir) =>
-          candidate.startsWith(dir + path.sep),
-        ),
-      );
-      entered.push(true);
-      await gate.promise;
-      return startBridge({
-        ...options,
-        watchRoots: options.watchRoots.filter(
-          (dir) => !removeWatchRoot || dir !== watched,
-        ),
+      const watchers = [];
+      const nativeWatchers = new Map();
+      const events = [];
+      const settlements = () => settled({ events });
+      let publicWatcher;
+      const run = await host(fixture, 'development', {
+        options: {
+          agent: disabled ? false : undefined,
+          onEvent(event) {
+            events.push(event);
+            // Keep path fields distinct and visible to the runtime-path check.
+            trace.record(
+              'plugin',
+              event.kind,
+              event.file && path.resolve(fixture.root, event.file),
+              'invalidatedModules',
+              ...filePaths(event.invalidatedModules),
+              'removed',
+              ...filePaths(event.removed),
+            );
+          },
+        },
+        config: {
+          server: {
+            host: '127.0.0.1',
+            port: 0,
+            publicDir: { name: publicDir, watch: true },
+          },
+          dev: { client: { path: '/_pms_hmr' } },
+        },
+        setup(api) {
+          api.onAfterCreateCompiler(({ compiler }) => {
+            compiler.hooks.invalid.tap('owner-watcher-trace', (file) =>
+              trace.record('invalid', file),
+            );
+            compiler.hooks.watchRun.tapPromise(
+              { name: 'observe-before-owner-commit', stage: -Infinity },
+              () => gate.promise,
+            );
+            compiler.hooks.watchRun.tap('owner-watcher-trace', () =>
+              trace.record(
+                'watchRun',
+                ...[
+                  ...(compiler.modifiedFiles ?? []),
+                  ...(compiler.removedFiles ?? []),
+                ].sort(),
+              ),
+            );
+          });
+          api.onAfterDevCompile(({ stats }) =>
+            trace.record('compile', stats.hasErrors()),
+          );
+          api.onRestart(({ action, event, filePath }) =>
+            trace.record('restart', action, event, filePath),
+          );
+        },
       });
-    });
-    t.after(() => {
-      for (const gate of gates) gate.resolve();
-    });
-    const config = {
-      server: {
-        host: '127.0.0.1',
-        port: 0,
-        publicDir: { name: watched, watch: true },
-      },
-      dev: { client: { path: '/_pms_hmr' } },
-    };
-    for (const allow of [false, true]) {
-      removeWatchRoot = allow;
-      const index = Number(allow);
-      const { run, server } = await start(t, fixture, { config });
+      let server;
       let socket;
-      try {
-        await waitFor(() => entered[index], 'the bridge write barrier');
-        assert.ok(
-          ready,
-          'no Rsbuild watcher was opened for the external directory',
+      const messages = [];
+      const intercept = t.mock.method(chokidar, 'watch', (paths, options) => {
+        const watcher = watch(paths, options);
+        watchers.push(watcher);
+        const cwd = options?.cwd ?? process.cwd();
+        const watched = [paths].flat().map((entry) => path.resolve(cwd, entry));
+        trace.record('chokidar', ...watched.sort());
+        if (watched.includes(publicDir)) {
+          watcher.once('ready', () => {
+            publicWatcher = watcher;
+          });
+        }
+        watcher.on('all', (kind, file) =>
+          trace.record(kind, path.resolve(cwd, file)),
         );
-        await ready;
+        return watcher;
+      });
+      nodeFs.watch = function (file, ...args) {
+        // Chokidar and Rsbuild can also allocate native watches.
+        const caller = new Error().stack.split('\n')[2];
+        const watcher = watchNative.call(this, file, ...args);
+        if (caller?.includes(adapterSource + ':')) {
+          nativeWatchers.set(watcher, file);
+          watcher.once('close', () => nativeWatchers.delete(watcher));
+        }
+        return watcher;
+      };
+      try {
+        ({ server } = await run.instance.startDevServer());
+        await waitFor(() => publicWatcher, 'the public watcher ready event');
+        assert.ok(Object.hasOwn(publicWatcher.getWatched(), publicDir));
+        const port = server.httpServer.address().port;
         const { webSocketToken } = Object.values(server.environments)[0]
           .context;
         socket = new WebSocket(
-          `ws://127.0.0.1:${server.httpServer.address().port}/_pms_hmr?token=${webSocketToken}`,
+          `ws://127.0.0.1:${port}/_pms_hmr?token=${webSocketToken}`,
         );
-        const messages = [];
-        socket.addEventListener('message', ({ data }) =>
-          messages.push(JSON.parse(data).type),
+        socket.addEventListener('message', ({ data }) => {
+          const { type } = JSON.parse(data);
+          messages.push(type);
+          trace.record('hmr', type);
+        });
+        await once(socket, 'open', { signal: t.signal });
+        assert.deepEqual(
+          await files(fixture.runtimeDir),
+          [],
+          'before watchRun commits',
         );
-        await once(socket, 'open');
-        // Positive control, before allowing registration.
-        await fs.writeFile(
-          path.join(watched, `witness-${index}.txt`),
-          'witness',
+        gate.resolve();
+        const first = await waitFor(
+          () => settlements()[0],
+          'the initial compile',
+        );
+        assert.ok(
+          [...nativeWatchers.values()].includes(
+            path.dirname(fixture.sourceFile),
+          ),
+          'observed the adapter native source watcher',
         );
         await waitFor(
-          () => messages.includes('full-reload'),
-          'a watcher-driven full-reload',
+          () => messages.includes('ok'),
+          'the initial compile on HMR',
         );
-        messages.length = 0;
-        assert.deepEqual(observedRoots[index], [watched]);
-        gates[index].resolve();
+        const checkHost = async () => {
+          assert.deepEqual(run.warnings, []);
+          assert.deepEqual(run.failures, []);
+          assert.deepEqual(settlements(), [first]);
+          assert.deepEqual(
+            messages.filter((type) => ['errors', 'full-reload'].includes(type)),
+            [],
+            'no HMR error or reload during bridge registration or removal',
+          );
+          assert.equal(await leaseCount(fixture), 1);
+          const attached = await client.attach();
+          if (disabled) outcome(attached, 'owner-required', 'owner-absent');
+          else
+            assert.deepEqual(
+              outcome(attached, 'success').identities.revision,
+              first.revision,
+            );
+        };
+        const phases = await verifyRuntimeRegistration({
+          ...fixture,
+          entries: () => files(fixture.runtimeDir),
+          host: 'rsbuild',
+          revision: first.revision,
+          disabled,
+          trace,
+          checkHost,
+        });
+        assert.equal(
+          phases.commit.filter((event) => event.startsWith('["compile",'))
+            .length,
+          1,
+        );
+        assert.ok(phases.commit.includes(JSON.stringify(['compile', false])));
+        if (disabled) baseline = phases;
+        else assert.deepEqual(phases, baseline);
+
+        await fs.writeFile(witness, 'watcher witness');
+        const event = JSON.stringify(['add', witness]);
         await waitFor(
-          () => settled(run).length,
-          'the compile after registration',
+          () =>
+            trace.snapshot('public witness').includes(event) &&
+            messages.includes('full-reload'),
+          'the public witness event and HMR reload',
         );
-        if (allow) {
-          outcome(await client.attach(), 'success');
-          assert.equal((await files(candidate)).length, 3);
-          await waitFor(
-            () => messages.includes('full-reload'),
-            'the reload caused by bridge entries',
+        assert.deepEqual(
+          trace.snapshot('public witness'),
+          [
+            ...phases.commit,
+            event,
+            JSON.stringify(['hmr', 'full-reload']),
+          ].sort(),
+        );
+        await fs.writeFile(fixture.sourceFile, source('grid'));
+        const next = await waitFor(
+          () => settlements()[1],
+          'a compile from the source witness',
+        );
+        assert.equal(next.revision.sessionId, first.revision.sessionId);
+        assert.ok(next.revision.revisionId > first.revision.revisionId);
+        assert.ok(
+          trace
+            .snapshot('source witness')
+            .includes(JSON.stringify(['invalid', fixture.sourceFile])),
+        );
+        if (!disabled)
+          assert.deepEqual(
+            outcome(await client.attach(), 'success').identities.revision,
+            next.revision,
           );
-        } else {
-          outcome(await client.attach(), 'owner-required', 'owner-absent');
-          assert.deepEqual(await files(runtime), []);
-          assert.deepEqual(run.warnings.map(JSON.parse), [
-            {
-              pandamstyle: 'agent-bridge',
-              started: false,
-              reason: 'runtime-dir-overlap',
-            },
-          ]);
-          await delay(200);
-          assert.ok(
-            !messages.includes('full-reload'),
-            JSON.stringify(messages),
-          );
-        }
       } finally {
-        gates[index]?.resolve();
-        socket?.close();
-        await server.close();
-        run.restoreSignals();
+        gate.resolve();
+        try {
+          socket?.close();
+          if (server) {
+            await server.close();
+            // FSWatcher delivers its close event on the next tick.
+            await nextTurn();
+            assert.deepEqual(
+              [...nativeWatchers.values()],
+              [],
+              `adapter native watchers still open after server.close (agent: ${disabled ? 'false' : 'consult'})`,
+            );
+            assert.ok(watchers.every(({ closed }) => closed));
+          }
+        } finally {
+          nodeFs.watch = watchNative;
+          intercept.mock.restore();
+          run.restoreSignals();
+          for (const watcher of nativeWatchers.keys()) watcher.close();
+          await Promise.all(
+            watchers
+              .filter(({ closed }) => !closed)
+              .map((watcher) => watcher.close()),
+          );
+          if (socket)
+            await waitFor(
+              () => socket.readyState === WebSocket.CLOSED,
+              'the HMR socket to close',
+            );
+        }
       }
+      assert.deepEqual(await files(fixture.runtimeDir), []);
+      assert.equal(await leaseCount(fixture), 0);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
+      await fs.rm(witness, { force: true });
+      await fs.writeFile(fixture.sourceFile, source());
+      const past = new Date('2000-01-01T00:00:00Z');
+      await fs.utimes(fixture.sourceFile, past, past);
     }
   },
 );
+
+for (const root of ['publicDir', 'dev.watchFiles']) {
+  test(
+    `N5 T6.2/T6.3 observes the external Rsbuild ${root}`,
+    linux,
+    async (t) => {
+      const fixture = await makeFixture(t);
+      const watched = path.join(fixture.dir, 'watched');
+      const runtime = path.join(watched, 'runtime');
+      await fs.mkdir(watched);
+      await fs.mkdir(runtime, { mode: 0o700 });
+      // Detect even a transient mkdir/rmdir in the runtime parent.
+      const past = new Date('2000-01-01T00:00:00Z');
+      await fs.utimes(runtime, past, past);
+      const initialRuntime = await runtimeState(runtime);
+      process.env.XDG_RUNTIME_DIR = runtime;
+      const candidate = path.join(runtime, 'pandamstyle');
+      const client = workspace(t, fixture, candidate);
+      const witness = path.join(watched, 'witness.txt');
+      const core = import.meta.resolve('@rsbuild/core');
+      const {
+        chokidar_namespaceObject: { default: chokidar },
+      } = await import(new URL('./chokidar.js', core));
+      const { WebSocketServer } = await import(new URL('./ws.js', core));
+      const watchEvent = new AsyncLocalStorage();
+      t.after(() => watchEvent.disable());
+      const watch = chokidar.watch;
+      let activeObservation;
+      chokidar.watch = (paths, options) => {
+        const watcher = watch(paths, options);
+        const cwd = options?.cwd ?? process.cwd();
+        if (
+          [paths].flat().some((entry) => path.resolve(cwd, entry) === watched)
+        ) {
+          const current = activeObservation;
+          current.watcher = watcher;
+          watcher.once('ready', () => {
+            current.ready = true;
+          });
+          const emit = watcher.emit;
+          t.mock.method(watcher, 'emit', function (kind, ...args) {
+            if (
+              !reloadEvents.has(kind) &&
+              !['addDir', 'unlinkDir'].includes(kind)
+            )
+              return emit.call(this, kind, ...args);
+            const event = {
+              id: current.events.length + 1,
+              kind,
+              file: path.resolve(cwd, args[0]),
+            };
+            current.events.push(event);
+            return watchEvent.run(event, () => emit.call(this, kind, ...args));
+          });
+        }
+        return watcher;
+      };
+      t.after(() => {
+        chokidar.watch = watch;
+      });
+      // Tag actual Rsbuild reloads at the server end of the fixture socket.
+      // Async context follows each watcher dispatch even if its send is deferred.
+      const emitConnection = WebSocketServer.prototype.emit;
+      t.mock.method(
+        WebSocketServer.prototype,
+        'emit',
+        function (kind, ...args) {
+          const current = activeObservation;
+          if (
+            kind === 'connection' &&
+            args[1].socket.localPort === current?.port
+          ) {
+            const [peer] = args;
+            const send = peer.send;
+            t.mock.method(peer, 'send', function (data, ...sendArgs) {
+              const message = JSON.parse(data);
+              if (message.type === 'full-reload') {
+                const event = watchEvent.getStore();
+                const id =
+                  event && current.events[event.id - 1] === event
+                    ? event.id
+                    : null;
+                current.sentReloads.push(id);
+                if (id !== null)
+                  data = JSON.stringify({ ...message, watchEvent: id });
+              }
+              return send.call(this, data, ...sendArgs);
+            });
+          }
+          return emitConnection.call(this, kind, ...args);
+        },
+      );
+      let register;
+      const resolutions = wrapAgentEntry(t, (...args) => register(...args));
+      const isPublicDir = root === 'publicDir';
+      const config = {
+        server: {
+          host: '127.0.0.1',
+          port: 0,
+          publicDir: isPublicDir ? { name: watched, watch: true } : false,
+        },
+        dev: {
+          client: { path: '/_pms_hmr' },
+          watchFiles: isPublicDir
+            ? []
+            : [
+                {
+                  paths: path.relative(process.cwd(), watched),
+                  type: 'reload-page',
+                },
+              ],
+        },
+      };
+      let baseline;
+      for (const phase of ['baseline', 'refused', 'control']) {
+        const disabled = phase === 'baseline';
+        const control = phase === 'control';
+        const gate = Promise.withResolvers();
+        const attempts = [];
+        const compiles = [];
+        const messages = [];
+        let registrationReady;
+        let socket;
+        const observation = { events: [], sentReloads: [] };
+        activeObservation = observation;
+        register = async (startBridge, options) => {
+          attempts.push(options.watchRoots);
+          await gate.promise;
+          registrationReady =
+            observation.ready && socket?.readyState === WebSocket.OPEN;
+          return startBridge(
+            control
+              ? {
+                  ...options,
+                  watchRoots: options.watchRoots.filter(
+                    (dir) => path.resolve(dir) !== watched,
+                  ),
+                }
+              : options,
+          );
+        };
+        const run = await host(fixture, 'development', {
+          config,
+          options: { agent: disabled ? false : undefined },
+          setup(api) {
+            if (disabled) {
+              // Give the reference socket the same view of the first compile.
+              api.onAfterCreateCompiler(({ compiler }) => {
+                compiler.hooks.watchRun.tapPromise(
+                  'watch-baseline',
+                  () => gate.promise,
+                );
+              });
+            }
+            api.onAfterDevCompile(({ stats }) => {
+              compiles.push(stats.hasErrors());
+            });
+          },
+        });
+        let server;
+        try {
+          ({ server } = await run.instance.startDevServer());
+          if (!disabled)
+            await waitFor(() => attempts.length, 'the bridge write barrier');
+          await waitFor(
+            () => observation.ready,
+            'the external Rsbuild watcher ready event',
+          );
+          const { watcher } = observation;
+          const cwd = watcher.options.cwd ?? process.cwd();
+          assert.ok(
+            Object.keys(watcher.getWatched()).some(
+              (dir) => path.resolve(cwd, dir) === runtime,
+            ),
+          );
+          observation.port = server.httpServer.address().port;
+          const { webSocketToken } = Object.values(server.environments)[0]
+            .context;
+          socket = new WebSocket(
+            `ws://127.0.0.1:${observation.port}/_pms_hmr?token=${webSocketToken}`,
+          );
+          socket.addEventListener('message', ({ data }) =>
+            messages.push(JSON.parse(data)),
+          );
+          await once(socket, 'open', { signal: t.signal });
+          if (!disabled) {
+            assert.equal(attempts.length, 1);
+            const protectedRoots = [
+              fixture.root,
+              path.join(fixture.root, '.pandamstyle'),
+              ...attempts[0],
+            ];
+            assert.deepEqual(
+              [
+                ...new Set(protectedRoots.map((dir) => path.resolve(dir))),
+              ].filter(
+                (dir) =>
+                  candidate === dir || candidate.startsWith(dir + path.sep),
+              ),
+              [watched],
+            );
+          }
+          assert.deepEqual(await fs.readdir(runtime), []);
+          assert.deepEqual(observation.events, []);
+          assert.ok(
+            !messages.some(({ type }) => type === 'full-reload'),
+            JSON.stringify(messages),
+          );
+          gate.resolve();
+          const first = await waitFor(
+            () => settled(run)[0],
+            'the compile after the bridge decision',
+          );
+          await waitFor(
+            () => messages.some(({ type }) => type === 'ok'),
+            'successful compilation on HMR',
+          );
+          if (disabled) {
+            assert.equal(resolutions(), 0);
+            assert.equal(attempts.length, 0);
+          } else {
+            assert.equal(
+              registrationReady,
+              true,
+              'watcher and HMR ready at bridge start',
+            );
+          }
+          assert.deepEqual(
+            run.warnings.map(JSON.parse),
+            phase === 'refused'
+              ? [
+                  {
+                    pandamstyle: 'agent-bridge',
+                    started: false,
+                    reason: 'runtime-dir-overlap',
+                  },
+                ]
+              : [],
+          );
+          const receivedReloads = () =>
+            messages
+              .filter(({ type }) => type === 'full-reload')
+              .map((message) => message.watchEvent ?? null);
+          const fileEvents = () =>
+            observation.events.filter(({ kind }) => reloadEvents.has(kind));
+          const checkReloads = async (paths, description) => {
+            await waitFor(() => {
+              const events = fileEvents();
+              return (
+                paths.every((file) =>
+                  events.some((event) => event.file === file),
+                ) && receivedReloads().length > 0
+              );
+            }, description);
+            await delay(200);
+            const expected = fileEvents().map(({ id }) => id);
+            assert.deepEqual(
+              [...observation.sentReloads].sort((a, b) => a - b),
+              expected,
+              `one full-reload sent per watcher file event: ${JSON.stringify(fileEvents())}`,
+            );
+            assert.deepEqual(
+              receivedReloads().sort((a, b) => a - b),
+              expected,
+              `one full-reload received per watcher file event: ${JSON.stringify(fileEvents())}`,
+            );
+          };
+          const trace = () => ({
+            compiles: [...compiles],
+            plugin: run.events.map(({ kind }) => kind).sort(),
+            hmr: messages
+              .map(({ type }) => type)
+              .filter((type) => type !== 'full-reload')
+              .sort(),
+          });
+          if (control) {
+            assert.deepEqual(
+              outcome(await client.attach(), 'success').identities.revision,
+              first.revision,
+            );
+            const entries = (await fs.readdir(candidate)).map((file) =>
+              path.join(candidate, file),
+            );
+            assert.deepEqual(entries.map((file) => path.extname(file)).sort(), [
+              '.json',
+              '.key',
+              '.sock',
+            ]);
+            assert.ok(
+              (
+                await fs.lstat(entries.find((file) => file.endsWith('.sock')))
+              ).isSocket(),
+            );
+            await checkReloads(
+              entries,
+              'watcher events and reloads for the three bridge entries',
+            );
+            assert.ok(
+              observation.events.every(
+                ({ file }) =>
+                  file === candidate || file.startsWith(candidate + path.sep),
+              ),
+              JSON.stringify(observation.events),
+            );
+          } else {
+            outcome(await client.attach(), 'owner-required', 'owner-absent');
+            await delay(200);
+            assert.deepEqual(await fs.readdir(runtime), []);
+            assert.deepEqual(await runtimeState(runtime), initialRuntime);
+            assert.deepEqual(observation.events, []);
+            assert.deepEqual(observation.sentReloads, []);
+            assert.deepEqual(receivedReloads(), []);
+          }
+          assert.deepEqual(run.failures, []);
+          assert.deepEqual(compiles, [false]);
+          if (disabled) baseline = trace();
+          else assert.deepEqual(trace(), baseline);
+
+          if (phase === 'refused') {
+            await fs.writeFile(witness, 'witness');
+            await checkReloads(
+              [witness],
+              'a full-reload from the post-refusal witness',
+            );
+            assert.ok(observation.events.every(({ file }) => file === witness));
+            assert.deepEqual(trace(), baseline);
+          }
+        } finally {
+          gate.resolve();
+          try {
+            socket?.close();
+            await (server ? server.close() : observation.watcher?.close());
+          } finally {
+            run.restoreSignals();
+            if (socket)
+              await waitFor(
+                () => socket.readyState === WebSocket.CLOSED,
+                'the HMR socket to close',
+              );
+          }
+        }
+        assert.equal(observation.watcher.closed, true);
+        assert.equal(await leaseCount(fixture), 0);
+        assert.deepEqual(await files(candidate), []);
+        if (phase === 'refused') await fs.unlink(witness);
+      }
+    },
+  );
+}
 
 test(
   'Q6 dev opt-out does not resolve the agent entry or install signal handlers',
