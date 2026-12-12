@@ -215,26 +215,15 @@ function expectMovedReceipt(original, moved) {
   expect(moved.receipt.inputDigest).not.toBe(unmoved.inputDigest);
 }
 
-const receiptFields = new Set([
-  'base',
-  'baseDigest',
+// Diagnostic context is open data. Reserve identities, revision-bound handles
+// and timing here. The byte scan below checks actual digest values at any key.
+const nonPortableFields = new Set([
   'candidateId',
   'candidatesQuery',
-  'changeHash',
-  'compilerDigest',
-  'cost',
-  'designSystem',
   'durationMs',
-  'evidenceDigest',
-  'inputDigest',
-  'outsideReads',
-  'payloadDigest',
   'projectId',
   'revisionId',
   'sessionId',
-  'snapshotBytes',
-  'snapshotFiles',
-  'state',
 ]);
 
 function portableBytes(payload) {
@@ -255,13 +244,33 @@ function portableBytes(payload) {
     // The internal diagnostic can still carry the worker's local counter.
     if (this === internalContext && key === 'revisionId' && value === 1)
       return value;
-    if (receiptFields.has(key) || (key === 'revision' && value !== null))
+    if (nonPortableFields.has(key) || (key === 'revision' && value !== null))
       leaked.push(key);
     return value;
   });
   expect(leaked).toEqual([]);
   return Buffer.from(json);
 }
+
+test('portable diagnostic context can share field names with a receipt', () => {
+  const payload = {
+    verdict: { ok: false, complete: true },
+    diagnostics: [
+      {
+        revision: null,
+        context: {
+          state: 'parse-failed',
+          details: [{ base: 'relative', cost: 3 }],
+        },
+      },
+    ],
+    incomplete: { undeclared: [], outsideRoot: 0 },
+    unconsumedChanges: [],
+    modules: [],
+    artifacts: [],
+  };
+  expect(portableBytes(payload).toString()).toBe(JSON.stringify(payload));
+});
 
 function expectPortable(results) {
   const receipts = results.map(({ receipt }) => receipt);
