@@ -13,6 +13,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import inspection from '../../.pms-test-support/compiler-inspection.cjs';
+import { recordAgentCell } from './next-agent-report.js';
 import {
   MatrixRun,
   assertOneOwner,
@@ -328,17 +329,22 @@ async function qualifyDev(run, runtime, cli, runtimeHome) {
       path.join(run.output, 'dev-events.json'),
       JSON.stringify(events),
     );
-    return {
-      id: 'T1.1',
-      mode: 'semantic-dev',
-      pass: true,
-      identities: current.identities,
-      initialIdentities: owner.identities,
-      supervisorPid: handle.child.pid,
-      generationId: current.result.generationId,
-      serverExit: server,
-      nextExit: next,
-    };
+    return recordAgentCell(
+      handle.observation,
+      {
+        id: 'T1.1',
+        mode: 'semantic-dev',
+        status: 'PASS',
+        pass: true,
+        identities: current.identities,
+        initialIdentities: owner.identities,
+        supervisorPid: handle.child.pid,
+        generationId: current.result.generationId,
+        serverExit: server,
+        nextExit: next,
+      },
+      events,
+    );
   } finally {
     await run.stop(handle);
     await client.close();
@@ -902,13 +908,17 @@ async function qualifyStrict(
         peakHeapUsedBytes: Math.max(...samples.map(({ heapUsed }) => heapUsed)),
       };
     }
-    return {
-      supervisorPid: handle.child.pid,
-      identities: owner.identities,
-      heldGenerationId: initial.result.generationId,
-      published,
-      registry,
-    };
+    return recordAgentCell(
+      handle.observation,
+      {
+        supervisorPid: handle.child.pid,
+        identities: owner.identities,
+        heldGenerationId: initial.result.generationId,
+        published,
+        registry,
+      },
+      events,
+    );
   } finally {
     await run.stop(handle);
     await Promise.all([client.close(), ...clients.map((load) => load.stop())]);
@@ -987,10 +997,12 @@ export async function qualifyTurbopackAgent(
   try {
     const dev = await fixture('dev');
     const fixtureCli = (run) => path.join(run.root, path.relative(root, cli));
-    report.rows[0] = {
-      ...(await qualifyDev(dev, runtime, fixtureCli(dev), runtimeHome)),
-      status: 'PASS',
-    };
+    report.rows[0] = await qualifyDev(
+      dev,
+      runtime,
+      fixtureCli(dev),
+      runtimeHome,
+    );
     dev.report.pass = true;
     await dev.save();
     await fs.rm(dev.root, { recursive: true, force: true });

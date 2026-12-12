@@ -177,13 +177,24 @@ export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
 node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
 ```
 
-The report contains separate mode results, the held strict registry outcomes,
-and four strict rebuild trials in idle, loaded, loaded, idle order. The strict
-owner grants only `consult`. During the held build, each candidate operation
-must report the missing `simulate` grant and preserve canonical state.
-Each rebuild trial starts with a cold Next cache and an existing generation.
-The loaded trials run two authenticated clients that alternate
-`session.status` and `check`.
+The aggregate check binds each saved agent report to the Node version,
+executable and consumer root recorded by the lane. It matches the dev session
+and both strict builds to their coordinator traces by command, supervisor,
+project, session and revision. Each strict trace must record public framework
+completion, successful build exit and publication in that order. The clean
+build starts without a generation. The unchanged rebuild must retain its
+generation, artifact revision, digest and members in the new session.
+The fixture's command journal records a SHA-256 digest of the command label,
+cell result and coordinator events before aggregation. This distinguishes the
+designated rebuild from the A/B trials even when a supervisor PID is reused.
+
+The strict owner grants only `consult`. During the held build, each candidate
+operation must report the missing `simulate` grant and preserve canonical state.
+
+The report includes the held strict registry outcomes and four strict
+rebuild trials in idle, loaded, loaded, idle order. Each trial
+starts with a cold Next cache and an existing generation. The loaded trials
+run two authenticated clients that alternate `session.status` and `check`.
 The probe reports total and post-release wall time and sampled peak supervisor
 RSS and heap used. The four trials provide observations for the qualification
 runner's load and Node version. They define no performance threshold.
