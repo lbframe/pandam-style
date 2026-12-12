@@ -4283,34 +4283,44 @@ export default function Page() { return <main><Lazy /></main>; }
 
   await row('T35', async () => {
     const previous = await lane.state();
+    const file = 'semantic/Server.jsx';
+    const target = path.join(run.root, file);
+    const source = serverSource(server);
+    const unauthorizedImport = "import './unauthorized-author.css';\n";
+    assert.equal(await fs.readFile(target, 'utf8'), source);
     await run.write(
       'semantic/unauthorized-author.css',
       '.unauthorized { color: red; }\n',
     );
-    await run.write(
-      'semantic/Server.jsx',
-      "import './unauthorized-author.css';\n" + serverSource(server),
-      { atomic: true },
-    );
+    // Both edits keep the watched inode and leave a complete module on disk.
+    // Linux recursive fs.watch can lose the file after a rename over it.
+    await fs.appendFile(target, unauthorizedImport);
+    const invalidWrite = await run.recordExternalWrite(file, {
+      operation: 'append unauthorized import',
+    });
+    assert.equal(invalidWrite.sha256, sha256(source + unauthorizedImport));
     const failure = await lane.invalid(previous);
     assert(failure.events.some((event) => event.type === 'semantic-invalid'));
-    const loader = await lane.load('semantic/Server.jsx');
+    const loader = await lane.load(file);
     assert.equal(loader.ok, false);
     const browser = await frameworkFailure(lane, 'unauthorized-author.css');
     // Keep the now-unimported CSS fixture until development has stopped. Its
     // independent deletion can supersede the repaired source's observation,
     // and rejected CSS is not guaranteed to be an admitted watched module.
     const sourceEventBaseline = (await lane.events()).at(-1)?.sequence ?? 0;
-    await run.write('semantic/Server.jsx', serverSource(server));
+    await fs.truncate(target, Buffer.byteLength(source));
+    const writtenAt = Date.now();
+    const repairWrite = await run.recordExternalWrite(file, {
+      operation: 'truncate unauthorized import',
+      writtenAt,
+    });
+    assert.equal(repairWrite.sha256, sha256(source));
     current = await lane.acceptedAfter({ status: failure.status });
     const initialCurrent = current;
-    const write = run.report.inputMutations.findLast(
-      (mutation) => mutation.file === 'semantic/Server.jsx',
-    );
     const watcherObservation = await sourceWatcherObservation(
       lane,
-      'semantic/Server.jsx',
-      write.writtenAt,
+      file,
+      writtenAt,
       sourceEventBaseline,
     );
     current = watcherObservation.current;
