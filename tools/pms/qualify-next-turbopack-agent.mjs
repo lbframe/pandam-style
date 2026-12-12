@@ -501,6 +501,30 @@ function strictInputs(rev, generationId, root) {
   };
 }
 
+async function verifyUsageEntity(call, input, reply) {
+  const { entityIndex } = reply.result;
+  assert(Number.isSafeInteger(entityIndex) && entityIndex >= 0);
+  const described = await call(
+    operation('describe', {
+      rev: input.rev,
+      entity: { kind: 'index', index: entityIndex },
+    }),
+  );
+  assert.equal(described.outcome, 'success');
+  assert.deepEqual(described.identities, reply.identities);
+  assert.equal(described.result.entityIndex, entityIndex);
+  const { records } = described.result.page;
+  assert.deepEqual(
+    records.map(({ entity }) => entity),
+    [input.entity.address],
+  );
+  return {
+    revision: described.identities.revision,
+    entityIndex,
+    address: records[0].entity,
+  };
+}
+
 async function qualifyRegistry(
   root,
   runtimeDir,
@@ -534,6 +558,7 @@ async function qualifyRegistry(
     assert.deepEqual(wire.grants, ['consult']);
     const observations = [];
     for (const [name, input] of Object.entries(inputs)) {
+      let usageEntity;
       const entry = registry.byName[name];
       assert.equal(inspection.validateSchema(entry.input, input), null, name);
       const request = operation(name, input);
@@ -566,6 +591,7 @@ async function qualifyRegistry(
             [input.entity.address],
           );
         if (name === 'query.usages') {
+          usageEntity = await verifyUsageEntity(call, input, reply);
           const { support, state, page } = reply.result;
           assert.equal(support, 'file', name);
           assert.equal(state, 'used', name);
@@ -584,6 +610,7 @@ async function qualifyRegistry(
         reason: reply.failure?.reason,
         ...(name === 'query.usages' && {
           revision: reply.identities.revision,
+          entity: usageEntity,
           result: reply.result,
         }),
       });
