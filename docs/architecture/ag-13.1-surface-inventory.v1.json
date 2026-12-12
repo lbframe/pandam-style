@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 129,
-    "retain": 88,
+    "total": 130,
+    "retain": 89,
     "retainByClass": {
-      "agent": 76,
+      "agent": 77,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
