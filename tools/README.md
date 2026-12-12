@@ -127,6 +127,26 @@ Run the full required qualification from the repository root with
 qualification phase; this repository currently keeps its root workspace
 private.
 
+## Next semantic-dev prepared publication race
+
+T09 binds the observer's Server and imported external writes, including both
+digests, to the prepared R2 ticket and its coordinator session. If the matching
+R2 commit precedes the coordinator's admission of the external write, the
+harness records the missed race and verifies that the installed loader
+transforms the exact R3 source using the current immutable pair. For the next
+of at most 12 attempts it closes that coordinator, clears the fixture's Next
+cache and starts a fresh session and durable observer with the normal
+snapshot retention budget.
+
+Passing T09 requires an external input revision that supersedes R2 before
+the coordinator rejects the ticket with `PMS_STALE_REVISION`. It then waits
+for matching `watcher-journal` diagnostics before calling the loader. The
+current R3 transform, public SSR and Chrome must agree on the accepted
+snapshot. A later loader request for the original R2 bytes must also be
+rejected while the R3 snapshot stays current. Every attempt stays in the
+report. Exhausting the attempts or failing to produce any of the required
+evidence fails T09, even when the fixture can recover and run later rows.
+
 ## Next semantic-dev historical snapshot and fresh oracle
 
 The packed Next semantic-dev harness qualifies the T10 reference before editing.

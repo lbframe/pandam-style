@@ -1542,7 +1542,8 @@ const observe = event => {
       const claim = arm + '.claimed-' + process.pid;
       try {
         const pending = JSON.parse(fs.readFileSync(arm, 'utf8'));
-        if (event.ticket.revision.revisionId <= (pending.afterRevisionId ?? -1)) return;
+        if (event.ticket.sessionId !== pending.sessionId ||
+            event.ticket.revision.revisionId <= pending.afterRevisionId) return;
         fs.renameSync(arm, claim);
         const mutation = JSON.parse(fs.readFileSync(claim, 'utf8'));
         for (const input of mutation.additionalWrites ?? []) fs.writeFileSync(path.join(root, input.file), input.source);
@@ -1607,7 +1608,8 @@ const observe = () => {
     const arm = path.join(root, '.qualification/prepared-race.json');
     try {
       const mutation = JSON.parse(fs.readFileSync(arm, 'utf8'));
-      if (event.ticket.revision.revisionId <= (mutation.afterRevisionId ?? -1)) continue;
+      if (event.ticket.sessionId !== mutation.sessionId ||
+          event.ticket.revision.revisionId <= mutation.afterRevisionId) continue;
       fs.renameSync(arm, arm + '.claimed-durable-' + process.pid);
       for (const input of mutation.additionalWrites ?? []) fs.writeFileSync(path.join(root, input.file), input.source);
       fs.writeFileSync(path.join(root, mutation.file), mutation.source);
@@ -1730,8 +1732,13 @@ export class DevLane {
     );
   }
 
-  async start(label = 'dev', { freshPort = false } = {}) {
+  async start(label = 'dev', { freshPort = false, coldCache = false } = {}) {
     assert(this.server == null, 'A dev owner is already running');
+    if (coldCache)
+      await fs.rm(path.join(this.run.root, '.next'), {
+        force: true,
+        recursive: true,
+      });
     const previousSessionId = this.options?.sessionId;
     const selectPort = freshPort || this.port == null;
     const deadline = performance.now() + 90000;
@@ -1823,13 +1830,14 @@ export class DevLane {
       this.run.report.devLaunches ??= [];
       this.run.report.devLaunches.push({
         label: launchLabel,
-        cacheRetained: this.starts++ > 0,
+        cacheRetained: this.starts > 0 && !coldCache,
         pid: handle.child.pid,
         at,
         origin,
         httpReadyObservedAt: result.httpReadyObservedAt,
         nextReadyObservedAt: handle.observation.nextReadyObservedAt,
       });
+      this.starts++;
       break;
     }
     if (this.browser == null) {
@@ -2122,57 +2130,103 @@ export async function frameworkFailure(lane, needle) {
   return { status: response.status, evidence, overlay };
 }
 
+const sameRevision = (left, right) =>
+  left != null &&
+  right != null &&
+  left.projectId === right.projectId &&
+  left.sessionId === right.sessionId &&
+  left.revisionId === right.revisionId;
+
+const sameOwner = (event, owner) =>
+  event.projectId === owner.projectId && event.sessionId === owner.sessionId;
+
+function watcherDiagnostic(events, revision, file, baseline) {
+  return events.find(
+    (event) =>
+      event.type === 'diagnostics' &&
+      event.sequence > baseline &&
+      sameOwner(event, revision) &&
+      sameRevision(event.revision, revision) &&
+      event.result?.ok === true &&
+      event.result.completeness?.evidence === 'watcher-journal' &&
+      event.result.completeness?.discovery === 'watcher' &&
+      sameRevision(event.result.revision, revision) &&
+      event.result.affected?.entries?.some((entry) => entry.file === file),
+  );
+}
+
+function currentSourceTransform(events, current, { file, digest, baseline }) {
+  const { descriptor, status } = current;
+  return events.find(
+    (event) =>
+      event.type === 'module-transformed' &&
+      event.sequence > baseline &&
+      sameOwner(event, descriptor) &&
+      sameRevision(event.revision, status.revision) &&
+      event.file === file &&
+      event.sourceDigest === digest &&
+      event.snapshotId === descriptor.snapshotId &&
+      event.historical === false,
+  );
+}
+
 export async function sourceWatcherObservation(
   lane,
   file,
   writtenAt,
   eventBaseline,
+  { afterRejection } = {},
 ) {
   const expectedDigest = sha256(
     await fs.readFile(path.join(lane.run.root, file)),
   );
   return until(async () => {
+    let transformBaseline = eventBaseline;
+    if (afterRejection) {
+      // A loader request can reconcile disk inputs and consume the watcher
+      // change. Wait for the watcher to admit this source before loading it.
+      const observed = await lane.events();
+      const admitted = observed.findLast(
+        (event) =>
+          event.type === 'revision-accepted' &&
+          sameOwner(event, afterRejection),
+      );
+      if (
+        !admitted ||
+        admitted.sequence <= afterRejection.sequence ||
+        !watcherDiagnostic(observed, admitted.revision, file, eventBaseline)
+      )
+        return false;
+      transformBaseline = observed.at(-1).sequence;
+    }
     const loader = await lane.load(file);
     if (!loader.ok) return false;
     const current = await lane.state();
     const events = await lane.events();
-    const sameRevision = (value) =>
-      JSON.stringify(value) === JSON.stringify(current.status.revision);
-    const diagnostic = events.find(
-      (event) =>
-        event.type === 'diagnostics' &&
-        event.sequence > eventBaseline &&
-        event.projectId === current.descriptor.projectId &&
-        event.sessionId === current.descriptor.sessionId &&
-        event.result?.ok === true &&
-        event.result.completeness?.evidence === 'watcher-journal' &&
-        event.result.completeness?.discovery === 'watcher' &&
-        sameRevision(event.result.revision) &&
-        event.result.affected?.entries?.some((entry) => entry.file === file),
-    );
+    const revision = current.status.revision;
+    const diagnostic = watcherDiagnostic(events, revision, file, eventBaseline);
+    if (afterRejection && !sameOwner(afterRejection, revision)) return false;
     const committed = events.find(
       (event) =>
         event.type === 'semantic-committed' &&
-        sameRevision(event.receipt?.associationRevision) &&
+        sameOwner(event, revision) &&
+        sameRevision(event.receipt?.associationRevision, revision) &&
         event.receipt.generationId === current.descriptor.generationId,
     );
     const offered = events.find(
       (event) =>
         event.type === 'transport-complete' &&
         event.descriptor?.accepted === true &&
-        sameRevision(event.descriptor.associationRevision) &&
+        sameOwner(event, revision) &&
+        sameRevision(event.descriptor.associationRevision, revision) &&
         event.descriptor.snapshotId === current.descriptor.snapshotId &&
         event.descriptor.generationId === current.descriptor.generationId,
     );
-    const transformed = events.find(
-      (event) =>
-        event.type === 'module-transformed' &&
-        event.file === file &&
-        event.sourceDigest === expectedDigest &&
-        event.snapshotId === current.descriptor.snapshotId &&
-        event.historical !== true &&
-        sameRevision(event.revision),
-    );
+    const transformed = currentSourceTransform(events, current, {
+      file,
+      digest: expectedDigest,
+      baseline: transformBaseline,
+    });
     const admitted = events.findLast(
       (event) => event.type === 'revision-accepted',
     );
@@ -2181,7 +2235,9 @@ export async function sourceWatcherObservation(
       !committed ||
       !offered ||
       !transformed ||
-      !sameRevision(admitted?.revision) ||
+      !admitted ||
+      !sameOwner(admitted, revision) ||
+      !sameRevision(admitted.revision, revision) ||
       !(
         diagnostic.sequence < committed.sequence &&
         committed.sequence < offered.sequence &&
@@ -2214,6 +2270,116 @@ export async function sourceWatcherObservation(
       current,
     };
   }, 'actual watcher-journal acceptance and exact transformed source for ' + file);
+}
+
+export function preparedRaceOutcome(events, writes, attempt) {
+  const { previous, sequence, observerReady, external, externalInput } =
+    attempt;
+  const prior = previous.status.revision;
+  const journal = events.filter(
+    (event) => event.sequence > sequence && sameOwner(event, prior),
+  );
+  const observed = writes.find(
+    (event) =>
+      event.type === 'fixture-prepared-race-write' &&
+      (event.owner === 'fixture-observer' ||
+        (event.owner === 'fixture-durable-event-observer' &&
+          event.observerPid === observerReady.observerPid)) &&
+      event.file === external.file &&
+      event.sourceDigest === external.sha256 &&
+      event.additionalWrites?.some(
+        (input) =>
+          input.file === externalInput.file &&
+          input.sourceDigest === externalInput.sha256,
+      ) &&
+      event.preparedRevision != null &&
+      sameOwner(event.preparedRevision, prior),
+  );
+  if (!observed) return false;
+  const prepared = journal.find(
+    (event) =>
+      event.type === 'semantic-prepared' &&
+      event.ticket?.state === 'prepared' &&
+      sameOwner(event.ticket, prior) &&
+      event.ticket.ticketId === observed.ticketId &&
+      sameRevision(event.ticket.revision, observed.preparedRevision) &&
+      sameRevision(event.revision, event.ticket.revision) &&
+      event.revision.revisionId > prior.revisionId,
+  );
+  if (!prepared) return false;
+  const following = journal.filter(
+    (event) => event.sequence > prepared.sequence,
+  );
+  const nextPrepared = following.find(
+    (event) => event.type === 'semantic-prepared',
+  );
+  const ticketEvents = following.filter(
+    (event) => !nextPrepared || event.sequence < nextPrepared.sequence,
+  );
+  const rejected = ticketEvents.find(
+    (event) => event.type === 'semantic-rejected',
+  );
+  const externalRevision = ticketEvents.find(
+    (event) =>
+      event.type === 'revision-accepted' &&
+      event.inputOwner === 'compiler-declared-external-source' &&
+      event.changed?.includes(externalInput.file) &&
+      event.revision != null &&
+      sameOwner(event.revision, prior) &&
+      event.revision.revisionId > prepared.revision.revisionId,
+  );
+  const r2Commit = following.find(
+    (event) =>
+      event.type === 'semantic-committed' &&
+      sameRevision(event.receipt?.associationRevision, prepared.revision),
+  );
+  if (r2Commit) {
+    // Coordinator acceptance is the boundary. The compiler can finish an
+    // in-flight commit after the raw disk write, before it admits that write.
+    const superseded = ticketEvents.some(
+      (event) =>
+        event.type === 'revision-accepted' &&
+        event.sequence < r2Commit.sequence &&
+        !sameRevision(event.revision, prepared.revision),
+    );
+    const late =
+      !rejected &&
+      !superseded &&
+      sameRevision(r2Commit.revision, prepared.revision) &&
+      externalRevision?.sequence > r2Commit.sequence;
+    if (late)
+      return { prepared, observed: [observed], externalRevision, r2Commit };
+    if (!rejected && !superseded && !externalRevision && !nextPrepared)
+      return false;
+    return {
+      prepared,
+      observed: [observed],
+      externalRevision,
+      rejected,
+      r2Commit,
+      invalid: 'R2 committed without a proven late admission',
+    };
+  }
+  if (
+    rejected?.error?.code === 'PMS_STALE_REVISION' &&
+    rejected.error.diagnostics?.some(
+      (diagnostic) =>
+        diagnostic.code === 'PMS_STALE_REVISION' &&
+        diagnostic.context?.reason === 'ticket-stale',
+    ) &&
+    externalRevision?.sequence < rejected.sequence &&
+    sameRevision(rejected.revision, externalRevision.revision)
+  )
+    return { prepared, observed: [observed], externalRevision, rejected };
+  if (rejected || nextPrepared)
+    return {
+      prepared,
+      observed: [observed],
+      externalRevision,
+      rejected,
+      invalid: 'R2 has no matching stale-ticket rejection',
+    };
+  return false;
 }
 
 export async function copySourceTree(from, to) {
@@ -2305,7 +2471,7 @@ export async function runDevMatrix(lane, secondary, strictProof) {
           force: true,
         });
         for (const handle of [...run.processes])
-          if (handle.observation.label === 'durable-prepared-observer')
+          if (handle.observation.label.startsWith('durable-prepared-observer'))
             await run.stop(handle);
         await lane.stop();
         if (lane.browser != null) {
@@ -2609,12 +2775,14 @@ export async function runDevMatrix(lane, secondary, strictProof) {
     };
   });
 
-  await row('T09', async () => {
-    const attempts = [];
+  const attempts = [];
+  const provePreparedRace = async () => {
+    const serverFile = 'semantic/Server.jsx';
+    const externalFile = 'external/race-padding/zz-late.js';
     const beforePadding = await lane.state();
     const externalInputs = [];
     await run.write(
-      'external/race-padding/zz-late.js',
+      externalFile,
       'export const lateDiskInput = 0;\n',
     );
     for (let index = 0; index < 512; index++) {
@@ -2661,34 +2829,51 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       '.qualification/durable-prepared-observer.mjs',
       DURABLE_PREPARED_OBSERVER,
     );
-    const eventsFile = path.join(
-      path.dirname(lane.options.currentFile),
-      'sessions',
-      lane.options.sessionId,
-      'events.jsonl',
-    );
     const observerReadyFile = path.join(
       run.root,
       '.qualification/durable-observer-ready.json',
     );
-    const durableObserver = run.start(
-      lane.runtime,
-      [
-        '.qualification/durable-prepared-observer.mjs',
-        eventsFile,
-        run.root,
-        observerReadyFile,
-      ],
-      'durable-prepared-observer',
-    );
-    const observerReady = await until(
-      () => readJSON(observerReadyFile),
-      'real durable-event watcher established',
-    );
+    const startObserver = async (label) => {
+      const eventsFile = path.join(
+        path.dirname(lane.options.currentFile),
+        'sessions',
+        lane.options.sessionId,
+        'events.jsonl',
+      );
+      await fs.rm(observerReadyFile, { force: true });
+      const handle = run.start(
+        lane.runtime,
+        [
+          '.qualification/durable-prepared-observer.mjs',
+          eventsFile,
+          run.root,
+          observerReadyFile,
+        ],
+        label,
+      );
+      const ready = await until(async () => {
+        const observation = await readJSON(observerReadyFile);
+        return observation.eventsFile === eventsFile &&
+          observation.observerPid === handle.child.pid
+          ? observation
+          : false;
+      }, 'real durable-event watcher established');
+      return { handle, ready };
+    };
+    let observer = await startObserver('durable-prepared-observer');
+    const observerReady = observer.ready;
+    const maximumAttempts = 12;
     let rejection;
-    for (let attempt = 0; attempt < 12 && !rejection; attempt++) {
+    for (let attempt = 0; attempt < maximumAttempts && !rejection; attempt++) {
       const previous = await lane.state();
       const sequence = (await lane.events()).at(-1).sequence;
+      const evidence = {
+        attempt,
+        previous,
+        sequence,
+        observerReady: observer.ready,
+      };
+      attempts.push(evidence);
       const r2 = {
         ...server,
         opacity: 0.301 + attempt / 1000,
@@ -2701,54 +2886,147 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       };
       const r2Source = serverSource(r2);
       const r3Source = serverSource(r3);
-      await run.archiveBytes(r3Source);
+      const externalSource =
+        'export const lateDiskInput = ' + (attempt + 1) + ';\n';
+      evidence.expectedServer = await run.archiveBytes(r3Source);
+      evidence.expectedExternal = await run.archiveBytes(externalSource);
       await run.write(
         '.qualification/prepared-race.json',
         JSON.stringify({
-          file: 'semantic/Server.jsx',
+          file: serverFile,
           source: r3Source,
+          sessionId: previous.status.sessionId,
           afterRevisionId: previous.status.revision.revisionId,
-          additionalWrites: [
-            {
-              file: 'external/race-padding/zz-late.js',
-              source: 'export const lateDiskInput = ' + (attempt + 1) + ';\n',
-            },
-          ],
+          additionalWrites: [{ file: externalFile, source: externalSource }],
         }),
       );
-      await run.write('semantic/Server.jsx', r2Source);
+      evidence.r2 = await run.write(serverFile, r2Source);
       await until(async () => {
         const source = await fs.readFile(
-          path.join(run.root, 'semantic/Server.jsx'),
+          path.join(run.root, serverFile),
           'utf8',
         );
         return source === r3Source;
       }, 'actual public prepared observer wrote superseding R3');
-      const external = await run.recordExternalWrite('semantic/Server.jsx', {
+      const external = await run.recordExternalWrite(serverFile, {
         mechanism:
           'real prepared-event observer disk write; exact observer owner retained in fixture event',
       });
-      await run.recordExternalWrite('external/race-padding/zz-late.js', {
+      const externalInput = await run.recordExternalWrite(externalFile, {
         mechanism:
           'same real public prepared observer writes imported external input',
       });
+      Object.assign(evidence, { external, externalInput });
+      assert.equal(external.sha256, evidence.expectedServer.sha256);
+      assert.equal(externalInput.sha256, evidence.expectedExternal.sha256);
+      const outcome = await until(async () => {
+        const events = await lane.events();
+        const writes = await readEvents(
+          path.join(run.root, 'host-events.jsonl'),
+        );
+        const result = preparedRaceOutcome(events, writes, evidence);
+        evidence.events = events.filter((event) => event.sequence > sequence);
+        return result;
+      }, 'terminal outcome of the exact R2 ticket and both observer writes');
+      Object.assign(evidence, outcome, {
+        r2Committed: outcome.r2Commit != null,
+      });
+      assert(!outcome.invalid, outcome.invalid);
       server = r3;
-      current = await lane.acceptedAfter(previous);
-      let currentLoader = await lane.load('semantic/Server.jsx');
-      assert.equal(currentLoader.ok, true);
+      if (outcome.r2Commit) {
+        evidence.settledAfterCommit = await until(async () => {
+          const beforeLoad = (await lane.events()).at(-1).sequence;
+          const loader = await lane.load(serverFile);
+          if (!loader.ok) return false;
+          const state = await lane.state();
+          const events = await lane.events();
+          const transformed = currentSourceTransform(events, state, {
+            file: serverFile,
+            digest: external.sha256,
+            baseline: beforeLoad,
+          });
+          const admitted = events.findLast(
+            (event) => event.type === 'revision-accepted',
+          );
+          const revision = state.status.revision;
+          if (
+            !transformed ||
+            !sameRevision(state.descriptor.associationRevision, revision) ||
+            !sameOwner(revision, outcome.externalRevision.revision) ||
+            !admitted ||
+            !sameOwner(admitted, revision) ||
+            !sameRevision(admitted.revision, revision) ||
+            revision.revisionId < outcome.externalRevision.revision.revisionId
+          )
+            return false;
+          assertPairedImports(
+            loader.javascript,
+            state.descriptor,
+            path.join(run.root, serverFile),
+          );
+          assert(loader.javascript.includes(r3.label));
+          for (const input of [external, externalInput]) {
+            assert.equal(
+              sha256(await fs.readFile(path.join(run.root, input.file))),
+              input.sha256,
+            );
+          }
+          return { state, transformed, admitted, loader };
+        }, 'current exact R3 after the observed R2 commit');
+        evidence.events = (await lane.events()).filter(
+          (event) => event.sequence > sequence,
+        );
+        if (attempt + 1 < maximumAttempts) {
+          // Retained snapshots from a missed race spend the next attempt's
+          // retention budget. Restart the owner and follow its new journal.
+          await run.stop(observer.handle);
+          await lane.stop();
+          const stoppedEvents = await readEvents(observer.ready.eventsFile);
+          const closed = stoppedEvents.findLast(
+            (event) => event.type === 'coordinator-closed',
+          );
+          assert(closed && sameOwner(closed, previous.status));
+          // Next's cache can still contain modules built against the closed
+          // session's immutable paths. Rebuild them inside the new session.
+          const restarted = await lane.start('dev-t09-retry-' + (attempt + 1), {
+            coldCache: true,
+          });
+          assert.equal(restarted.status.projectId, previous.status.projectId);
+          assert.notEqual(restarted.status.sessionId, previous.status.sessionId);
+          evidence.reset = {
+            closed,
+            restarted,
+            launch: run.report.devLaunches.at(-1),
+          };
+          observer = await startObserver(
+            'durable-prepared-observer-retry-' + (attempt + 1),
+          );
+        }
+        continue;
+      }
+      await lane.acceptedAfter(previous);
       const watcherObservation = await sourceWatcherObservation(
         lane,
-        'semantic/Server.jsx',
+        serverFile,
         external.observedAt,
-        sequence,
+        outcome.rejected.sequence,
+        { afterRejection: outcome.rejected },
+      );
+      evidence.watcherObservation = watcherObservation;
+      assert.equal(watcherObservation.sourceDigest, external.sha256);
+      assert.equal(
+        sha256(await fs.readFile(path.join(run.root, externalFile))),
+        externalInput.sha256,
       );
       current = watcherObservation.current;
-      currentLoader = watcherObservation.loader;
+      const currentLoader = watcherObservation.loader;
       const serverHTTP = await lane.observeServerSSR({
         text: r3.label,
         javascript: currentLoader.javascript,
-        sourceDigest: sha256(r3Source),
+        sourceDigest: external.sha256,
+        descriptor: current.descriptor,
       });
+      evidence.serverHTTP = serverHTTP;
       const fullReloadStartedAt = Date.now();
       await lane.browser.reloadHealthy();
       const currentBrowser = await lane.browser.expectBoundSnapshot(
@@ -2758,82 +3036,49 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       const events = (await lane.events()).filter(
         (event) => event.sequence > sequence,
       );
-      const observed = (
-        await readEvents(path.join(run.root, 'host-events.jsonl'))
-      ).filter(
-        (event) =>
-          event.type === 'fixture-prepared-race-write' &&
-          event.sourceDigest === sha256(r3Source),
-      );
-      assert(observed.length > 0);
-      const prepared = events.find(
-        (event) =>
-          event.type === 'semantic-prepared' &&
-          event.ticket.ticketId === observed.at(-1).ticketId,
-      );
-      const rejected = events.find(
-        (event) =>
-          event.type === 'semantic-rejected' &&
-          event.sequence > prepared.sequence,
-      );
-      const r2Committed = events.some(
-        (event) =>
-          event.type === 'semantic-committed' &&
-          JSON.stringify(event.receipt.associationRevision) ===
-            JSON.stringify(prepared.ticket.revision),
-      );
-      const externalRevision =
-        rejected &&
-        events.find(
-          (event) =>
-            event.type === 'revision-accepted' &&
-            event.inputOwner === 'compiler-declared-external-source' &&
-            event.sequence > prepared.sequence &&
-            event.sequence < rejected.sequence &&
-            event.changed?.includes('external/race-padding/zz-late.js'),
-        );
-      attempts.push({
-        attempt,
-        previous,
-        prepared,
-        observed,
-        rejected,
-        r2Committed,
-        externalRevision,
-        external,
+      Object.assign(evidence, {
         final: current,
         currentLoader,
         currentBrowser,
-        watcherObservation,
-        serverHTTP,
         fullReloadStartedAt,
         intentionalReloadAfterControlledRace: true,
         events,
       });
-      server = r3;
-      if (rejected && externalRevision && !r2Committed) {
-        const late = await lane.load('semantic/Server.jsx', {
-          source: r2Source,
-        });
-        assert.equal(late.ok, false);
-        assert.equal(late.error.code, 'PMS_STALE_REVISION');
-        const afterLate = await lane.state();
-        assert.equal(
-          afterLate.descriptor.snapshotId,
-          current.descriptor.snapshotId,
-        );
-        rejection = {
-          rejected,
-          late,
-          afterLate,
-          browser: await lane.browser.expect({
-            text: r3.label,
-            opacity: String(r3.opacity),
-          }),
-        };
-      }
+      const late = await lane.load(serverFile, { source: r2Source });
+      evidence.late = late;
+      assert.equal(late.ok, false);
+      assert.equal(late.error.code, 'PMS_STALE_REVISION');
+      const afterLate = await lane.state();
+      assert.deepEqual(afterLate.status.revision, current.status.revision);
+      assert.equal(
+        afterLate.descriptor.snapshotId,
+        current.descriptor.snapshotId,
+      );
+      evidence.events = (await lane.events()).filter(
+        (event) => event.sequence > sequence,
+      );
+      assert(
+        !evidence.events.some(
+          (event) =>
+            event.type === 'semantic-committed' &&
+            sameRevision(
+              event.receipt?.associationRevision,
+              outcome.prepared.revision,
+            ),
+        ),
+        'Rejected R2 was committed',
+      );
+      rejection = {
+        rejected: outcome.rejected,
+        late,
+        afterLate,
+        browser: await lane.browser.expect({
+          text: r3.label,
+          opacity: String(r3.opacity),
+        }),
+      };
     }
-    await run.stop(durableObserver);
+    await run.stop(observer.handle);
     const cleanupEventBaseline = (await lane.events()).at(-1)?.sequence ?? 0;
     await run.write(
       'semantic/Broker.jsx',
@@ -2939,7 +3184,7 @@ export async function runDevMatrix(lane, secondary, strictProof) {
     for (const file of [
       ...externalInputs,
       'external/race-padding/index.js',
-      'external/race-padding/zz-late.js',
+      externalFile,
       'external/RaceShared.jsx',
     ])
       await run.remove(file);
@@ -2979,6 +3224,14 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       'No actual prepared stale-ticket race obtained within bounded attempts',
     );
     return { attempts, rejection, observerReady, restoredBroker, cleanup };
+  };
+  await row('T09', async () => {
+    try {
+      return await provePreparedRace();
+    } catch (error) {
+      error.details = { ...error.details, attempts };
+      throw error;
+    }
   });
 
   await row('T10', async () => {
