@@ -141,10 +141,12 @@ deletion. T24 checks the empty route, not-found route and error boundary, then
 verifies home and checks that the canonical files and semantic revision match
 their pre-removal state.
 
-Route snapshot evidence requires a browser navigation response with status 200,
-the expected URL and a fresh document. The document must show the expected
-computed styles and contain the applicable opacity rule in a loaded stylesheet
-for the accepted snapshot.
+Route snapshot evidence ties the HTTP 200 response for the expected URL to the
+fresh main document's Chrome loader ID. That document must show the expected
+computed styles and a matching opacity rule in the enabled same-origin Turbopack
+chunk for the accepted snapshot's `styles.css`. The check uses the chunk
+pathname and verifies that the sheet and its rule apply under their CSS
+conditions. Incidental cross-origin sheets are ignored.
 
 ## Next Turbopack agent qualification
 

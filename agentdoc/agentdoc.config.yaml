@@ -214,7 +214,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Pinned verification covers package boundaries, donor closure, browser/runtime packaging and oracle integrity. Packed Next checks webpack ownership and Turbopack agent ownership and publication in separate development and strict processes. Semantic-dev rows leave temporary routes before removal and verify a fresh HTTP 200 home document, computed styles and the applicable rule in the accepted snapshot stylesheet. The error route also checks unchanged canonical and revision identity."
+    reason: "Pinned verification covers package boundaries, donor closure, browser/runtime packaging and oracle integrity. Packed Next checks webpack ownership and Turbopack agent ownership and publication in separate development and strict processes. Semantic-dev rows leave temporary routes before removal and bind each HTTP 200 response to the observed main document's loader and URL. They verify computed styles and an applicable opacity rule in the enabled same-origin chunk for the accepted snapshot. The error route also checks unchanged canonical and revision identity."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -230,7 +230,7 @@ reviewedOverrides:
       - path: tools/pms/qualify-next.mjs
         sha256: a0d3ba475de327f5e9d49a87ce05591bf0ad3629d2a69d00b81a61b6f27a065e
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 3c0c341671642adba52525b6867d6a9824947d1f184f013f7da7087f9ead866a
+        sha256: e6c49ef32a4a4814d4955c59fe5803e1fee9b0a345f1c5bd93b35c3edaeb718e
       - path: tools/pms/qualify-next-turbopack-agent.mjs
         sha256: beb2c5abca830e822c05cb47990ad02a627dab9d95fbf0b4141b381560ad97eb
   - fact: requirement-satisfaction
