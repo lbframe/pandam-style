@@ -164,12 +164,24 @@ in the report. Same-origin restart rows keep their established port.
 
 ## Next semantic-dev route recovery
 
-T24 checks the empty route, not-found route and error boundary in Chrome. It
-leaves the observed error document before deleting its route so that Fast
-Refresh cannot race the intentional navigation home. Recovery requires the
-HTTP readiness check, a fresh browser document with status 200, computed
-styles from the exact accepted snapshot, and the same canonical files and
-semantic revision.
+Leave a temporary route in Chrome before deleting its source. Its Fast Refresh
+client can initiate a competing navigation to the removed route. T10 and T24
+discard the temporary document on `about:blank` before removal. T13 observes the
+home page before removing the added route and its semantic module.
+
+T10 verifies the historical route against the old accepted snapshot and checks
+the disconnected client separately. It then verifies the recovered home document
+before T11 writes the burst. T13 verifies home after watcher acceptance of the
+deletion. T24 checks the empty route, not-found route and error boundary, then
+verifies home and checks that the canonical files and semantic revision match
+their pre-removal state.
+
+Route snapshot evidence ties the HTTP 200 response for the expected URL to the
+fresh main document's Chrome loader ID. That document must show the expected
+computed styles and a matching opacity rule in the enabled same-origin Turbopack
+chunk for the accepted snapshot's `styles.css`. The check uses the chunk
+pathname and verifies that the sheet and its rule apply under their CSS
+conditions. Incidental cross-origin sheets are ignored.
 
 ## Next Turbopack agent qualification
 
