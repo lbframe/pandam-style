@@ -31,6 +31,10 @@
       "types": "./types/host.d.ts",
       "import": "./lib/host.mjs"
     },
+    "./agent": {
+      "types": "./types/agent.d.ts",
+      "import": "./lib/agent.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [

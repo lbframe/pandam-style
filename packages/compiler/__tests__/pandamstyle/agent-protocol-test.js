@@ -994,6 +994,14 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
         'protocol.operations': {},
         'session.status': {},
         check: { rev },
+        query: {
+          rev,
+          filter: { usage: { state: 'used', file: 'src/page.js' } },
+        },
+        'query.usages': {
+          rev,
+          entity: { kind: 'address', address: { token: 'spacing.sm' } },
+        },
         describe: { rev, entity: { kind: 'index', index: 0 } },
         context: {
           rev,
@@ -1027,6 +1035,8 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
               ? 'unsupported-capability'
               : 'success',
           ]);
+          if (entry.name === 'query' || entry.name === 'query.usages')
+            expect(response.result.page.total).toBeGreaterThan(0);
         }
       }
       expect(hashTree(fixture.project)).toEqual(before.project);

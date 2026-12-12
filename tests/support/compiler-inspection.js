@@ -182,7 +182,10 @@ export * as targets from '../../packages/compiler/src/targets/index.js';
 // AG-01.1 agent layer: reachable from this private bundle only, never from a
 // published entry (design note §3.1, §5.3).
 export { createAgentBinding } from '../../packages/compiler/src/agent/binding.js';
-export { tableOf } from '../../packages/compiler/src/agent/discovery/index.js';
+export {
+  LEXICAL_VERSION,
+  tableOf,
+} from '../../packages/compiler/src/agent/discovery/index.js';
 export {
   compareMatches,
   queryVocabulary,
@@ -233,6 +236,7 @@ export {
 // dynamic `import()` only; exporting it here keeps this bundle one chunk.
 export * as standalone from '../../packages/compiler/src/agent/standalone.js';
 export { createWorkspaceBinding } from '../../packages/compiler/src/agent/workspace.js';
+export * as agentClientSdk from '../../packages/compiler/src/agent/client-sdk.js';
 export * as bridgeFrames from '../../packages/compiler/src/agent/bridge/frames.js';
 export * as bridgeDescriptor from '../../packages/compiler/src/agent/bridge/descriptor.js';
 export * as bridgeRuntimeDir from '../../packages/compiler/src/agent/bridge/runtime-dir.js';

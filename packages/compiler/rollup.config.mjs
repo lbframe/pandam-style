@@ -201,9 +201,22 @@ export default [
     plugins: plugins(),
   },
   {
-    input: './src/api/index.js',
+    // Both entries must share the Project Service's private session identity.
+    // The dependency runs from the agent entry to the service, never back.
+    input: {
+      index: './src/api/index.js',
+      agent: './src/api/agent.js',
+    },
     external,
-    output: [{ file: './lib/index.mjs', format: 'es' }],
+    output: [
+      {
+        dir: './lib',
+        format: 'es',
+        hoistTransitiveImports: false,
+        entryFileNames: '[name].mjs',
+        chunkFileNames: '[name]-[hash].mjs',
+      },
+    ],
     plugins: plugins(),
   },
   {
@@ -217,6 +230,30 @@ export default [
     external,
     output: [{ file: './lib/host.mjs', format: 'es' }],
     plugins: plugins(),
+  },
+  {
+    // Private evidence worker. Its dependency graph has no Project Service
+    // or publication path.
+    input: './src/project/candidate/evidence-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-evidence-worker.mjs',
+        format: 'es',
+      },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
+    input: './src/project/candidate/compiler-load-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-compiler-load-worker.mjs',
+        format: 'es',
+      },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
   },
   {
     // Tests use this private bundle instead of expanding the stable SDK root.

@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 114,
-    "retain": 74,
+    "total": 122,
+    "retain": 82,
     "retainByClass": {
-      "agent": 62,
+      "agent": 70,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -648,6 +648,26 @@
       "evidence": "see EXP-compiler-config and EXP-compiler-host"
     },
     {
+      "id": "PKG-compiler-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `lib/agent.mjs`, `lib/project-*.mjs`",
+      "location": "packages/compiler/rollup.config.mjs",
+      "function": "Owner registration bundle and shared Project Service chunk.",
+      "workflow": "attach to a live compiler owner",
+      "evidence": "agent-package-test.js starts the packaged bridge with a session from the packaged SDK; agent-reachability-test.js checks that SDK imports stay outside the bridge"
+    },
+    {
+      "id": "PKG-compiler-agent-types",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `types/agent.d.ts`",
+      "location": "packages/compiler/package.json",
+      "function": "Declarations for registration, withdrawal and typed startup outcomes.",
+      "workflow": "typecheck a host integration",
+      "evidence": "agent-package-test.js typechecks a consumer of the compiler tarball"
+    },
+    {
       "id": "PKG-compiler-compat-data",
       "decision": "retain",
       "class": "agent",
@@ -785,6 +805,46 @@
       "function": "Narrow host view of a session (artifact reads, prepared publication).",
       "workflow": "host integration (all hosts)",
       "evidence": "imported by packages/vite/src/index.js:14, packages/rsbuild/src/index.js:14, packages/next/src/{state,coordinator}.js:13"
+    },
+    {
+      "id": "EXP-compiler-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent`: `startOwnerBridge`",
+      "location": "packages/compiler/src/api/agent.js",
+      "function": "Register an initialized compiler session with the owner bridge and scope connections to host grants.",
+      "workflow": "attach to an existing session without creating a compiler",
+      "evidence": "agent-package-test.js compares the bridge, descriptor and SDK session identities"
+    },
+    {
+      "id": "EXP-compiler-agent-cleanup",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`startOwnerBridge` promise `withdraw()` and successful result `close()`",
+      "location": "packages/compiler/src/agent/bridge/server.js",
+      "function": "Withdraw bridge advertisement synchronously or release the bridge asynchronously while retaining host session authority.",
+      "workflow": "observe owner absence and reconnect without a silent rebuild",
+      "evidence": "agent-bridge-close-test.js covers injected release failures, bounded close of live connections, withdrawn starts and exit during partial registration"
+    },
+    {
+      "id": "OPT-vite-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`agent` in the `@pandamstyle/vite` plugin options and types",
+      "location": "packages/vite/src/index.js, packages/vite/types/index.d.ts",
+      "function": "Select consultation and optional audit materialization, or disable owner registration.",
+      "workflow": "attach to the Project Service for Vite dev and production",
+      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant"
+    },
+    {
+      "id": "LOG-vite-agent-bridge",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Vite logger JSON record with `pandamstyle: 'agent-bridge'`",
+      "location": "packages/vite/src/index.js",
+      "function": "Report registration refusal or bridge close failure without ending host work.",
+      "workflow": "diagnose an absent Vite owner",
+      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision"
     },
     {
       "id": "EXP-vite",
@@ -1065,6 +1125,26 @@
       "function": "Fails the module so the host never serves an invalid revision.",
       "workflow": "check during host build (correctness)",
       "evidence": "host contract (ADR 0010). The display is Vite-owned; the agent channel is #14 (requirement T5)"
+    },
+    {
+      "id": "HOST-rsbuild-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Rsbuild `pandamstyle({ agent })` and `PandamStyleRsbuildOptions.agent`",
+      "location": "packages/rsbuild/src/index.js; packages/rsbuild/types/index.d.ts",
+      "function": "Advertise the same project session used by Rspack and grant consultation or opt-in audit materialization.",
+      "workflow": "attach to dev or an in-progress build and reconnect after restart",
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs"
+    },
+    {
+      "id": "HOST-rsbuild-agent-bridge-warning",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Rsbuild host logger JSON with `pandamstyle: agent-bridge` and a bounded reason",
+      "location": "packages/rsbuild/src/index.js",
+      "function": "Report refused or failed bridge startup and cleanup while the host maintains its lifecycle.",
+      "workflow": "diagnose a missing owner from the host log",
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs tests runtime-directory overlap; packages/rsbuild/test/owner-build.test.mjs injects a close fault"
     },
     {
       "id": "HOST-rsbuild-reload",

@@ -58,6 +58,8 @@ import {
   REVISION_INPUT,
   REVISION_OUTPUT,
   str,
+  USAGE_COVERAGE,
+  USAGE_STATE,
   V1_DOCUMENT,
   VIEWS,
   WITHHELD,
@@ -199,7 +201,7 @@ export const SCHEMA_FAILURE_KEYWORDS = Object.freeze([
   'maxItems',
 ]);
 
-/** `maxLength` → `schema-max-length`: reasons are kebab-case ids. */
+/** `maxLength` becomes `schema-max-length`: reasons are kebab-case ids. */
 export function schemaFailureReason(keyword) {
   return `schema-${keyword.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`)}`;
 }
@@ -270,6 +272,12 @@ const QUERY_INPUT_ERRORS = contract(
   'invalid-input',
   AgentCodes.INVALID_REQUEST,
   ['too-many-terms', 'ill-formed-text', 'text-not-normalized', 'invalid-kinds'],
+);
+
+const USAGE_UNAVAILABLE = contract(
+  'constraint-violation',
+  Codes.INVALID_REVISION,
+  ['usage-unavailable'],
 );
 
 const SESSION_INITIALIZED = {
@@ -487,6 +495,12 @@ const ENTRIES = [
       contract('invalid-input', AgentCodes.UNKNOWN_OPERATION, [
         'unknown-operation',
       ]),
+      // Local registry reads are non-cancellable. An attached workspace
+      // instead forwards this request under the bridge's transport rules.
+      contract('cancelled', AgentCodes.CANCELLED, ['before-start']),
+      contract('denied-access', AgentCodes.ACCESS_DENIED, DENIAL_REASONS),
+      contract('owner-required', AgentCodes.OWNER_REQUIRED, ['owner-closed']),
+      contract('internal-error', AgentCodes.INTERNAL, ['owner-protocol-error']),
     ],
     retry: SAFE,
   }),
@@ -603,6 +617,7 @@ const ENTRIES = [
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
       QUERY_INPUT_ERRORS,
+      USAGE_UNAVAILABLE,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'index-out-of-range',
         'no-candidate-domain',
@@ -706,6 +721,41 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       DESIGN_SYSTEM_UNAVAILABLE,
       QUERY_INPUT_ERRORS,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'query.usages',
+    status: 'implemented',
+    owner: 'AG-04.1 #19',
+    summary:
+      'Pages the files observed using one consumer entity in the validated current revision, with the usage state and analysis coverage.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+      { id: 'revision-validated', outcome: 'invalid-input' },
+    ],
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj(
+      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      ['rev', 'entity'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      entityIndex: int(0),
+      support: enumOf(['file', 'unsupported']),
+      state: USAGE_STATE,
+      coverage: USAGE_COVERAGE,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-entity']),
     ],
     retry: SAFE,
   }),
@@ -946,6 +996,7 @@ const ENTRIES = [
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
         'binding',
         'anchoring-unavailable',
+        'compiler-version-mismatch',
       ]),
       // The bootstrap of the session it creates (AG-01.1 §3.7).
       contract('constraint-violation', null, ['validation-errors']),
@@ -1284,6 +1335,7 @@ const REFERENCE_TARGETS = [
   'check',
   'describe',
   'query',
+  'query.usages',
   'context',
   'audit.compute',
   'diagnostics.candidates',
