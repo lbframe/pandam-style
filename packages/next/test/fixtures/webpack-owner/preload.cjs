@@ -16,6 +16,45 @@ const log = (type, details = {}) =>
     JSON.stringify({ type, pid: process.pid, ...details }) + '\n',
   );
 
+if (process.env.PMS_FIXTURE_HMR_SEQUENCE === '1') {
+  const Module = require('node:module');
+  const load = Module._load;
+  const wrapped = new WeakSet();
+  Module._load = function (request, ...args) {
+    const exports = load.call(this, request, ...args);
+    if (
+      !request.endsWith('/hot-reloader-webpack') ||
+      !exports.default?.prototype.start
+    ) {
+      return exports;
+    }
+    const { prototype } = exports.default;
+    if (wrapped.has(prototype)) return exports;
+    wrapped.add(prototype);
+    const start = prototype.start;
+    prototype.start = async function (...args) {
+      const result = await start.apply(this, args);
+      const middleware = this.webpackHotMiddleware;
+      const publish = middleware.publish;
+      let sequence = 0;
+      middleware.publish = function (message) {
+        if (
+          typeof message.type !== 'string' ||
+          this.clientsWithoutHtmlRequestId.size === 0
+        ) {
+          return publish.call(this, message);
+        }
+        // Number real broadcasts before any of their WebSocket sends.
+        const fixtureSequence = ++sequence;
+        log('hmr-published', { fixtureSequence, messageType: message.type });
+        return publish.call(this, { ...message, fixtureSequence });
+      };
+      return result;
+    };
+    return exports;
+  };
+}
+
 if (process.env.PMS_FIXTURE_CLIENT_LEASES) {
   const listen = net.Server.prototype.listen;
   net.Server.prototype.listen = function (address, ...args) {
