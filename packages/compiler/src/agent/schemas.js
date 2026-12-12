@@ -41,6 +41,7 @@ export const RECORD_LISTS = Object.freeze([
   'entities',
   'matches',
   'usages',
+  'context',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -106,7 +107,7 @@ export const IDENTITIES_OUTPUT = obj(
     }),
     lastValidDesignSystem: obj({
       systemId: str(BOUNDS.systemId),
-      registryDigest: { type: 'string', format: 'hex-digest' },
+      registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
       derivedFromRevision: REVISION_OUTPUT,
     }),
   },
@@ -143,15 +144,21 @@ const CATEGORY_NAME = obj({
 export const CANDIDATE_DOMAIN = oneOf(
   CATEGORY_INDEX,
   CATEGORY_NAME,
-  obj({
-    kind: constant('from-diagnostic'),
-    index: int(0),
-  }),
+  obj(
+    {
+      kind: constant('from-diagnostic'),
+      index: int(0),
+      list: enumOf(['expected', 'fix']),
+      fix: constant(0),
+    },
+    ['kind', 'index'],
+  ),
 );
 
 const addressPart = str(256, { minLength: 1 });
+const ENTITY_INDEX = obj({ kind: constant('index'), index: int(0) });
 export const ENTITY_SELECTOR = oneOf(
-  obj({ kind: constant('index'), index: int(0) }),
+  ENTITY_INDEX,
   obj({
     kind: constant('address'),
     address: oneOf(
@@ -168,6 +175,29 @@ export const ENTITY_SELECTOR = oneOf(
     ),
   }),
 );
+
+export const CONTEXT_SECTIONS = Object.freeze([
+  'contract',
+  'capability',
+  'verification',
+  'guidance',
+  'example',
+]);
+export const CONTEXT_VIAS = Object.freeze([
+  'entity-input',
+  'parent',
+  'always',
+  'objective',
+  'of-selected',
+]);
+export const CONTEXT_LEVELS = Object.freeze([
+  'summary',
+  'contract',
+  'examples',
+]);
+const NONE = obj({ kind: constant('none') });
+export const CONTEXT_REFERENCE_ENTITY = oneOf(ENTITY_INDEX, NONE);
+export const CONTEXT_ENTITY = oneOf(...ENTITY_SELECTOR.oneOf, NONE);
 
 export const QUERY_SELECTORS = {
   text: str(256, { minLength: 1 }),
@@ -272,6 +302,19 @@ export const RECORD_ADDRESS = oneOf(
     'kind',
     'index',
   ]),
+  obj({
+    kind: constant('context-item'),
+    section: enumOf(CONTEXT_SECTIONS),
+    subject: oneOf(
+      obj({ entity: int(0) }),
+      obj({ step: int(0) }),
+      obj({ entity: int(0), example: int(0) }),
+    ),
+    selection: obj({
+      class: enumOf(['essential', 'supporting']),
+      via: enumOf(CONTEXT_VIAS),
+    }),
+  }),
 );
 
 export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);

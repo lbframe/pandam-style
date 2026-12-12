@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { context } from '../context/handler.js';
 import { query, queryUsages } from '../discovery/handler.js';
 import { auditCompute, auditMaterialize, auditRead } from './audit.js';
 import { check } from './check.js';
@@ -32,6 +33,7 @@ export const HANDLERS = Object.freeze({
   describe,
   query,
   'query.usages': queryUsages,
+  context,
   'diagnostics.candidates': diagnosticsCandidates,
   'diagnostics.affected': diagnosticsAffected,
   'records.read': recordsRead,

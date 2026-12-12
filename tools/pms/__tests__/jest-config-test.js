@@ -209,6 +209,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/definition-fingerprints-test.js',
         'packages/compiler/__tests__/pandamstyle/semantic-invalidation-test.js',
         'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
+        // AG-06.1 actionable diagnostics.
+        'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
         'packages/compiler/__tests__/pandamstyle/project-candidate-test.js',
@@ -262,6 +264,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-usage-test.js',
+        // AG-05.1 task context.
+        'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
       ].sort(),
     );
   });

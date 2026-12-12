@@ -4880,6 +4880,22 @@ export function createProjectSession(config) {
       return state.designSystemCurrent ? state.designSystem.snapshot : null;
     },
 
+    /** Covered page paths from the current revision's closure, before analysis. */
+    _contextPageFiles() {
+      if (
+        state.active == null ||
+        state.active.coverageStage === 'none' ||
+        state.covered == null
+      )
+        return [];
+      const { rootDir } = state.config;
+      return [...state.covered.covered.keys()].filter(
+        (file) =>
+          file !== state.generatedModulePath &&
+          isWithinProjectRoot(rootDir, file),
+      );
+    },
+
     _candidateInputs() {
       const {
         rootDir,
@@ -5088,6 +5104,11 @@ export function createProjectSession(config) {
     _repairDomain(query = {}) {
       const snapshot = state.designSystem?.snapshot;
       return snapshot == null ? null : repairDomainOf(snapshot, query);
+    },
+
+    _consumerSourceDigest(file) {
+      const entry = state.fileStates.get(file);
+      return entry?.role === 'page' ? entry.sourceHash : null;
     },
 
     _artifactFor(file) {
