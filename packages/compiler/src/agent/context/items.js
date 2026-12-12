@@ -9,6 +9,7 @@ import { recordInfo } from '../../protocol/envelope.js';
 import { queryVocabulary } from '../discovery/query.js';
 import { rejectRequest } from '../handlers/pages.js';
 import { CONTEXT_SECTIONS, CONTEXT_VIAS } from '../schemas.js';
+import { contextImportOf } from './files.js';
 
 const OBJECTIVE_LIMIT = 8;
 const STEPS = ['check', 'diagnostics.affected', 'audit.compute'];
@@ -91,7 +92,7 @@ export function contextItem(
   section,
   subject,
   via,
-  convention,
+  fileBody,
 ) {
   const { entity: entityIndex, example: exampleIndex, step, file } = subject;
   const record = projection.records[entityIndex];
@@ -115,6 +116,14 @@ export function contextItem(
     case 'capability':
       if (entityOnly && kind === 'system' && via === 'always')
         body = record.enforced;
+      break;
+    case 'import':
+      if (
+        Object.keys(subject).length === 1 &&
+        file !== undefined &&
+        via === 'file-input'
+      )
+        body = fileBody;
       break;
     case 'verification': {
       const operation = STEPS[step];
@@ -147,7 +156,7 @@ export function contextItem(
       break;
     }
     case 'convention':
-      if (via === 'neighbours') body = convention;
+      if (via === 'neighbours') body = fileBody;
       break;
     default:
       throw rejectRequest('index-out-of-range');
@@ -160,23 +169,27 @@ export function contextItem(
     basis:
       section === 'convention'
         ? 'inferred'
-        : declared
-          ? 'declared'
-          : 'enforced',
+        : section === 'import'
+          ? 'observed'
+          : declared
+            ? 'declared'
+            : 'enforced',
     binding:
-      section === 'convention'
+      section === 'convention' || section === 'import'
         ? 'revision'
         : section === 'verification'
           ? 'build'
           : 'discovery',
     subject:
-      file !== undefined
-        ? { file, entity: entityIndex }
-        : step !== undefined
-          ? { step }
-          : exampleIndex !== undefined
-            ? { entity: entityIndex, example: exampleIndex }
-            : { entity: entityIndex },
+      section === 'import'
+        ? { file }
+        : file !== undefined
+          ? { file, entity: entityIndex }
+          : step !== undefined
+            ? { step }
+            : exampleIndex !== undefined
+              ? { entity: entityIndex, example: exampleIndex }
+              : { entity: entityIndex },
     selection: { class: selectionClass(via), via },
     digest: recordInfo(body).sha256,
     body,
@@ -223,14 +236,14 @@ export function buildContext(
   }
 
   const ordered = [];
-  const add = (section, subject, via, weight = 0, convention) => {
+  const add = (section, subject, via, weight = 0, fileBody) => {
     const item = contextItem(
       projection,
       registry,
       section,
       subject,
       via,
-      convention,
+      fileBody,
     );
     ordered.push({
       item,
@@ -246,6 +259,10 @@ export function buildContext(
   const objective = objectiveMatches(projection, terms);
   const objectiveRanks = new Map();
   if (level !== 'summary') {
+    for (const file of fileIndexes) {
+      const body = contextImportOf(projection, usage, file);
+      if (body !== undefined) add('import', { file }, 'file-input', 0, body);
+    }
     if (usage !== null && fileIndexes.length !== 0) {
       const scopedNames = new Set(
         fileIndexes.map((file) => projection.files[file]),
