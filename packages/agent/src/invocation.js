@@ -5,9 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { read } from 'node:fs';
 import path from 'node:path';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 import {
   AGENT_PROTOCOL_VERSION,
   MAX_REQUEST_BYTES,
@@ -15,13 +14,13 @@ import {
   PLANNED_OPERATIONS,
   WORKSPACE_OPERATIONS,
   invalidTransportRequest,
+  readBoundedStdin,
 } from '@pandamstyle/compiler/agent/client';
 
 const OWNERS = Object.freeze(['none', 'attach', 'standalone']);
 const VIEWS = Object.freeze(['compact', 'detail']);
 const AUDIT_GRANT = 'materialize-audit';
 const MAX_TIMEOUT = 2147483647;
-const readBytes = promisify(read);
 const STRING = Object.freeze({ type: 'string' });
 
 export const INVOCATION_OPTIONS = Object.freeze({
@@ -177,22 +176,8 @@ export function parseInvocation(args) {
 export async function readInput(text) {
   if (text == null) return { value: {} };
   if (text === '-') {
-    const input = Buffer.alloc(MAX_REQUEST_BYTES + 1);
-    let bytes = 0;
-    while (bytes < input.length) {
-      const { bytesRead } = await readBytes(
-        0,
-        input,
-        bytes,
-        input.length - bytes,
-        null,
-      );
-      if (bytesRead === 0) break;
-      bytes += bytesRead;
-    }
-    if (bytes > MAX_REQUEST_BYTES)
-      return optionFailure('request-too-large', 'input');
-    text = input.toString('utf8', 0, bytes);
+    text = await readBoundedStdin();
+    if (text === null) return optionFailure('request-too-large', 'input');
   }
   if (Buffer.byteLength(text) > MAX_REQUEST_BYTES)
     return optionFailure('request-too-large', 'input');

@@ -897,6 +897,16 @@
       "evidence": "agent-package-test.js tests the packed imports, TypeScript and owner identity"
     },
     {
+      "id": "EXP-compiler-agent-client-bounded-stdin",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`readBoundedStdin` on `@pandamstyle/compiler/agent/client`",
+      "location": "packages/compiler/src/api/agent-client.js; packages/compiler/types/agent-client.d.ts",
+      "function": "Reads inherited descriptor 0 through EOF or the byte beyond MAX_REQUEST_BYTES, with no path or size supplied by the caller.",
+      "workflow": "deliver a bounded machine request with pandamstyle-agent --input -",
+      "evidence": "agent-package-test.js pins the export and type and checks the packed CLI at EOF, after the first excess byte and with an open input writer"
+    },
+    {
       "id": "PKG-agent-tooling",
       "decision": "retain",
       "class": "agent",

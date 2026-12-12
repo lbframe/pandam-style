@@ -12,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { buildSync } = require('esbuild');
+const { assertAgentTransport } = require('./agent-transport-source.cjs');
 
 const COMPILER = path.resolve(__dirname, '../..');
 const REPO = path.resolve(COMPILER, '../..');
@@ -30,13 +31,14 @@ import * as client from '@pandamstyle/compiler/agent/client';
 import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
 const { assertCaptureControls, assertOutputParity, assertLateWrites } = await import(process.argv[2]);
+const { assertBoundedStdin } = await import(process.argv[3]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
   'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'MAX_REQUEST_BYTES',
   'OPERATION_BINDINGS', 'OUTCOMES', 'PLANNED_OPERATIONS', 'REQUEST_FRAME_FIELDS',
   'WORKSPACE_OPERATIONS', 'createWorkspaceBinding', 'internalTransportError',
-  'invalidTransportRequest',
+  'invalidTransportRequest', 'readBoundedStdin',
 ]);
 assert.deepEqual(Object.keys(EXIT_STATUS).sort(), [...client.OUTCOMES].sort());
 assert.deepEqual(Object.keys(FRAME_SOURCES).sort(), [...client.REQUEST_FRAME_FIELDS, 'input'].sort());
@@ -59,6 +61,7 @@ try {
   }, { capability: discovery.mintCapability({ grants: ['consult'] }) });
   const args = ['discover', '--project', rootDir, '--input', JSON.stringify(input)];
   const expected = { envelope: discovered, status: 0, operation: 'discover', outcome: 'success' };
+  await assertBoundedStdin(executable, rootDir, input, discovered, client);
   await assertOutputParity(executable, args, expected);
   await assertLateWrites(executable, args, expected);
 } finally {
@@ -137,7 +140,7 @@ const TYPES = `
 import type { ProjectSession } from '@pandamstyle/compiler';
 import { startOwnerBridge } from '@pandamstyle/compiler/agent';
 import type { CheckOutput as OwnerCheckOutput } from '@pandamstyle/compiler/agent';
-import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
+import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding, readBoundedStdin } from '@pandamstyle/compiler/agent/client';
 import type { CheckOutput } from '@pandamstyle/compiler/agent/client';
 
 export async function register(session: ProjectSession) {
@@ -173,9 +176,91 @@ createWorkspaceBinding({ projectDir: '/fixture', registry: {} });
 export type Result = CheckOutput;
 export const fromOwner = (output: OwnerCheckOutput): CheckOutput => output;
 export const fromClient = (output: CheckOutput): OwnerCheckOutput => output;
+export const readTransportInput: () => Promise<string | null> = readBoundedStdin;
+// @ts-expect-error The reader accepts neither a path nor a byte limit.
+export const invalidRead = () => readBoundedStdin('/fixture');
+// @ts-expect-error The owner entry does not expose the transport reader.
+export { readBoundedStdin as readFromOwner } from '@pandamstyle/compiler/agent';
 `;
 
 const testOnLinux = process.platform === 'linux' ? test : test.skip;
+
+function transportSources(root) {
+  return Object.fromEntries(
+    fs
+      .readdirSync(root, { recursive: true })
+      .filter(
+        (file) =>
+          !file.split(path.sep).includes('node_modules') &&
+          /\.[cm]?js$/.test(file),
+      )
+      .map((file) => [
+        file.split(path.sep).join('/'),
+        fs.readFileSync(path.join(root, file), 'utf8'),
+      ]),
+  );
+}
+
+test('the agent transport source gate rejects extra launchers, writers and forbidden imports', () => {
+  const sources = transportSources(path.join(REPO, 'packages/agent'));
+  assertAgentTransport(sources);
+  const launcher = 'src/cli.js';
+  const mutate = (source) => () =>
+    assertAgentTransport({ ...sources, ...source });
+  expect(
+    mutate({ [launcher]: sources[launcher].replace(/\bspawn\b/g, 'fork') }),
+  ).toThrow(/expected spawn only/);
+  expect(
+    mutate({
+      [launcher]: sources[launcher].replace('stdio:', 'shell: false, stdio:'),
+    }),
+  ).toThrow(/only stdio/);
+  expect(
+    mutate({
+      [launcher]:
+        sources[launcher] +
+        "\nspawn(process.execPath, [fileURLToPath(new URL('./stage.js', import.meta.url)), ...args], { stdio: ['inherit', 'ignore', 'ignore', 'ipc'] });",
+    }),
+  ).toThrow(/one stage spawn/);
+  expect(
+    mutate({ 'src/other.js': "import { spawn } from 'node:child_process';" }),
+  ).toThrow(/second process launcher/);
+  for (const builtin of [
+    'node:fs',
+    'fs/promises',
+    'node:net',
+    'node:readline/promises',
+    'node:worker_threads',
+  ])
+    expect(
+      mutate({
+        'src/other.js': 'void import(' + JSON.stringify(builtin) + ');',
+      }),
+    ).toThrow(/forbidden import/);
+  expect(mutate({ 'src/other.js': 'console.log("debug");' })).toThrow(
+    /console write/,
+  );
+  expect(mutate({ 'src/other.js': 'process.stdin.read(1);' })).toThrow(
+    /unbounded stdin access/,
+  );
+  expect(
+    mutate({
+      'src/other.js':
+        'const stream = process["stderr"]; stream.write("debug");',
+    }),
+  ).toThrow(/second stream writer/);
+  expect(
+    mutate({
+      'src/stage.js': sources['src/stage.js'].replace(
+        'process.stdout.write = discardWrite;',
+        '',
+      ),
+    }),
+  ).toThrow(/mute both stage streams/);
+  expect(
+    mutate({ 'src/other.js': 'export const text = "console.log node:fs";' }),
+  ).not.toThrow();
+});
 
 function assertRuntimeGraph(root) {
   const app = 'export * from "./valid/generated/design.pandamstyle.js";';
@@ -290,6 +375,7 @@ testOnLinux(
         '-C',
         tooling,
       ]);
+      assertAgentTransport(transportSources(tooling));
       fs.mkdirSync(path.join(modules, '.bin'));
       fs.symlinkSync(
         '../@pandamstyle/agent/bin/pandamstyle-agent.js',
@@ -323,6 +409,7 @@ testOnLinux(
           '--input-type=module',
           '-',
           path.join(__dirname, 'agent-packed-output.mjs'),
+          path.join(__dirname, 'agent-packed-transport.mjs'),
         ],
         {
           input: CONSUMER,
