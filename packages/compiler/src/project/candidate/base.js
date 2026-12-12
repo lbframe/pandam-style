@@ -1,0 +1,161 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import path from 'node:path';
+import {
+  CandidateInputError,
+  digestCandidateData,
+  decodeCandidateData,
+  encodeCandidateData,
+  hashCandidateBytes,
+  sortedRecord,
+} from './identity.js';
+
+export function logicalPath(rootDir, file) {
+  const relative = path.relative(rootDir, file);
+  if (
+    relative === '..' ||
+    relative.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relative)
+  ) {
+    return null;
+  }
+  return relative.split(path.sep).join('/') || '.';
+}
+
+export function isLogicalPath(file) {
+  return (
+    typeof file === 'string' &&
+    !file.includes('\0') &&
+    (path.sep !== '\\' || (!file.includes('\\') && !file.includes(':'))) &&
+    file
+      .split('/')
+      .every((part) => part !== '' && part !== '.' && part !== '..')
+  );
+}
+
+// Called only from the owner's queue, with the current validated state. No
+// source bytes are retained here, except those already supplied by the host.
+export function captureCandidateBase({
+  revision,
+  designSystem,
+  discovery,
+  config,
+  definition,
+  definitionVersion,
+  targetsDigest,
+  babelTargets,
+  sourceHashes,
+  hostSourceOverlays,
+}) {
+  if (definitionVersion == null)
+    throw new CandidateInputError('definition-not-serializable');
+  const sources = [];
+  const overlays = [];
+  for (const [file, hash] of sourceHashes) {
+    const name = logicalPath(config.rootDir, file);
+    if (!isLogicalPath(name))
+      throw new CandidateInputError('unsupported-source-path');
+    sources.push([name, hash]);
+    if (hostSourceOverlays.has(file)) {
+      const text = hostSourceOverlays.get(file);
+      if (hashCandidateBytes(text) !== hash)
+        throw new CandidateInputError('base-diverged', [name]);
+      overlays.push([name, text]);
+    }
+  }
+  const encodedConfig = encodeCandidateData(config);
+  const sourceRecord = sortedRecord(sources);
+  const overlayRecord = sortedRecord(overlays);
+  return Object.freeze({
+    revision: Object.freeze({ ...revision }),
+    designSystem: Object.freeze({ ...designSystem }),
+    discovery: Object.freeze({ ...discovery }),
+    config: encodedConfig,
+    configDigest: digestCandidateData(config),
+    definition: encodeCandidateData(definition, { definition: true }),
+    definitionVersion,
+    targetsDigest,
+    babelTargets,
+    babelTargetsDigest: digestCandidateData(babelTargets),
+    sources: sourceRecord,
+    hostSourceOverlays: overlayRecord,
+    sourcesDigest: digestCandidateData([sourceRecord, overlayRecord]),
+  });
+}
+
+// Input is the private, schema-checked operation data. The live base and the
+// change list never share a mutable object with the caller.
+export function prepareCandidateChanges(base, changes) {
+  const { rootDir, outDir } = decodeCandidateData(base.config);
+  if (!Array.isArray(changes) || changes.length < 1 || changes.length > 64)
+    throw new CandidateInputError('invalid-changes');
+
+  const seen = new Set();
+  const prepared = Array.from(changes, (change) => {
+    const { kind, path: file, expectedSha256, text, edits } = change ?? {};
+    if (
+      !isLogicalPath(file) ||
+      seen.has(file) ||
+      logicalPath(outDir, path.resolve(rootDir, file)) !== null
+    ) {
+      throw new CandidateInputError('invalid-change-path');
+    }
+    seen.add(file);
+    const exists = Object.hasOwn(base.sources, file);
+    if (kind === 'create' && typeof text === 'string') {
+      if (exists) throw new CandidateInputError('base-diverged', [file]);
+      return Object.freeze({ kind, path: file, text });
+    }
+    if (kind !== 'edit' && kind !== 'delete')
+      throw new CandidateInputError('invalid-changes', [file]);
+    if (!exists || base.sources[file] !== expectedSha256)
+      throw new CandidateInputError('base-diverged', [file]);
+    if (kind === 'delete')
+      return Object.freeze({ kind, path: file, expectedSha256 });
+
+    if (!Array.isArray(edits) || edits.length === 0)
+      throw new CandidateInputError('invalid-edits', [file]);
+    let previousEnd = 0;
+    const ranges = Array.from(edits, (edit) => {
+      const { start, end, text: replacement } = edit ?? {};
+      if (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        start < previousEnd ||
+        end < start ||
+        typeof replacement !== 'string'
+      ) {
+        throw new CandidateInputError('invalid-edits', [file]);
+      }
+      previousEnd = end;
+      return Object.freeze({ start, end, text: replacement });
+    });
+    return Object.freeze({
+      kind,
+      path: file,
+      expectedSha256,
+      edits: Object.freeze(ranges),
+    });
+  });
+  return Object.freeze({
+    changes: Object.freeze(prepared),
+    changeHash: digestCandidateData(prepared),
+  });
+}
+
+export function applyCandidateEdits(source, change) {
+  let end = 0;
+  let result = '';
+  for (const edit of change.edits) {
+    if (edit.end > source.length)
+      throw new CandidateInputError('invalid-edits', [change.path]);
+    result += source.slice(end, edit.start) + edit.text;
+    end = edit.end;
+  }
+  return result + source.slice(end);
+}
