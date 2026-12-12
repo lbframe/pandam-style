@@ -1,5 +1,7 @@
 import type { ProjectSession } from './index.js';
 
+export type * from './agent-operations.js';
+
 export type AgentBridgeHost =
   | 'vite'
   | 'rsbuild'
@@ -19,7 +21,10 @@ export interface OwnerBridgeOptions {
   readonly host: AgentBridgeHost;
   /** Defaults to consult. An explicit grant list must include consult. */
   readonly grants?: readonly AgentBridgeGrant[];
-  /** Shared server budgets for candidate jobs and retained results. */
+  /** Shared owner budgets for candidate jobs and retained results.
+   * Omitted keys use server defaults. A bridge restarted after close uses
+   * its own limits when no other binding is using the candidate manager.
+   */
   readonly candidateLimits?: {
     readonly capacity?: number;
     readonly concurrency?: number;

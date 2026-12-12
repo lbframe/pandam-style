@@ -55,7 +55,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: bf9647e3d8baf88bf317929fa135a52019d4e9b762a1a3c974efb079f78afde2
+        sha256: 84e8b8d3815c958b783592fbe302292e19f06645db78fd4370bbc23f1e20b329
     - id: agent-repair-read-the-diagnostic
       key: requirement.agent-repair-read-the-diagnostic
       value: implemented
@@ -237,14 +237,14 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: 80e4ccc37ef21dca325947766156d364b401c005633aff1cb26d0e902e875f4b
+        sha256: c7c48486488f9ccca66dd2ba192448da4d5650f9a9da27ab19be12f34919c43e
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 07ee7d829cb2df8cfc92073c3c3f4492216538b0a7810718efe0846fc30f7c4a
+        sha256: 740638a575845a5ae9c85cf95d186124cda8a9e7b7e7ad84eebd628f7537cc89
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -398,7 +398,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 2306c7a13692269a6aac0764aea832471a6e786d592fa575c13c8209d97b66eb
+        sha256: 3709621548c8cb90ff5d0db46fdddb517b34908d4ef265f3c709e67bc53f2403
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -454,7 +454,7 @@ spec:
       source:
         path: docs/reference/design-system.md
         section: validation-boundary
-        sha256: 8796fbc29d91516e3fd1c07a7d812b51dc5b89cf21554348412c82555ad7f318
+        sha256: 4d82a984d41038c7ef4bb0f75c67de6f7d0a684db1cd2015313c62d34c61a0b6
   context:
     docs:
       - docs/reference/compiler-api.md

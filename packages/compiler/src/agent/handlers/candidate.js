@@ -187,7 +187,8 @@ export function candidateOperation(operation) {
       try {
         if (scope.revoked()) return { reason: 'session-closed' };
         const base = operation === 'create' ? owner.capture(input.rev) : null;
-        const manager = owner.manager(scope.createManager);
+        const manager = owner.manager(scope, operation === 'create');
+        if (manager == null) return { reason: 'unknown-candidate' };
         return operation === 'create'
           ? manager.startCreate(base, input.changes, scope)
           : manager.operate(operation, input, scope, owner.revision, signal);
