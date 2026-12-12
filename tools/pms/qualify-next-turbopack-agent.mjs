@@ -446,6 +446,10 @@ function strictInputs(rev, generationId, root) {
     publish: { rev, candidateDigest: digest },
     discover: { include: ['owners'] },
     query: { rev, text: 'colors' },
+    'query.usages': {
+      rev,
+      entity: { kind: 'address', address: { token: 'spacing.sm' } },
+    },
     describe: {
       rev,
       entity: { kind: 'address', address: { token: 'colors.text' } },
@@ -561,12 +565,27 @@ async function qualifyRegistry(
             reply.result.page.records.map(({ entity }) => entity),
             [input.entity.address],
           );
+        if (name === 'query.usages') {
+          const { support, state, page } = reply.result;
+          assert.equal(support, 'file', name);
+          assert.equal(state, 'used', name);
+          assert.equal(page.total, 1, name);
+          assert.deepEqual(
+            page.records,
+            [{ file: 'semantic/Shared.jsx' }],
+            name,
+          );
+        }
       }
       await assertHeld();
       observations.push({
         operation: name,
         outcome: reply.outcome,
         reason: reply.failure?.reason,
+        ...(name === 'query.usages' && {
+          revision: reply.identities.revision,
+          result: reply.result,
+        }),
       });
     }
     return {
