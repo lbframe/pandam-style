@@ -993,7 +993,7 @@ test('an unresolved import supplies no observations but retains covered file and
   }
 });
 
-test('file resolution is independent of whether a private hoisted reference compiles', async () => {
+test('file resolution is independent of the visibility of a hoisted token', async () => {
   const project = await openAgentProject('neg-private-token', {
     prepare(fixture) {
       fs.writeFileSync(
@@ -1012,20 +1012,19 @@ test('file resolution is independent of whether a private hoisted reference comp
       regions: [region(fileIndex(0), 2, 3)],
     };
     const responses = [];
-    for (const present of [true, false]) {
+    for (const visibility of ['private', null, 'public']) {
       const rev = await setDefinition(project, (definition) => {
-        if (present)
+        if (visibility)
           definition.tokens.spacing.scopeGhost = {
             value: '12px',
-            visibility: 'private',
+            visibility,
           };
       });
       const checked = await project.dispatch('check', { rev });
-      expect(checked.result.document.ok).toBe(present);
-      if (!present)
-        expect(
-          checked.result.document.diagnostics.map(({ code }) => code),
-        ).toContain('PMS_UNKNOWN_TOKEN');
+      expect(checked.result.document.ok).toBe(visibility === 'public');
+      expect(
+        checked.result.document.diagnostics.map(({ code }) => code),
+      ).toEqual(visibility === 'public' ? [] : ['PMS_UNKNOWN_TOKEN']);
       const response = await project.dispatch('context', {
         rev,
         task,
@@ -1035,6 +1034,9 @@ test('file resolution is independent of whether a private hoisted reference comp
       responses.push(assertPage(response));
     }
     expect(responses[0]).toEqual(responses[1]);
+    expect(responses[0].summary.inputs).toEqual(responses[2].summary.inputs);
+    expect(responses[0].summary.inputs.files.resolved).toBe(1);
+    expect(responses[0].summary.inputs.regions.resolved).toBe(1);
   } finally {
     await project.close();
   }
