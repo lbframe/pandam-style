@@ -233,8 +233,57 @@ test('the agent transport preserves the original positional command', () => {
   expect(
     change(invocation, '      args,', '      args: [...args],'),
   ).not.toThrow();
+  expect(
+    change(
+      launcher,
+      'parseInvocation(args)',
+      'parseInvocation(Array.from(args))',
+    ),
+  ).not.toThrow();
+  expect(
+    change(invocation, '      args,', '      args: Array.from(args),'),
+  ).not.toThrow();
+  expect(
+    change(
+      launcher,
+      'await runStage(args, invocation, io);',
+      'const parsed = invocation; await runStage(args, parsed, io);',
+    ),
+  ).not.toThrow();
+  const deferred = sources[launcher]
+    .replace('await runStage(args, invocation, io);', 'await start();')
+    .replace(
+      'const invocation = parseInvocation(args);',
+      'const start = () => runStage(args, invocation, io); const invocation = parseInvocation(args);',
+    );
+  expect(() =>
+    assertAgentTransport({ ...sources, [launcher]: deferred }),
+  ).not.toThrow();
+  expect(
+    change(launcher, 'const invocation =', 'var invocation ='),
+  ).not.toThrow();
 
   for (const invalid of [
+    change(
+      launcher,
+      'parseInvocation(args)',
+      'parseInvocation(args, runStage(args, null))',
+    ),
+    change(
+      launcher,
+      'parseInvocation(args)',
+      'parseInvocation(args, { extra: runStage(args.slice(), null) })',
+    ),
+    change(
+      launcher,
+      'parseInvocation(args)',
+      "parseInvocation(Array.from(args, () => 'protocol.operations'))",
+    ),
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      "const Array = { from: () => ['protocol.operations'] }; const invocation = parseInvocation(Array.from(args));",
+    ),
     change(
       bin,
       'execute(process.argv.slice(2),',
@@ -301,6 +350,11 @@ test('the agent transport preserves the original positional command', () => {
 
   const runner = 'src/run.js';
   for (const invalid of [
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      'var invocation = parseInvocation(args, runStage(args, invocation));',
+    ),
     change(
       launcher,
       'const invocation = parseInvocation(args);',

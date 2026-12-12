@@ -132,6 +132,15 @@ function inspectArgvUses(value, inspect, label) {
       ) {
         inspectArgvUses(expression, inspect, label);
       } else if (
+        parent.isCallExpression() &&
+        parent.node.arguments.length === 1 &&
+        parent.node.arguments[0] === use.node &&
+        memberName(parent.node.callee) === 'from' &&
+        types.isIdentifier(parent.node.callee.object, { name: 'Array' }) &&
+        !parent.scope.getBinding('Array')
+      ) {
+        inspectArgvUses(parent, inspect, label);
+      } else if (
         parent.node.object === use.node &&
         memberName(parent.node) === 'slice' &&
         expression.isCallExpression() &&
@@ -204,8 +213,28 @@ function stageCall(call) {
   return stage?.isFunctionDeclaration() && stage.node.id.name === 'runStage';
 }
 
+// Lexical bindings cannot yield a value before initialization. A hoisted
+// var can yield undefined, including through a local alias of the result.
+function assertStageInput(value) {
+  while (value.isIdentifier()) {
+    const binding = localDeclaration(value, DISPATCH);
+    if (binding.kind === 'var') {
+      const declaration = binding.path.parentPath;
+      const statement = value.find(
+        (path) => path.parentPath === declaration.parentPath,
+      );
+      assert(
+        declaration.inList && statement && statement.key > declaration.key,
+        DISPATCH,
+      );
+    }
+    value = binding.path.get('init');
+  }
+}
+
 function assertInvocationHandoff(parseCall) {
   let runs = 0;
+  const stages = new Set();
   inspectUses(
     parseCall,
     (use) => {
@@ -226,10 +255,13 @@ function assertInvocationHandoff(parseCall) {
           stageCall(parent),
         DISPATCH,
       );
+      assertStageInput(use);
+      stages.add(parent.node);
     },
     DISPATCH,
   );
   assert.equal(runs, 1, DISPATCH);
+  return stages;
 }
 
 function assertLauncherArgs(fn) {
@@ -258,11 +290,11 @@ function assertLauncherArgs(fn) {
     );
   assert.equal(calls.length, 1, ARGV);
   const [parseCall] = calls;
-  assert(
-    stages.every((stage) => stage.node.start > parseCall.node.start),
-    ARGV,
-  );
-  assertInvocationHandoff(parseCall);
+  // An argument of parseInvocation runs before the parser. A callback
+  // declared above it can run later. Match each argv use to the very call
+  // that receives the parser's result instead of comparing source offsets.
+  const handoffs = assertInvocationHandoff(parseCall);
+  for (const stage of stages) assert(handoffs.has(stage.node), ARGV);
 }
 
 function assertWorkspaceDispatch(call) {
