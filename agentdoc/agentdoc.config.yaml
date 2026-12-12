@@ -165,7 +165,7 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "The Next adapter and options use public compiler/session and bridge interfaces with revision-bound artifacts. Turbopack tests cover OS output exclusion and recovery independently of the Linux bridge. Linux webpack builds cover reuse, rejection before and after commit, bounded close with active and idle clients, and three SIGKILL boundaries. C3 binds the disk inventory to the receipt via the canonical reader. C4 observes the failing hook or Next prerender diagnostic. AG-02.3 §6.2 records publication and discovery outcomes."
+    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack tests cover OS output exclusion and recovery independently of the Linux bridge. Linux webpack builds cover reuse, rejection before and after commit, bounded close with active and idle clients, and three SIGKILL boundaries. C3 binds disk inventory to the receipt via the canonical reader. C4 observes the failing hook or Next prerender diagnostic. AG-02.3 §6.2 records publication and discovery outcomes. T2.5 verifies that the original HMR socket receives edit broadcasts before measuring audit silence."
     reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected coordinator or webpack tests before repinning."
     evidence:
       - path: packages/next/src/index.js
