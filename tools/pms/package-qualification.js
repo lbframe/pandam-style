@@ -70,13 +70,14 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/next'),
     slug: 'next',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|cli|coordinator|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
       'src/index.js',
       'src/state.js',
       'src/react-compiler-contract.js',
       'src/adapter.js',
+      'src/agent-options.js',
       'src/loader.cjs',
       'src/cli.js',
       'src/coordinator.js',
@@ -2087,15 +2088,16 @@ function runVitePackageChecks(consumerDir, packages, commandLog) {
   const compilerImports = imports.filter((item) =>
     item.startsWith('@pandamstyle/compiler'),
   );
+  const publicCompilerImports = [
+    '@pandamstyle/compiler',
+    '@pandamstyle/compiler/agent',
+    '@pandamstyle/compiler/host',
+  ];
   const privateCompilerImports = compilerImports.filter(
-    (item) =>
-      !['@pandamstyle/compiler', '@pandamstyle/compiler/host'].includes(item),
+    (item) => !publicCompilerImports.includes(item),
   );
   assert.deepEqual(privateCompilerImports, []);
-  assert.deepEqual([...new Set(compilerImports)].sort(), [
-    '@pandamstyle/compiler',
-    '@pandamstyle/compiler/host',
-  ]);
+  assert.deepEqual([...new Set(compilerImports)].sort(), publicCompilerImports);
   const upstream = readJson(
     path.join(consumerDir, 'node_modules/vite/package.json'),
   );
@@ -2118,10 +2120,16 @@ function runVitePackageChecks(consumerDir, packages, commandLog) {
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import * as agent from '@pandamstyle/compiler/agent';
 import * as adapter from '@pandamstyle/vite';
 import definition from './design-system.mjs';
 assert.deepEqual(Object.keys(adapter).sort(), ['default', 'pandamstyle']);
 assert.equal(adapter.default, adapter.pandamstyle);
+assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
+assert.equal(typeof agent.startOwnerBridge, 'function');
+for (const specifier of ['@pandamstyle/compiler/lib/agent.mjs', '@pandamstyle/compiler/agent/internal']) {
+  await assert.rejects(import(specifier), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
+}
 const root = path.join(process.cwd(), 'vite-app');
 const options = { definition, roots: ['./src'], outDir: './generated', designSystemFile: 'design.js' };
 const plugin = adapter.pandamstyle(options);
@@ -2145,7 +2153,7 @@ const realpath = fs.realpathSync(path.dirname(require.resolve('@pandamstyle/vite
   } finally { await server.close(); }
   await build({ ...config, plugins: [adapter.pandamstyle(options)] });
   for (const file of ['design.js', 'design.d.ts', 'manifest.json', 'styles.css', 'artifacts.json']) assert(fs.existsSync(path.join(root, 'generated', file)));
-  console.log(JSON.stringify({ node: process.version, import: 'passed', construction: 'passed', realpath, privateSubpath: 'rejected', integrationSupported: true, dev: 'passed', transform: 'passed', production: 'passed', canonicalSet: 'passed' }));
+  console.log(JSON.stringify({ node: process.version, import: 'passed', agentImport: 'passed', privateCompilerSubpaths: 'rejected', construction: 'passed', realpath, privateSubpath: 'rejected', integrationSupported: true, dev: 'passed', transform: 'passed', production: 'passed', canonicalSet: 'passed' }));
 }
 `,
   );
@@ -2202,6 +2210,7 @@ function runRsbuildPackageChecks(consumerDir, packages, commandLog) {
   );
   assert.deepEqual([...new Set(compilerImports)].sort(), [
     '@pandamstyle/compiler',
+    '@pandamstyle/compiler/agent',
     '@pandamstyle/compiler/host',
   ]);
   assert(!/__internal|@rspack\/core\/|@rsbuild\/core\//.test(source));
@@ -2364,7 +2373,8 @@ function runNextPackageChecks(consumerDir, packages, commandLog) {
   const privateCompilerImports = imports.filter(
     (specifier) =>
       specifier.startsWith('@pandamstyle/compiler/') &&
-      specifier !== '@pandamstyle/compiler/host',
+      specifier !== '@pandamstyle/compiler/host' &&
+      specifier !== '@pandamstyle/compiler/agent',
   );
   assert.deepEqual(privateCompilerImports, []);
   assert(
@@ -2383,14 +2393,19 @@ assert.equal(typeof withPandamStyle(options), 'function');
 assert.throws(() => withPandamStyle({ ...options, backend: 'turbopack' }), error => error.code === 'PMS_UNSUPPORTED_FEATURE' && error.message.includes('TURBOPACK-DEV-SETTLEMENT'));
 assert.throws(() => withPandamStyle({ ...options, backend: undefined }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
 assert.throws(() => withPandamStyle({ ...options, publicationMode: 'semantic-dev' }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
-assert.equal(typeof withPandamStyle({ ...options, backend: 'turbopack', publicationMode: 'semantic-dev' }), 'function');
+const turbopack = { ...options, backend: 'turbopack', publicationMode: 'semantic-dev' };
+assert.equal(typeof withPandamStyle({ ...turbopack, agent: { grants: ['consult'] } }), 'function');
+assert.throws(() => withPandamStyle({ ...turbopack, agent: { grants: ['publish'] } }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
 const config = await withPandamStyle(options)(async () => ({ images: { unoptimized: true }, reactCompiler: false }))('phase-production-server', {});
 assert.equal(config.images.unoptimized, true);
 assert.equal(config.reactCompiler, false);
+assert.equal(typeof (await import('@pandamstyle/compiler/agent')).startOwnerBridge, 'function');
+await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 await import('@pandamstyle/next/loader');
 await import('@pandamstyle/next/adapter');
 assert.equal(typeof (await import('@pandamstyle/next/turbopack-loader')).default, 'function');
 await assert.rejects(import('@pandamstyle/next/src/state.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
+await assert.rejects(import('@pandamstyle/next/src/agent-options.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
 `,
   );
   const result = requireSuccess(process.execPath, [smoke], {

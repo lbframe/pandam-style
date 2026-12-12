@@ -20,6 +20,7 @@ import {
 import { buildDiagnosticsResult } from '../protocol/diagnostics-result-v1.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
+import { captureCandidateBase } from '../project/candidate/base.js';
 import { perfNow, recordDuration } from '../observability/metrics.js';
 import { ownDefinitionOf } from '../design-system/registry/ingress.js';
 import {
@@ -374,6 +375,7 @@ export function createProjectSession(config) {
   let initialized = false;
   let validated = null;
   let closed = false;
+  let candidateWorkerJobs = null;
   let discoveryScope = null;
   let leaseAcquired = false;
   let processOutputLease = null;
@@ -1272,21 +1274,27 @@ export function createProjectSession(config) {
     for (const watcher of [...watchers]) watcher.close();
     watchers.clear();
     const ownedImplementation = implementation;
+    const ownedCandidateJobs = candidateWorkerJobs;
+    candidateWorkerJobs = null;
     implementation = null;
     validated = null;
     association = null;
     generatedImportMetadata.clear();
     acceptedSnapshots.close();
     try {
-      ownedImplementation?.close();
+      if (ownedCandidateJobs != null) await ownedCandidateJobs.close();
     } finally {
-      await releasePublisherLease();
-      normalized = {
-        ...normalized,
-        roots: [],
-        definition: null,
-        engineOptions: {},
-      };
+      try {
+        ownedImplementation?.close();
+      } finally {
+        await releasePublisherLease();
+        normalized = {
+          ...normalized,
+          roots: [],
+          definition: null,
+          engineOptions: {},
+        };
+      }
     }
   }
 
@@ -1378,6 +1386,29 @@ export function createProjectSession(config) {
   const agentHooks = Object.freeze({
     closed: () => closed,
     paths: () => ({ rootDir: project.rootDir, outDir: project.outDir }),
+    // A validated source failure is a usable base if its design system built.
+    // Capturing it here never runs validation or consults the filesystem.
+    candidateBase: (expected) => {
+      const requestedRevision = snapshotRevision(expected);
+      return enqueue(() => {
+        requireValidated(requestedRevision, 'candidateBase');
+        requireCurrentDesignSystem('candidateBase');
+        const { revision, designSystem, discovery } = agentIdentities();
+        return captureCandidateBase({
+          ...implementation._candidateInputs(),
+          revision,
+          designSystem,
+          discovery,
+        });
+      });
+    },
+    // The trusted candidate layer installs a shared job table on first use.
+    // Starting jobs stays outside the owner queue so it can always close them.
+    ownCandidateWorkerJobs: (create) =>
+      enqueue(() => {
+        requireInitialized('ownCandidateWorkerJobs');
+        return (candidateWorkerJobs ??= create());
+      }),
     status: (beforeStart) =>
       agentStep(beforeStart, () => {
         requireOpen();
