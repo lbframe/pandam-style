@@ -11,6 +11,7 @@ import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { assertCustomOutputPublication } from '../../../tools/pms/custom-output-publication.mjs';
 import {
   files,
   host,
@@ -192,6 +193,39 @@ test(
     });
   },
 );
+
+for (const seedDefault of [false, true]) {
+  test(
+    `T3.2: Rsbuild custom output ${seedDefault ? 'preserves an earlier default fact' : 'leaves default provenance unknown'}`,
+    linux,
+    async (t) => {
+      const fixture = await makeFixture(t);
+      const client = workspace(t, fixture);
+      await assertCustomOutputPublication({
+        root: fixture.root,
+        seedDefault,
+        discover: () => discover(client),
+        async runBuild({ outDir, display }) {
+          const entry = source(display).replace(
+            '../.pandamstyle/',
+            `../${outDir ?? '.pandamstyle'}/`,
+          );
+          await fs.writeFile(fixture.sourceFile, entry);
+          const run = await host(fixture, 'production', {
+            options: { outDir },
+          });
+          try {
+            assert.equal((await run.instance.build()).stats.hasErrors(), false);
+            outcome(await client.attach(), 'owner-required', 'owner-absent');
+            return run.events.find(({ kind }) => kind === 'settled')?.revision;
+          } finally {
+            run.restoreSignals();
+          }
+        },
+      });
+    },
+  );
+}
 
 test(
   'T3.1 C1–C4: Rsbuild preserves artifact provenance across reuse and failures',

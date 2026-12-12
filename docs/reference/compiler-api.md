@@ -86,6 +86,13 @@ and verify that a missing or mode-`000` stylesheet leaves the discovery
 metadata intact while the member read fails. The permissions control runs
 under a non-root UID.
 
+`discover.artifacts` reads the default `.pandamstyle/` output and its state
+record. A build with `outDir: 'generated'` leaves that observation at
+`unknown` with reason `requires-config` if the default state is absent. If a
+default build published earlier, discovery still reports that earlier
+generation and publisher. Read members at the configured path to verify the
+custom output. Both production fixtures exercise this behavior in T3.2.
+
 [AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
 
 ## Compiler Project Service

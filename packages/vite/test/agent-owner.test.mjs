@@ -20,6 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { build, createLogger, createServer, preview } from 'vite';
 import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
+import { assertCustomOutputPublication } from '../../../tools/pms/custom-output-publication.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const projectId = 'vite-agent-fixture';
@@ -417,6 +418,43 @@ test(
     await assert.rejects(readMembers(f), { code: 'ENOENT', path: css });
   },
 );
+
+for (const seedDefault of [false, true]) {
+  test(
+    `T3.2: Vite custom output ${seedDefault ? 'preserves an earlier default fact' : 'leaves default provenance unknown'}`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await assertCustomOutputPublication({
+        root: f.root,
+        seedDefault,
+        discover: () => discoverPublication(f),
+        async runBuild({ outDir, display }) {
+          const entry = editedSource
+            .replace("'grid'", `'${display}'`)
+            .replace('../.pandamstyle/', `../${outDir ?? '.pandamstyle'}/`);
+          await fs.writeFile(f.file, entry);
+          let revision;
+          await build({
+            ...f.config,
+            plugins: [
+              pandamstyle({ ...f.pluginOptions, outDir }),
+              {
+                name: 'host-identity',
+                moduleParsed(info) {
+                  if (info.id === f.file)
+                    revision = info.meta.pandamstyle?.revision;
+                },
+              },
+            ],
+          });
+          await idle(f);
+          return revision;
+        },
+      });
+    },
+  );
+}
 
 test(
   'T3.1 C3/C4: rejected Vite builds close cleanly and retain the committed generation',
