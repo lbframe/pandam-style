@@ -104,7 +104,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: vite-owner-bridge
-        sha256: 6ec4010fd18900f60f7528a71fb3e0c4f6827a3d66a4c0ceee7cddd36cabb67e
+        sha256: 93f3129de96e034252e489cdacbdc37d626bfe61f0afe0a83e7ab6e0f2e5bdf6
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
