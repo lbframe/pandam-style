@@ -5106,6 +5106,11 @@ export function createProjectSession(config) {
       return snapshot == null ? null : repairDomainOf(snapshot, query);
     },
 
+    _consumerSourceDigest(file) {
+      const entry = state.fileStates.get(file);
+      return entry?.role === 'page' ? entry.sourceHash : null;
+    },
+
     _artifactFor(file) {
       const stateForFile = state.fileStates.get(path.resolve(file));
       const contribution = stateForFile?.contribution;
