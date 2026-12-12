@@ -155,8 +155,8 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "The Next adapter uses public compiler/session and host-bridge interfaces with revision-bound artifacts. The coordinator suite exercises OS output exclusion and recovery independently of the Linux bridge. This override pins adapter and test source."
-    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    reason: "The Next adapter and its exported options use public compiler/session and host-bridge interfaces with revision-bound artifacts. The Turbopack coordinator suite exercises OS output exclusion and recovery independently of the Linux bridge. The Linux webpack build tests exercise bounded close with active and idle clients and three SIGKILL boundaries. AG-02.3 §6.2 records the webpack run and its scope."
+    reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected coordinator or webpack tests before repinning."
     evidence:
       - path: packages/next/src/index.js
         sha256: 66131d3ba25feed48a30dd2980944fe150077b75d094a100988854b0ddb65e98
@@ -168,6 +168,12 @@ reviewedOverrides:
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
         sha256: c96d0fa97e2591a1bb20bf457dd14264cb1eeed27e5f104184ad4b906c4f2954
+      - path: packages/next/test/webpack-owner.test.js
+        sha256: 785a4a65985fef8bbd31cdb63c89ef57400e21617dd700fca1a8776adac3c64d
+      - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
+        sha256: 5a473c8b316525ff69c3a8ac4f2bc91a6c174f74670f363b07b7989d9949330d
+      - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs
+        sha256: 52e4104f576d3ce44b18115ed93d4867609771a3c3b06a9f5ed9b7867814a5cf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.constraints-publication-and-integrations
