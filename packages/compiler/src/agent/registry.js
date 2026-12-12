@@ -548,7 +548,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      "Pages the public candidate domain of one token category from the current revision's own design system. The category is selected by its index in the revision's category enumeration, by name, or from a diagnostic's expected category.",
+      "Pages a current diagnostic's substitution or discovery domain, or a token category selected by index, name or a diagnostic's expected category.",
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
