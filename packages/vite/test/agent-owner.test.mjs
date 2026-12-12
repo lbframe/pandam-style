@@ -787,6 +787,19 @@ for (const roots of [['src'], ['.']]) {
   );
 }
 
+async function runtimeDirectoryState(directory) {
+  const { dev, ino, mtimeNs, ctimeNs } = await fs.stat(directory, {
+    bigint: true,
+  });
+  return { dev, ino, mtimeNs, ctimeNs };
+}
+
+function watchesPath(watcher, file) {
+  // Vite 8.3.1's Chokidar can emit ready during the initial crawl. A path
+  // appears in _closers only after its watch has actually been installed.
+  return watcher?._closers?.has(file) === true;
+}
+
 for (const name of ['envDir', 'publicDir']) {
   test(
     `T6.2/T6.3 observes the external Vite ${name} root`,
@@ -799,6 +812,12 @@ for (const name of ['envDir', 'publicDir']) {
         external,
         isEnv ? '.env' : 'public-witness.txt',
       );
+      const envKey =
+        'VITE_PMS_WATCH_WITNESS_' +
+        path.basename(f.directory).replaceAll('-', '_');
+      const watchedPath = isEnv ? witness : f.runtime;
+      const overlapWarning =
+        '{"pandamstyle":"agent-bridge","started":false,"reason":"runtime-dir-overlap"}';
       const configFile = path.join(f.root, 'vite.config.mjs');
       const entry = '@pandamstyle/compiler/agent';
       const adapter = new URL('../src/index.js', import.meta.url).href;
@@ -821,13 +840,17 @@ for (const name of ['envDir', 'publicDir']) {
         delete globalThis[wrap];
       });
 
-      if (isEnv)
-        await fs.writeFile(witness, 'VITE_PMS_WATCH_WITNESS=initial\n');
       let baseline;
       for (const run of ['baseline', 'refused', 'control']) {
-        const watchRoots = [];
+        if (isEnv) await fs.writeFile(witness, envKey + '=initial\n');
+
+        const attempts = [];
+        let configuredWatcher;
         globalThis[wrap] = (start, options) => {
-          watchRoots.push(options.watchRoots);
+          attempts.push({
+            roots: options.watchRoots,
+            parentWatched: watchesPath(configuredWatcher, f.runtime),
+          });
           return start(
             run === 'control'
               ? {
@@ -857,7 +880,71 @@ export default { plugins: [pandamstyle(${JSON.stringify({
           if (line.includes('changed, restarting server...'))
             trace.restarts.push(line);
         };
-        let ready = false;
+        const readyWatchers = new Set();
+        let sawBridgeCreation = false;
+        // Backdate the parent's mtime so even an immediate mkdir/rmdir
+        // changes its metadata. This also covers the envDir's unwatched parent.
+        const past = new Date('2000-01-01T00:00:00Z');
+        await fs.utimes(f.runtime, past, past);
+        const initialRuntime = await runtimeDirectoryState(f.runtime);
+        assert.deepEqual(await fs.readdir(f.runtime), []);
+
+        const assertNoRegistration = async (client) => {
+          assert.deepEqual(await fs.readdir(f.runtime), []);
+          assert.deepEqual(
+            await runtimeDirectoryState(f.runtime),
+            initialRuntime,
+            'the runtime parent changed during a run without registration',
+          );
+          failure(await client.attach(), 'owner-absent');
+        };
+
+        const assertBridgeState = async (revision, starts, client = f) => {
+          assert.equal(attempts.length, starts);
+          if (starts > 0) {
+            const { roots, parentWatched } = attempts.at(-1);
+            const containing = [f.root, f.outDir, ...roots].filter(
+              (dir) =>
+                f.bridgeDir === dir || f.bridgeDir.startsWith(dir + path.sep),
+            );
+            assert.deepEqual(containing, [external]);
+            if (!isEnv)
+              assert.ok(
+                parentWatched,
+                'Vite must watch the runtime parent before bridge start',
+              );
+          }
+          assert.deepEqual(
+            warnings,
+            run === 'refused' ? Array(starts).fill(overlapWarning) : [],
+          );
+          if (run !== 'control') {
+            await assertNoRegistration(client);
+            return [];
+          }
+          await matchesHost(client, revision);
+          assert.notDeepEqual(
+            await runtimeDirectoryState(f.runtime),
+            initialRuntime,
+          );
+          const entries = (await f.entries()).map((file) =>
+            path.join(f.bridgeDir, file),
+          );
+          assert.deepEqual(entries.map((file) => path.extname(file)).sort(), [
+            '.json',
+            '.key',
+            '.sock',
+          ]);
+          for (const entry of entries) {
+            const stat = await fs.lstat(entry);
+            assert.ok(
+              entry.endsWith('.sock') ? stat.isSocket() : stat.isFile(),
+              entry,
+            );
+          }
+          return entries;
+        };
+
         const server = await createServer({
           ...f.config,
           configFile,
@@ -867,71 +954,62 @@ export default { plugins: [pandamstyle(${JSON.stringify({
             {
               name: 'observe-external-watch-root',
               configResolved(config) {
-                trace.resolutions.push([
-                  config[name],
-                  config.env.VITE_PMS_WATCH_WITNESS,
-                ]);
+                trace.resolutions.push([config[name], config.env[envKey]]);
               },
               configureServer: {
                 order: 'pre',
                 handler(server) {
-                  server.watcher.once('ready', () => {
-                    ready = true;
-                  });
-                  server.watcher.on('all', (event, file) =>
+                  const { watcher } = server;
+                  configuredWatcher = watcher;
+                  watcher.once('ready', () => readyWatchers.add(watcher));
+                  watcher.on('all', (event, file) =>
                     trace.events.push([event, file]),
                   );
+                  if (!isEnv) {
+                    watcher.on('raw', (event, file, details) => {
+                      if (
+                        event === 'rename' &&
+                        file === path.basename(f.bridgeDir) &&
+                        details.watchedPath === f.runtime
+                      )
+                        sawBridgeCreation = true;
+                    });
+                  }
                 },
               },
             },
           ],
         });
+        const watcherReady = () =>
+          readyWatchers.has(server.watcher) &&
+          watchesPath(server.watcher, watchedPath);
         try {
-          await until(() => ready);
+          await until(watcherReady);
+          assert.equal(
+            attempts.length,
+            0,
+            'bridge started before watcher readiness',
+          );
           await server.listen();
           const revision = await cssRevision(server);
           assert.equal(await f.leases(), 1);
           assert.deepEqual(trace.resolutions, [
             [external, isEnv ? 'initial' : undefined],
           ]);
-          assert.equal(watchRoots.length, run === 'baseline' ? 0 : 1);
-          if (run !== 'baseline') {
-            const containing = [f.root, f.outDir, ...watchRoots[0]].filter(
-              (dir) =>
-                f.bridgeDir === dir || f.bridgeDir.startsWith(dir + path.sep),
-            );
-            assert.deepEqual(containing, [external]);
-          }
-          assert.deepEqual(
-            warnings,
-            run === 'refused'
-              ? [
-                  '{"pandamstyle":"agent-bridge","started":false,"reason":"runtime-dir-overlap"}',
-                ]
-              : [],
+          const entries = await assertBridgeState(
+            revision,
+            run === 'baseline' ? 0 : 1,
           );
-          if (run === 'control') {
-            await matchesHost(f, revision);
-            const entries = (await f.entries()).map((file) =>
-              path.join(f.bridgeDir, file),
-            );
-            assert.deepEqual(entries.map((file) => path.extname(file)).sort(), [
-              '.json',
-              '.key',
-              '.sock',
-            ]);
-            if (!isEnv) {
-              await until(() =>
+          if (run === 'control' && !isEnv) {
+            await until(
+              () =>
+                sawBridgeCreation &&
                 entries.every((entry) =>
                   trace.events.some(
                     ([event, file]) => event === 'add' && file === entry,
                   ),
                 ),
-              );
-            }
-          } else {
-            assert.deepEqual(await fs.readdir(f.runtime), []);
-            failure(await f.attach(), 'owner-absent');
+            );
           }
 
           // Use the Rsbuild effect control's observation window in all three runs.
@@ -956,12 +1034,14 @@ export default { plugins: [pandamstyle(${JSON.stringify({
           }
           assert.deepEqual(await cssRevision(server), revision);
 
-          if (run === 'refused' && isEnv) {
+          if (run !== 'baseline' && isEnv) {
             const initialConfig = server.config;
-            await fs.writeFile(witness, 'VITE_PMS_WATCH_WITNESS=changed\n');
+            await fs.writeFile(witness, envKey + '=changed\n');
             await until(
               () =>
-                server.config !== initialConfig && server.httpServer.listening,
+                server.config !== initialConfig &&
+                server.httpServer.listening &&
+                watcherReady(),
             );
             assert.ok(
               trace.events.some(
@@ -980,10 +1060,12 @@ export default { plugins: [pandamstyle(${JSON.stringify({
               [external, 'changed'],
             ]);
             assert.deepEqual(errors, []);
-            assert.notEqual(
-              (await cssRevision(server)).sessionId,
-              revision.sessionId,
-            );
+            const restartedRevision = await cssRevision(server);
+            assert.notEqual(restartedRevision.sessionId, revision.sessionId);
+            await assertBridgeState(restartedRevision, 2, {
+              ...f,
+              ...f.client(),
+            });
           } else if (run === 'refused') {
             await fs.writeFile(witness, 'public witness');
             await until(() =>
@@ -1000,11 +1082,8 @@ export default { plugins: [pandamstyle(${JSON.stringify({
           await server.close();
         }
         await idle(f);
-        if (run === 'refused') {
-          if (isEnv)
-            await fs.writeFile(witness, 'VITE_PMS_WATCH_WITNESS=initial\n');
-          else await fs.unlink(witness);
-        }
+        if (run !== 'control') await assertNoRegistration(f);
+        if (run === 'refused' && !isEnv) await fs.unlink(witness);
       }
     },
   );
