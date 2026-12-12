@@ -230,11 +230,13 @@ reviewedOverrides:
       - path: tools/pms/step-contracts.js
         sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
       - path: tools/pms/qualify-next.mjs
-        sha256: a0d3ba475de327f5e9d49a87ce05591bf0ad3629d2a69d00b81a61b6f27a065e
+        sha256: e7c32303b49ef767cfd22a5158624356b007708d6744b3d3c2f41bfe6c104b85
+      - path: tools/pms/next-agent-report.js
+        sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
         sha256: f8842e1e45a6ace2d6199ea31a3d8a476e97ec6d9ae97a8bdbb9afc977c2083e
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: bcd0fb7c65047c761044f9b7aaf169f377e1349fcf45e453484ddac1e07c974d
+        sha256: 54bdfc710580c61c4c9a0418c4f85cc4768b7fb12bfb7933859db164ff0c3d44
   - fact: requirement-satisfaction
     subject: component:pandamstyle/automation
     key: requirement.constraints-documentation-integrity
@@ -1599,7 +1601,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
     value: implemented
-    reason: "Source review corroborates the diagnostics, lifecycle mechanisms required by this section, using the pinned implementation files. The detailed responsibilities remain in the cited section. This is reviewed source evidence, not a new test, build, browser or host qualification result."
+    reason: "The pinned sources support the documented diagnostics and audit lifecycle. The agent envelope defines eight failure codes, their diagnostic projection and the retry hints. Compiler diagnostics carried by the envelope retain their codes. This override records reviewed source."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -1624,6 +1626,8 @@ reviewedOverrides:
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
         sha256: 6e89883b93fba899c530e89c7ba36ad7f7b5002c43f3e817167da9bea30dddc3
+      - path: packages/compiler/src/protocol/envelope.js
+        sha256: d1ab132f9250d71c23b44d90d99a99e63cd86c87cb6334b6f7617891b82aafc6
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.generated-design-system-abi-v1-generated-artifacts

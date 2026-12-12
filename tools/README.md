@@ -183,8 +183,19 @@ While the strict build is held, `diagnostics.compare` compares the clean
 revision to its own empty baseline. The report records both revision
 identities and the empty comparison page.
 
-The report contains separate mode results, the held strict registry outcomes,
-and four strict rebuild trials in idle, loaded, loaded, idle order. Each trial
+The aggregate check binds each saved agent report to the Node version,
+executable and consumer root recorded by the lane. It matches the dev session
+and both strict builds to their coordinator traces by command, supervisor,
+project, session and revision. Each strict trace must record public framework
+completion, successful build exit and publication in that order. The clean
+build starts without a generation. The unchanged rebuild must retain its
+generation, artifact revision, digest and members in the new session.
+The fixture's command journal records a SHA-256 digest of the command label,
+cell result and coordinator events before aggregation. This distinguishes the
+designated rebuild from the A/B trials even when a supervisor PID is reused.
+
+The report includes the held strict registry outcomes and four strict
+rebuild trials in idle, loaded, loaded, idle order. Each trial
 starts with a cold Next cache and an existing generation. The loaded trials
 run two authenticated clients that alternate `session.status` and `check`.
 The probe reports total and post-release wall time and sampled peak supervisor
