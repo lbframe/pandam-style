@@ -264,6 +264,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-usage-test.js',
+        // AG-05.1 task context.
+        'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
       ].sort(),
     );
   });
