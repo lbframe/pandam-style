@@ -15,6 +15,22 @@ import {
   rejectRequest,
 } from './pages.js';
 
+export function candidateReferences(ctx, rev, record) {
+  const query = record?.candidatesQuery;
+  if (query?.method !== 'diagnostics.candidates') return [];
+  return [
+    {
+      operation: 'diagnostics.candidates',
+      view: ctx.view,
+      input: {
+        rev,
+        domain: query.domain,
+        page: { offset: 0, limit: ctx.viewLimits.pageLimit },
+      },
+    },
+  ];
+}
+
 function nextReferences(ctx, operation, limit, packed, rev) {
   const references = [];
   if (packed.truncated)
