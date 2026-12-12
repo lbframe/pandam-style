@@ -13,15 +13,24 @@ const { verifyAgentReport } = require('../next-agent-report');
 
 async function replay(change) {
   const traces = {};
-  const artifactRevision = { sessionId: 'clean', revisionId: 1 };
+  const root = '/consumer';
+  const runtime = '/bin/node';
+  const artifactRevision = {
+    projectId: root + '/strict',
+    sessionId: 'clean',
+    revisionId: 1,
+  };
   function run(sessionId, file, command) {
-    const revision = { sessionId, revisionId: 1 };
-    const cell = { identities: { sessionId, revision }, supervisorPid: 10 };
+    const projectId = command === 'dev' ? root + '/dev' : root + '/strict';
+    const revision = { projectId, sessionId, revisionId: 1 };
+    const cell = {
+      identities: { projectId, sessionId, revision },
+      supervisorPid: 10,
+    };
+    const owner = { pid: 10, projectId, sessionId, revision };
     const exit = {
       type: 'installed-next-exited',
-      pid: 10,
-      sessionId,
-      revision,
+      ...owner,
       command,
       childPid: 11,
       exitCode: 0,
@@ -29,7 +38,12 @@ async function replay(change) {
       sequence: 2,
     };
     const receipt = { associationRevision: revision, generationId: 1 };
-    const commit = { type: 'semantic-committed', receipt };
+    const commit = {
+      type: 'semantic-committed',
+      ...owner,
+      receipt,
+      generationId: 1,
+    };
     if (command === 'dev') {
       exit.generationId = 1;
       commit.sequence = 1;
@@ -41,13 +55,25 @@ async function replay(change) {
         serverExit: { parent: 11, code: 0 },
       };
     }
+    const complete = {
+      ...owner,
+      type: 'framework-build-complete',
+      sequence: 1,
+      preparedRevision: revision,
+      authority: 'public-next-onBuildComplete',
+    };
+    commit.authority = 'supervisor-next-exit-zero-after-public-completion';
     commit.sequence = 3;
-    traces[file] = [exit, commit];
+    traces[file] = [complete, exit, commit];
     receipt.artifactRevision = artifactRevision;
     receipt.artifactDigest = 'a'.repeat(64);
     return {
       ...cell,
+      heldGenerationId: sessionId === 'clean' ? null : 1,
       published: {
+        members: [
+          { file: 'artifacts.json', sha256: 'b'.repeat(64), bytes: 42 },
+        ],
         association: revision,
         generationId: 1,
         artifactRevisionIdentity: artifactRevision,
@@ -64,6 +90,7 @@ async function replay(change) {
   );
   const report = {
     pass: true,
+    runtime,
     rows: [
       { id: 'T1.1', mode: 'semantic-dev', status: 'PASS', pass: true, ...dev },
       {
@@ -78,17 +105,37 @@ async function replay(change) {
   };
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-t13-'));
   try {
+    const matrix = {
+      runtimeNode: 'v22.22.0',
+      root,
+      commands: [
+        {
+          label: 'selected-runtime',
+          command: [runtime, '--version'],
+          cwd: root,
+          code: 0,
+        },
+      ],
+    };
     const saved = JSON.parse(JSON.stringify(report));
-    change?.(saved.rows, traces);
+    change?.(saved.rows, traces, matrix);
+    await fs.writeFile(
+      path.join(directory, 'report.json'),
+      JSON.stringify(matrix),
+    );
+    const agent = path.join(directory, 'turbopack-agent');
     for (const [file, value] of Object.entries({
       ...traces,
       'report.json': saved,
     })) {
-      const target = path.join(directory, file);
+      const target = path.join(agent, file);
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.writeFile(target, JSON.stringify(value));
     }
-    await verifyAgentReport(saved, directory);
+    await verifyAgentReport(saved, agent, {
+      node: '22.22.0',
+      consumerRoot: root,
+    });
   } finally {
     await fs.rm(directory, { recursive: true, force: true });
   }
@@ -114,13 +161,13 @@ test.each([
   [
     'dev exit in a strict trace',
     (_, traces) => {
-      traces['strict/T1.2-clean-events.json'][0].command = 'dev';
+      traces['strict/T1.2-clean-events.json'][1].command = 'dev';
     },
   ],
   [
     'a strict commit before exit',
     (_, traces) => {
-      traces['strict/T1.2-clean-events.json'][1].sequence = 1;
+      traces['strict/T1.2-clean-events.json'][2].sequence = 1;
     },
   ],
   [
@@ -128,7 +175,68 @@ test.each([
     (_, traces) => {
       traces[
         'strict/T1.2-unchanged-events.json'
-      ][1].receipt.associationRevision = { sessionId: 'clean', revisionId: 1 };
+      ][2].receipt.associationRevision = { sessionId: 'clean', revisionId: 1 };
+    },
+  ],
+  [
+    'another Node lane',
+    (_, __, matrix) => {
+      matrix.runtimeNode = 'v24.21.0';
+    },
+  ],
+  [
+    'a different selected runtime',
+    (_, __, matrix) => {
+      matrix.commands[0].command[0] = '/other/node';
+    },
+  ],
+  [
+    'a different consumer',
+    (_, __, matrix) => {
+      matrix.root = matrix.commands[0].cwd = '/other';
+    },
+  ],
+  [
+    'interchanged builds and their matching traces',
+    ([, strict], traces) => {
+      [strict.clean, strict.unchanged] = [strict.unchanged, strict.clean];
+      const a = 'strict/T1.2-clean-events.json';
+      const b = 'strict/T1.2-unchanged-events.json';
+      [traces[a], traces[b]] = [traces[b], traces[a]];
+    },
+  ],
+  [
+    'a second clean build under a new session',
+    ([, { unchanged }], traces) => {
+      unchanged.heldGenerationId = null;
+      unchanged.published.artifactRevisionIdentity =
+        unchanged.identities.revision;
+      traces['strict/T1.2-unchanged-events.json'][2].receipt.artifactRevision =
+        unchanged.identities.revision;
+    },
+  ],
+  [
+    'a changed member in the unchanged build',
+    ([, { unchanged }]) => {
+      unchanged.published.members[0].bytes++;
+    },
+  ],
+  [
+    'missing framework completion',
+    (_, traces) => {
+      traces['strict/T1.2-clean-events.json'].shift();
+    },
+  ],
+  [
+    'a commit attributed to a different supervisor with an intact receipt',
+    (_, traces) => {
+      traces['strict/T1.2-clean-events.json'][2].pid++;
+    },
+  ],
+  [
+    'a framework completion from a different session',
+    (_, traces) => {
+      traces['strict/T1.2-unchanged-events.json'][0].sessionId = 'clean';
     },
   ],
   [

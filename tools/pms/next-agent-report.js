@@ -12,11 +12,28 @@ const path = require('node:path');
 
 // T1.3. The coordinator traces are written independently of the lane summary.
 // Sessions identify runs even when the OS recycles a supervisor PID.
-async function verifyAgentReport(report, directory) {
+async function verifyAgentReport(report, directory, { node, consumerRoot }) {
   const read = async (file) =>
     JSON.parse(await fs.readFile(path.join(directory, file), 'utf8'));
   assert.equal(report.pass, true);
   assert.deepEqual(report, await read('report.json'));
+  // The matrix recorded the selected executable's version before launching
+  // the agent fixtures. A copied agent directory cannot establish its lane.
+  const matrix = await read('../report.json');
+  assert.equal(matrix.runtimeNode, 'v' + node);
+  assert.equal(matrix.root, consumerRoot);
+  const selected = matrix.commands.filter(
+    ({ label }) => label === 'selected-runtime',
+  );
+  assert.equal(selected.length, 1);
+  assert.equal(selected[0].code, 0);
+  assert.equal(selected[0].cwd, consumerRoot);
+  assert.deepEqual(selected[0].command, [report.runtime, '--version']);
+  // The default temporary consumer has already been removed by the matrix.
+  const root = await fs.realpath(consumerRoot).catch((error) => {
+    if (error.code === 'ENOENT') return consumerRoot;
+    throw error;
+  });
   assert.deepEqual(
     report.rows.map(({ id, mode, status, pass }) => [id, mode, status, pass]),
     [
@@ -27,7 +44,9 @@ async function verifyAgentReport(report, directory) {
   const [dev, { clean, unchanged }] = report.rows;
   const sessions = new Set();
   async function trace(cell, file, command) {
-    const { sessionId, revision } = cell.identities;
+    const { projectId, sessionId, revision } = cell.identities;
+    assert.equal(path.dirname(projectId), root, file);
+    assert.equal(revision.projectId, projectId, file);
     assert.ok(typeof sessionId === 'string' && sessionId.length > 0, file);
     assert.ok(!sessions.has(sessionId), file);
     assert.equal(revision.sessionId, sessionId, file);
@@ -39,24 +58,48 @@ async function verifyAgentReport(report, directory) {
     assert.equal(exit.command, command, file);
     assert.equal(exit.exitCode, 0, file);
     assert.equal(exit.signal, null, file);
-    assert.equal(exit.pid, cell.supervisorPid, file);
-    assert.equal(exit.sessionId, sessionId, file);
-    assert.deepEqual(exit.revision, revision, file);
+    function checkOwner(event) {
+      assert.equal(event.pid, cell.supervisorPid, file);
+      assert.equal(event.projectId, projectId, file);
+      assert.equal(event.sessionId, sessionId, file);
+      assert.deepEqual(event.revision, revision, file);
+    }
+    checkOwner(exit);
     return {
       exit,
+      events,
+      checkOwner,
       commits: events.filter(({ type }) => type === 'semantic-committed'),
     };
   }
 
-  const { exit, commits } = await trace(dev, 'dev/dev-events.json', 'dev');
+  const { exit, commits, checkOwner } = await trace(
+    dev,
+    'dev/dev-events.json',
+    'dev',
+  );
   assert.deepEqual(exit, dev.nextExit);
   assert.equal(exit.childPid, dev.serverExit.parent);
   assert.equal(dev.serverExit.code, 0);
   assert.equal(exit.generationId, dev.generationId);
   const last = commits.at(-1);
   assert.ok(last && last.sequence < exit.sequence);
+  checkOwner(last);
   assert.deepEqual(last.receipt.associationRevision, dev.identities.revision);
   assert.equal(last.receipt.generationId, dev.generationId);
+
+  assert.notEqual(dev.identities.projectId, clean.identities.projectId);
+  assert.equal(clean.identities.projectId, unchanged.identities.projectId);
+  assert.equal(clean.heldGenerationId, null);
+  const first = clean.published;
+  assert.ok(Number.isInteger(first.generationId) && first.generationId > 0);
+  assert.ok(Array.isArray(first.members) && first.members.length > 0);
+  assert.deepEqual(first.artifactRevisionIdentity, clean.identities.revision);
+  assert.equal(unchanged.heldGenerationId, first.generationId);
+  assert.deepEqual(unchanged.published, {
+    ...first,
+    association: unchanged.identities.revision,
+  });
 
   for (const [name, cell] of [
     ['clean', clean],
@@ -66,7 +109,31 @@ async function verifyAgentReport(report, directory) {
     const build = await trace(cell, file, 'build');
     assert.equal(build.commits.length, 1, file);
     const [commit] = build.commits;
+    const boundaries = build.events.filter(
+      ({ type }) => type === 'framework-build-complete',
+    );
+    assert.equal(boundaries.length, 1, file);
+    const [boundary] = boundaries;
+    build.checkOwner(boundary);
+    build.checkOwner(commit);
+    assert.equal(boundary.authority, 'public-next-onBuildComplete', file);
+    assert.deepEqual(boundary.preparedRevision, cell.identities.revision, file);
+    assert.equal(
+      commit.authority,
+      'supervisor-next-exit-zero-after-public-completion',
+      file,
+    );
+    assert.ok(boundary.sequence < build.exit.sequence, file);
     assert.ok(commit.sequence > build.exit.sequence, file);
+    assert.ok(
+      build.events.indexOf(boundary) < build.events.indexOf(build.exit),
+      file,
+    );
+    assert.ok(
+      build.events.indexOf(build.exit) < build.events.indexOf(commit),
+      file,
+    );
+    assert.equal(commit.generationId, cell.published.generationId, file);
     assert.deepEqual(
       commit.receipt.associationRevision,
       cell.identities.revision,

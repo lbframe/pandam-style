@@ -162,10 +162,13 @@ export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
 node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
 ```
 
-The aggregate check compares each lane with its saved agent report. It matches
-the dev session and both strict builds to their own coordinator traces by
-command, supervisor, session and revision. Each strict publication must follow
-the successful build exit and match the recorded receipt.
+The aggregate check binds each saved agent report to the Node version,
+executable and consumer root recorded by the lane. It matches the dev session
+and both strict builds to their coordinator traces by command, supervisor,
+project, session and revision. Each strict trace must record public framework
+completion, successful build exit and publication in that order. The clean
+build starts without a generation. The unchanged rebuild must retain its
+generation, artifact revision, digest and members in the new session.
 
 The report includes the held strict registry outcomes and four strict
 rebuild trials in idle, loaded, loaded, idle order. Each trial

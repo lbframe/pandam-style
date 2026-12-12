@@ -542,6 +542,7 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
           'node' + lane.node.split('.')[0],
           'turbopack-agent',
         ),
+        lane,
       );
       assert.deepEqual(
         lane.matrix.rows.map((row) => row.id),
