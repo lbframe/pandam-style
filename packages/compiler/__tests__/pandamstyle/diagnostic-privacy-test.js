@@ -28,7 +28,7 @@ beforeAll(() => {
   sharedFixture = openProject('valid');
 });
 
-async function observe(privateToken, input) {
+async function observe(tokenValue, input, tokenVisibility = 'private') {
   const session = sharedFixture.openPublicSession({
     projectId: 'diagnostic-privacy',
   });
@@ -43,10 +43,10 @@ async function observe(privateToken, input) {
     const definition = evaluateDefinitionText(
       sharedFixture.sharedDefinitionPath,
     );
-    if (privateToken != null) {
+    if (tokenValue != null) {
       definition.tokens.spacing.privacyProbe = {
-        value: privateToken,
-        visibility: 'private',
+        value: tokenValue,
+        visibility: tokenVisibility,
       };
       definition.recipes.privacyProbe = {
         visibility: 'private',
@@ -84,18 +84,30 @@ async function observe(privateToken, input) {
     expect(status.outcome).toBe('success');
     expect(affected.outcome).toBe('success');
     expect(describe.outcome).toBe('success');
-    expect(guessed.failure.reason).toBe('unknown-entity');
+    if (tokenValue != null && tokenVisibility === 'public') {
+      expect(guessed.outcome).toBe('success');
+    } else {
+      expect(guessed.failure.reason).toBe('unknown-entity');
+    }
     expect(vocabulary.result.page.records.length).toBeGreaterThan(0);
     const diagnostic = check.result.document.diagnostics[0];
     const candidateQuery = diagnostic?.candidatesQuery;
-    const candidates =
-      candidateQuery?.method === 'diagnostics.candidates'
-        ? await dispatch('diagnostics.candidates', {
-            rev,
-            domain: candidateQuery.domain,
-          })
-        : null;
-    if (candidates != null) expect(candidates.outcome).toBe('success');
+    const candidates = [];
+    if (candidateQuery?.method === 'diagnostics.candidates') {
+      let offset = 0;
+      do {
+        const reply = await dispatch('diagnostics.candidates', {
+          rev,
+          domain: candidateQuery.domain,
+          page: { offset, limit: 20 },
+        });
+        expect(reply.outcome).toBe('success');
+        candidates.push(reply);
+        const nextOffset = reply.page.nextOffset;
+        if (nextOffset != null) expect(nextOffset).toBeGreaterThan(offset);
+        offset = nextOffset;
+      } while (offset != null);
+    }
     const entries = [];
     if (diagnostic?.identity != null) {
       const { id, site, anchor, scope, sourceDigest } = diagnostic.identity;
@@ -190,6 +202,82 @@ test.each([
     expect(absent.check.result.document.ok).toBe(false);
     expect(present.check.result.document.ok).toBe(false);
     expect(JSON.stringify(present)).toBe(JSON.stringify(absent));
+  },
+);
+
+test.each([
+  [
+    'spacing.privacyProbe',
+    "export const value = token('spacing.privacyProbe');",
+  ],
+  [
+    'spacing.privacyProbe',
+    "const id = 'spacing.privacyProbe'; export const value = token(id);",
+  ],
+  ['constructor', "export const value = token('constructor');"],
+])(
+  'residual token %s is denied with public discovery for %s',
+  async (id, source) => {
+    const absent = await observe(null, source);
+    const control = await observe(null, source);
+    const present = await observe('7px', source);
+    for (const { check, compact } of [absent, present]) {
+      for (const reply of [check, compact]) {
+        expect(reply.outcome).toBe('constraint-violation');
+        const { document } = reply.result;
+        expect(document.ok).toBe(false);
+        expect(document.diagnosticsTotal).toBe(1);
+        expect(document.diagnostics[0]).toMatchObject({
+          code: 'PMS_UNKNOWN_TOKEN',
+          rule: 'registry.tokens',
+          context: { tokenId: id },
+          fixes: [{ kind: 'use-declared-token', applicability: 'placeholder' }],
+          expected: {
+            domain: {
+              kind: 'token',
+              scope: 'consumer-visible',
+              complete: true,
+            },
+          },
+        });
+        expect(document.diagnostics[0].context).not.toHaveProperty('property');
+      }
+    }
+    const domain = absent.check.result.document.diagnostics[0].expected.domain;
+    const records = absent.candidates.flatMap(
+      ({ result }) => result.page.records,
+    );
+    expect(records).toHaveLength(domain.total);
+    expect(records).toEqual(
+      expect.arrayContaining([
+        { value: 'spacing.md' },
+        { value: 'colors.text.primary' },
+      ]),
+    );
+    expect(records).not.toContainEqual({ value: 'spacing.privacyProbe' });
+    expect(records).not.toContainEqual({ value: 'colors.gray.900' });
+    expect(JSON.stringify(control)).toBe(JSON.stringify(absent));
+    expect(JSON.stringify(present)).toBe(JSON.stringify(absent));
+  },
+);
+
+test.each([
+  ['spacing.md', 'private'],
+  ['colors.text.primary', 'private'],
+  ['spacing.privacyProbe', 'public'],
+])(
+  'a public residual token %s still validates',
+  async (id, probeVisibility) => {
+    const result = await observe(
+      '7px',
+      `export const value = token('${id}');`,
+      probeVisibility,
+    );
+    for (const reply of [result.check, result.compact]) {
+      expect(reply.outcome).toBe('success');
+      expect(reply.result.document.ok).toBe(true);
+      expect(reply.result.document.diagnosticsTotal).toBe(0);
+    }
   },
 );
 

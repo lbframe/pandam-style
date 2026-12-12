@@ -107,6 +107,22 @@ for (const command of ['dev', 'build']) {
 
         const descriptor = current(owner);
         revision = descriptor.associationRevision;
+        assert.match(descriptor.designSystem.registryDigest, /^[0-9a-f]{16}$/);
+        const { discovery } = attaches[0].identities;
+        assert.equal(discovery?.schemaVersion, 1);
+        assert.match(discovery.digest, /^[0-9a-f]{64}$/);
+        const publicIdentities = {
+          projectId: owner.projectId,
+          sessionId: owner.sessionId,
+          revision,
+          designSystem: {
+            systemId: descriptor.designSystem.systemId,
+            registryDigest: null,
+          },
+          discovery: { schemaVersion: 1, digest: discovery.digest },
+        };
+        for (const reply of attaches)
+          assert.deepEqual(reply.identities, publicIdentities);
         assert.equal(descriptor.accepted, command === 'dev');
         const stateFile = item.file('.generated.pms-state.json');
         assert.equal(fs.existsSync(stateFile), command === 'dev');
@@ -133,18 +149,7 @@ for (const command of ['dev', 'build']) {
             clients.map(async (call) => {
               const status = await call('session.status', {});
               assert.equal(status.outcome, 'success');
-              // AG-03.2 adds the discovery identity to every reply; its digest
-              // is computed by the owner, so check its shape here.
-              const { discovery } = status.identities;
-              assert.equal(discovery?.schemaVersion, 1);
-              assert.match(discovery.digest, /^[0-9a-f]{64}$/);
-              assert.deepEqual(status.identities, {
-                projectId: owner.projectId,
-                sessionId: owner.sessionId,
-                revision,
-                designSystem: descriptor.designSystem,
-                discovery,
-              });
+              assert.deepEqual(status.identities, publicIdentities);
               assert.equal(
                 status.result.generationId,
                 descriptor.generationId ?? null,
@@ -152,6 +157,12 @@ for (const command of ['dev', 'build']) {
               const check = await call('check', { rev: revision });
               assert.equal(check.outcome, 'success');
               assert.deepEqual(check.identities, status.identities);
+              assert.equal(check.result.document.ok, true);
+              assert.deepEqual(check.result.document.revision, revision);
+              assert.deepEqual(
+                check.result.document.designSystem,
+                publicIdentities.designSystem,
+              );
             }),
           );
         } finally {

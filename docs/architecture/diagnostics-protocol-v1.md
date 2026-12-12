@@ -182,18 +182,21 @@ design system, and unavailable evidence. A caller can page the
 comparison by resending the baseline with `page.offset` set to the returned
 `page.nextOffset`. The response never repeats the baseline entries.
 
-Consumer lookups give private and absent tokens the same diagnostic. Recipe
-provenance uses slots from public recipes only. Agent consultations use a null
-registry digest, and the `check` document uses a null artifact digest. Audit
-consultations expose availability, coverage and freshness status with null
-byte counts and digests. The materialization receipt retains its attestation
-under its own grant. Generated files and the CLI build report have their own
-publication contracts and still carry their artifact identities.
+Consumer lookups give private and absent tokens the same diagnostic, including
+`PMS_UNKNOWN_TOKEN` with rule `registry.tokens` for a residual `token()` call.
+Without a property, its `expected.domain` lists public tokens for discovery
+and its `use-declared-token` fix has placeholder applicability. Recipe
+provenance uses slots from public recipes only. For a current design system,
+agent consultations carry the revision's public `identities.discovery` and
+use a null registry digest. The agent's `check` document uses a null artifact
+digest. Audit consultations expose availability, coverage and freshness status
+with null byte counts and digests. The materialization receipt retains its
+attestation under its own grant. Generated files and the CLI build report have
+their own publication contracts and still carry their artifact identities.
 
-Unknown tokens and token-category mismatches in consumer files carry a
-placeholder repair and a discovery list of public tokens selected by the
-property's allowed categories. Use the same `expected` selector to page that
-list.
+A consumer token diagnostic that names a property carries a placeholder repair.
+Its discovery list uses the public tokens from the property's allowed
+categories. Use the `expected` selector to page either discovery list.
 
 For these records a `placeholder` describes an edit whose content requires
 validation. Discovery is reported through `expected.domain`, with entries, kind,
