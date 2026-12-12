@@ -148,7 +148,10 @@ import {
   relativeToCwd,
   walkFiles,
 } from './fresh';
-import { compileFile } from '../../frontend/babel/compile-file';
+import {
+  compileFile,
+  resolveBabelTargets,
+} from '../../frontend/babel/compile-file';
 import { cssSourceMap } from '../../artifacts/css/source-map';
 import {
   clearModuleCache,
@@ -2149,6 +2152,7 @@ export function createProjectSession(config) {
     tally.clear();
     const active = {
       revisionId: ++state.revisionId,
+      babelTargets: resolveBabelTargets(),
       scan: new Map(),
       dirty: new Set(),
       invalid: new Set(),
@@ -2680,6 +2684,10 @@ export function createProjectSession(config) {
         analyseCoveredFiles(closure, active),
       );
       active.analysisCoverage = analysis.coverage;
+      active.usageCoverage = {
+        covered: analysis.coveredFiles,
+        clean: analysis.outputs.map(({ file }) => file),
+      };
       active.coverageStage = 'analysed';
       if (analysis.failures.length > 0) throw new PmsError(analysis.failures);
       if (!analysis.consistency.ok) {
@@ -2944,6 +2952,7 @@ export function createProjectSession(config) {
             state.designSystem,
             cfg.engineOptions,
             cfg.rootDir,
+            active.babelTargets,
           );
         } catch (err) {
           if (err != null && Array.isArray(err.diagnostics)) {
@@ -4871,6 +4880,44 @@ export function createProjectSession(config) {
       return state.designSystemCurrent ? state.designSystem.snapshot : null;
     },
 
+    _candidateInputs() {
+      const {
+        rootDir,
+        roots,
+        outDir,
+        designSystemFile,
+        useCSSLayers,
+        engineOptions,
+        targets,
+      } = state.config;
+      return {
+        config: {
+          rootDir,
+          roots,
+          outDir,
+          designSystemFile,
+          useCSSLayers,
+          engineOptions,
+          targets,
+        },
+        definition: state.config.definition,
+        definitionVersion: state.designSystem.version,
+        targetsDigest: state.targetResolution.record.digest,
+        babelTargets: state.active.babelTargets,
+        sourceHashes: (function* () {
+          for (const [file, entry] of state.fileStates) {
+            if (
+              entry.sourceHash != null &&
+              !isWithinProjectRoot(outDir, file)
+            ) {
+              yield [file, entry.sourceHash];
+            }
+          }
+        })(),
+        hostSourceOverlays: state.hostSourceOverlays,
+      };
+    },
+
     /**
      * One page of the current revision's affected list, recomputed (AG-01.1).
      *
@@ -4928,6 +4975,22 @@ export function createProjectSession(config) {
           ? canonicalAuditMeta(canonicalAuditOf(active))
           : null,
       };
+    },
+
+    /** Read only units confirmed by the active revision's analysis. */
+    _usageFacts() {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const { covered, clean } = active.usageCoverage;
+      const cleanKeys = new Set(clean);
+      return covered
+        .filter((file) => file !== state.generatedModulePath)
+        .map((file) => ({
+          file,
+          units: cleanKeys.has(file)
+            ? state.fileStates.get(file).semanticUnits
+            : null,
+        }));
     },
 
     /**
