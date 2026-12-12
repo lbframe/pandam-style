@@ -72,10 +72,11 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/agent'),
     slug: 'agent',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|bin\/pandamstyle-agent\.js|src\/(?:cli|invocation|run|stage)\.js)$/,
+      /^(?:package\.json|README\.md|LICENSE|bin\/pandamstyle-agent\.js|lib\/transport-fallback\.js|src\/(?:cli|invocation|run|stage)\.js)$/,
     requiredFiles: [
       'README.md',
       'bin/pandamstyle-agent.js',
+      'lib/transport-fallback.js',
       'src/cli.js',
       'src/invocation.js',
       'src/run.js',

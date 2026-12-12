@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import fallback from '../lib/transport-fallback.js';
+
 const stdout = process.stdout;
 const stderr = process.stderr;
 const writeStdout = stdout.write.bind(stdout);
@@ -33,11 +35,6 @@ function cancel(signal) {
 }
 process.on('SIGINT', cancel);
 process.on('SIGTERM', cancel);
-
-// Canonical bytes of the SDK's internalTransportError(), pinned by the
-// package test so an import failure can still return a compiler envelope.
-const fallback =
-  '{"protocol":"pandamstyle-agent","protocolVersion":1,"outcome":"internal-error","identities":{},"result":null,"diagnostics":[{"schemaVersion":1,"code":"PMS_INTERNAL","severity":"error","phase":"agent","rule":"agent.internal-error","message":"Internal compiler error.","source":{"file":null,"line":null,"column":null,"endLine":null,"endColumn":null,"label":null},"location":{"file":null,"line":null,"column":null,"endLine":null,"endColumn":null,"label":null},"role":null,"context":{"reason":"unclassified","errorClass":"Error"},"expected":{"category":null,"visibility":null,"static":null,"domain":null},"candidates":[],"candidatesTotal":0,"candidatesTruncated":false,"candidatesQuery":{"method":"candidateTokens","category":null,"offset":0,"limit":32,"revision":null},"repair":{"kind":"unknown","applicable":false,"target":null,"expected":{"category":null,"visibility":null,"static":null,"domain":null},"reason":"no safe structured repair is available"},"autofix":null,"affectedRegion":{"file":null,"namespace":null,"property":null,"conditionPath":[]},"coverage":{"analysed":false,"origin":null,"failed":false},"revision":null}],"diagnosticsTotal":1,"diagnosticsTruncated":false,"failure":{"stage":"execution","reason":"unclassified","precondition":null,"capability":null,"retry":"never"},"references":[],"view":"compact","page":null,"withheld":[],"limits":{"maxResponseBytes":262144,"responseBytes":1435,"floor":74252,"frameMax":66060}}';
 
 const EVENTS = new Set([
   'sdk-load-failed',

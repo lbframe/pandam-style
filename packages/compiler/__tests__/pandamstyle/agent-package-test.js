@@ -19,8 +19,10 @@ const FIXTURES = path.join(__dirname, 'fixtures');
 
 const CONSUMER = `
 import assert from 'node:assert/strict';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import definition from './_shared/design.pms.config.mjs';
 import { createProjectSession } from '@pandamstyle/compiler';
 import * as agent from '@pandamstyle/compiler/agent';
@@ -46,6 +48,7 @@ assert.deepEqual(parseInvocation([
 await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'),
   { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 const rootDir = path.resolve('valid');
+const executable = 'node_modules/.bin/pandamstyle-agent';
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
   await session.initialize();
@@ -68,9 +71,7 @@ try {
       }, { capability });
       assert.equal(attached.identities.sessionId, session.sessionId);
       const revision = attached.identities.revision;
-      const { execFile } = await import('node:child_process');
-      const { promisify } = await import('node:util');
-      const { stdout, stderr } = await promisify(execFile)('node_modules/.bin/pandamstyle-agent',
+      const { stdout, stderr } = await promisify(execFile)(executable,
         ['check', '--project', rootDir, '--rev', 'session']);
       const checked = await workspace.dispatch({
         operation: 'check', protocolVersion: 1, input: { rev: revision },
@@ -88,6 +89,32 @@ try {
   }
 } finally {
   await session.close();
+}
+
+const refused = spawnSync(executable, ['discover', '--owner', 'standalone']);
+assert.ifError(refused.error);
+assert.equal(refused.status, 20);
+assert.equal(refused.signal, null);
+assert.deepEqual(refused.stderr, Buffer.alloc(0));
+assert.deepEqual(refused.stdout, Buffer.from(JSON.stringify(
+  client.invalidTransportRequest('schema-enum', ['argv', 'owner']),
+) + '\\n'));
+
+const compiler = 'node_modules/@pandamstyle/compiler';
+const expected = Buffer.from(JSON.stringify(client.internalTransportError()) + '\\n');
+fs.renameSync(compiler, 'compiler-unavailable');
+try {
+  const failed = spawnSync(executable, ['discover']);
+  assert.ifError(failed.error);
+  assert.equal(failed.status, 26);
+  assert.equal(failed.signal, null);
+  assert.deepEqual(failed.stdout, expected);
+  assert.deepEqual(failed.stderr, Buffer.from(JSON.stringify({
+    log: 'pandamstyle-agent', v: 1, event: 'sdk-load-failed',
+    errorClass: 'Error', code: null, frames: [], framesDropped: 0,
+  }) + '\\n'));
+} finally {
+  fs.renameSync('compiler-unavailable', compiler);
 }
 `;
 
@@ -232,6 +259,7 @@ testOnLinux(
         'LICENSE',
         'README.md',
         'bin/pandamstyle-agent.js',
+        'lib/transport-fallback.js',
         'package.json',
         'src/cli.js',
         'src/invocation.js',
