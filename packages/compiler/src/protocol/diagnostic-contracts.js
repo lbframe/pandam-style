@@ -146,6 +146,73 @@ const contracts = new Map([
     },
   ],
   [
+    'PMS_FORBIDDEN_STYLE_CHANNEL/profile.closed.style-channel',
+    {
+      phases: ['coverage', 'imports'],
+      subject: ['attribute', 'source', 'form'],
+      reason: 'forbidden-style-channel',
+      cause: established('composition'),
+      kind: 'remove-the-channel',
+      target: ['attribute', 'source', 'form'],
+      step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_UNVERIFIED_JSX_SPREAD/profile.closed.jsx-spread',
+    {
+      phases: ['coverage'],
+      subject: [],
+      reason: 'unproven-jsx-spread',
+      cause: {
+        class: null,
+        confidence: 'ambiguous',
+        alternatives: ['composition', 'compiler-capability'],
+      },
+      kind: 'spread-proven-props',
+      target: [],
+      step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/conditions.named-only',
+    {
+      phases: ['policy'],
+      subject: ['namespace', 'property', 'condition'],
+      group: ({ condition }) => ['condition', condition],
+      vocabulary: 'condition',
+      kind: 'use-declared-condition',
+      list: 'condition',
+      target: ['namespace', 'property', 'condition'],
+      step: 'discover',
+      validate: true,
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/patterns.constrained-domain',
+    {
+      phases: ['patterns'],
+      subject: ['patternId', 'parameter', 'condition'],
+      group: ({ condition }) => ['condition', condition],
+      vocabulary: 'condition',
+      kind: 'use-declared-condition',
+      list: 'condition',
+      target: ['patternId', 'parameter', 'condition'],
+      step: 'discover',
+      validate: true,
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/registry.themes',
+    {
+      phases: ['transform'],
+      subject: ['themeName'],
+      reason: 'site-admissibility-unproven',
+      kind: 'unknown',
+      target: ['themeName'],
+      step: 'discover',
+    },
+  ],
+  [
     'PMS_TARGET_CAPABILITY_UNKNOWN/targets.capability.evidence',
     {
       subject: ['feature', 'profile'],
@@ -200,7 +267,10 @@ function identityOf(record, contract, diagnostic, sourceDigestOf) {
     schemaVersion: 1,
     id: recordInfo([1, site, code, rule, subject]).sha256,
     site,
-    group: null,
+    group:
+      contract.group == null
+        ? null
+        : recordInfo([1, scope.kind, contract.group(context)]).sha256,
     anchor,
     scope,
     sourceDigest: sourceDigestOf?.(file) ?? null,
@@ -283,28 +353,57 @@ export function actionableDiagnostic(record, diagnostic, options) {
   const contract = contracts.get(`${code}/${rule}`);
   // The added projection admits only consumer source facts. Definitions need
   // typed, audience-safe references before their facts can feed an identity.
-  if (contract == null || role !== 'page' || context.enforcement === 'advisory')
+  if (
+    contract == null ||
+    (contract.phases != null && !contract.phases.includes(record.phase)) ||
+    role !== 'page' ||
+    context.enforcement === 'advisory'
+  )
     return null;
 
   const target = Object.fromEntries(
     contract.target.map((key) => [key, context[key] ?? null]),
   );
-  const discovered = contract.discover?.(record, options);
-  const validated =
-    contract.validate && Array.isArray(diagnostic.validatedValues)
+  const vocabulary =
+    contract.vocabulary == null || !record.coverage.analysed
+      ? null
+      : options.repairDomain?.({ kind: contract.vocabulary });
+  const discovered =
+    contract.list === 'condition'
+      ? vocabulary
+      : contract.discover?.(record, options);
+  const validatedValues =
+    contract.validate &&
+    Array.isArray(diagnostic.validatedValues) &&
+    (contract.vocabulary == null || vocabulary != null)
       ? diagnostic.validatedValues
       : null;
+  const proof =
+    vocabulary != null && validatedValues != null
+      ? new Set(validatedValues)
+      : null;
+  const validated =
+    proof == null
+      ? validatedValues
+      : vocabulary.filter((value) => proof.has(value));
+  const emptyDomain =
+    contract.vocabulary != null &&
+    (vocabulary?.length === 0 || validated?.length === 0);
   const applicability =
     validated?.length > 0
       ? 'valid-choice'
-      : contract.kind === 'unknown'
+      : emptyDomain || contract.kind === 'unknown'
         ? 'not-applicable'
         : 'placeholder';
-  const unavailable = applicability === 'not-applicable' ? 'unknown' : null;
+  const unavailable = emptyDomain
+    ? 'empty-domain'
+    : applicability === 'not-applicable'
+      ? 'unknown'
+      : null;
   const domain =
     validated?.length > 0
       ? { list: 'fix', values: validated }
-      : discovered == null
+      : discovered == null || emptyDomain
         ? null
         : { list: 'expected', values: discovered };
   const reference =
@@ -335,6 +434,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
     domain: domain?.list === 'expected' ? { ...list, entries: prefix } : null,
   };
   if (contract.list === 'token') expected.visibility = 'public';
+  if (contract.vocabulary != null) expected.category = null;
   if (diagnostic.phase === 'targets') {
     expected.states = diagnostic.expected?.states ?? [];
     expected.profile = context.profile ?? null;
@@ -356,6 +456,23 @@ export function actionableDiagnostic(record, diagnostic, options) {
   // The canonical list has a single read path; avoid keeping an unbounded
   // duplicate in either the legacy context or the compatibility repair.
   const { admitted: _admitted, ...publicContext } = context;
+  const reason =
+    contract.vocabulary == null
+      ? contract.reason
+      : validated?.length > 0
+        ? 'undeclared-condition'
+        : vocabulary?.length === 0
+          ? 'empty-vocabulary'
+          : validated?.length === 0
+            ? 'no-admissible-entry'
+            : 'site-admissibility-unproven';
+  const step = !emptyDomain
+    ? applicability === 'valid-choice' && contract.list === 'condition'
+      ? 'edit-source'
+      : contract.step
+    : vocabulary?.length === 0
+      ? 'request-extension'
+      : 'report';
   return {
     ...record,
     context: publicContext,
@@ -387,10 +504,11 @@ export function actionableDiagnostic(record, diagnostic, options) {
       ...(contract.cause ??
         (applicability === 'valid-choice'
           ? established('composition')
-          : discovered?.length === 0 && contract.list === 'recipe'
+          : vocabulary?.length === 0 ||
+              (discovered?.length === 0 && contract.list === 'recipe')
             ? established('project-vocabulary')
             : unknown)),
-      reason: contract.reason,
+      reason,
       exhaustive: false,
     },
     fixes: [fix],
@@ -398,7 +516,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
       ...(applicability === 'valid-choice'
         ? [{ step: 'choose-candidate' }]
         : []),
-      { step: contract.step },
+      { step },
     ],
     identity: identityOf(record, contract, diagnostic, options.sourceDigestOf),
     relations: [],

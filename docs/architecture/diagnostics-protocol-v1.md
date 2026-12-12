@@ -164,7 +164,8 @@ The selected page diagnostics below carry additive `cause`, `fixes`, `next`,
 `identity` and `relations` fields. The contract is selected by code and rule.
 Consumers can use `fixes` when present and treat a record without that field as
 a legacy diagnostic. `relations` is empty pending producer evidence for a causal
-edge. A structural identity names a bound import or module-scope recipe axis.
+edge. A structural identity names a bound import, a module-scope recipe axis,
+or a unique condition key in a module-scope `create()` or pattern initializer.
 Changing an import request changes its ID and preserves its site when the
 declared bindings stay the same. Changing a bound recipe axis changes the site.
 A position identity is evidence only for the same file text. A null identity
@@ -207,6 +208,25 @@ can page both lists using `diagnostics.candidates` with
 revision. The legacy selector without `list` still selects a token category. The
 first fix supplies the compatibility `repair` and substitution prefix.
 Validation at a site grants no source-edit capability, and `autofix` stays null.
+
+The closed style-channel rule exposes `remove-the-channel` as a placeholder
+in both `imports` and `coverage`. Its target identifies the stylesheet request
+and loading form or the rejected JSX attribute. Attribute sites and stylesheet
+loads without bindings use position identities. An unverified JSX spread also
+uses a position identity. Its cause is ambiguous between composition and
+compiler capability. It offers the `spread-proven-props` placeholder without
+claiming a causal relation to another diagnostic.
+
+An unknown condition in a property map, underscore block or responsive pattern
+parameter carries the consumer file, role and local coverage. A unique authored
+key can yield a `condition` fix domain. Its candidates come from the public
+snapshot and must pass the applicable style or pattern checks and the target
+evaluation of the resulting CSS. A candidate may not overwrite an existing
+key. An unresolved edit site gets a public discovery domain and a placeholder.
+An empty substitution domain makes the repair unavailable. An empty public
+vocabulary supports requesting an extension. Each `valid-choice` offers
+`choose-candidate` followed by `edit-source`. Unknown theme accesses using
+the same code guide theme discovery without contributing condition candidates.
 
 Registry diagnostics in the `definition.tokens.*`, `definition.themes.*`,
 `definition.conditions.*` and `definition.recipes.*` families use the

@@ -167,6 +167,7 @@ function expandValue(
   value,
   registry,
   source,
+  namespace,
   refKind,
   diagnose,
   diagnostics,
@@ -196,8 +197,10 @@ function expandValue(
             message: `Unknown condition "${cond}" on ${property}.`,
             source,
             context: {
+              namespace,
               property,
               condition: condName,
+              conditionPath: [condName],
               admitted:
                 registry.vocabularyDomains?.conditionNames ??
                 Object.keys(registry.conditions),
@@ -478,7 +481,9 @@ export function compileStyles({
               message: `Unknown condition "${condName}" (block ${key}).`,
               source: locate?.(nsName, key, null) ?? source,
               context: {
+                namespace: nsName,
                 condition: condName,
+                conditionPath: [condName],
                 admitted:
                   registry.vocabularyDomains?.conditionNames ??
                   Object.keys(registry.conditions),
@@ -551,6 +556,7 @@ export function compileStyles({
         value,
         registry,
         source,
+        nsName,
         refKind,
         diagnose,
         diagnostics,

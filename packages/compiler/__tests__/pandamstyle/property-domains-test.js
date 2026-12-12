@@ -945,12 +945,14 @@ describe('ce021-unauthorized consumer', () => {
       // An object value under a key is read as a condition map, as in Alpha
       // 1 (CE-00.2 negative CE-NEG-UNKNOWN-SELECTOR-01 records it): the
       // `propertyDomains` key and the object imitating a token reference
-      // are refused as unknown conditions, which carry no source line
-      // (existing behavior), asserted below.
-      [],
+      // are refused as unknown conditions at their respective calls.
+      [['PMS_UNKNOWN_CONDITION', 'conditions.named-only']],
       [['PMS_UNSUPPORTED_PROPERTY', 'supported-properties.unrecognized']],
       [['PMS_UNKNOWN_TOKEN', 'registry.tokens']],
-      [],
+      [
+        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
+        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
+      ],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
     ]);
     expect(
