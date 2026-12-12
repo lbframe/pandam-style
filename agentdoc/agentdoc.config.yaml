@@ -165,8 +165,8 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "The Next adapter source and exported options use public compiler/session and host-bridge interfaces with revision-bound artifacts. The Linux webpack build tests exercise unchanged reuse, rejection before and after the publication commit, bounded close with active and idle clients, and three SIGKILL boundaries. C3 binds the disk inventory to the receipt through the canonical reader. C4 observes the failing hook or the Next prerender diagnostic. Section 6.2 records the observed publication and discovery outcomes."
-    reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected build cells before repinning."
+    reason: "The Next adapter source and exported options use public compiler/session and host-bridge interfaces with revision-bound artifacts. Linux webpack build tests exercise unchanged reuse, rejection before and after commit, bounded close with active and idle clients, and three SIGKILL boundaries. C3 binds disk inventory to the receipt through the canonical reader. C4 observes the failing hook or Next prerender diagnostic. Section 6.2 records publication and discovery outcomes. T2.5 correlates published edit broadcasts with receipt on the original HMR socket before measuring audit silence."
+    reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected dev or build cells before repinning."
     evidence:
       - path: packages/next/src/index.js
         sha256: 66131d3ba25feed48a30dd2980944fe150077b75d094a100988854b0ddb65e98
@@ -177,7 +177,9 @@ reviewedOverrides:
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/webpack-owner.test.js
-        sha256: d6011f66e7ded65eea73fe5b42064fd10c8754952b03fb24b67bb2a439d8df49
+        sha256: 71a590d979a72515cf4d4208d525b56f8f6b3cc155bc670e7bebe7dd532e8776
+      - path: packages/next/test/fixtures/webpack-owner/preload.cjs
+        sha256: 0ff49e1b68eccd8f55d26dc2fb8e8ec49360bbed74766ba8797d0342da77323e
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
         sha256: 803603a384207503d8361e3e54730ab551cbd8194f23ee9e4fba7a48a0dff4a5
       - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs
