@@ -21,6 +21,10 @@ class CompilerIdentityError extends Error {
   }
 }
 
+export function compilerRequestKey(parent, kind, request) {
+  return canonicalJson([parent, kind, request]);
+}
+
 // The worker will supply the answers of the default loader steps, including
 // failed resolutions, and the actual source returned by the load step.
 export function createCompilerLoadLedger({
@@ -41,7 +45,7 @@ export function createCompilerLoadLedger({
     if (expected == null) observed.set(key, result);
   }
   function resolution(parent, kind, request, result) {
-    const key = canonicalJson([parent, kind, request]);
+    const key = compilerRequestKey(parent, kind, request);
     bind(
       key,
       typeof result === 'string'
