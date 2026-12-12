@@ -419,135 +419,289 @@ test(
   },
 );
 
-test(
-  'N5 waits for the real Rsbuild watcher and HMR before allowing bridge writes',
-  linux,
-  async (t) => {
-    const fixture = await makeFixture(t);
-    const watched = path.join(fixture.dir, 'watched');
-    const runtime = path.join(watched, 'runtime');
-    await fs.mkdir(watched);
-    // Watch the existing parent and place the candidate directly below it.
-    await fs.mkdir(runtime, { mode: 0o700 });
-    process.env.XDG_RUNTIME_DIR = runtime;
-    const candidate = path.join(runtime, 'pandamstyle');
-    const client = workspace(t, fixture, candidate);
-    const core = import.meta.resolve('@rsbuild/core');
-    const {
-      chokidar_namespaceObject: { default: chokidar },
-    } = await import(new URL('./chokidar.js', core));
-    const watch = chokidar.watch;
-    let ready;
-    chokidar.watch = (...args) => {
-      const watcher = watch(...args);
-      if (args[0].includes(watched)) ready = once(watcher, 'ready');
-      return watcher;
-    };
-    t.after(() => {
-      chokidar.watch = watch;
-    });
-    const entered = [];
-    const gates = [];
-    const observedRoots = [];
-    let removeWatchRoot = false;
-    wrapAgentEntry(t, async (startBridge, options) => {
-      const gate = Promise.withResolvers();
-      gates.push(gate);
-      observedRoots.push(
-        options.watchRoots.filter((dir) =>
-          candidate.startsWith(dir + path.sep),
-        ),
-      );
-      entered.push(true);
-      await gate.promise;
-      return startBridge({
-        ...options,
-        watchRoots: options.watchRoots.filter(
-          (dir) => !removeWatchRoot || dir !== watched,
-        ),
+async function runtimeState(directory) {
+  const { dev, ino, mode, mtimeNs, ctimeNs } = await fs.stat(directory, {
+    bigint: true,
+  });
+  return { dev, ino, mode, mtimeNs, ctimeNs };
+}
+
+for (const root of ['publicDir', 'dev.watchFiles']) {
+  test(
+    `N5 T6.2/T6.3 observes the external Rsbuild ${root}`,
+    linux,
+    async (t) => {
+      const fixture = await makeFixture(t);
+      const watched = path.join(fixture.dir, 'watched');
+      const runtime = path.join(watched, 'runtime');
+      await fs.mkdir(watched);
+      await fs.mkdir(runtime, { mode: 0o700 });
+      // Detect even a transient mkdir/rmdir in the runtime parent.
+      const past = new Date('2000-01-01T00:00:00Z');
+      await fs.utimes(runtime, past, past);
+      const initialRuntime = await runtimeState(runtime);
+      process.env.XDG_RUNTIME_DIR = runtime;
+      const candidate = path.join(runtime, 'pandamstyle');
+      const client = workspace(t, fixture, candidate);
+      const witness = path.join(watched, 'witness.txt');
+      const core = import.meta.resolve('@rsbuild/core');
+      const {
+        chokidar_namespaceObject: { default: chokidar },
+      } = await import(new URL('./chokidar.js', core));
+      const watch = chokidar.watch;
+      let activeObservation;
+      chokidar.watch = (paths, options) => {
+        const watcher = watch(paths, options);
+        const cwd = options?.cwd ?? process.cwd();
+        if (
+          [paths].flat().some((entry) => path.resolve(cwd, entry) === watched)
+        ) {
+          const current = activeObservation;
+          current.watcher = watcher;
+          watcher.once('ready', () => {
+            current.ready = true;
+          });
+          watcher.on('all', (kind, file) => {
+            current.events.push({ kind, file: path.resolve(cwd, file) });
+          });
+        }
+        return watcher;
+      };
+      t.after(() => {
+        chokidar.watch = watch;
       });
-    });
-    t.after(() => {
-      for (const gate of gates) gate.resolve();
-    });
-    const config = {
-      server: {
-        host: '127.0.0.1',
-        port: 0,
-        publicDir: { name: watched, watch: true },
-      },
-      dev: { client: { path: '/_pms_hmr' } },
-    };
-    for (const allow of [false, true]) {
-      removeWatchRoot = allow;
-      const index = Number(allow);
-      const { run, server } = await start(t, fixture, { config });
-      let socket;
-      try {
-        await waitFor(() => entered[index], 'the bridge write barrier');
-        assert.ok(
-          ready,
-          'no Rsbuild watcher was opened for the external directory',
-        );
-        await ready;
-        const { webSocketToken } = Object.values(server.environments)[0]
-          .context;
-        socket = new WebSocket(
-          `ws://127.0.0.1:${server.httpServer.address().port}/_pms_hmr?token=${webSocketToken}`,
-        );
+      let register;
+      const resolutions = wrapAgentEntry(t, (...args) => register(...args));
+      const isPublicDir = root === 'publicDir';
+      const config = {
+        server: {
+          host: '127.0.0.1',
+          port: 0,
+          publicDir: isPublicDir ? { name: watched, watch: true } : false,
+        },
+        dev: {
+          client: { path: '/_pms_hmr' },
+          watchFiles: isPublicDir
+            ? []
+            : [
+                {
+                  paths: path.relative(process.cwd(), watched),
+                  type: 'reload-page',
+                },
+              ],
+        },
+      };
+      let baseline;
+      for (const phase of ['baseline', 'refused', 'control']) {
+        const disabled = phase === 'baseline';
+        const control = phase === 'control';
+        const gate = Promise.withResolvers();
+        const attempts = [];
+        const compiles = [];
         const messages = [];
-        socket.addEventListener('message', ({ data }) =>
-          messages.push(JSON.parse(data).type),
-        );
-        await once(socket, 'open');
-        // Positive control, before allowing registration.
-        await fs.writeFile(
-          path.join(watched, `witness-${index}.txt`),
-          'witness',
-        );
-        await waitFor(
-          () => messages.includes('full-reload'),
-          'a watcher-driven full-reload',
-        );
-        messages.length = 0;
-        assert.deepEqual(observedRoots[index], [watched]);
-        gates[index].resolve();
-        await waitFor(
-          () => settled(run).length,
-          'the compile after registration',
-        );
-        if (allow) {
-          outcome(await client.attach(), 'success');
-          assert.equal((await files(candidate)).length, 3);
-          await waitFor(
-            () => messages.includes('full-reload'),
-            'the reload caused by bridge entries',
+        let registrationReady;
+        let socket;
+        const observation = { events: [] };
+        activeObservation = observation;
+        register = async (startBridge, options) => {
+          attempts.push(options.watchRoots);
+          await gate.promise;
+          registrationReady =
+            observation.ready && socket?.readyState === WebSocket.OPEN;
+          return startBridge(
+            control
+              ? {
+                  ...options,
+                  watchRoots: options.watchRoots.filter(
+                    (dir) => path.resolve(dir) !== watched,
+                  ),
+                }
+              : options,
           );
-        } else {
-          outcome(await client.attach(), 'owner-required', 'owner-absent');
-          assert.deepEqual(await files(runtime), []);
-          assert.deepEqual(run.warnings.map(JSON.parse), [
-            {
-              pandamstyle: 'agent-bridge',
-              started: false,
-              reason: 'runtime-dir-overlap',
-            },
-          ]);
-          await delay(200);
+        };
+        const run = await host(fixture, 'development', {
+          config,
+          options: { agent: disabled ? false : undefined },
+          setup(api) {
+            if (disabled) {
+              // Give the reference socket the same view of the first compile.
+              api.onAfterCreateCompiler(({ compiler }) => {
+                compiler.hooks.watchRun.tapPromise(
+                  'watch-baseline',
+                  () => gate.promise,
+                );
+              });
+            }
+            api.onAfterDevCompile(({ stats }) => {
+              compiles.push(stats.hasErrors());
+            });
+          },
+        });
+        let server;
+        try {
+          ({ server } = await run.instance.startDevServer());
+          if (!disabled)
+            await waitFor(() => attempts.length, 'the bridge write barrier');
+          await waitFor(
+            () => observation.ready,
+            'the external Rsbuild watcher ready event',
+          );
+          const { watcher } = observation;
+          const cwd = watcher.options.cwd ?? process.cwd();
+          assert.ok(
+            Object.keys(watcher.getWatched()).some(
+              (dir) => path.resolve(cwd, dir) === runtime,
+            ),
+          );
+          const { webSocketToken } = Object.values(server.environments)[0]
+            .context;
+          socket = new WebSocket(
+            `ws://127.0.0.1:${server.httpServer.address().port}/_pms_hmr?token=${webSocketToken}`,
+          );
+          socket.addEventListener('message', ({ data }) =>
+            messages.push(JSON.parse(data).type),
+          );
+          await once(socket, 'open', { signal: t.signal });
+          if (!disabled) {
+            assert.equal(attempts.length, 1);
+            const protectedRoots = [
+              fixture.root,
+              path.join(fixture.root, '.pandamstyle'),
+              ...attempts[0],
+            ];
+            assert.deepEqual(
+              [
+                ...new Set(protectedRoots.map((dir) => path.resolve(dir))),
+              ].filter(
+                (dir) =>
+                  candidate === dir || candidate.startsWith(dir + path.sep),
+              ),
+              [watched],
+            );
+          }
+          assert.deepEqual(await fs.readdir(runtime), []);
+          assert.deepEqual(observation.events, []);
           assert.ok(
             !messages.includes('full-reload'),
             JSON.stringify(messages),
           );
+          gate.resolve();
+          const first = await waitFor(
+            () => settled(run)[0],
+            'the compile after the bridge decision',
+          );
+          await waitFor(
+            () => messages.includes('ok'),
+            'successful compilation on HMR',
+          );
+          if (disabled) {
+            assert.equal(resolutions(), 0);
+            assert.equal(attempts.length, 0);
+          } else {
+            assert.equal(
+              registrationReady,
+              true,
+              'watcher and HMR ready at bridge start',
+            );
+          }
+          assert.deepEqual(
+            run.warnings.map(JSON.parse),
+            phase === 'refused'
+              ? [
+                  {
+                    pandamstyle: 'agent-bridge',
+                    started: false,
+                    reason: 'runtime-dir-overlap',
+                  },
+                ]
+              : [],
+          );
+          const reloads = () =>
+            messages.filter((type) => type === 'full-reload').length;
+          const fileEvents = () =>
+            observation.events.filter(({ kind }) =>
+              ['add', 'change', 'unlink'].includes(kind),
+            );
+          const trace = () => ({
+            compiles: [...compiles],
+            plugin: run.events.map(({ kind }) => kind).sort(),
+            hmr: messages.filter((type) => type !== 'full-reload').sort(),
+          });
+          if (control) {
+            assert.deepEqual(
+              outcome(await client.attach(), 'success').identities.revision,
+              first.revision,
+            );
+            const entries = (await fs.readdir(candidate)).map((file) =>
+              path.join(candidate, file),
+            );
+            assert.deepEqual(entries.map((file) => path.extname(file)).sort(), [
+              '.json',
+              '.key',
+              '.sock',
+            ]);
+            assert.ok(
+              (
+                await fs.lstat(entries.find((file) => file.endsWith('.sock')))
+              ).isSocket(),
+            );
+            await waitFor(() => {
+              const paths = new Set(fileEvents().map(({ file }) => file));
+              return reloads() && entries.every((entry) => paths.has(entry));
+            }, 'a reload and watcher events for the three bridge entries');
+            await delay(200);
+            assert.ok(
+              observation.events.every(
+                ({ file }) =>
+                  file === candidate || file.startsWith(candidate + path.sep),
+              ),
+              JSON.stringify(observation.events),
+            );
+            assert.equal(
+              reloads(),
+              fileEvents().length,
+              'reloads from bridge file events',
+            );
+          } else {
+            outcome(await client.attach(), 'owner-required', 'owner-absent');
+            await delay(200);
+            assert.deepEqual(await fs.readdir(runtime), []);
+            assert.deepEqual(await runtimeState(runtime), initialRuntime);
+            assert.deepEqual(observation.events, []);
+            assert.equal(reloads(), 0, JSON.stringify(messages));
+          }
+          assert.deepEqual(run.failures, []);
+          assert.deepEqual(compiles, [false]);
+          if (disabled) baseline = trace();
+          else assert.deepEqual(trace(), baseline);
+
+          if (phase === 'refused') {
+            await fs.writeFile(witness, 'witness');
+            await waitFor(
+              () =>
+                reloads() && fileEvents().some(({ file }) => file === witness),
+              'a full-reload from the post-refusal witness',
+            );
+            assert.ok(observation.events.every(({ file }) => file === witness));
+            assert.deepEqual(trace(), baseline);
+          }
+        } finally {
+          gate.resolve();
+          try {
+            socket?.close();
+            await (server ? server.close() : observation.watcher?.close());
+          } finally {
+            run.restoreSignals();
+          }
         }
-      } finally {
-        gates[index]?.resolve();
-        socket?.close();
-        await server.close();
-        run.restoreSignals();
+        assert.equal(observation.watcher.closed, true);
+        assert.equal(await leaseCount(fixture), 0);
+        assert.deepEqual(await files(candidate), []);
+        if (phase === 'refused') await fs.unlink(witness);
       }
-    }
-  },
-);
+    },
+  );
+}
 
 test(
   'Q6 dev opt-out does not resolve the agent entry or install signal handlers',

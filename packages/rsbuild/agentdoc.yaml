@@ -91,6 +91,13 @@ spec:
         path: docs/reference/compiler-api.md
         section: host-option-types
         sha256: f93561fea56924f5328ea7bf2cd9ac1f75c0d826e693281a351bb120d1a14a02
+    - id: compiler-api-rsbuild-dev-watchfiles-placement
+      key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: rsbuild-dev-watchfiles-placement
+        sha256: bc509aa289715fee45d5568b5e8893ef06597b8ee608254e7a3962ccfc7a6dd7
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
