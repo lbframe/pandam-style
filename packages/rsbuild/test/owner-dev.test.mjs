@@ -450,6 +450,7 @@ function verifyRsbuildWatchTrace(roots) {
     // Keep the reload witness outside Rspack's project-root dependency.
     const publicDir = path.join(fixture.dir, 'public');
     const witness = path.join(publicDir, 'witness.txt');
+    const stagedWitness = path.join(fixture.dir, 'witness.txt');
     await fs.mkdir(publicDir);
     const core = import.meta.resolve('@rsbuild/core');
     const {
@@ -677,7 +678,10 @@ function verifyRsbuildWatchTrace(roots) {
         const reloadCount = () =>
           messages.filter((type) => type === 'full-reload').length;
         const beforeWitness = reloadCount();
-        await fs.writeFile(witness, 'watcher witness');
+        // Stage outside both watched roots on the same filesystem so Chokidar
+        // sees a single add of the complete file.
+        await fs.writeFile(stagedWitness, 'watcher witness', { flag: 'wx' });
+        await fs.rename(stagedWitness, witness);
         const event = JSON.stringify(['add', witness]);
         await waitFor(
           () =>

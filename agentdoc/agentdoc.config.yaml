@@ -1465,7 +1465,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 63ce9a2c45c0c69494d4a34d684b0ae1adbfedba8ba2ecb6951a0cabe4d47a82
+        sha256: b1bae9b0113e4b2e7f4b48b1cbfc060ad05ee4c10b36fddc6af3c464aaf194a5
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1486,20 +1486,20 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 63ce9a2c45c0c69494d4a34d684b0ae1adbfedba8ba2ecb6951a0cabe4d47a82
+        sha256: b1bae9b0113e4b2e7f4b48b1cbfc060ad05ee4c10b36fddc6af3c464aaf194a5
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: 827c18a196c6d59c3d4ac058869430aa82dd2ee6aa29fffe8712bb9e4bcb4533
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-dev-owner-watcher-traces
     value: implemented
-    reason: "Linux T6.1 waits for the public watcher and HMR. With roots ['src'] and ['.'], traces match agent opt-out through commit, second-owner registration, a verified audit write and withdrawal. The root fixture models preexisting source directories before startup. Public and source witnesses and watcher closure remain checked. Watchpack and the adapter's native traversal and notifications exclude the same publication paths. A separate fixture exercises preexisting publication directories, scratch events, state temporaries and same-prefix neighbors with a custom output and caller glob."
+    reason: "Linux T6.1 waits for watcher and HMR readiness. With roots ['src'] and ['.'], traces match opt-out through commit, second-owner registration, a verified audit write and withdrawal. A same-filesystem rename introduces the complete public witness from outside the watched roots. The trace requires one add and one HMR reload. The fixture checks the source witness and watcher closure. A separate fixture checks native and Watchpack publication exclusions, state temporaries, same-prefix neighbors, custom output and a caller glob."
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 63ce9a2c45c0c69494d4a34d684b0ae1adbfedba8ba2ecb6951a0cabe4d47a82
+        sha256: b1bae9b0113e4b2e7f4b48b1cbfc060ad05ee4c10b36fddc6af3c464aaf194a5
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: 827c18a196c6d59c3d4ac058869430aa82dd2ee6aa29fffe8712bb9e4bcb4533
   - fact: requirement-satisfaction
