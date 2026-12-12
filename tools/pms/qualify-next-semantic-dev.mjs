@@ -1145,7 +1145,7 @@ export class BrowserProbe {
             // Turbopack names the generated snapshot's styles.css chunk
             // from its source directory (the snapshot ID) and filename.
             const chunk = url.pathname.match(
-              /^\/_next\/static\/chunks\/[a-z0-9]+_([a-f0-9]{64})_styles_[a-z0-9_-]+\.css$/,
+              /^\/_next\/static\/chunks\/[a-z0-9_-]+_([a-f0-9]{64})_styles_[a-z0-9_-]+\.css$/,
             );
             if (
               url.origin !== location.origin ||
