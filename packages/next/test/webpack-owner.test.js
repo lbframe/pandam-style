@@ -128,13 +128,47 @@ import { setTimeout as delay } from 'node:timers/promises';
 import * as actual from './actual-adapter.js';
 export const name = actual.name;
 export async function onBuildComplete(context) {
+  if (process.env.PMS_FIXTURE_BUILD_BASELINE === '1')
+    return actual.onBuildComplete(context);
   fs.appendFileSync(process.env.PMS_FIXTURE_EVENTS,
     JSON.stringify({ type: 'build-complete-held', pid: process.pid }) + '\\n');
   while (!fs.existsSync('build-complete')) await delay(20);
-  return actual.onBuildComplete(context);
+  const result = await actual.onBuildComplete(context);
+  if (process.env.PMS_FIXTURE_REJECT_AFTER_COMMIT === '1') {
+    fs.appendFileSync(process.env.PMS_FIXTURE_EVENTS,
+      JSON.stringify({ type: 'after-commit-held', pid: process.pid }) + '\\n');
+    while (!fs.existsSync('reject-after-commit')) await delay(20);
+    throw new Error('fixture rejection after onBuildComplete');
+  }
+  return result;
 }
 `,
   );
+}
+
+function publicationSnapshot(project) {
+  const state = fs.readFileSync(
+    path.join(project.root, '..pandamstyle.pms-state.json'),
+    'utf8',
+  );
+  const members = Object.fromEntries(
+    fs
+      .readdirSync(project.out, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const file = path.join(entry.parentPath, entry.name);
+        const { ino, mtimeNs } = fs.statSync(file, { bigint: true });
+        return [
+          path.relative(project.out, file),
+          { digest: hash(fs.readFileSync(file)), ino, mtimeNs },
+        ];
+      }),
+  );
+  const { files } = JSON.parse(state);
+  expect(files).toBeDefined();
+  for (const [file, { digest }] of Object.entries(files))
+    expect(members[file]?.digest).toBe(digest);
+  return { state, members };
 }
 
 function wrapAgentEntry(project, file) {
@@ -619,6 +653,200 @@ qualification('direct Next webpack owner', () => {
       await idle.kill();
     }
   });
+
+  async function assertBuildWithdrawn() {
+    expect(entries(project.runtimeDir)).toEqual([]);
+    expect(
+      socketRows().some((row) => row[7] === `@${leaseName(project.out)}`),
+    ).toBe(false);
+    expect(failure(await attach())).toEqual(outcome.absent);
+    const { owners, artifacts } = await discover();
+    expect(owners).toMatchObject({
+      label: 'advertised',
+      verified: false,
+      total: 0,
+      entries: [],
+    });
+    expect(leaseCalls()).toEqual([]);
+    return artifacts;
+  }
+
+  async function buildBaseline() {
+    const host = await start('build', {
+      label: 'baseline',
+      env: { PMS_FIXTURE_BUILD_BASELINE: '1' },
+    });
+    const exit = await host.exited;
+    if (exit.code !== 0 || exit.signal !== null)
+      throw new Error(`Next baseline failed: ${host.output()}`);
+    const events = host.events();
+    const initialized = events.find((event) => event.type === 'initialized');
+    expect(initialized.pid).toBe(host.child.pid);
+    const commits = events.filter((event) => event.type === 'committed');
+    expect(commits).toHaveLength(1);
+    const artifacts = await assertBuildWithdrawn();
+    assertBuildProvenance(artifacts, commits[0], initialized.revision);
+    const snapshot = publicationSnapshot(project);
+    expect(JSON.parse(snapshot.state)).toMatchObject({
+      generationId: artifacts.generationId,
+      artifactRevisionIdentity: initialized.revision,
+      associationRevisionIdentity: initialized.revision,
+    });
+    expect(snapshot.members).toHaveProperty(['styles.css']);
+    return { artifacts, snapshot, revision: initialized.revision };
+  }
+
+  function changeFixtureDefinition() {
+    const original = fs.readFileSync(
+      path.join(project.root, 'definition.mjs'),
+      'utf8',
+    );
+    expect(original).toContain('"8px"');
+    project.write('definition.mjs', original.replace('"8px"', '"9px"'));
+  }
+
+  async function releaseBuildComplete(baseline, env) {
+    const host = await start('build', { env });
+    expect(await host.wait('build-complete-held')).toMatchObject({
+      pid: host.child.pid,
+    });
+    const revision = await assertAttached(host);
+    expect(revision.sessionId).not.toBe(baseline.revision.sessionId);
+    expect(publicationSnapshot(project)).toEqual(baseline.snapshot);
+    project.write('build-complete', '');
+    return { host, revision };
+  }
+
+  function assertBuildCommitAndClose(host, revision, artifactRevision) {
+    const { pid } = host.child;
+    const lifecycle = host
+      .events()
+      .filter(
+        (event) =>
+          ['committed', 'closed'].includes(event.type) ||
+          (event.type === 'agent-bridge' && event.closed != null),
+      );
+    expect(lifecycle).toMatchObject([
+      {
+        type: 'committed',
+        pid,
+        revision,
+        receipt: { revision, artifactRevision, associationRevision: revision },
+      },
+      {
+        type: 'agent-bridge',
+        pid,
+        closed: true,
+        leaseHeld: true,
+        bridgeListening: false,
+      },
+      { type: 'closed', pid, leaseHeld: false },
+    ]);
+    return lifecycle[0];
+  }
+
+  test('C2 completes a new session and reuses the unchanged generation', async () => {
+    holdBuildComplete(project);
+    const baseline = await buildBaseline();
+    const { host, revision } = await releaseBuildComplete(baseline);
+    expect(await host.exited).toEqual({ code: 0, signal: null });
+    const { receipt } = assertBuildCommitAndClose(
+      host,
+      revision,
+      baseline.revision,
+    );
+    expect(receipt.generationId).toBe(baseline.artifacts.generationId);
+    expect(failure(await dispatch('session.status'))).toEqual(outcome.closed);
+    expect(await assertBuildWithdrawn()).toEqual(baseline.artifacts);
+
+    const { state, members } = publicationSnapshot(project);
+    const { artifactDigest, files } = JSON.parse(baseline.snapshot.state);
+    expect(JSON.parse(state)).toMatchObject({
+      generationId: receipt.generationId,
+      artifactRevisionIdentity: baseline.revision,
+      associationRevisionIdentity: revision,
+      artifactDigest,
+      files,
+    });
+    expect(members).toEqual(baseline.snapshot.members);
+  });
+
+  test('C3 preserves the newly committed generation after Next rejects the build', async () => {
+    holdBuildComplete(project);
+    const baseline = await buildBaseline();
+    changeFixtureDefinition();
+    const { host, revision } = await releaseBuildComplete(baseline, {
+      PMS_FIXTURE_REJECT_AFTER_COMMIT: '1',
+    });
+    expect(await host.wait('after-commit-held')).toMatchObject({
+      pid: host.child.pid,
+    });
+    const commit = assertBuildCommitAndClose(host, revision, revision);
+    const { generationId } = commit.receipt;
+    expect(generationId).toBeGreaterThan(baseline.artifacts.generationId);
+    expect(failure(await dispatch('session.status'))).toEqual(outcome.closed);
+    const published = publicationSnapshot(project);
+    expect(JSON.parse(published.state)).toMatchObject({
+      generationId,
+      artifactRevisionIdentity: revision,
+      associationRevisionIdentity: revision,
+    });
+    expect(published.members['styles.css'].digest).not.toBe(
+      baseline.snapshot.members['styles.css'].digest,
+    );
+    project.write('reject-after-commit', '');
+
+    expect(await host.exited).toEqual({ code: 1, signal: null });
+    expect(host.output()).toContain('fixture rejection after onBuildComplete');
+    assertBuildProvenance(await assertBuildWithdrawn(), commit, revision);
+    expect(publicationSnapshot(project)).toEqual(published);
+  });
+
+  test.each([
+    { phase: 'server emit', compiler: 'server', gate: 'emit-server' },
+    {
+      phase: 'edge-server emit',
+      compiler: 'edge-server',
+      gate: 'emit-edge-server',
+    },
+    { phase: 'client emit', compiler: 'client', gate: 'emit-client' },
+    { phase: 'prerender', compiler: null, gate: 'done-client' },
+  ])(
+    'C4 preserves the previous publication after a failed $phase',
+    async ({ phase, compiler, gate }) => {
+      const baseline = await buildBaseline();
+      changeFixtureDefinition();
+      const diagnostic = `fixture rejected ${phase}`;
+      if (compiler == null)
+        project.write(
+          'app/page.jsx',
+          `export default function Page() { throw new Error(${JSON.stringify(diagnostic)}); }\n`,
+        );
+      const host = await start('build', {
+        env: {
+          PMS_FIXTURE_HOLD: gate,
+          ...(compiler == null ? {} : { PMS_FIXTURE_REJECT_EMIT: compiler }),
+        },
+      });
+      const held = await host.wait('held', (event) => event.gate === gate);
+      expect(held.pid).toBe(host.child.pid);
+      const revision = await assertAttached(host);
+      expect(revision.sessionId).not.toBe(baseline.revision.sessionId);
+      expect(publicationSnapshot(project)).toEqual(baseline.snapshot);
+      project.write(gate, '');
+
+      expect(await host.exited).toEqual({ code: 1, signal: null });
+      expect(host.output()).toContain(diagnostic);
+      expect(
+        host
+          .events()
+          .filter((event) => ['prepared', 'committed'].includes(event.type)),
+      ).toEqual([]);
+      expect(failure(await dispatch('session.status'))).toEqual(outcome.closed);
+      expect(await assertBuildWithdrawn()).toEqual(baseline.artifacts);
+      expect(publicationSnapshot(project)).toEqual(baseline.snapshot);
+    },
+  );
 
   test.each([
     { cell: 'C5', stage: 'before-publication' },
