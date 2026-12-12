@@ -39,26 +39,106 @@ function memberName(node) {
   return node.computed ? node.property.value : node.property.name;
 }
 
+function inspectBinding(binding, inspect, file) {
+  assert(binding.constant, file + ': reassigned module loader binding');
+  for (const reference of binding.referencePaths)
+    inspectUses(reference, inspect, file);
+}
+
+function inspectUses(path, inspect, file) {
+  const parent = path.parentPath;
+  if (
+    parent.isVariableDeclarator() &&
+    parent.node.init === path.node &&
+    types.isIdentifier(parent.node.id)
+  ) {
+    inspectBinding(parent.scope.getBinding(parent.node.id.name), inspect, file);
+  } else inspect(path);
+}
+
+function inspectCalls(path, inspect, file) {
+  inspectUses(
+    path,
+    (use) => {
+      const call = use.parentPath;
+      assert(
+        (call.isCallExpression() || call.isOptionalCallExpression()) &&
+          call.node.callee === use.node,
+        file + ': indirect module loader call',
+      );
+      inspect(call);
+    },
+    file,
+  );
+}
+
+function literalSpecifier(node) {
+  if (types.isStringLiteral(node)) return node.value;
+  if (types.isTemplateLiteral(node) && node.expressions.length === 0)
+    return node.quasis[0].value.cooked;
+  return null;
+}
+
 function assertAgentTransport(sources) {
-  let childProcessImports = 0;
+  const childProcessImports = [];
   const launches = [];
   const mutedStreams = [];
   for (const [file, source] of Object.entries(sources)) {
     const ast = parse(source, { sourceType: 'module', sourceFilename: file });
-    for (const { specifier } of parseModuleImports(source, file)) {
+    const checkImport = (specifier, kind) => {
       assert.notEqual(specifier, null, file + ': computed module import');
       const builtin = specifier.replace(/^node:/, '').split('/')[0];
       assert(
         !FORBIDDEN_BUILTINS.has(builtin),
         file + ': forbidden import ' + specifier,
       );
+      if (builtin === 'module')
+        assert.equal(kind, 'import', file + ': indirect module loader import');
       if (builtin === 'child_process') {
         assert.equal(file, LAUNCHER, file + ': second process launcher');
-        childProcessImports++;
+        childProcessImports.push(specifier);
       }
-    }
+    };
+    for (const { specifier, kind } of parseModuleImports(source, file))
+      checkImport(specifier, kind);
+
+    const inspectFactory = (factory) =>
+      inspectCalls(
+        factory,
+        (loader) =>
+          inspectCalls(
+            loader,
+            ({ node }) =>
+              checkImport(literalSpecifier(node.arguments[0]), 'require'),
+            file,
+          ),
+        file,
+      );
+    const inspectModule = (use) => {
+      const member = use.parentPath;
+      const name = memberName(member.node);
+      assert(
+        member.node.object === use.node && typeof name === 'string',
+        file + ': indirect module namespace access',
+      );
+      if (name === 'createRequire') inspectFactory(member);
+      if (name === 'Module' || name === 'default')
+        inspectUses(member, inspectModule, file);
+    };
     traverse(ast, {
       ImportDeclaration({ node, scope }) {
+        if (['node:module', 'module'].includes(node.source.value)) {
+          for (const specifier of node.specifiers) {
+            const binding = scope.getBinding(specifier.local.name);
+            const imported = specifier.imported;
+            const name = imported?.name ?? imported?.value;
+            if (name === 'createRequire')
+              inspectBinding(binding, inspectFactory, file);
+            if (name == null || name === 'default' || name === 'Module')
+              inspectBinding(binding, inspectModule, file);
+          }
+          return;
+        }
         if (
           !['node:child_process', 'child_process'].includes(node.source.value)
         )
@@ -145,7 +225,7 @@ function assertAgentTransport(sources) {
       },
     });
   }
-  assert.equal(childProcessImports, 1, 'one child_process import');
+  assert.equal(childProcessImports.length, 1, 'one child_process import');
   assert.equal(launches.length, 1, 'one stage spawn');
   assert.deepEqual(
     mutedStreams.sort(),

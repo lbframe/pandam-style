@@ -199,7 +199,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Source review finds license and attribution files, derived-source headers and a packaged-file allowlist. The Linux suite checks the T2.6b launcher and writer source rule in the workspace and tarball, and the actual stdin read bound with an inherited file and an open input writer. T2.6c probes both CLI writers after envelope flush through shutdown."
+    reason: "Source review finds license and attribution files, derived-source headers and a packaged-file allowlist. The Linux suite checks the T2.6b transport source rule in the workspace and tarball, including imports through createRequire aliases. It counts spawn attempts and child processes separately in the packed CLI, including stage failures, and checks the actual stdin read bound with an inherited file and an open input writer. T2.6c probes both CLI writers after envelope flush through shutdown."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
@@ -211,11 +211,11 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: 751fe9f215cbe2b2fe4ca281b78cc7189eed7f897c599c8e54199e4d827efbae
+        sha256: dd5bffc89a6c37ae040c6275160c79d35f58a76d920f0ed03e698de195201f98
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
-        sha256: 591f7ec72eb9d402123275c7a82a222e4b4b25a51a02fa6516308084181f8e01
+        sha256: e483fae62c3eaf8dd803ec600eb2038e68ab48f12700f17f399043a090720dcf
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
-        sha256: 9dc91535d0e9fdb0dc1780922a3e16b8fc72137709a9626285e88f93bd6cedf9
+        sha256: 865ee3d33225bafc5aabcbec2e3918e2023ab8ee9fe056240543f3df1444a380
       - path: packages/compiler/__tests__/pandamstyle/agent-output-preload.mjs
         sha256: 003be274d07ca6d3245d38dd23457014d84c29b6cceef0499e81888a980e3d91
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
@@ -2298,7 +2298,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent-client.js
         sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: 751fe9f215cbe2b2fe4ca281b78cc7189eed7f897c599c8e54199e4d827efbae
+        sha256: dd5bffc89a6c37ae040c6275160c79d35f58a76d920f0ed03e698de195201f98
       - path: packages/compiler/rollup.config.mjs
         sha256: b3f1c0115f6c02b18659fe65c51183ca53f33442488736bcd4dace331882edb9
       - path: packages/compiler/src/api/index.js

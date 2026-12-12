@@ -31,7 +31,7 @@ import * as client from '@pandamstyle/compiler/agent/client';
 import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
 const { assertCaptureControls, assertOutputParity, assertLateWrites } = await import(process.argv[2]);
-const { assertBoundedStdin } = await import(process.argv[3]);
+const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
@@ -67,6 +67,7 @@ try {
 } finally {
   await discovery.dispose();
 }
+assertStageLaunches(executable, rootDir, client);
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
   await session.initialize();
@@ -237,6 +238,45 @@ test('the agent transport source gate rejects extra launchers, writers and forbi
         'src/other.js': 'void import(' + JSON.stringify(builtin) + ');',
       }),
     ).toThrow(/forbidden import/);
+  for (const [source, builtin] of [
+    [
+      "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); load('node:fs');",
+      'node:fs',
+    ],
+    [
+      "import { createRequire as makeLoader } from 'module'; const make = makeLoader; const load = make(import.meta.url); const read = load; read(`fs/promises`);",
+      'fs/promises',
+    ],
+    [
+      "import * as nodeModule from 'node:module'; nodeModule['createRequire'](import.meta.url)('node:net');",
+      'node:net',
+    ],
+    [
+      "import { Module as Mod } from 'node:module'; const make = Mod.createRequire; make(import.meta.url)?.('node:worker_threads');",
+      'node:worker_threads',
+    ],
+  ]) {
+    const reject = mutate({
+      'src/run.js': sources['src/run.js'] + '\n' + source,
+    });
+    expect(reject).toThrow('forbidden import ' + builtin);
+  }
+  expect(
+    mutate({
+      'src/other.js': `
+        import { createRequire as makeLoader } from 'node:module';
+        const load = makeLoader(import.meta.url);
+        load('node:path');
+        function consume(load) { return load('node:fs'); }
+      `,
+    }),
+  ).not.toThrow();
+  expect(
+    mutate({
+      'src/other.js':
+        "import { createRequire as makeLoader } from 'node:module'; const load = makeLoader(import.meta.url); load(process.argv[2]);",
+    }),
+  ).toThrow(/computed module import/);
   expect(mutate({ 'src/other.js': 'console.log("debug");' })).toThrow(
     /console write/,
   );
