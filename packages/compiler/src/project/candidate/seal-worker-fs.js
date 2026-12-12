@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { isMainThread } from 'node:worker_threads';
 
-// Project reads use private observer handles. Only a supplied synchronous
-// loader bracket can admit calls through the ambient interface.
-export function sealWorkerFilesystem(loaderRead) {
+// Outside the synchronous loader bracket, project reads only use the
+// candidate's view. The view owns the original observer handles.
+export function sealWorkerFilesystem(loaderRead, projectReads) {
   if (isMainThread)
     throw new Error('Evidence filesystem seal requires a worker.');
   let violated = false;
@@ -23,14 +23,18 @@ export function sealWorkerFilesystem(loaderRead) {
     for (const name of Object.keys(namespace)) {
       const original = namespace[name];
       if (typeof original !== 'function') continue;
-      if (namespace !== fs || loaderRead == null) {
+      if (namespace !== fs) {
         namespace[name] = refuse;
         continue;
       }
       const guard =
         (read) =>
         (...args) =>
-          loaderRead(name, args) ? read(...args) : refuse();
+          loaderRead?.(name, args)
+            ? read(...args)
+            : Object.hasOwn(projectReads ?? {}, name)
+              ? projectReads[name](...args)
+              : refuse();
       const guarded = guard(original);
       if (typeof original.native === 'function')
         guarded.native = guard(original.native);
