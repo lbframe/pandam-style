@@ -1463,7 +1463,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 4eb99174d44c202360f6c024ded6145ded29bafd0aeddf7162bc09731629e5fd
+        sha256: 3b51eff727c5a8958863add96c330d61a269dabbab2fc3dc6f6d3aa3f53e9f03
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1475,12 +1475,36 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-cli-probe.mjs
         sha256: 6d2edb7148f48f09d56d8e903dc62f13d42c0b328fabf81e9cfedd64ffbce9ec
   - fact: requirement-satisfaction
+    subject: component:pandamstyle/rsbuild
+    key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
+    value: implemented
+    reason: "The Rsbuild adapter forwards the CWD-relative reload-page directory to the bridge. The Linux N5 T6.2/T6.3 fixture compares the refusal with agent opt-out and verifies the unchanged runtime parent and successful compile. It links each reload-triggering event for the witness or bridge files to one actual WebSocket send and one matching HMR receipt, independent of order."
+    reviewWhen: "When Rsbuild watch path resolution, bridge placement or the watcher evidence changes."
+    evidence:
+      - path: packages/rsbuild/src/index.js
+        sha256: c8d3cfa4ef0cf5ea38255c84d5497ee8616f175bb340a5662c3b7c96843112dc
+      - path: packages/rsbuild/test/owner-dev.test.mjs
+        sha256: 3b51eff727c5a8958863add96c330d61a269dabbab2fc3dc6f6d3aa3f53e9f03
+      - path: packages/rsbuild/test/owner-fixture.mjs
+        sha256: fe0b629ad3247029f4b99ba85b9332c26b4de0cc7089a022ecc7860a34f9ef2a
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/rsbuild
+    key: requirement.compiler-api-dev-owner-watcher-traces
+    value: implemented
+    reason: "The Linux T6.1 fixture opens HMR and awaits the public watcher before first watchRun. It compares watcher, compiler, adapter and HMR traces with agent opt-out through commit and through creation and withdrawal of a second owner's entries. The trace resolves adapter file, invalidatedModules and removed paths against the project root. After server.close, both variants check closure of the adapter's native watchers and Chokidar. Public and source witnesses exercise the observed channels."
+    reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
+    evidence:
+      - path: packages/rsbuild/test/owner-dev.test.mjs
+        sha256: 3b51eff727c5a8958863add96c330d61a269dabbab2fc3dc6f6d3aa3f53e9f03
+  - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The shared AG-02.2 assertions load the published design module and parse the expected fixture declaration in Linux production builds of Vite and Rsbuild. T3.2 independently reads discovery, on-disk state and artifact members."
+    reason: "Contributor verification source includes package boundary, donor closure, browser/runtime packaging and independent-oracle integrity checks. The shared AG-02.2 assertions load the published design module and parse the expected fixture declaration in Linux production builds of Vite and Rsbuild. T3.2 independently reads discovery, on-disk state and artifact members. The shared T6.1 fixture attributes registrations to distinct project sessions and checks entry sets and watcher traces around the second owner's lifecycle."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
+      - path: tools/pms/owner-runtime-watch.mjs
+        sha256: 4bc076e96a93e510b5ca9f027b3bcaed7c7a093c2e889c816f9f048ef0dfdd3c
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
@@ -2410,7 +2434,7 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "Vite exposes the agent option, validates grants, registers after Project Service commit and closes the bridge before session release. Linux dev T3.3 checks revision, close and SIGKILL with fresh clients. Production covers T3.1 C1–C6, T3.2 and T3.4. T3.2 compares discovery with independent state and member reads for default and custom outputs. T3.1 and T3.2 verify generated bindings and the fixture rule’s display declaration. Q6 isolates CLI caches per mode and compares SIGINT outcomes, lease, attachment, stale entries and recovery."
+    reason: "Vite validates grants, registers after commit and closes before session release. Linux T3.3 covers revision, close and SIGKILL. T6.2/T6.3 cover unchanged parents on refusal, envDir restart with renewed refusal and control attach, and publicDir adds after watch readiness. Production covers T3.1 C1–C6, T3.2 and T3.4. T3.2 compares discovery with state and member reads for default and custom outputs. T3.1/T3.2 check bindings and CSS display. Q6 isolates CLI caches per mode and compares SIGINT outcomes, lease, attachment, stale entries and recovery."
     reviewWhen: "When grants, startup, bridge scope, audit exclusion, release order, dev shutdown, watcher behavior, CLI signals or publication evidence change."
     evidence:
       - path: packages/vite/src/index.js
@@ -2418,7 +2442,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
+        sha256: ad2f9bec2d0ccbe5269ee93b2d13810f90c8b5834103e38aab5fc2ec2b592ac3
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: dd49857c97451e24858620d13def78cc9eef9f745a4e54c24d60446420de95e4
       - path: packages/vite/test/owner-build-child.mjs
@@ -2431,7 +2455,16 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
+        sha256: ad2f9bec2d0ccbe5269ee93b2d13810f90c8b5834103e38aab5fc2ec2b592ac3
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.compiler-api-dev-owner-watcher-traces
+    value: implemented
+    reason: "The Linux T6.1 fixture waits for the Vite watcher before server listen, compares the filesystem, restart and config traces with agent opt-out and checks the served revision through all three phases. A real added file exercises the observed watcher."
+    reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
+    evidence:
+      - path: packages/vite/test/agent-owner.test.mjs
+        sha256: ad2f9bec2d0ccbe5269ee93b2d13810f90c8b5834103e38aab5fc2ec2b592ac3
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
