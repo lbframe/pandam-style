@@ -259,9 +259,11 @@ code. The table gives representative reasons.
 | `PMS_UNKNOWN_OPERATION` | `invalid-input` | The registry handling the request has no entry for the name (`unknown-operation`). |
 | `PMS_OPERATION_UNSUPPORTED` | `unsupported-capability` | The requested operation or capability is unavailable, for example a registered operation with reason `planned` or a refusal with reason `protocol-version`. |
 | `PMS_ACCESS_DENIED` | `denied-access` | The agent layer refuses access, for example `missing-grant` when the caller lacks the grant required by the operation. |
-| `PMS_CANCELLED` | `cancelled` | Cancellation takes effect before the operation starts (`before-start`). The envelope carries `retry: "same-request"`. |
+| `PMS_CANCELLED` | `cancelled` | Cancellation takes effect before the operation starts (`before-start`) or during `candidate.check` (`cancelled`). The envelope carries `retry: "same-request"`. |
 | `PMS_INTERNAL` | `internal-error` | The agent layer reports a fault, for example `unclassified` for an unexpected failure. The original exception message is omitted. |
 | `PMS_OWNER_REQUIRED` | `owner-required` | No owner can serve the live operation in the current binding, for example `owner-absent` or `owner-closed`. The envelope carries `retry: "after-refresh"`. |
+| `PMS_LIMIT_EXCEEDED` | `limit-exceeded` | The candidate operation reached a server limit. The envelope carries `retry: "same-request"` for `candidate-capacity` and `check-concurrency`, and `retry: "never"` for `time-limit`, `memory-limit`, `snapshot-limit` and `result-limit`. |
+| `PMS_CANDIDATE_REJECTED` | `constraint-violation` | The candidate failed validation (`candidate-invalid`) or the compiler could not check it completely (`candidate-incomplete`). The envelope carries `retry: "never"`. |
 | `PMS_CONFIG_LOAD` | `constraint-violation` | Standalone configuration loading fails at `bootstrap` with `config-threw`, `config-not-object` or `config-invalid`. |
 
 The [compiler diagnostic families](#stable-code-families-and-repairs) describe

@@ -436,6 +436,7 @@ async function assertPublished(root, before, descriptor, receipt) {
 function strictInputs(rev, generationId, root) {
   const domain = { kind: 'category', category: 'colors' };
   const digest = '0'.repeat(64);
+  const candidateId = '00000000-0000-4000-8000-000000000001';
   const proposal = { rev, proposalId: 'qualification', proposalDigest: digest };
   const plan = { planId: 'qualification', planDigest: digest, scope: [] };
   return {
@@ -495,6 +496,16 @@ function strictInputs(rev, generationId, root) {
       removed: [],
       renamed: [],
     },
+    'candidate.create': {
+      rev,
+      changes: [
+        { kind: 'create', path: 'semantic/Candidate.jsx', text: 'export {};' },
+      ],
+    },
+    'candidate.check': { candidateId, changeHash: digest },
+    'candidate.read': { candidateId, part: 'summary' },
+    'candidate.cancel': { candidateId },
+    'candidate.discard': { candidateId },
     'audit.read': { rev },
     'audit.compute': { rev },
     'audit.materialize': { rev, expectedGenerationId: generationId },
@@ -563,11 +574,16 @@ async function qualifyRegistry(
   call,
   assertHeld,
 ) {
-  // The registry has consult plus six additional grants at this revision.
-  assert.equal(
-    inspection.GRANTS.filter((grant) => grant !== 'consult').length,
-    6,
-  );
+  assert.deepEqual([...inspection.GRANTS].sort(), [
+    'consult',
+    'extend-design-system',
+    'load-config',
+    'manage-session',
+    'materialize-audit',
+    'mutate-sources',
+    'publish',
+    'simulate',
+  ]);
   const inputs = strictInputs(
     owner.identities.revision,
     initial.result.generationId,
@@ -596,7 +612,15 @@ async function qualifyRegistry(
         ? (await wire.request(request)).envelope
         : await call(request);
       assert(reply, name);
-      if (workspaceOnly.has(name)) {
+      if (name.startsWith('candidate.')) {
+        assert(!workspaceOnly.has(name), name);
+        assert.equal(entry.status, 'implemented', name);
+        assert.equal(entry.requires.binding, 'session', name);
+        assert.equal(entry.requires.grant, 'simulate', name);
+        assert.equal(reply.outcome, 'denied-access', name);
+        assert.equal(reply.failure.reason, 'missing-grant', name);
+        assert.equal(reply.failure.capability, 'grant:simulate', name);
+      } else if (workspaceOnly.has(name)) {
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'binding', name);
       } else if (entry.status === 'planned') {
@@ -639,6 +663,9 @@ async function qualifyRegistry(
         operation: name,
         outcome: reply.outcome,
         reason: reply.failure?.reason,
+        ...(reply.outcome === 'denied-access' && {
+          capability: reply.failure.capability,
+        }),
         ...(name === 'context' && {
           revision: reply.identities.revision,
           summary: reply.result.summary,

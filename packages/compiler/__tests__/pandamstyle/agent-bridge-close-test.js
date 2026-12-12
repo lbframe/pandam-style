@@ -10,6 +10,8 @@
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
+const { createHash } = require('node:crypto');
+const { Worker } = require('node:worker_threads');
 const {
   cleanup,
   compiler,
@@ -21,6 +23,9 @@ const {
   startChildOwner,
 } = require('./agent-bridge-support');
 const { openProject } = require('./session-helpers');
+const {
+  createCandidateWorkerJobs,
+} = require('../../src/project/candidate/worker-jobs.js');
 
 afterEach(cleanup);
 
@@ -59,6 +64,131 @@ function within(promise, ms = 1000) {
 const linux = process.platform === 'linux' ? describe : describe.skip;
 
 linux('AG-02.2 owner bridge release', () => {
+  const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+  qualifiedTest(
+    'KA waits for candidate disposal and collects an asynchronous failure',
+    async () => {
+      const host = await openHost({ bridge: false });
+      const hooks = host.session[compiler.AGENT_SESSION_HOOKS];
+      const session = Object.create(host.session);
+      const disposalFault = new Error('injected asynchronous disposal fault');
+      let startWorker;
+      let enterDisposal;
+      let releaseDisposal;
+      const workerStarted = new Promise((resolve) => {
+        startWorker = resolve;
+      });
+      const disposalEntered = new Promise((resolve) => {
+        enterDisposal = resolve;
+      });
+      const disposalHeld = new Promise((resolve) => {
+        releaseDisposal = resolve;
+      });
+      class ObservedWorker extends Worker {
+        constructor(entry, options) {
+          super(entry, options);
+          if (options.workerData.probe?.mode === 'project') startWorker(this);
+        }
+      }
+      await hooks.ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+      );
+      Object.defineProperty(session, compiler.AGENT_SESSION_HOOKS, {
+        value: {
+          ...hooks,
+          async disposeCandidateScope(scope) {
+            await hooks.disposeCandidateScope(scope);
+            enterDisposal();
+            await disposalHeld;
+            throw disposalFault;
+          },
+        },
+      });
+      const bridge = await compiler.startOwnerBridge({
+        session,
+        host: 'test',
+        runtimeDir: host.runtimeDir,
+        grants: ['consult', 'simulate'],
+        candidateLimits: { capacity: 1 },
+      });
+      expect(bridge.started).toBe(true);
+      try {
+        const remote = openWorkspace(host);
+        expect(await remote.attach()).toMatchObject({ outcome: 'success' });
+        const rev = (await remote.dispatch('session.status', {})).identities
+          .revision;
+        await host.session.validate(rev);
+        const file = 'src/business-data.ts';
+        const source = fs.readFileSync(host.fixture.src(file));
+        const changes = [
+          {
+            kind: 'edit',
+            path: file,
+            expectedSha256: createHash('sha256').update(source).digest('hex'),
+            edits: [{ start: 0, end: 0, text: '// candidate only\n' }],
+          },
+        ];
+        const created = await remote.dispatch('candidate.create', {
+          rev,
+          changes,
+        });
+        expect(created).toMatchObject({
+          outcome: 'success',
+          result: { limits: { capacity: 1 } },
+        });
+        expect(
+          await remote.dispatch('candidate.create', { rev, changes }),
+        ).toMatchObject({
+          failure: { reason: 'candidate-capacity' },
+        });
+        const { candidateId, changeHash } = created.result.receipt;
+        const running = remote.dispatch('candidate.check', {
+          candidateId,
+          changeHash,
+        });
+        const worker = await within(workerStarted, 5000);
+        const directoryFault = new Error(
+          'injected directory fault after close',
+        );
+        const closeFd = fs.closeSync;
+        const spy = jest.spyOn(fs, 'closeSync').mockImplementation((fd) => {
+          const selected =
+            fs.readlinkSync(`/proc/self/fd/${fd}`) === host.runtimeDir;
+          closeFd(fd);
+          if (selected) throw directoryFault;
+        });
+        try {
+          let settled = false;
+          const closing = bridge.close();
+          const outcome = closing
+            .catch((error) => error)
+            .finally(() => {
+              settled = true;
+            });
+          expect(bridge.close()).toBe(closing);
+          await within(disposalEntered, 5000);
+          expect(settled).toBe(false);
+          expect(worker.threadId).toBe(-1);
+          expect(directoryIsOpen(host.runtimeDir)).toBe(false);
+          expect(fs.readdirSync(host.runtimeDir)).toEqual([]);
+          releaseDisposal();
+          expect(await within(outcome)).toMatchObject({
+            errors: [directoryFault, disposalFault],
+          });
+          expect((await within(running)).outcome).not.toBe('success');
+          expect((await host.session.current()).revision).toEqual(rev);
+          expect(fs.readFileSync(host.fixture.src(file))).toEqual(source);
+        } finally {
+          spy.mockRestore();
+        }
+      } finally {
+        releaseDisposal();
+        await bridge.close().catch(() => {});
+      }
+    },
+    30_000,
+  );
+
   test.each(['json', 'key', 'sock', 'socket', 'listener', 'directory'])(
     'KA attempts remaining releases when %s reports a fault',
     async (step) => {

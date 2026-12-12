@@ -188,6 +188,9 @@ The fixture's command journal records a SHA-256 digest of the command label,
 cell result and coordinator events before aggregation. This distinguishes the
 designated rebuild from the A/B trials even when a supervisor PID is reused.
 
+The strict owner grants only `consult`. During the held build, each candidate
+operation must report the missing `simulate` grant and preserve canonical state.
+
 The report includes the held strict registry outcomes and four strict
 rebuild trials in idle, loaded, loaded, idle order. Each trial
 starts with a cold Next cache and an existing generation. The loaded trials
