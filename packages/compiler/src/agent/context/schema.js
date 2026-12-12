@@ -128,7 +128,7 @@ export const CONTEXT_SUMMARY = obj({
             ? [
                 obj({
                   state: constant('unavailable'),
-                  reason: constant('usage-unavailable'),
+                  reason: enumOf(['usage-unavailable', 'no-file-input']),
                 }),
               ]
             : []),

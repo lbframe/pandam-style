@@ -2514,7 +2514,7 @@ export type ContextOutput = {
           }
         | {
             readonly state: 'unavailable';
-            readonly reason: 'usage-unavailable';
+            readonly reason: 'usage-unavailable' | 'no-file-input';
           };
       readonly verification:
         | {
@@ -2570,7 +2570,7 @@ export type ContextOutput = {
           }
         | {
             readonly state: 'unavailable';
-            readonly reason: 'usage-unavailable';
+            readonly reason: 'usage-unavailable' | 'no-file-input';
           };
     };
     readonly budget: {

@@ -140,12 +140,20 @@ async function walk(project, first) {
         sectionTotal += counts.total;
         sectionBytes += counts.bytes;
       } else {
+        const included =
+          (section === 'import' && summary.level !== 'summary') ||
+          (section === 'convention' && summary.level === 'examples');
+        const { files, regions } = summary.inputs;
         expect(counts).toEqual(
-          summary.usage.state === 'unavailable' &&
-            (section === 'import' ||
-              (section === 'convention' && summary.level === 'examples'))
-            ? summary.usage
-            : { state: 'not-requested' },
+          !included
+            ? { state: 'not-requested' }
+            : {
+                state: 'unavailable',
+                reason:
+                  files.given + regions.given === 0
+                    ? 'no-file-input'
+                    : 'usage-unavailable',
+              },
         );
         expect(inSection).toEqual([]);
       }
@@ -968,6 +976,46 @@ test('file and region continuations use sorted revision indexes and preserve unr
       }),
     );
     expect(afterRemoval.summary.inputs.files.resolved).toBe(0);
+  } finally {
+    await project.close();
+  }
+});
+
+test('file sections distinguish excluded levels, missing inputs and unresolved selectors', async () => {
+  const project = await openAgentProject();
+  try {
+    const rev = await project.revision();
+    await project.dispatch('check', { rev });
+    const excluded = { state: 'not-requested' };
+    const missing = { state: 'unavailable', reason: 'no-file-input' };
+    const empty = {
+      state: 'listed',
+      total: 0,
+      bytes: 0,
+      before: 0,
+      returned: 0,
+      withheld: 0,
+      after: 0,
+    };
+    const absent = file('src/absent.js');
+    for (const [task, expected] of [
+      [{ entities: [primary] }, missing],
+      [{ objective: { intent: 'audit', text: 'button' } }, missing],
+      [{ files: [absent] }, empty],
+      [{ regions: [region(absent, 1, 2)] }, empty],
+    ]) {
+      for (const level of ['summary', 'contract', 'examples']) {
+        const { summary } = assertPage(
+          await project.dispatch('context', { rev, task, level, budget }),
+        );
+        expect(summary.sections.import).toEqual(
+          level === 'summary' ? excluded : expected,
+        );
+        expect(summary.sections.convention).toEqual(
+          level === 'examples' ? expected : excluded,
+        );
+      }
+    }
   } finally {
     await project.close();
   }

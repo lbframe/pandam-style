@@ -2426,7 +2426,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: ee01585d46bf5fe442a29e0cb3167f2d8aa1ca14d4a90fef983da4f79ec05098
       - path: packages/compiler/src/agent/context/handler.js
-        sha256: 44772873e60b9d465c125372297c9acf1129aff35d96bda8762d748df1284ed7
+        sha256: 7e83c3e118bfbb5f973341bc99750a44db430a11451e7f996c204f65a7a91758
       - path: packages/compiler/src/agent/context/files.js
         sha256: bfaf03679a1aaf268b5d38bee1f3c10624a7f3301192eafab3eb0161590b19fc
       - path: packages/compiler/src/agent/context/items.js
@@ -2665,7 +2665,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/agent/context/handler.js
-        sha256: 44772873e60b9d465c125372297c9acf1129aff35d96bda8762d748df1284ed7
+        sha256: 7e83c3e118bfbb5f973341bc99750a44db430a11451e7f996c204f65a7a91758
       - path: packages/compiler/src/agent/context/files.js
         sha256: bfaf03679a1aaf268b5d38bee1f3c10624a7f3301192eafab3eb0161590b19fc
       - path: packages/compiler/src/agent/context/items.js

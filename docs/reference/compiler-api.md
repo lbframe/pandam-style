@@ -93,9 +93,15 @@ file-level evidence. An item carries the source SHA-256 and the compiler's
 project-root-relative module name when the file imports the generated design
 system. A file observed without such an import reports `not-imported`. Both
 observed states include coverage graph edge counts. A file outside consumer
-observation reports `unknown` with its source digest. If analysis cannot run,
-the section reports `unavailable`. Import items share the context budgets and
-revision-bound continuation and `records.read` references.
+observation reports `unknown` with its source digest. Import items share the
+context budgets and revision-bound continuation and `records.read` references.
+
+The `import` and `convention` sections report `not-requested` when the level
+excludes them. At a level that includes the section, a task without file or
+region inputs returns `unavailable` with reason `no-file-input`. If analysis
+cannot run for supplied selectors, the reason is `usage-unavailable`. With
+analysis available, selectors that all miss yield a `listed` section with
+zero items.
 
 The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile

@@ -32,6 +32,12 @@ const emptyCounts = () => ({
 
 const usageUnavailable = { state: 'unavailable', reason: 'usage-unavailable' };
 
+function fileSection(usage, unavailable) {
+  if (usage.state === 'not-requested')
+    return { state: 'unavailable', reason: 'no-file-input' };
+  return unavailable ? usageUnavailable : { state: 'listed', ...emptyCounts() };
+}
+
 function coverage(items, level, offset, packed, usage, imports) {
   const sections = Object.fromEntries(
     CONTEXT_SECTIONS.map((section) => [section, { state: 'not-requested' }]),
@@ -44,17 +50,10 @@ function coverage(items, level, offset, packed, usage, imports) {
         : ['contract', 'capability', 'verification', 'guidance', 'example'];
   for (const section of listed)
     sections[section] = { state: 'listed', ...emptyCounts() };
-  if (imports !== undefined)
-    sections.import =
-      imports === null
-        ? usageUnavailable
-        : { state: 'listed', ...emptyCounts() };
-  if (level === 'examples') {
-    if (usage.state === 'observed')
-      sections.convention = { state: 'listed', ...emptyCounts() };
-    else if (usage.state === 'unavailable')
-      sections.convention = usageUnavailable;
-  }
+  if (level !== 'summary')
+    sections.import = fileSection(usage, imports === null);
+  if (level === 'examples')
+    sections.convention = fileSection(usage, usage.state === 'unavailable');
   const essential = { ...emptyCounts(), largest: 0 };
   const returnedEnd = offset + packed.returned;
   const coveredEnd = returnedEnd + packed.withheld.length;
