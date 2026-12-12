@@ -19,6 +19,7 @@ import {
   assertProductionOrder,
   canonicalSet,
   fileInventory,
+  fixtureDefinition,
   nextConfigSource,
   readEvents,
   readJSON,
@@ -99,6 +100,20 @@ async function waitForExit(handle) {
   );
 }
 
+async function discoveryFromManifest(descriptor) {
+  const member = descriptor.files.find(({ file }) => file === 'manifest.json');
+  assert(member, 'revision descriptor includes manifest.json');
+  const bytes = await fs.readFile(member.path);
+  assert.equal(sha256(bytes), member.sha256, 'revision manifest digest');
+  const { semantics } = JSON.parse(bytes);
+  assert.equal(semantics?.schemaVersion, 1);
+  assert.match(semantics.discoveryDigest, /^[0-9a-f]{64}$/);
+  return {
+    schemaVersion: semantics.schemaVersion,
+    digest: semantics.discoveryDigest,
+  };
+}
+
 async function observeOwner(root, runtimeDir, handle, call) {
   const options = await readJSON(
     path.join(root, 'observed-loader-options.json'),
@@ -125,6 +140,7 @@ async function observeOwner(root, runtimeDir, handle, call) {
     sessionId: options.sessionId,
     revision: descriptor.associationRevision,
     designSystem: descriptor.designSystem,
+    discovery: await discoveryFromManifest(descriptor),
   };
   assert.deepEqual(reply.identities, identities);
   const entries = await fs.readdir(runtimeDir);
@@ -270,11 +286,17 @@ async function qualifyDev(run, runtime, cli, runtimeHome) {
     assert.equal(handle.child.exitCode, null);
     const current = await client.call(statusRequest);
     assert.equal(current.outcome, 'success');
-    assert.equal(current.identities.sessionId, owner.identities.sessionId);
+    const descriptor = await readJSON(owner.options.currentFile);
     assert.deepEqual(
-      current.identities.revision,
+      descriptor.associationRevision,
       committed.commit.receipt.associationRevision,
     );
+    assert.deepEqual(current.identities, {
+      ...owner.identities,
+      revision: descriptor.associationRevision,
+      designSystem: descriptor.designSystem,
+      discovery: await discoveryFromManifest(descriptor),
+    });
 
     await fetch(origin + '/api/normal-exit', {
       signal: AbortSignal.timeout(45000),
@@ -424,7 +446,10 @@ function strictInputs(rev, generationId, root) {
     publish: { rev, candidateDigest: digest },
     discover: { include: ['owners'] },
     query: { rev, text: 'colors' },
-    describe: { rev, entity: { kind: 'token', id: 'colors.ink' } },
+    describe: {
+      rev,
+      entity: { kind: 'address', address: { token: 'colors.text' } },
+    },
     context: {
       rev,
       task: { files: ['semantic/Server.jsx'] },
@@ -531,6 +556,11 @@ async function qualifyRegistry(
           assert.deepEqual(reply.identities, owner.identities, name);
         if (name === 'protocol.operations')
           assert.deepEqual(reply.result.granted, ['consult']);
+        if (name === 'describe')
+          assert.deepEqual(
+            reply.result.page.records.map(({ entity }) => entity),
+            [input.entity.address],
+          );
       }
       await assertHeld();
       observations.push({
@@ -842,7 +872,12 @@ export async function qualifyTurbopackAgent(
         mode: constants.COPYFILE_FICLONE,
       },
     );
-    await writeFixture(run);
+    const definition = fixtureDefinition();
+    // Public metadata puts the discovery fingerprint in the revision manifest.
+    definition.tokens.colors.text.meta = {
+      description: `Public text token for ${label} owner qualification`,
+    };
+    await writeFixture(run, definition);
     await run.write('next.config.mjs', nextConfigSource());
     return run;
   };

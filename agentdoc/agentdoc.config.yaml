@@ -167,7 +167,7 @@ reviewedOverrides:
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
-        sha256: b3b694c13f58db4ce3de99a32eb31f7e2d9ec143d631659ba339a377266d586b
+        sha256: 2854415cf1ebfd0216fc90453e9ef689f542ceb455e765495e3e54f5aed85ae4
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.constraints-publication-and-integrations
@@ -216,7 +216,7 @@ reviewedOverrides:
       - path: tools/pms/qualify-next-semantic-dev.mjs
         sha256: b47356c6b60f2428bae16f5bd91a88ab7ae918de1509a344227287948e150e67
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: a11c5f8c5376443e49e82c70fcb127e59349f9451a59f28551af5f2e1ee123b0
+        sha256: 640980287af6411d63eaa02e406de683eec0241ae18274cecd2eea915bac55f1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/automation
     key: requirement.constraints-documentation-integrity
