@@ -201,7 +201,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Source review finds licenses, attributions, derived-source headers and a packaged-file allowlist. T1.3 follows argv to the requested SDK dispatch in source and tarball. Packed probes check one dispatch of the original name, envelope bytes, schema, status and stderr for listed and absent names. Linux T2.6b checks the transport rule, createRequire aliases, spawn attempts and children through failures, and the stdin bound with an inherited file and an open writer. T2.6c probes both writers after envelope flush through shutdown. The exercised T2.6 and T2.6a cells pair three noisy standalone CLI rows with packed SDK captures, writer attempts and process exit evidence. The full console inventory and exit-time Node warning remain open."
+    reason: "Source review covers licenses, attribution, derived headers and the package allowlist. T1.3 follows argv to the packed SDK dispatch and checks bytes, schema, status and stderr. Linux T2.6b covers transport source, createRequire aliases, stage attempts and bounded stdin. T2.6c probes both stream writers from flush through shutdown. Executed T2.6 and T2.6a cells pair three noisy standalone rows with packed SDK captures, writer attempts and exit checks. The full console inventory and exit-time warning remain open."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
