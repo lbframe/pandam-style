@@ -183,12 +183,28 @@ describe('Phase 6 + 7 canonical service reconciliation', () => {
         expect(invalid.ok).toBe(false);
         const result = await p.agentResult(initial.revision);
         const diagnostic = result.diagnostics.find((d) => d.code === code);
-        expect(diagnostic.expected.domain).toEqual(expected);
-        expect(diagnostic.repair.expected.domain).toEqual(expected);
+        const values = expected.map((value) => ({ value }));
+        if (name === 'recipe-axis') {
+          expect(diagnostic.fixes[0].applicability).toBe('placeholder');
+          expect(diagnostic.expected.domain.entries).toEqual(values);
+          expect(diagnostic.repair.expected.domain).toMatchObject({
+            kind: 'variant-axis',
+            total: expected.length,
+          });
+        } else if (name === 'recipe-value') {
+          expect(diagnostic.fixes[0].applicability).toBe('valid-choice');
+          expect(diagnostic.candidates).toEqual(values);
+          expect(diagnostic.expected.domain).toBeNull();
+        } else {
+          expect(diagnostic.expected.domain).toEqual(expected);
+          expect(diagnostic.repair.expected.domain).toEqual(expected);
+        }
         expect(JSON.stringify(diagnostic.expected)).not.toMatch(
           /privateRecipe|hiddenAxis|hiddenValue/,
         );
-        record(`repair-${name}`, { domain: diagnostic.expected.domain });
+        record(`repair-${name}`, {
+          domain: diagnostic.expected.domain ?? diagnostic.candidates,
+        });
       } finally {
         await p.close();
         fs.rmSync(f.root, { recursive: true, force: true });

@@ -26,6 +26,29 @@ const CSS_ASSET_FILE = 'pandamstyle/styles.css';
 const CLIENT_ID = 'virtual:pandamstyle/client';
 const RESOLVED_CLIENT_ID = '\0pandamstyle:client';
 const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
+let definitionLoadId = 0;
+
+function agentGrants(option) {
+  if (option === undefined) return ['consult'];
+  if (option === false) return null;
+  if (
+    option == null ||
+    typeof option !== 'object' ||
+    Reflect.ownKeys(option).length !== 1 ||
+    !Object.hasOwn(option, 'grants') ||
+    !Array.isArray(option.grants) ||
+    !option.grants.includes('consult') ||
+    [...option.grants].some(
+      (grant) => grant !== 'consult' && grant !== 'materialize-audit',
+    )
+  ) {
+    throw unsupportedConfig(
+      'agent must be false or contain grants with consult and optionally materialize-audit.',
+      { option: 'agent' },
+    );
+  }
+  return [...option.grants];
+}
 
 function sha256(value) {
   return createHash('sha256').update(value, 'utf8').digest('hex');
@@ -145,7 +168,7 @@ async function loadDefinition(option, root, server = null) {
     loaded = await ssrRunner.import(file);
   } else {
     const url = pathToFileURL(file);
-    url.searchParams.set('pandamstyle-reload', String(Date.now()));
+    url.searchParams.set('pandamstyle-reload', String(++definitionLoadId));
     loaded = await import(url.href);
   }
   let definition = loaded?.default ?? loaded;
@@ -221,6 +244,7 @@ export function pandamstyle(options = {}) {
     );
   }
   const userOptions = { ...options };
+  const grants = agentGrants(userOptions.agent);
   let config = null;
   let root = process.cwd();
   let compilerOutDir = null;
@@ -232,6 +256,7 @@ export function pandamstyle(options = {}) {
           'pms-backup',
           'pms-state.json',
           'pms-state.pending.json',
+          'pms-audit',
         ].map((suffix) =>
           path.join(
             path.dirname(compilerOutDir),
@@ -247,12 +272,9 @@ export function pandamstyle(options = {}) {
   let rootPaths = [];
   let cssUrl = `/${CSS_ROUTE}`;
   let cssRoutePath = `/${CSS_ROUTE}`;
-  let project = null;
-  let host = null;
+  let owner = null;
   let revision = null;
   let server = null;
-  let closeWatcher = null;
-  let watcherReady = false;
   let pendingTimer = null;
   let pendingFilesystemOperation = Promise.resolve();
   let pendingAdded = new Set();
@@ -266,23 +288,16 @@ export function pandamstyle(options = {}) {
   const cssArtifactCache = new Map();
   const cssRevisionIndex = new Map();
   let operationTail = Promise.resolve();
-  let closePromise = null;
-  let closing = false;
-  let closed = false;
   let buildError = null;
   let firstTransformMs = null;
   const transformedArtifacts = new Map();
-  const configuredAt = performance.now();
+  let configuredAt = performance.now();
 
   function enqueue(operation) {
+    const record = owner;
     const result = operationTail.then(() => {
-      if (closing || closed) {
-        throw adapterError(
-          Codes.SESSION_CLOSED,
-          'The PandamStyle Vite project is closing or closed.',
-          'vite.session-lifecycle',
-        );
-      }
+      if (record !== owner || record?.state !== 'committed')
+        throw sessionClosed();
       return operation();
     });
     operationTail = result.then(
@@ -309,7 +324,7 @@ export function pandamstyle(options = {}) {
   }
 
   async function publishDiagnosticsForRevision(result) {
-    const diagnostics = await project.agentResult(result.revision);
+    const diagnostics = await owner.session.agentResult(result.revision);
     publishDiagnostics(diagnostics ?? result);
     return diagnostics ?? result;
   }
@@ -344,7 +359,7 @@ export function pandamstyle(options = {}) {
   }
 
   async function currentState() {
-    const value = await project.current();
+    const value = await owner.session.current();
     if (value.revision == null) {
       throw adapterError(
         Codes.INVALID_REVISION,
@@ -359,7 +374,7 @@ export function pandamstyle(options = {}) {
     if (sameRevision(generatedArtifacts?.revision, targetRevision)) {
       return generatedArtifacts;
     }
-    const set = await host.readGeneratedArtifacts(targetRevision);
+    const set = await owner.host.readGeneratedArtifacts(targetRevision);
     if (!sameRevision(set.revision, targetRevision)) {
       throw adapterError(
         Codes.STALE_REVISION,
@@ -399,7 +414,7 @@ export function pandamstyle(options = {}) {
     const before = await currentState();
     const beforeRevision = before.revision;
     const beforeGeneration = before.generation?.generationId ?? null;
-    const accepted = await project.applyChanges({
+    const accepted = await owner.session.applyChanges({
       baseRevision: beforeRevision,
       mode: 'watcher',
       changed: transaction.changed ?? [],
@@ -417,12 +432,12 @@ export function pandamstyle(options = {}) {
     generatedArtifacts = null;
 
     const validationStarted = performance.now();
-    const result = await project.validate(accepted.revision);
+    const result = await owner.session.validate(accepted.revision);
     const hostValidationMs = performance.now() - validationStarted;
     if (!result.ok) {
       invalidateFiles([...transformedArtifacts.keys()]);
       await publishDiagnosticsForRevision(result);
-      const current = await project.current();
+      const current = await owner.session.current();
       sendRevisionObservation({
         revisionBefore: beforeRevision,
         revisionAfter: result.revision,
@@ -451,12 +466,12 @@ export function pandamstyle(options = {}) {
     }
 
     const compileStarted = performance.now();
-    const receipt = await project.compile(result.revision);
+    const receipt = await owner.session.compile(result.revision);
     const hostCompileMs = performance.now() - compileStarted;
     const changedModules = [];
     for (const [file, previous] of transformedArtifacts) {
       try {
-        const artifact = await host.readArtifact(
+        const artifact = await owner.host.readArtifact(
           result.revision,
           path.relative(root, file).split(path.sep).join('/'),
         );
@@ -481,7 +496,7 @@ export function pandamstyle(options = {}) {
     }
     await publishCssForRevision(result.revision);
     await publishDiagnosticsForRevision(result);
-    const current = await project.current();
+    const current = await owner.session.current();
     const serviceDiagnosticsMs =
       result.milestones?.agent_edit_to_diagnostics_ms ??
       result.milestones?.diagnosticsReadyMs ??
@@ -520,7 +535,7 @@ export function pandamstyle(options = {}) {
 
   async function validateCurrent() {
     const current = await currentState();
-    const result = await project.validate(current.revision);
+    const result = await owner.session.validate(current.revision);
     revision = result.revision;
     if (!result.ok) {
       await publishDiagnosticsForRevision(result);
@@ -534,7 +549,10 @@ export function pandamstyle(options = {}) {
       const current = await currentState();
       let artifact;
       try {
-        artifact = await host.readArtifact(current.revision, fileRelative);
+        artifact = await owner.host.readArtifact(
+          current.revision,
+          fileRelative,
+        );
       } catch (error) {
         if (
           attempt === 0 &&
@@ -565,7 +583,7 @@ export function pandamstyle(options = {}) {
         );
       }
       const mutationStarted = performance.now();
-      const mutation = await project.applyChanges({
+      const mutation = await owner.session.applyChanges({
         baseRevision: current.revision,
         mode: 'watcher',
         changed: [fileRelative],
@@ -577,18 +595,18 @@ export function pandamstyle(options = {}) {
       revision = mutation.revision;
       generatedArtifacts = null;
       const validationStarted = performance.now();
-      const result = await project.validate(mutation.revision);
+      const result = await owner.session.validate(mutation.revision);
       const hostValidationMs = performance.now() - validationStarted;
       if (!result.ok) {
         await publishDiagnosticsForRevision(result);
         throw diagnosticsError(result);
       }
       const compileStarted = performance.now();
-      const receipt = await project.compile(result.revision);
+      const receipt = await owner.session.compile(result.revision);
       const hostCompileMs = performance.now() - compileStarted;
       await publishCssForRevision(result.revision);
       await publishDiagnosticsForRevision(result);
-      const currentGeneration = await project.current();
+      const currentGeneration = await owner.session.current();
       const hostCssSettledMs = performance.now() - mutationStarted;
       sendRevisionObservation({
         revisionBefore: current.revision,
@@ -647,7 +665,10 @@ export function pandamstyle(options = {}) {
       }
       for (const file of removed) {
         try {
-          const artifact = await host.readArtifact(current.revision, file);
+          const artifact = await owner.host.readArtifact(
+            current.revision,
+            file,
+          );
           const matches = removedByDigest.get(artifact.sourceDigest) ?? [];
           matches.push(file);
           removedByDigest.set(artifact.sourceDigest, matches);
@@ -708,7 +729,17 @@ export function pandamstyle(options = {}) {
   }
 
   function queueFilesystemEvent(kind, inputPath) {
-    if (!watcherReady || closing || closed) return;
+    const record = owner;
+    if (record?.state === 'committing') {
+      void record.commit.then(
+        () => {
+          if (owner === record) queueFilesystemEvent(kind, inputPath);
+        },
+        () => {},
+      );
+      return;
+    }
+    if (record?.state !== 'committed') return;
     const file = canonicalFile(path.resolve(inputPath));
     if (
       !within(root, file) ||
@@ -791,39 +822,218 @@ export function pandamstyle(options = {}) {
     }
   }
 
-  async function closeProject() {
-    if (closePromise != null) return closePromise;
-    if (closed) return;
-    closing = true;
-    closePromise = (async () => {
+  function sessionClosed() {
+    return adapterError(
+      Codes.SESSION_CLOSED,
+      'The PandamStyle Vite project is closing or closed.',
+      'vite.session-lifecycle',
+    );
+  }
+
+  function newSession(definition) {
+    return createProjectSession({
+      projectId: userOptions.projectId ?? root,
+      rootDir: root,
+      definition,
+      roots: userOptions.roots,
+      outDir: userOptions.outDir ?? '.pandamstyle',
+      designSystemFile: userOptions.designSystemFile ?? 'design.pandamstyle.js',
+      useCSSLayers: userOptions.useCSSLayers,
+      engineOptions: userOptions.engineOptions,
+      auditPolicy: userOptions.auditPolicy,
+      targets: userOptions.targets,
+    });
+  }
+
+  function watchRoots() {
+    return [
+      ...new Set(
+        [
+          config.envDir,
+          config.publicDir,
+          config.cacheDir,
+          viteOutDir,
+          ...owner.outputRoots,
+          ...Object.values(config.environments ?? {}).map(
+            (environment) => environment.build?.outDir,
+          ),
+          definitionPath && path.dirname(definitionPath),
+          ...(config.configFileDependencies ?? []).map((file) =>
+            path.dirname(path.resolve(root, file)),
+          ),
+        ]
+          .filter(Boolean)
+          .map((directory) => path.resolve(root, directory)),
+      ),
+    ];
+  }
+
+  function bridgeWarning(reason, phase = 'start') {
+    config.logger.warn(
+      JSON.stringify({
+        pandamstyle: 'agent-bridge',
+        ...(phase === 'start' ? { started: false } : { closed: false }),
+        reason,
+      }),
+    );
+  }
+
+  async function release(record) {
+    record.state = 'closing';
+    try {
+      if (record.bridge != null) {
+        try {
+          await record.bridge.close();
+        } catch {
+          bridgeWarning('bridge-close-fault', 'close');
+        }
+      }
+    } finally {
       if (pendingTimer != null) {
         clearTimeout(pendingTimer);
         pendingTimer = null;
       }
       await operationTail;
-      if (preparedTicket != null && host != null) {
+      if (preparedTicket != null) {
         try {
-          await host.abortPrepared(preparedTicket);
+          await record.host.abortPrepared(preparedTicket);
         } catch {
           // close() still releases the service's ticket and resources.
         }
         preparedTicket = null;
       }
-      closeWatcher?.();
-      closeWatcher = null;
       try {
-        await project?.close();
+        try {
+          record.closeWatcher?.();
+        } finally {
+          await record.session.close();
+        }
       } finally {
         generatedArtifacts = null;
         cssArtifact = null;
         cssArtifactCache.clear();
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
-        closed = true;
-        closing = false;
+        pendingAdded.clear();
+        pendingRemoved.clear();
+        revision = null;
+        server = null;
+        buildError = null;
+        firstTransformMs = null;
+        closedSharedBuildEnvironments.clear();
+        record.state = 'closed';
+        if (owner === record) owner = null;
+      }
+    }
+  }
+
+  function closeProject() {
+    const record = owner;
+    if (record == null) return;
+    if (record.closePromise != null) return record.closePromise;
+    record.closeRequested = true;
+    record.closePromise = (async () => {
+      if (record.state === 'committing') await record.commit.catch(() => {});
+      if (record.state !== 'closed') await release(record);
+    })();
+    return record.closePromise;
+  }
+
+  function commitOwner(record) {
+    if (record.state === 'committed') return;
+    if (record.state === 'committing') return record.commit;
+    if (record.state !== 'pending') throw sessionClosed();
+    const checkClose = () => {
+      if (record.closeRequested) throw sessionClosed();
+    };
+    record.state = 'committing';
+    record.commit = (async () => {
+      try {
+        if (definitionPath != null) {
+          const bytes = await fsp.readFile(definitionPath);
+          checkClose();
+          if (!bytes.equals(record.definitionBytes)) {
+            const definition = await loadDefinition(
+              userOptions.definition,
+              root,
+            );
+            checkClose();
+            await record.session.close();
+            checkClose();
+            record.session = newSession(definition);
+            record.host = createHostBridge(record.session);
+          }
+        }
+        revision = (await record.session.initialize()).revision;
+        checkClose();
+        if (grants != null) {
+          try {
+            const { startOwnerBridge } = await import(
+              '@pandamstyle/compiler/agent'
+            );
+            if (!record.closeRequested) {
+              const bridge = await startOwnerBridge({
+                session: record.session,
+                host: 'vite',
+                grants,
+                watchRoots: watchRoots(),
+              });
+              if (bridge.started) record.bridge = bridge;
+              else bridgeWarning(bridge.reason);
+            }
+          } catch {
+            bridgeWarning('bridge-fault');
+          }
+        }
+        checkClose();
+        record.state = 'committed';
+      } catch (error) {
+        await release(record).catch(() => {});
+        throw error;
       }
     })();
-    return closePromise;
+    void record.commit.catch(() => {});
+    return record.commit;
+  }
+
+  async function readyForRequest() {
+    const record = owner;
+    if (record == null || record.closeRequested) throw sessionClosed();
+    if (config.command === 'serve' && !record.startupOpen) {
+      const error = adapterError(
+        Codes.UNSUPPORTED_FEATURE,
+        'The PandamStyle Vite server is still starting.',
+        'vite.host-starting',
+        { reason: 'host-starting' },
+      );
+      error.stage = 'vite.host-starting';
+      error.details = { reason: 'host-starting' };
+      throw error;
+    }
+    await commitOwner(record);
+    if (record !== owner || record.closeRequested) throw sessionClosed();
+    if (config.command === 'serve') {
+      record.devStart ??= enqueue(async () => {
+        const validation = await validateCurrent();
+        await record.session.compile(validation.revision);
+        await publishCssForRevision(validation.revision);
+        await publishDiagnosticsForRevision(validation);
+      });
+      await record.devStart;
+    }
+  }
+
+  function waitForClientStart(record) {
+    if (!record.postConfigure || record.startCheck != null) return;
+    const container = server.environments.client.pluginContainer;
+    record.startCheck = Promise.resolve().then(() => container.buildStart());
+    void record.startCheck.then(
+      () => {
+        if (owner === record && !record.closeRequested)
+          record.startupOpen = true;
+      },
+      () => {},
+    );
   }
 
   function sharedBuildEnvironmentIsFinal(name) {
@@ -844,47 +1054,119 @@ export function pandamstyle(options = {}) {
     );
   }
 
+  async function afterCommit(record, action) {
+    if (record?.state === 'committing') await record.commit.catch(() => {});
+    if (
+      record === owner &&
+      record?.state === 'committed' &&
+      !record.closeRequested
+    )
+      return action();
+  }
+
+  async function handleUpdate(ctx) {
+    const file = canonicalFile(path.resolve(ctx.file));
+    if (definitionPath != null && file === definitionPath) {
+      await enqueue(() => applyDefinitionChange(ctx));
+      return [];
+    }
+    if (
+      !within(root, file) ||
+      isCompilerOutput(file) ||
+      within(viteOutDir, file) ||
+      isNodeModules(file) ||
+      !isSourceId(file)
+    ) {
+      return undefined;
+    }
+    await settlePendingFilesystemChanges();
+    const fileRelative = path.relative(root, file).split(path.sep).join('/');
+    const source = await ctx.read();
+    const filesystemSource = await fsp.readFile(file, 'utf8').catch(() => null);
+    const sourceOverlays =
+      filesystemSource === source
+        ? undefined
+        : [{ file: fileRelative, source }];
+    const invalidatedModules = ctx.modules.map((module) => module.id);
+    const outcome = await enqueue(() =>
+      processMutation(
+        {
+          changed: [fileRelative],
+          added: [],
+          removed: [],
+          renamed: [],
+          sourceOverlays,
+        },
+        {
+          invalidatedModules,
+          outcome: invalidatedModules.length > 0 ? 'hmr' : 'full-reload',
+        },
+      ),
+    );
+    if (!outcome.ok) {
+      // No current artifact exists for a rejected semantic revision. Clear
+      // cached transforms so a subsequent host read must cross that barrier.
+      return [];
+    }
+    const modules = new Set([
+      ...ctx.modules,
+      ...invalidateFiles(outcome.changedModules),
+    ]);
+    if (modules.size === 0 && outcome.changedModules.length > 0) emitReload();
+    return [...modules];
+  }
+
   return {
     name: 'pandamstyle',
     enforce: 'pre',
 
     async configResolved(resolvedConfig) {
       if (
-        project != null &&
+        owner != null &&
         config?.command === 'build' &&
         sharedPluginBuild &&
         resolvedConfig.command === 'build' &&
         resolvedConfig.builder?.sharedPlugins === true &&
         canonicalFile(path.resolve(resolvedConfig.root)) === root
       ) {
-        const output = resolvedConfig.build?.rolldownOptions?.output;
-        if (Array.isArray(output) && output.length > 1) {
-          throw unsupportedConfig(
-            'PandamStyle supports one Vite/Rollup output per build.',
-            { outputCount: output.length },
+        if (owner.state !== 'pending') throw sessionClosed();
+        try {
+          const output = resolvedConfig.build?.rolldownOptions?.output;
+          if (Array.isArray(output) && output.length > 1) {
+            throw unsupportedConfig(
+              'PandamStyle supports one Vite/Rollup output per build.',
+              { outputCount: output.length },
+            );
+          }
+          if (resolvedConfig.build?.write === false) {
+            throw unsupportedConfig(
+              'PandamStyle publication requires Vite to write its output. build.write: false is unsupported.',
+              { buildWrite: false },
+            );
+          }
+          const environmentOutDir = canonicalFile(
+            path.resolve(root, resolvedConfig.build?.outDir ?? 'dist'),
           );
+          if (
+            within(compilerOutDir, environmentOutDir) ||
+            within(environmentOutDir, compilerOutDir)
+          ) {
+            throw unsupportedConfig(
+              'The PandamStyle output directory and Vite build.outDir must not overlap.',
+              { compilerOutDir, viteOutDir: environmentOutDir },
+            );
+          }
+          owner.outputRoots.add(environmentOutDir);
+          return;
+        } catch (error) {
+          await closeProject().catch(() => {});
+          throw error;
         }
-        if (resolvedConfig.build?.write === false) {
-          throw unsupportedConfig(
-            'PandamStyle publication requires Vite to write its output. build.write: false is unsupported.',
-            { buildWrite: false },
-          );
-        }
-        const environmentOutDir = canonicalFile(
-          path.resolve(root, resolvedConfig.build?.outDir ?? 'dist'),
-        );
-        if (
-          within(compilerOutDir, environmentOutDir) ||
-          within(environmentOutDir, compilerOutDir)
-        ) {
-          throw unsupportedConfig(
-            'The PandamStyle output directory and Vite build.outDir must not overlap.',
-            { compilerOutDir, viteOutDir: environmentOutDir },
-          );
-        }
-        return;
       }
+      if (owner != null && owner.state !== 'pending') throw sessionClosed();
+      if (owner != null) await closeProject();
       config = resolvedConfig;
+      configuredAt = performance.now();
       sharedPluginBuild =
         resolvedConfig.command === 'build' &&
         resolvedConfig.builder?.sharedPlugins === true;
@@ -966,37 +1248,43 @@ export function pandamstyle(options = {}) {
       cssUrl = asBaseUrl(base, CSS_ROUTE);
       cssRoutePath = new URL(cssUrl, 'http://pandamstyle.invalid').pathname;
 
-      const definition = await loadDefinition(userOptions.definition, root);
-      project = createProjectSession({
-        projectId: userOptions.projectId ?? root,
-        rootDir: root,
-        definition,
-        roots: userOptions.roots,
-        outDir: userOptions.outDir ?? '.pandamstyle',
-        designSystemFile,
-        useCSSLayers: userOptions.useCSSLayers,
-        engineOptions: userOptions.engineOptions,
-        auditPolicy: userOptions.auditPolicy,
-        targets: userOptions.targets,
-      });
-      host = createHostBridge(project);
-      const initialized = await project.initialize();
-      revision = initialized.revision;
+      const definitionBytes =
+        definitionPath == null ? null : await fsp.readFile(definitionPath);
+      const session = newSession(
+        await loadDefinition(userOptions.definition, root),
+      );
+      owner = {
+        session,
+        host: createHostBridge(session),
+        definitionBytes,
+        outputRoots: new Set(),
+        state: 'pending',
+        commit: null,
+        bridge: null,
+        closeRequested: false,
+        closePromise: null,
+        closeWatcher: null,
+        postConfigure: false,
+        clientStarted: false,
+        startCheck: null,
+        startupOpen: false,
+        devStart: null,
+      };
     },
 
     async buildStart() {
-      if (project == null) {
-        throw unsupportedConfig(
-          'PandamStyle must be initialized through Vite config resolution before a build starts.',
-          { hook: 'buildStart' },
-        );
-      }
-      const validation = await validateCurrent();
       if (config.command === 'serve') {
-        await project.compile(validation.revision);
-        await publishCssForRevision(validation.revision);
-        await publishDiagnosticsForRevision(validation);
+        if (this.environment?.name !== 'client') return;
+        if (!owner?.startupOpen) {
+          if (owner != null) {
+            owner.clientStarted = true;
+            waitForClientStart(owner);
+          }
+          return;
+        }
       }
+      await readyForRequest();
+      if (config.command === 'build') await validateCurrent();
     },
 
     resolveId(source, importer) {
@@ -1023,9 +1311,11 @@ export function pandamstyle(options = {}) {
     async load(id) {
       if (id === RESOLVED_CLIENT_ID) {
         if (config?.command !== 'serve') return 'export {};';
+        await readyForRequest();
         return clientModuleSource(cssUrl);
       }
       if (id !== RESOLVED_DESIGN_ID) return null;
+      await readyForRequest();
       const current = await currentState();
       const set = await readGeneratedArtifacts(current.revision);
       const designModule = findGeneratedFile(set, 'design-module');
@@ -1062,6 +1352,7 @@ export function pandamstyle(options = {}) {
         );
       }
       if (!isSourceId(file)) return null;
+      await readyForRequest();
       const fileRelative = path.relative(root, file).split(path.sep).join('/');
       const transformStarted = performance.now();
       return enqueue(async () => {
@@ -1129,55 +1420,54 @@ export function pandamstyle(options = {}) {
     },
 
     configureServer(devServer) {
+      const record = owner;
       server = devServer;
       devServer.watcher.unwatch([compilerOutDir, ...compilerScratchPaths()]);
       if (definitionPath != null) devServer.watcher.add(definitionPath);
 
-      const onReady = () => {
-        watcherReady = true;
-      };
       const onAdd = (file) => queueFilesystemEvent('add', file);
       const onUnlink = (file) => queueFilesystemEvent('unlink', file);
       const onWatcherError = (error) => {
-        void enqueue(async () => {
-          const current = await currentState();
-          const accepted = await project.applyChanges({
-            baseRevision: current.revision,
-            mode: 'full-discovery',
-            changed: [],
-            added: [],
-            removed: [],
-            renamed: [],
-            forceFullDiscovery: true,
-          });
-          const result = await project.validate(accepted.revision);
-          if (!result.ok) {
+        void afterCommit(record, () =>
+          enqueue(async () => {
+            const current = await currentState();
+            const accepted = await owner.session.applyChanges({
+              baseRevision: current.revision,
+              mode: 'full-discovery',
+              changed: [],
+              added: [],
+              removed: [],
+              renamed: [],
+              forceFullDiscovery: true,
+            });
+            const result = await owner.session.validate(accepted.revision);
+            if (!result.ok) {
+              await publishDiagnosticsForRevision(result);
+              return;
+            }
+            await owner.session.compile(result.revision);
+            await publishCssForRevision(result.revision);
             await publishDiagnosticsForRevision(result);
-            return;
-          }
-          await project.compile(result.revision);
-          await publishCssForRevision(result.revision);
-          await publishDiagnosticsForRevision(result);
-          invalidateProjectModules();
-          emitReload();
-        }).catch((failure) => {
+            invalidateProjectModules();
+            emitReload();
+          }),
+        ).catch((failure) => {
           devServer.config.logger.error(
             `PandamStyle watcher resync failed after ${String(error)}: ${failure?.stack ?? String(failure)}`,
           );
         });
       };
-      devServer.watcher.on('ready', onReady);
       devServer.watcher.on('add', onAdd);
       devServer.watcher.on('unlink', onUnlink);
       devServer.watcher.on('error', onWatcherError);
-      watcherReady = true;
-      devServer.httpServer?.once('listening', () => {
+      const onListening = () => {
         emitCustom('pandamstyle:performance', {
           metric: 'cold-dev-server-ready',
           hostMs: performance.now() - configuredAt,
           revision,
         });
-      });
+      };
+      devServer.httpServer?.once('listening', onListening);
 
       const middleware = (request, response, next) => {
         const requestUrl = new URL(
@@ -1186,6 +1476,18 @@ export function pandamstyle(options = {}) {
         );
         const wantsMap = requestUrl.pathname === cssRoutePath + '.map';
         if (requestUrl.pathname !== cssRoutePath && !wantsMap) return next();
+        if (
+          owner === record &&
+          record.startupOpen &&
+          !record.closeRequested &&
+          (record.state === 'pending' || record.state === 'committing')
+        ) {
+          void readyForRequest().then(
+            () => middleware(request, response, next),
+            next,
+          );
+          return;
+        }
         const version = requestUrl.searchParams.get('pms');
         const identity = version == null ? null : cssRevisionIndex.get(version);
         const artifact =
@@ -1227,72 +1529,29 @@ export function pandamstyle(options = {}) {
       };
       devServer.middlewares.use(middleware);
 
-      closeWatcher = () => {
-        devServer.watcher.off('ready', onReady);
+      record.closeWatcher = () => {
+        devServer.httpServer?.off('listening', onListening);
         devServer.watcher.off('add', onAdd);
         devServer.watcher.off('unlink', onUnlink);
         devServer.watcher.off('error', onWatcherError);
       };
+      return () => {
+        record.postConfigure = true;
+        if (record.clientStarted) waitForClientStart(record);
+        else if (!devServer.config.server.middlewareMode)
+          record.startupOpen = true;
+      };
     },
 
     async handleHotUpdate(ctx) {
-      const file = canonicalFile(path.resolve(ctx.file));
-      if (definitionPath != null && file === definitionPath) {
-        await enqueue(() => applyDefinitionChange(ctx));
-        return [];
-      }
-      if (
-        !within(root, file) ||
-        isCompilerOutput(file) ||
-        within(viteOutDir, file) ||
-        isNodeModules(file) ||
-        !isSourceId(file)
-      ) {
-        return undefined;
-      }
-      await settlePendingFilesystemChanges();
-      const fileRelative = path.relative(root, file).split(path.sep).join('/');
-      const source = await ctx.read();
-      const filesystemSource = await fsp
-        .readFile(file, 'utf8')
-        .catch(() => null);
-      const sourceOverlays =
-        filesystemSource === source
-          ? undefined
-          : [{ file: fileRelative, source }];
-      const invalidatedModules = ctx.modules.map((module) => module.id);
-      const outcome = await enqueue(() =>
-        processMutation(
-          {
-            changed: [fileRelative],
-            added: [],
-            removed: [],
-            renamed: [],
-            sourceOverlays,
-          },
-          {
-            invalidatedModules,
-            outcome: invalidatedModules.length > 0 ? 'hmr' : 'full-reload',
-          },
-        ),
-      );
-      if (!outcome.ok) {
-        // No current artifact exists for a rejected semantic revision. Clear
-        // cached transforms so a subsequent host read must cross that barrier.
-        return [];
-      }
-      const modules = new Set([
-        ...ctx.modules,
-        ...invalidateFiles(outcome.changedModules),
-      ]);
-      if (modules.size === 0 && outcome.changedModules.length > 0) emitReload();
-      return [...modules];
+      return afterCommit(owner, () => handleUpdate(ctx));
     },
 
     transformIndexHtml: {
       order: 'pre',
-      handler() {
+      async handler() {
         if (config.command === 'serve') {
+          await readyForRequest();
           return {
             tags: [
               {
@@ -1331,7 +1590,7 @@ export function pandamstyle(options = {}) {
     async generateBundle(_outputOptions, bundle) {
       if (config.command !== 'build') return;
       const current = await currentState();
-      const validation = await project.validate(current.revision);
+      const validation = await owner.session.validate(current.revision);
       if (!validation.ok) {
         await publishDiagnosticsForRevision(validation);
         throw diagnosticsError(validation);
@@ -1370,7 +1629,9 @@ export function pandamstyle(options = {}) {
         preparedTicket == null &&
         sharedBuildEnvironmentIsFinal(this.environment?.name)
       ) {
-        preparedTicket = await host.preparePublication(validation.revision);
+        preparedTicket = await owner.host.preparePublication(
+          validation.revision,
+        );
       }
     },
 
@@ -1383,14 +1644,14 @@ export function pandamstyle(options = {}) {
       async handler() {
         if (config.command !== 'build' || preparedTicket == null) return;
         if (buildError != null) {
-          await host.abortPrepared(preparedTicket);
+          await owner.host.abortPrepared(preparedTicket);
           preparedTicket = null;
           return;
         }
         if (!sharedBuildEnvironmentIsFinal(this.environment?.name)) return;
         const ticket = preparedTicket;
         preparedTicket = null;
-        await host.commitPrepared(ticket);
+        await owner.host.commitPrepared(ticket);
       },
     },
 

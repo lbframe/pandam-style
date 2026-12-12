@@ -1,0 +1,200 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { read } from 'node:fs';
+import path from 'node:path';
+import { parseArgs, promisify } from 'node:util';
+import {
+  AGENT_PROTOCOL_VERSION,
+  MAX_REQUEST_BYTES,
+  OPERATION_BINDINGS,
+  PLANNED_OPERATIONS,
+  WORKSPACE_OPERATIONS,
+  invalidTransportRequest,
+} from '@pandamstyle/compiler/agent/client';
+
+const OWNERS = Object.freeze(['none', 'attach', 'standalone']);
+const VIEWS = Object.freeze(['compact', 'detail']);
+const AUDIT_GRANT = 'materialize-audit';
+const MAX_TIMEOUT = 2147483647;
+const readBytes = promisify(read);
+const STRING = Object.freeze({ type: 'string' });
+
+export const INVOCATION_OPTIONS = Object.freeze({
+  input: STRING,
+  project: STRING,
+  owner: STRING,
+  'session-input': STRING,
+  rev: STRING,
+  grant: Object.freeze({ ...STRING, multiple: true }),
+  view: STRING,
+  'max-response-bytes': STRING,
+  'request-id': STRING,
+  'deadline-ms': STRING,
+});
+
+export const FRAME_SOURCES = Object.freeze({
+  protocol: null,
+  protocolVersion: 'sdk',
+  operation: 'positional',
+  input: 'input',
+  requestId: 'request-id',
+  view: 'view',
+  maxResponseBytes: 'max-response-bytes',
+});
+
+const optionFailure = (reason, option) => ({
+  failure: invalidTransportRequest(reason, [
+    'argv',
+    ...(option == null ? [] : [option]),
+  ]),
+});
+
+function readJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+export const isObject = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function ownerModes(operation) {
+  if (WORKSPACE_OPERATIONS.includes(operation))
+    return operation === 'session.open' ? ['none', 'standalone'] : ['none'];
+  return OPERATION_BINDINGS[operation] === 'none' ? ['none', 'attach'] : OWNERS;
+}
+
+export function parseInvocation(args) {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      options: INVOCATION_OPTIONS,
+      allowPositionals: true,
+      tokens: true,
+    });
+  } catch (error) {
+    return optionFailure(
+      error?.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION'
+        ? 'schema-additional-properties'
+        : 'schema-type',
+    );
+  }
+  const { positionals, tokens, values } = parsed;
+  if (positionals.length !== 1 || positionals[0].length === 0)
+    return optionFailure(
+      positionals.length === 0 ? 'schema-required' : 'schema-type',
+      'operation',
+    );
+  const seen = new Set();
+  for (const token of tokens) {
+    if (token.kind !== 'option' || INVOCATION_OPTIONS[token.name].multiple)
+      continue;
+    if (seen.has(token.name))
+      return optionFailure('schema-max-items', token.name);
+    seen.add(token.name);
+  }
+  const [operation] = positionals;
+  const modes = ownerModes(operation);
+  const owner = values.owner ?? (modes === OWNERS ? 'attach' : 'none');
+  if (!modes.includes(owner)) return optionFailure('schema-enum', 'owner');
+  if (values.view != null && !VIEWS.includes(values.view))
+    return optionFailure('schema-enum', 'view');
+  if (values.rev != null && values.rev !== 'session')
+    return optionFailure('schema-enum', 'rev');
+  if (
+    values.grant != null &&
+    (owner !== 'standalone' ||
+      values.grant.some((grant) => grant !== AUDIT_GRANT))
+  )
+    return optionFailure('schema-enum', 'grant');
+  if (values.project === '')
+    return optionFailure('schema-min-length', 'project');
+  for (const option of ['max-response-bytes', 'deadline-ms']) {
+    const text = values[option];
+    if (text == null) continue;
+    if (!/^\d+$/.test(text) || !Number.isSafeInteger(Number(text)))
+      return optionFailure('schema-type', option);
+    if (Number(text) < 1) return optionFailure('schema-minimum', option);
+    if (option === 'deadline-ms' && Number(text) > MAX_TIMEOUT)
+      return optionFailure('schema-maximum', option);
+  }
+  const implementedSession =
+    OPERATION_BINDINGS[operation] === 'session' &&
+    !PLANNED_OPERATIONS.includes(operation);
+  const step =
+    owner === 'attach'
+      ? 'session.attach'
+      : owner === 'standalone' && implementedSession
+        ? 'session.open'
+        : null;
+  if (step === null) {
+    for (const option of ['session-input', 'rev'])
+      if (values[option] != null) return optionFailure('schema-enum', option);
+  }
+  const sessionText = values['session-input'];
+  if (sessionText != null && Buffer.byteLength(sessionText) > MAX_REQUEST_BYTES)
+    return optionFailure('request-too-large', 'session-input');
+  const sessionInput = sessionText == null ? {} : readJson(sessionText);
+  if (!isObject(sessionInput))
+    return optionFailure('schema-type', 'session-input');
+
+  const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };
+  for (const key of ['requestId', 'view', 'maxResponseBytes']) {
+    const value = values[FRAME_SOURCES[key]];
+    if (value != null)
+      frame[key] = key === 'maxResponseBytes' ? Number(value) : value;
+  }
+  return {
+    projectDir: path.resolve(values.project ?? '.'),
+    standalone:
+      owner === 'standalone' &&
+      (operation === 'session.open' || step === 'session.open'),
+    materialize: values.grant != null,
+    frame,
+    step,
+    sessionInput:
+      step === 'session.attach' &&
+      !Object.hasOwn(sessionInput, 'protocolVersions')
+        ? { ...sessionInput, protocolVersions: [AGENT_PROTOCOL_VERSION] }
+        : sessionInput,
+    bindRevision: values.rev === 'session',
+    deadline:
+      step === 'session.attach' && values['deadline-ms'] != null
+        ? Number(values['deadline-ms'])
+        : undefined,
+    input: values.input,
+  };
+}
+
+export async function readInput(text) {
+  if (text == null) return { value: {} };
+  if (text === '-') {
+    const input = Buffer.alloc(MAX_REQUEST_BYTES + 1);
+    let bytes = 0;
+    while (bytes < input.length) {
+      const { bytesRead } = await readBytes(
+        0,
+        input,
+        bytes,
+        input.length - bytes,
+        null,
+      );
+      if (bytesRead === 0) break;
+      bytes += bytesRead;
+    }
+    if (bytes > MAX_REQUEST_BYTES)
+      return optionFailure('request-too-large', 'input');
+    text = input.toString('utf8', 0, bytes);
+  }
+  if (Buffer.byteLength(text) > MAX_REQUEST_BYTES)
+    return optionFailure('request-too-large', 'input');
+  return { value: readJson(text) };
+}
