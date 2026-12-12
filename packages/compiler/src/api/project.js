@@ -860,8 +860,8 @@ export function createProjectSession(config) {
   }
 
   const requireCurrentDesignSystem = (operation) => {
-    if (currentDesignSystem() != null) return;
     const identity = implementation._designSystemIdentity();
+    if (identity?.current === true) return identity;
     throw lifecycleError(
       Codes.INVALID_REVISION,
       `${operation} requires a design system built for the current revision.`,
@@ -1324,24 +1324,20 @@ export function createProjectSession(config) {
     typeof file === 'string' && path.isAbsolute(file)
       ? path.relative(normalized.rootDir, file).split(path.sep).join('/')
       : file;
+  const currentDiscoveryIdentity = () => {
+    const snapshot = implementation._currentDesignSystemSnapshot();
+    if (snapshot == null) return null;
+    const { schemaVersion, digest } = discoveryOf(snapshot);
+    return { schemaVersion, digest };
+  };
   const agentIdentities = () => {
     const identity = implementation?._designSystemIdentity() ?? null;
     const live = initialized && !closed;
-    const snapshot = live
-      ? implementation._currentDesignSystemSnapshot()
-      : null;
-    const discovery = snapshot == null ? null : discoveryOf(snapshot);
     return {
       projectId: project.projectId,
       sessionId: session.sessionId,
       revision: live ? revision() : null,
-      discovery:
-        discovery == null
-          ? null
-          : {
-              schemaVersion: discovery.schemaVersion,
-              digest: discovery.digest,
-            },
+      discovery: live ? currentDiscoveryIdentity() : null,
       designSystem:
         live && identity?.current === true
           ? {
@@ -1426,13 +1422,13 @@ export function createProjectSession(config) {
       const requestedRevision = snapshotRevision(expected);
       return enqueue(() => {
         requireValidated(requestedRevision, 'candidateBase');
-        requireCurrentDesignSystem('candidateBase');
-        const { revision, designSystem, discovery } = agentIdentities();
+        const { systemId, registryDigest } =
+          requireCurrentDesignSystem('candidateBase');
         return captureCandidateBase({
           ...implementation._candidateInputs(),
-          revision,
-          designSystem,
-          discovery,
+          revision: revision(),
+          designSystem: { systemId, registryDigest },
+          discovery: currentDiscoveryIdentity(),
         });
       });
     },

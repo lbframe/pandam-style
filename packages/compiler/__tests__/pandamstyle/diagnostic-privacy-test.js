@@ -181,6 +181,12 @@ test('publication retains its attestation while the consultation omits artifact 
     expect(receipt.artifactDigest).toEqual(expect.any(String));
     expect(receipt.designSystem.registryDigest).toEqual(expect.any(String));
     const check = await project.dispatch('check', { rev });
+    const publicIdentity = {
+      systemId: receipt.designSystem.systemId,
+      registryDigest: null,
+    };
+    expect(check.identities.designSystem).toEqual(publicIdentity);
+    expect(check.result.document.designSystem).toEqual(publicIdentity);
     expect(check.result.document.generation).toMatchObject({
       published: true,
       artifactDigest: null,
