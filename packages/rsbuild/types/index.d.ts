@@ -26,6 +26,10 @@ export type PandamStyleRsbuildOptions = Omit<
   readonly roots: readonly string[];
   /** Pass host-loaded local modules through unchanged when the compiler has no artifact for them. */
   readonly passthroughUncovered?: boolean;
+  /** Advertise the host session to local agents. Defaults to consult. */
+  readonly agent?:
+    | false
+    | { readonly grants: readonly ('consult' | 'materialize-audit')[] };
   /** Observations only. Callback failures cannot alter compiler decisions. */
   readonly onEvent?: (event: PandamStyleRsbuildEvent) => void;
 };
