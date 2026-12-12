@@ -16,6 +16,20 @@ const log = (type, details = {}) =>
     JSON.stringify({ type, pid: process.pid, ...details }) + '\n',
   );
 
+if (process.env.PMS_FIXTURE_BUILD_SIGNALS === '1') {
+  const signals = ['SIGINT', 'SIGTERM'];
+  const emit = process.emit;
+  process.emit = function (name, ...args) {
+    if (signals.includes(name))
+      log('build-signal', {
+        signal: name,
+        listeners: signals.map((signal) => process.listenerCount(signal)),
+      });
+    if (name === 'exit') log('build-exit', { code: args[0] });
+    return emit.call(this, name, ...args);
+  };
+}
+
 if (process.env.PMS_FIXTURE_CLIENT_LEASES) {
   const listen = net.Server.prototype.listen;
   net.Server.prototype.listen = function (address, ...args) {
