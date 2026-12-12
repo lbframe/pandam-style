@@ -165,7 +165,7 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "The Next adapter and its exported options use public compiler/session and host-bridge interfaces with revision-bound artifacts. The Turbopack coordinator suite exercises OS output exclusion and recovery independently of the Linux bridge. The Linux webpack build tests exercise bounded close with active and idle clients and three SIGKILL boundaries. AG-02.3 §6.2 records the webpack run and its scope."
+    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack tests cover OS output exclusion and recovery independently of the Linux bridge. Linux webpack builds cover reuse, rejection before and after commit, bounded close with active and idle clients, and three SIGKILL boundaries. C3 binds disk inventory to the receipt via the canonical reader. C4 observes the failing hook or Next prerender diagnostic. AG-02.3 §6.2 records publication and discovery outcomes. T2.5 verifies that the original HMR socket receives edit broadcasts before measuring audit silence."
     reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected coordinator or webpack tests before repinning."
     evidence:
       - path: packages/next/src/index.js
@@ -179,9 +179,11 @@ reviewedOverrides:
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
         sha256: c96d0fa97e2591a1bb20bf457dd14264cb1eeed27e5f104184ad4b906c4f2954
       - path: packages/next/test/webpack-owner.test.js
-        sha256: 785a4a65985fef8bbd31cdb63c89ef57400e21617dd700fca1a8776adac3c64d
+        sha256: 71a590d979a72515cf4d4208d525b56f8f6b3cc155bc670e7bebe7dd532e8776
+      - path: packages/next/test/fixtures/webpack-owner/preload.cjs
+        sha256: 0ff49e1b68eccd8f55d26dc2fb8e8ec49360bbed74766ba8797d0342da77323e
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
-        sha256: 5a473c8b316525ff69c3a8ac4f2bc91a6c174f74670f363b07b7989d9949330d
+        sha256: 803603a384207503d8361e3e54730ab551cbd8194f23ee9e4fba7a48a0dff4a5
       - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs
         sha256: 52e4104f576d3ce44b18115ed93d4867609771a3c3b06a9f5ed9b7867814a5cf
   - fact: requirement-satisfaction
@@ -1455,7 +1457,7 @@ reviewedOverrides:
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "The Rsbuild adapter attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Separate dev and production fixtures cover host revision identity, serialized requests, and withdrawal."
+    reason: "The Rsbuild adapter attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Separate dev and production fixtures cover host revision identity, serialized requests, and withdrawal. The production fixture verifies AG-02.2 T3.1 C1–C6 and T3.4 on Linux through independent host, attach, provenance and member-read observations."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
@@ -1465,7 +1467,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: b519e3d6ee660276f624fa463f5b704e356592bb53fab518979661d78f47498c
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: 2bfcee37e24e89ce51ea9d2d5d3bbb18a04fc4a034f58f74bb533d38210aef97
+        sha256: b85bc418db21f8ae86acd6dadcd745b27607a2316d8111e10bfbf7a5002e81d5
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: fe0b629ad3247029f4b99ba85b9332c26b4de0cc7089a022ecc7860a34f9ef2a
       - path: packages/rsbuild/test/owner-build-child.mjs
@@ -2385,15 +2387,26 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations."
-    reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion or release order changes."
+    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations. The production fixture verifies AG-02.2 T3.1 C1–C6 and T3.4 on Linux through independent host, attach, provenance and member-read observations. The Linux Q6 CLI fixture uses distinct caches for both modes and compares SIGINT termination after observing the lease and attach state. It checks stale registration and recovery after the signal."
+    reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion, release order, CLI signal proof or publication proof changes."
     evidence:
       - path: packages/vite/src/index.js
         sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 907e0cb0b82f5f071166f30a35adc46767fab4bb43ef643ae0292de519f4cbf0
+        sha256: 2feda5c7aab29eafa60a307039ff765ef7639677aead8fe84b783aaeee67b04f
+      - path: packages/vite/test/owner-build-child.mjs
+        sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.compiler-api-vite-owner-bridge
+    value: implemented
+    reason: "Q6 fixture teardown stops and awaits the CLI before removing the fixture directory, including after an assertion failure."
+    reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
+    evidence:
+      - path: packages/vite/test/agent-owner.test.mjs
+        sha256: 2feda5c7aab29eafa60a307039ff765ef7639677aead8fe84b783aaeee67b04f
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
