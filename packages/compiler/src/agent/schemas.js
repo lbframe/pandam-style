@@ -40,6 +40,7 @@ export const RECORD_LISTS = Object.freeze([
   'audit-entries',
   'entities',
   'matches',
+  'usages',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -205,12 +206,21 @@ export const QUERY_SELECTORS = {
         ['module'],
       ),
       deprecation: enumOf(['include', 'exclude', 'only']),
+      usage: obj(
+        {
+          state: enumOf(['used', 'unused']),
+          file: str(4096, { minLength: 1 }),
+        },
+        ['state'],
+      ),
     },
     [],
   ),
 };
 
 const RESOLUTION = enumOf(['known', 'unknown']);
+export const USAGE_COVERAGE = obj({ files: int(0), observed: int(0) });
+export const USAGE_STATE = enumOf(['used', 'unused', 'unknown']);
 export const QUERY_SUMMARY = obj({
   lexicalVersion: int(1),
   terms: arr(QUERY_SELECTORS.text, 16),
@@ -238,7 +248,17 @@ export const QUERY_SUMMARY = obj({
     },
     [],
   ),
-  usage: obj({ state: constant('not-requested') }),
+  usage: oneOf(
+    obj({ state: constant('not-requested') }),
+    obj(
+      {
+        state: constant('observed'),
+        coverage: USAGE_COVERAGE,
+        file: enumOf(['observed', 'not-observed', 'unknown']),
+      },
+      ['state', 'coverage'],
+    ),
+  ),
 });
 
 export const RECORD_ADDRESS = oneOf(
@@ -252,6 +272,7 @@ export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('bootstrap'), index: int(0) }),
   obj({ kind: constant('audit-entry'), index: int(0) }),
   obj({ kind: constant('entity'), index: int(0) }),
+  obj({ kind: constant('usage'), entity: int(0), index: int(0) }),
   obj({ kind: constant('match'), ...QUERY_SELECTORS, index: int(0) }, [
     'kind',
     'index',

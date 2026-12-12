@@ -1498,14 +1498,25 @@ export function createProjectSession(config) {
           index
         ];
       }),
-    discoverySnapshot: (expected, operation, beforeStart) =>
+    discoverySnapshot: (expected, operation, beforeStart, observeUsage) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         requireCurrentDesignSystem(operation);
-        return discoveryInputOf(
+        const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
           (discoveryScope ??= {}),
         );
+        if (!observeUsage) return projection;
+        requireValidated(expected, operation);
+        const facts = implementation._usageFacts();
+        return {
+          ...projection,
+          usageFiles:
+            facts?.map(({ file, units }) => ({
+              file: portableFile(file),
+              units,
+            })) ?? null,
+        };
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
