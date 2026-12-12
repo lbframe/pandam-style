@@ -1,0 +1,239 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import compiler from '../../../../.pms-test-support/compiler-inspection.cjs';
+
+const colors = [
+  { TERM: 'dumb' },
+  { TERM: 'xterm-256color' },
+  { TERM: 'xterm-256color', FORCE_COLOR: '3' },
+  { TERM: 'xterm-256color', NO_COLOR: '1' },
+];
+const empty = Buffer.alloc(0);
+const marker = 'pms-output-probe:';
+const trace = 'agent-output-trace.txt';
+const probeEnv = {
+  NODE_OPTIONS: `--import=${new URL('./agent-output-preload.mjs', import.meta.url).href}`,
+  PMS_OUTPUT_TRACE: trace,
+};
+
+function quote(value) {
+  return "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
+function collect(command, args, options) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, options);
+    const stdout = [];
+    const stderr = [];
+    child.stdout.on('data', (chunk) => stdout.push(chunk));
+    child.stderr.on('data', (chunk) => stderr.push(chunk));
+    child.once('error', reject);
+    child.once('close', (status, signal) => {
+      resolve({
+        status,
+        signal,
+        stdout: Buffer.concat(stdout),
+        stderr: Buffer.concat(stderr),
+      });
+    });
+  });
+}
+
+async function capture(command, args, { tty = false, overrides = {} } = {}) {
+  const env = { ...process.env };
+  for (const key of ['TERM', 'FORCE_COLOR', 'NO_COLOR', 'NODE_OPTIONS'])
+    delete env[key];
+  Object.assign(env, overrides);
+  const options = {
+    env,
+    timeout: 5000,
+    killSignal: 'SIGKILL',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  };
+  if (!tty) return collect(command, args, options);
+
+  // The outer PTY supplies fd 2. Save its slave as fd 3 for the inner
+  // command, and send the inner PTY's master output (fd 1) to fd 4.
+  // script's own stderr stays on a third channel reserved for harness errors.
+  const inner = [command, ...args].map(quote).join(' ');
+  env.SHELL = '/bin/sh';
+  env.PMS_OUTPUT_PTY_COMMAND = `stty raw -echo && exec ${inner} 2>&3`;
+  const stdoutPath = 'agent-output-pty-stdout.bin';
+  const stdoutFd = fs.openSync(stdoutPath, 'w');
+  try {
+    const result = await collect(
+      'script',
+      [
+        '-qefc',
+        'stty raw -echo && exec script -qefc "$PMS_OUTPUT_PTY_COMMAND" /dev/null </dev/null 3>&1 1>&4',
+        '/dev/null',
+      ],
+      { ...options, stdio: [...options.stdio, 'ignore', stdoutFd] },
+    );
+    assert.deepEqual(result.stderr, empty, 'script diagnostics');
+    return {
+      ...result,
+      stdout: fs.readFileSync(stdoutPath),
+      stderr: result.stdout,
+    };
+  } finally {
+    fs.closeSync(stdoutFd);
+    fs.rmSync(stdoutPath);
+  }
+}
+
+function assertExit(result, status, label) {
+  assert.equal(result.signal, null, label);
+  assert.equal(
+    result.status,
+    status,
+    `${label}\nstdout: ${result.stdout}\nstderr: ${result.stderr}`,
+  );
+}
+
+function assertEnvelope(result, expected, label) {
+  assertExit(result, expected.status, label);
+  assert.deepEqual(
+    result.stdout,
+    Buffer.from(JSON.stringify(expected.envelope) + '\n'),
+    `${label} stdout`,
+  );
+  assert.deepEqual(result.stderr, expected.stderr ?? empty, `${label} stderr`);
+
+  const envelope = JSON.parse(result.stdout);
+  assert.equal(envelope.operation, expected.operation, label);
+  assert.equal(envelope.outcome, expected.outcome, label);
+  assert.equal(envelope.failure?.reason, expected.reason, label);
+  const { names, byName } = compiler.REGISTRY;
+  const schema = compiler.envelopeSchema(
+    byName[envelope.operation]?.output ?? {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+    names,
+  );
+  assert.equal(compiler.validateSchema(schema, envelope), null, label);
+}
+
+export async function assertCaptureControls() {
+  // Different invalid UTF-8 bytes, CR, LF and ESC catch decoding, newline
+  // translation, ANSI stripping, crossed descriptors and merged streams.
+  const stdout = [0x31, 0x1b, 0x0a, 0x0d, 0xff];
+  const stderr = [0x32, 0x1b, 0x0d, 0x0a, 0xfe];
+  for (const flags of colors) {
+    for (const tty of [false, true]) {
+      const observed = await capture(
+        process.execPath,
+        [
+          '-e',
+          `
+        const assert = require('node:assert/strict');
+        const fs = require('node:fs');
+        const { isatty } = require('node:tty');
+        assert.deepEqual([isatty(1), isatty(2)], [${tty}, ${tty}]);
+        if (${tty}) assert.notEqual(fs.fstatSync(1).rdev, fs.fstatSync(2).rdev);
+        for (const key of ['TERM', 'FORCE_COLOR', 'NO_COLOR']) {
+          assert.equal(process.env[key], ${JSON.stringify(flags)}[key]);
+        }
+        fs.writeSync(1, Buffer.from(${JSON.stringify(stdout)}));
+        fs.writeSync(2, Buffer.from(${JSON.stringify(stderr)}));
+        process.exit(31);
+      `,
+        ],
+        { tty, overrides: flags },
+      );
+      const label = `capture control ${tty ? 'PTY' : 'pipe'} ${JSON.stringify(flags)}`;
+      assertExit(observed, 31, label);
+      assert.deepEqual(observed.stdout, Buffer.from(stdout), label);
+      assert.deepEqual(observed.stderr, Buffer.from(stderr), label);
+    }
+  }
+
+  const control = await capture(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    process.on('SIGINT', () => {});
+    process.stdout.write('{}\\n', () => process.exit(31));
+  `,
+    ],
+    { overrides: probeEnv },
+  );
+  assertExit(control, 31, 'uncontained preload control');
+  assertTrace();
+  for (const [channel, names] of [
+    ['stdout', ['console.log', 'stdout.write']],
+    ['stderr', ['console.error', 'stderr.write']],
+  ]) {
+    const lines = (phase) =>
+      names.map((name) => `${marker}${phase}:${name}\n`).join('');
+    const expected =
+      lines('startup') +
+      (channel === 'stdout' ? '{}\n' : '') +
+      lines('timer') +
+      lines('exit');
+    assert.deepEqual(
+      control[channel],
+      Buffer.from(expected),
+      `${channel} preload control`,
+    );
+  }
+}
+
+export async function assertOutputParity(executable, args, expected) {
+  for (const flags of colors) {
+    const label = `T2.5 ${expected.outcome} ${JSON.stringify(flags)}`;
+    const pipe = await capture(executable, args, { overrides: flags });
+    const pty = await capture(executable, args, {
+      tty: true,
+      overrides: flags,
+    });
+    assertEnvelope(pipe, expected, `${label} pipe`);
+    assertExit(pty, expected.status, `${label} PTY`);
+    for (const channel of ['stdout', 'stderr']) {
+      assert.deepEqual(pty[channel], pipe[channel], `${label} PTY ${channel}`);
+      for (const result of [pipe, pty]) {
+        assert(
+          !result[channel].includes(0x1b),
+          `${label} ${channel} contains ESC`,
+        );
+      }
+    }
+  }
+}
+
+function assertTrace() {
+  const attempts = (phase) =>
+    ['console.log', 'stdout.write', 'console.error', 'stderr.write'].map(
+      (method) => `attempt:${marker}${phase}:${method}`,
+    );
+  const lines = [
+    ...attempts('startup'),
+    'stdout-flushed',
+    ...attempts('timer'),
+    ...attempts('exit'),
+  ];
+  assert.equal(fs.readFileSync(trace, 'utf8'), lines.join('\n') + '\n');
+}
+
+export async function assertLateWrites(executable, args, expected) {
+  fs.rmSync(trace, { force: true });
+  const label = `T2.6c ${args[0]} (${expected.outcome})`;
+  const result = await capture(executable, args, { overrides: probeEnv });
+  for (const channel of ['stdout', 'stderr']) {
+    assert(!result[channel].includes(marker), `${label} ${channel} leaked`);
+  }
+  assertEnvelope(result, expected, label);
+  assertTrace();
+}
