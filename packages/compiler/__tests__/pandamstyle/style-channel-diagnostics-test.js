@@ -17,12 +17,21 @@ const channelCode = 'PMS_FORBIDDEN_STYLE_CHANNEL';
 const spreadCode = 'PMS_UNVERIFIED_JSX_SPREAD';
 
 async function withPage(text, run, options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-style-diagnostic-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-sd-'));
+  const root = path.join(scratch, 'project');
+  const definition = {
+    systemId: 'style-probe',
+    tokens: {},
+    conditions: { hover: ':hover' },
+    ...options.definition,
+  };
   let session;
+  let bridge;
+  let workspace;
   try {
     const src = path.join(root, 'src');
     const file = path.join(src, 'probe.jsx');
-    fs.mkdirSync(src);
+    fs.mkdirSync(src, { recursive: true });
     fs.writeFileSync(file, header + text);
     session = compiler.createPublicProjectSession({
       projectId: 'style-diagnostic',
@@ -30,12 +39,7 @@ async function withPage(text, run, options = {}) {
       roots: [src],
       outDir: path.join(root, 'generated'),
       targets: options.targets,
-      definition: {
-        systemId: 'style-probe',
-        tokens: {},
-        conditions: { hover: ':hover' },
-        ...options.definition,
-      },
+      definition,
     });
     const binding = await compiler.createAgentBinding({
       session,
@@ -44,11 +48,32 @@ async function withPage(text, run, options = {}) {
     const capability = binding.mintCapability({ grants: ['consult'] });
     const dispatch = (name, input, view = 'compact') =>
       binding.dispatch(request(name, input, { view }), { capability });
+    let remote;
+    if (options.bridge) {
+      const runtimeDir = path.join(scratch, 'rt');
+      bridge = await compiler.startOwnerBridge({
+        session,
+        host: 'test',
+        runtimeDir,
+      });
+      expect(bridge.started).toBe(true);
+      workspace = compiler.createWorkspaceBinding({
+        projectDir: root,
+        runtimeDir,
+      });
+      const capability = workspace.mintCapability({ grants: ['consult'] });
+      remote = (name, input, view = 'compact') =>
+        workspace.dispatch(request(name, input, { view }), { capability });
+      expect(
+        (await remote('session.attach', { protocolVersions: [1] })).outcome,
+      ).toBe('success');
+    }
     const revision = async () =>
       (await dispatch('session.status', {}, 'detail')).identities.revision;
-    await run({
+    return await run({
       root,
       dispatch,
+      remote,
       revision,
       async check(view = 'detail') {
         return dispatch('check', { rev: await revision() }, view);
@@ -57,12 +82,26 @@ async function withPage(text, run, options = {}) {
         fs.writeFileSync(file, header + next);
         await session.applyChanges(emptyMutation(await revision()));
       },
+      async declare(conditions) {
+        await session.applyChanges({
+          ...emptyMutation(await revision()),
+          definition: { ...definition, conditions },
+        });
+      },
     });
   } finally {
     try {
-      await session?.close();
+      await workspace?.dispose();
     } finally {
-      fs.rmSync(root, { force: true, recursive: true });
+      try {
+        await bridge?.close();
+      } finally {
+        try {
+          await session?.close();
+        } finally {
+          fs.rmSync(scratch, { force: true, recursive: true });
+        }
+      }
     }
   }
 }
@@ -561,6 +600,196 @@ test('a condition anchor survives a moved binding and differs for distinct keys'
     );
     expect(shifted[0].source.line).toBe(first[0].source.line + 1);
   });
+});
+
+test.each([
+  [
+    'property map',
+    "const x = { typo: 'block', other: 'grid' }; export const sheet = create({ root: { display: x } });",
+  ],
+  [
+    'underscore blocks',
+    "const x = { _typo: { display: 'block' }, _other: { display: 'grid' } }; export const sheet = create({ root: x });",
+  ],
+  [
+    'pattern parameter',
+    'const x = { typo: 2, other: 3 }; export const sheet = patterns.grid({ columns: x });',
+  ],
+])(
+  'indirect %s keys remain distinct through diagnostics.compare and the v1 bridge',
+  async (_name, text) => {
+    await withPage(
+      text,
+      async (project) => {
+        const origin = await project.revision();
+        const first = await parity(project);
+        const remoteFirst = await project.remote(
+          'check',
+          { rev: origin },
+          'detail',
+        );
+        expect(remoteFirst.result.document.diagnostics).toEqual(first);
+        const byCondition = (records, name) =>
+          records.find((record) => record.context.condition === name);
+        const sameLocation = byCondition(first, 'typo').source;
+        const entries = ['typo', 'other'].map((name) => {
+          const record = byCondition(first, name);
+          expectPageSite(record, 'position');
+          expect(record.source).toEqual(sameLocation);
+          expect(record.candidates).toEqual([]);
+          const { id, site, anchor, scope, sourceDigest } = record.identity;
+          return {
+            id,
+            site,
+            anchor,
+            scope,
+            sourceDigest,
+            code: record.code,
+            rule: record.rule,
+          };
+        });
+        const baseline = { origin, entries };
+        await project.declare({ hover: ':hover', typo: ':focus' });
+        const [other] = await parity(project);
+        expect(other.code).toBe(conditionCode);
+        expect(other.context.condition).toBe('other');
+        expect(other.identity).toMatchObject({
+          id: entries[1].id,
+          site: entries[1].site,
+          sourceDigest: entries[1].sourceDigest,
+        });
+        const rev = await project.revision();
+        const remoteNext = await project.remote('check', { rev }, 'detail');
+        expect(remoteNext.result.document.diagnostics).toEqual([other]);
+        const input = { rev, baseline };
+        const compared = await project.dispatch('diagnostics.compare', input);
+        const remote = await project.remote('diagnostics.compare', input);
+        expect(compared.outcome).toBe('success');
+        expect(remote).toEqual(compared);
+        expect(compared.result.page.records).toEqual([
+          { index: 0, state: 'unknown', evidence: 'revision-not-accepted' },
+          { index: 1, state: 'persisting', evidence: 'same-id' },
+        ]);
+        expect(entries[0].site).not.toBe(entries[1].site);
+      },
+      { bridge: true },
+    );
+  },
+);
+
+test.each([
+  ['different parameters', "columns: { typo: 2 }, align: { other: 'center' }"],
+  ['one parameter', 'columns: { typo: 2, other: 3 }'],
+])(
+  'validates independent conditions in %s of one pattern',
+  async (_name, parameters) => {
+    const text = `export const sheet = patterns.grid({ ${parameters} });`;
+    await withPage(
+      text,
+      async (project) => {
+        const first = await parity(project);
+        expect(first).toHaveLength(2);
+        for (const [condition, neighbor] of [
+          ['typo', 'other'],
+          ['other', 'typo'],
+        ]) {
+          for (const name of ['hover', 'focus']) {
+            await project.edit(text.replace(`${condition}:`, `${name}:`));
+            const remaining = await parity(project);
+            expect(
+              remaining.map(({ code, context }) => [code, context.condition]),
+            ).toEqual([[conditionCode, neighbor]]);
+          }
+        }
+        await project.edit(
+          text.replace('typo:', 'hover:').replace('other:', 'focus:'),
+        );
+        expect((await project.check()).result.document.ok).toBe(true);
+        await project.edit(
+          text.replace('typo:', 'hasChild:').replace('other:', 'focus:'),
+        );
+        expect((await parity(project)).map(({ code }) => code)).toEqual([
+          'PMS_TARGET_CAPABILITY_INCOMPATIBLE',
+        ]);
+        for (const diagnostic of first) {
+          expect(diagnostic).toMatchObject({
+            code: conditionCode,
+            fixes: [
+              { kind: 'use-declared-condition', applicability: 'valid-choice' },
+            ],
+            candidatesTotal: 2,
+          });
+          expect(diagnostic.candidates.map(({ value }) => value)).toEqual([
+            'hover',
+            'focus',
+          ]);
+        }
+      },
+      {
+        targets: {
+          profiles: ['project:minimum'],
+          define: { minimum: { query: 'firefox 100' } },
+        },
+        definition: {
+          conditions: {
+            hover: ':hover',
+            focus: ':focus',
+            hasChild: ':has(.child)',
+          },
+        },
+      },
+    );
+  },
+);
+
+test('pattern proof respects occupied keys and treats a private token as absent', async () => {
+  const text =
+    "export const sheet = patterns.grid({ columns: { typo: 2, hover: 1 }, gap: { other: token('spacing.syntheticProbe') } });";
+  const observe = (tokens) =>
+    withPage(
+      text,
+      async (project) => {
+        const diagnostics = await parity(project);
+        const columns = diagnostics.find(
+          ({ context }) => context.parameter === 'columns',
+        );
+        const gap = diagnostics.find(
+          ({ context }) => context.parameter === 'gap',
+        );
+        expect(columns.candidates.map(({ value }) => value)).toEqual(['focus']);
+        expect(gap).toMatchObject({
+          code: conditionCode,
+          cause: { class: null, reason: 'no-admissible-entry' },
+          fixes: [
+            { applicability: 'not-applicable', unavailable: 'empty-domain' },
+          ],
+          candidates: [],
+        });
+        await project.edit(
+          text.replace('typo:', 'focus:').replace('other:', 'hover:'),
+        );
+        const [remaining] = await parity(project);
+        expect(remaining.code).toBe('PMS_UNKNOWN_TOKEN');
+        return { diagnostics, remaining };
+      },
+      {
+        definition: {
+          tokens,
+          conditions: { hover: ':hover', focus: ':focus' },
+        },
+      },
+    );
+  const absent = await observe({});
+  const canary = '712.375px';
+  const hidden = await observe({
+    spacing: { syntheticProbe: { value: canary, visibility: 'private' } },
+  });
+  const withoutSession = (result) =>
+    JSON.stringify(result, (key, value) =>
+      key === 'sessionId' ? undefined : value,
+    );
+  expect(withoutSession(hidden)).toBe(withoutSession(absent));
+  expect(JSON.stringify(hidden)).not.toContain(canary);
 });
 
 test('condition proof neither admits a private token nor exposes its value', async () => {

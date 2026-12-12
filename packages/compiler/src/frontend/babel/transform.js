@@ -174,13 +174,6 @@ function conditionKeyPath(object, keys) {
   return object.get('key');
 }
 
-function renameCondition(map, from, to) {
-  if (Object.hasOwn(map, to)) return null;
-  return Object.fromEntries(
-    Object.entries(map).map(([key, value]) => [key === from ? to : key, value]),
-  );
-}
-
 function isNamedCondition(name) {
   return name !== 'base' && name !== 'default';
 }
@@ -511,20 +504,42 @@ function checkPatternInputs(argumentPath, ctx) {
   return valid;
 }
 
-function compilePattern(patternId, parameters, ctx, ds, source, locate) {
+function compilePattern(
+  patternId,
+  parameters,
+  ctx,
+  ds,
+  source,
+  { locate, condition } = {},
+) {
   const ir = createPatternIR(patternId, parameters, {
     registry: ds.registry,
     refKind: 'compiler',
     source,
     locate,
   });
+  let declarations = ir.declarations;
+  if (condition != null) {
+    // The probe supplies one responsive entry. Only its emitted branch
+    // belongs to the site, even when the pattern also supplies defaults.
+    declarations = {};
+    for (const [property, values] of Object.entries(ir.declarations)) {
+      if (
+        values != null &&
+        typeof values === 'object' &&
+        Object.hasOwn(values, condition)
+      )
+        declarations[property] = { [condition]: values[condition] };
+    }
+    if (Object.keys(declarations).length === 0) return null;
+  }
   const parameterFor = {
     alignItems: 'align',
     justifyContent: 'justify',
     gridTemplateColumns: 'columns',
   };
   return compileNamespaces(
-    { pattern: ir.declarations },
+    { pattern: declarations },
     ctx,
     ds,
     source,
@@ -577,14 +592,9 @@ function transformPatternCall(callPath, ctx, ds) {
   };
   const source = fullLoc(ctx, callPath);
   try {
-    const result = compilePattern(
-      patternId,
-      parameters,
-      ctx,
-      ds,
-      source,
-      locateParameter,
-    );
+    const result = compilePattern(patternId, parameters, ctx, ds, source, {
+      locate: locateParameter,
+    });
     registerRules(ctx.pluginPass, result.injected, callPath);
     callPath.replaceWith(
       literalOf(toRuntimeRefs(result.compiled.pattern, ds.registry.systemId)),
@@ -603,21 +613,17 @@ function transformPatternCall(callPath, ctx, ds) {
           ({ parameter, condition }) => ({
             keys: [parameter, condition],
             compile(name) {
-              if (!isNamedCondition(name)) return null;
-              const values = renameCondition(
-                parameters[parameter],
-                condition,
-                name,
+              const values = parameters[parameter];
+              if (!isNamedCondition(name) || Object.hasOwn(values, name))
+                return null;
+              return compilePattern(
+                patternId,
+                { [parameter]: { [name]: values[condition] } },
+                ctx,
+                ds,
+                source,
+                { condition: name },
               );
-              return values == null
-                ? null
-                : compilePattern(
-                    patternId,
-                    { ...parameters, [parameter]: values },
-                    ctx,
-                    ds,
-                    source,
-                  );
             },
           }),
         ),

@@ -178,6 +178,7 @@ const contracts = new Map([
     {
       phases: ['policy'],
       subject: ['namespace', 'property', 'condition'],
+      positionIncludesSubject: true,
       group: ({ condition }) => ['condition', condition],
       vocabulary: 'condition',
       kind: 'use-declared-condition',
@@ -192,6 +193,7 @@ const contracts = new Map([
     {
       phases: ['patterns'],
       subject: ['patternId', 'parameter', 'condition'],
+      positionIncludesSubject: true,
       group: ({ condition }) => ['condition', condition],
       vocabulary: 'condition',
       kind: 'use-declared-condition',
@@ -248,8 +250,6 @@ function identityOf(record, contract, diagnostic, sourceDigestOf) {
   const scope = { kind: 'file', file };
   const structural = diagnostic.anchorPath;
   const anchor = structural == null ? 'position' : 'structural';
-  const anchorPath = structural ?? [source.line, source.column];
-  const site = recordInfo([1, scope, role, anchor, anchorPath]).sha256;
   const subject = contract.subject.map((key) => context[key] ?? null);
   if (
     subject.some(
@@ -263,6 +263,12 @@ function identityOf(record, contract, diagnostic, sourceDigestOf) {
   // The runtime's non-scalar variant error does not carry the rejected value.
   if (code === 'PMS_INVALID_VARIANT_VALUE' && !Object.hasOwn(context, 'value'))
     return null;
+  const anchorPath = structural ?? [source.line, source.column];
+  // An indirect condition can share the enclosing call's source position
+  // with other keys. Its public subject identifies the affected entry there.
+  if (structural == null && contract.positionIncludesSubject)
+    anchorPath.push(code, rule, ...subject);
+  const site = recordInfo([1, scope, role, anchor, anchorPath]).sha256;
   return {
     schemaVersion: 1,
     id: recordInfo([1, site, code, rule, subject]).sha256,

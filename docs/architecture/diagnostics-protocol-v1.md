@@ -168,9 +168,11 @@ edge. A structural identity names a bound import, a module-scope recipe axis,
 or a unique condition key in a module-scope `create()` or pattern initializer.
 Changing an import request changes its ID and preserves its site when the
 declared bindings stay the same. Changing a bound recipe axis changes the site.
-A position identity is evidence only for the same file text. A null identity
-carries no continuity claim. Compare within the owning project and consume the
-current record's fixes on every revision.
+A position identity is evidence only for the same file text. Unknown conditions
+in property maps, underscore blocks and pattern parameters include the public
+diagnostic subject in a position site, distinguishing entries at the same
+source location. A null identity carries no continuity claim. Compare within
+the owning project and consume the current record's fixes on every revision.
 
 `diagnostics.compare` accepts a caller-supplied baseline and returns one record
 per entry, in baseline order. Pass the original revision as `baseline.origin`.
@@ -221,8 +223,11 @@ An unknown condition in a property map, underscore block or responsive pattern
 parameter carries the consumer file, role and local coverage. A unique authored
 key can yield a `condition` fix domain. Its candidates come from the public
 snapshot and must pass the applicable style or pattern checks and the target
-evaluation of the resulting CSS. A candidate may not overwrite an existing
-key. An unresolved edit site gets a public discovery domain and a placeholder.
+evaluation of the site's resulting CSS. For a responsive pattern parameter,
+the proof uses the substituted entry and its emitted condition branch. A
+neighboring error can remain after a valid substitution. A candidate may not
+overwrite an existing key. An unresolved edit site gets a public discovery
+domain and a placeholder.
 An empty substitution domain makes the repair unavailable. An empty public
 vocabulary supports requesting an extension. Each `valid-choice` offers
 `choose-candidate` followed by `edit-source`. Unknown theme accesses using
