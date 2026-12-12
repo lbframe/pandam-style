@@ -10,16 +10,16 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 126,
-    "retain": 86,
+    "total": 129,
+    "retain": 88,
     "retainByClass": {
-      "agent": 74,
+      "agent": 76,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
     },
     "remove": 8,
-    "replace": 24,
+    "replace": 25,
     "inFlight": 8
   },
   "observed": {
@@ -1205,6 +1205,37 @@
       "function": "Reloads only after a validated publication.",
       "workflow": "composition with dev-server verification",
       "evidence": "test: packages/rsbuild/test/dx-runtime.test.mjs; tools/pilot/qualify-rsbuild*.mjs"
+    },
+    {
+      "id": "HOST-next-webpack-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Next webpack `agent` option and its TypeScript declaration",
+      "location": "packages/next/src/index.js, packages/next/types/index.d.ts",
+      "function": "Enable `consult` by default, grant `materialize-audit` explicitly or disable attachment with `false`.",
+      "workflow": "Attach to the `next-webpack` owner during development or a production build.",
+      "evidence": "packages/next/test/webpack-owner.test.js checks host identity, default denial, opt-in audit and disabled registration."
+    },
+    {
+      "id": "HOST-next-webpack-bridge-event",
+      "decision": "replace",
+      "surface": "Next webpack `onEvent` records of type `agent-bridge`",
+      "location": "packages/next/src/state.js",
+      "function": "Report bridge startup and closure to the host observer.",
+      "owner": 15,
+      "removalOwner": 32,
+      "agentNeed": "packages/next/test/webpack-owner.test.js uses the start and close events to check registration and withdrawal while the host holds the lease.",
+      "replacement": "Migrate the observer with `OPT-host-callbacks`. Agents use `discover` and `session.attach` to check owner availability."
+    },
+    {
+      "id": "HOST-next-webpack-bridge-warning",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Next webpack JSON line on stderr with `pandamstyle: 'agent-bridge'`",
+      "location": "packages/next/src/state.js",
+      "function": "Report `started: false` or `closed: false` with a bounded reason.",
+      "workflow": "Diagnose refused registration or a failed close from the host log.",
+      "evidence": "A direct owner probe on macOS observed `anchoring-unavailable` and an injected close fault produced `bridge-close-fault`. The log format is subject to #32."
     },
     {
       "id": "HOST-next-errors",
