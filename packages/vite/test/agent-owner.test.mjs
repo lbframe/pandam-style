@@ -1446,6 +1446,9 @@ test(
   'Q6 Vite CLI SIGINT keeps the host exit status and leaves unreachable stale entries',
   linux,
   async (t) => {
+    let stop;
+    // Register before fixture() adds its directory removal hook.
+    t.after(() => stop?.());
     const f = await fixture(t);
     const configFile = path.join(f.root, 'vite.config.mjs');
     const run = async (agent) => {
@@ -1466,8 +1469,23 @@ server: { host: '127.0.0.1', port: 0, ws: false } };`,
         env: process.env,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      t.after(() => child.kill('SIGKILL'));
-      const exited = once(child, 'exit');
+      let childError;
+      child.on('error', (error) => {
+        childError = error;
+      });
+      const closed = new Promise((resolve) => {
+        child.once('close', (code, signal) => resolve([code, signal]));
+      });
+      stop = async () => {
+        if (
+          child.pid !== undefined &&
+          child.exitCode === null &&
+          child.signalCode === null
+        ) {
+          child.kill('SIGKILL');
+        }
+        await closed;
+      };
       let log = '';
       child.stdout.on('data', (data) => {
         log += data;
@@ -1478,6 +1496,7 @@ server: { host: '127.0.0.1', port: 0, ws: false } };`,
       const describeStartup = () =>
         `Q6 Vite CLI (${mode}) did not announce its URL after ${Math.round(performance.now() - start)} ms (exit: ${child.exitCode}, signal: ${child.signalCode})\n${log}`;
       await until(() => {
+        if (childError) throw childError;
         if (child.exitCode != null || child.signalCode != null)
           assert.fail(describeStartup());
         return /Local:\s+http:\/\/127\.0\.0\.1:\d+\//.test(
@@ -1489,7 +1508,9 @@ server: { host: '127.0.0.1', port: 0, ws: false } };`,
       if (agent === false) failure(attached, 'owner-absent');
       else assert.equal(attached.outcome, 'success');
       assert.ok(child.kill('SIGINT'));
-      return exited;
+      const status = await closed;
+      if (childError) throw childError;
+      return status;
     };
     assert.deepEqual(await run(false), [null, 'SIGINT']);
     await idle(f);
