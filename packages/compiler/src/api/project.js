@@ -1528,14 +1528,32 @@ export function createProjectSession(config) {
           index
         ];
       }),
-    discoverySnapshot: (expected, operation, beforeStart) =>
+    discoverySnapshot: (
+      expected,
+      operation,
+      beforeStart,
+      { withFiles = false, observeUsage = false } = {},
+    ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         requireCurrentDesignSystem(operation);
-        return discoveryInputOf(
+        if (withFiles || observeUsage) requireValidated(expected, operation);
+        const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
           (discoveryScope ??= {}),
         );
+        if (withFiles)
+          projection.files = implementation
+            ._contextPageFiles()
+            .map(portableFile)
+            .sort();
+        if (observeUsage)
+          projection.usageFiles =
+            implementation._usageFacts()?.map(({ file, units }) => ({
+              file: portableFile(file),
+              units,
+            })) ?? null;
+        return projection;
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
