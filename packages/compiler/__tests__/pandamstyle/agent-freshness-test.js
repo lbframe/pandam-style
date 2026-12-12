@@ -100,6 +100,7 @@ async function assertFreshness(project, rev, expected) {
   } else {
     expect(check.identities.lastValidDesignSystem).toEqual({
       ...expected.lastValid,
+      registryDigest: null,
       derivedFromRevision: expect.objectContaining({
         sessionId: rev.sessionId,
       }),
@@ -136,6 +137,14 @@ async function assertVocabulary(project, rev, expected) {
       precondition: 'design-system-current',
     });
     expect(agent.result).toBeNull();
+    expect(agent.diagnostics[0].context.lastValidDesignSystem).toEqual(
+      expected.lastValid == null
+        ? null
+        : expect.objectContaining({
+            ...expected.lastValid,
+            registryDigest: null,
+          }),
+    );
     expect(sdk).toBeInstanceOf(Error);
     expect(sdk.diagnostics[0]).toMatchObject({
       code: 'PMS_INVALID_REVISION',
@@ -396,7 +405,10 @@ describe('AG-01.1 design-system freshness (I9)', () => {
           rev: applied.revision,
         });
         expect(check.identities.designSystem).toBeUndefined();
-        expect(check.identities.lastValidDesignSystem).toMatchObject(original);
+        expect(check.identities.lastValidDesignSystem).toMatchObject({
+          ...original,
+          registryDigest: null,
+        });
         expect(check.outcome).toBe('internal-error');
         expect(check.failure.stage).toBe('bootstrap');
         await expect(
