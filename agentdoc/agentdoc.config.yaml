@@ -165,8 +165,8 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack tests cover OS output exclusion and recovery independently of the Linux bridge. Linux webpack builds cover reuse, rejection before and after commit, bounded close with active and idle clients, and three SIGKILL boundaries. C3 binds disk inventory to the receipt via the canonical reader. C4 observes the failing hook or Next prerender diagnostic. AG-02.3 §6.2 records publication and discovery outcomes. T2.5 verifies that the original HMR socket receives edit broadcasts before measuring audit silence."
-    reviewWhen: "When pinned source, fixtures or the qualification record change, review the lifecycle assertions and rerun the affected coordinator or webpack tests before repinning."
+    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack tests cover OS output exclusion and recovery independently of the Linux bridge. AG-02.3 §6.2 records webpack reuse, rejection around commit, bounded close and three SIGKILL boundaries. C3 binds inventory to the receipt via the canonical reader. C4 identifies the failing phase. T3.7 compares SIGINT and SIGTERM at both barriers against agent:false and checks wire identity through disconnect. T2.5 verifies that the original HMR socket receives edit broadcasts before measuring audit silence."
+    reviewWhen: "When pinned source, fixtures or the qualification record change, review lifecycle assertions and rerun the affected Turbopack coordinator or webpack dev and build cells before repinning."
     evidence:
       - path: packages/next/src/index.js
         sha256: 66131d3ba25feed48a30dd2980944fe150077b75d094a100988854b0ddb65e98
@@ -179,13 +179,13 @@ reviewedOverrides:
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
         sha256: c96d0fa97e2591a1bb20bf457dd14264cb1eeed27e5f104184ad4b906c4f2954
       - path: packages/next/test/webpack-owner.test.js
-        sha256: 71a590d979a72515cf4d4208d525b56f8f6b3cc155bc670e7bebe7dd532e8776
-      - path: packages/next/test/fixtures/webpack-owner/preload.cjs
-        sha256: 0ff49e1b68eccd8f55d26dc2fb8e8ec49360bbed74766ba8797d0342da77323e
+        sha256: 07acaea557c05f7ea33f1c9723b33f874aa477c0615abb10712e16fe25a35e5e
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
         sha256: 803603a384207503d8361e3e54730ab551cbd8194f23ee9e4fba7a48a0dff4a5
       - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs
         sha256: 52e4104f576d3ce44b18115ed93d4867609771a3c3b06a9f5ed9b7867814a5cf
+      - path: packages/next/test/fixtures/webpack-owner/preload.cjs
+        sha256: eb75d2c6ab8345954392aa6ba803665373620019705c0989ebcec7edff8db3b0
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.constraints-publication-and-integrations

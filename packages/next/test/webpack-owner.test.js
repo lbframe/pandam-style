@@ -671,6 +671,169 @@ qualification('direct Next webpack owner', () => {
     return artifacts;
   }
 
+  async function observeBuildStatus(revision) {
+    const {
+      rawAuthenticated,
+    } = require('../../compiler/__tests__/pandamstyle/agent-bridge-support');
+    const { client, ready } = await rawAuthenticated(
+      project.runtimeDir,
+      descriptor().endpoint.slice(0, -'.sock'.length),
+    );
+    expect(ready).toMatchObject({ t: 'ready', identities: { revision } });
+    const { projectId, sessionId } = revision;
+    let sent = 0;
+    const request = () => {
+      client.send({
+        t: 'request',
+        seq: ++sent,
+        request: { protocolVersion: 1, operation: 'session.status', input: {} },
+      });
+      return client.next(2 + sent);
+    };
+    const assertEnvelope = (frame, seq) => {
+      expect(frame).toMatchObject({
+        t: 'response',
+        seq,
+        envelope: {
+          outcome: 'success',
+          identities: {
+            projectId,
+            sessionId,
+            revision: { projectId, sessionId },
+          },
+        },
+      });
+      const { lastValidDesignSystem } = frame.envelope.identities;
+      if (lastValidDesignSystem != null)
+        expect(lastValidDesignSystem.derivedFromRevision).toMatchObject({
+          projectId,
+          sessionId,
+        });
+    };
+    assertEnvelope(await request(), 1);
+    return {
+      request,
+      async untilClosed() {
+        while (!client.isClosed()) {
+          const frame = await request();
+          if (frame == null || frame.t === 'error') break;
+        }
+      },
+      async assertClosed() {
+        await client.closed;
+        // Check the wire frames even when the SDK would reject an identity.
+        const responses = client.frames.slice(2);
+        expect(responses.length).toBeLessThanOrEqual(sent);
+        responses.forEach((frame, index) => {
+          if (frame.t === 'error' && index === responses.length - 1) {
+            expect(frame).toMatchObject({
+              seq: index + 1,
+              outcome: 'owner-required',
+              reason: 'owner-closed',
+            });
+          } else {
+            assertEnvelope(frame, index + 1);
+          }
+        });
+      },
+    };
+  }
+
+  test.each([
+    { signal: 'SIGINT', code: 130, gate: 'done-server' },
+    { signal: 'SIGTERM', code: 143, gate: 'done-server' },
+    { signal: 'SIGINT', code: 130, gate: 'build-complete' },
+    { signal: 'SIGTERM', code: 143, gate: 'build-complete' },
+  ])('T3.7 interrupts $gate with $signal', async ({ signal, code, gate }) => {
+    const beforeCommit = gate === 'build-complete';
+    const env = {
+      PMS_FIXTURE_BUILD_SIGNALS: '1',
+      ...(!beforeCommit && { PMS_FIXTURE_HOLD: gate }),
+    };
+    const leaseHeld = ({ out }) =>
+      socketRows().some((row) => row[7] === `@${leaseName(out)}`);
+    const stateFile = ({ root }) =>
+      path.join(root, '..pandamstyle.pms-state.json');
+    async function atBarrier(host, run) {
+      const held = await (beforeCommit
+        ? host.wait('build-complete-held')
+        : host.wait('held', (event) => event.gate === gate));
+      expect(held.pid).toBe(host.child.pid);
+      expect(await host.wait('initialized')).toMatchObject({
+        pid: held.pid,
+        leaseHeld: true,
+      });
+      expect(leaseHeld(run)).toBe(true);
+      expect(fs.existsSync(path.join(run.root, gate))).toBe(false);
+    }
+    async function interrupt(host, run) {
+      expect(host.child.kill(signal)).toBe(true);
+      const exit = await host.exited;
+      const terminal = host
+        .events()
+        .filter(
+          (event) =>
+            event.pid === host.child.pid &&
+            ['build-signal', 'build-exit'].includes(event.type),
+        );
+      expect(terminal).toMatchObject([
+        { type: 'build-signal', signal },
+        { type: 'build-exit', code: exit.code },
+      ]);
+      expect(leaseHeld(run)).toBe(false);
+      expect(entries(run.runtimeDir)).toEqual([]);
+      expect(
+        host
+          .events()
+          .filter((event) => ['prepared', 'committed'].includes(event.type)),
+      ).toEqual([]);
+      expect(fs.existsSync(stateFile(run))).toBe(false);
+      return { exit, listeners: terminal[0].listeners };
+    }
+
+    const control = prepare();
+    let disabled;
+    try {
+      if (beforeCommit) holdBuildComplete(control);
+      disabled = await launch(control, 'build', {
+        env: { ...env, PMS_FIXTURE_AGENT: 'false' },
+      });
+      await atBarrier(disabled, control);
+      expect(entries(control.runtimeDir)).toEqual([]);
+      expect(
+        disabled.events().filter((event) => event.type === 'agent-bridge'),
+      ).toEqual([]);
+      const reference = await interrupt(disabled, control);
+      expect(reference).toEqual({
+        exit: { code, signal: null },
+        listeners: [1, 1],
+      });
+
+      if (beforeCommit) holdBuildComplete(project);
+      wrapAgentEntry(project, 'held-request-agent.mjs');
+      const host = await start('build', { env });
+      await atBarrier(host, project);
+      const revision = await assertAttached(host);
+      const wire = await observeBuildStatus(revision);
+      project.write('hold-agent-request', '');
+      const pending = wire.request();
+      expect(await host.wait('agent-request-held')).toMatchObject({
+        pid: host.child.pid,
+      });
+      expect(await interrupt(host, project)).toEqual(reference);
+      await pending;
+      await wire.assertClosed();
+      expect(failure(await dispatch('session.status'))).toEqual(outcome.closed);
+      await assertBuildWithdrawn();
+    } finally {
+      try {
+        await disabled?.cleanup();
+      } finally {
+        fs.rmSync(control.tmp, { force: true, recursive: true });
+      }
+    }
+  });
+
   async function buildBaseline() {
     const host = await start('build', {
       label: 'baseline',
@@ -836,9 +999,13 @@ qualification('direct Next webpack owner', () => {
       const revision = await assertAttached(host);
       expect(revision.sessionId).not.toBe(baseline.revision.sessionId);
       expect(publicationSnapshot(project)).toEqual(baseline.snapshot);
+      const wire = await observeBuildStatus(revision);
+      const duringFailure = wire.untilClosed();
       project.write(gate, '');
 
-      expect(await host.exited).toEqual({ code: 1, signal: null });
+      const [exit] = await Promise.all([host.exited, duringFailure]);
+      expect(exit).toEqual({ code: 1, signal: null });
+      await wire.assertClosed();
       if (compiler == null) {
         expect(host.output()).toMatch(
           /Error occurred prerendering page "\/"[^\r\n]*\r?\nError: fixture rejected prerender\r?\n/,
