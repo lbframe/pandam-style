@@ -127,6 +127,21 @@ Run the full required qualification from the repository root with
 qualification phase; this repository currently keeps its root workspace
 private.
 
+## Next semantic-dev historical snapshot and fresh oracle
+
+The packed Next semantic-dev harness qualifies the T10 reference before editing.
+The installed Server loader must select the historical descriptor's immutable
+pair. Chrome must render the fixture's text, opacity, spacing and colors with
+that snapshot loaded in both the home tab and the tab that will go offline.
+The offline observation must retain the same document and computed values.
+
+The fresh T11 and T34 oracles choose a loopback port just before spawning the
+supervisor. The fixture accepts readiness after Next binds, a new matching
+supervisor session is ready and the origin returns HTTP 200. Only an exact
+pre-readiness Next bind collision on the requested port allows one fresh-port
+retry within the original startup deadline. The failed command and port stay
+in the report. Same-origin restart rows keep their established port.
+
 ## Next semantic-dev route recovery
 
 T24 checks the empty route, not-found route and error boundary in Chrome. It
