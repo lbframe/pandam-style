@@ -201,7 +201,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Source review covers licenses, attribution, derived headers and the package allowlist. T1.3 follows argv to the packed SDK dispatch and checks bytes, schema, status and stderr. Linux T2.6b covers transport source, createRequire aliases, stage attempts and bounded stdin. T2.6c probes both stream writers from flush through shutdown. Executed T2.6 and T2.6a cells pair three noisy standalone rows with packed SDK captures, writer attempts and exit checks. The full console inventory and exit-time warning remain open."
+    reason: "Source review covers licenses, attribution, derived headers and the package allowlist. T1.3 checks packed dispatch, schema, status and streams. T2.6b covers transport source, stage attempts and bounded stdin. T2.6c probes both streams through shutdown. Linux T2.6 and T2.6a cover three paired envelopes, writer and silent-call traces, live and released leases, and the pipe deadline. Compiler warning emission remains open."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
@@ -221,9 +221,9 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-output-preload.mjs
         sha256: 003be274d07ca6d3245d38dd23457014d84c29b6cceef0499e81888a980e3d91
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
-        sha256: 27596f3f3cdaa4cb2c2b9511f70d3dc3840339d3593c1022a34ed5ad47a79fee
+        sha256: 9081f6eaf8d54677f423870c1365dd01aae9f443ee4f8fe559350324fbae4ffc
       - path: packages/compiler/__tests__/pandamstyle/agent-noisy-config.mjs
-        sha256: f62b725d65dd0f60a796887e0936f4dc95ba5d299befdc175d33925b8d8e7453
+        sha256: 9fd4eced41843f751c095fc19cca3fdf3459ce739a0fdff55d831087d344b05e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification

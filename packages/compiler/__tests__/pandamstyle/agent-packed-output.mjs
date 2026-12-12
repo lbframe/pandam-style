@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import compiler from '../../../../.pms-test-support/compiler-inspection.cjs';
 
 const colors = [
@@ -19,6 +20,7 @@ const colors = [
   { TERM: 'xterm-256color', NO_COLOR: '1' },
 ];
 const empty = Buffer.alloc(0);
+const captureTimeout = 5000;
 const marker = 'pms-output-probe:';
 const trace = 'agent-output-trace.txt';
 const probeEnv = {
@@ -68,13 +70,31 @@ function quote(value) {
 function collect(command, args, options, onSpawn) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, options);
-    onSpawn?.(child.pid);
     const stdout = [];
     const stderr = [];
+    const deadline = setTimeout(() => {
+      try {
+        // A leader can exit before a descendant closes an inherited pipe.
+        // Its PID still identifies the process group in that interval.
+        if (options.detached && child.pid != null) terminateGroup(child.pid);
+        else child.kill('SIGKILL');
+        reject(new Error(`capture exceeded ${captureTimeout} ms`));
+      } catch (error) {
+        reject(error);
+      } finally {
+        child.stdout.destroy();
+        child.stderr.destroy();
+      }
+    }, captureTimeout);
+    onSpawn?.(child.pid);
     child.stdout.on('data', (chunk) => stdout.push(chunk));
     child.stderr.on('data', (chunk) => stderr.push(chunk));
-    child.once('error', reject);
+    child.once('error', (error) => {
+      clearTimeout(deadline);
+      reject(error);
+    });
     child.once('close', (status, signal) => {
+      clearTimeout(deadline);
       resolve({
         status,
         signal,
@@ -96,17 +116,10 @@ async function capture(
   Object.assign(env, overrides);
   const options = {
     env,
-    timeout: 5000,
-    killSignal: 'SIGKILL',
     stdio: ['ignore', 'pipe', 'pipe'],
   };
   if (!tty)
-    return collect(
-      command,
-      args,
-      { ...options, detached: onSpawn != null },
-      onSpawn,
-    );
+    return collect(command, args, { ...options, detached: true }, onSpawn);
 
   // The outer PTY supplies fd 2. Save its slave as fd 3 for the inner
   // command, and send the inner PTY's master output (fd 1) to fd 4.
@@ -164,6 +177,7 @@ function assertEnvelope(result, expected, label) {
   assert.deepEqual(result.stderr, expected.stderr ?? empty, `${label} stderr`);
 
   assertEnvelopeFields(envelope, expected, label);
+  return envelope;
 }
 
 function assertEnvelopeFields(envelope, expected, label) {
@@ -184,6 +198,7 @@ function assertEnvelopeFields(envelope, expected, label) {
 
 const noiseSource = new URL('./agent-noisy-config.mjs', import.meta.url);
 const noisePrefix = 'pms-config-noise:';
+const standaloneSession = Symbol('standalone session');
 const noiseWriters = {
   stdout: [
     'console.log',
@@ -213,6 +228,19 @@ const noiseWriters = {
   ],
 };
 const noiseMoments = ['import', 'function', 'timer-1', 'timer-2', 'exit'];
+const silentConsole = [
+  'console.clear',
+  'console.context',
+  'console.countReset',
+  'console.createTask',
+  'console.groupEnd',
+  'console.groupEnd',
+  'console.profile',
+  'console.profileEnd',
+  'console.time',
+  'console.time',
+  'console.timeStamp',
+];
 
 const sdkCheck = `
   import { writeFileSync } from 'node:fs';
@@ -241,25 +269,95 @@ const noiseEmissions = noiseMoments.flatMap((moment) =>
       .map((name) => ({ channel, moment, name })),
   ),
 );
-const expectedAttempts = noiseEmissions
+const expectedAttempts = [
+  ...noiseEmissions,
+  ...noiseMoments.flatMap((moment) =>
+    silentConsole.map((name) => ({ moment, name })),
+  ),
+  { moment: 'exit', name: 'emitWarning' },
+]
   .map(({ moment, name }) => JSON.stringify({ moment, name }))
   .sort();
 
-function assertNoiseBytes(result) {
-  for (const { channel, moment, name } of noiseEmissions) {
+function assertNoiseBytes(result, checks) {
+  const leaseEmissions = [
+    { channel: 'stdout', moment: 'lease', name: 'fs.writeSync.1' },
+    { channel: 'stderr', moment: 'lease', name: 'fs.writeSync.2' },
+  ];
+  for (const { channel, moment, name } of [
+    ...noiseEmissions,
+    ...(checks ? leaseEmissions : []),
+  ]) {
     const marker = `${noisePrefix}${moment}:${name}:end`;
     assert(
       result[channel].includes(marker),
       `SDK ${channel} missing ${marker}`,
     );
   }
+  for (const channel of ['stdout', 'stderr']) {
+    assert(!result[channel].includes(`${noisePrefix}exit:emitWarning:end`));
+    if (!checks) assert(!result[channel].includes(`${noisePrefix}lease:`));
+  }
 }
 
 function assertQuietEnvelope(result, expected, label) {
-  assertEnvelope(result, expected, label);
+  const envelope = assertEnvelope(result, expected, label);
   assert(
     !result.stdout.includes(noisePrefix),
     `${label} stdout leaked a sentinel`,
+  );
+  return envelope;
+}
+
+function comparableStandalone(envelope) {
+  const body = { ...envelope, limits: { ...envelope.limits } };
+  delete body.requestId;
+  delete body.limits.responseBytes;
+  const sessionId = body.identities.revision?.sessionId;
+  // Result, diagnostics and references may repeat the session identity. Keep
+  // every other field and any session id that disagrees with the revision.
+  return JSON.parse(JSON.stringify(body), (key, value) =>
+    key === 'sessionId' && value === sessionId ? standaloneSession : value,
+  );
+}
+
+function assertStandaloneParity(sdk, cli, label) {
+  assert.deepEqual(
+    comparableStandalone(cli),
+    comparableStandalone(sdk),
+    `${label} SDK/CLI envelope parity`,
+  );
+}
+
+function assertLeaseTrace(entries, checks, label) {
+  const leases = entries.filter((entry) =>
+    Object.hasOwn(entry, 'leaseAtWrite'),
+  );
+  assert.deepEqual(
+    leases,
+    checks ? [{ leaseAtWrite: true }] : [],
+    `${label} output lease during writes`,
+  );
+  const exits = entries.filter((entry) => Object.hasOwn(entry, 'leaseAtExit'));
+  assert.deepEqual(
+    exits,
+    [{ leaseAtExit: false }],
+    `${label} output lease before exit writes`,
+  );
+  const exit = entries.indexOf(exits[0]);
+  if (checks) {
+    assert.equal(entries[exit - 1], leases[0], `${label} lease write order`);
+  }
+  const attempts = [];
+  for (const [index, entry] of entries.entries()) {
+    if (entry === leases[0] || index === exit) continue;
+    assert.equal(entry.moment === 'exit', index > exit, label);
+    attempts.push(JSON.stringify(entry));
+  }
+  assert.deepEqual(
+    attempts.sort(),
+    expectedAttempts,
+    `${label} writer attempts`,
   );
 }
 
@@ -281,16 +379,72 @@ async function captureNoise(command, args, env, verify) {
         supervisor = pid;
       },
     });
-    verify(result, supervisor);
+    return verify(result, supervisor);
   } finally {
     // Own the entire process group even if a failed capture left a child behind.
     if (supervisor != null) terminateGroup(supervisor);
   }
 }
 
-// T2.6/T2.6a. Fresh standalone sessions have different identities. Each is
-// judged against the same pinned row, with the current compiler's schema.
+async function assertCaptureDeadline() {
+  const scratch = fs.mkdtempSync('agent-pipe-deadline-');
+  const traceFile = path.resolve(scratch, 'descendant.pid');
+  let group;
+  try {
+    const start = performance.now();
+    await assert.rejects(
+      capture(
+        process.execPath,
+        [
+          '-e',
+          `
+          const descendant = require('node:child_process').spawn(
+            process.execPath, ['-e', 'setTimeout(() => {}, 7000)'],
+            { stdio: 'inherit' },
+          );
+          descendant.once('spawn', () => {
+            require('node:fs').writeFileSync(process.env.PMS_NOISE_TRACE, String(descendant.pid));
+            process.exit(0);
+          });
+          `,
+        ],
+        {
+          overrides: { PMS_NOISE_TRACE: traceFile },
+          onSpawn(pid) {
+            group = pid;
+          },
+        },
+      ),
+      /capture exceeded 5000 ms/,
+    );
+    assert(performance.now() - start < captureTimeout + 1000, 'pipe deadline');
+    const pid = Number(fs.readFileSync(traceFile, 'utf8'));
+    assert(Number.isSafeInteger(pid) && pid > 0);
+    // SIGKILL and reaping can complete after the pipe deadline.
+    const stat = `/proc/${pid}/stat`;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        const state = fs.readFileSync(stat, 'utf8');
+        if (state[state.lastIndexOf(')') + 2] === 'Z') return;
+      } catch (error) {
+        if (error.code === 'ENOENT') return;
+        throw error;
+      }
+      await delay(25);
+    }
+    assert.fail('the pipe holder survived the capture deadline');
+  } finally {
+    try {
+      if (group != null) terminateGroup(group);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+}
+
+// T2.6/T2.6a. The public SDK witnesses the same project in a fresh session.
 export async function assertNoisyStandalone(executable) {
+  await assertCaptureDeadline();
   const source = fs.readFileSync(noiseSource, 'utf8');
   for (const [scenario, operation, status, outcome, reason] of [
     ['valid', 'check', 0, 'success', undefined],
@@ -349,51 +503,96 @@ export async function assertNoisyStandalone(executable) {
         input,
       ];
       const row = { operation, status, outcome, reason };
+      const checks = operation === 'check';
       const assertFinished = (supervisor, sdk) => {
         const [start, ...entries] = fs
           .readFileSync(env.PMS_NOISE_TRACE, 'utf8')
           .trimEnd()
-          .split('\n');
-        const { pid } = JSON.parse(start);
+          .split('\n')
+          .map((line) => JSON.parse(line));
+        const { pid } = start;
         assert(Number.isSafeInteger(pid) && pid > 0);
         if (sdk) assert.equal(pid, supervisor);
         else assert.notEqual(pid, supervisor);
         assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
         assert.throws(() => process.kill(-supervisor, 0), { code: 'ESRCH' });
-        const exit = entries.indexOf('{"leaseAtExit":false}');
-        assert(
-          exit >= 0,
-          `${scenario}: config did not reach exit with the lease released`,
-        );
-        for (const [index, entry] of entries.entries()) {
-          if (index !== exit)
-            assert.equal(JSON.parse(entry).moment === 'exit', index > exit);
-        }
-        entries.splice(exit, 1);
-        assert.deepEqual(
-          entries.sort(),
-          expectedAttempts,
-          `${scenario}: writer attempts`,
-        );
+        assertLeaseTrace(entries, checks, `${scenario} ${sdk ? 'SDK' : 'CLI'}`);
+        return entries;
       };
 
       const assertSdk = (result, pid) => {
-        assertExit(result, 0, `T2.6a ${scenario}`);
+        const label = `T2.6a ${scenario} SDK`;
+        assertExit(result, 0, label);
         assertFinished(pid, true);
-        assertEnvelopeFields(
-          JSON.parse(fs.readFileSync(sdkOutput, 'utf8')),
-          row,
-          `T2.6a ${scenario} SDK response`,
-        );
-        assertNoiseBytes(result);
+        const response = JSON.parse(fs.readFileSync(sdkOutput, 'utf8'));
+        assertEnvelopeFields(response, row, label);
+        if (!checks) assert.equal(response.diagnostics.length, 1, label);
+        assertNoiseBytes(result, checks);
+        return response;
       };
 
-      await captureNoise(process.execPath, sdkArgs, env, assertSdk);
+      const sdk = await captureNoise(process.execPath, sdkArgs, env, assertSdk);
       await captureNoise(executable, cliArgs, env, (result, pid) => {
         const label = `T2.6 ${scenario}`;
-        assertQuietEnvelope(result, row, label);
-        assertFinished(pid, false);
+        const cli = assertQuietEnvelope(result, row, label);
+        assertStandaloneParity(sdk, cli, label);
+        const entries = assertFinished(pid, false);
+        if (checks) {
+          assert.throws(
+            () =>
+              assertLeaseTrace(
+                entries.filter(
+                  (entry) => !Object.hasOwn(entry, 'leaseAtWrite'),
+                ),
+                checks,
+                label,
+              ),
+            /output lease during writes/,
+          );
+          assert.throws(
+            () =>
+              assertLeaseTrace(
+                entries.map((entry) =>
+                  Object.hasOwn(entry, 'leaseAtExit')
+                    ? { leaseAtExit: true }
+                    : entry,
+                ),
+                checks,
+                label,
+              ),
+            /output lease before exit writes/,
+          );
+        } else {
+          const dropped = { ...cli, diagnostics: [], diagnosticsTotal: 0 };
+          const mutated = assertQuietEnvelope(
+            { ...result, stdout: Buffer.from(JSON.stringify(dropped) + '\n') },
+            row,
+            label,
+          );
+          assert.throws(
+            () => assertStandaloneParity(sdk, mutated, label),
+            /SDK\/CLI envelope parity/,
+          );
+        }
         if (scenario !== 'valid') return;
+        for (const mutate of [
+          (copy) => {
+            copy.result.document.ok = false;
+          },
+          (copy) => {
+            copy.identities.designSystem.registryDigest = '0000000000000000';
+          },
+          (copy) => {
+            copy.result.document.revision.sessionId = 'different-session';
+          },
+        ]) {
+          const changed = structuredClone(cli);
+          mutate(changed);
+          assert.throws(
+            () => assertStandaloneParity(sdk, changed, label),
+            /SDK\/CLI envelope parity/,
+          );
+        }
         for (const channel of ['stdout', 'stderr']) {
           const extra = channel === 'stdout' ? 'parasite\n' : 'parasite';
           const polluted = {

@@ -8,12 +8,33 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeSync } from 'node:fs';
+import { Server } from 'node:net';
 
 const { PMS_NOISE_TRACE, PMS_NOISE_LEASE, PMS_NOISE_CASE } = process.env;
 
 function record(event) {
   appendFileSync(PMS_NOISE_TRACE, JSON.stringify(event) + '\n');
 }
+
+function leaseHeld() {
+  return readFileSync('/proc/net/unix', 'utf8')
+    .split('\n')
+    .some((line) => line.endsWith(' ' + PMS_NOISE_LEASE));
+}
+
+// Observe the compiler's kernel socket from the listening callback, with a
+// write on each raw descriptor while the lease is live.
+const listen = Server.prototype.listen;
+Server.prototype.listen = function (...args) {
+  if (args[0]?.path === '\0' + PMS_NOISE_LEASE.slice(1)) {
+    this.once('listening', () => {
+      record({ leaseAtWrite: leaseHeld() });
+      writeSync(1, 'pms-config-noise:lease:fs.writeSync.1:end\n');
+      writeSync(2, 'pms-config-noise:lease:fs.writeSync.2:end\n');
+    });
+  }
+  return Reflect.apply(listen, this, args);
+};
 
 function noisy(moment) {
   const marker = (name) => `pms-config-noise:${moment}:${name}:end`;
@@ -28,48 +49,31 @@ function noisy(moment) {
     ['console.trace', (text) => console.trace(text)],
     ['console.assert', (text) => console.assert(false, text)],
     ['console.count', (text) => console.count(text)],
-    [
-      'console.group',
-      (text) => {
-        console.group(text);
-        console.groupEnd();
-      },
-    ],
-    [
-      'console.groupCollapsed',
-      (text) => {
-        console.groupCollapsed(text);
-        console.groupEnd();
-      },
-    ],
+    ['console.countReset', () => console.countReset(marker('console.count'))],
+    ['console.group', (text) => console.group(text)],
+    ['console.groupEnd', () => console.groupEnd()],
+    ['console.groupCollapsed', (text) => console.groupCollapsed(text)],
+    ['console.groupEnd', () => console.groupEnd()],
     ['console.table', (text) => console.table([{ text }])],
-    [
-      'console.timeLog',
-      (text) => {
-        console.time(text);
-        console.timeLog(text);
-      },
-    ],
-    [
-      'console.timeEnd',
-      (text) => {
-        console.time(text);
-        console.timeEnd(text);
-      },
-    ],
+    ['console.time', () => console.time(marker('console.timeLog'))],
+    ['console.timeLog', (text) => console.timeLog(text)],
+    ['console.time', () => console.time(marker('console.timeEnd'))],
+    ['console.timeEnd', (text) => console.timeEnd(text)],
+    ['console.clear', () => console.clear()],
+    ['console.context', (text) => console.context(text)],
+    ['console.createTask', (text) => console.createTask(text).run(() => {})],
+    ['console.profile', (text) => console.profile(text)],
+    ['console.profileEnd', () => console.profileEnd(marker('console.profile'))],
+    ['console.timeStamp', (text) => console.timeStamp(text)],
     ['stdout.write', (text) => process.stdout.write(text + '\n')],
     ['stderr.write', (text) => process.stderr.write(text + '\n')],
     ['fs.writeSync.1', (text) => writeSync(1, text + '\n')],
     ['fs.writeSync.2', (text) => writeSync(2, text + '\n')],
+    ['emitWarning', (text) => process.emitWarning(text)],
   ]) {
     write(marker(name));
     record({ moment, name });
   }
-  if (moment !== 'exit') {
-    process.emitWarning(marker('emitWarning'));
-    record({ moment, name: 'emitWarning' });
-  }
-
   const child = spawnSync(
     process.execPath,
     [
@@ -91,10 +95,8 @@ function noisy(moment) {
 
 record({ pid: process.pid });
 process.on('exit', () => {
-  const lease = readFileSync('/proc/net/unix', 'utf8')
-    .split('\n')
-    .some((line) => line.endsWith(' ' + PMS_NOISE_LEASE));
-  record({ leaseAtExit: lease });
+  Server.prototype.listen = listen;
+  record({ leaseAtExit: leaseHeld() });
   noisy('exit');
 });
 
