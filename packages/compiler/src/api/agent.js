@@ -7,6 +7,12 @@
 
 import { startOwnerBridge as startBridge } from '../agent/bridge/server.js';
 
-export function startOwnerBridge({ session, host, grants, watchRoots } = {}) {
-  return startBridge({ session, host, grants, watchRoots });
+export function startOwnerBridge({
+  session,
+  host,
+  grants,
+  candidateLimits,
+  watchRoots,
+} = {}) {
+  return startBridge({ session, host, grants, candidateLimits, watchRoots });
 }

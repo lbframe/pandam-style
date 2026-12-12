@@ -20,6 +20,7 @@ export const EXIT_STATUS = Object.freeze({
   cancelled: 25,
   'internal-error': 26,
   'owner-required': 27,
+  'limit-exceeded': 30,
 });
 
 function runStage(invocation, io) {

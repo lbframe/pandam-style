@@ -2272,7 +2272,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
     value: implemented
-    reason: "The compiler manifest and public entry/type source expose the documented package boundary. Rollup builds the public agent client and generates the CLI fallback from its envelope. The compiler package includes the candidate loader worker and target data entry for internal use alongside the agent bundle. Neither has a public package export. Rollup also emits copies for the test harness."
+    reason: "The compiler manifest and public entry/type source expose the documented package boundary. Rollup builds the public agent client with the shared outcome vocabulary and generates the CLI fallback from its envelope. The compiler package includes the candidate loader worker and target data entry for internal use alongside the agent bundle. Neither has a public package export. Rollup also emits copies for the test harness."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
@@ -2281,6 +2281,8 @@ reviewedOverrides:
         sha256: 2eeb7db485eaea0e6ef6775ff96c58f9a66624945e5d569050cb07be6a7f4626
       - path: packages/compiler/src/api/agent-client.js
         sha256: 0e6a11ab68f5e30af25dd62fe4e0cd241c31b8f2d93bf67da5132d4ec54639bf
+      - path: packages/compiler/src/protocol/envelope.js
+        sha256: 291eeb7a9d5ecfb87e6518a4169d9a9a6f4688466053b5ba30f527693c8356b4
       - path: packages/compiler/rollup.config.mjs
         sha256: 333a7e676ae9c37c49d47f38d4bdcdf80560efa774c06198320d9e7ce99f310f
       - path: packages/compiler/src/api/index.js
@@ -2299,15 +2301,30 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
     value: implemented
-    reason: "The public agent entry exposes startOwnerBridge and its declarations. The server source backs that export with the compiler-owned bridge lifecycle."
-    reviewWhen: "When the public owner bridge entry, declarations or server implementation change."
+    reason: "The public agent entry exposes startOwnerBridge and forwards the declared candidate limits. The bridge binding applies the compiler-owned defaults and validates the host limits. The packed consumer test compares SDK and CLI limit refusals."
+    reviewWhen: "When the public bridge entry, declarations, limit handling, packed consumer test or cited normative section changes."
     evidence:
       - path: packages/compiler/src/api/agent.js
-        sha256: 9a0d84c6c34818f91ebb9c2350175976756207bc373b5690da854bad9d417834
+        sha256: fb9dce87689211b08ba7ca9efa001cc8e999a881805d0fd6a441ddc823e5398f
       - path: packages/compiler/types/agent.d.ts
-        sha256: c7b855d3ea3b150d01ff398f072da01123eb49252227f31ebd971f940c94c42b
+        sha256: 1e4a5fceaa26f1b38d740b3d89a4f37a3502ff1d05c1e3661a670a2440122cd5
       - path: packages/compiler/src/agent/bridge/server.js
         sha256: 7bf4f6138d06f64a918f740f200c29995ba656d7ea789ef99dce0ffa8a6db62c
+      - path: packages/compiler/src/agent/binding.js
+        sha256: 526137208f48097f45ee095e81f918362e2abf8243a4cf42bd1e1e079f9f79b5
+      - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
+        sha256: 506537abb99387537a9732e38f08193d92264d4a0c2b2e51a355f8c244678126
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.compiler-api-agent-cli-exit-status
+    value: implemented
+    reason: "The packed CLI defines distinct statuses for known outcomes and uses 30 for a written limit-exceeded envelope. Its supervisor uses 28 for write failure and 29 for unknown outcomes."
+    reviewWhen: "When the exit table, supervisor or cited normative section changes."
+    evidence:
+      - path: packages/agent/src/cli.js
+        sha256: 1b5637f8e2f54682d926f12781ae4cd8f2abf4899579c2fc1b99c1c004e8cb2b
+      - path: packages/agent/bin/pandamstyle-agent.js
+        sha256: c82db4df3936fff3064c3d410d9916195f9b61cf38f64107666d48aada385fc7
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.compiler-api-public-package-exports
