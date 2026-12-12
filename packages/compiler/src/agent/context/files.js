@@ -94,6 +94,11 @@ export function resolveFileScope(names, task) {
   }
   return {
     task: canonical,
+    indexes: [
+      ...new Set(
+        [...files.resolved, ...regions.resolved].map(({ index }) => index),
+      ),
+    ].sort((a, b) => a - b),
     inputs: {
       files: files.counts,
       regions: { ...regions.counts, grain: 'file' },
