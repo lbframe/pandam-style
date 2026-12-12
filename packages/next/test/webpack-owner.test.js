@@ -786,11 +786,14 @@ qualification('direct Next webpack owner', () => {
     expect(generationId).toBeGreaterThan(baseline.artifacts.generationId);
     expect(failure(await dispatch('session.status'))).toEqual(outcome.closed);
     const published = publicationSnapshot(project);
-    expect(JSON.parse(published.state)).toMatchObject({
-      generationId,
-      artifactRevisionIdentity: revision,
-      associationRevisionIdentity: revision,
-    });
+    const memberFiles = Object.keys(published.members).sort();
+    expect(Object.keys(JSON.parse(published.state).files).sort()).toEqual(
+      memberFiles,
+    );
+    const {
+      readPublishedGenerationMembers,
+    } = require('../../../.pms-test-support/compiler-inspection.cjs');
+    readPublishedGenerationMembers(project.out, commit.receipt, memberFiles);
     expect(published.members['styles.css'].digest).not.toBe(
       baseline.snapshot.members['styles.css'].digest,
     );
@@ -836,7 +839,24 @@ qualification('direct Next webpack owner', () => {
       project.write(gate, '');
 
       expect(await host.exited).toEqual({ code: 1, signal: null });
-      expect(host.output()).toContain(diagnostic);
+      if (compiler == null) {
+        expect(host.output()).toMatch(
+          /Error occurred prerendering page "\/"[^\r\n]*\r?\nError: fixture rejected prerender\r?\n/,
+        );
+      } else {
+        expect(host.output()).toContain(diagnostic);
+        expect(
+          host.events().filter((event) => event.type === 'webpack-hook-error'),
+        ).toEqual([
+          {
+            type: 'webpack-hook-error',
+            pid: host.child.pid,
+            compiler,
+            hook: 'emit',
+            message: diagnostic,
+          },
+        ]);
+      }
       expect(
         host
           .events()
