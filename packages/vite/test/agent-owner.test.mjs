@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fsSync from 'node:fs';
@@ -33,6 +33,10 @@ const styles = create({ box: { color: token('colors.ink') } });
 export const box = props(styles.box);
 document.body.className = box.className;
 `;
+const editedSource = source.replace(
+  "color: token('colors.ink')",
+  "display: 'grid'",
+);
 const branch = fileURLToPath(new URL('../src/index.js', import.meta.url));
 const bin = fileURLToPath(
   new URL('../../../node_modules/vite/bin/vite.js', import.meta.url),
@@ -120,9 +124,38 @@ function failure(response, reason) {
 }
 
 async function idle(f) {
+  failure(await f.attach(), 'owner-absent');
   assert.equal(await f.leases(), 0);
   assert.deepEqual(await f.entries(), []);
-  failure(await f.attach(), 'owner-absent');
+}
+
+async function discoverPublication(f) {
+  const response = await f.request('discover', {
+    include: ['owners', 'artifacts'],
+  });
+  assert.equal(response.outcome, 'success');
+  return response.result;
+}
+
+function assertPublisher(artifacts, previous, revision) {
+  assert.ok(revision);
+  assert.equal(artifacts.label, 'observed');
+  assert.equal(artifacts.directory, true);
+  assert.ok(artifacts.generationId > previous.generationId);
+  assert.deepEqual(artifacts.publishedBy, revision);
+  assert.deepEqual(artifacts.freshness, {
+    status: 'unverified',
+    reason: 'owner-absent',
+    ownerSessionId: null,
+  });
+}
+
+function readMembers(f) {
+  return Promise.all(
+    ['design.pandamstyle.js', 'styles.css'].map((name) =>
+      fs.readFile(path.join(f.outDir, name)),
+    ),
+  );
 }
 
 async function cssRevision(server) {
@@ -281,14 +314,17 @@ test(
 );
 
 test(
-  'prod held publication uses the host transform identity and leaves readable artifacts',
+  'T3.1 C1/C2 and T3.4: completed Vite builds publish or reuse independently of member readability',
   linux,
   async (t) => {
     const f = await fixture(t);
+    await build(f.config);
+    const previous = (await discoverPublication(f)).artifacts;
+    await fs.writeFile(f.file, editedSource);
     const observed = deferred();
     const go = deferred();
     let revision;
-    const task = build({
+    const config = {
       ...f.config,
       plugins: [
         ...f.config.plugins,
@@ -306,7 +342,8 @@ test(
           },
         },
       ],
-    });
+    };
+    const task = build(config);
     try {
       await Promise.race([
         observed.promise,
@@ -318,9 +355,10 @@ test(
         (await f.request('check', { rev: revision })).outcome,
         'success',
       );
-      await assert.rejects(fs.access(path.join(f.outDir, 'artifacts.json')), {
-        code: 'ENOENT',
-      });
+      assert.equal(
+        (await discoverPublication(f)).artifacts.generationId,
+        previous.generationId,
+      );
     } finally {
       go.resolve();
       await task;
@@ -338,22 +376,177 @@ test(
       await fs.readFile(path.join(f.outDir, 'manifest.json'), 'utf8'),
     );
     assert.equal(manifest.systemId, definition.systemId);
-    const bytes = await fs.readFile(path.join(f.outDir, 'styles.css'));
-    assert.ok(bytes.length > 0);
+    const bytes = await readMembers(f);
+    assert.match(bytes[0].toString(), /export/);
+    assert.match(bytes[1].toString(), /display:\s*grid/);
     assert.deepEqual(
-      bytes,
+      bytes[1],
       await fs.readFile(path.join(f.root, 'dist/pandamstyle/styles.css')),
     );
-    const discovered = await f.request('discover', {
-      include: ['owners', 'artifacts'],
+    const published = await discoverPublication(f);
+    assert.deepEqual(published.owners.entries, []);
+    assert.equal(published.artifacts.generationId, state.generationId);
+    assertPublisher(published.artifacts, previous, revision);
+
+    await build(config);
+    await idle(f);
+    assert.notEqual(
+      revision.sessionId,
+      published.artifacts.publishedBy.sessionId,
+    );
+    const reused = await discoverPublication(f);
+    assert.deepEqual(reused.owners.entries, []);
+    assert.deepEqual(reused.artifacts, published.artifacts);
+    assert.deepEqual(await readMembers(f), bytes);
+
+    const css = path.join(f.outDir, 'styles.css');
+    await t.test('mode 000', { skip: process.getuid() === 0 }, async () => {
+      const { mode } = await fs.stat(css);
+      await fs.chmod(css, 0o000);
+      try {
+        assert.deepEqual(await discoverPublication(f), reused);
+        await assert.rejects(readMembers(f), { code: 'EACCES', path: css });
+      } finally {
+        await fs.chmod(css, mode & 0o777);
+      }
     });
-    assert.equal(discovered.outcome, 'success');
-    assert.deepEqual(discovered.result.owners.entries, []);
-    assert.equal(discovered.result.artifacts.generationId, state.generationId);
-    assert.deepEqual(discovered.result.artifacts.publishedBy, revision);
-    assert.equal(discovered.result.artifacts.freshness.reason, 'owner-absent');
+    await fs.unlink(css);
+    assert.deepEqual(await discoverPublication(f), reused);
+    await assert.rejects(readMembers(f), { code: 'ENOENT', path: css });
   },
 );
+
+test(
+  'T3.1 C3/C4: rejected Vite builds close cleanly and retain the committed generation',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    await build(f.config);
+    const previous = (await discoverPublication(f)).artifacts;
+    const bytes = await readMembers(f);
+    await fs.writeFile(f.file, editedSource);
+
+    await assert.rejects(
+      build({
+        ...f.config,
+        plugins: [
+          f.plugin,
+          {
+            name: 'reject-before-publication',
+            buildStart: {
+              order: 'post',
+              async handler() {
+                assert.equal((await f.attach()).outcome, 'success');
+                throw new Error('injected rejection before publication');
+              },
+            },
+          },
+        ],
+      }),
+      /injected rejection before publication/,
+    );
+    await idle(f);
+    const before = await discoverPublication(f);
+    assert.deepEqual(before.owners.entries, []);
+    assert.deepEqual(before.artifacts, previous);
+    assert.deepEqual(await readMembers(f), bytes);
+
+    let revision;
+    await assert.rejects(
+      build({
+        ...f.config,
+        plugins: [
+          f.plugin,
+          {
+            name: 'reject-after-publication',
+            enforce: 'post',
+            moduleParsed(info) {
+              if (info.id === f.file)
+                revision = info.meta.pandamstyle?.revision;
+            },
+            writeBundle: {
+              order: 'post',
+              sequential: true,
+              async handler() {
+                await matchesHost(f, revision);
+                throw new Error('injected rejection after publication');
+              },
+            },
+          },
+        ],
+      }),
+      /injected rejection after publication/,
+    );
+    await idle(f);
+    const after = await discoverPublication(f);
+    assert.deepEqual(after.owners.entries, []);
+    assertPublisher(after.artifacts, previous, revision);
+    const [design, css] = await readMembers(f);
+    assert.match(design.toString(), /export/);
+    assert.match(css.toString(), /display:\s*grid/);
+  },
+);
+
+for (const stage of ['pre', 'post']) {
+  test(
+    `T3.1 ${stage === 'pre' ? 'C5' : 'C6'}: Vite SIGKILL (${stage} publication)`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await build(f.config);
+      const previous = (await discoverPublication(f)).artifacts;
+      const bytes = await readMembers(f);
+      await fs.writeFile(f.file, editedSource);
+      const child = fork(
+        new URL('./owner-build-child.mjs', import.meta.url),
+        [f.root, f.file, stage, JSON.stringify(f.pluginOptions)],
+        { stdio: ['ignore', 'ignore', 'inherit', 'ipc'], execArgv: [] },
+      );
+      const exited = once(child, 'exit');
+      try {
+        const [held] = await Promise.race([
+          once(child, 'message', { signal: t.signal }),
+          exited.then((status) =>
+            assert.fail(
+              `Vite exited before the ${stage} publication hold: ${status}`,
+            ),
+          ),
+        ]);
+        assert.equal(held.stage, stage);
+        await matchesHost(f, held.revision);
+        const names = (await f.entries()).sort();
+        assert.equal(names.length, 3);
+        child.kill('SIGKILL');
+        assert.deepEqual(await exited, [null, 'SIGKILL']);
+
+        failure(await f.request('session.status', {}), 'owner-closed');
+        failure(await f.attach(), 'owner-unreachable');
+        assert.deepEqual((await f.entries()).sort(), names);
+        assert.equal(await f.leases(), 0);
+        const { owners, artifacts } = await discoverPublication(f);
+        assert.equal(owners.label, 'advertised');
+        assert.equal(owners.verified, false);
+        assert.equal(owners.total, 1);
+        assert.deepEqual(
+          owners.entries.map(({ host }) => host),
+          ['vite'],
+        );
+        if (stage === 'pre') {
+          assert.deepEqual(artifacts, previous);
+          assert.deepEqual(await readMembers(f), bytes);
+        } else {
+          assertPublisher(artifacts, previous, held.revision);
+          const [design, css] = await readMembers(f);
+          assert.match(design.toString(), /export/);
+          assert.match(css.toString(), /display:\s*grid/);
+        }
+      } finally {
+        child.kill('SIGKILL');
+        await exited;
+      }
+    },
+  );
+}
 
 test(
   'prod rejected build releases the bridge and permits reuse',

@@ -63,11 +63,30 @@ Vite excludes the compiler's audit directory from its watcher.
 
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
-completed build removes the owner and leaves the published artifacts readable.
+completed build removes the owner.
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
 `closed: false` and `reason: 'bridge-close-fault'`.
+
+For production builds on Linux with the default output directory, read
+completion from the Vite or Rsbuild build result. Clean completion and clean
+rejection both leave `session.attach` reporting `owner-absent`. After a killed
+build, a surviving descriptor appears in `discover.owners` as unverified
+advertising, and a fresh attach reports `owner-unreachable`. Use
+`discover.artifacts` for generation and publisher provenance. An unchanged
+build can reuse the previous publisher's generation, and a build that rejects
+after publication can be the publisher. Read the generated design module and
+`styles.css` to verify member readability.
+
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
+exercise the six cases in [AG-02.2 §4.7]
+and verify that a missing or mode-`000` stylesheet leaves the discovery
+metadata intact while the member read fails. The permissions control runs
+under a non-root UID.
+
+[AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
 
 ## Compiler Project Service
 

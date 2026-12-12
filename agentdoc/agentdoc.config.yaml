@@ -1409,7 +1409,7 @@ reviewedOverrides:
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "The Rsbuild adapter attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Separate dev and production fixtures cover host revision identity, serialized requests, and withdrawal."
+    reason: "The Rsbuild adapter attaches the public agent bridge to its Project Service at Rspack commit and withdraws it before session release. Separate dev and production fixtures cover host revision identity, serialized requests, and withdrawal. The production fixture verifies AG-02.2 T3.1 C1–C6 and T3.4 on Linux through independent host, attach, provenance and member-read observations."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
@@ -1419,7 +1419,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: b519e3d6ee660276f624fa463f5b704e356592bb53fab518979661d78f47498c
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: 2bfcee37e24e89ce51ea9d2d5d3bbb18a04fc4a034f58f74bb533d38210aef97
+        sha256: b85bc418db21f8ae86acd6dadcd745b27607a2316d8111e10bfbf7a5002e81d5
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: fe0b629ad3247029f4b99ba85b9332c26b4de0cc7089a022ecc7860a34f9ef2a
       - path: packages/rsbuild/test/owner-build-child.mjs
@@ -2326,15 +2326,17 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations."
-    reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion or release order changes."
+    reason: "The Vite adapter validates host grants, commits the existing Project Service before owner registration, and closes the bridge before releasing the session. The adapter exposes the agent option in its public declarations. The production fixture verifies AG-02.2 T3.1 C1–C6 and T3.4 on Linux through independent host, attach, provenance and member-read observations."
+    reviewWhen: "When the Vite option, startup gate, bridge scope, audit exclusion, release order or publication proof changes."
     evidence:
       - path: packages/vite/src/index.js
         sha256: 2927c1be60def8f5feade6aeeaab45a133c000fab7fb8c5a54eb9c0bb0919c8e
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 907e0cb0b82f5f071166f30a35adc46767fab4bb43ef643ae0292de519f4cbf0
+        sha256: 71cbdd0c99bece49a6d4d01f8e60333771ca30e6ba6ef37910be98a7beecba20
+      - path: packages/vite/test/owner-build-child.mjs
+        sha256: 85d7993370ea98b6cf36121695ca8c112c1787e5a1f44ae83939df2492080e15
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
