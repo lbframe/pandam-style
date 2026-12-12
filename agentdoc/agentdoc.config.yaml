@@ -165,7 +165,7 @@ reviewedOverrides:
     subject: component:pandamstyle/next
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack tests cover OS output exclusion and recovery independently of the Linux bridge. AG-02.3 §6.2 records webpack reuse, rejection around commit, bounded close and three SIGKILL boundaries. C3 binds inventory to the receipt via the canonical reader. C4 identifies the failing phase. T3.7 compares SIGINT and SIGTERM at both barriers against agent:false and checks wire identity through disconnect. T2.5 verifies that the original HMR socket receives edit broadcasts before measuring audit silence."
+    reason: "Next uses public compiler/session and bridge APIs with revision-bound artifacts. Turbopack covers OS output exclusion and recovery independently of the Linux bridge. AG-02.3 §6.2 records webpack reuse, rejection around commit, bounded close and three SIGKILL boundaries. C3 binds inventory to the receipt. C4 records the failing phase. T2.5 verifies that the original HMR socket receives edit broadcasts before measuring audit silence. T3.7 checks signals at both barriers and wire identity through disconnect. Opt-in T3.8(a,e) compares Linux server and CLI outcomes and timing against agent:false."
     reviewWhen: "When pinned source, fixtures or the qualification record change, review lifecycle assertions and rerun the affected Turbopack coordinator or webpack dev and build cells before repinning."
     evidence:
       - path: packages/next/src/index.js
@@ -179,13 +179,13 @@ reviewedOverrides:
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
         sha256: c96d0fa97e2591a1bb20bf457dd14264cb1eeed27e5f104184ad4b906c4f2954
       - path: packages/next/test/webpack-owner.test.js
-        sha256: 07acaea557c05f7ea33f1c9723b33f874aa477c0615abb10712e16fe25a35e5e
+        sha256: 7d38e21e3b4e02b37ca0a8bd77e69088244237db2ddabdc80d3b348c1b5df45c
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
         sha256: 803603a384207503d8361e3e54730ab551cbd8194f23ee9e4fba7a48a0dff4a5
       - path: packages/next/test/fixtures/webpack-owner/held-request-agent.mjs
         sha256: 52e4104f576d3ce44b18115ed93d4867609771a3c3b06a9f5ed9b7867814a5cf
       - path: packages/next/test/fixtures/webpack-owner/preload.cjs
-        sha256: eb75d2c6ab8345954392aa6ba803665373620019705c0989ebcec7edff8db3b0
+        sha256: 9568a1019a5fd00057fb2334bf53c64edb41edf83a72fbd9388d83f56302e192
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.constraints-publication-and-integrations
