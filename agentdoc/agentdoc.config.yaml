@@ -2847,9 +2847,9 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-install.md
     section: expected-checks
-    sha256: e8d08cabd00bca06c7f9bb8ab9ccc8c2060e8f1621da0c77ea7af1221aa70983
+    sha256: 853b5cb5b7c0c333977def17925f25602da876a4f5500ee863dcc3814fd2897f
     disposition: no-implementation-obligation
-    reason: "Lists checks the installing agent must run or report unverified in a consumer project; it is not evidence of a check run during this documentation migration."
+    reason: "Directs the installing agent to select and interpret validation separately from host builds and dev checks. This procedure grants no additional host or release qualification."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-install.md
     section: stop-conditions
