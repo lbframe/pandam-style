@@ -183,6 +183,27 @@ PandamStyle-covered file, verify the host observes it, then restore that edit.
 For Next Turbopack, use the qualified wrapper command. Do not run a command for
 an unsupported backend just to see whether it happens to work.
 
+For a machine-readable validation result, use the project's local
+`pandamstyle-agent` binary when the selected release includes
+`@pandamstyle/agent` with the matching compiler version. Run these commands
+through the project's package manager from the project root. Inspect the
+registry first, then check the current revision of an existing Linux host
+that grants `consult`.
+
+```sh
+pandamstyle-agent protocol.operations --view detail
+pandamstyle-agent check --owner attach --rev session
+```
+
+Read `operation` and `outcome` from the JSON envelope on stdout. If
+`session.attach` fails, report the refusal and stop that check. Do not start a
+second owner. For a `check` response, keep the revision and diagnostics with
+the result. Use this path instead of parsing `pms-build` output for validation.
+Keep the host build and dev checks above. Validation alone proves neither
+publication nor application behavior. See the
+[CLI contract](architecture/ag-02.5-sdk-cli.md#5-the-cli-surface) for exit
+statuses and owner selection.
+
 If the project has no safe dev smoke path, report that as unverified. Do not
 claim a passing build or dev behavior without running it.
 
