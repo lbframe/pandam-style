@@ -2389,7 +2389,7 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "Vite exposes the agent option, validates grants, registers after Project Service commit and closes the bridge before session release. Linux dev T3.3 checks revision, close and SIGKILL with fresh clients. Production covers T3.1 C1–C6, T3.2 and T3.4. T3.2 compares discovery with independent state and member reads for default and custom outputs. T3.1 and T3.2 verify generated bindings and the fixture rule’s display declaration. Q6 isolates CLI caches per mode and compares SIGINT outcomes, lease, attachment, stale entries and recovery."
+    reason: "Vite validates grants, registers after commit and closes before session release. Linux T3.3 covers revision, close and SIGKILL. T6.2/T6.3 cover unchanged parents on refusal, envDir restart with renewed refusal and control attach, and publicDir adds after watch readiness. Production covers T3.1 C1–C6, T3.2 and T3.4. T3.2 compares discovery with state and member reads for default and custom outputs. T3.1/T3.2 check bindings and CSS display. Q6 isolates CLI caches per mode and compares SIGINT outcomes, lease, attachment, stale entries and recovery."
     reviewWhen: "When grants, startup, bridge scope, audit exclusion, release order, dev shutdown, watcher behavior, CLI signals or publication evidence change."
     evidence:
       - path: packages/vite/src/index.js
@@ -2397,7 +2397,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
+        sha256: 3746e2cb70763c86d374bb70cbe6c3e5f31af544a68c2e61ab43d9ae82a7e1f3
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: dd49857c97451e24858620d13def78cc9eef9f745a4e54c24d60446420de95e4
       - path: packages/vite/test/owner-build-child.mjs
@@ -2410,7 +2410,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: fef08cd294569655d75e906a5950030cd863a8447c4c1bb8922dde955f16e7ac
+        sha256: 3746e2cb70763c86d374bb70cbe6c3e5f31af544a68c2e61ab43d9ae82a7e1f3
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
