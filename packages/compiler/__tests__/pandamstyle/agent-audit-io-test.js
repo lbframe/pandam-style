@@ -378,28 +378,59 @@ describe('§5.2 injection between every writer step', () => {
 // ----------------------------------------------------------- reader ----
 
 async function readerMatrix(module) {
-  const project = await openWith(module);
+  const fixture = openProject('valid');
+  const session = module.createProjectSession({
+    definition: evaluateDefinitionText(fixture.definitionPath),
+    roots: fixture.roots,
+    outDir: fixture.outDir,
+    designSystemFile: fixture.config.designSystemFile,
+    engineOptions: fixture.config.engineOptions,
+    useCSSLayers: fixture.config.useCSSLayers === true,
+  });
   const outside = outsideDir();
-  const generationFile = path.join(project.fixture.outDir, 'coverage.json');
+  const auditDir = auditDirOf(fixture);
+  const final = path.join(auditDir, 'coverage-rev-1.json');
+  const generationFile = path.join(fixture.outDir, 'coverage.json');
   try {
     // Both locations hold the canonical document of generation 1.
-    await project.dispatch(
-      'audit.materialize',
-      { rev: project.rev, expectedGenerationId: 1 },
-      project.write,
-    );
-    const canonical = fs.readFileSync(project.final);
-    fs.writeFileSync(generationFile, canonical);
+    session.applyChanges();
+    expect(session.validate().ok).toBe(true);
+    session.requestFullAudit();
+    session.compile();
+    const canonical = fs.readFileSync(generationFile);
+    fs.mkdirSync(auditDir);
+    fs.writeFileSync(final, canonical);
+    if (module === compiler) {
+      expect(session._auditArtifacts().artifacts).toEqual(
+        [generationFile, final].map((file, index) => ({
+          path: file,
+          location: index === 0 ? 'generation' : 'audit-directory',
+          status: 'fresh',
+          reason: null,
+          bytes: canonical.length,
+          sha256: sha256(canonical),
+        })),
+      );
+      fs.writeFileSync(final, Buffer.alloc(canonical.length, 0x42));
+      expect(session._auditArtifacts().artifacts[1].reason).toBe(
+        'content-differs',
+      );
+      fs.writeFileSync(final, canonical.subarray(1));
+      expect(session._auditArtifacts().artifacts[1].reason).toBe(
+        'size-differs',
+      );
+      fs.writeFileSync(final, canonical);
+    }
     const locations = [
       {
         index: 0,
-        dir: project.fixture.outDir,
+        dir: fixture.outDir,
         name: 'coverage.json',
       },
       {
         index: 1,
-        dir: project.auditDir,
-        name: path.basename(project.final),
+        dir: auditDir,
+        name: path.basename(final),
       },
     ];
     const restore = () => {
@@ -424,15 +455,15 @@ async function readerMatrix(module) {
       'directory → symlink to a fresh copy': (location) =>
         swapForLink(location.dir, decoy(location)),
       'project directory → symlink to a copy': (location) => {
-        const copy = `${project.root}.copy`;
+        const copy = `${fixture.project}.copy`;
         fs.rmSync(copy, { recursive: true, force: true });
-        fs.cpSync(project.root, copy, {
+        fs.cpSync(fixture.project, copy, {
           recursive: true,
           verbatimSymlinks: true,
         });
         // The pinned directory loses its document; the copy keeps it.
         fs.rmSync(path.join(location.dir, location.name), { force: true });
-        const undo = swapForLink(project.root, copy);
+        const undo = swapForLink(fixture.project, copy);
         return () => {
           undo();
           fs.rmSync(copy, { recursive: true, force: true });
@@ -495,7 +526,7 @@ async function readerMatrix(module) {
           restore();
           const undoBox = [];
           let seen = 0;
-          project.module.setAuditStepHook((name, at) => {
+          module.setAuditStepHook((name, at) => {
             const here =
               name === 'anchor'
                 ? true
@@ -509,18 +540,16 @@ async function readerMatrix(module) {
           let response;
           const started = Date.now();
           try {
-            response = await project.dispatch('audit.read', {
-              rev: project.rev,
-            });
+            response = session._auditArtifacts();
           } finally {
-            project.module.setAuditStepHook(null);
+            module.setAuditStepHook(null);
           }
           const elapsed = Date.now() - started;
           // The pinned location: the real directory objects, wherever an
           // attack moved them.
-          const pinnedRoot = fs.existsSync(`${project.root}.parked`)
-            ? `${project.root}.parked`
-            : project.root;
+          const pinnedRoot = fs.existsSync(`${fixture.project}.parked`)
+            ? `${fixture.project}.parked`
+            : fixture.project;
           // After the location's directory was opened, the read holds that
           // directory object, wherever a swap or a move parked it.
           let pinnedDir = path.join(pinnedRoot, path.basename(location.dir));
@@ -541,7 +570,7 @@ async function readerMatrix(module) {
           } catch {
             holdsCanonical = false;
           }
-          const artifact = response.result?.artifacts?.[location.index];
+          const artifact = response.artifacts[location.index];
           const violations = [];
           // A same-size rewrite in place after every byte was read is
           // indistinguishable from one just after the call returns: the
@@ -552,18 +581,13 @@ async function readerMatrix(module) {
           if (artifact?.status === 'fresh' && !holdsCanonical) {
             if (!afterRead) violations.push('false-fresh');
             else {
-              const again = (
-                await project.dispatch('audit.read', { rev: project.rev })
-              ).result.artifacts[location.index];
+              const again = session._auditArtifacts().artifacts[location.index];
               if (again.status === 'fresh') violations.push('undetected');
             }
           }
           for (const undo of undoBox.splice(0).reverse()) undo();
           runs += 1;
-          if (response.outcome !== 'success') violations.push('outcome');
           if (elapsed > 2000) violations.push('slow');
-          if (artifact?.sha256 !== null || artifact?.bytes !== null)
-            violations.push('digest-disclosed');
           if (violations.length > 0)
             report.push({
               location: location.name,
@@ -583,15 +607,95 @@ async function readerMatrix(module) {
     };
   } finally {
     fs.rmSync(outside, { recursive: true, force: true });
-    await project.close();
+    session.close();
   }
 }
 
 describe('§5.2 injection between every reader step', () => {
-  test('audit.read at both locations: fresh only for the canonical bytes in the pinned location, within 2 s', async () => {
+  test('host verifier at both locations: fresh only for canonical bytes in the pinned location, within 2 s', async () => {
     const { runs, report, expectedRuns } = await readerMatrix(compiler);
     expect(runs).toBe(expectedRuns);
     expect(report).toEqual([]);
+  });
+
+  test('public reads stop before the former size gate for files of either size', async () => {
+    const project = await openWith(compiler);
+    const generationFile = path.join(project.fixture.outDir, 'coverage.json');
+    const canonical = fs.readFileSync(generationFile);
+    const originalStringify = JSON.stringify;
+    let serialized = 0;
+    const stringify = jest
+      .spyOn(JSON, 'stringify')
+      .mockImplementation((value, ...args) => {
+        if (value?.documentKind === 'pandamstyle-coverage-report')
+          serialized += 1;
+        return originalStringify(value, ...args);
+      });
+    const steps = [];
+    try {
+      fs.mkdirSync(project.auditDir);
+      const readBoth = async () => {
+        const input = { rev: project.rev };
+        return [
+          await project.dispatch('audit.read.evidence', input),
+          await project.dispatch('audit.read', input),
+          await project.dispatch('audit.compute', input),
+        ];
+      };
+      for (const fault of ['read-open', 'read', 'read-after']) {
+        compiler.setAuditStepHook((step) => {
+          steps.push(step);
+          if (step === fault)
+            throw Object.assign(new Error('fixture'), { code: 'EIO' });
+        });
+        fs.writeFileSync(generationFile, canonical);
+        fs.writeFileSync(project.final, Buffer.alloc(canonical.length + 1));
+        const sameAndResized = await readBoth();
+        fs.writeFileSync(generationFile, Buffer.alloc(canonical.length + 1));
+        fs.writeFileSync(project.final, canonical);
+        expect(await readBoth()).toEqual(sameAndResized);
+        const [evidence, legacy, compute] = sameAndResized;
+        expect(
+          evidence.result.artifacts.map(({ status, reason }) => [
+            status,
+            reason,
+          ]),
+        ).toEqual([
+          ['indeterminate', 'private-evidence'],
+          ['indeterminate', 'private-evidence'],
+        ]);
+        expect(legacy.result).toBeNull();
+        expect(legacy.failure.reason).toBe('private-evidence');
+        expect(compute.outcome).toBe('success');
+      }
+      expect([...new Set(steps)]).toEqual([
+        'anchor',
+        'read-open-dir',
+        'read-lstat',
+      ]);
+      for (const fault of ['read-open-dir', 'read-lstat']) {
+        compiler.setAuditStepHook((step) => {
+          if (step === fault)
+            throw Object.assign(new Error('fixture'), { code: 'EACCES' });
+        });
+        const [evidence, legacy] = await readBoth();
+        expect(
+          evidence.result.artifacts.map(({ status, reason }) => [
+            status,
+            reason,
+          ]),
+        ).toEqual([
+          ['unreadable', 'read-failed'],
+          ['unreadable', 'read-failed'],
+        ]);
+        expect(legacy.result).toEqual(evidence.result);
+      }
+      expect(serialized).toBe(0);
+    } finally {
+      stringify.mockRestore();
+      compiler.setAuditStepHook(null);
+      await project.close();
+    }
   });
 });
 
@@ -671,8 +775,7 @@ describe('§5.2 content at the publication point (writer step 8)', () => {
           );
           // After the read-back has read every byte, a same-size rewrite in
           // place is indistinguishable from one just after the call returns
-          // (§3.5, §6): the receipt attests the bytes read, and audit.read
-          // detects the later difference.
+          // (§3.5, §6): the receipt attests the bytes read.
           const afterRead =
             (step === 'verify-read' && occurrence === 2) ||
             step === 'verify-after' ||
@@ -683,10 +786,6 @@ describe('§5.2 content at the publication point (writer step 8)', () => {
               violations.splice(hashed, 1);
               const differs = violations.indexOf('receipt-digest-differs');
               if (differs >= 0) violations.splice(differs, 1);
-              const artifact = (
-                await project.dispatch('audit.read', { rev: project.rev })
-              ).result.artifacts[1];
-              if (artifact.status !== 'stale') violations.push('undetected');
             }
           }
           if (!result.ok) {
@@ -719,7 +818,7 @@ describe('§5.2 content at the publication point (writer step 8)', () => {
   }
   CONTENT.matrix = contentMatrix;
 
-  test('the same edits after the call returns are reported stale by audit.read', async () => {
+  test('the same edits after the receipt leave the public evidence indeterminate', async () => {
     const project = await openWith(compiler);
     try {
       for (const [editName, edit] of Object.entries(EDITS)) {
@@ -732,11 +831,12 @@ describe('§5.2 content at the publication point (writer step 8)', () => {
         const canonical = fs.readFileSync(project.final);
         edit(project.final, canonical);
         const artifact = (
-          await project.dispatch('audit.read', { rev: project.rev })
+          await project.dispatch('audit.read.evidence', { rev: project.rev })
         ).result.artifacts[1];
-        expect([editName, artifact.status]).toEqual([
+        expect([editName, artifact.status, artifact.reason]).toEqual([
           editName,
-          editName === 'replaced by the canonical bytes' ? 'fresh' : 'stale',
+          'indeterminate',
+          'private-evidence',
         ]);
       }
     } finally {

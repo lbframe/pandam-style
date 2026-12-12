@@ -174,11 +174,17 @@ test('packed protocol mapping has SDK parity for the operations sent to the owne
   const sdk = openWorkspace(host);
   const attached = await sdk.attach();
   const rev = attached.identities.revision;
+  expect((await host.session.validate(rev)).ok).toBe(true);
+  await host.session.requestFullAudit(rev);
+  await host.session.compile(rev);
   const view = 'detail';
   const requestId = 'same-revision';
   const maxResponseBytes = compiler.REGISTRY.views.detail.floor + 500;
   for (const [operation, input, status, reason] of [
     ['check', { rev }, 0, undefined],
+    ['protocol.operations', { names: ['audit.read.evidence'] }, 0, undefined],
+    ['audit.read.evidence', { rev }, 0, undefined],
+    ['audit.read', { rev }, 22, 'private-evidence'],
     [
       'check',
       { rev: { ...rev, revisionId: rev.revisionId + 1 } },
@@ -195,6 +201,8 @@ test('packed protocol mapping has SDK parity for the operations sent to the owne
     const processResult = await start(
       [
         operation,
+        '--owner',
+        'attach',
         '--input',
         '-',
         '--view',

@@ -499,6 +499,7 @@ function strictInputs(rev, generationId, root) {
       renamed: [],
     },
     'audit.read': { rev },
+    'audit.read.evidence': { rev },
     'audit.compute': { rev },
     'audit.materialize': { rev, expectedGenerationId: generationId },
     'install.plan': { host: 'next-turbopack', mode: 'build' },

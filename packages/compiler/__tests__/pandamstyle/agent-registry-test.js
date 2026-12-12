@@ -73,6 +73,7 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
       'install.plan',
       'install.apply',
       'audit.read',
+      'audit.read.evidence',
       'audit.compute',
       'audit.materialize',
       'migration.plan',
