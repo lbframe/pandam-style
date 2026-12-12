@@ -16,6 +16,7 @@ import {
   assertFixtureDisplay,
   assertFixtureMembers,
 } from '../../../tools/pms/custom-output-publication.mjs';
+import { holdBridgeClose } from '../../../tools/pms/owner-lifecycle.mjs';
 import {
   files,
   host,
@@ -417,6 +418,30 @@ test(
       assert.equal(resolutions(), 0);
       assert.deepEqual(run.signals, []);
       assert.deepEqual(await files(fixture.runtimeDir), []);
+    } finally {
+      run.restoreSignals();
+    }
+  },
+);
+
+test(
+  'T4.4 Rsbuild build holds the lease after bridge close',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const held = holdBridgeClose(fixture.runtimeDir, () => leaseCount(fixture));
+    wrapAgentEntry(t, held.wrap);
+    const run = await host(fixture, 'production');
+    try {
+      await held.verify(async () => {
+        assert.equal((await run.instance.build()).stats.hasErrors(), false);
+      });
+      assert.deepEqual(run.warnings, []);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
     } finally {
       run.restoreSignals();
     }
