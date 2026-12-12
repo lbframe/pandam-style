@@ -377,6 +377,8 @@ export function createProjectSession(config) {
   let closed = false;
   let candidateWorkerJobs = null;
   let candidateManager = null;
+  let candidateDrain = null;
+  const candidateScopes = new Set();
   let discoveryScope = null;
   let leaseAcquired = false;
   let processOutputLease = null;
@@ -565,6 +567,16 @@ export function createProjectSession(config) {
         identity == null
           ? null
           : (query) => implementation._repairDomain(query),
+      entities:
+        identity == null
+          ? null
+          : () =>
+              entityRecordsOf(implementation._currentDesignSystemSnapshot()),
+      sourceDigestOf: (file) =>
+        implementation._consumerSourceDigest(
+          path.resolve(normalized.rootDir, file),
+        ),
+      onDomain: options.onDomain,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
       artifactDigest: committed?.artifactDigest ?? null,
@@ -1279,13 +1291,14 @@ export function createProjectSession(config) {
     candidateManager?.close();
     candidateManager = null;
     candidateWorkerJobs = null;
+    candidateScopes.clear();
     implementation = null;
     validated = null;
     association = null;
     generatedImportMetadata.clear();
     acceptedSnapshots.close();
     try {
-      if (ownedCandidateJobs != null) await ownedCandidateJobs.close();
+      await Promise.all([candidateDrain, ownedCandidateJobs?.close()]);
     } finally {
       try {
         ownedImplementation?.close();
@@ -1341,7 +1354,7 @@ export function createProjectSession(config) {
         live && identity != null && identity.current !== true
           ? {
               systemId: identity.systemId,
-              registryDigest: identity.registryDigest,
+              registryDigest: null,
               derivedFromRevision: revision(identity.derivedFromRevisionId),
             }
           : null,
@@ -1353,6 +1366,16 @@ export function createProjectSession(config) {
       const value = await step();
       return { identities: agentIdentities(), value };
     });
+  async function candidateStep(beforeStart, step) {
+    const start = () =>
+      candidateDrain == null ? step() : { drain: candidateDrain };
+    for (;;) {
+      const response = await agentStep(beforeStart, start);
+      if (response.value?.drain == null) return response;
+      // Wait outside the owner queue without overlapping two worker budgets.
+      await response.value.drain;
+    }
+  }
   function candidateBase(expected) {
     requireValidated(expected, 'candidateBase');
     requireCurrentDesignSystem('candidateBase');
@@ -1376,9 +1399,10 @@ export function createProjectSession(config) {
       })),
     };
   };
-  const currentDocument = (candidateLimit) =>
+  const currentDocument = (candidateLimit, onDomain) =>
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
+      onDomain,
     });
   const candidateCategory = (selector, candidateLimit) => {
     if (selector.kind === 'category') return { category: selector.category };
@@ -1389,6 +1413,23 @@ export function createProjectSession(config) {
         : { rejected: 'index-out-of-range' };
     }
     requireValidated(revision(), 'diagnostics.candidates');
+    if (selector.fix != null && selector.list !== 'fix')
+      return { rejected: 'no-candidate-domain' };
+    if (selector.list != null) {
+      let entries;
+      const { diagnostics } = currentDocument(
+        candidateLimit,
+        (domain, values) => {
+          if (domain.index === selector.index && domain.list === selector.list)
+            entries = values;
+        },
+      );
+      if (selector.index >= diagnostics.length)
+        return { rejected: 'index-out-of-range' };
+      return entries == null
+        ? { rejected: 'no-candidate-domain' }
+        : { entries };
+    }
     const diagnostics = currentDocument(candidateLimit).diagnostics;
     if (selector.index >= diagnostics.length)
       return { rejected: 'index-out-of-range' };
@@ -1407,13 +1448,18 @@ export function createProjectSession(config) {
       return enqueue(() => candidateBase(requestedRevision));
     },
     candidateStart: (beforeStart, start) =>
-      agentStep(beforeStart, () => {
+      candidateStep(beforeStart, () => {
         requireInitialized('candidate');
         return start({
-          manager: (create) =>
-            (candidateManager ??= create(
-              (createJobs) => (candidateWorkerJobs ??= createJobs()),
-            )),
+          manager: (scope, creating) => {
+            if (creating) {
+              candidateManager ??= scope.createManager(
+                (createJobs) => (candidateWorkerJobs ??= createJobs()),
+              );
+              candidateScopes.add(scope);
+            }
+            return candidateManager;
+          },
           capture: candidateBase,
           revision: revision(),
         });
@@ -1421,16 +1467,28 @@ export function createProjectSession(config) {
     candidateFinish: (finish) =>
       agentStep(null, () => finish(closed ? null : revision())),
     disposeCandidateScope: (scope) =>
-      enqueue(() => candidateManager?.dispose(scope) ?? [])
-        .then((pending) => Promise.all(pending))
+      enqueue(() => {
+        if (!candidateScopes.delete(scope)) return { pending: candidateDrain };
+        if (candidateScopes.size !== 0)
+          return { pending: Promise.all(candidateManager.dispose(scope)) };
+
+        candidateManager.close();
+        candidateManager = null;
+        candidateDrain = candidateWorkerJobs.close().finally(() => {
+          candidateDrain = null;
+        });
+        candidateWorkerJobs = null;
+        return { pending: candidateDrain };
+      })
+        .then(({ pending }) => pending)
         .then(() => undefined),
     // The trusted candidate layer installs a shared job table on first use.
     // Starting jobs stays outside the owner queue so it can always close them.
     ownCandidateWorkerJobs: (create) =>
-      enqueue(() => {
+      candidateStep(null, () => {
         requireInitialized('ownCandidateWorkerJobs');
         return (candidateWorkerJobs ??= create());
-      }),
+      }).then(({ value }) => value),
     status: (beforeStart) =>
       agentStep(beforeStart, () => {
         requireOpen();
@@ -1492,14 +1550,32 @@ export function createProjectSession(config) {
           index
         ];
       }),
-    discoverySnapshot: (expected, operation, beforeStart) =>
+    discoverySnapshot: (
+      expected,
+      operation,
+      beforeStart,
+      { withFiles = false, observeUsage = false } = {},
+    ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         requireCurrentDesignSystem(operation);
-        return discoveryInputOf(
+        if (withFiles || observeUsage) requireValidated(expected, operation);
+        const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
           (discoveryScope ??= {}),
         );
+        if (withFiles)
+          projection.files = implementation
+            ._contextPageFiles()
+            .map(portableFile)
+            .sort();
+        if (observeUsage)
+          projection.usageFiles =
+            implementation._usageFacts()?.map(({ file, units }) => ({
+              file: portableFile(file),
+              units,
+            })) ?? null;
+        return projection;
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
@@ -1516,6 +1592,17 @@ export function createProjectSession(config) {
         );
         if (selected.rejected != null) return selected;
         const categories = implementation._candidateCategories();
+        if (selected.entries != null) {
+          return {
+            categoriesTotal: categories.length,
+            categoryIndex: null,
+            total: selected.entries.length,
+            entries: selected.entries.slice(
+              options.offset,
+              options.offset + options.limit,
+            ),
+          };
+        }
         // Membership is checked against the enumeration, never by property
         // lookup, so a category such as `constructor` is simply empty.
         const { tokens, total } = categories.includes(selected.category)
