@@ -3564,6 +3564,62 @@ export type AuditReadOutput = {
   }>;
 };
 
+/** `audit.read.evidence` (implemented, AG-06.1 #22). */
+export type AuditReadEvidenceInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+};
+export type AuditReadEvidenceOutput = {
+  readonly canonical: {
+    readonly documentKind: 'pandamstyle-coverage-report';
+    readonly schemaVersion: 1;
+    readonly generationId: number | null;
+    readonly bytes: null;
+    readonly sha256: null;
+  } | null;
+  readonly artifacts: ReadonlyArray<
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'indeterminate';
+        readonly reason: 'private-evidence';
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'missing';
+        readonly reason: null;
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'stale';
+        readonly reason: 'revision-invalid';
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'unreadable';
+        readonly reason:
+          | 'not-regular-file'
+          | 'directory-not-directory'
+          | 'read-failed'
+          | 'anchoring-unavailable';
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+  >;
+};
+
 /** `audit.compute` (implemented, AG-01.2 #9). */
 export type AuditComputeInput = {
   readonly rev: {
@@ -4503,6 +4559,7 @@ export interface OperationInputs {
   readonly 'session.close': SessionCloseInput;
   readonly 'session.apply-changes': SessionApplyChangesInput;
   readonly 'audit.read': AuditReadInput;
+  readonly 'audit.read.evidence': AuditReadEvidenceInput;
   readonly 'audit.compute': AuditComputeInput;
   readonly 'audit.materialize': AuditMaterializeInput;
   readonly 'install.plan': InstallPlanInput;
@@ -4529,6 +4586,7 @@ export interface OperationResults {
   readonly 'session.open': SessionOpenOutput;
   readonly 'session.attach': SessionAttachOutput;
   readonly 'audit.read': AuditReadOutput;
+  readonly 'audit.read.evidence': AuditReadEvidenceOutput;
   readonly 'audit.compute': AuditComputeOutput;
   readonly 'audit.materialize': AuditMaterializeOutput;
 }
@@ -4574,6 +4632,7 @@ export type AgentEnvelopeFrame = {
     | 'session.close'
     | 'session.apply-changes'
     | 'audit.read'
+    | 'audit.read.evidence'
     | 'audit.compute'
     | 'audit.materialize'
     | 'install.plan'
