@@ -515,7 +515,12 @@ export function actionableDiagnostic(record, diagnostic, options) {
           list: domain.list,
         };
   const entries = domain?.values.map((value) => ({ value })) ?? [];
-  const prefix = entries.slice(0, options.limit);
+  // Token prefixes are ordered by name. Paging uses the declaration order.
+  const inline =
+    contract.list === 'token'
+      ? [...entries].sort((a, b) => a.value.localeCompare(b.value))
+      : entries;
+  const prefix = inline.slice(0, options.limit);
   const list =
     domain == null
       ? null

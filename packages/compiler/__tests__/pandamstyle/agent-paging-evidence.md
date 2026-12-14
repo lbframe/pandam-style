@@ -122,3 +122,71 @@ with `pin-evidence`, `validate` and two cycles of `compile` then
 This evidence covers AC3 for the diagnostic list and the existing oversized and
 bootstrap regressions in the selected suites. It leaves the acceptance evidence
 for the other AG-06.1 deliverables to their respective changes.
+
+## AC3 domain parity on #300
+
+The base for this replay is `93aea87d36b2dbddeb92dd908c14806126aad835`. The
+two-file fixture calls `create()` with an unknown condition and
+`token('spacing.absent')` at module scope. Both views use the real
+revision-bound `check` and `diagnostics.candidates` operations with requested
+page sizes 1, 7 and 256. The checks read the candidate selector on each
+diagnostic, verify the envelope references, and follow returned continuations.
+
+Each of the six runs checks the verdict, completeness, diagnostic count, codes,
+rules, source identities, causes, next operations, relations and fix metadata
+against the fixture and the identity contract. The expected entries are derived
+from its condition and token declarations. Each domain's full enumeration must
+match its declaration order. Each inline prefix must match its own declared
+order and limit.
+
+| Domain     | Compact inline                | Detail inline                  | Paged order                      |
+| ---------- | ----------------------------- | ------------------------------ | -------------------------------- |
+| `fix`      | `c17` through `c10` (8 of 18) | `c17` through `c00` (18 of 18) | `c17` through `c00`              |
+| `expected` | `n00` through `n07` (8 of 40) | `n00` through `n31` (32 of 40) | `n39` through `n00` in `spacing` |
+
+On the base, all six runs failed at the token inline assertion. Compact returned
+`spacing.n39` through `spacing.n32`. Detail returned `spacing.n39` through
+`spacing.n08`. The condition lists and token paging assertions had passed before
+each failure. The correction sorts a copy of the token entries by name before
+taking the inline prefix. The original entries supply the paged domain.
+
+The following replays changed one production source at a time and rebuilt the
+compiler inspection bundle. Each rejection came from the same unmodified Jest
+cases and real agent operations. The source mutations were removed after their
+runs.
+
+| Mutation                                               | Rejected cases | Assertion                            |
+| ------------------------------------------------------ | -------------- | ------------------------------------ |
+| Drop a diagnostic before both check views project it   | 6              | Diagnostic page total                |
+| Drop a condition from both inline and paged lists      | 6              | Fix candidate total                  |
+| Drop a token from both inline and paged lists          | 6              | Domain page total                    |
+| Shift the token prefix one entry, keeping its length   | 6              | Exact token inline prefix            |
+| Sort the token prefix after slicing                    | 6              | Exact token inline prefix            |
+| Page tokens in name order                              | 6              | Complete token declaration order     |
+| Name-order the condition prefix                        | 6              | Exact condition inline prefix        |
+| Reverse the paged condition order                      | 6              | Complete condition declaration order |
+| Report an untruncated token prefix                     | 6              | Compatibility domain truncation      |
+| Remove the initial candidate reference from `check`    | 6              | Exact envelope reference             |
+| Drop the candidate continuation at offset 7 and size 7 | 2              | Required continuation                |
+
+```sh
+node node_modules/jest/bin/jest.js --runInBand --roots packages/compiler \
+  --cacheDirectory "$TMPDIR/jest" --runTestsByPath \
+  packages/compiler/__tests__/pandamstyle/agent-paging-test.js \
+  --testNamePattern 'diagnostic domain parity'
+```
+
+### Cumulative compiler replay
+
+```sh
+(cd packages/compiler && node ../../node_modules/rollup/dist/bin/rollup --config rollup.config.mjs)
+node node_modules/jest/bin/jest.js --runInBand --roots packages/compiler \
+  --cacheDirectory "$TMPDIR/jest" --runTestsByPath \
+  packages/compiler/__tests__/pandamstyle/{agent-paging,agent-protocol,agent-result,definition-diagnostics,diagnostic-privacy}-test.js
+node node_modules/jest/bin/jest.js --runInBand --roots packages/compiler \
+  --cacheDirectory "$TMPDIR/jest" --runTestsByPath \
+  packages/compiler/__tests__/pandamstyle/{style-channel-diagnostics,agent-audit,agent-audit-io,pattern-diagnostics,actionable-diagnostics,metadata-diagnostics}-test.js
+node node_modules/jest/bin/jest.js --runInBand --roots packages/compiler \
+  --cacheDirectory "$TMPDIR/jest" --runTestsByPath \
+  packages/compiler/__tests__/pandamstyle/{phase-15b-patterns,phase-15b-patterns-host,property-domains,targets-policy,negative-builds,coverage-graph,provenance-props}-test.js
+```
