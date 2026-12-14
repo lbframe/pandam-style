@@ -1349,7 +1349,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0008-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. This is reviewed protocol implementation evidence, not a fresh conformance test."
+    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. The paging replay records revision-bound diagnostic access in both views."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -1362,6 +1362,8 @@ reviewedOverrides:
         sha256: daccb0ed4494ea2121603f89b68b27b69a9cb8409d5e5df7d927487f43ee528d
       - path: packages/compiler/types/index.d.ts
         sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+      - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
+        sha256: 66ca97994b7985f284e72f2163c88ac01f492b2e170699093a5e6ad4a4d7319c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
@@ -1582,7 +1584,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-field-semantics
     value: implemented
-    reason: "V1 binds bounded lists, structured repairs, verdict and coverage to a revision. Consultations mask the registry digest. Style and spread sites carry no causal edges. Condition choices preserve occupied declarations for the same property. Pattern choices require a unique literal and policy and target acceptance. Public discovery covers pattern names, parameters and spacing tokens. Fixtures cover view parity, pagination, target refusal, neighboring errors, emitted CSS and private versus absent tokens."
+    reason: "V1 binds bounded lists, repairs, verdict and coverage to a revision. Consultations mask the registry digest. Style and spread sites carry no causal edges. Condition choices preserve occupied declarations in each namespace. Pattern choices require a unique literal and policy and target acceptance. Discovery covers public patterns, parameters and spacing tokens. Tests cover both views, bridge v1, pagination of 300 diagnostics, target refusal, neighboring errors, emitted CSS and private versus absent tokens."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
@@ -1606,7 +1608,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js
         sha256: 8ee809bcf6dafc130d74eabeb4b12f3b067f5d50475b0a9342d26b0869747e20
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
-        sha256: 61859f9b3295f7fb44cc26ebe62e9708e3a24cc7c38b43a29595c59e071c2413
+        sha256: 1a7ddfdae231c85c8b205002ff927f5968f3c269b8af2100e50abb3c1352b4f6
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
         sha256: 1c90aea3781a3d422bbc8629cab58eed6ca8d3b023309ccaa897f2158047784a
   - fact: requirement-satisfaction
