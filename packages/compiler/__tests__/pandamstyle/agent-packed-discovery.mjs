@@ -40,6 +40,7 @@ const discoverInput = {
 const configName = 'pandamstyle.config.js';
 const requestedConfig = 't31-open.cjs';
 const statusOperation = 'session.status';
+const auditOperation = 'audit.materialize';
 const plannedOperation = 'session.apply-changes';
 const unknownOperation = 't31.unregistered';
 const effectControls = [
@@ -1719,20 +1720,30 @@ async function assertFixtureMatrix(
       const label = control ? `${requestId} control ${control}` : requestId;
       const standalone = mode === 'standalone';
       const directOpen = operation === 'session.open';
+      const materialize = operation === auditOperation;
       const probeLive = standalone && fixture === 'F-live';
       const attach = !directOpen && (mode == null || mode === 'attach');
       const forwarded = attach && fixture === 'F-live';
       const openingInput = { config: requestedConfig, mode: 'standalone' };
-      const input = directOpen ? openingInput : {};
+      const input = directOpen
+        ? openingInput
+        : materialize
+          ? { expectedGenerationId: null }
+          : {};
       const userRequest = frame(operation, input, requestId);
       const step = attach
         ? frame('session.attach', { protocolVersions: [1] })
         : !directOpen && standalone
           ? frame('session.open', openingInput)
           : null;
-      const expected = directOpen
-        ? openContract(mode, fixture, client)
-        : statusContract(mode, fixture, client);
+      const expected = materialize
+        ? ownerRequiredContract(
+            'session.attach',
+            fixture === 'F-dead' ? 'owner-unreachable' : 'owner-absent',
+          )
+        : directOpen
+          ? openContract(mode, fixture, client)
+          : statusContract(mode, fixture, client);
       const completedStep = step != null && expected.status === 0;
       const request = completedStep ? userRequest : (step ?? userRequest);
       const args = [
@@ -1745,6 +1756,7 @@ async function assertFixtureMatrix(
         JSON.stringify(input),
       ];
       if (mode != null) args.push('--owner', mode);
+      if (materialize) args.push('--rev', 'session');
       if (!directOpen && standalone)
         args.push('--session-input', JSON.stringify(openingInput));
       const idle = await observe(base, () => delay(quietMs), observerOptions);
@@ -1886,7 +1898,8 @@ async function assertFixtureMatrix(
           `${label}: reference lease closed`,
         );
       }
-      if (directOpen)
+      if (materialize) assertRefusal(envelope, expected, {}, undefined, label);
+      else if (directOpen)
         assertOpenPayload(
           envelope,
           expected,
@@ -1914,7 +1927,15 @@ async function assertFixtureMatrix(
           );
           openedSessions.add(sessionId);
         }
-        if (directOpen)
+        if (materialize)
+          assertRefusalContentControls(
+            envelope,
+            expected,
+            {},
+            undefined,
+            label,
+          );
+        else if (directOpen)
           assertOpenControls(capture, stagePid, reference, wire, label);
         else assertStatusControls(capture, userRequest, reference, wire, label);
       }
@@ -1940,6 +1961,22 @@ async function assertFixtureMatrix(
       marker,
       initialMarkers.map((entry) => entry + '\n').join(''),
     );
+    if (fixture === 'F-none' || fixture === 'F-dead') {
+      for (const mode of [undefined, 'attach']) {
+        const baseline = await runSession(auditOperation, mode);
+        const controls =
+          fixture === 'F-none' && mode == null
+            ? [...effectControls, 'requested-config']
+            : fixture === 'F-dead' && mode === 'attach'
+              ? ['dispatch']
+              : [];
+        for (const control of controls)
+          assert(
+            (await runSession(auditOperation, mode, control)).equals(baseline),
+            `${fixture} ${auditOperation} ${control}: unchanged stdout`,
+          );
+      }
+    }
     for (const mode of ownerModes) {
       const baseline = await runSession(statusOperation, mode);
       const controls =
@@ -1981,6 +2018,20 @@ export async function assertDiscoveryMatrix(
   assert(!client.PLANNED_OPERATIONS.includes(statusOperation));
   assert(!client.WORKSPACE_OPERATIONS.includes(statusOperation));
   assert.equal(client.OPERATION_BINDINGS[statusOperation], 'session');
+  const audit = compiler.REGISTRY.byName[auditOperation];
+  assert.equal(audit.status, 'implemented');
+  assert.deepEqual(audit.requires, {
+    binding: 'session',
+    grant: 'materialize-audit',
+    revision: 'current',
+  });
+  assert.deepEqual(audit.effects, [
+    { kind: 'computes' },
+    { kind: 'writes-audit' },
+  ]);
+  assert(!client.PLANNED_OPERATIONS.includes(auditOperation));
+  assert(!client.WORKSPACE_OPERATIONS.includes(auditOperation));
+  assert.equal(client.OPERATION_BINDINGS[auditOperation], 'session');
   const planned = compiler.REGISTRY.byName[plannedOperation];
   assert.equal(planned.status, 'planned');
   assert.equal(planned.requires.binding, 'session');
