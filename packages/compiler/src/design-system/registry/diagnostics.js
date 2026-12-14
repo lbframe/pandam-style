@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { diagnostic } from '../../protocol/diagnostics';
+import { Codes, diagnostic } from '../../protocol/diagnostics';
 import { addressKey, canonicalAddress } from '../semantics/schema';
 
 const CYCLE_LIMIT = 16;
@@ -94,4 +94,59 @@ export function definitionDiagnostic({
       reason: 'requires-design-system-role',
     },
   };
+}
+
+// Keep these templates independent of authored CSS, names and domain members.
+// The rule tells the author which constraint to check without proposing a
+// substitution whose validity has not been tested at the declaration.
+const RECIPE_STYLE_MESSAGES = {
+  [Codes.UNKNOWN_CONDITION]: {
+    'conditions.named-only':
+      'A recipe style uses an undeclared condition. Check the named conditions in the design system.',
+  },
+  [Codes.UNKNOWN_TOKEN]: {
+    'registry.tokens':
+      'A recipe style references an undeclared token. Check its reference against the token declarations.',
+  },
+  [Codes.INVALID_TOKEN_CATEGORY]: {
+    'category-strict':
+      'A recipe style references a token from a category the property does not admit. Check the token categories admitted by the property.',
+  },
+  [Codes.FORBIDDEN_VALUE]: {
+    'category-strict':
+      'A recipe style requires a declared token from a category admitted by the property.',
+    'structural-domain':
+      'A recipe style requires a structural keyword or number admitted by the property.',
+    'property-domain':
+      'A recipe style requires a literal or declared token admitted by the property.',
+  },
+  [Codes.UNSUPPORTED_PROPERTY_FORM]: {
+    'supported-properties.composite-forms':
+      'A recipe style uses a refused composite form. Check which longhand properties the profile admits.',
+  },
+  [Codes.UNSUPPORTED_PROPERTY]: {
+    'supported-properties.not-admitted':
+      'A recipe style uses a property outside the supported profile. Check the admitted properties.',
+    'supported-properties.alias':
+      'A recipe style uses a property alias. Check whether the canonical property and its domain are admitted.',
+    'supported-properties.deprecated':
+      'A recipe style uses a deprecated or experimental property. Check the admitted properties.',
+    'supported-properties.platform-extension':
+      'A recipe style uses a platform extension without an admitted domain. Check the property policy.',
+    'supported-properties.unrecognized':
+      'A recipe style uses an unrecognized property. Check the property spelling and the supported profile.',
+  },
+};
+
+export function recipeStyleDiagnostic(code, policyRule, site) {
+  const message = RECIPE_STYLE_MESSAGES[code]?.[policyRule];
+  if (message === undefined)
+    throw new Error('Unregistered recipe style diagnostic.');
+  return definitionDiagnostic({
+    code,
+    rule: `definition.recipes.css.${policyRule}`,
+    message,
+    ...site,
+    ...(code === Codes.UNKNOWN_TOKEN ? { token: null } : {}),
+  });
 }
