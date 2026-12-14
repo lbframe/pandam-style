@@ -109,12 +109,16 @@ function snapshotChanges(before, after) {
   return changes;
 }
 
-export async function observe(base, invoke, fence) {
+export async function observe(
+  base,
+  invoke,
+  { witnessEveryDirectory = false } = {},
+) {
   const before = snapshot(base);
   const watchers = [];
   const events = [];
   const witnesses = new Set();
-  const pending = new Set();
+  const pending = new Map();
   const drained = Promise.withResolvers();
   let observerError;
   let draining = false;
@@ -148,7 +152,6 @@ export async function observe(base, invoke, fence) {
           .map((entry) => path.join(entry.parentPath, entry.name)),
       ];
     });
-    if (fence) directories.push(path.join(base, fence));
     for (const absolute of directories) {
       const directory = path.relative(base, absolute);
       const watcher = fs.watch(absolute, (type, name) => {
@@ -156,7 +159,18 @@ export async function observe(base, invoke, fence) {
           return fail(new Error(`Unnamed filesystem event in ${directory}`));
         const file = path.join(directory, name);
         if (witnesses.has(file)) {
-          if (type === 'rename') pending.delete(file);
+          if (type !== 'rename' || !pending.has(file)) return;
+          if (witnessEveryDirectory && pending.get(file) === 'create') {
+            // Consume the removal as well before reusing this fixture.
+            try {
+              fs.unlinkSync(path.join(base, file));
+              pending.set(file, 'remove');
+            } catch (error) {
+              fail(error);
+            }
+          } else {
+            pending.delete(file);
+          }
           report();
         } else {
           events.push({ type, path: file });
@@ -178,17 +192,21 @@ export async function observe(base, invoke, fence) {
 
     // Generate the harness paths after the CLI has exited and take both
     // snapshots before writing any witness. Filter only those exact paths.
-    for (const root of fence ? [fence] : roots) {
+    const witnessDirectories = witnessEveryDirectory
+      ? directories.map((directory) => path.relative(base, directory))
+      : roots;
+    for (const root of witnessDirectories) {
       const file = path.join(root, `.observer-${randomUUID()}`);
-      witnesses.add(file);
-      pending.add(file);
       fs.writeFileSync(path.join(base, file), '', { flag: 'wx' });
+      witnesses.add(file);
+      pending.set(file, 'create');
     }
     draining = true;
     timeout = setTimeout(() => {
+      const missing = [...pending.keys()].map((file) => path.dirname(file));
       drained.reject(
         new Error(
-          `Filesystem observer missed witnesses: ${[...pending].join(', ')}`,
+          `Filesystem observer missed witnesses in: ${missing.join(', ')}`,
         ),
       );
     }, captureTimeout);
@@ -199,6 +217,10 @@ export async function observe(base, invoke, fence) {
   } finally {
     clearTimeout(timeout);
     for (const watcher of watchers) watcher.close();
+    if (witnessEveryDirectory)
+      for (const [file, event] of pending)
+        if (event === 'create')
+          fs.rmSync(path.join(base, file), { force: true });
   }
 }
 

@@ -59,7 +59,18 @@ function recordEffects() {
   });
   wrap(net.Socket.prototype, 'connect', (input) => {
     const address = Array.isArray(input) ? input[0] : input;
-    record('connect', path.basename(String(address?.path ?? address)));
+    const target = address?.path ?? address;
+    let resolved = null;
+    if (typeof target === 'string') {
+      try {
+        // Resolve /proc/self/fd in the connecting process, while the
+        // runtime directory is still pinned. Do not copy its path to the trace.
+        resolved = digest(fs.realpathSync.native(target));
+      } catch {
+        // An unresolved or non-filesystem endpoint cannot match the fixture.
+      }
+    }
+    record('connect', resolved);
   });
   process.on('newListener', (event) => {
     if (signals.has(event)) record('signal-listener', event);
@@ -69,7 +80,7 @@ function recordEffects() {
   });
 }
 
-function frameReader(direction) {
+function frameReader(direction, onFrame) {
   let pending = Buffer.alloc(0);
   return (chunk) => {
     pending = Buffer.concat([pending, chunk]);
@@ -78,6 +89,7 @@ function frameReader(direction) {
       if (pending.length < end) break;
       const frame = JSON.parse(pending.subarray(4, end));
       pending = pending.subarray(end);
+      onFrame?.(frame);
       if (frame.t === 'request')
         record(direction, frame.t, frame.seq, frame.request);
       else if (frame.t === 'response')
@@ -93,9 +105,19 @@ function recordOwnerWire() {
   wrap(net.Server.prototype, 'emit', (event, socket) => {
     if (event !== 'connection') return;
     record('accept');
-    socket.on('data', frameReader('received'));
+    let requestId;
+    socket.on(
+      'data',
+      frameReader('received', (frame) => {
+        if (frame.t === 'request') requestId = frame.request?.requestId;
+      }),
+    );
     wrap(socket, 'write', frameReader('sent'));
-    socket.once('close', () => record('peer-closed'));
+    socket.once('close', () => {
+      record('peer-closed');
+      if (process.connected && requestId != null)
+        process.send({ peerClosed: requestId });
+    });
   });
 }
 

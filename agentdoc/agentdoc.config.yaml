@@ -232,17 +232,17 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "T3.1 checks 32 packed Linux discovery cells with client PID, dispatch, owner wire, config, lease, process and filesystem evidence. T3.1c checks three packed F-none envelopes and four write controls per cell. Filesystem events and snapshots cover the project, runtime and temporary roots."
+    reason: "T3.1 checks 32 packed Linux discovery cells against fixture facts and registry declarations. It checks client dispatch, the resolved socket target, request-bound owner closure, config, lease, process and filesystem effects. Every watched directory delivers its own witness events after independent snapshots. T3.1c checks three packed F-none envelopes and four write controls per cell."
     reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
         sha256: 0f54e0afd3ba79ae450deffc4656c35a9f0cd6bbd728b6e70ec0031368f59c05
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
-        sha256: 74f0419930a06ffcee441c4b8366e1cdef9a4db0bf2f152842a6f4ce3f095c08
+        sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
-        sha256: f4f449119bb46020d36e55cdc8e53d8223a263373c62095f34e53f2d7a49430d
+        sha256: 305ac0fca6a06db23b300af059ec472f7284d73297ee0b4571a4ea254e95e64d
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery-recorder.mjs
-        sha256: 6882a5a3ea7516d7e949913d40981c5fc596bcd3bab31ed8682224b0a12d8f8c
+        sha256: c171fe0cd6ce721e94bbedd9f8e9ea66e328ac0598af56fcb592d10cfccd208d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification

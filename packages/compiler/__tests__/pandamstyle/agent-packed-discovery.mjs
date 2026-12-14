@@ -16,6 +16,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { capture, captureTimeout } from './agent-packed-capture.mjs';
 import { assertNoWrites, observe } from './agent-packed-no-writes.mjs';
 import { assertEnvelope } from './agent-packed-output.mjs';
+import compiler from '../../../../.pms-test-support/compiler-inspection.cjs';
 
 const preload = new URL(
   './agent-packed-discovery-recorder.mjs',
@@ -24,6 +25,7 @@ const preload = new URL(
 const ownerModes = [undefined, 'none', 'attach', 'standalone'];
 const fixtures = ['F-none', 'F-live', 'F-lease', 'F-dead'];
 const quietMs = 25;
+const observerOptions = { witnessEveryDirectory: true };
 const discoverInput = {
   include: [
     'versions',
@@ -91,7 +93,7 @@ const ownerCode = `
 `;
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const envelopeDigest = (envelope) => sha256(JSON.stringify(envelope));
+const digest = (value) => sha256(JSON.stringify(value));
 
 function frame(operation, input, requestId) {
   return {
@@ -183,13 +185,15 @@ function assertFixture(fixture, env, lease, owner) {
       : [],
     fixture,
   );
+  let descriptor = null;
   if (advertised) {
-    const descriptor = JSON.parse(
+    descriptor = JSON.parse(
       fs.readFileSync(path.join(run, owner.name + '.json'), 'utf8'),
     );
     assert.equal(descriptor.sessionId, owner.sessionId, fixture);
     assert.equal(descriptor.owner.pid, owner.pid, fixture);
     assert.equal(descriptor.owner.host, 'vite', fixture);
+    assert.equal(descriptor.endpoint, owner.name + '.sock', fixture);
     assert(
       fs.lstatSync(path.join(run, owner.name + '.sock')).isSocket(),
       fixture,
@@ -200,11 +204,61 @@ function assertFixture(fixture, env, lease, owner) {
   if (owner)
     assert.equal(owner.owner.signalCode, alive ? null : 'SIGKILL', fixture);
   if (alive) assert.equal(owner.owner.exitCode, null, fixture);
+  return descriptor;
 }
 
-function assertDiscovery(envelope, fixture, config, owner) {
+function discoveryFacts(project, projectFixture) {
+  // The packed test installs core and the extracted compiler two levels
+  // above the project copy. It installs none of the adapters there.
+  const modules = path.join(path.dirname(projectFixture), 'node_modules');
+  const installed = ['@pandamstyle/core', '@pandamstyle/compiler'];
+  const packages = installed.map((name) => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(modules, name, 'package.json'), 'utf8'),
+    );
+    assert.equal(manifest.name, name);
+    return { name, status: 'observed', version: manifest.version, ancestor: 2 };
+  });
+  for (const host of ['vite', 'next', 'rsbuild'])
+    packages.push({
+      name: '@pandamstyle/' + host,
+      status: 'absent',
+      version: null,
+      ancestor: null,
+    });
+
+  // The fixture declares no host or adapter and has no host config.
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8')),
+    { type: 'commonjs' },
+    'Discovery fixture manifest',
+  );
+  return {
+    versions: { label: 'observed', packages },
+    hosts: {
+      label: 'observed',
+      manifest: 'observed',
+      entries: ['vite', 'rsbuild', 'next'].map((host) => ({
+        host,
+        dependency: false,
+        adapter: false,
+        configFiles: 0,
+      })),
+    },
+  };
+}
+
+function assertDiscovery(envelope, fixture, config, owner, facts) {
   assert.deepEqual(envelope.identities, {});
   const result = envelope.result;
+  assert.equal(result.kind, 'pandamstyle-agent-discovery');
+  assert.equal(result.version, 1);
+  assert.deepEqual(
+    result.versions,
+    facts.versions,
+    fixture + ': discover versions',
+  );
+  assert.deepEqual(result.hosts, facts.hosts, fixture + ': discover hosts');
   assert.deepEqual(result.roots, {
     label: 'unknown',
     reason: 'requires-config',
@@ -257,6 +311,51 @@ function assertDiscovery(envelope, fixture, config, owner) {
   );
 }
 
+function assertOperationDescriptions(result, label) {
+  // Use declarations from the inspection bundle, independent of the packed
+  // renderer that supplied the CLI and bridge results.
+  const { entries, views } = compiler.REGISTRY;
+  const fields = ({ name, requires, effects }) => ({ name, requires, effects });
+  assert.equal(result.page.total, entries.length, label);
+  assert.deepEqual(
+    result.page.records.map(fields),
+    entries.slice(0, views.compact.pageLimit).map(fields),
+    label + ': operation requirements and effects',
+  );
+}
+
+async function captureDiscovery(
+  executable,
+  args,
+  options,
+  ownerProcess,
+  requestId,
+  label,
+) {
+  const closed = Promise.withResolvers();
+  const onMessage = (message) => {
+    // The bridge may also close a connection it used during fixture setup.
+    if (message?.peerClosed === requestId) closed.resolve();
+  };
+  ownerProcess?.on('message', onMessage);
+  let timeout;
+  try {
+    const result = await capture(executable, args, options);
+    if (ownerProcess) {
+      timeout = setTimeout(
+        () => closed.reject(new Error(label + ': missing owner peer-closed')),
+        captureTimeout,
+      );
+      await closed.promise;
+    }
+    await delay(quietMs);
+    return result;
+  } finally {
+    clearTimeout(timeout);
+    ownerProcess?.off('message', onMessage);
+  }
+}
+
 function assertClient(
   { cli, pid, executable, frames, socket, envelope },
   label,
@@ -295,7 +394,7 @@ function assertClient(
       request.operation,
       final ? envelope.outcome : 'success',
       final
-        ? envelopeDigest(envelope)
+        ? digest(envelope)
         : {
             sessionId: envelope.identities.sessionId,
             grants: ['consult'],
@@ -318,7 +417,7 @@ function assertWire(wire, owner, request, envelope, label) {
         ['received', 'auth'],
         ['sent', 'ready', owner.sessionId, ['consult']],
         ['received', 'request', 1, request],
-        ['sent', 'response', 1, envelopeDigest(envelope)],
+        ['sent', 'response', 1, digest(envelope)],
         ['peer-closed'],
       ]
     : [];
@@ -404,8 +503,7 @@ async function assertFixtureMatrix(
   let owner;
   try {
     fs.cpSync(projectFixture, project, { recursive: true });
-    for (const dir of [runtime, tmp, path.join(base, 'fence')])
-      fs.mkdirSync(dir, { mode: 0o700 });
+    for (const dir of [runtime, tmp]) fs.mkdirSync(dir, { mode: 0o700 });
     const config = Buffer.from(`
       require('node:fs').appendFileSync(${JSON.stringify(marker)}, process.pid + '\\n');
       module.exports = {
@@ -415,21 +513,20 @@ async function assertFixtureMatrix(
       };
     `);
     fs.writeFileSync(configPath, config);
+    const facts = discoveryFacts(project, projectFixture);
     fs.writeFileSync(marker, '');
     fs.writeFileSync(ownerTrace, '');
     if (fixture !== 'F-none')
       owner = await startOwner(fixture, project, env, ownerTrace);
     if (fixture === 'F-dead') await owner.stop(true);
-    assertFixture(fixture, env, lease, owner);
-    const descriptor =
-      owner?.name == null
-        ? null
-        : JSON.parse(
-            fs.readFileSync(
-              path.join(runtime, 'pandamstyle', owner.name + '.json'),
-              'utf8',
-            ),
-          );
+    const descriptor = assertFixture(fixture, env, lease, owner);
+    const socket = descriptor
+      ? digest(
+          fs.realpathSync.native(
+            path.join(runtime, 'pandamstyle', descriptor.endpoint),
+          ),
+        )
+      : null;
     const markerLines = () =>
       fs.readFileSync(marker, 'utf8').trimEnd().split('\n').filter(Boolean);
     const initialMarkers = owner ? [String(owner.pid)] : [];
@@ -456,7 +553,7 @@ async function assertFixtureMatrix(
     const run = async (operation, mode, control) => {
       const label = `T3.1 ${fixture} ${operation} ${mode ?? 'omitted'}`;
       const testLabel = control ? `${label} control ${control}` : label;
-      const idle = await observe(base, () => delay(quietMs), 'fence');
+      const idle = await observe(base, () => delay(quietMs), observerOptions);
       assertNoWrites(idle, `${testLabel}: idle filesystem`);
       expectTrace(records(ownerTrace), [], `${testLabel}: idle owner`);
       assert.deepEqual(
@@ -477,34 +574,38 @@ async function assertFixtureMatrix(
         JSON.stringify(input),
       ];
       if (mode != null) args.push('--owner', mode);
-      fs.writeFileSync(cliTrace, '');
-      let pid;
-      const observations = await observe(
-        base,
-        async () => {
-          const result = await capture(executable, args, {
-            overrides: {
-              ...env,
-              PMS_DISCOVERY_ROLE: 'cli',
-              PMS_DISCOVERY_TRACE: cliTrace,
-              PMS_DISCOVERY_CONTROL: control ?? '',
-            },
-            onSpawn(value) {
-              pid = value;
-            },
-          });
-          await delay(quietMs);
-          return result;
-        },
-        'fence',
-      );
-
       const request = frame(operation, input, requestId);
       const refusal =
         mode === 'standalone' ||
         (operation === 'discover' && mode === 'attach');
       const attach = !refusal && mode === 'attach';
       const forwarded = attach && fixture === 'F-live';
+      fs.writeFileSync(cliTrace, '');
+      let pid;
+      const observations = await observe(
+        base,
+        () =>
+          captureDiscovery(
+            executable,
+            args,
+            {
+              overrides: {
+                ...env,
+                PMS_DISCOVERY_ROLE: 'cli',
+                PMS_DISCOVERY_TRACE: cliTrace,
+                PMS_DISCOVERY_CONTROL: control ?? '',
+              },
+              onSpawn(value) {
+                pid = value;
+              },
+            },
+            forwarded ? owner.owner : null,
+            requestId,
+            testLabel,
+          ),
+        observerOptions,
+      );
+
       const reason =
         fixture === 'F-dead' ? 'owner-unreachable' : 'owner-absent';
       const frames = refusal
@@ -535,10 +636,11 @@ async function assertFixtureMatrix(
       if (expected.status === 0) {
         assert.equal(envelope.requestId, requestId, testLabel);
         if (operation === 'discover')
-          assertDiscovery(envelope, fixture, config, descriptor);
+          assertDiscovery(envelope, fixture, config, descriptor, facts);
         else {
           assert.equal(envelope.result.protocolVersion, 1, testLabel);
           assert.deepEqual(envelope.result.granted, ['consult'], testLabel);
+          assertOperationDescriptions(envelope.result, testLabel);
           assert.equal(
             envelope.identities?.sessionId ?? null,
             forwarded ? owner.sessionId : null,
@@ -555,7 +657,7 @@ async function assertFixtureMatrix(
             pid,
             executable,
             frames,
-            socket: attach && descriptor ? descriptor.endpoint : null,
+            socket: attach ? socket : null,
             envelope,
           },
           testLabel,
