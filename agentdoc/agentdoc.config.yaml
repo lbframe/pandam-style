@@ -1469,7 +1469,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: 9fd62a3e385b0a1092f27b2491067b1e4b5918ceb36bb2711c2371ab6e12fb9d
+        sha256: f5aa628c84dd849c5c24a59be043a3674826e1a48b57ca66084539cc540ed7fd
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
       - path: packages/rsbuild/test/owner-build-child.mjs
@@ -1486,7 +1486,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: 9fd62a3e385b0a1092f27b2491067b1e4b5918ceb36bb2711c2371ab6e12fb9d
+        sha256: f5aa628c84dd849c5c24a59be043a3674826e1a48b57ca66084539cc540ed7fd
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
@@ -2846,7 +2846,7 @@ reviewedOverrides:
     reviewWhen: "When the non-watch build API, bridge start gate, shutdown hooks or resource observations change."
     evidence:
       - path: tools/pms/non-watch-build.mjs
-        sha256: bd51be5eb5ce00c931f5cad043c95c28681e24d070550c74b645a956de9cdbe7
+        sha256: 2c453b92c799d1824732ac6abfe258457ec713fffece11f39a99a95b26d1c313
 
 normativeCoverage:
   - path: docs/agent-delivery-protocol.md

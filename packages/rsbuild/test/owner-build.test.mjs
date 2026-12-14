@@ -88,7 +88,11 @@ test(
     });
     try {
       assert.notEqual(typeof run.instance.close, 'function');
-      const result = await held.verify(run.instance.build(), 'shutdown');
+      const result = await held.verify(
+        run.instance.build(),
+        'shutdown',
+        run.instance,
+      );
       assert.equal(result.stats.hasErrors(), false);
       assert.deepEqual(run.failures, []);
       assert.deepEqual(run.warnings, []);

@@ -35,7 +35,19 @@ export function holdNonWatchBuild({ runtimeDir, leaseCount, entries }) {
         },
       };
     },
-    async verify(building, closeHook) {
+    async verify(building, closeHook, instance) {
+      function assertNoCloseHandle() {
+        assert.notEqual(
+          typeof building.close,
+          'function',
+          'early close handle on build promise',
+        );
+        assert.notEqual(
+          typeof instance?.close,
+          'function',
+          'early close handle on host instance',
+        );
+      }
       const completed = Promise.resolve(building).then((result) => {
         trace.push('build-resolved');
         return result;
@@ -44,11 +56,7 @@ export function holdNonWatchBuild({ runtimeDir, leaseCount, entries }) {
       try {
         try {
           assert.ok(types.isPromise(building), 'build returns a Promise');
-          assert.notEqual(
-            typeof building.close,
-            'function',
-            'early close handle',
-          );
+          assertNoCloseHandle();
           await Promise.race([
             entered.promise,
             completed.then(() => assert.fail('build resolved before the hold')),
@@ -62,6 +70,8 @@ export function holdNonWatchBuild({ runtimeDir, leaseCount, entries }) {
             [],
             'runtime empty during the hold',
           );
+          // A host can expose close after build() returns but before startup.
+          assertNoCloseHandle();
           assert.deepEqual(trace, ['bridge-start-entered'], 'held build trace');
         } finally {
           timer.abort();
