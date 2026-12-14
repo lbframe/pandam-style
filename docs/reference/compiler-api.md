@@ -132,6 +132,12 @@ build can reuse the previous publisher's generation, and a build that rejects
 after publication can be the publisher. Read the generated design module and
 `styles.css` to verify member readability.
 
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, a non-watch `build()` call gives
+the caller a pending promise during bridge startup. The
+[executed T4.14 build fixtures](../architecture/ag-02.2-plugin-owners.md#executed-non-watch-build-evidence)
+observe no close handle at that boundary. Normal completion releases the bridge
+and output lease. Rsbuild exposes `result.close()` after the build fulfills.
+
 The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
 [Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
 exercise the six cases in [AG-02.2 §4.7]
