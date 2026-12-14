@@ -92,8 +92,12 @@ async function assertFreshness(project, rev, expected) {
     );
   } else {
     expect(check.outcome).toBe('success');
-    expect(check.identities.designSystem).toEqual(expected.current);
-    expect(document.designSystem).toEqual(expected.current);
+    const publicIdentity = {
+      systemId: expected.current.systemId,
+      registryDigest: null,
+    };
+    expect(check.identities.designSystem).toEqual(publicIdentity);
+    expect(document.designSystem).toEqual(publicIdentity);
   }
   if (expected.lastValid == null) {
     expect(check.identities.lastValidDesignSystem).toBeUndefined();
@@ -161,7 +165,10 @@ async function assertVocabulary(project, rev, expected) {
   } else {
     expect(agent.outcome).toBe('success');
     expect(agent.identities.revision).toEqual(rev);
-    expect(agent.identities.designSystem).toEqual(expected.current);
+    expect(agent.identities.designSystem).toEqual({
+      systemId: expected.current.systemId,
+      registryDigest: null,
+    });
     const tokenIds = agent.result.page.records.map((record) => record.tokenId);
     expect(sdk.revision).toEqual(rev);
     expect(sdk.candidates.map((entry) => entry.tokenId)).toEqual(tokenIds);
@@ -173,8 +180,9 @@ async function assertVocabulary(project, rev, expected) {
 }
 
 async function identityOf(project) {
-  const status = await project.dispatch('session.status', {});
-  return status.identities.designSystem;
+  const rev = await project.revision();
+  await project.session.validate(rev);
+  return (await project.session.agentResult(rev)).designSystem;
 }
 
 describe('AG-01.1 identities are never invented (AC2, I4)', () => {
@@ -189,7 +197,7 @@ describe('AG-01.1 identities are never invented (AC2, I4)', () => {
         revision: rev,
         designSystem: {
           systemId: 'conformance@0.1',
-          registryDigest: expect.stringMatching(/^[a-f0-9]{16}$/),
+          registryDigest: null,
         },
         discovery: {
           schemaVersion: 1,

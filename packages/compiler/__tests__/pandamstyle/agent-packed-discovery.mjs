@@ -85,6 +85,7 @@ const ownerCode = `
   import { pathToFileURL } from 'node:url';
   import { createProjectSession } from '@pandamstyle/compiler';
   import { startOwnerBridge } from '@pandamstyle/compiler/agent';
+  import { startupPeerClosed } from ${JSON.stringify(preload.href)};
   const [fixture, rootDir] = process.argv.slice(1);
   const { default: config } = await import(pathToFileURL(process.env.PMS_DISCOVERY_CONFIG));
   const { default: definition } = await import(pathToFileURL(path.resolve(rootDir, config.definition)));
@@ -95,6 +96,10 @@ const ownerCode = `
     if (fixture !== 'F-lease') {
       owner = await startOwnerBridge({ session, host: 'vite', grants: ['consult'] });
       assert.equal(owner.started, true);
+      // The bridge connects to itself before advertising. Its client can
+      // finish before the recorder sees the server side close. No CLI runs
+      // until we report readiness, bounded by startOwner's existing timeout.
+      await startupPeerClosed;
     }
     const stopping = Promise.race([once(process, 'message'), once(process, 'disconnect')]);
     const { revision } = await session.current();
@@ -1389,6 +1394,11 @@ async function assertFixtureMatrix(
       `${fixture}: fixture config`,
     );
     const setup = records(ownerTrace);
+    assert.equal(
+      setup.filter(({ event }) => event[0] === 'peer-closed').length,
+      descriptor ? 1 : 0,
+      `${fixture}: startup peer closed before readiness`,
+    );
     assert(
       setup.every(({ pid }) => pid === owner?.pid),
       fixture,
