@@ -263,6 +263,308 @@ describe('AG-01.1 compact and detail (AC #8 required check)', () => {
 });
 
 describe('AG-06.1 diagnostic availability and verdict under projection', () => {
+  test.each(
+    [
+      { view: 'compact', inlineLimit: 8, pageLimit: 20 },
+      { view: 'detail', inlineLimit: 32, pageLimit: 256 },
+    ].flatMap((limits) => [1, 7, 256].map((limit) => ({ ...limits, limit }))),
+  )(
+    'diagnostic domain parity against fixture declarations in $view at size $limit',
+    async ({ view, inlineLimit, pageLimit, limit }) => {
+      const descendingNames = (letter, count) =>
+        Array.from(
+          { length: count },
+          (_, index) => letter + String(count - 1 - index).padStart(2, '0'),
+        );
+      const conditions = Object.fromEntries(
+        descendingNames('c', 18).map((name, index) => [
+          name,
+          `:nth-child(${index + 1})`,
+        ]),
+      );
+      const spacing = Object.fromEntries(
+        descendingNames('n', 40).map((name, index) => [
+          name,
+          { value: `${index + 1}px`, visibility: 'public' },
+        ]),
+      );
+      const declarations = [
+        {
+          file: 'src/page.js',
+          text: `${HEADER}export const sheet = create({ root: { display: { typo: 'block' } } });\n`,
+          code: 'PMS_UNKNOWN_CONDITION',
+          rule: 'conditions.named-only',
+          anchorPath: ['create', 'sheet', 'root', 'display', 'typo'],
+          groupKey: ['condition', 'typo'],
+          subject: ['root', 'display', 'typo'],
+          cause: {
+            class: 'composition',
+            confidence: 'established',
+            alternatives: [],
+            reason: 'undeclared-condition',
+            exhaustive: false,
+          },
+          fix: {
+            kind: 'use-declared-condition',
+            applicability: 'valid-choice',
+            target: {
+              namespace: 'root',
+              property: 'display',
+              condition: 'typo',
+            },
+            prerequisites: [],
+            unavailable: null,
+          },
+          next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
+          list: 'fix',
+          kind: 'condition',
+          pagedValues: Object.keys(conditions),
+          inlineValues: Object.keys(conditions),
+        },
+        {
+          file: 'src/token.js',
+          text: `${HEADER}export const missing = token('spacing.absent');\n`,
+          code: 'PMS_UNKNOWN_TOKEN',
+          rule: 'registry.tokens',
+          anchorPath: [2, 'export const missing = '.length + 1],
+          groupKey: null,
+          subject: [null, null, 'spacing.absent'],
+          cause: {
+            class: null,
+            confidence: 'unknown',
+            alternatives: [],
+            reason: 'token-unavailable',
+            exhaustive: false,
+          },
+          fix: {
+            kind: 'use-declared-token',
+            applicability: 'placeholder',
+            target: { property: null, tokenId: 'spacing.absent' },
+            prerequisites: [],
+            unavailable: null,
+          },
+          next: [{ step: 'discover' }],
+          list: 'expected',
+          kind: 'token',
+          pagedValues: Object.keys(spacing).map((name) => `spacing.${name}`),
+          inlineValues: Object.keys(spacing)
+            .sort()
+            .map((name) => `spacing.${name}`),
+        },
+      ];
+      const project = await openAgentProject('neg-forbidden-value', {
+        definition: {
+          systemId: 'domain-parity',
+          tokens: { spacing },
+          conditions,
+        },
+        prepare(fixture) {
+          for (const { file, text } of declarations)
+            fs.writeFileSync(fixture.src(file), text);
+        },
+      });
+      try {
+        const rev = await project.revision();
+        const expectedTotal = declarations.length;
+        const digest = (value) => sha256(JSON.stringify(value));
+        let checkOffset = 0;
+        const effectiveLimit = Math.min(limit, pageLimit);
+        const records = await readList(
+          project,
+          'check',
+          { rev },
+          view,
+          limit,
+          (response) => {
+            const offset = checkOffset;
+            const returned = Math.min(effectiveLimit, expectedTotal - offset);
+            checkOffset += returned;
+            expect(response).toMatchObject({
+              view,
+              outcome: 'constraint-violation',
+              failure: { stage: 'execution', reason: 'validation-errors' },
+              identities: {
+                revision: rev,
+                designSystem: { systemId: 'domain-parity' },
+              },
+              page: {
+                offset,
+                limit: effectiveLimit,
+                returned,
+                total: expectedTotal,
+                nextOffset:
+                  offset + returned < expectedTotal ? offset + returned : null,
+              },
+              withheld: [],
+            });
+            expect(
+              response.references.filter(
+                ({ operation }) => operation === 'diagnostics.candidates',
+              ),
+            ).toEqual([
+              {
+                operation: 'diagnostics.candidates',
+                view,
+                input: {
+                  rev,
+                  domain: {
+                    kind: 'from-diagnostic',
+                    index: offset,
+                    list: declarations[offset].list,
+                  },
+                  page: { offset: 0, limit: pageLimit },
+                },
+              },
+            ]);
+            if (offset === 0)
+              expect(response.result.document).toMatchObject({
+                ok: false,
+                revision: rev,
+                completeness: {
+                  status: 'complete',
+                  scope: 'declared-project',
+                  discovery: 'full-discovery',
+                  evidence: 'filesystem-scan',
+                  resyncRequired: false,
+                },
+                diagnosticsTotal: expectedTotal,
+                diagnosticsTruncated: returned < expectedTotal,
+              });
+          },
+        );
+        expect(checkOffset).toBe(expectedTotal);
+        expect(records).toHaveLength(expectedTotal);
+        for (const [index, fixture] of declarations.entries()) {
+          const record = records[index];
+          const {
+            file,
+            text,
+            code,
+            rule,
+            anchorPath,
+            groupKey,
+            subject,
+            cause,
+            fix,
+            next,
+            list,
+            kind,
+            pagedValues,
+            inlineValues,
+          } = fixture;
+          const isFix = list === 'fix';
+          const scope = { kind: 'file', file };
+          const anchor = isFix ? 'structural' : 'position';
+          const site = digest([1, scope, 'page', anchor, anchorPath]);
+          expect(record).toMatchObject({
+            code,
+            rule,
+            role: 'page',
+            severity: 'error',
+            source: { file, line: 2 },
+            revision: rev,
+          });
+          const {
+            identity,
+            cause: actualCause,
+            fixes,
+            next: actualNext,
+            relations,
+          } = record;
+          const domain = { kind: 'from-diagnostic', index, list };
+          const total = pagedValues.length;
+          const pagedEntries = pagedValues.map((value) => ({ value }));
+          const prefix = inlineValues
+            .slice(0, inlineLimit)
+            .map((value) => ({ value }));
+          const metadata = {
+            domain,
+            kind,
+            scope: 'consumer-visible',
+            complete: true,
+            total,
+            truncated: prefix.length < total,
+          };
+          expect({
+            identity,
+            cause: actualCause,
+            fixes,
+            next: actualNext,
+            relations,
+          }).toEqual({
+            identity: {
+              schemaVersion: 1,
+              id: digest([1, site, code, rule, subject]),
+              site,
+              group:
+                groupKey == null ? null : digest([1, scope.kind, groupKey]),
+              anchor,
+              scope,
+              sourceDigest: sha256(text),
+            },
+            cause,
+            fixes: [isFix ? { ...fix, candidates: metadata } : fix],
+            next,
+            relations: [],
+          });
+          expect(record.candidatesQuery).toEqual({
+            method: 'diagnostics.candidates',
+            domain,
+            offset: 0,
+            limit: inlineLimit,
+            revision: rev,
+          });
+          let offset = record.candidatesQuery.offset;
+          const all = await readList(
+            project,
+            record.candidatesQuery.method,
+            {
+              rev: record.candidatesQuery.revision,
+              domain: record.candidatesQuery.domain,
+            },
+            view,
+            limit,
+            (response) => {
+              const returned = Math.min(effectiveLimit, total - offset);
+              const nextOffset = offset + returned;
+              expect(response).toMatchObject({
+                view,
+                outcome: 'success',
+                identities: {
+                  revision: rev,
+                  designSystem: { systemId: 'domain-parity' },
+                },
+                result: { page: { list: 'candidates', offset, total } },
+                page: {
+                  offset,
+                  limit: effectiveLimit,
+                  returned,
+                  total,
+                  nextOffset: nextOffset < total ? nextOffset : null,
+                },
+                withheld: [],
+              });
+              offset = nextOffset;
+            },
+          );
+          expect(offset).toBe(total);
+          expect(all).toEqual(pagedEntries);
+          expect(record.candidates).toEqual(isFix ? prefix : []);
+          expect(record.candidatesTotal).toBe(isFix ? total : 0);
+          expect(record.candidatesTruncated).toBe(isFix && metadata.truncated);
+          expect(record.repair.expected.domain).toEqual(
+            isFix ? null : metadata,
+          );
+          expect(record.expected.domain).toEqual(
+            isFix ? null : { ...metadata, entries: prefix },
+          );
+        }
+      } finally {
+        await project.close();
+      }
+    },
+  );
+
   test('300 real diagnostics remain ordered and reachable in both views', async () => {
     const total = 300;
     const sources = Array.from({ length: total }, (_, index) => {

@@ -211,6 +211,11 @@ revision. The legacy selector without `list` still selects a token category. The
 first fix supplies the compatibility `repair` and substitution prefix.
 Validation at a site grants no source-edit capability, and `autofix` stays null.
 
+For a token discovery domain, the inline prefix takes the first entries by token
+name, up to 8 in compact and 32 in detail. Paging starts at offset 0 in
+declaration order and returns the full domain. Condition fix domains use
+declaration order in both projections, with the same inline limits.
+
 The closed style-channel rule exposes `remove-the-channel` as a placeholder
 in both `imports` and `coverage`. Its target identifies the stylesheet request
 and loading form or the rejected JSX attribute. Attribute sites and stylesheet
