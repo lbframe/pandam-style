@@ -69,7 +69,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: 4ab73cf4dbecd81401fa428b08651996f180951b7404133dedd195c32da2235f
+        sha256: 73911e852ce94912ee54ffb9978c41ec45532dc2be9a26424112c49f8a3fd246
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
@@ -237,14 +237,14 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: eb12d2ddbda06d8586f0e5f27a791b0367b5787d0310a4d0acf4061ec4c4e08a
+        sha256: 5a342c2f06cd5034f18ae269413dde261c93e8f0ea2b158b0ee9f026db77a07c
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 740638a575845a5ae9c85cf95d186124cda8a9e7b7e7ad84eebd628f7537cc89
+        sha256: 8cea2ebe336f3c0dff311c7fb64bdde2573d2b41218a62cff3a8f5294fd25b7f
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented

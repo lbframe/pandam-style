@@ -136,17 +136,15 @@ export const DEFAULT_AFFECTED_ENTRY_LIMIT = 64;
 const REPAIR_BY_CODE = {
   [Codes.UNKNOWN_PATTERN]: ({ context }) => ({
     kind: 'use-declared-pattern',
-    applicable: true,
+    applicable: false,
     target: { patternId: context.patternId },
-    expected: { admitted: context.admitted },
-    how: 'replace the pattern name with one of the admitted pattern IDs',
+    reason: 'site-admissibility-unproven',
   }),
   [Codes.INVALID_PATTERN_PARAMETER]: ({ context }) => ({
     kind: 'use-pattern-parameter-domain',
-    applicable: true,
+    applicable: false,
     target: { patternId: context.patternId, parameter: context.parameter },
-    expected: { admitted: context.admitted },
-    how: 'use the constrained parameter and its admitted value domain',
+    reason: 'site-admissibility-unproven',
   }),
   [Codes.FORBIDDEN_VALUE]: ({ context }) => {
     // A value refused because the property needs a token of a category. The
