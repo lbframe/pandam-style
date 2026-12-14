@@ -237,7 +237,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: c449515029b514f8fbfbe1fd28da7a90e05120595f8877a634f05dd3d2e68e38
+        sha256: c9d201a852a5f075ca441cf2bd65ebc905574c164aac99b28bfa321a40db70b3
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
@@ -251,7 +251,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: audit-and-protocol-evolution
-        sha256: 8b1dab51b0d7953027cd5e358f893dce3c26ed75eb13cd687ae555e5b54cc7c5
+        sha256: 25a8cde3b68f3930551a07fa11fd5d05416ffb4a4cae9e5058867c719dec263a
     - id: generated-design-system-abi-v1-generated-artifacts
       key: requirement.generated-design-system-abi-v1-generated-artifacts
       value: implemented

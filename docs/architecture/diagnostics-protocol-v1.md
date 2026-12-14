@@ -189,24 +189,40 @@ and its `use-declared-token` fix has placeholder applicability. Recipe
 provenance uses slots from public recipes only. For a current design system,
 agent consultations carry the revision's public `identities.discovery` and
 use a null registry digest. The agent's `check` document uses a null artifact
-digest. Audit consultations expose availability, coverage and freshness status
-with null byte counts and digests. The materialization receipt retains its
-attestation under its own grant. Generated files and the CLI build report have
-their own publication contracts and still carry their artifact identities.
+digest. Audit consultations expose availability and coverage with null byte
+counts and digests. The materialization receipt retains its attestation under
+its own grant. Generated files and the CLI build report retain their artifact
+identities and are governed by host filesystem permissions.
 
 A consumer token diagnostic that names a property carries a placeholder repair.
 Its discovery list uses the public tokens from the property's allowed
 categories. Use the `expected` selector to page either discovery list.
 
-For these records a `placeholder` describes an edit whose content requires
-validation. Discovery is reported through `expected.domain`, with entries, kind,
-total, truncation and its read selector. A `valid-choice` means the compiler
-accepted each offered substitution at the diagnosed site. A caller can page both
-lists using `diagnostics.candidates` with
+For these consumer records a `placeholder` describes an edit whose content
+requires validation. Discovery is reported through `expected.domain`, with
+entries, kind, total, truncation and its read selector. A `valid-choice` means
+the compiler accepted each offered substitution at the diagnosed site. A caller
+can page both lists using `diagnostics.candidates` with
 `{ kind: 'from-diagnostic', index, list: 'expected' | 'fix' }` and the owning
 revision. The legacy selector without `list` still selects a token category. The
 first fix supplies the compatibility `repair` and substitution prefix.
 Validation at a site grants no source-edit capability, and `autofix` stays null.
+
+Registry diagnostics in the `definition.tokens.*`, `definition.themes.*`,
+`definition.conditions.*` and `definition.recipes.*` families use the
+`design-system` source label and fixed message templates. Their context names a
+closed field and may identify declarations through canonical addresses.
+The registry can know these addresses before a design system builds. To use
+one with `describe`, first obtain a current revision with a design system.
+A missing, ambiguous or oversized address is `null`.
+
+A private token or recipe is represented as
+`{ kind, visibility: 'private', ordinal }`. The ordinal is zero-based among
+private declarations of that kind in canonical address order, including
+declarations without metadata. It describes only the current definition.
+Cycle evidence includes at most 16 references and an exact `cycleLength`,
+counting the closing entry. Definition fixes are unavailable to a consumer
+and offer no candidate edits.
 
 ## Stable code families and repairs
 
@@ -263,6 +279,17 @@ not a file. Post-publication audit cannot rewrite an immutable committed report.
 Coverage reports and build reports are separate, versioned documents; a
 reference to one does not imply that it has been materialized. No background
 work is implied by a result reference.
+
+`audit.read.evidence` returns the two anchored locations of a validated current
+revision. It reports public filesystem facts, `stale / revision-invalid` for
+a regular file on an invalid revision, and `indeterminate / private-evidence`
+where comparing a regular file requires private bytes. `audit.read` returns a
+global `unsupported-capability` with `PMS_OPERATION_UNSUPPORTED`, reason
+`private-evidence`, retry `never` and a null result if either location is
+indeterminate. Both consultation operations stop before byte comparison.
+Discover the additive operation on the current owner and stop if unavailable,
+including `invalid-input / unknown-operation` on targeted discovery. See
+[AG-06.1 N4](ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
 
 Additive optional context/extensions/new codes are allowed in v1. Consumers
 ignore unknown optional fields but reject unsupported document/schema versions.
