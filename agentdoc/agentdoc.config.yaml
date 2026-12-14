@@ -201,7 +201,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Compiler package source retains license and attribution files, derived-source headers and an explicit packaged-file allowlist. Source inspection supports retained provenance obligations; it does not constitute a newly built package artifact or a legal audit."
+    reason: "Source review finds license and attribution files, derived-source headers and a packaged-file allowlist. In T2.6c the compiler's Linux tarball suite probes changes to both CLI writers synchronously after envelope flush and checks the raw streams through shutdown. Its qualification note records the executed scope."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
@@ -212,6 +212,12 @@ reviewedOverrides:
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
+      - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
+        sha256: dab892b12d335959ff6514c17794dddb75e71a7d92c523a1a286e7e6d396f24c
+      - path: packages/compiler/__tests__/pandamstyle/agent-output-preload.mjs
+        sha256: 003be274d07ca6d3245d38dd23457014d84c29b6cceef0499e81888a980e3d91
+      - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
+        sha256: 36d230f8a928f84484d2eff20df0b1fbd963f77595ba69e131fd9f0bf00e8cce
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
