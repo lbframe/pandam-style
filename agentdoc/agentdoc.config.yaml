@@ -76,7 +76,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -260,7 +260,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -480,7 +480,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: fecd40a61ec1de98e5c6a1c6654aeccdf19f005ea375377628ddbf9bd9eb98dd
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/design-system/recipes/validate.js
         sha256: 63dfc483f1a230d05c60a741fda1baa67cc3d6c229a00615d6c4533fed33b32a
       - path: packages/compiler/src/design-system/recipes/compile.js
@@ -528,7 +528,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: fecd40a61ec1de98e5c6a1c6654aeccdf19f005ea375377628ddbf9bd9eb98dd
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/design-system/recipes/validate.js
         sha256: 63dfc483f1a230d05c60a741fda1baa67cc3d6c229a00615d6c4533fed33b32a
       - path: packages/compiler/src/design-system/recipes/compile.js
@@ -586,7 +586,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/recipes/compile.js
         sha256: 465d2967d9371b5ed6de98edd8c95b68886fa5bd8ca7f3b01a8da426078b87ad
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/semantics/provenance/index.js
         sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
       - path: packages/compiler/src/design-system/registry/snapshot.js
@@ -640,7 +640,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -690,7 +690,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: fecd40a61ec1de98e5c6a1c6654aeccdf19f005ea375377628ddbf9bd9eb98dd
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -958,7 +958,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: fecd40a61ec1de98e5c6a1c6654aeccdf19f005ea375377628ddbf9bd9eb98dd
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/design-system/themes/lowering.js
@@ -1010,7 +1010,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: fecd40a61ec1de98e5c6a1c6654aeccdf19f005ea375377628ddbf9bd9eb98dd
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/design-system/themes/lowering.js
@@ -1073,7 +1073,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/semantics/provenance/index.js
         sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -1090,7 +1090,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/semantics/provenance/index.js
         sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -1547,9 +1547,9 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/evaluate.js
         sha256: 243caf4537e292b4b727e99959ee35508b633ffa634c8700f402321f8107947d
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js
-        sha256: 786a19583840fe763aace77b7657e9524be996dca29a40b4c0524c005c71b61a
+        sha256: 760407f503c43132ab96ae8468d69ac939936d3fe4ad1e29e3757c7beaaa1820
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
         sha256: 61859f9b3295f7fb44cc26ebe62e9708e3a24cc7c38b43a29595c59e071c2413
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
@@ -2016,7 +2016,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -2219,7 +2219,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -2289,7 +2289,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: fecd40a61ec1de98e5c6a1c6654aeccdf19f005ea375377628ddbf9bd9eb98dd
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/api/config.js
         sha256: 0c7de47b3737b2d3803fb42fa3b30d9e0192e9f6838356002a2379febcf8fe01
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
@@ -2613,7 +2613,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -2642,7 +2642,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: 1a5263b148fa4dff19fced64b7e62c2099d5f48f4d55e61f532404d3a7fef20f
       - path: packages/compiler/src/semantics/provenance/index.js
@@ -2737,7 +2737,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: d9b598b63b2eb02f676c264553fbb95f87d88734db357f7014293d6af7bbfe9d
+        sha256: a0a416ae8ba90ece19083554c1467c671a5018cd08fc525ac29a1cb23f57523e
       - path: packages/compiler/src/project/session/index.js
         sha256: f71699ac30efce8db7dce6dd672a3382630d73c36f7c5ea35d76ffcb026b3bc5
       - path: packages/compiler/src/protocol/identities.js

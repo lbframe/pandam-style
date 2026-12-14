@@ -226,7 +226,11 @@ snapshot and must pass the applicable style or pattern checks and the target
 evaluation of the site's resulting CSS. For a responsive pattern parameter,
 the proof uses the substituted entry and its emitted condition branch. A
 neighboring error can remain after a valid substitution. A candidate may not
-overwrite an existing key. An unresolved edit site gets a public discovery
+overwrite an existing key or another declaration for the same CSS property
+under the same condition definition. This includes distinct names for the
+same selector or at-rule, across property maps and underscore blocks in one
+namespace or within one pattern parameter. Different properties may still
+share a condition. An unresolved edit site gets a public discovery
 domain and a placeholder.
 An empty substitution domain makes the repair unavailable. An empty public
 vocabulary supports requesting an extension. Each `valid-choice` offers

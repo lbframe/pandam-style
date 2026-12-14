@@ -178,12 +178,39 @@ function isNamedCondition(name) {
   return name !== 'base' && name !== 'default';
 }
 
-function conditionChoices(ctx, ds, compile) {
+// Lowering groups declarations by CSS definition and property. Two distinct
+// condition names can therefore overwrite the same declaration.
+function occupiedConditions({ conditions }, declarations, properties, blocks) {
+  const occupied = new Set();
+  for (const property of properties) {
+    const values = declarations[property];
+    if (values == null || typeof values !== 'object') continue;
+    for (const key of Object.keys(values)) {
+      if (isNamedCondition(key) && Object.hasOwn(conditions, key))
+        occupied.add(conditions[key].definition);
+    }
+  }
+  if (!blocks) return occupied;
+  for (const [key, block] of Object.entries(declarations)) {
+    if (!key.startsWith('_') || block == null || typeof block !== 'object')
+      continue;
+    const name = key.slice(1);
+    if (
+      Object.hasOwn(conditions, name) &&
+      properties.some((property) => Object.hasOwn(block, property))
+    )
+      occupied.add(conditions[name].definition);
+  }
+  return occupied;
+}
+
+function conditionChoices(ctx, ds, compile, occupied) {
   const resolution = ds.snapshot?.targets;
   if (ctx.role !== 'page' || resolution == null) return null;
   const conditions = repairDomainOf(ds.snapshot, { kind: 'condition' });
   const accepted = [];
   for (const name of conditions) {
+    if (occupied.has(ds.registry.conditions[name].definition)) continue;
     try {
       const result = compile(name);
       if (result == null) continue;
@@ -212,7 +239,7 @@ function conditionDiagnostics(errors, ctx, ds, callPath, scope, rule, siteOf) {
   return errors.map((entry) => {
     if (entry.code !== Codes.UNKNOWN_CONDITION || entry.rule !== rule)
       return entry;
-    const { keys, compile } = siteOf(entry.context);
+    const { keys, compile, occupied } = siteOf(entry.context);
     const key = conditionKeyPath(argument, keys);
     return {
       ...entry,
@@ -221,7 +248,7 @@ function conditionDiagnostics(errors, ctx, ds, callPath, scope, rule, siteOf) {
         ? {}
         : {
             anchorPath: binding == null ? null : [scope, binding, ...keys],
-            validatedValues: conditionChoices(ctx, ds, compile),
+            validatedValues: conditionChoices(ctx, ds, compile, occupied),
           }),
     };
   });
@@ -234,8 +261,10 @@ function createConditionSite(namespaces, ctx, ds, source, context) {
     ? [namespace, `_${condition}`]
     : [namespace, property, condition];
   const styles = namespaces[namespace];
+  const properties = block ? Object.keys(styles[`_${condition}`]) : [property];
   return {
     keys,
+    occupied: occupiedConditions(ds.registry, styles, properties, true),
     compile(name) {
       if (!block) {
         const values = styles[property];
@@ -612,6 +641,12 @@ function transformPatternCall(callPath, ctx, ds) {
           'patterns.constrained-domain',
           ({ parameter, condition }) => ({
             keys: [parameter, condition],
+            occupied: occupiedConditions(
+              ds.registry,
+              parameters,
+              [parameter],
+              false,
+            ),
             compile(name) {
               const values = parameters[parameter];
               if (!isNamedCondition(name) || Object.hasOwn(values, name))

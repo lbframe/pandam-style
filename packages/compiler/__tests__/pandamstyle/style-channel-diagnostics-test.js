@@ -72,6 +72,8 @@ async function withPage(text, run, options = {}) {
       (await dispatch('session.status', {}, 'detail')).identities.revision;
     return await run({
       root,
+      readArtifact: async () =>
+        session.readArtifact(await revision(), 'src/probe.jsx'),
       dispatch,
       remote,
       revision,
@@ -741,6 +743,85 @@ test.each([
     );
   },
 );
+
+const aliasConditions = {
+  aAlias: ':hover',
+  mOccupied: ':hover',
+  zAlias: ':hover',
+  focus: ':focus',
+};
+
+test('pattern choices preserve the neighboring CSS declaration in either alias order', async () => {
+  const text =
+    "export const sheet = patterns.grid({ columns: { typo: 2, mOccupied: 3 }, align: { other: 'center' } });";
+  await withPage(
+    text,
+    async (project) => {
+      const diagnostics = await parity(project);
+      const columns = diagnostics.find(
+        ({ context }) => context.parameter === 'columns',
+      );
+      const { domain } = columns.candidatesQuery;
+      const page = await project.dispatch('diagnostics.candidates', {
+        rev: await project.revision(),
+        domain,
+        page: { offset: 0, limit: 8 },
+      });
+      expect(page.result.page.records).toEqual([{ value: 'focus' }]);
+      expect(columns.candidates).toEqual([{ value: 'focus' }]);
+      const fixed = text.replace('typo:', 'focus:');
+      await project.edit(fixed);
+      const [remaining] = await parity(project);
+      expect(remaining.context.condition).toBe('other');
+      await project.edit(fixed.replace('other:', 'mOccupied:'));
+      expect((await project.check()).result.document.ok).toBe(true);
+      const { css } = await project.readArtifact();
+      const rules = css.map(({ content }) => content).join('\n');
+      expect(rules).toMatch(
+        /:focus[^{]*\{[^}]*grid-template-columns:\s*repeat\(2,/,
+      );
+      expect(rules).toMatch(
+        /:hover[^{]*\{[^}]*grid-template-columns:\s*repeat\(3,/,
+      );
+    },
+    { definition: { conditions: aliasConditions } },
+  );
+});
+
+test.each([
+  "display: { typo: 'block', mOccupied: 'grid' }",
+  "_typo: { display: 'block' }, _mOccupied: { display: 'grid' }",
+  "display: { typo: 'block' }, _mOccupied: { display: 'grid' }",
+  "_typo: { display: 'block' }, display: { mOccupied: 'grid' }",
+])('condition choices protect the same CSS property in %s', async (styles) => {
+  await withPage(
+    `export const sheet = create({ root: { ${styles} } });`,
+    async (project) => {
+      const [diagnostic] = await parity(project);
+      expect(diagnostic.candidates).toEqual([{ value: 'focus' }]);
+    },
+    { definition: { conditions: aliasConditions } },
+  );
+});
+
+test.each([
+  "create({ root: { display: { typo: 'grid' }, _mOccupied: { opacity: 1 } } })",
+  "patterns.grid({ columns: { typo: 2 }, align: { mOccupied: 'center' } })",
+])('keeps aliases for a different property in %s', async (expression) => {
+  const text = `export const sheet = ${expression};`;
+  await withPage(
+    text,
+    async (project) => {
+      const [diagnostic] = await parity(project);
+      expect(diagnostic.candidates.map(({ value }) => value)).toEqual(
+        Object.keys(aliasConditions),
+      );
+      await project.edit(text.replace('typo:', 'aAlias:'));
+      expect((await project.check()).result.document.ok).toBe(true);
+    },
+    { definition: { conditions: aliasConditions } },
+  );
+});
 
 test('pattern proof respects occupied keys and treats a private token as absent', async () => {
   const text =
