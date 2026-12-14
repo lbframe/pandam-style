@@ -64,25 +64,6 @@ function normalizeContext(value, rootDir, key = null) {
 
 function repairOf(diagnostic, expected) {
   const context = diagnostic?.context ?? {};
-  if (
-    ['PMS_UNKNOWN_PATTERN', 'PMS_INVALID_PATTERN_PARAMETER'].includes(
-      diagnostic?.code,
-    )
-  ) {
-    return {
-      kind:
-        diagnostic.code === 'PMS_UNKNOWN_PATTERN'
-          ? 'use-declared-pattern'
-          : 'use-pattern-parameter-domain',
-      applicable: true,
-      target: {
-        patternId: context.patternId ?? null,
-        parameter: context.parameter ?? null,
-      },
-      expected,
-      reason: null,
-    };
-  }
   if (diagnostic?.code === 'PMS_TOKEN_NOT_PUBLIC') {
     return {
       kind: 'replace-with-token',

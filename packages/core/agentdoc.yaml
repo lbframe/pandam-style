@@ -27,7 +27,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: 4ab73cf4dbecd81401fa428b08651996f180951b7404133dedd195c32da2235f
+        sha256: 73911e852ce94912ee54ffb9978c41ec45532dc2be9a26424112c49f8a3fd246
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
@@ -111,7 +111,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 740638a575845a5ae9c85cf95d186124cda8a9e7b7e7ad84eebd628f7537cc89
+        sha256: 8cea2ebe336f3c0dff311c7fb64bdde2573d2b41218a62cff3a8f5294fd25b7f
     - id: generated-design-system-abi-v1-runtime-references
       key: requirement.generated-design-system-abi-v1-runtime-references
       value: implemented

@@ -27,6 +27,63 @@ function declaredTokens({ context: { property } }, { repairDomain }) {
   );
 }
 
+function patternDomain(record, { repairDomain }) {
+  if (!record.coverage.analysed) return undefined;
+  const { patternId, parameter } = record.context;
+  const pattern = repairDomain?.({ kind: 'pattern', patternId });
+  switch (record.context.problem) {
+    case 'unknown-pattern':
+      return pattern?.ids;
+    case 'unknown-parameter':
+      return pattern == null ? undefined : Object.keys(pattern.parameters);
+    case 'parameter-value':
+      return pattern?.parameters[parameter]?.values;
+    case 'spacing-reference': {
+      const category = pattern?.parameters[parameter]?.category;
+      return category == null
+        ? undefined
+        : repairDomain({ kind: 'token', category });
+    }
+    default:
+      return undefined;
+  }
+}
+
+const patternParameters = {
+  'argument-count': {
+    kind: 'use-static-pattern-arguments',
+    arguments: true,
+    phases: ['transform'],
+  },
+  'spread-argument': {
+    kind: 'use-static-pattern-arguments',
+    arguments: true,
+    phases: ['transform'],
+  },
+  'parameter-object': {
+    kind: 'use-static-pattern-object',
+    form: 'static-object',
+  },
+  'unknown-parameter': {
+    kind: 'use-declared-pattern-parameter',
+    list: 'pattern-parameter',
+    step: 'discover',
+  },
+  'parameter-value': {
+    kind: 'use-pattern-parameter-domain',
+    list: 'pattern-value',
+    step: 'discover',
+    validate: true,
+  },
+  'spacing-reference': {
+    kind: 'use-spacing-token',
+    list: 'token',
+    step: 'discover',
+  },
+  'empty-condition-map': { kind: 'supply-pattern-parameter-value' },
+  'conflicting-base-entries': { kind: 'choose-pattern-base-entry' },
+};
+
 // Each registered rule states which public facts name the violation. Rules
 // outside this tranche retain the v1 projection and carry no continuity claim.
 const contracts = new Map([
@@ -117,6 +174,37 @@ const contracts = new Map([
           ? recipe.values[context.axis]
           : undefined;
       },
+    },
+  ],
+  [
+    'PMS_UNKNOWN_PATTERN/patterns.constrained-domain',
+    {
+      phases: ['patterns'],
+      subject: ['problem'],
+      target: [],
+      reason: 'unknown-pattern',
+      kind: 'use-declared-pattern',
+      list: 'pattern',
+      step: 'discover',
+      discover: patternDomain,
+      cause: {
+        class: null,
+        confidence: 'ambiguous',
+        alternatives: ['composition', 'compiler-capability'],
+      },
+    },
+  ],
+  [
+    'PMS_INVALID_PATTERN_PARAMETER/patterns.constrained-domain',
+    {
+      phases: ['patterns'],
+      subject: ['problem', 'patternId', 'parameter', 'condition'],
+      target: ['patternId', 'parameter'],
+      positionIncludesSubject: true,
+      step: 'edit-source',
+      discover: patternDomain,
+      cause: established('composition'),
+      problems: patternParameters,
     },
   ],
   [
@@ -356,7 +444,11 @@ export function compareDiagnostics(
 
 export function actionableDiagnostic(record, diagnostic, options) {
   const { code, rule, role, context } = record;
-  const contract = contracts.get(`${code}/${rule}`);
+  const base = contracts.get(`${code}/${rule}`);
+  const problem = base?.problems;
+  if (problem != null && !Object.hasOwn(problem, context.problem)) return null;
+  const contract =
+    problem == null ? base : { ...base, ...problem[context.problem] };
   // The added projection admits only consumer source facts. Definitions need
   // typed, audience-safe references before their facts can feed an identity.
   if (
@@ -389,9 +481,11 @@ export function actionableDiagnostic(record, diagnostic, options) {
       ? new Set(validatedValues)
       : null;
   const validated =
-    proof == null
-      ? validatedValues
-      : vocabulary.filter((value) => proof.has(value));
+    contract.list === 'pattern-value'
+      ? discovered?.filter((value) => validatedValues?.includes(value))
+      : proof == null
+        ? validatedValues
+        : vocabulary.filter((value) => proof.has(value));
   const emptyDomain =
     contract.vocabulary != null &&
     (vocabulary?.length === 0 || validated?.length === 0);
@@ -441,6 +535,13 @@ export function actionableDiagnostic(record, diagnostic, options) {
   };
   if (contract.list === 'token') expected.visibility = 'public';
   if (contract.vocabulary != null) expected.category = null;
+  if (base.problems != null) {
+    expected.static = true;
+    if (contract.form != null) expected.form = contract.form;
+    if (contract.arguments) {
+      expected.arguments = { maximum: 1, spread: false, form: 'static-object' };
+    }
+  }
   if (diagnostic.phase === 'targets') {
     expected.states = diagnostic.expected?.states ?? [];
     expected.profile = context.profile ?? null;
@@ -464,7 +565,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
   const { admitted: _admitted, ...publicContext } = context;
   const reason =
     contract.vocabulary == null
-      ? contract.reason
+      ? (contract.reason ?? context.problem)
       : validated?.length > 0
         ? 'undeclared-condition'
         : vocabulary?.length === 0
@@ -473,7 +574,8 @@ export function actionableDiagnostic(record, diagnostic, options) {
             ? 'no-admissible-entry'
             : 'site-admissibility-unproven';
   const step = !emptyDomain
-    ? applicability === 'valid-choice' && contract.list === 'condition'
+    ? applicability === 'valid-choice' &&
+      ['condition', 'pattern-value'].includes(contract.list)
       ? 'edit-source'
       : contract.step
     : vocabulary?.length === 0
