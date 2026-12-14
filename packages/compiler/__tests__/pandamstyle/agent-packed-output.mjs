@@ -245,12 +245,13 @@ const silentConsole = [
 const sdkCheck = `
   import { writeFileSync } from 'node:fs';
   import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
-  const [projectDir, input, output] = process.argv.slice(1);
+  const [projectDir, input, output, requestId] = process.argv.slice(1);
   const workspace = createWorkspaceBinding({ projectDir });
   const capability = workspace.mintCapability({ grants: ['consult', 'load-config'] });
   try {
     const dispatch = (operation, input) => workspace.dispatch({
       operation, input, protocolVersion: AGENT_PROTOCOL_VERSION,
+      ...(operation === 'check' && requestId ? { requestId } : {}),
     }, { capability });
     const opened = await dispatch('session.open', JSON.parse(input));
     const response = opened.outcome === 'success'
@@ -309,9 +310,18 @@ function assertQuietEnvelope(result, expected, label) {
   return envelope;
 }
 
+function assertStandaloneMetadata(envelope, requestId, label) {
+  assert.equal(envelope.requestId, requestId, `${label} requestId`);
+  // The count includes the field itself and excludes the CLI's trailing LF.
+  assert.equal(
+    envelope.limits.responseBytes,
+    Buffer.byteLength(JSON.stringify(envelope)),
+    `${label} responseBytes`,
+  );
+}
+
 function comparableStandalone(envelope) {
   const body = { ...envelope, limits: { ...envelope.limits } };
-  delete body.requestId;
   delete body.limits.responseBytes;
   const sessionId = body.identities.revision?.sessionId;
   // Result, diagnostics and references may repeat the session identity. Keep
@@ -321,12 +331,18 @@ function comparableStandalone(envelope) {
   );
 }
 
-function assertStandaloneParity(sdk, cli, label) {
+function assertStandalonePayload(sdk, cli, label) {
   assert.deepEqual(
     comparableStandalone(cli),
     comparableStandalone(sdk),
     `${label} SDK/CLI envelope parity`,
   );
+}
+
+function assertStandaloneParity(sdk, cli, label, requestId) {
+  assertStandaloneMetadata(sdk, requestId, `${label} SDK`);
+  assertStandaloneMetadata(cli, requestId, `${label} CLI`);
+  assertStandalonePayload(sdk, cli, label);
 }
 
 function assertLeaseTrace(entries, checks, label) {
@@ -502,6 +518,11 @@ export async function assertNoisyStandalone(executable) {
         '--session-input',
         input,
       ];
+      const requestId = scenario === 'invalid' ? 'packed-invalid' : undefined;
+      if (requestId) {
+        sdkArgs.push(requestId);
+        cliArgs.push('--request-id', requestId);
+      }
       const row = { operation, status, outcome, reason };
       const checks = operation === 'check';
       const assertFinished = (supervisor, sdk) => {
@@ -535,7 +556,27 @@ export async function assertNoisyStandalone(executable) {
       await captureNoise(executable, cliArgs, env, (result, pid) => {
         const label = `T2.6 ${scenario}`;
         const cli = assertQuietEnvelope(result, row, label);
-        assertStandaloneParity(sdk, cli, label);
+        assertStandaloneParity(sdk, cli, label, requestId);
+        const wrongSize = {
+          ...cli,
+          limits: { ...cli.limits, responseBytes: 0 },
+        };
+        assert.throws(
+          () => assertStandaloneParity(sdk, wrongSize, label, requestId),
+          /responseBytes/,
+        );
+        const wrongId = { ...cli, requestId: 'unexpected' };
+        assert.throws(
+          () => assertStandaloneParity(sdk, wrongId, label, requestId),
+          /requestId/,
+        );
+        if (requestId) {
+          delete wrongId.requestId;
+          assert.throws(
+            () => assertStandaloneParity(sdk, wrongId, label, requestId),
+            /requestId/,
+          );
+        }
         const entries = assertFinished(pid, false);
         if (checks) {
           assert.throws(
@@ -570,7 +611,7 @@ export async function assertNoisyStandalone(executable) {
             label,
           );
           assert.throws(
-            () => assertStandaloneParity(sdk, mutated, label),
+            () => assertStandalonePayload(sdk, mutated, label),
             /SDK\/CLI envelope parity/,
           );
         }
@@ -589,7 +630,7 @@ export async function assertNoisyStandalone(executable) {
           const changed = structuredClone(cli);
           mutate(changed);
           assert.throws(
-            () => assertStandaloneParity(sdk, changed, label),
+            () => assertStandalonePayload(sdk, changed, label),
             /SDK\/CLI envelope parity/,
           );
         }
