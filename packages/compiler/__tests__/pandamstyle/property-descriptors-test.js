@@ -1021,7 +1021,7 @@ describe('prototype names in page source never vanish', () => {
     `const NAMESPACES = { ['__proto__']: { color: ${T} } };`,
   ];
   let byLine;
-  let unlocated;
+  let conditionKeys;
   let page;
   beforeAll(() => {
     const h = openProject('valid');
@@ -1041,7 +1041,9 @@ describe('prototype names in page source never vanish', () => {
     const validation = h.session.validate();
     expect(validation.ok).toBe(false);
     byLine = new Map();
-    unlocated = validation.diagnostics.filter((d) => d.location?.line == null);
+    conditionKeys = validation.diagnostics.filter(
+      (d) => d.context?.condition === '__proto__',
+    );
     for (const d of validation.diagnostics) {
       if (d.location?.file !== page) continue;
       if (!byLine.has(d.location.line)) byLine.set(d.location.line, []);
@@ -1049,8 +1051,7 @@ describe('prototype names in page source never vanish', () => {
     }
   });
 
-  // A spread reports at the declaration that defines the key; a condition-map
-  // key's PMS_UNKNOWN_CONDITION carries no source line (existing behavior).
+  // A spread reports at the declaration that defines the key.
   const LINE = new Map(
     Object.entries({
       'spread of a computed key': 2,
@@ -1060,15 +1061,17 @@ describe('prototype names in page source never vanish', () => {
   test.each(CASES.map((c, i) => [c[0], i, c[2], c[3]]))(
     '%s is refused, not dropped',
     (name, index, code, rule) => {
-      if (name === 'condition-map key') {
-        expect(
-          unlocated
-            .filter((d) => d.context?.condition === '__proto__')
-            .map((d) => [d.code, d.rule, d.context.property]),
-        ).toEqual([[code, rule, 'color']]);
-        return;
-      }
       const line = LINE.get(name) ?? HEADER.length + index + 1;
+      if (name === 'condition-map key') {
+        expect(conditionKeys).toMatchObject([
+          {
+            code,
+            rule,
+            context: { property: 'color', condition: '__proto__' },
+            location: { file: page, line, role: 'page' },
+          },
+        ]);
+      }
       expect(byLine.get(line)).toContainEqual([code, rule]);
       // The call's own line holds nothing else: the key was not dropped
       // silently while another diagnostic was reported.
@@ -1080,7 +1083,7 @@ describe('prototype names in page source never vanish', () => {
     const lines = new Set(byLine.keys());
     for (let i = 0; i < CASES.length; i++) {
       const [name] = CASES[i];
-      if (LINE.has(name) || name === 'condition-map key') continue;
+      if (LINE.has(name)) continue;
       expect(lines.has(HEADER.length + i + 1)).toBe(true);
     }
   });
