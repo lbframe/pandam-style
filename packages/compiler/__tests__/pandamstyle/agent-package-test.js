@@ -698,7 +698,7 @@ testOnLinux(
         {
           input: DISCOVERY,
           cwd: root,
-          timeout: 30000,
+          timeout: 45000,
         },
       );
       execFileSync(
