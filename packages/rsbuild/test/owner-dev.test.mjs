@@ -21,6 +21,8 @@ import {
   holdBridgeClose,
   observeBridge,
   verifyClientDescriptors,
+  verifyCommitRecovery,
+  verifyDefinitionEvaluation,
   withDevHost,
 } from '../../../tools/pms/owner-lifecycle.mjs';
 import {
@@ -315,13 +317,18 @@ test(
 
     const compiler = competing.run.compiler;
     assert.ok(compiler.watching);
+    const failureCount = competing.run.failures.length;
     compiler.watching.invalidate();
     const second = await waitFor(
-      () => competing.run.failures[1],
+      () => competing.run.failures[failureCount],
       'a second watchRun on the same compiler',
     );
     assert.equal(competing.run.compiler, compiler);
-    assert.match(second.message, /PMS_SESSION_CLOSED/);
+    assert.equal(
+      second.diagnostics?.[0]?.code,
+      'PMS_SESSION_CLOSED',
+      'watchRun failure code',
+    );
     assert.equal(settled(competing.run).length, 0);
     await competing.server.close();
     competing.run.restoreSignals();
@@ -334,6 +341,36 @@ test(
       'a new instance after rollback',
     );
     outcome(await client.attach(), 'success');
+  },
+);
+
+test(
+  'T1.3 Rsbuild dev evaluates the imported marker once',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyDefinitionEvaluation(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'dev',
+    );
+  },
+);
+
+test(
+  'T4.13(a) Rsbuild dev rolls back a competing process and retries',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyCommitRecovery(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'dev',
+    );
   },
 );
 

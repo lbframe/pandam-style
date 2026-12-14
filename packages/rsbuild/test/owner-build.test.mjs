@@ -16,8 +16,13 @@ import {
   assertFixtureDisplay,
   assertFixtureMembers,
 } from '../../../tools/pms/custom-output-publication.mjs';
-import { holdBridgeClose } from '../../../tools/pms/owner-lifecycle.mjs';
 import {
+  holdBridgeClose,
+  verifyCommitRecovery,
+  verifyDefinitionEvaluation,
+} from '../../../tools/pms/owner-lifecycle.mjs';
+import {
+  definition,
   files,
   host,
   leaseCount,
@@ -42,6 +47,36 @@ const memberPaths = (fixture) =>
   );
 const readMembers = (fixture) =>
   Promise.all(memberPaths(fixture).map((file) => fs.readFile(file)));
+
+test(
+  'T1.3 Rsbuild build evaluates the imported marker once',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyDefinitionEvaluation(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'build',
+    );
+  },
+);
+
+test(
+  'T4.13(a) Rsbuild build rolls back a competing process and retries',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyCommitRecovery(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'build',
+    );
+  },
+);
 
 function assertPublisher(artifacts, previous, revision) {
   assert.ok(revision);

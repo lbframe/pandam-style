@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -234,4 +235,307 @@ export async function verifyClientDescriptors(pid, projectDir, runtimeDir) {
     );
   }
   return revision;
+}
+
+async function ownershipFixture({ directory, root, entry, runtime }, options) {
+  const runtimeDir = path.join(runtime, 'pandamstyle');
+  const outDir = path.join(root, '.pandamstyle');
+  const lease = `@pandamstyle-output-${createHash('sha256').update(outDir).digest('hex')}`;
+  const journal = path.join(directory, 'definition-evaluations');
+  await fs.writeFile(journal, '');
+  await fs.writeFile(
+    path.join(root, 'marker.mjs'),
+    `import { appendFileSync } from 'node:fs';
+appendFileSync(${JSON.stringify(journal)}, process.pid + '\\n');
+export const systemId = ${JSON.stringify(options.definition.systemId)};
+`,
+  );
+  const definition = path.join(root, 'definition.mjs');
+  await fs.writeFile(
+    definition,
+    `import { systemId } from './marker.mjs';
+export default { ...${JSON.stringify(options.definition)}, systemId };
+`,
+  );
+  return {
+    directory,
+    root,
+    entry,
+    runtime,
+    runtimeDir,
+    lease,
+    journal,
+    options: { ...options, definition },
+  };
+}
+
+async function withOwnerProcess(t, fixture, framework, mode, run) {
+  const child = fork(
+    new URL('./owner-recovery-child.mjs', import.meta.url),
+    [
+      JSON.stringify({
+        framework,
+        mode,
+        root: fixture.root,
+        entry: fixture.entry,
+        options: fixture.options,
+        cacheDir: path.join(fixture.directory, 'owner-vite-cache'),
+      }),
+    ],
+    {
+      env: { ...process.env, XDG_RUNTIME_DIR: fixture.runtime },
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+      execArgv: [],
+    },
+  );
+  const exited = new AbortController();
+  const closed = once(child, 'close');
+  child.once('exit', (code, signal) => {
+    exited.abort(new Error(`owner process exited (${code ?? signal})`));
+  });
+  try {
+    await run({
+      pid: child.pid,
+      async request(command, expected) {
+        const signal = AbortSignal.any([
+          t.signal,
+          exited.signal,
+          AbortSignal.timeout(8000),
+        ]);
+        const [response] = await Promise.all([
+          once(child, 'message', { signal }).then(([message]) => message),
+          new Promise((resolve, reject) => {
+            child.send(command, (error) => (error ? reject(error) : resolve()));
+          }),
+        ]).catch((error) => {
+          throw new Error(`${framework} ${mode}: ${command} did not settle`, {
+            cause: error.cause ?? error,
+          });
+        });
+        assert.deepEqual(response.unhandled, [], 'owner unhandled rejections');
+        assert.deepEqual(
+          response.pendingCloses,
+          [],
+          'owner pending close hooks',
+        );
+        if (expected === 'output-owned') {
+          assert.ok(
+            response.failure?.reasons.includes(expected),
+            response.failure?.message,
+          );
+        } else if (expected === 'PMS_SESSION_CLOSED') {
+          assert.equal(
+            response.failure?.diagnosticCode,
+            expected,
+            'watchRun failure code',
+          );
+        } else {
+          assert.equal(response.failure, undefined, response.failure?.message);
+        }
+        if (expected || command === 'close')
+          assert.deepEqual(response.watchers, [], 'adapter watch handles');
+        if (
+          framework === 'rsbuild' &&
+          mode === 'dev' &&
+          command === 'start' &&
+          !expected
+        ) {
+          for (const watched of [fixture.root, path.join(fixture.root, 'src')])
+            assert.ok(
+              response.watchers.includes(watched),
+              `adapter watches ${watched}`,
+            );
+        }
+        return response.result;
+      },
+    });
+  } finally {
+    child.kill('SIGKILL');
+    await closed;
+  }
+}
+
+async function socketFds(name) {
+  return (await fs.readFile('/proc/net/unix', 'utf8'))
+    .split('\n')
+    .filter((line) => line.endsWith(name))
+    .map((line) => `socket:[${line.trim().split(/\s+/, 8)[6]}]`);
+}
+
+async function bridgeSnapshot(fixture, pid) {
+  const names = (await fs.readdir(fixture.runtimeDir)).sort();
+  const descriptor = names.find((name) => name.endsWith('.json'));
+  assert.ok(descriptor, 'live bridge has a descriptor');
+  const stem = descriptor.slice(0, -'.json'.length);
+  const key = stem + '.key';
+  const endpoint = stem + '.sock';
+  assert.deepEqual(names, [descriptor, key, endpoint]);
+  const listeners = await endpointListeners(endpoint);
+  const leases = await socketFds(fixture.lease);
+  assert.equal(listeners.length, 1, 'one endpoint listener');
+  assert.equal(leases.length, 1, 'one output lease');
+  const owned = [fixture.runtimeDir, ...listeners, ...leases];
+  const targets = await descriptors(pid);
+  for (const resource of owned)
+    assert.ok(targets.includes(resource), `owner fd ${resource}`);
+  return {
+    owned,
+    endpoint,
+    descriptor: await fs.readFile(path.join(fixture.runtimeDir, descriptor)),
+    key: await fs.readFile(path.join(fixture.runtimeDir, key)),
+  };
+}
+
+async function assertOutputFree(fixture, endpoint) {
+  assert.deepEqual(await fs.readdir(fixture.runtimeDir), []);
+  assert.deepEqual(await endpointListeners(endpoint), [], 'endpoint released');
+  assert.deepEqual(await socketFds(fixture.lease), [], 'output lease released');
+}
+
+async function assertIncumbent(fixture, pid, incumbent) {
+  const { key, ...snapshot } = await bridgeSnapshot(fixture, pid);
+  const { key: originalKey, ...original } = incumbent;
+  assert.ok(
+    key.equals(originalKey),
+    'incumbent key remains byte-for-byte identical',
+  );
+  assert.deepEqual(
+    snapshot,
+    original,
+    'incumbent descriptor and sockets remain intact',
+  );
+}
+
+async function checkOwner(fixture, revision) {
+  assert.equal(
+    revision?.projectId,
+    fixture.options.projectId,
+    'host revision identity',
+  );
+  assert.ok(revision.sessionId);
+  assert.ok(Number.isInteger(revision.revisionId));
+  const client = createWorkspaceBinding({
+    projectDir: fixture.root,
+    runtimeDir: fixture.runtimeDir,
+  });
+  try {
+    const capability = client.mintCapability({ grants: ['consult'] });
+    for (const [operation, input] of [
+      ['session.attach', { protocolVersions: [1] }],
+      ['session.status', {}],
+      ['check', { rev: revision }],
+    ]) {
+      const response = await client.dispatch(
+        { protocolVersion: 1, operation, input },
+        { capability },
+      );
+      assert.equal(response.outcome, 'success', JSON.stringify(response));
+      assert.deepEqual(response.identities.revision, revision);
+    }
+  } finally {
+    await client.dispose();
+  }
+}
+
+async function hostRevision(fixture, ready) {
+  if (!ready.port) return ready.revision;
+  const response = await fetch(
+    `http://127.0.0.1:${ready.port}/__pandamstyle.css`,
+  );
+  assert.equal(response.status, 200);
+  const value = response.headers.get('X-PandamStyle-Revision');
+  await response.text();
+  const split = value.lastIndexOf('-');
+  return {
+    projectId: fixture.options.projectId,
+    sessionId: value.slice(0, split),
+    revisionId: Number(value.slice(split + 1)),
+  };
+}
+
+export async function verifyDefinitionEvaluation(
+  t,
+  input,
+  options,
+  framework,
+  mode,
+) {
+  const fixture = await ownershipFixture(input, options);
+  const evaluations = [];
+  for (const attach of [false, true]) {
+    await withOwnerProcess(t, fixture, framework, mode, async (host) => {
+      const ready = await host.request('start');
+      const revision = await hostRevision(fixture, ready);
+      assert.ok(revision?.sessionId, 'host served or transformed a revision');
+      const { endpoint } = await bridgeSnapshot(fixture, host.pid);
+      evaluations.push(`${host.pid}\n`);
+      const expected = evaluations.join('');
+      assert.equal(
+        await fs.readFile(fixture.journal, 'utf8'),
+        expected,
+        'marker at host readiness',
+      );
+      if (attach) await checkOwner(fixture, revision);
+      await host.request('close');
+      assert.equal(
+        await fs.readFile(fixture.journal, 'utf8'),
+        expected,
+        'marker through host close',
+      );
+      await assertOutputFree(fixture, endpoint);
+    });
+  }
+}
+
+export async function verifyCommitRecovery(t, input, options, framework, mode) {
+  const fixture = await ownershipFixture(input, options);
+  await withOwnerProcess(t, fixture, framework, mode, async (owner) => {
+    const ready = await owner.request('start');
+    const revision = await hostRevision(fixture, ready);
+    const incumbent = await bridgeSnapshot(fixture, owner.pid);
+    await checkOwner(fixture, revision);
+    await withOwnerProcess(t, fixture, framework, mode, async (contender) => {
+      assert.notEqual(contender.pid, owner.pid);
+
+      async function assertRejectedContender() {
+        const targets = await descriptors(contender.pid);
+        const endpointFds = await socketFds(`/${incumbent.endpoint}`);
+        for (const resource of new Set([...incumbent.owned, ...endpointFds]))
+          assert.ok(
+            !targets.includes(resource),
+            `contender retained ${resource}`,
+          );
+        await assertIncumbent(fixture, owner.pid, incumbent);
+        // A fresh client exercises the original registration and listener.
+        assert.deepEqual(await hostRevision(fixture, ready), revision);
+        await checkOwner(fixture, revision);
+      }
+
+      await contender.request('start', 'output-owned');
+      await assertRejectedContender();
+      if (framework === 'rsbuild' && mode === 'dev') {
+        await contender.request('invalidate', 'PMS_SESSION_CLOSED');
+        await assertRejectedContender();
+      }
+      await contender.request('close');
+      await assertIncumbent(fixture, owner.pid, incumbent);
+      await checkOwner(fixture, revision);
+
+      await owner.request('close');
+      await assertOutputFree(fixture, incumbent.endpoint);
+      const retry = await hostRevision(
+        fixture,
+        await contender.request('start'),
+      );
+      assert.notEqual(
+        retry.sessionId,
+        revision.sessionId,
+        'retry creates a fresh session',
+      );
+      const { endpoint } = await bridgeSnapshot(fixture, contender.pid);
+      await checkOwner(fixture, retry);
+      await contender.request('close');
+      await assertOutputFree(fixture, endpoint);
+    });
+  });
 }
