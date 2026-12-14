@@ -172,20 +172,23 @@ See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#execu
 
 ## Rsbuild dev watchFiles placement
 
-On Linux with Rsbuild 2.2.11, a `dev.watchFiles` directory given relative to
-the process working directory in `reload-page` mode protects that directory
-even when the Rsbuild project root is elsewhere. With the bridge runtime
-parent inside the watched directory, the host logs `runtime-dir-overlap`,
-leaves the parent empty and compiles successfully. A fresh `session.attach`
-reports `owner-absent`.
+On Linux with Rsbuild 2.2.11, `dev.watchFiles` protects the CWD-relative
+directory in `reload-page` mode, the static directory prefix of a
+project-relative `reload-page` glob, and the directory itself or the file's
+parent for `reload-server` paths. With the bridge runtime parent inside one
+of these protected trees, the host logs `runtime-dir-overlap`, leaves the
+parent empty and compiles successfully. A fresh `session.attach` reports
+`owner-absent`.
 
 The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
 that the refusal matches an `agent: false` reference before adding a witness
-file. When the test omits only the watched root from the real bridge call,
-attachment succeeds and the watcher sees the descriptor, key and socket.
-For both the witness and the bridge files, the fixture verifies that each
-reload-triggering event causes one `full-reload` send and a corresponding
-receipt on the real HMR socket, independent of order. See the
+file or editing the already watched file. When the test omits only the protected
+root from the real bridge call, attachment succeeds. A directory watcher
+observes the descriptor, key and socket. For the glob and the single file,
+the witness triggers its configured effect and the bridge entries leave the
+trace unchanged. The fixture observes real HMR `full-reload` sends and receipts
+for `reload-page` and actual `onRestart` hook calls for `reload-server` in the
+JS API. The CLI restart and agent reconnection are covered by T4.11. See the
 [executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service
