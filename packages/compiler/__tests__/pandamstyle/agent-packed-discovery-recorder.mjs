@@ -1,0 +1,201 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from 'node:assert/strict';
+import { createHook } from 'node:async_hooks';
+import childProcess from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
+import net from 'node:net';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
+
+const { PMS_DISCOVERY_TRACE: trace, PMS_DISCOVERY_CONTROL: control } =
+  process.env;
+const signals = new Set(['SIGINT', 'SIGTERM']);
+
+export function digest(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+function record(...event) {
+  fs.appendFileSync(trace, JSON.stringify({ pid: process.pid, event }) + '\n');
+}
+
+function wrap(target, method, before) {
+  const original = target[method];
+  target[method] = function (...args) {
+    before.apply(this, args);
+    return original.apply(this, args);
+  };
+}
+
+function recordEffects() {
+  wrap(
+    childProcess.ChildProcess.prototype,
+    'spawn',
+    ({ file, args, detached }) => record('spawn', file, args, detached),
+  );
+  for (const method of ['spawnSync', 'execSync', 'execFileSync'])
+    wrap(childProcess, method, (command, args) =>
+      record(method, command, Array.isArray(args) ? args : []),
+    );
+  syncBuiltinESMExports();
+
+  createHook({
+    init(id, type) {
+      if (type === 'WORKER' || type === 'PROCESSWRAP') record(type);
+    },
+  }).enable();
+  wrap(net.Server.prototype, 'listen', (address) => {
+    record('listen', address?.path ?? address);
+  });
+  wrap(net.Socket.prototype, 'connect', (input) => {
+    const address = Array.isArray(input) ? input[0] : input;
+    record('connect', path.basename(String(address?.path ?? address)));
+  });
+  process.on('newListener', (event) => {
+    if (signals.has(event)) record('signal-listener', event);
+  });
+  wrap(process, 'emit', (event) => {
+    if (signals.has(event)) record('signal', event);
+  });
+}
+
+function frameReader(direction) {
+  let pending = Buffer.alloc(0);
+  return (chunk) => {
+    pending = Buffer.concat([pending, chunk]);
+    while (pending.length >= 4) {
+      const end = 4 + pending.readUInt32BE();
+      if (pending.length < end) break;
+      const frame = JSON.parse(pending.subarray(4, end));
+      pending = pending.subarray(end);
+      if (frame.t === 'request')
+        record(direction, frame.t, frame.seq, frame.request);
+      else if (frame.t === 'response')
+        record(direction, frame.t, frame.seq, digest(frame.envelope));
+      else if (frame.t === 'ready')
+        record(direction, frame.t, frame.identities.sessionId, frame.grants);
+      else record(direction, frame.t);
+    }
+  };
+}
+
+function recordOwnerWire() {
+  wrap(net.Server.prototype, 'emit', (event, socket) => {
+    if (event !== 'connection') return;
+    record('accept');
+    socket.on('data', frameReader('received'));
+    wrap(socket, 'write', frameReader('sent'));
+    socket.once('close', () => record('peer-closed'));
+  });
+}
+
+// The packed bin and SDK run normally. Interpose only the exported factory
+// and forward its calls to the original workspace from the same tarball.
+export function spyWorkspace(create, args) {
+  record('workspace');
+  const workspace = create(...args);
+  async function dispatch(frame, ...options) {
+    record('dispatch', frame);
+    const answer = await workspace.dispatch(frame, ...options);
+    const identity =
+      frame.operation === 'session.attach' && answer.outcome === 'success'
+        ? {
+            sessionId: answer.identities.sessionId,
+            grants: answer.result.granted,
+          }
+        : digest(answer);
+    record('answer', frame.operation, answer.outcome, identity);
+    return answer;
+  }
+  return {
+    ...workspace,
+    async dispatch(frame, ...options) {
+      await planted;
+      const answer = await dispatch(frame, ...options);
+      if (control === 'dispatch' && frame.operation === 'session.attach')
+        await dispatch(
+          { ...frame, operation: 'protocol.operations', input: {} },
+          ...options,
+        );
+      if (control === 'forward' && frame.operation === 'protocol.operations')
+        await dispatch(frame, ...options);
+      return answer;
+    },
+  };
+}
+
+function recordClientDispatch() {
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const target = nextResolve(specifier, context);
+      if (specifier !== '@pandamstyle/compiler/agent/client') return target;
+      const url = JSON.stringify(target.url);
+      const wrapper = `
+        import { spyWorkspace } from ${JSON.stringify(import.meta.url)};
+        import { createWorkspaceBinding as create } from ${url};
+        export * from ${url};
+        export function createWorkspaceBinding(...args) {
+          return spyWorkspace(create, args);
+        }
+      `;
+      return {
+        url: 'data:text/javascript,' + encodeURIComponent(wrapper),
+        shortCircuit: true,
+      };
+    },
+  });
+}
+
+async function plantEffect() {
+  if (control === 'config')
+    await import(pathToFileURL(process.env.PMS_DISCOVERY_CONFIG).href);
+  if (control === 'spawn') {
+    const child = childProcess.spawn(process.execPath, ['-e', ''], {
+      detached: true,
+      env: { ...process.env, NODE_OPTIONS: '' },
+      stdio: 'ignore',
+    });
+    assert.deepEqual(await once(child, 'exit'), [0, null]);
+  }
+  if (control === 'spawn-sync') {
+    const child = childProcess.spawnSync(process.execPath, ['-e', ''], {
+      env: { ...process.env, NODE_OPTIONS: '' },
+    });
+    assert.equal(child.status, 0);
+  }
+  if (control === 'worker') {
+    const worker = new Worker('', { eval: true, execArgv: [], env: {} });
+    assert.deepEqual(await once(worker, 'exit'), [0]);
+  }
+  if (control === 'lease') {
+    const server = net.createServer();
+    server.listen({
+      path: '\0' + process.env.PMS_DISCOVERY_LEASE.slice(1),
+      exclusive: true,
+    });
+    await once(server, 'listening');
+    server.close();
+    await once(server, 'close');
+  }
+  if (control === 'write') {
+    const target = path.join(process.env.TMPDIR, 'transient-control');
+    fs.writeFileSync(target, '', { flag: 'wx' });
+    fs.unlinkSync(target);
+  }
+}
+
+record('preload', process.argv[1] ?? null);
+recordEffects();
+if (process.env.PMS_DISCOVERY_ROLE === 'owner') recordOwnerWire();
+else recordClientDispatch();
+const planted = plantEffect();

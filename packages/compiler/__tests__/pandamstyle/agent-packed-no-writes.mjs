@@ -109,7 +109,7 @@ function snapshotChanges(before, after) {
   return changes;
 }
 
-async function observe(base, invoke) {
+export async function observe(base, invoke, fence) {
   const before = snapshot(base);
   const watchers = [];
   const events = [];
@@ -148,6 +148,7 @@ async function observe(base, invoke) {
           .map((entry) => path.join(entry.parentPath, entry.name)),
       ];
     });
+    if (fence) directories.push(path.join(base, fence));
     for (const absolute of directories) {
       const directory = path.relative(base, absolute);
       const watcher = fs.watch(absolute, (type, name) => {
@@ -177,11 +178,11 @@ async function observe(base, invoke) {
 
     // Generate the harness paths after the CLI has exited and take both
     // snapshots before writing any witness. Filter only those exact paths.
-    for (const root of roots) {
+    for (const root of fence ? [fence] : roots) {
       const file = path.join(root, `.observer-${randomUUID()}`);
-      fs.writeFileSync(path.join(base, file), '', { flag: 'wx' });
       witnesses.add(file);
       pending.add(file);
+      fs.writeFileSync(path.join(base, file), '', { flag: 'wx' });
     }
     draining = true;
     timeout = setTimeout(() => {
@@ -201,7 +202,7 @@ async function observe(base, invoke) {
   }
 }
 
-function assertNoWrites({ events, changes }, label) {
+export function assertNoWrites({ events, changes }, label) {
   assert.deepEqual({ events, changes }, { events: [], changes: [] }, label);
 }
 
