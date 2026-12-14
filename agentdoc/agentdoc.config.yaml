@@ -240,9 +240,9 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
-        sha256: 269952432ea806b5de8a28b8ec3c890766fe21bb97b19736eb78af6c18a8ac8b
+        sha256: d8809be936d4272e1de7af3fd31478a66fcced97ad33742ac80845e8abe52e14
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery-recorder.mjs
-        sha256: ac55ba05bbf7a24498b42c731bda016c858a4c4127a4083b4ad992a87e720bd7
+        sha256: 199176aa12b1e2e67303cbd01b4678ccd117413b4e73d80e1797614d2966d0ff
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification

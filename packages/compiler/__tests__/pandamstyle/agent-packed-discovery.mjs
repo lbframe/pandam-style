@@ -57,10 +57,18 @@ const processEffects = new Set([
   'WORKER',
   'listen',
 ]);
+const routeEvents = new Set([
+  'workspace',
+  'mint-capability',
+  'dispatch',
+  'answer',
+  'connect',
+]);
 const controlChecks = {
   config: ['config'],
   dispatch: ['path'],
   forward: ['path', 'owner'],
+  grant: ['grants'],
   lease: ['path'],
   spawn: ['path'],
   'spawn-sync': ['path'],
@@ -554,27 +562,21 @@ function assertClient(
     cli.every((entry) => entry.pid === pid),
     `${label}: client PID`,
   );
-  const expected = [
-    ['preload', path.resolve(executable)],
-    ['signal-listener', 'SIGINT'],
-    ['signal-listener', 'SIGTERM'],
-  ];
-  const dispatchEvents = new Set([
-    'workspace',
-    'dispatch',
-    'answer',
-    'connect',
-  ]);
-  expectTrace(
-    cli.map(({ event }) => event).filter(([kind]) => !dispatchEvents.has(kind)),
-    expected,
+  const events = cli.map(({ event }) => event);
+  const effects = events.filter(([kind]) => !routeEvents.has(kind));
+  const start = ['preload', path.resolve(executable)];
+  const interrupt = ['signal-listener', 'SIGINT'];
+  const terminate = ['signal-listener', 'SIGTERM'];
+  assert(
+    isDeepStrictEqual(effects, [start, interrupt, terminate]) ||
+      isDeepStrictEqual(effects, [start, terminate, interrupt]),
     `${label}: client process, worker, socket or signal effect`,
   );
-  const dispatches = cli
-    .map(({ event }) => event)
-    .filter(([kind]) => dispatchEvents.has(kind));
+  const dispatches = events
+    .filter(([kind]) => routeEvents.has(kind))
+    .map((event) => (event[0] === 'mint-capability' ? [event[0]] : event));
   const route = [];
-  if (frames.length) route.push(['workspace']);
+  if (frames.length) route.push(['workspace'], ['mint-capability']);
   for (const [index, request] of frames.entries()) {
     route.push(['dispatch', request]);
     if (index === 0 && socket) route.push(['connect', socket]);
@@ -898,6 +900,15 @@ async function assertFixtureMatrix(
       }
       const cli = records(cliTrace);
       const wire = records(ownerTrace);
+      const mints = cli
+        .map(({ event }) => event)
+        .filter(([kind]) => kind === 'mint-capability');
+      const assertGrants = () =>
+        expectTrace(
+          mints,
+          refusal ? [] : [['mint-capability', ['consult']]],
+          `${testLabel}: local capability grants`,
+        );
       const assertPath = () =>
         assertClient(
           {
@@ -929,6 +940,7 @@ async function assertFixtureMatrix(
       const assertTree = () =>
         assertNoWrites(observations, `${testLabel}: writes`);
       const checks = {
+        grants: assertGrants,
         path: assertPath,
         owner: assertOwner,
         config: assertMarker,
@@ -945,6 +957,12 @@ async function assertFixtureMatrix(
       }
       if (control)
         assertControl(control, operation, cli, wire, lease, testLabel);
+      if (control === 'grant')
+        expectTrace(
+          mints,
+          [['mint-capability', ['consult', 'load-config']]],
+          `${testLabel}: planted local grant`,
+        );
       if (control === 'config') {
         assert.deepEqual(
           markerLines(),
@@ -1016,7 +1034,10 @@ async function assertFixtureMatrix(
         const attaches = mode == null || mode === 'attach';
         const controls =
           fixture === 'F-none' && mode === 'standalone'
-            ? effectControls
+            ? [
+                ...effectControls,
+                ...(operation === planned.name ? ['grant'] : []),
+              ]
             : fixture === 'F-live' && attaches
               ? ['forward']
               : (fixture === 'F-dead' && mode == null) ||
