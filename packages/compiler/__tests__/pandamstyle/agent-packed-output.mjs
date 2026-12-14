@@ -237,12 +237,44 @@ function assertStandaloneMetadata(envelope, requestId, label) {
   );
 }
 
+function assertSessionOccurrences(value, sessionId, label) {
+  if (value === null || typeof value !== 'object') return;
+  for (const [key, nested] of Object.entries(value)) {
+    const location = `${label}.${key}`;
+    if (key === 'sessionId') assert.equal(nested, sessionId, location);
+    else assertSessionOccurrences(nested, sessionId, location);
+  }
+}
+
+function assertStandaloneIdentity(envelope, checks, label) {
+  // Both envelope schemas have already been checked. The identities schema
+  // allows omission for bootstrap failures, so pin the keys this row needs.
+  const { identities } = envelope;
+  if (checks) {
+    for (const key of ['projectId', 'sessionId', 'revision', 'designSystem']) {
+      assert(
+        Object.hasOwn(identities, key),
+        `${label} missing identities.${key}`,
+      );
+    }
+    assert(envelope.result?.document, `${label} missing check document`);
+  } else {
+    assert.equal(
+      identities.revision,
+      undefined,
+      `${label} pre-session revision`,
+    );
+  }
+  const sessionId = checks ? identities.sessionId : undefined;
+  assertSessionOccurrences(envelope, sessionId, label);
+  return sessionId;
+}
+
 function comparableStandalone(envelope) {
   const body = { ...envelope, limits: { ...envelope.limits } };
   delete body.limits.responseBytes;
   const sessionId = body.identities.revision?.sessionId;
-  // Result, diagnostics and references may repeat the session identity. Keep
-  // every other field and any session id that disagrees with the revision.
+  // Result, diagnostics and references may repeat the session identity.
   return JSON.parse(JSON.stringify(body), (key, value) =>
     key === 'sessionId' && value === sessionId ? standaloneSession : value,
   );
@@ -256,10 +288,116 @@ function assertStandalonePayload(sdk, cli, label) {
   );
 }
 
-function assertStandaloneParity(sdk, cli, label, requestId) {
-  assertStandaloneMetadata(sdk, requestId, `${label} SDK`);
-  assertStandaloneMetadata(cli, requestId, `${label} CLI`);
+function assertStandaloneParity(sdk, cli, row, label, opened = new Set()) {
+  assertStandaloneMetadata(sdk, row.requestId, `${label} SDK`);
+  assertStandaloneMetadata(cli, row.requestId, `${label} CLI`);
+  const checks = row.operation === 'check';
+  const sdkSession = assertStandaloneIdentity(sdk, checks, `${label} SDK`);
+  const cliSession = assertStandaloneIdentity(cli, checks, `${label} CLI`);
+  if (checks) {
+    assert.notEqual(
+      sdkSession,
+      cliSession,
+      `${label} reused standalone sessionId`,
+    );
+    for (const sessionId of [sdkSession, cliSession]) {
+      assert(
+        !opened.has(sessionId),
+        `${label} reused earlier standalone sessionId`,
+      );
+      opened.add(sessionId);
+    }
+  }
   assertStandalonePayload(sdk, cli, label);
+}
+
+function resizeEnvelope(envelope) {
+  const sized = { ...envelope, limits: { ...envelope.limits } };
+  let bytes = Buffer.byteLength(JSON.stringify(sized));
+  while (sized.limits.responseBytes !== bytes) {
+    sized.limits.responseBytes = bytes;
+    bytes = Buffer.byteLength(JSON.stringify(sized));
+  }
+  return sized;
+}
+
+function assertStandaloneIdentityControls(sdk, cli, row, label) {
+  const reject = (changedSdk, changedCli, reason) => {
+    const pair = [changedSdk, changedCli].map(resizeEnvelope);
+    for (const envelope of pair) assertEnvelopeFields(envelope, row, label);
+    assert.throws(() => assertStandaloneParity(...pair, row, label), reason);
+  };
+  const foreignSession = '00000000-0000-4000-8000-000000000001';
+  if (row.operation === 'session.open') {
+    reject(
+      sdk,
+      { ...cli, identities: { ...cli.identities, sessionId: foreignSession } },
+      /CLI\.identities\.sessionId/,
+    );
+    const revision = {
+      projectId: 'unexpected',
+      sessionId: foreignSession,
+      revisionId: 1,
+    };
+    reject(
+      sdk,
+      { ...cli, identities: { ...cli.identities, revision } },
+      /CLI pre-session revision/,
+    );
+    return;
+  }
+
+  const collision = JSON.parse(JSON.stringify(cli), (key, value) =>
+    key === 'sessionId' ? sdk.identities.sessionId : value,
+  );
+  reject(sdk, collision, /reused standalone sessionId/);
+  assert.throws(
+    () =>
+      assertStandaloneParity(
+        sdk,
+        cli,
+        row,
+        label,
+        new Set([cli.identities.sessionId]),
+      ),
+    /reused earlier standalone sessionId/,
+  );
+  for (const key of ['projectId', 'sessionId', 'revision', 'designSystem']) {
+    const pair = [sdk, cli].map((envelope) => {
+      const identities = { ...envelope.identities };
+      delete identities[key];
+      return { ...envelope, identities };
+    });
+    reject(...pair, new RegExp(`missing identities\\.${key}`));
+  }
+  reject(
+    { ...sdk, result: {} },
+    { ...cli, result: {} },
+    /missing check document/,
+  );
+  const malformed = resizeEnvelope({
+    ...cli,
+    identities: { ...cli.identities, sessionId: 'malformed' },
+  });
+  assert.throws(() => assertEnvelopeFields(malformed, row, label), {
+    code: 'ERR_ASSERTION',
+  });
+  const atDifferentSession = (envelope) => {
+    const changed = structuredClone(envelope);
+    changed.result.document.revision.sessionId = foreignSession;
+    return changed;
+  };
+  reject(
+    atDifferentSession(sdk),
+    atDifferentSession(cli),
+    /result\.document\.revision\.sessionId/,
+  );
+  if (row.reason === 'validation-errors') {
+    const changed = structuredClone(cli);
+    changed.result.document.diagnostics[0].candidatesQuery.revision.sessionId =
+      foreignSession;
+    reject(sdk, changed, /candidatesQuery\.revision\.sessionId/);
+  }
 }
 
 function assertLeaseTrace(entries, checks, label) {
@@ -457,6 +595,7 @@ export async function assertCaptureDeadlines() {
 export async function assertNoisyStandalone(executable) {
   await assertCaptureDeadlines();
   const source = fs.readFileSync(noiseSource, 'utf8');
+  const opened = new Set();
   for (const [scenario, operation, status, outcome, reason] of [
     ['valid', 'check', 0, 'success', undefined],
     [
@@ -518,7 +657,7 @@ export async function assertNoisyStandalone(executable) {
         sdkArgs.push(requestId);
         cliArgs.push('--request-id', requestId);
       }
-      const row = { operation, status, outcome, reason };
+      const row = { operation, status, outcome, reason, requestId };
       const checks = operation === 'check';
       const assertFinished = async (supervisor, sdk) => {
         const [start, ...entries] = fs
@@ -562,24 +701,25 @@ export async function assertNoisyStandalone(executable) {
       await captureNoise(executable, cliArgs, env, async (result, pid) => {
         const label = `T2.6 ${scenario}`;
         const cli = assertQuietEnvelope(result, row, label);
-        assertStandaloneParity(sdk, cli, label, requestId);
+        assertStandaloneParity(sdk, cli, row, label, opened);
+        assertStandaloneIdentityControls(sdk, cli, row, label);
         const wrongSize = {
           ...cli,
           limits: { ...cli.limits, responseBytes: 0 },
         };
         assert.throws(
-          () => assertStandaloneParity(sdk, wrongSize, label, requestId),
+          () => assertStandaloneParity(sdk, wrongSize, row, label),
           /responseBytes/,
         );
         const wrongId = { ...cli, requestId: 'unexpected' };
         assert.throws(
-          () => assertStandaloneParity(sdk, wrongId, label, requestId),
+          () => assertStandaloneParity(sdk, wrongId, row, label),
           /requestId/,
         );
         if (requestId) {
           delete wrongId.requestId;
           assert.throws(
-            () => assertStandaloneParity(sdk, wrongId, label, requestId),
+            () => assertStandaloneParity(sdk, wrongId, row, label),
             /requestId/,
           );
         }
@@ -628,9 +768,6 @@ export async function assertNoisyStandalone(executable) {
           },
           (copy) => {
             copy.identities.designSystem.registryDigest = '0000000000000000';
-          },
-          (copy) => {
-            copy.result.document.revision.sessionId = 'different-session';
           },
         ]) {
           const changed = structuredClone(cli);
