@@ -155,6 +155,104 @@ export function holdBridgeClose(runtimeDir, leaseCount) {
   };
 }
 
+export function holdBridgeStart(runtimeDir, leaseCount, entries) {
+  const holding = Promise.withResolvers();
+  const acknowledged = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const trace = [];
+  let realBridge;
+
+  async function waitFor(promise, message, ...competing) {
+    const timer = new AbortController();
+    const deadline = delay(5000, undefined, { signal: timer.signal }).then(() =>
+      assert.fail(message),
+    );
+    try {
+      await Promise.race([promise, deadline, ...competing]);
+    } finally {
+      timer.abort();
+    }
+  }
+
+  async function assertHeld() {
+    assert.equal(await leaseCount(), 1, 'output leased during the hold');
+    assert.deepEqual(await entries(), [], 'bridge has not written any entry');
+  }
+
+  return {
+    async wrap(start, options) {
+      trace.push('bridge-start-entered');
+      holding.resolve();
+      await release.promise;
+      realBridge = await start(options);
+      if (!realBridge.started) return realBridge;
+      const bridge = realBridge;
+      return {
+        ...bridge,
+        async close() {
+          trace.push('bridge-close-called');
+          const probe = await observeBridge(runtimeDir);
+          await bridge.close();
+          await probe.assertClosed();
+          trace.push('bridge-closed');
+        },
+      };
+    },
+    async observeClose(close) {
+      const result = close();
+      trace.push('adapter-close-entered');
+      acknowledged.resolve();
+      try {
+        await result;
+        trace.push('adapter-close-resolved');
+      } catch (error) {
+        trace.push('adapter-close-rejected');
+        throw error;
+      }
+    },
+    async verify(close) {
+      let closing;
+      try {
+        try {
+          await waitFor(holding.promise, 'Bridge start never reached the hold');
+          await assertHeld();
+          assert.deepEqual(trace, ['bridge-start-entered']);
+          closing = Promise.resolve()
+            .then(close)
+            .then(() => trace.push('host-close-resolved'));
+          await waitFor(
+            acknowledged.promise,
+            'Adapter close hook did not enter during the bridge start hold',
+            closing.then(() =>
+              assert.fail('host close resolved before its hook'),
+            ),
+          );
+          await assertHeld();
+          assert.deepEqual(trace, [
+            'bridge-start-entered',
+            'adapter-close-entered',
+          ]);
+        } finally {
+          release.resolve();
+          await closing;
+        }
+        assert.deepEqual(trace, [
+          'bridge-start-entered',
+          'adapter-close-entered',
+          'bridge-close-called',
+          'bridge-closed',
+          'adapter-close-resolved',
+          'host-close-resolved',
+        ]);
+        assert.equal(await leaseCount(), 0, 'output free after host close');
+        assert.deepEqual(await entries(), [], 'bridge entries removed');
+      } finally {
+        if (!trace.includes('bridge-closed')) await realBridge?.close?.();
+      }
+    },
+  };
+}
+
 export async function withDevHost(t, script, args, observe) {
   const child = fork(script, args, {
     stdio: ['ignore', 'ignore', 'inherit', 'ipc'],

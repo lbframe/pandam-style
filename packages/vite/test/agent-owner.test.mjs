@@ -27,6 +27,7 @@ import {
 } from '../../../tools/pms/custom-output-publication.mjs';
 import {
   holdBridgeClose,
+  holdBridgeStart,
   observeBridge,
   verifyClientDescriptors,
   verifyCommitRecovery,
@@ -1500,6 +1501,46 @@ for (const mode of ['dev', 'middleware', 'build']) {
     },
   );
 }
+
+test(
+  'T4.14 Vite HTTP dev close reaches the adapter while listen is held',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const held = holdBridgeStart(f.bridgeDir, f.leases, f.entries);
+    wrapViteAgentEntry(t, held.wrap);
+    const closeBundle = f.plugin.closeBundle;
+    f.plugin.closeBundle = function (...args) {
+      const close = () => closeBundle.apply(this, args);
+      return this.environment.name === 'ssr'
+        ? held.observeClose(close)
+        : close();
+    };
+    const server = await createServer(f.config);
+    const listening = server.listen();
+    void listening.catch(() => {});
+    try {
+      await held.verify(() => {
+        assert.equal(server.httpServer.listening, false);
+        return server.close();
+      });
+      await assert.rejects(listening, { code: 'PMS_SESSION_CLOSED' });
+      assert.equal(server.httpServer.listening, false);
+      await idle(f);
+    } finally {
+      await server.close();
+      await listening.catch(() => {});
+      // A regressed startup can bind HTTP after Vite's close has resolved.
+      if (server.httpServer.listening) {
+        await new Promise((resolve, reject) => {
+          server.httpServer.close((error) =>
+            error ? reject(error) : resolve(),
+          );
+        });
+      }
+    }
+  },
+);
 
 test(
   'dev close during a held bridge start waits and rolls back exactly once',
