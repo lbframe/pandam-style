@@ -162,7 +162,15 @@ function hasCondition(registry, name) {
  * Normalizes a declaration value into { condition, tokenRef|literal } entries.
  * Property-oriented public form ({ base, <cond> }) normalized into blocks (D-05).
  */
-function expandValue(property, value, registry, source, refKind, diagnostics) {
+function expandValue(
+  property,
+  value,
+  registry,
+  source,
+  refKind,
+  diagnose,
+  diagnostics,
+) {
   if (
     value !== null &&
     typeof value === 'object' &&
@@ -184,12 +192,9 @@ function expandValue(property, value, registry, source, refKind, diagnostics) {
           : condName;
       if (cond !== BASE_CONDITION && !hasCondition(registry, cond)) {
         diagnostics.push(
-          diagnostic({
-            code: Codes.UNKNOWN_CONDITION,
-            phase: 'policy',
+          diagnose(Codes.UNKNOWN_CONDITION, 'conditions.named-only', () => ({
             message: `Unknown condition "${cond}" on ${property}.`,
             source,
-            rule: 'conditions.named-only',
             context: {
               property,
               condition: condName,
@@ -197,7 +202,7 @@ function expandValue(property, value, registry, source, refKind, diagnostics) {
                 registry.vocabularyDomains?.conditionNames ??
                 Object.keys(registry.conditions),
             },
-          }),
+          })),
         );
         continue;
       }
@@ -225,7 +230,7 @@ const UNSUPPORTED_RULES = Object.freeze({
  * profile), a recognized name, or an unrecognized one (prototype keys
  * included).
  */
-function unsupportedProperty(property, properties, row, where) {
+function unsupportedProperty(property, properties, row, where, diagnose) {
   const recognized = row == null ? recognizedProperty(property) : null;
   const disposition =
     row != null
@@ -234,27 +239,26 @@ function unsupportedProperty(property, properties, row, where) {
   const rule =
     (disposition == null ? null : UNSUPPORTED_RULES[disposition]) ??
     'supported-properties.unrecognized';
-  const context = { property };
-  if (rule === 'supported-properties.unrecognized') {
-    if (disposition != null) context.disposition = disposition;
-    context.admitted = propertyDomainsOf(properties).keys;
-  } else {
-    context.css = row?.css ?? recognized.css;
-    context.disposition = disposition;
-    if (recognized?.replacement != null) {
-      context.replacement = recognized.replacement;
+  return diagnose(Codes.UNSUPPORTED_PROPERTY, rule, () => {
+    const context = { property };
+    if (rule === 'supported-properties.unrecognized') {
+      if (disposition != null) context.disposition = disposition;
+      context.admitted = propertyDomainsOf(properties).keys;
+    } else {
+      context.css = row?.css ?? recognized.css;
+      context.disposition = disposition;
+      if (recognized?.replacement != null) {
+        context.replacement = recognized.replacement;
+      }
+      if (rule === 'supported-properties.platform-extension') {
+        context.platform = row?.platform ?? null;
+      }
     }
-    if (rule === 'supported-properties.platform-extension') {
-      context.platform = row?.platform ?? null;
-    }
-  }
-  return diagnostic({
-    code: Codes.UNSUPPORTED_PROPERTY,
-    phase: 'policy',
-    message: `Property not covered by the profile: ${property}.`,
-    source: where,
-    rule,
-    context,
+    return {
+      message: `Property not covered by the profile: ${property}.`,
+      source: where,
+      context,
+    };
   });
 }
 
@@ -270,6 +274,7 @@ function checkValue({
   systemId,
   locate,
   conditionPath,
+  diagnose,
   diagnostics,
 }) {
   // Provenance: the location of the declaration inside the page, when known.
@@ -279,19 +284,22 @@ function checkValue({
 
   if (row != null && row.form === 'rejected-composite') {
     diagnostics.push(
-      diagnostic({
-        code: Codes.UNSUPPORTED_PROPERTY_FORM,
-        phase: 'policy',
-        message: `The composite form "${property}" is refused in P0; use longhand properties.`,
-        source: where,
-        rule: 'supported-properties.composite-forms',
-        context: { property },
-      }),
+      diagnose(
+        Codes.UNSUPPORTED_PROPERTY_FORM,
+        'supported-properties.composite-forms',
+        () => ({
+          message: `The composite form "${property}" is refused in P0; use longhand properties.`,
+          source: where,
+          context: { property },
+        }),
+      ),
     );
     return null;
   }
   if (row == null || row.domain == null) {
-    diagnostics.push(unsupportedProperty(property, properties, row, where));
+    diagnostics.push(
+      unsupportedProperty(property, properties, row, where, diagnose),
+    );
     return null;
   }
 
@@ -319,12 +327,9 @@ function checkValue({
     if (tokenId == null && literalAllowed(domain, value)) return value;
     if (literalOnly) {
       diagnostics.push(
-        diagnostic({
-          code: Codes.FORBIDDEN_VALUE,
-          phase: 'policy',
+        diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
           message: `Valeur structurelle interdite : ${property} = ${JSON.stringify(value)}.`,
           source: where,
-          rule: valueRule,
           context: {
             property,
             value,
@@ -332,21 +337,18 @@ function checkValue({
             conditionPath,
             ...(row.origin === 'default' ? {} : { origin: row.origin }),
           },
-        }),
+        })),
       );
       return null;
     }
     // The admissible-token list, derived from the registry already in hand
     // and memoised per (registry, domain, visibility): see `admittedTokens`.
     diagnostics.push(
-      diagnostic({
-        code: Codes.FORBIDDEN_VALUE,
-        phase: 'policy',
+      diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
         message: tokenOnly
           ? `Valeur interdite pour ${property} : ${JSON.stringify(value)}. Un token ${category ?? categories.join(' | ')} est requis.`
           : `Valeur interdite pour ${property} : ${JSON.stringify(value)}.`,
         source: where,
-        rule: valueRule,
         context: {
           property,
           category,
@@ -357,52 +359,49 @@ function checkValue({
           conditionPath,
           ...(row.origin === 'default' ? {} : { origin: row.origin }),
         },
-      }),
+      })),
     );
     return null;
   }
-  const admitted = admittedTokens(registry, categories, allowPrivateTokens);
-
   const entry = lookupStyleToken(registry, tokenId, role);
   if (entry == null) {
     diagnostics.push(
-      diagnostic({
-        code: Codes.UNKNOWN_TOKEN,
-        phase: 'policy',
+      diagnose(Codes.UNKNOWN_TOKEN, 'registry.tokens', () => ({
         message: `Token inconnu : ${tokenId}.`,
         source: where,
-        rule: 'registry.tokens',
         context: {
           property,
           tokenId,
           systemId,
           category,
           visibility: null,
-          candidates: admitted,
+          candidates: admittedTokens(registry, categories, allowPrivateTokens),
           conditionPath,
         },
-      }),
+      })),
     );
     return null;
   }
   if (!categories.includes(entry.category)) {
     diagnostics.push(
-      diagnostic({
-        code: Codes.INVALID_TOKEN_CATEGORY,
-        phase: 'policy',
-        message: `${property} exige un token ${category ?? categories.join(' | ')} ; ${tokenId} est ${entry.category}.`,
-        source: where,
-        rule: 'category-strict',
-        context: {
-          property,
-          systemId,
-          expected: category ?? [...categories],
-          actual: entry.category,
-          tokenId,
-          visibility: entry.visibility,
-          conditionPath,
-        },
-      }),
+      diagnose(
+        Codes.INVALID_TOKEN_CATEGORY,
+        'category-strict',
+        () => ({
+          message: `${property} exige un token ${category ?? categories.join(' | ')} ; ${tokenId} est ${entry.category}.`,
+          source: where,
+          context: {
+            property,
+            systemId,
+            expected: category ?? [...categories],
+            actual: entry.category,
+            tokenId,
+            visibility: entry.visibility,
+            conditionPath,
+          },
+        }),
+        tokenId,
+      ),
     );
     return null;
   }
@@ -416,6 +415,12 @@ function setOwnStyleValue(target, key, value) {
     value,
     writable: true,
   });
+}
+
+// Definition producers use the same decisions without constructing the
+// consumer diagnostic's author strings or vocabulary lists.
+function policyDiagnostic(code, rule, details) {
+  return diagnostic({ code, rule, phase: 'policy', ...details() });
 }
 
 /**
@@ -432,6 +437,7 @@ export function compileStyles({
   source = null,
   refKind = 'author',
   locate = null,
+  diagnose = policyDiagnostic,
   options = {},
 }) {
   count('style_compilations');
@@ -454,6 +460,7 @@ export function compileStyles({
             effectivePropertiesOf(registry),
             null,
             locate?.(nsName, key, null) ?? source,
+            diagnose,
           ),
         );
         continue;
@@ -467,19 +474,16 @@ export function compileStyles({
           : null;
         if (condDef == null) {
           diagnostics.push(
-            diagnostic({
-              code: Codes.UNKNOWN_CONDITION,
-              phase: 'policy',
+            diagnose(Codes.UNKNOWN_CONDITION, 'conditions.named-only', () => ({
               message: `Unknown condition "${condName}" (block ${key}).`,
               source: locate?.(nsName, key, null) ?? source,
-              rule: 'conditions.named-only',
               context: {
                 condition: condName,
                 admitted:
                   registry.vocabularyDomains?.conditionNames ??
                   Object.keys(registry.conditions),
               },
-            }),
+            })),
           );
           continue;
         }
@@ -500,6 +504,7 @@ export function compileStyles({
             systemId,
             locate: locate && (() => locate(nsName, key, null)),
             conditionPath: [condName],
+            diagnose,
             diagnostics,
           });
           if (lowered === null) {
@@ -529,6 +534,7 @@ export function compileStyles({
             systemId,
             locate: locate && (() => locate(nsName, key, null)),
             conditionPath: [key],
+            diagnose,
             diagnostics,
           });
           if (lowered !== null) {
@@ -546,6 +552,7 @@ export function compileStyles({
         registry,
         source,
         refKind,
+        diagnose,
         diagnostics,
       )) {
         const condDef =
@@ -564,6 +571,7 @@ export function compileStyles({
           systemId,
           locate: locate && (() => locate(nsName, key, condName)),
           conditionPath: condName == null ? [] : [condName],
+          diagnose,
           diagnostics,
         });
         if (lowered === null) continue;

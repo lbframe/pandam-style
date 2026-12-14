@@ -435,7 +435,10 @@ export function machineDiagnostic(
 
   const repairFor = REPAIR_BY_CODE[diag?.code];
   machine.repair =
-    repairFor != null ? repairFor({ context }) : unknownRepair(diag?.code);
+    diag?.rule?.startsWith('definition.') &&
+    diag.repair?.reason === 'requires-design-system-role'
+      ? diag.repair
+      : (repairFor?.({ context }) ?? unknownRepair(diag?.code));
 
   // LOCAL context only. The file the diagnostic is about, and nothing else: a
   // diagnostic about `Button.tsx` gets `Button.tsx`'s own coverage record, never

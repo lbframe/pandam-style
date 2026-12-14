@@ -7,9 +7,18 @@
 
 // Project code runs in this process with its output descriptors disconnected
 // from the caller. The parent owns signals and every published byte.
+function discardWrite(_chunk, encoding, callback) {
+  const done = typeof encoding === 'function' ? encoding : callback;
+  if (typeof done === 'function') queueMicrotask(done);
+  return true;
+}
+process.stdout.write = discardWrite;
+process.stderr.write = discardWrite;
+
 process.on('SIGINT', () => {});
 process.on('SIGTERM', () => {});
-process.on('disconnect', () => process.exit(1));
+// process.exit() waits for a pending native read from inherited stdin.
+process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'));
 
 const send = (message) =>
   new Promise((resolve, reject) => {
