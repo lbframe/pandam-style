@@ -27,6 +27,7 @@ import {
 } from '../../../tools/pms/custom-output-publication.mjs';
 import {
   ownerWatchTrace,
+  verifyMaterializedAudit,
   verifyRuntimeRegistration,
 } from '../../../tools/pms/owner-runtime-watch.mjs';
 import { pandamstyle } from '../src/index.js';
@@ -88,13 +89,13 @@ async function fixture(t, options = {}, runtimeParent = '') {
     plugins: [plugin],
   };
   const bridgeDir = path.join(runtime, 'pandamstyle');
-  const client = () => {
+  const client = (grants = ['consult']) => {
     const workspace = inspection.createWorkspaceBinding({
       projectDir: root,
       runtimeDir: bridgeDir,
     });
     t.after(() => workspace.dispose());
-    const capability = workspace.mintCapability({ grants: ['consult'] });
+    const capability = workspace.mintCapability({ grants });
     const request = (operation, input) =>
       workspace.dispatch(
         { protocolVersion: 1, operation, input },
@@ -807,16 +808,16 @@ function watchesPath(watcher, file) {
   return watcher?._closers?.has(file) === true;
 }
 
-test(
-  'T6.1 Vite dev bridge entries leave the watcher trace unchanged',
-  linux,
-  async (t) => {
-    const f = await fixture(t);
+function verifyViteWatchTrace(roots) {
+  return async (t) => {
+    const f = await fixture(t, roots ? { roots } : {});
+    const auditDir = roots && path.join(f.root, '..pandamstyle.pms-audit');
+    const grants = roots ? ['consult', 'materialize-audit'] : ['consult'];
     const witness = path.join(f.root, 'witness.txt');
     let baseline;
     for (const disabled of [true, false]) {
-      const client = f.client();
-      const trace = ownerWatchTrace(f.runtime);
+      const client = f.client(grants);
+      const trace = ownerWatchTrace(f.runtime, auditDir);
       const logger = createLogger('silent');
       const warnings = [];
       const errors = [];
@@ -831,11 +832,12 @@ test(
       let ready = false;
       const server = await createServer({
         ...f.config,
+        cacheDir: path.join(f.directory, 'vite-cache', String(disabled)),
         customLogger: logger,
         plugins: [
           pandamstyle({
             ...f.pluginOptions,
-            agent: disabled ? false : undefined,
+            agent: disabled ? false : roots ? { grants } : undefined,
           }),
           {
             name: 'observe-owner-watcher',
@@ -885,6 +887,31 @@ test(
           disabled,
           trace,
           checkHost,
+          materializeAudit:
+            roots &&
+            (async () => {
+              await assert.rejects(fs.lstat(auditDir), { code: 'ENOENT' });
+              if (disabled) return;
+              const status = await client.request('session.status', {});
+              assert.equal(
+                status.outcome,
+                'success',
+                JSON.stringify(status.failure),
+              );
+              assert.deepEqual(status.identities.revision, revision);
+              const generationId = status.result.generationId;
+              const audit = await client.request('audit.materialize', {
+                rev: revision,
+                expectedGenerationId: generationId,
+              });
+              await verifyMaterializedAudit({
+                auditDir,
+                audit,
+                revision,
+                generationId,
+                coveredRoots: roots.map((root) => path.resolve(f.root, root)),
+              });
+            }),
         });
         if (disabled) baseline = phases;
         else assert.deepEqual(phases, baseline);
@@ -907,8 +934,22 @@ test(
       assert.equal(server.watcher.closed, true);
       await idle({ ...f, attach: f.client().attach });
     }
-  },
+  };
+}
+
+test(
+  'T6.1 Vite dev bridge entries leave the watcher trace unchanged',
+  linux,
+  verifyViteWatchTrace(),
 );
+
+for (const roots of [['src'], ['.']]) {
+  test(
+    `T6.1 Vite dev audit materialization leaves the watcher trace unchanged (roots=${roots})`,
+    linux,
+    verifyViteWatchTrace(roots),
+  );
+}
 
 for (const name of ['envDir', 'publicDir']) {
   test(
