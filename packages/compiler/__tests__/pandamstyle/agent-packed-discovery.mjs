@@ -38,6 +38,7 @@ const discoverInput = {
   ],
 };
 const configName = 'pandamstyle.config.js';
+const requestedConfig = 't31-open.cjs';
 const plannedOperation = 'session.apply-changes';
 const unknownOperation = 't31.unregistered';
 const effectControls = [
@@ -96,7 +97,7 @@ const ownerCode = `
     const stopping = Promise.race([once(process, 'message'), once(process, 'disconnect')]);
     const { revision } = await session.current();
     let identities;
-    if (fixture === 'F-live') {
+    if (fixture !== 'F-lease' || process.env.PMS_DISCOVERY_REFERENCE) {
       // Take the reference at the Project Service boundary, before any client
       // connects. The private hook reads the initialized revision in one step.
       const key = Object.getOwnPropertySymbols(session).find(
@@ -150,11 +151,12 @@ function expectTrace(actual, expected, label) {
   assert(isDeepStrictEqual(actual, expected), label);
 }
 
-function leaseHeld(address) {
+function leaseInodes(address) {
   return fs
     .readFileSync('/proc/net/unix', 'utf8')
     .split('\n')
-    .some((line) => line.endsWith(' ' + address));
+    .filter((line) => line.endsWith(' ' + address))
+    .map((line) => line.trim().split(/\s+/)[6]);
 }
 
 async function startOwner(fixture, project, env, trace) {
@@ -233,7 +235,11 @@ function assertFixture(fixture, env, lease, owner) {
     );
   }
   const alive = fixture === 'F-live' || fixture === 'F-lease';
-  assert.equal(leaseHeld(lease), alive, `${fixture}: preinstalled lease`);
+  assert.equal(
+    leaseInodes(lease).length,
+    Number(alive),
+    `${fixture}: preinstalled lease`,
+  );
   if (owner)
     assert.equal(owner.owner.signalCode, alive ? null : 'SIGKILL', fixture);
   if (alive) assert.equal(owner.owner.exitCode, null, fixture);
@@ -461,7 +467,11 @@ function assertRefusal(envelope, expected, identities, requestId, label) {
   assert.equal(envelope.result, null, label);
   assert.equal(envelope.diagnosticsTotal, 1, label);
   assert.equal(envelope.diagnosticsTruncated, false, label);
-  assert.deepEqual(envelope.references, [], label);
+  assert.deepEqual(envelope.references, expected.references ?? [], label);
+  assertCompactEnvelope(envelope, label);
+}
+
+function assertCompactEnvelope(envelope, label) {
   assert.deepEqual(envelope.withheld, [], label);
   assert.equal(envelope.page, null, label);
   assert.equal(envelope.view, 'compact', label);
@@ -680,12 +690,477 @@ function assertControl(control, operation, cli, wire, lease, label) {
   }
 }
 
+function openContract(mode, fixture, client) {
+  const operation = 'session.open';
+  if (mode === 'attach')
+    return {
+      status: 20,
+      outcome: 'invalid-input',
+      reason: 'schema-enum',
+      transport: client.invalidTransportRequest('schema-enum', [
+        'argv',
+        'owner',
+      ]),
+    };
+  if (mode !== 'standalone')
+    return {
+      operation,
+      status: 23,
+      outcome: 'denied-access',
+      reason: 'missing-grant',
+      stage: 'request',
+      capability: 'grant:load-config',
+    };
+  if (fixture === 'F-live' || fixture === 'F-lease')
+    return {
+      operation,
+      status: 23,
+      outcome: 'denied-access',
+      reason: fixture === 'F-live' ? 'owner-present' : 'output-owned',
+      stage: fixture === 'F-live' ? 'execution' : 'bootstrap',
+      capability: null,
+    };
+  return { operation, status: 0, outcome: 'success' };
+}
+
+function assertOpenPayload(envelope, expected, request, project, owner, label) {
+  const { identities, failure, references } = envelope;
+  const outDir = path.join(project, 'generated');
+  if (expected.status === 20) {
+    assert.deepEqual(envelope, expected.transport, label);
+    assert.equal(envelope.requestId, undefined, label);
+    assert.deepEqual(
+      envelope.diagnostics.map(({ context }) => context),
+      [{ reason: 'schema-enum', path: ['argv', 'owner'] }],
+      `${label}: owner argument`,
+    );
+    return;
+  }
+  if (
+    expected.reason === 'missing-grant' ||
+    expected.reason === 'owner-present'
+  ) {
+    assertRefusal(
+      envelope,
+      {
+        ...expected,
+        code: 'PMS_ACCESS_DENIED',
+        retry: 'never',
+        references:
+          expected.reason === 'owner-present'
+            ? [
+                {
+                  operation: 'session.attach',
+                  view: 'compact',
+                  input: {
+                    protocolVersions: [1],
+                    projectId: owner.identities.projectId,
+                    outDir: path.relative(project, outDir),
+                  },
+                },
+              ]
+            : [],
+      },
+      {},
+      request.requestId,
+      label,
+    );
+    return;
+  }
+
+  assert.equal(envelope.requestId, request.requestId, `${label}: request ID`);
+  assert.deepEqual(references, [], `${label}: references`);
+  const sessionId = identities.sessionId;
+  assert(
+    typeof sessionId === 'string' && sessionId.length > 0,
+    `${label}: session ID`,
+  );
+  assert.notEqual(
+    sessionId,
+    owner.sessionId,
+    `${label}: session reused fixture owner`,
+  );
+  assert.equal(
+    envelope.diagnosticsTruncated,
+    false,
+    `${label}: diagnostics truncated`,
+  );
+  if (expected.reason === 'output-owned') {
+    assert.deepEqual(
+      identities,
+      { projectId: project, sessionId },
+      `${label}: bootstrap identities`,
+    );
+    assert.deepEqual(
+      failure,
+      {
+        stage: 'bootstrap',
+        reason: 'output-owned',
+        precondition: null,
+        capability: null,
+        retry: 'never',
+      },
+      `${label}: failure details`,
+    );
+    assert.deepEqual(
+      envelope.diagnostics.map(
+        ({ code, severity, phase, rule, context, revision }) => ({
+          code,
+          severity,
+          phase,
+          rule,
+          context,
+          revision,
+        }),
+      ),
+      [
+        {
+          code: 'PMS_INVALID_REVISION',
+          severity: 'error',
+          phase: 'lifecycle',
+          rule: 'session.revision-identity',
+          context: {
+            reason: 'output-owned',
+            projectId: project,
+            outDir,
+            filesystemCode: 'EADDRINUSE',
+          },
+          revision: null,
+        },
+      ],
+      `${label}: lease diagnostic`,
+    );
+    assert.equal(envelope.diagnosticsTotal, 1, label);
+    assert.equal(envelope.result, null, label);
+  } else {
+    const revision = { ...owner.identities.revision, sessionId };
+    const { designSystem } = owner.identities;
+    assert.deepEqual(
+      identities,
+      { ...owner.identities, sessionId, revision },
+      `${label}: Project Service identities`,
+    );
+    assert.deepEqual(
+      envelope.result,
+      { identities: { revision, designSystem } },
+      `${label}: result identities`,
+    );
+    assert.equal(failure, null, label);
+    assert.deepEqual(envelope.diagnostics, [], label);
+    assert.equal(envelope.diagnosticsTotal, 0, label);
+  }
+  assertCompactEnvelope(envelope, label);
+}
+
+function assertOpenProcess(
+  {
+    cli,
+    pid,
+    executable,
+    args,
+    request,
+    envelope,
+    expected,
+    mode,
+    socket,
+    lease,
+    project,
+  },
+  label,
+) {
+  const standalone = mode === 'standalone';
+  const start = cli.find(
+    ({ pid: seen, event }) => seen === pid && event[0] === 'child-start',
+  );
+  const stagePid = start?.event[1];
+  if (standalone)
+    assert(
+      Number.isSafeInteger(stagePid) && stagePid > 0 && stagePid !== pid,
+      `${label}: stage PID`,
+    );
+  assert(
+    cli.every(
+      ({ pid: seen }) => seen === pid || (standalone && seen === stagePid),
+    ),
+    `${label}: unexpected process`,
+  );
+  const effects = (processId, entry) => {
+    const events = cli
+      .filter(({ pid: seen }) => seen === processId)
+      .map(({ event }) =>
+        event[0] === 'mint-capability' && Array.isArray(event[1])
+          ? [event[0], [...event[1]].sort()]
+          : event,
+      );
+    expectTrace(events[0], ['preload', entry], `${label}: preload`);
+    expectTrace(
+      events.slice(1, 3).sort(),
+      [
+        ['signal-listener', 'SIGINT'],
+        ['signal-listener', 'SIGTERM'],
+      ],
+      `${label}: signal registrations`,
+    );
+    return events.slice(3);
+  };
+  const answer = digest(envelope);
+  const sdk =
+    expected.status === 20
+      ? []
+      : [
+          ['workspace', [{ projectDir: project }]],
+          [
+            'mint-capability',
+            standalone ? ['consult', 'load-config'] : ['consult'],
+          ],
+          ['dispatch', request],
+          ['dispatch-options', 1, ['capability', 'signal'], true, false],
+        ];
+  const leaseAddress = '\0' + lease.slice(1);
+  const acquired = standalone && expected.status === 0;
+  if (standalone && socket) sdk.push(['connect', socket]);
+  if (acquired || expected.reason === 'output-owned')
+    sdk.push(
+      ['listen', leaseAddress],
+      acquired
+        ? ['lease-listening', leaseAddress]
+        : ['lease-error', leaseAddress, 'EADDRINUSE'],
+    );
+  if (expected.status !== 20) {
+    sdk.push(
+      ['answer', request.operation, envelope.outcome, answer],
+      ['dispose'],
+    );
+    if (acquired) sdk.push(['lease-close', leaseAddress]);
+    sdk.push(['disposed']);
+  }
+  const parent = effects(pid, path.resolve(executable));
+  if (standalone) {
+    const stage = path.resolve('node_modules/@pandamstyle/agent/src/stage.js');
+    expectTrace(
+      parent,
+      [
+        ['PROCESSWRAP'],
+        ['spawn', process.execPath, [process.execPath, stage, ...args], false],
+        ['stdio', ['inherit', 'ignore', 'ignore', 'ipc']],
+        ['child-start', stagePid],
+        ['child-message', 'signal', null],
+        ['child-message', 'envelope', answer],
+        ['child-exit', stagePid, 0, null],
+        ['child-close', stagePid, 0, null],
+        ['process-exit', expected.status],
+      ],
+      `${label}: supervisor path`,
+    );
+    expectTrace(
+      effects(stagePid, stage),
+      [...sdk, ['process-exit', 0]],
+      `${label}: stage path`,
+    );
+  } else {
+    expectTrace(
+      parent,
+      [...sdk, ['process-exit', expected.status]],
+      `${label}: client path`,
+    );
+  }
+  return stagePid;
+}
+
+function reverseJsonKeys(value) {
+  if (Array.isArray(value)) return value.map(reverseJsonKeys);
+  if (value == null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .reverse()
+      .map(([key, child]) => [key, reverseJsonKeys(child)]),
+  );
+}
+
+function assertOpenControls(capture, stagePid, owner, wire, label) {
+  const { cli, envelope, expected, pid, project, request } = capture;
+  const checkPayload = (value) =>
+    assertOpenPayload(value, expected, request, project, owner, label);
+  const reordered = reverseJsonKeys(envelope);
+  checkPayload(reordered);
+  const mutations = {
+    'schema-enum': [
+      (e) => {
+        e.diagnostics[0].context.path = ['argv', 'input'];
+      },
+    ],
+    'missing-grant': [
+      (e) => {
+        e.failure.capability = 'grant:consult';
+      },
+    ],
+    'owner-present': [
+      (e) => {
+        delete e.references[0].input.outDir;
+      },
+    ],
+    'output-owned': [
+      (e) => {
+        e.identities.sessionId = owner.sessionId;
+      },
+      (e) => {
+        e.diagnostics[0].context.filesystemCode = 'EACCES';
+      },
+      (e) => {
+        e.failure.stage = 'execution';
+      },
+    ],
+    success: [
+      (e) => {
+        e.identities.revision.revisionId++;
+        e.result.identities.revision.revisionId =
+          e.identities.revision.revisionId;
+      },
+      (e) => {
+        e.identities.designSystem.registryDigest = '0000000000000000';
+        e.result.identities.designSystem.registryDigest = '0000000000000000';
+      },
+      (e) => {
+        e.identities.discovery.digest = '0'.repeat(64);
+      },
+      (e) => {
+        e.result.identities.revision.sessionId = owner.sessionId;
+      },
+    ],
+  };
+  for (const mutate of mutations[expected.reason ?? 'success']) {
+    const changed = structuredClone(envelope);
+    mutate(changed);
+    assert.throws(
+      () => checkPayload(changed),
+      { code: 'ERR_ASSERTION' },
+      label,
+    );
+  }
+
+  const flippedSignals = structuredClone(cli);
+  for (const processId of stagePid == null ? [pid] : [pid, stagePid]) {
+    const listeners = flippedSignals.filter(
+      ({ pid: seen, event }) =>
+        seen === processId && event[0] === 'signal-listener',
+    );
+    [listeners[0].event, listeners[1].event] = [
+      listeners[1].event,
+      listeners[0].event,
+    ];
+  }
+  for (const { event } of flippedSignals) {
+    if (event[0] === 'mint-capability') event[1].reverse();
+    if (event[0] === 'dispatch') event[1] = reverseJsonKeys(event[1]);
+  }
+  assertOpenProcess({ ...capture, cli: flippedSignals }, label);
+
+  if (stagePid == null) return;
+  const traceChanges = [
+    [
+      'spawn',
+      (e) => {
+        e[2][1] += '-other';
+      },
+    ],
+    [
+      'stdio',
+      (e) => {
+        e[1][1] = 'inherit';
+      },
+    ],
+    [
+      'child-message',
+      (e) => {
+        e[2] = '0'.repeat(64);
+      },
+      (e) => e[1] === 'envelope',
+    ],
+    [
+      'child-exit',
+      (e) => {
+        e[2] = 1;
+      },
+    ],
+    ['child-close', null],
+    [
+      'mint-capability',
+      (e) => {
+        e[1].push('materialize-audit');
+      },
+    ],
+    [
+      'dispatch',
+      (e) => {
+        e[1].input.config = configName;
+      },
+    ],
+    ['dispose', null],
+    ...(expected.status === 0
+      ? [
+          ['lease-listening', null],
+          ['lease-close', null],
+        ]
+      : []),
+    ...(expected.reason === 'output-owned'
+      ? [
+          [
+            'lease-error',
+            (e) => {
+              e[2] = 'EACCES';
+            },
+          ],
+        ]
+      : []),
+    ...(capture.socket
+      ? [
+          [
+            'connect',
+            (e) => {
+              e[1] = '0'.repeat(64);
+            },
+          ],
+        ]
+      : []),
+  ];
+  for (const [kind, mutate, matches = () => true] of traceChanges) {
+    const changed = structuredClone(cli);
+    const index = changed.findIndex(
+      ({ event }) => event[0] === kind && matches(event),
+    );
+    assert(index >= 0, `${label}: control needs ${kind}`);
+    if (mutate) mutate(changed[index].event);
+    else changed.splice(index, 1);
+    assert.throws(
+      () => assertOpenProcess({ ...capture, cli: changed }, label),
+      { code: 'ERR_ASSERTION' },
+      `${label}: ${kind} control`,
+    );
+  }
+  if (expected.reason === 'owner-present') {
+    const forwarded = {
+      pid: owner.pid,
+      event: ['received', 'request', 1, request],
+    };
+    for (const changed of [
+      wire.slice(0, -1),
+      [...wire.slice(0, -1), forwarded, wire.at(-1)],
+    ])
+      assert.throws(
+        () => assertWire(changed, owner, null, true, envelope, label),
+        { code: 'ERR_ASSERTION' },
+        `${label}: owner connection control`,
+      );
+  }
+}
+
 async function assertFixtureMatrix(
   executable,
   projectFixture,
   client,
   fixture,
   planned,
+  openedSessions,
 ) {
   const base = path.resolve(fs.mkdtempSync('d-'));
   const project = path.join(base, 'project');
@@ -708,14 +1183,16 @@ async function assertFixtureMatrix(
   try {
     fs.cpSync(projectFixture, project, { recursive: true });
     for (const dir of [runtime, tmp]) fs.mkdirSync(dir, { mode: 0o700 });
-    const config = Buffer.from(`
-      require('node:fs').appendFileSync(${JSON.stringify(marker)}, process.pid + '\\n');
+    const configFor = (prefix) =>
+      Buffer.from(`
+      require('node:fs').appendFileSync(${JSON.stringify(marker)}, ${JSON.stringify(prefix)} + process.pid + '\\n');
       module.exports = {
         definition: '../../_shared/design.pms.config.mjs',
         roots: ['./src'],
         outDir: './generated',
       };
     `);
+    const config = configFor('');
     fs.writeFileSync(configPath, config);
     const facts = discoveryFacts(project, projectFixture);
     fs.writeFileSync(marker, '');
@@ -1051,6 +1528,182 @@ async function assertFixtureMatrix(
           );
       }
     }
+
+    const requestedPath = path.join(project, requestedConfig);
+    fs.writeFileSync(requestedPath, configFor('requested:'));
+    const initialLease = leaseInodes(lease);
+    const open = async (mode, control) => {
+      const requestId = [fixture, 'session.open', mode ?? 'omitted'].join(':');
+      const label = control ? `${requestId} control ${control}` : requestId;
+      const input = { config: requestedConfig, mode: 'standalone' };
+      const request = frame('session.open', input, requestId);
+      const args = [
+        request.operation,
+        '--project',
+        project,
+        '--request-id',
+        requestId,
+        '--input',
+        JSON.stringify(input),
+      ];
+      if (mode != null) args.push('--owner', mode);
+      const standalone = mode === 'standalone';
+      const probeLive = standalone && fixture === 'F-live';
+      const expected = openContract(mode, fixture, client);
+      const idle = await observe(base, () => delay(quietMs), observerOptions);
+      assertNoWrites(idle, `${label}: idle filesystem`);
+      expectTrace(records(ownerTrace), [], `${label}: idle owner`);
+      assert.deepEqual(markerLines(), initialMarkers, `${label}: idle markers`);
+      assert.deepEqual(
+        leaseInodes(lease),
+        initialLease,
+        `${label}: idle lease`,
+      );
+      fs.writeFileSync(cliTrace, '');
+      let pid;
+      const observations = await observe(
+        base,
+        () =>
+          captureDiscovery(
+            executable,
+            args,
+            {
+              overrides: {
+                ...env,
+                PMS_DISCOVERY_ROLE: 'cli',
+                PMS_DISCOVERY_TRACE: cliTrace,
+                PMS_DISCOVERY_OPEN: '1',
+                PMS_DISCOVERY_REQUESTED: requestedPath,
+                PMS_DISCOVERY_CONTROL: control ?? '',
+              },
+              onSpawn(value) {
+                pid = value;
+              },
+            },
+            probeLive ? owner.owner : null,
+            { sessionId: owner?.sessionId },
+            label,
+          ),
+        observerOptions,
+      );
+      const { result } = observations;
+      const envelope = assertEnvelope(result, expected, label);
+      const cli = records(cliTrace);
+      const wire = records(ownerTrace);
+      const capture = {
+        cli,
+        pid,
+        executable,
+        args,
+        request,
+        envelope,
+        expected,
+        mode,
+        project,
+        lease,
+        socket: standalone ? socket : null,
+      };
+      const checkProcess = () => assertOpenProcess(capture, label);
+      const checkWrites = () =>
+        assertNoWrites(observations, `${label}: writes`);
+      let stagePid;
+      if (controlChecks[control]?.includes('path'))
+        assert.throws(checkProcess, { code: 'ERR_ASSERTION' }, label);
+      else stagePid = checkProcess();
+      assertWire(wire, owner, null, probeLive, envelope, label);
+
+      const evaluated = standalone && !probeLive;
+      const expectedMarkers = evaluated
+        ? [...initialMarkers, `requested:${stagePid}`]
+        : initialMarkers;
+      const checkConfig = () =>
+        assert.deepEqual(
+          markerLines(),
+          expectedMarkers,
+          `${label}: config evaluations`,
+        );
+      if (control === 'config' || control === 'requested-config') {
+        assert.throws(checkConfig, { code: 'ERR_ASSERTION' }, label);
+        const prefix = control === 'config' ? '' : 'requested:';
+        assert.deepEqual(
+          markerLines(),
+          [...initialMarkers, prefix + pid],
+          label,
+        );
+        fs.writeFileSync(
+          marker,
+          initialMarkers.map((entry) => entry + '\\n').join(''),
+        );
+      } else checkConfig();
+      if (control === 'write') {
+        assert.throws(checkWrites, { code: 'ERR_ASSERTION' }, label);
+        assert.deepEqual(
+          [...new Set(observations.events.map((event) => event.path))],
+          ['tmp/transient-control'],
+          label,
+        );
+        assert.deepEqual(
+          observations.changes.map((entry) => entry.path),
+          ['tmp'],
+          label,
+        );
+      } else checkWrites();
+      if (control)
+        assertControl(control, request.operation, cli, wire, lease, label);
+      assertFixture(fixture, env, lease, owner);
+      assert.deepEqual(
+        leaseInodes(lease),
+        initialLease,
+        `${label}: lease after CLI exit`,
+      );
+      fs.writeFileSync(ownerTrace, '');
+
+      // Take the independent initial Project Service identities after the last
+      // F-none capture, so the reference cannot warm the project being tested.
+      let reference = owner;
+      if (fixture === 'F-none' && expected.status === 0) {
+        reference = await startOwner(
+          'F-lease',
+          project,
+          {
+            ...env,
+            PMS_DISCOVERY_CONFIG: requestedPath,
+            PMS_DISCOVERY_REFERENCE: '1',
+          },
+          ownerTrace,
+        );
+        await reference.stop();
+        assert.deepEqual(
+          leaseInodes(lease),
+          [],
+          `${label}: reference lease closed`,
+        );
+      }
+      assertOpenPayload(envelope, expected, request, project, reference, label);
+      if (!control) {
+        const sessionId = envelope.identities.sessionId;
+        if (sessionId != null) {
+          assert(
+            !openedSessions.has(sessionId),
+            `${label}: reused standalone session ID`,
+          );
+          openedSessions.add(sessionId);
+        }
+        assertOpenControls(capture, stagePid, reference, wire, label);
+      }
+      return result.stdout;
+    };
+
+    for (const mode of ownerModes) {
+      const baseline = await open(mode);
+      if (fixture === 'F-none' && mode == null) {
+        for (const control of [...effectControls, 'requested-config'])
+          assert(
+            (await open(mode, control)).equals(baseline),
+            `${control}: unchanged open refusal`,
+          );
+      }
+    }
   } finally {
     try {
       if (owner && fixture !== 'F-dead') await owner.stop();
@@ -1073,6 +1726,7 @@ export async function assertDiscoveryMatrix(
   assert.equal(client.OPERATION_BINDINGS[plannedOperation], 'session');
   assert(!Object.hasOwn(compiler.REGISTRY.byName, unknownOperation));
   assert(!Object.hasOwn(client.OPERATION_BINDINGS, unknownOperation));
+  const openedSessions = new Set();
   for (const fixture of fixtures)
     await assertFixtureMatrix(
       executable,
@@ -1080,5 +1734,6 @@ export async function assertDiscoveryMatrix(
       client,
       fixture,
       planned,
+      openedSessions,
     );
 }
