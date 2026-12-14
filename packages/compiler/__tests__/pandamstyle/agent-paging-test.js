@@ -98,20 +98,20 @@ const forbidden = (i) =>
 const clean = (i) =>
   `export const s${i} = create({ box: { padding: token('spacing.md') } });\n`;
 
-/**
- * Reads a whole list by following the operation's paging, reading every
- * withheld record through `records.read`. Returns the records in order.
- */
 async function readList(project, operation, input, view, limit, inspectPage) {
-  const out = [];
-  // Only the first request is built here. Every later page, and every
-  // withheld record, is reached by following a reference the response
-  // returned (R2).
-  let request = {
+  const first = {
     operation,
     view,
     input: { ...input, page: { offset: 0, limit } },
   };
+  return readListFromReference(project, first, inspectPage);
+}
+
+/** Follows the first request, all continuations and all withheld reads. */
+async function readListFromReference(project, first, inspectPage) {
+  const { operation, view } = first;
+  const out = [];
+  let request = first;
   for (let guard = 0; guard < 10000; guard += 1) {
     const response = checkResponse(
       operation,
@@ -263,100 +263,233 @@ describe('AG-01.1 compact and detail (AC #8 required check)', () => {
 });
 
 describe('AG-06.1 diagnostic availability and verdict under projection', () => {
-  test.each(
-    [
-      { view: 'compact', inlineLimit: 8, pageLimit: 20 },
-      { view: 'detail', inlineLimit: 32, pageLimit: 256 },
-    ].flatMap((limits) => [1, 7, 256].map((limit) => ({ ...limits, limit }))),
-  )(
-    'diagnostic domain parity against fixture declarations in $view at size $limit',
-    async ({ view, inlineLimit, pageLimit, limit }) => {
-      const descendingNames = (letter, count) =>
-        Array.from(
-          { length: count },
-          (_, index) => letter + String(count - 1 - index).padStart(2, '0'),
-        );
-      const conditions = Object.fromEntries(
-        descendingNames('c', 18).map((name, index) => [
-          name,
-          `:nth-child(${index + 1})`,
-        ]),
+  function conditionAndTokenDomains() {
+    const descendingNames = (letter, count) =>
+      Array.from(
+        { length: count },
+        (_, index) => letter + String(count - 1 - index).padStart(2, '0'),
       );
-      const spacing = Object.fromEntries(
-        descendingNames('n', 40).map((name, index) => [
-          name,
-          { value: `${index + 1}px`, visibility: 'public' },
-        ]),
-      );
-      const declarations = [
+    const conditions = Object.fromEntries(
+      descendingNames('c', 18).map((name, index) => [
+        name,
+        `:nth-child(${index + 1})`,
+      ]),
+    );
+    const spacing = Object.fromEntries(
+      descendingNames('n', 40).map((name, index) => [
+        name,
+        { value: `${index + 1}px`, visibility: 'public' },
+      ]),
+    );
+    const declarations = [
+      {
+        file: 'src/page.js',
+        text: `${HEADER}export const sheet = create({ root: { display: { typo: 'block' } } });\n`,
+        code: 'PMS_UNKNOWN_CONDITION',
+        rule: 'conditions.named-only',
+        anchor: 'structural',
+        anchorPath: ['create', 'sheet', 'root', 'display', 'typo'],
+        groupKey: ['condition', 'typo'],
+        subject: ['root', 'display', 'typo'],
+        cause: {
+          class: 'composition',
+          confidence: 'established',
+          alternatives: [],
+          reason: 'undeclared-condition',
+          exhaustive: false,
+        },
+        fix: {
+          kind: 'use-declared-condition',
+          applicability: 'valid-choice',
+          target: {
+            namespace: 'root',
+            property: 'display',
+            condition: 'typo',
+          },
+          prerequisites: [],
+          unavailable: null,
+        },
+        next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
+        list: 'fix',
+        kind: 'condition',
+        values: Object.keys(conditions),
+        inlineOrder: 'declaration',
+      },
+      {
+        file: 'src/token.js',
+        text: `${HEADER}export const missing = token('spacing.absent');\n`,
+        code: 'PMS_UNKNOWN_TOKEN',
+        rule: 'registry.tokens',
+        anchor: 'position',
+        anchorPath: [2, 'export const missing = '.length + 1],
+        groupKey: null,
+        subject: [null, null, 'spacing.absent'],
+        cause: {
+          class: null,
+          confidence: 'unknown',
+          alternatives: [],
+          reason: 'token-unavailable',
+          exhaustive: false,
+        },
+        fix: {
+          kind: 'use-declared-token',
+          applicability: 'placeholder',
+          target: { property: null, tokenId: 'spacing.absent' },
+          prerequisites: [],
+          unavailable: null,
+        },
+        next: [{ step: 'discover' }],
+        list: 'expected',
+        kind: 'token',
+        values: Object.keys(spacing).map((name) => `spacing.${name}`),
+        inlineOrder: 'name',
+      },
+    ];
+    return {
+      definition: { tokens: { spacing }, conditions },
+      declarations,
+      requireCheckReference: true,
+    };
+  }
+
+  function variantValueDomain() {
+    const values = [
+      'zulu',
+      'alpha',
+      'tango',
+      'bravo',
+      'sierra',
+      'charlie',
+      'romeo',
+      'delta',
+      'echo',
+    ];
+    return {
+      definition: {
+        recipes: {
+          badge: {
+            base: { display: 'block' },
+            variants: {
+              tone: Object.fromEntries(
+                values.map((value, index) => [value, { opacity: index / 8 }]),
+              ),
+            },
+          },
+        },
+      },
+      declarations: [
         {
           file: 'src/page.js',
-          text: `${HEADER}export const sheet = create({ root: { display: { typo: 'block' } } });\n`,
-          code: 'PMS_UNKNOWN_CONDITION',
-          rule: 'conditions.named-only',
-          anchorPath: ['create', 'sheet', 'root', 'display', 'typo'],
-          groupKey: ['condition', 'typo'],
-          subject: ['root', 'display', 'typo'],
+          text: "import { recipes } from '../generated/design.pandamstyle';\nexport const badge = recipes.badge({ tone: 'missing' });\n",
+          code: 'PMS_INVALID_VARIANT_VALUE',
+          rule: 'recipe.bounded-domain',
+          details: {
+            phase: 'build-selection',
+            context: { recipeId: 'badge', axis: 'tone', value: 'missing' },
+          },
+          anchor: 'structural',
+          anchorPath: ['recipe', 'badge', 'tone'],
+          groupKey: null,
+          subject: ['badge', 'tone', 'missing'],
           cause: {
             class: 'composition',
             confidence: 'established',
             alternatives: [],
-            reason: 'undeclared-condition',
+            reason: 'invalid-variant-value',
             exhaustive: false,
           },
           fix: {
-            kind: 'use-declared-condition',
+            kind: 'use-declared-variant-value',
             applicability: 'valid-choice',
-            target: {
-              namespace: 'root',
-              property: 'display',
-              condition: 'typo',
-            },
+            target: { recipeId: 'badge', axis: 'tone' },
             prerequisites: [],
             unavailable: null,
           },
           next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
           list: 'fix',
-          kind: 'condition',
-          pagedValues: Object.keys(conditions),
-          inlineValues: Object.keys(conditions),
+          kind: 'variant-value',
+          values,
+          inlineOrder: 'declaration',
         },
+      ],
+    };
+  }
+
+  function opacityValueDomain() {
+    const values = [0.75, 0, 1, 0.125, 0.625, 0.25, 0.875, 0.375, 0.5];
+    const beforeValue = 'export const sheet = create({ root: { opacity: ';
+    return {
+      definition: { propertyDomains: { opacity: { values } } },
+      declarations: [
         {
-          file: 'src/token.js',
-          text: `${HEADER}export const missing = token('spacing.absent');\n`,
-          code: 'PMS_UNKNOWN_TOKEN',
-          rule: 'registry.tokens',
-          anchorPath: [2, 'export const missing = '.length + 1],
+          file: 'src/page.js',
+          text: `${HEADER}${beforeValue}0.1 } });\n`,
+          code: 'PMS_FORBIDDEN_VALUE',
+          rule: 'structural-domain',
+          details: {
+            phase: 'policy',
+            context: {
+              property: 'opacity',
+              value: 0.1,
+              conditionPath: [],
+              origin: 'narrowed',
+            },
+          },
+          anchor: 'position',
+          anchorPath: [2, beforeValue.length + 1],
           groupKey: null,
-          subject: [null, null, 'spacing.absent'],
+          subject: ['opacity', [], 0.1],
           cause: {
             class: null,
             confidence: 'unknown',
             alternatives: [],
-            reason: 'token-unavailable',
+            reason: 'outside-structural-domain',
             exhaustive: false,
           },
           fix: {
-            kind: 'use-declared-token',
+            kind: 'replace-with-value',
             applicability: 'placeholder',
-            target: { property: null, tokenId: 'spacing.absent' },
+            target: { property: 'opacity' },
             prerequisites: [],
             unavailable: null,
           },
-          next: [{ step: 'discover' }],
+          next: [{ step: 'edit-source' }],
           list: 'expected',
-          kind: 'token',
-          pagedValues: Object.keys(spacing).map((name) => `spacing.${name}`),
-          inlineValues: Object.keys(spacing)
-            .sort()
-            .map((name) => `spacing.${name}`),
+          kind: 'value',
+          values,
+          inlineOrder: 'declaration',
         },
-      ];
+      ],
+    };
+  }
+
+  test.each(
+    [
+      {
+        name: 'condition fix and token discovery',
+        fixture: conditionAndTokenDomains,
+      },
+      { name: 'nine variant values for a fix', fixture: variantValueDomain },
+      {
+        name: 'nine opacity values for discovery',
+        fixture: opacityValueDomain,
+      },
+    ].flatMap((scenario) =>
+      [
+        { view: 'compact', inlineLimit: 8, pageLimit: 20 },
+        { view: 'detail', inlineLimit: 32, pageLimit: 256 },
+      ].flatMap((limits) =>
+        [1, 7, 256].map((limit) => ({ ...scenario, ...limits, limit })),
+      ),
+    ),
+  )(
+    'diagnostic domain parity for $name in $view at size $limit',
+    async ({ fixture: makeFixture, view, inlineLimit, pageLimit, limit }) => {
+      const { definition, declarations, requireCheckReference } = makeFixture();
       const project = await openAgentProject('neg-forbidden-value', {
         definition: {
           systemId: 'domain-parity',
-          tokens: { spacing },
-          conditions,
+          ...definition,
         },
         prepare(fixture) {
           for (const { file, text } of declarations)
@@ -368,6 +501,7 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
         const expectedTotal = declarations.length;
         const digest = (value) => sha256(JSON.stringify(value));
         let checkOffset = 0;
+        const checkReferences = new Map();
         const effectiveLimit = Math.min(limit, pageLimit);
         const records = await readList(
           project,
@@ -379,6 +513,7 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             const offset = checkOffset;
             const returned = Math.min(effectiveLimit, expectedTotal - offset);
             checkOffset += returned;
+            const nextOffset = checkOffset < expectedTotal ? checkOffset : null;
             expect(response).toMatchObject({
               view,
               outcome: 'constraint-violation',
@@ -392,32 +527,59 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
                 limit: effectiveLimit,
                 returned,
                 total: expectedTotal,
-                nextOffset:
-                  offset + returned < expectedTotal ? offset + returned : null,
+                nextOffset,
+                truncated: nextOffset != null,
               },
               withheld: [],
             });
-            expect(
-              response.references.filter(
-                ({ operation }) => operation === 'diagnostics.candidates',
-              ),
-            ).toEqual([
-              {
+            const { document, page } = response.result;
+            if (offset > 0)
+              expect(page).toMatchObject({
+                list: 'diagnostics',
+                offset,
+                total: expectedTotal,
+                withheld: [],
+              });
+            const diagnostics =
+              offset === 0 ? document.diagnostics : page.records;
+            expect(diagnostics).toMatchObject(
+              declarations
+                .slice(offset, checkOffset)
+                .map(({ file, code, rule }) => ({
+                  code,
+                  rule,
+                  source: { file },
+                })),
+            );
+            const candidateReferences = response.references.filter(
+              ({ operation }) => operation === 'diagnostics.candidates',
+            );
+            const { list, values } = declarations[offset];
+            if (
+              requireCheckReference ||
+              values.length > inlineLimit ||
+              candidateReferences.length > 0
+            ) {
+              expect(candidateReferences).toHaveLength(1);
+              const [reference] = candidateReferences;
+              const { limit: referenceLimit } = reference.input.page;
+              expect(Number.isInteger(referenceLimit)).toBe(true);
+              expect(referenceLimit).toBeGreaterThanOrEqual(1);
+              expect(referenceLimit).toBeLessThanOrEqual(pageLimit);
+              expect(reference).toEqual({
                 operation: 'diagnostics.candidates',
                 view,
                 input: {
                   rev,
-                  domain: {
-                    kind: 'from-diagnostic',
-                    index: offset,
-                    list: declarations[offset].list,
-                  },
-                  page: { offset: 0, limit: pageLimit },
+                  domain: { kind: 'from-diagnostic', index: offset, list },
+                  page: { offset: 0, limit: referenceLimit },
                 },
-              },
-            ]);
+              });
+              checkReferences.set(offset, reference);
+            }
             if (offset === 0)
               expect(response.result.document).toMatchObject({
+                schemaVersion: 1,
                 ok: false,
                 revision: rev,
                 completeness: {
@@ -441,6 +603,8 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             text,
             code,
             rule,
+            details,
+            anchor,
             anchorPath,
             groupKey,
             subject,
@@ -449,12 +613,11 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             next,
             list,
             kind,
-            pagedValues,
-            inlineValues,
+            values,
+            inlineOrder,
           } = fixture;
           const isFix = list === 'fix';
           const scope = { kind: 'file', file };
-          const anchor = isFix ? 'structural' : 'position';
           const site = digest([1, scope, 'page', anchor, anchorPath]);
           expect(record).toMatchObject({
             code,
@@ -463,6 +626,8 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             severity: 'error',
             source: { file, line: 2 },
             revision: rev,
+            autofix: null,
+            ...details,
           });
           const {
             identity,
@@ -472,8 +637,12 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             relations,
           } = record;
           const domain = { kind: 'from-diagnostic', index, list };
-          const total = pagedValues.length;
-          const pagedEntries = pagedValues.map((value) => ({ value }));
+          // Paging follows declaration order for these domains. The inline
+          // prefix is independently projected from the fixture's order.
+          const total = values.length;
+          const pagedEntries = values.map((value) => ({ value }));
+          const inlineValues =
+            inlineOrder === 'name' ? [...values].sort() : values;
           const prefix = inlineValues
             .slice(0, inlineLimit)
             .map((value) => ({ value }));
@@ -514,50 +683,74 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             limit: inlineLimit,
             revision: rev,
           });
-          let offset = record.candidatesQuery.offset;
-          const all = await readList(
-            project,
-            record.candidatesQuery.method,
-            {
+          const verifyCandidatePages = async (first) => {
+            const size = Math.min(first.input.page.limit, pageLimit);
+            let offset = 0;
+            const all = await readListFromReference(
+              project,
+              first,
+              (response) => {
+                const end = Math.min(offset + size, total);
+                const nextOffset = end < total ? end : null;
+                expect(response).toMatchObject({
+                  operation: 'diagnostics.candidates',
+                  view,
+                  outcome: 'success',
+                  identities: {
+                    revision: rev,
+                    designSystem: { systemId: 'domain-parity' },
+                  },
+                  result: {
+                    page: { list: 'candidates', offset, total, withheld: [] },
+                  },
+                  page: {
+                    offset,
+                    limit: size,
+                    returned: end - offset,
+                    total,
+                    nextOffset,
+                    truncated: nextOffset != null,
+                  },
+                  withheld: [],
+                });
+                expect(response.result.page.records).toEqual(
+                  pagedEntries.slice(offset, end),
+                );
+                expect(response.references).toHaveLength(
+                  nextOffset == null ? 0 : 1,
+                );
+                offset = end;
+              },
+            );
+            expect(offset).toBe(total);
+            expect(all).toEqual(pagedEntries);
+          };
+          await verifyCandidatePages({
+            operation: record.candidatesQuery.method,
+            view,
+            input: {
               rev: record.candidatesQuery.revision,
               domain: record.candidatesQuery.domain,
+              page: { offset: record.candidatesQuery.offset, limit },
             },
-            view,
-            limit,
-            (response) => {
-              const returned = Math.min(effectiveLimit, total - offset);
-              const nextOffset = offset + returned;
-              expect(response).toMatchObject({
-                view,
-                outcome: 'success',
-                identities: {
-                  revision: rev,
-                  designSystem: { systemId: 'domain-parity' },
-                },
-                result: { page: { list: 'candidates', offset, total } },
-                page: {
-                  offset,
-                  limit: effectiveLimit,
-                  returned,
-                  total,
-                  nextOffset: nextOffset < total ? nextOffset : null,
-                },
-                withheld: [],
-              });
-              offset = nextOffset;
-            },
-          );
-          expect(offset).toBe(total);
-          expect(all).toEqual(pagedEntries);
+          });
           expect(record.candidates).toEqual(isFix ? prefix : []);
           expect(record.candidatesTotal).toBe(isFix ? total : 0);
           expect(record.candidatesTruncated).toBe(isFix && metadata.truncated);
+          expect(record.repair).toMatchObject({
+            kind: fix.kind,
+            applicable: true,
+            target: fix.target,
+            reason: null,
+          });
           expect(record.repair.expected.domain).toEqual(
             isFix ? null : metadata,
           );
           expect(record.expected.domain).toEqual(
             isFix ? null : { ...metadata, entries: prefix },
           );
+          const reference = checkReferences.get(index);
+          if (reference != null) await verifyCandidatePages(reference);
         }
       } finally {
         await project.close();
