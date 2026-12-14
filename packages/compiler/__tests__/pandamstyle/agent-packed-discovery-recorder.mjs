@@ -149,8 +149,8 @@ function recordOwnerWire() {
   });
 }
 
-// The packed bin and SDK run normally. Interpose only the exported factory
-// and forward its calls to the original workspace from the same tarball.
+// The packed bin and SDK run normally. Interpose the exported factory and
+// forward calls to the original workspace from the same tarball.
 export function spyWorkspace(create, args) {
   record('workspace');
   const workspace = create(...args);
@@ -162,7 +162,7 @@ export function spyWorkspace(create, args) {
       frame.requestId == null &&
       answer.outcome === 'success'
         ? {
-            sessionId: answer.identities.sessionId,
+            identities: digestIdentities(answer.identities),
             grants: answer.result.granted,
           }
         : digest(answer);
@@ -171,6 +171,28 @@ export function spyWorkspace(create, args) {
   }
   return {
     ...workspace,
+    mintCapability(...args) {
+      if (control === 'grant') {
+        const [options] = args;
+        args[0] = { ...options, grants: [...options.grants, 'load-config'] };
+      }
+      const [options] = args;
+      const grants = Object.getOwnPropertyDescriptor(
+        options ?? {},
+        'grants',
+      )?.value;
+      // Record only the grant names from the effective call. Malformed
+      // arguments stay distinguishable without serializing authority objects.
+      record(
+        'mint-capability',
+        args.length === 1 &&
+          Array.isArray(grants) &&
+          Reflect.ownKeys(options).length === 1
+          ? grants.map((grant) => (typeof grant === 'string' ? grant : null))
+          : null,
+      );
+      return workspace.mintCapability(...args);
+    },
     async dispatch(frame, ...options) {
       await planted;
       const answer = await dispatch(frame, ...options);
@@ -179,7 +201,7 @@ export function spyWorkspace(create, args) {
           { ...frame, operation: 'protocol.operations', input: {} },
           ...options,
         );
-      if (control === 'forward' && frame.operation === 'protocol.operations')
+      if (control === 'forward' && frame.operation !== 'session.attach')
         await dispatch(frame, ...options);
       return answer;
     },
