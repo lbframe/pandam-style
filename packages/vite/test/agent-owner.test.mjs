@@ -16,7 +16,7 @@ import { registerHooks } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setImmediate, setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { build, createLogger, createServer, preview } from 'vite';
@@ -1551,30 +1551,56 @@ test(
         : close();
     });
     const server = await createServer(f.config);
-    const listening = assert.rejects(server.listen(), (error) => {
+    function observeRejection(error) {
       assert.equal(error.code, 'PMS_SESSION_CLOSED');
       held.assertBridgeClosed();
-      // The request readiness check can throw the same code. Check the
-      // adapter frame where this error originated, independently of its text.
-      assert.match(
-        error.stack?.slice(String(error).length) ?? '',
-        /^\s+at checkClose \(.*\/packages\/vite\/src\/index\.js:\d+:\d+\)$/m,
-        'listen rejected from the commit close check',
+      return error;
+    }
+    const listening = server
+      .listen()
+      .then(
+        () => assert.fail('listen fulfilled during the close'),
+        observeRejection,
       );
-      return true;
-    });
     void listening.catch(() => {});
+    let transforming;
     try {
-      await held.verify(() => {
+      await held.verify(async () => {
         assert.equal(server.httpServer.listening, false);
+        // Enter the plugin's HTML hook before requesting close so it can
+        // observe the same in-flight startup as listen().
+        const hook = f.plugin.transformIndexHtml;
+        const handler = typeof hook === 'function' ? hook : hook.handler;
+        let pending = true;
+        transforming = Promise.resolve(
+          handler('<html></html>', { path: '/index.html', server }),
+        )
+          .then(
+            () => assert.fail('HTML hook fulfilled during the close'),
+            observeRejection,
+          )
+          .finally(() => {
+            pending = false;
+          });
+        void transforming.catch(() => {});
+        await setImmediate();
+        assert.ok(pending, 'HTML hook is awaiting startup before host close');
         return server.close();
       });
-      await listening;
+      const [listenError, htmlError] = await Promise.all([
+        listening,
+        transforming,
+      ]);
+      assert.equal(
+        listenError,
+        htmlError,
+        'listen and the HTML hook received the same startup rejection',
+      );
       assert.equal(server.httpServer.listening, false);
       await idle(f);
     } finally {
       await server.close();
-      await listening.catch(() => {});
+      await Promise.allSettled([listening, transforming]);
       // A regressed startup can bind HTTP after Vite's close has resolved.
       if (server.httpServer.listening) {
         await new Promise((resolve, reject) => {

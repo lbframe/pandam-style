@@ -89,12 +89,13 @@ See the [executed definition and recovery evidence](../architecture/ag-02.2-plug
 On Linux with Vite 8.3.1 and its default `ssr` environment, a close that
 reaches the plugin during bridge startup makes the HTTP `listen()` call
 reject with `PMS_SESSION_CLOSED` from the commit after the bridge closes.
-With Rsbuild 2.2.11 in build watch mode,
-when `onCloseBuild` reaches the plugin during bridge startup in the first
-`watchRun`, read the code from the Rspack failure's first structured
-diagnostic. Both hosts hold the output lease through bridge closure. When the
-host close promise resolves, the lease is free and a fresh attach reports
-`owner-absent`.
+The HTML hook that was already awaiting this startup receives the same error
+object. With Rsbuild 2.2.11 in build watch mode, when `onCloseBuild` reaches
+the plugin during bridge startup in the first `watchRun`, the PandamStyle
+commit tap delivers `PMS_SESSION_CLOSED` in its first structured diagnostic
+and Rspack's `failed` hook receives that error object. Both hosts hold the
+output lease through bridge closure. When the host close promise resolves,
+the lease is free and a fresh attach reports `owner-absent`.
 See the [executed close-during-start evidence](../architecture/ag-02.2-plugin-owners.md#executed-close-during-start-evidence).
 
 The host can continue without an owner if registration is refused. In that
