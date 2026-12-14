@@ -72,6 +72,32 @@ Vite excludes the compiler's audit directory from its watcher.
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
 completed build removes the owner.
+
+On Linux, Vite and Rsbuild dev and production fixtures observe one evaluation
+of a module imported by the design-system definition per host process. Both
+variants enable the bridge. One attaches and checks the host's revision, and
+the other completes without a client.
+
+An overlapping Vite or Rsbuild process for the same output receives
+`output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read
+this result from the Rspack compilation failure. In Vite middleware mode, read
+it from the first request that needs the session. The incumbent remains
+attachable at its original revision. The rejected process can create and serve
+a fresh attached session after the incumbent finishes and frees the output.
+See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
+
+On Linux with Vite 8.3.1 and its default `ssr` environment, a close that
+reaches the plugin during bridge startup makes the HTTP `listen()` call
+reject with `PMS_SESSION_CLOSED` from the commit after the bridge closes.
+The HTML hook that was already awaiting this startup receives the same error
+object. With Rsbuild 2.2.11 in build watch mode, when `onCloseBuild` reaches
+the plugin during bridge startup in the first `watchRun`, the PandamStyle
+commit tap delivers `PMS_SESSION_CLOSED` in its first structured diagnostic
+and Rspack's `failed` hook receives that error object. Both hosts hold the
+output lease through bridge closure. When the host close promise resolves,
+the lease is free and a fresh attach reports `owner-absent`.
+See the [executed close-during-start evidence](../architecture/ag-02.2-plugin-owners.md#executed-close-during-start-evidence).
+
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
@@ -105,6 +131,12 @@ advertising, and a fresh attach reports `owner-unreachable`. Use
 build can reuse the previous publisher's generation, and a build that rejects
 after publication can be the publisher. Read the generated design module and
 `styles.css` to verify member readability.
+
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, a non-watch `build()` call gives
+the caller a pending promise during bridge startup. The
+[executed T4.14 build fixtures](../architecture/ag-02.2-plugin-owners.md#executed-non-watch-build-evidence)
+observe no close handle at that boundary. Normal completion releases the bridge
+and output lease. Rsbuild exposes `result.close()` after the build fulfills.
 
 The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
 [Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
@@ -143,26 +175,42 @@ names a runtime path. Vite observes an added file under the project root.
 Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
 `removed` against the project root. It observes an added public file and an
 HMR reload, and compiles again after a source edit. Both Rsbuild variants check
-closure of the adapter's native watchers and of Chokidar. These checks cover
-the default `consult` owner and the 200 ms observation windows described in the
+closure of the adapter's native watchers and of Chokidar. The default
+`consult` checks use the 200 ms observation windows described in the
 [executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
+
+With an explicit `materialize-audit` grant, both hosts pass the same
+comparison during an audit write for `roots: ['src']` and `roots: ['.']`.
+The file on disk matches the receipt for the host revision and generation.
+The traces contain no audit or runtime directory paths. In Rsbuild, both
+Watchpack and the adapter's native source watcher exclude compiler output,
+audit, staging, backup, publication state files and their `.tmp` files.
+Same-prefix source paths remain watchable.
+See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-audit-materialization).
 
 ## Rsbuild dev watchFiles placement
 
-On Linux with Rsbuild 2.2.11, a `dev.watchFiles` directory given relative to
-the process working directory in `reload-page` mode protects that directory
-even when the Rsbuild project root is elsewhere. With the bridge runtime
-parent inside the watched directory, the host logs `runtime-dir-overlap`,
-leaves the parent empty and compiles successfully. A fresh `session.attach`
-reports `owner-absent`.
+On Linux with Rsbuild 2.2.11, `dev.watchFiles` protects the CWD-relative
+directory in `reload-page` mode, the static directory prefix of a
+project-relative `reload-page` glob, and the directory itself or the file's
+parent for `reload-server` paths. With the bridge runtime parent inside one
+of these protected trees, the host logs `runtime-dir-overlap`, leaves the
+parent empty and compiles successfully. A fresh `session.attach` reports
+`owner-absent`.
 
 The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
 that the refusal matches an `agent: false` reference before adding a witness
-file. When the test omits only the watched root from the real bridge call,
-attachment succeeds and the watcher sees the descriptor, key and socket.
-For both the witness and the bridge files, the fixture verifies that each
-reload-triggering event causes one `full-reload` send and a corresponding
-receipt on the real HMR socket, independent of order. See the
+file or editing the already watched file. During that interval the fixture
+checks the declared tree for persistent and transient changes using native
+Linux watches, directory entries and inode metadata. The watch set includes
+the root, the runtime parent and any pre-existing witness. When the test omits
+only the protected root from the real bridge call, attachment succeeds. A
+directory watcher observes the descriptor, key and socket. For the glob and
+the single file, the witness triggers its configured effect and the bridge
+entries leave the trace unchanged. The fixture observes real HMR `full-reload`
+sends and receipts for `reload-page` and actual `onRestart` hook calls for
+`reload-server` in the JS API. The CLI restart and agent reconnection are
+covered by T4.11. See the
 [executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service
