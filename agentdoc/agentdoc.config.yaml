@@ -223,7 +223,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-capture.mjs
         sha256: 6a4c45ee938cf9d2c1c006323b791d946bad408f3c7bcc9d73df90520c4f7d16
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
-        sha256: e43c9148fe2a1bbff0f6a490154dee5d733bbde4701de5dc5f37c18f19e44a6f
+        sha256: 576bc01c0894dbabb5ef94c9df699a9e02d79b4106f9b302230c66611c68816e
       - path: packages/compiler/__tests__/pandamstyle/agent-noisy-config.mjs
         sha256: 9fd4eced41843f751c095fc19cca3fdf3459ce739a0fdff55d831087d344b05e
       - path: packages/compiler/__tests__/pandamstyle/property-descriptors-test.js

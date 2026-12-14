@@ -919,8 +919,8 @@ export async function assertRegistryCommands(
   }
 }
 
-// T3.2. The host initializes from the fixture definition. Only evaluation of
-// this request's separate config can append to the marker.
+// T3.2. The host initializes from the fixture definition. Record evaluations
+// of both possible CLI configs, including an unintended default lookup.
 export async function assertSessionOpenModes(
   executable,
   projectDir,
@@ -930,18 +930,17 @@ export async function assertSessionOpenModes(
   const fixture = ownerPresent ? 'F-live' : 'F-none';
   const config = 'session-open-probe.cjs';
   const configPath = path.join(projectDir, config);
-  const source = fs.readFileSync(
-    path.join(projectDir, 'pandamstyle.config.js'),
-    'utf8',
-  );
+  const defaultPath = path.join(projectDir, 'pandamstyle.config.js');
+  const source = fs.readFileSync(defaultPath, 'utf8');
   const directory = fs.mkdtempSync('agent-open-');
   const markerFile = path.resolve(directory, 'config-evaluations');
-  const markerLine = 'request config evaluated\n';
+  const requestMarker = 'request config evaluated\n';
+  function markedConfig(marker) {
+    return `'use strict';\nrequire('node:fs').appendFileSync(${JSON.stringify(markerFile)}, ${JSON.stringify(marker)});\n${source}`;
+  }
   try {
-    fs.writeFileSync(
-      configPath,
-      `'use strict';\nrequire('node:fs').appendFileSync(${JSON.stringify(markerFile)}, ${JSON.stringify(markerLine)});\n${source}`,
-    );
+    fs.writeFileSync(defaultPath, markedConfig('default config evaluated\n'));
+    fs.writeFileSync(configPath, markedConfig(requestMarker));
     const denied = {
       operation: 'session.open',
       status: 23,
@@ -993,8 +992,8 @@ export async function assertSessionOpenModes(
       );
       assert.equal(
         fs.readFileSync(markerFile, 'utf8'),
-        mode === 'standalone' && !ownerPresent ? markerLine : '',
-        `${label}: request config evaluations`,
+        mode === 'standalone' && !ownerPresent ? requestMarker : '',
+        `${label}: config evaluations`,
       );
       assert.deepEqual(
         dispatches,
@@ -1003,8 +1002,12 @@ export async function assertSessionOpenModes(
       );
     }
   } finally {
-    fs.rmSync(configPath, { force: true });
-    fs.rmSync(directory, { force: true, recursive: true });
+    try {
+      fs.writeFileSync(defaultPath, source);
+      fs.rmSync(configPath, { force: true });
+    } finally {
+      fs.rmSync(directory, { force: true, recursive: true });
+    }
   }
 }
 
