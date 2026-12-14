@@ -1475,7 +1475,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
+        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1494,7 +1494,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, Rspack startup and shutdown, output lease ownership or the process fixture changes."
     evidence:
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
+        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
       - path: packages/rsbuild/test/owner-build.test.mjs
         sha256: 348cc79e6480a3d9b46ee70cf5fd60a1abc2086485c7844e7a9b630851c51b47
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -1503,13 +1503,13 @@ reviewedOverrides:
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
     value: implemented
-    reason: "The Rsbuild adapter forwards the CWD-relative reload-page directory to the bridge. The Linux N5 T6.2/T6.3 fixture compares the refusal with agent opt-out and verifies the unchanged runtime parent and successful compile. It links each reload-triggering event for the witness or bridge files to one actual WebSocket send and one matching HMR receipt, independent of order."
+    reason: "Linux N5 T6.2/T6.3 isolates the CWD-relative reload-page directory, the glob prefix, and the reload-server directory and file parent. It checks directory entries, inode metadata and native mutation events across the declared fixture root before the witness, independently of the Rsbuild trace. Opt-out supplies the reference and omitting only the tested root gives an attachable control. File events are linked to real HMR sends and receipts or onRestart calls. T4.11 separately verifies the CLI restart and agent reconnection."
     reviewWhen: "When Rsbuild watch path resolution, bridge placement or the watcher evidence changes."
     evidence:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
+        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
@@ -1522,7 +1522,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
+        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
