@@ -16,7 +16,15 @@ import {
   assertFixtureDisplay,
   assertFixtureMembers,
 } from '../../../tools/pms/custom-output-publication.mjs';
+import { holdNonWatchBuild } from '../../../tools/pms/non-watch-build.mjs';
 import {
+  holdBridgeClose,
+  holdBridgeStart,
+  verifyCommitRecovery,
+  verifyDefinitionEvaluation,
+} from '../../../tools/pms/owner-lifecycle.mjs';
+import {
+  definition,
   files,
   host,
   leaseCount,
@@ -41,6 +49,97 @@ const memberPaths = (fixture) =>
   );
 const readMembers = (fixture) =>
   Promise.all(memberPaths(fixture).map((file) => fs.readFile(file)));
+
+test(
+  'T4.14 Rsbuild non-watch build has no close handle during bridge start',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const held = holdNonWatchBuild({
+      runtimeDir: fixture.runtimeDir,
+      leaseCount: () => leaseCount(fixture),
+      entries: () => files(fixture.runtimeDir),
+    });
+    wrapAgentEntry(t, held.wrap);
+    const run = await host(fixture, 'production', {
+      setup(api) {
+        api.onAfterCreateCompiler(({ compiler }) => {
+          compiler.hooks.shutdown.intercept({
+            register(tap) {
+              if (tap.name !== 'pandamstyle-rsbuild') return tap;
+              return {
+                ...tap,
+                fn(...args) {
+                  held.trace.push('shutdown');
+                  return tap.fn.apply(this, args);
+                },
+              };
+            },
+          });
+        });
+      },
+      wrapClose(hook, close) {
+        if (hook !== 'onCloseBuild') return close;
+        return () => {
+          held.trace.push(hook);
+          return close();
+        };
+      },
+    });
+    try {
+      assert.notEqual(typeof run.instance.close, 'function');
+      const result = await held.verify(
+        run.instance.build(),
+        'shutdown',
+        run.instance,
+      );
+      assert.equal(result.stats.hasErrors(), false);
+      assert.deepEqual(run.failures, []);
+      assert.deepEqual(run.warnings, []);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
+      // The returned close can reach this hook once the natural build is over.
+      const beforeClose = held.trace.slice();
+      await result.close();
+      assert.deepEqual(held.trace, [...beforeClose, 'onCloseBuild']);
+    } finally {
+      run.restoreSignals();
+    }
+  },
+);
+
+test(
+  'T1.3 Rsbuild build evaluates the imported marker once',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyDefinitionEvaluation(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'build',
+    );
+  },
+);
+
+test(
+  'T4.13(a) Rsbuild build rolls back a competing process and retries',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyCommitRecovery(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'build',
+    );
+  },
+);
 
 function assertPublisher(artifacts, previous, revision) {
   assert.ok(revision);
@@ -419,6 +518,133 @@ test(
       assert.deepEqual(await files(fixture.runtimeDir), []);
     } finally {
       run.restoreSignals();
+    }
+  },
+);
+
+test(
+  'T4.4 Rsbuild build holds the lease after bridge close',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const held = holdBridgeClose(fixture.runtimeDir, () => leaseCount(fixture));
+    wrapAgentEntry(t, held.wrap);
+    const run = await host(fixture, 'production');
+    try {
+      await held.verify(async () => {
+        assert.equal((await run.instance.build()).stats.hasErrors(), false);
+      });
+      assert.deepEqual(run.warnings, []);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
+    } finally {
+      run.restoreSignals();
+    }
+  },
+);
+
+test(
+  'T4.14 Rsbuild build watch close reaches the adapter during watchRun',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const held = holdBridgeStart(
+      fixture.runtimeDir,
+      () => leaseCount(fixture),
+      () => files(fixture.runtimeDir),
+    );
+    wrapAgentEntry(t, held.wrap);
+    let watchCommits = 0;
+    const commitFailures = [];
+    function recordFailure(error) {
+      // Snapshot the primitive code before handing the error to Rspack.
+      commitFailures.push({ error, code: error?.diagnostics?.[0]?.code });
+    }
+    function rethrow(error) {
+      recordFailure(error);
+      throw error;
+    }
+    let watchCloses = 0;
+    const run = await host(fixture, 'production', {
+      setup(api) {
+        api.onAfterCreateCompiler(({ compiler }) => {
+          compiler.hooks.watchRun.intercept({
+            register(tap) {
+              if (tap.name !== 'pandamstyle-rsbuild') return tap;
+              return {
+                ...tap,
+                fn(...args) {
+                  watchCommits++;
+                  if (tap.type === 'async') {
+                    const callback = args.pop();
+                    return tap.fn.call(this, ...args, function (...values) {
+                      if (values[0]) recordFailure(values[0]);
+                      return callback.apply(this, values);
+                    });
+                  }
+                  let result;
+                  try {
+                    result = tap.fn.apply(this, args);
+                  } catch (error) {
+                    return rethrow(error);
+                  }
+                  return tap.type === 'promise'
+                    ? result.then(undefined, rethrow)
+                    : result;
+                },
+              };
+            },
+          });
+          compiler.hooks.watchClose.tap('observe-watch-close', () => {
+            watchCloses++;
+          });
+        });
+      },
+      wrapClose(hook, close) {
+        return hook === 'onCloseBuild' ? () => held.observeClose(close) : close;
+      },
+    });
+    const building = run.instance.build({ watch: true });
+    void building.catch(() => {});
+    try {
+      await held.verify(async () => {
+        const result = await building;
+        assert.equal(
+          watchCommits,
+          1,
+          'first PandamStyle watchRun commit reached',
+        );
+        assert.deepEqual(run.failures, [], 'first compilation still pending');
+        return result.close();
+      });
+      assert.deepEqual(
+        commitFailures.map(({ code }) => code),
+        ['PMS_SESSION_CLOSED'],
+        'PandamStyle watchRun delivered the structured close code',
+      );
+      assert.equal(run.failures.length, 1);
+      assert.equal(run.failures[0], commitFailures[0].error);
+      assert.equal(
+        run.failures[0].diagnostics?.[0]?.code,
+        'PMS_SESSION_CLOSED',
+      );
+      assert.equal(watchCloses, 1, 'Rspack watch closed once');
+      assert.equal(run.compiler.watching, undefined);
+      assert.deepEqual(run.warnings, []);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
+    } finally {
+      try {
+        await (await building).close();
+      } finally {
+        run.restoreSignals();
+      }
     }
   },
 );
