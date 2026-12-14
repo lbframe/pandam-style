@@ -95,7 +95,13 @@ function frameReader(direction, onFrame) {
       else if (frame.t === 'response')
         record(direction, frame.t, frame.seq, digest(frame.envelope));
       else if (frame.t === 'ready')
-        record(direction, frame.t, frame.identities.sessionId, frame.grants);
+        record(
+          direction,
+          frame.t,
+          frame.identities.sessionId,
+          frame.grants,
+          digest(frame.identities),
+        );
       else record(direction, frame.t);
     }
   };
@@ -106,17 +112,24 @@ function recordOwnerWire() {
     if (event !== 'connection') return;
     record('accept');
     let requestId;
+    let sessionId;
     socket.on(
       'data',
       frameReader('received', (frame) => {
         if (frame.t === 'request') requestId = frame.request?.requestId;
       }),
     );
-    wrap(socket, 'write', frameReader('sent'));
+    wrap(
+      socket,
+      'write',
+      frameReader('sent', (frame) => {
+        if (frame.t === 'ready') sessionId = frame.identities.sessionId;
+      }),
+    );
     socket.once('close', () => {
       record('peer-closed');
-      if (process.connected && requestId != null)
-        process.send({ peerClosed: requestId });
+      if (process.connected && (requestId != null || sessionId != null))
+        process.send({ peerClosed: true, requestId, sessionId });
     });
   });
 }
@@ -130,7 +143,9 @@ export function spyWorkspace(create, args) {
     record('dispatch', frame);
     const answer = await workspace.dispatch(frame, ...options);
     const identity =
-      frame.operation === 'session.attach' && answer.outcome === 'success'
+      frame.operation === 'session.attach' &&
+      frame.requestId == null &&
+      answer.outcome === 'success'
         ? {
             sessionId: answer.identities.sessionId,
             grants: answer.result.granted,
