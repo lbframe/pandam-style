@@ -608,6 +608,12 @@ describe('AG-01.1 continuations resume their request (R2)', () => {
  * full. Nothing is requested that a response did not return (R3).
  */
 async function traverse(dispatch, first) {
+  const candidateKey = (domain, categoryIndex) =>
+    JSON.stringify(
+      categoryIndex == null
+        ? domain
+        : { kind: 'category-index', index: categoryIndex },
+    );
   const lists = {
     diagnostics: new Map(),
     affected: new Map(),
@@ -662,7 +668,7 @@ async function traverse(dispatch, first) {
             'candidates',
             index,
             record,
-            reference.input.address.domain.index,
+            candidateKey(reference.input.address.domain),
           );
         else put(kind === 'diagnostic' ? 'diagnostics' : kind, index, record);
       }
@@ -680,7 +686,9 @@ async function traverse(dispatch, first) {
           list,
           offset + index,
           record,
-          list === 'candidates' ? result.categoryIndex : null,
+          list === 'candidates'
+            ? candidateKey(reference.input.domain, result.categoryIndex)
+            : null,
         ),
       );
     } else if (response.failure?.stage === 'bootstrap') {
@@ -791,24 +799,38 @@ describe('AG-01.1 every withheld record is reachable through references alone (R
           })
         ).total;
         const huge = `spacing.w${'w'.repeat(70000)}`;
+        for (const index of [0, 2, 4]) {
+          const diagnostic = lists.diagnostics.get(index);
+          const expected = diagnostic.expected.domain;
+          expect(expected).toMatchObject({
+            domain: { kind: 'from-diagnostic', index, list: 'expected' },
+            kind: 'token',
+            scope: 'consumer-visible',
+            total: domainTotal,
+            truncated: view === 'compact',
+          });
+          const domain = lists.candidates.get(JSON.stringify(expected.domain));
+          expect(domain.size).toBe(domainTotal);
+          expect([...domain.values()]).toContainEqual({ value: huge });
+        }
         if (view === 'compact') {
-          // Truncated candidates: the domain is reached from a diagnostic,
-          // including its withheld token.
-          expect(lists.candidates.size).toBe(1);
-          const [domain] = [...lists.candidates.values()];
+          // The other diagnostics still expose a legacy category domain.
+          expect(lists.candidates.size).toBe(4);
+          const [domain] = [...lists.candidates.entries()]
+            .filter(([key]) => JSON.parse(key).kind === 'category-index')
+            .map(([, records]) => records);
           const ids = [...domain.values()].map((entry) => entry.tokenId);
           expect(ids).toContain(huge);
           expect(domain.size).toBe(domainTotal);
         } else {
-          // 32 candidates per diagnostic: the whole domain is inside each
-          // diagnostic record, read in full above, so nothing is truncated.
+          // The legacy category domain is entirely inline in detail view.
           const small = lists.diagnostics.get(1);
           expect(small.candidatesTruncated).toBe(false);
           expect(small.candidates).toHaveLength(domainTotal);
           expect(small.candidates.map((entry) => entry.tokenId)).toContain(
             huge,
           );
-          expect(lists.candidates.size).toBe(0);
+          expect(lists.candidates.size).toBe(3);
         }
       }
     } finally {
@@ -845,9 +867,11 @@ describe('AG-01.1 every withheld record is reachable through references alone (R
         view: 'compact',
         input: { rev },
       });
-      expect(lists.diagnostics.get(0).candidatesTruncated).toBe(true);
-      const [domain] = [...lists.candidates.values()];
-      expect(domain.size).toBe(lists.diagnostics.get(0).candidatesTotal);
+      const { domain } = lists.diagnostics.get(0).expected;
+      expect(domain.truncated).toBe(true);
+      expect(lists.candidates.get(JSON.stringify(domain.domain)).size).toBe(
+        domain.total,
+      );
     } finally {
       await project.close();
     }
