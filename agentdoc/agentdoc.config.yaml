@@ -1367,7 +1367,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
-        sha256: d02b349baafd1fc166d0fe8fcde018db469b22bcc48f34f4f46dc4090694c9e5
+        sha256: 9a759df9029169ab894b5597a11ba92b9236dce9cce63fb3ad301004a73387fa
       - path: packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js
         sha256: a6a5f3b9b629a98caa0c4972bfcf28b7756ad83173c1df1f9313f1e9c28ac2a7
   - fact: requirement-satisfaction
@@ -1590,7 +1590,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-field-semantics
     value: implemented
-    reason: "V1 binds bounded lists, repairs, verdict and coverage to a revision. Consultation masks the registry digest. Style and spread sites carry no causal edges. Condition choices preserve occupied declarations. Pattern choices require a unique literal and policy and target acceptance. Discovery covers public patterns, parameters and spacing tokens. Fixtures assert both orders for condition fixes and token discovery in both views. Tests also cover bridge v1, 300 diagnostics, target refusal, neighboring errors, emitted CSS and private versus absent tokens."
+    reason: "V1 binds bounded lists, repairs, verdict and coverage to a revision. Consultation masks the registry digest. Style and spread sites carry no causal edges. Condition choices preserve occupied declarations. Pattern choices require a unique literal and policy and target acceptance. Discovery covers public patterns, parameters and spacing tokens. Fixtures assert the inline and paged orders for condition and variant fixes and for token and opacity discovery in both views. Tests also cover bridge v1, 300 diagnostics, target refusal, neighboring errors, emitted CSS and private versus absent tokens."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
@@ -1614,7 +1614,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js
         sha256: 8ee809bcf6dafc130d74eabeb4b12f3b067f5d50475b0a9342d26b0869747e20
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
-        sha256: 7fc0e816f81035d851ad3b0e42c67efc73a36b1fc1d1abe18bb9fac09ea4f680
+        sha256: cc87e7ff6142b2a118a44d4d0df6cf0d0336de2c42956268debafdf299fd8346
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
         sha256: 1c90aea3781a3d422bbc8629cab58eed6ca8d3b023309ccaa897f2158047784a
   - fact: requirement-satisfaction
