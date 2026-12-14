@@ -16,6 +16,7 @@ import {
   assertFixtureDisplay,
   assertFixtureMembers,
 } from '../../../tools/pms/custom-output-publication.mjs';
+import { holdNonWatchBuild } from '../../../tools/pms/non-watch-build.mjs';
 import {
   holdBridgeClose,
   holdBridgeStart,
@@ -48,6 +49,63 @@ const memberPaths = (fixture) =>
   );
 const readMembers = (fixture) =>
   Promise.all(memberPaths(fixture).map((file) => fs.readFile(file)));
+
+test(
+  'T4.14 Rsbuild non-watch build has no close handle during bridge start',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const held = holdNonWatchBuild({
+      runtimeDir: fixture.runtimeDir,
+      leaseCount: () => leaseCount(fixture),
+      entries: () => files(fixture.runtimeDir),
+    });
+    wrapAgentEntry(t, held.wrap);
+    const run = await host(fixture, 'production', {
+      setup(api) {
+        api.onAfterCreateCompiler(({ compiler }) => {
+          compiler.hooks.shutdown.intercept({
+            register(tap) {
+              if (tap.name !== 'pandamstyle-rsbuild') return tap;
+              return {
+                ...tap,
+                fn(...args) {
+                  held.trace.push('shutdown');
+                  return tap.fn.apply(this, args);
+                },
+              };
+            },
+          });
+        });
+      },
+      wrapClose(hook, close) {
+        if (hook !== 'onCloseBuild') return close;
+        return () => {
+          held.trace.push(hook);
+          return close();
+        };
+      },
+    });
+    try {
+      assert.notEqual(typeof run.instance.close, 'function');
+      const result = await held.verify(run.instance.build(), 'shutdown');
+      assert.equal(result.stats.hasErrors(), false);
+      assert.deepEqual(run.failures, []);
+      assert.deepEqual(run.warnings, []);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
+      // The returned close can reach this hook once the natural build is over.
+      const beforeClose = held.trace.slice();
+      await result.close();
+      assert.deepEqual(held.trace, [...beforeClose, 'onCloseBuild']);
+    } finally {
+      run.restoreSignals();
+    }
+  },
+);
 
 test(
   'T1.3 Rsbuild build evaluates the imported marker once',

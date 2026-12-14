@@ -25,6 +25,7 @@ import {
   assertCustomOutputPublication,
   assertFixtureMembers,
 } from '../../../tools/pms/custom-output-publication.mjs';
+import { holdNonWatchBuild } from '../../../tools/pms/non-watch-build.mjs';
 import {
   holdBridgeClose,
   holdBridgeStart,
@@ -424,6 +425,31 @@ test('T4.4 Vite build holds the lease after bridge close', linux, async (t) => {
   await held.verify(() => build(f.config));
   await idle(f);
 });
+
+test(
+  'T4.14 Vite non-watch build has no close handle during bridge start',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const held = holdNonWatchBuild({
+      runtimeDir: f.bridgeDir,
+      leaseCount: f.leases,
+      entries: f.entries,
+    });
+    wrapViteAgentEntry(t, held.wrap);
+    observeCloseBundle(f.plugin, function (close) {
+      held.trace.push('closeBundle ' + this.environment.name);
+      return close();
+    });
+
+    const result = await held.verify(build(f.config), 'closeBundle client');
+    assert.ok(
+      result.output.some((output) => output.type === 'chunk' && output.isEntry),
+    );
+    assert.notEqual(typeof result.close, 'function');
+    await idle(f);
+  },
+);
 
 test('T4.12 Vite dev returns to its pre-client fd count', linux, async (t) => {
   const f = await fixture(t);

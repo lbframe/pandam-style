@@ -1469,7 +1469,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: f4eb2399b8380c4df7d199a91264ebbecd63dfa0aafef6b59af5200a984aaa52
+        sha256: 9fd62a3e385b0a1092f27b2491067b1e4b5918ceb36bb2711c2371ab6e12fb9d
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
       - path: packages/rsbuild/test/owner-build-child.mjs
@@ -1486,7 +1486,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: f4eb2399b8380c4df7d199a91264ebbecd63dfa0aafef6b59af5200a984aaa52
+        sha256: 9fd62a3e385b0a1092f27b2491067b1e4b5918ceb36bb2711c2371ab6e12fb9d
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
@@ -2459,7 +2459,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 42f9ec726dcbecb0fa05fc478ad7923b854872d878d110b71ae11e0fafa3316d
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: e8b94368a9041fa0ef936dc6ff643ae5ffb69db6f6f0b8c2ba7f98c81953eedf
       - path: packages/vite/test/owner-build-child.mjs
@@ -2472,7 +2472,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, output lease ownership, build or dev rollback or the process fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 42f9ec726dcbecb0fa05fc478ad7923b854872d878d110b71ae11e0fafa3316d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -2481,7 +2481,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 42f9ec726dcbecb0fa05fc478ad7923b854872d878d110b71ae11e0fafa3316d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -2490,7 +2490,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 42f9ec726dcbecb0fa05fc478ad7923b854872d878d110b71ae11e0fafa3316d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
@@ -2838,6 +2838,16 @@ reviewedOverrides:
         sha256: fd4ad88f8b6ddbaa5b88944021b6532a56d0808ffb63b89438b151800747a42f
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/tooling
+    key: requirement.adr0010-consequences-and-acceptance-evidence
+    value: implemented
+    reason: "Linux T4.14 non-watch builds hold the real bridge start with the output leased and an empty runtime directory. The caller has a pending Promise with no close handle. Vite closeBundle and PandamStyle Rspack shutdown first run after release. Both builds fulfill after bridge withdrawal and lease release. A separate call to the returned Rsbuild close observes onCloseBuild after normal completion."
+    reviewWhen: "When the non-watch build API, bridge start gate, shutdown hooks or resource observations change."
+    evidence:
+      - path: tools/pms/non-watch-build.mjs
+        sha256: bd51be5eb5ce00c931f5cad043c95c28681e24d070550c74b645a956de9cdbe7
+
 normativeCoverage:
   - path: docs/agent-delivery-protocol.md
     section: implementation
