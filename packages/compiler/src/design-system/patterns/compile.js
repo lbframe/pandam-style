@@ -73,6 +73,42 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+export function patternDiagnostic({
+  problem,
+  message,
+  patternId,
+  parameter = null,
+  condition = null,
+  source,
+  phase = 'patterns',
+}) {
+  const pattern =
+    typeof patternId === 'string' && Object.hasOwn(PATTERN_CATALOG, patternId)
+      ? PATTERN_CATALOG[patternId]
+      : null;
+  const domain =
+    pattern != null && Object.hasOwn(pattern.parameters, parameter)
+      ? pattern.parameters[parameter]
+      : null;
+  return diagnostic({
+    code:
+      problem === 'unknown-pattern'
+        ? Codes.UNKNOWN_PATTERN
+        : Codes.INVALID_PATTERN_PARAMETER,
+    phase,
+    message,
+    source,
+    rule: 'patterns.constrained-domain',
+    context: {
+      problem,
+      patternId: pattern?.patternId ?? null,
+      parameter: domain == null ? null : parameter,
+      condition,
+      ...(domain?.category == null ? {} : { category: domain.category }),
+    },
+  });
+}
+
 /**
  * The sole pattern IR: a validated name, bounded parameters and ordinary
  * declarations. The existing policy and atomic engine own token checks and CSS.
@@ -82,41 +118,31 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
   const { registry, source = 'design-system:patterns', locate } = options;
   const diagnostics = [];
   const schema = Object.hasOwn(SCHEMAS, patternId) ? SCHEMAS[patternId] : null;
-  const fail = (
-    code,
-    message,
-    parameter = null,
-    condition = null,
-    admitted = [],
-  ) => {
+  const fail = (problem, message, parameter = null, condition = null) => {
     diagnostics.push(
-      diagnostic({
-        code,
-        phase: 'patterns',
+      patternDiagnostic({
+        problem,
         message,
-        source: locate?.(parameter, condition) ?? source,
-        rule: 'patterns.constrained-domain',
-        context: {
-          patternId,
-          parameter,
-          condition,
-          admitted,
-          ...(schema?.[parameter] === 'spacing' ? { category: 'spacing' } : {}),
-        },
+        patternId,
+        parameter,
+        condition:
+          condition === 'base' ||
+          condition === 'default' ||
+          (registry != null && Object.hasOwn(registry.conditions, condition))
+            ? condition
+            : null,
+        source: locate?.(parameter, condition, problem) ?? source,
       }),
     );
   };
   if (schema == null) {
     fail(
-      Codes.UNKNOWN_PATTERN,
-      `Unknown pattern "${patternId}". Choose ${PATTERN_IDS.join(', ')}.`,
-      null,
-      null,
-      PATTERN_IDS,
+      'unknown-pattern',
+      `Unknown pattern. Inspect the declared patterns: ${PATTERN_IDS.join(', ')}.`,
     );
   } else if (!isRecord(parameters)) {
     fail(
-      Codes.INVALID_PATTERN_PARAMETER,
+      'parameter-object',
       `patterns.${patternId}() expects one static parameter object.`,
     );
   }
@@ -128,7 +154,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
       // Category, visibility and existence are checked by compileStyles.
       if (tokenPathOf(value, options.refKind ?? 'author') != null) return value;
       fail(
-        Codes.INVALID_PATTERN_PARAMETER,
+        'spacing-reference',
         `patterns.${patternId}.${parameter} requires a spacing token reference; use token('spacing.<name>').`,
         parameter,
         condition,
@@ -138,30 +164,27 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
         return `repeat(${value}, minmax(0, 1fr))`;
       }
       fail(
-        Codes.INVALID_PATTERN_PARAMETER,
+        'parameter-value',
         'patterns.grid.columns requires an integer from 1 through 6.',
         parameter,
         condition,
-        [1, 2, 3, 4, 5, 6],
       );
     } else if (domain === 'boolean') {
       if (typeof value === 'boolean') return value;
       fail(
-        Codes.INVALID_PATTERN_PARAMETER,
+        'parameter-value',
         `patterns.${patternId}.${parameter} requires a static boolean; responsive maps are not supported.`,
         parameter,
         condition,
-        [false, true],
       );
     } else if (typeof value === 'string' && Object.hasOwn(domain, value)) {
       return domain[value];
     } else {
       fail(
-        Codes.INVALID_PATTERN_PARAMETER,
+        'parameter-value',
         `Invalid patterns.${patternId}.${parameter} value. Choose ${Object.keys(domain).join(', ')}.`,
         parameter,
         condition,
-        Object.keys(domain),
       );
     }
     return undefined;
@@ -170,11 +193,9 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
   for (const parameter of Object.keys(parameters).sort()) {
     if (!Object.hasOwn(schema, parameter)) {
       fail(
-        Codes.INVALID_PATTERN_PARAMETER,
-        `Unknown parameter "${parameter}" on patterns.${patternId}. Allowed parameters: ${Object.keys(schema).join(', ')}.`,
+        'unknown-parameter',
+        `Unknown parameter on patterns.${patternId}. Allowed parameters: ${Object.keys(schema).join(', ')}.`,
         parameter,
-        null,
-        Object.keys(schema),
       );
       continue;
     }
@@ -187,14 +208,14 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
       const conditions = Object.keys(value).sort();
       if (conditions.length === 0) {
         fail(
-          Codes.INVALID_PATTERN_PARAMETER,
+          'empty-condition-map',
           `patterns.${patternId}.${parameter} requires a value or a non-empty named-condition map.`,
           parameter,
         );
       }
       if (conditions.includes('base') && conditions.includes('default')) {
         fail(
-          Codes.INVALID_PATTERN_PARAMETER,
+          'conflicting-base-entries',
           `patterns.${patternId}.${parameter} cannot specify both base and default. Choose one base value.`,
           parameter,
         );
@@ -207,12 +228,23 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
           condition !== 'default' &&
           !Object.hasOwn(registry.conditions, condition)
         ) {
-          fail(
-            Codes.UNKNOWN_CONDITION,
-            `Unknown condition "${condition}" on patterns.${patternId}.${parameter}. Use a registered condition.`,
-            parameter,
-            condition,
-            Object.keys(registry.conditions),
+          diagnostics.push(
+            diagnostic({
+              code: Codes.UNKNOWN_CONDITION,
+              phase: 'patterns',
+              message: `Unknown condition "${condition}" on patterns.${patternId}.${parameter}. Use a registered condition.`,
+              source: locate?.(parameter, condition) ?? source,
+              rule: 'patterns.constrained-domain',
+              context: {
+                patternId,
+                parameter,
+                condition,
+                admitted: Object.keys(registry.conditions),
+                ...(schema[parameter] === 'spacing'
+                  ? { category: 'spacing' }
+                  : {}),
+              },
+            }),
           );
           continue;
         }

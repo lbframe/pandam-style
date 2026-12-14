@@ -18,6 +18,11 @@ export {
 } from '../../packages/compiler/src/project/session/fresh.js';
 export { compileFile } from '../../packages/compiler/src/frontend/babel/compile-file.js';
 export {
+  captureTargetDataPackages,
+  dataPackages,
+  verifyTargetProjection,
+} from '../../packages/compiler/src/targets/resolve.js';
+export {
   createPatternIR,
   patternEmissions,
   patternStyles,

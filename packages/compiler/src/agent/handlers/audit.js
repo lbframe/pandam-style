@@ -5,7 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { classifyError } from '../../protocol/envelope.js';
+import {
+  AgentCodes,
+  AgentError,
+  classifyError,
+} from '../../protocol/envelope.js';
 import {
   agentPage,
   continuation,
@@ -16,9 +20,8 @@ import {
 } from './pages.js';
 
 /**
- * AG-01.2 audit operations. `audit.compute` and `audit.read` are
- * consultations: their session hooks assign nothing. `audit.materialize` is
- * the one write, behind the `materialize-audit` grant.
+ * The audit consultations assign nothing. `audit.materialize` is the
+ * write, behind the `materialize-audit` grant.
  */
 
 const checkReference = (ctx, rev) => ({
@@ -122,31 +125,33 @@ export async function auditCompute(ctx) {
   });
 }
 
-/**
- * `audit.read`: both audit locations, verified against the canonical document
- * by bytes. A fresh document has the content `audit.compute` describes, so the
- * result refers to it instead of returning any file's content.
- */
-export async function auditRead(ctx) {
+async function readEvidence(ctx, operation) {
   const { input, hooks } = ctx;
   return refusingUnvalidated(ctx, async () => {
-    const { identities, value } = await hooks.auditRead(
+    const { identities, value } = await hooks.auditReadEvidence(
       input.rev,
+      operation,
       ctx.beforeStart,
     );
+    if (
+      operation === 'audit.read' &&
+      value.artifacts.some(({ status }) => status === 'indeterminate')
+    ) {
+      return {
+        identities,
+        classified: classifyError(
+          new AgentError({
+            outcome: 'unsupported-capability',
+            code: AgentCodes.OPERATION_UNSUPPORTED,
+            reason: 'private-evidence',
+            stage: 'execution',
+          }),
+        ),
+      };
+    }
     return {
       identities,
-      result: {
-        canonical: value.canonical,
-        artifacts: value.artifacts.map((artifact) => ({
-          location: artifact.location,
-          path: artifact.path,
-          status: artifact.status,
-          reason: artifact.reason,
-          bytes: artifact.bytes,
-          sha256: artifact.sha256,
-        })),
-      },
+      result: value,
       references: [
         {
           operation: 'audit.compute',
@@ -160,6 +165,11 @@ export async function auditRead(ctx) {
     };
   });
 }
+
+export const auditRead = (ctx) => readEvidence(ctx, 'audit.read');
+
+export const auditReadEvidence = (ctx) =>
+  readEvidence(ctx, 'audit.read.evidence');
 
 /**
  * `audit.materialize`: writes the canonical document through the anchored
