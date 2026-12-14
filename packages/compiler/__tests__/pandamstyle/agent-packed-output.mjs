@@ -101,7 +101,7 @@ function assertExit(result, status, label) {
   );
 }
 
-function assertEnvelope(result, expected, label) {
+export function assertEnvelope(result, expected, label) {
   assertExit(result, expected.status, label);
   assert(result.stdout.length > 1, `${label} missing envelope`);
   assert.equal(
