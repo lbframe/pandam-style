@@ -324,7 +324,8 @@ export function readStaticModuleFacts(programPath, ctx) {
             'static and extracted by the build.',
           source: locationOf(stmt, ctx),
           rule: 'profile.closed.style-channel',
-          context: { source },
+          anchorPath: importAnchor(stmt),
+          context: { source, form: 'import' },
         }),
       );
     }
