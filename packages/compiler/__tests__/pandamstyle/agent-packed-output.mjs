@@ -33,9 +33,12 @@ const probeEnv = {
   PMS_OUTPUT_TRACE: trace,
 };
 
-const dispatchTrace = 'agent-dispatch-trace.jsonl';
 const dispatchPreload = `
+  import { appendFileSync } from 'node:fs';
   import { registerHooks } from 'node:module';
+
+  appendFileSync(process.env.PMS_DISPATCH_TRACE,
+    JSON.stringify({ entry: process.argv[1] }) + '\\n');
 
   registerHooks({
     resolve(specifier, context, nextResolve) {
@@ -53,7 +56,7 @@ const dispatchPreload = `
             ...workspace,
             dispatch(frame, ...options) {
               appendFileSync(process.env.PMS_DISPATCH_TRACE,
-                JSON.stringify(frame?.operation ?? null) + '\\\\n');
+                JSON.stringify({ operation: frame?.operation ?? null }) + '\\\\n');
               return workspace.dispatch(frame, ...options);
             },
           };
@@ -63,10 +66,31 @@ const dispatchPreload = `
     },
   });
 `;
-const dispatchProbeEnv = {
-  NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(dispatchPreload)}`,
-  PMS_DISPATCH_TRACE: dispatchTrace,
-};
+
+async function captureDispatch(executable, args, label) {
+  const directory = fs.mkdtempSync('agent-dispatch-');
+  const traceFile = path.resolve(directory, 'trace.jsonl');
+  try {
+    const result = await capture(executable, args, {
+      overrides: {
+        NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(dispatchPreload)}`,
+        PMS_DISPATCH_TRACE: traceFile,
+      },
+    });
+    const [ready, ...trace] = fs
+      .readFileSync(traceFile, 'utf8')
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(ready, { entry: path.resolve(executable) }, label);
+    const dispatches = trace
+      .filter((entry) => Object.hasOwn(entry, 'operation'))
+      .map(({ operation }) => operation);
+    return { result, dispatches };
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
 
 function assertExit(result, status, label) {
   assert.equal(result.signal, null, label);
@@ -823,8 +847,7 @@ export async function assertRegistryCommands(
   async function invoke({ operation, view = 'compact', input = {} }) {
     const frame = { operation, protocolVersion: 1, view, input };
     const envelope = await workspace.dispatch(frame, { capability });
-    fs.writeFileSync(dispatchTrace, '');
-    const result = await capture(
+    const { result, dispatches } = await captureDispatch(
       executable,
       [
         operation,
@@ -837,13 +860,9 @@ export async function assertRegistryCommands(
         '--input',
         JSON.stringify(input),
       ],
-      { overrides: dispatchProbeEnv },
+      operation,
     );
-    assert.equal(
-      fs.readFileSync(dispatchTrace, 'utf8'),
-      JSON.stringify(operation) + '\n',
-      `${operation} SDK dispatch`,
-    );
+    assert.deepEqual(dispatches, [operation], `${operation} SDK dispatch`);
     assertEnvelope(
       result,
       {
@@ -897,6 +916,98 @@ export async function assertRegistryCommands(
     const response = await invoke({ operation });
     assert.equal(response.outcome, 'invalid-input');
     assert.equal(response.failure.reason, 'unknown-operation');
+  }
+}
+
+// T3.2. The host initializes from the fixture definition. Record evaluations
+// of both possible CLI configs, including an unintended default lookup.
+export async function assertSessionOpenModes(
+  executable,
+  projectDir,
+  ownerPresent,
+  invalidTransportRequest,
+) {
+  const fixture = ownerPresent ? 'F-live' : 'F-none';
+  const config = 'session-open-probe.cjs';
+  const configPath = path.join(projectDir, config);
+  const defaultPath = path.join(projectDir, 'pandamstyle.config.js');
+  const source = fs.readFileSync(defaultPath, 'utf8');
+  const directory = fs.mkdtempSync('agent-open-');
+  const markerFile = path.resolve(directory, 'config-evaluations');
+  const requestMarker = 'request config evaluated\n';
+  function markedConfig(marker) {
+    return `'use strict';\nrequire('node:fs').appendFileSync(${JSON.stringify(markerFile)}, ${JSON.stringify(marker)});\n${source}`;
+  }
+  try {
+    fs.writeFileSync(defaultPath, markedConfig('default config evaluated\n'));
+    fs.writeFileSync(configPath, markedConfig(requestMarker));
+    const denied = {
+      operation: 'session.open',
+      status: 23,
+      outcome: 'denied-access',
+      reason: 'missing-grant',
+      capability: 'grant:load-config',
+    };
+    const attach = {
+      envelope: invalidTransportRequest('schema-enum', ['argv', 'owner']),
+      status: 20,
+      outcome: 'invalid-input',
+      reason: 'schema-enum',
+    };
+    const standalone = ownerPresent
+      ? {
+          operation: 'session.open',
+          status: 23,
+          outcome: 'denied-access',
+          reason: 'owner-present',
+        }
+      : { operation: 'session.open', status: 0, outcome: 'success' };
+
+    for (const [mode, expected] of [
+      [null, denied],
+      ['none', denied],
+      ['attach', attach],
+      ['standalone', standalone],
+    ]) {
+      const label = `${fixture} session.open owner=${mode ?? 'omitted'}`;
+      fs.writeFileSync(markerFile, '');
+      const args = [
+        'session.open',
+        '--project',
+        projectDir,
+        '--input',
+        JSON.stringify({ config, mode: 'standalone' }),
+      ];
+      if (mode != null) args.push('--owner', mode);
+      const { result, dispatches } = await captureDispatch(
+        executable,
+        args,
+        label,
+      );
+      const envelope = assertEnvelope(result, expected, label);
+      assert.equal(
+        envelope.failure?.capability ?? null,
+        expected.capability ?? null,
+        label,
+      );
+      assert.equal(
+        fs.readFileSync(markerFile, 'utf8'),
+        mode === 'standalone' && !ownerPresent ? requestMarker : '',
+        `${label}: config evaluations`,
+      );
+      assert.deepEqual(
+        dispatches,
+        mode === 'attach' ? [] : ['session.open'],
+        `${label}: SDK dispatches`,
+      );
+    }
+  } finally {
+    try {
+      fs.writeFileSync(defaultPath, source);
+      fs.rmSync(configPath, { force: true });
+    } finally {
+      fs.rmSync(directory, { force: true, recursive: true });
+    }
   }
 }
 
