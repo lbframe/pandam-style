@@ -114,3 +114,29 @@ export async function diagnosticsAffected(ctx) {
     references: nextReferences(ctx, 'diagnostics.affected', limit, packed, rev),
   };
 }
+
+export async function diagnosticsCompare(ctx) {
+  const { input, hooks } = ctx;
+  const { offset, limit } = pageWindow(ctx);
+  const { identities, value } = await hooks.compareDiagnostics(
+    input.rev,
+    input.baseline,
+    ctx.beforeStart,
+  );
+  // Records carry at most eight fixed-width IDs and no baseline text. They
+  // fit the minimum record ceiling, so only offset continuation is needed.
+  const packed = pack(ctx, {
+    records: value.slice(offset, offset + limit),
+    offset,
+    total: value.length,
+  });
+  return {
+    identities,
+    result: {
+      page: agentPage('diagnostic-comparison', offset, packed, value.length),
+      from: input.baseline.origin,
+      to: identities.revision,
+    },
+    page: envelopePage(offset, limit, packed, value.length),
+  };
+}
