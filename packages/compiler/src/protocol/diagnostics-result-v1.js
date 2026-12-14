@@ -101,7 +101,8 @@ function repairOf(diagnostic, expected) {
   const repairExpected = repair?.expected ?? expected;
   return {
     kind:
-      diagnostic?.code === 'PMS_FORBIDDEN_VALUE'
+      diagnostic?.code === 'PMS_FORBIDDEN_VALUE' &&
+      repair?.reason !== 'requires-design-system-role'
         ? diagnostic.rule === 'structural-domain'
           ? 'replace-with-value'
           : 'replace-with-token'
@@ -210,9 +211,17 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
       context.admitted ??
       null,
   };
+  const definitionRepair =
+    diagnostic?.phase === 'registry' &&
+    diagnostic.rule?.startsWith('definition.') &&
+    diagnostic.repair?.reason === 'requires-design-system-role';
+  if (definitionRepair) {
+    expected.visibility = null;
+    expected.static = null;
+  }
   // Vocabulary is supplied by the revision's canonical snapshot. Diagnostic
   // history provides observed facts and repair operations, never a catalog.
-  if (typeof options.repairDomain === 'function') {
+  if (!definitionRepair && typeof options.repairDomain === 'function') {
     const tokenCodes = [
       'PMS_UNKNOWN_TOKEN',
       'PMS_INVALID_TOKEN_CATEGORY',
@@ -270,7 +279,7 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     message: diagnostic?.message ?? '',
     source: source.source == null ? null : Object.freeze(source.source),
     location: source.source,
-    role: source.role,
+    role: definitionRepair ? 'design-system' : source.role,
     context,
     expected,
     ...candidates,
@@ -289,6 +298,31 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     },
     revision,
   };
+  if (definitionRepair) {
+    return {
+      ...record,
+      candidatesQuery: {},
+      cause: {
+        class: 'definition',
+        confidence: 'established',
+        alternatives: [],
+        reason: diagnostic.rule,
+        exhaustive: false,
+      },
+      fixes: [
+        {
+          kind: 'edit-design-system-definition',
+          applicability: 'not-applicable',
+          target: diagnostic.repair.target,
+          prerequisites: [],
+          unavailable: 'requires-design-system-role',
+        },
+      ],
+      next: [{ step: 'report' }],
+      identity: null,
+      relations: [],
+    };
+  }
   return (
     actionableDiagnostic(record, diagnostic, {
       ...options,
