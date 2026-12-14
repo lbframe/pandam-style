@@ -71,8 +71,8 @@ function loadAlpha1Policy() {
 
 const alpha1 = loadAlpha1Policy();
 
-// Alpha 1's checkValue dispatch (engine/lowering/styles.js at 01a556b) over the
-// pinned policy, for a consumer: [code, rule] or null when accepted.
+// Alpha 1's policy with the consumer privacy projection. Unavailable tokens
+// take the same path before any category is inspected.
 function alpha1Outcome(registry, property, value) {
   const kind = alpha1.propertyKind(property);
   if (kind === 'composite-form') {
@@ -93,12 +93,10 @@ function alpha1Outcome(registry, property, value) {
   const tokenId = compiler.tokenPathOf(value, 'author');
   if (tokenId == null) return ['PMS_FORBIDDEN_VALUE', 'category-strict'];
   const entry = registry.tokens[tokenId];
-  if (entry == null) return ['PMS_UNKNOWN_TOKEN', 'registry.tokens'];
+  if (entry == null || entry.visibility !== 'public')
+    return ['PMS_UNKNOWN_TOKEN', 'registry.tokens'];
   if (entry.category !== category) {
     return ['PMS_INVALID_TOKEN_CATEGORY', 'category-strict'];
-  }
-  if (entry.visibility !== 'public') {
-    return ['PMS_TOKEN_NOT_PUBLIC', 'visibility.consumer'];
   }
   return null;
 }
@@ -990,7 +988,7 @@ describe('CSS shorthand expansion warnings', () => {
 // ---------------------------------------------------------------------------
 // Alpha 1 equivalence.
 
-describe('Alpha 1 equivalence', () => {
+describe('Alpha 1 policy with consumer privacy projection', () => {
   const ALPHA1_NAMES = Object.keys(alpha1.supportedProperties().categories)
     .concat(Object.keys(alpha1.supportedProperties().structuralSets))
     .concat(Object.keys(alpha1.supportedProperties().structuralNumbers))
@@ -1001,7 +999,7 @@ describe('Alpha 1 equivalence', () => {
   });
 
   test.each(ALPHA1_NAMES.map((name) => [name]))(
-    '%s: every probe has the Alpha 1 outcome, code and rule',
+    '%s: every probe has the expected outcome, code and rule',
     (property) => {
       for (const value of probesOf(property)) {
         expect({
@@ -1304,7 +1302,7 @@ describe('prototype names in page source never vanish', () => {
     `const NAMESPACES = { ['__proto__']: { color: ${T} } };`,
   ];
   let byLine;
-  let unlocated;
+  let conditionKeys;
   let page;
   beforeAll(() => {
     const h = openProject('valid');
@@ -1324,7 +1322,9 @@ describe('prototype names in page source never vanish', () => {
     const validation = h.session.validate();
     expect(validation.ok).toBe(false);
     byLine = new Map();
-    unlocated = validation.diagnostics.filter((d) => d.location?.line == null);
+    conditionKeys = validation.diagnostics.filter(
+      (d) => d.context?.condition === '__proto__',
+    );
     for (const d of validation.diagnostics) {
       if (d.location?.file !== page) continue;
       if (!byLine.has(d.location.line)) byLine.set(d.location.line, []);
@@ -1332,8 +1332,7 @@ describe('prototype names in page source never vanish', () => {
     }
   });
 
-  // A spread reports at the declaration that defines the key; a condition-map
-  // key's PMS_UNKNOWN_CONDITION carries no source line (existing behavior).
+  // A spread reports at the declaration that defines the key.
   const LINE = new Map(
     Object.entries({
       'spread of a computed key': 2,
@@ -1343,15 +1342,17 @@ describe('prototype names in page source never vanish', () => {
   test.each(CASES.map((c, i) => [c[0], i, c[2], c[3]]))(
     '%s is refused, not dropped',
     (name, index, code, rule) => {
-      if (name === 'condition-map key') {
-        expect(
-          unlocated
-            .filter((d) => d.context?.condition === '__proto__')
-            .map((d) => [d.code, d.rule, d.context.property]),
-        ).toEqual([[code, rule, 'color']]);
-        return;
-      }
       const line = LINE.get(name) ?? HEADER.length + index + 1;
+      if (name === 'condition-map key') {
+        expect(conditionKeys).toMatchObject([
+          {
+            code,
+            rule,
+            context: { property: 'color', condition: '__proto__' },
+            location: { file: page, line, role: 'page' },
+          },
+        ]);
+      }
       expect(byLine.get(line)).toContainEqual([code, rule]);
       // The call's own line holds nothing else: the key was not dropped
       // silently while another diagnostic was reported.
@@ -1363,7 +1364,7 @@ describe('prototype names in page source never vanish', () => {
     const lines = new Set(byLine.keys());
     for (let i = 0; i < CASES.length; i++) {
       const [name] = CASES[i];
-      if (LINE.has(name) || name === 'condition-map key') continue;
+      if (LINE.has(name)) continue;
       expect(lines.has(HEADER.length + i + 1)).toBe(true);
     }
   });
