@@ -25,6 +25,21 @@ export function digest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+// Ready identities are JSON objects. Keep the trace to one digest while
+// ignoring object key order, including within the nested identities.
+export function digestIdentities(identities) {
+  const json = JSON.stringify(identities, (_key, value) =>
+    value != null && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
+  return createHash('sha256').update(json).digest('hex');
+}
+
 function record(...event) {
   fs.appendFileSync(trace, JSON.stringify({ pid: process.pid, event }) + '\n');
 }
@@ -100,7 +115,7 @@ function frameReader(direction, onFrame) {
           frame.t,
           frame.identities.sessionId,
           frame.grants,
-          digest(frame.identities),
+          digestIdentities(frame.identities),
         );
       else record(direction, frame.t);
     }
@@ -231,8 +246,11 @@ async function plantEffect() {
   }
 }
 
-record('preload', process.argv[1] ?? null);
-recordEffects();
-if (process.env.PMS_DISCOVERY_ROLE === 'owner') recordOwnerWire();
-else recordClientDispatch();
-const planted = plantEffect();
+let planted;
+if (trace != null) {
+  record('preload', process.argv[1] ?? null);
+  recordEffects();
+  if (process.env.PMS_DISCOVERY_ROLE === 'owner') recordOwnerWire();
+  else recordClientDispatch();
+  planted = plantEffect();
+}

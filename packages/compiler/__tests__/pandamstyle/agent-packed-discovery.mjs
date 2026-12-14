@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { capture, captureTimeout } from './agent-packed-capture.mjs';
+import { digestIdentities } from './agent-packed-discovery-recorder.mjs';
 import { assertNoWrites, observe } from './agent-packed-no-writes.mjs';
 import { assertEnvelope } from './agent-packed-output.mjs';
 import compiler from '../../../../.pms-test-support/compiler-inspection.cjs';
@@ -84,7 +85,28 @@ const ownerCode = `
     }
     const stopping = Promise.race([once(process, 'message'), once(process, 'disconnect')]);
     const { revision } = await session.current();
-    process.send({ sessionId: session.sessionId, revision, name: owner?.name ?? null });
+    let identities;
+    if (fixture === 'F-live') {
+      // Take the reference at the Project Service boundary, before any client
+      // connects. The private hook reads the initialized revision in one step.
+      const key = Object.getOwnPropertySymbols(session).find(
+        (symbol) => symbol.description === 'pandamstyle.agentSessionHooks',
+      );
+      assert.ok(key);
+      const { identities: current } = await session[key].status();
+      assert.deepEqual(current.revision, revision);
+      assert.ok(current.designSystem);
+      assert.ok(current.discovery);
+      assert.equal(current.lastValidDesignSystem, null);
+      identities = {
+        projectId: session.projectId,
+        sessionId: session.sessionId,
+        revision,
+        designSystem: current.designSystem,
+        discovery: current.discovery,
+      };
+    }
+    process.send({ sessionId: session.sessionId, name: owner?.name ?? null, identities });
     await stopping;
   } finally {
     await owner?.close();
@@ -330,17 +352,27 @@ function assertDirectAttach(envelope, owner, requestId, label) {
   if (!owner) {
     assert.deepEqual(envelope.identities, {}, label);
     assert.equal(envelope.result, null, label);
+    assert.equal(
+      envelope.failure.retry,
+      'after-refresh',
+      label + ': failure retry',
+    );
+    assert.equal(
+      envelope.failure.stage,
+      'execution',
+      label + ': failure stage',
+    );
     return;
   }
-  assert.equal(envelope.identities.projectId, owner.revision.projectId, label);
-  assert.equal(envelope.identities.sessionId, owner.sessionId, label);
-  assert.deepEqual(envelope.identities.revision, owner.revision, label);
-  assert.ok(envelope.identities.designSystem, label);
-  assert.ok(envelope.identities.discovery, label);
+  assert.deepEqual(
+    envelope.identities,
+    owner.identities,
+    label + ': Project Service identities',
+  );
   assert.deepEqual(
     envelope.result,
     {
-      identities: envelope.identities,
+      identities: owner.identities,
       granted: ['consult'],
       previousSessionId: null,
     },
@@ -452,7 +484,7 @@ function assertWire(wire, owner, request, envelope, label) {
             'ready',
             owner.sessionId,
             ['consult'],
-            ...(direct ? [digest(envelope.identities)] : []),
+            ...(direct ? [digestIdentities(owner.identities)] : []),
           ],
           ...(request
             ? [
