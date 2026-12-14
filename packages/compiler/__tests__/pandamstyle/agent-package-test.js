@@ -32,6 +32,7 @@ import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
 const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands, assertNoisyStandalone, assertSessionOpenModes } = await import(process.argv[2]);
 const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
+const { assertReadOnlyDiscovery } = await import(process.argv[4]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
@@ -52,6 +53,7 @@ await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'),
   { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 const rootDir = path.resolve('valid');
 const executable = 'node_modules/.bin/pandamstyle-agent';
+await assertReadOnlyDiscovery(executable, rootDir);
 await assertCaptureControls();
 const discovery = client.createWorkspaceBinding({ projectDir: rootDir });
 try {
@@ -686,6 +688,7 @@ testOnLinux(
           '-',
           path.join(__dirname, 'agent-packed-output.mjs'),
           path.join(__dirname, 'agent-packed-transport.mjs'),
+          path.join(__dirname, 'agent-packed-no-writes.mjs'),
         ],
         {
           input: CONSUMER,
