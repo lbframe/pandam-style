@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { createHook } from 'node:async_hooks';
 import childProcess from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
+import { errorMonitor, once } from 'node:events';
 import fs from 'node:fs';
 import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
@@ -19,6 +19,7 @@ import { Worker } from 'node:worker_threads';
 
 const { PMS_DISCOVERY_TRACE: trace, PMS_DISCOVERY_CONTROL: control } =
   process.env;
+const open = process.env.PMS_DISCOVERY_OPEN === '1';
 const signals = new Set(['SIGINT', 'SIGTERM']);
 
 export function digest(value) {
@@ -52,11 +53,32 @@ function wrap(target, method, before) {
   };
 }
 
+function recordOpenChild(child, stdio) {
+  record('stdio', stdio);
+  child.once('spawn', () => record('child-start', child.pid));
+  child.on('message', (message) => {
+    const bytes =
+      message?.kind === 'envelope' && typeof message.line === 'string'
+        ? createHash('sha256').update(message.line).digest('hex')
+        : null;
+    record('child-message', message?.kind ?? null, bytes);
+  });
+  child.once('exit', (status, signal) =>
+    record('child-exit', child.pid, status, signal),
+  );
+  child.once('close', (status, signal) =>
+    record('child-close', child.pid, status, signal),
+  );
+}
+
 function recordEffects() {
   wrap(
     childProcess.ChildProcess.prototype,
     'spawn',
-    ({ file, args, detached }) => record('spawn', file, args, detached),
+    function ({ file, args, detached, stdio }) {
+      record('spawn', file, args, detached);
+      if (open) recordOpenChild(this, stdio);
+    },
   );
   for (const method of ['spawnSync', 'execSync', 'execFileSync'])
     wrap(childProcess, method, (command, args) =>
@@ -69,8 +91,18 @@ function recordEffects() {
       if (type === 'WORKER' || type === 'PROCESSWRAP') record(type);
     },
   }).enable();
-  wrap(net.Server.prototype, 'listen', (address) => {
-    record('listen', address?.path ?? address);
+  wrap(net.Server.prototype, 'listen', function (input) {
+    const address = input?.path ?? input;
+    record('listen', address);
+    if (open && typeof address === 'string' && address.startsWith('\0')) {
+      this.once('listening', () => {
+        record('lease-listening', address);
+        this.once('close', () => record('lease-close', address));
+      });
+      this.once(errorMonitor, (error) =>
+        record('lease-error', address, error.code),
+      );
+    }
   });
   wrap(net.Socket.prototype, 'connect', (input) => {
     const address = Array.isArray(input) ? input[0] : input;
@@ -122,9 +154,15 @@ function frameReader(direction, onFrame) {
   };
 }
 
+const startupPeer = Promise.withResolvers();
+export const startupPeerClosed = startupPeer.promise;
+
 function recordOwnerWire() {
+  let firstPeer = true;
   wrap(net.Server.prototype, 'emit', (event, socket) => {
     if (event !== 'connection') return;
+    const startup = firstPeer;
+    firstPeer = false;
     record('accept');
     let requestId;
     let sessionId;
@@ -143,6 +181,7 @@ function recordOwnerWire() {
     );
     socket.once('close', () => {
       record('peer-closed');
+      if (startup) startupPeer.resolve();
       if (process.connected && (requestId != null || sessionId != null))
         process.send({ peerClosed: true, requestId, sessionId });
     });
@@ -152,10 +191,24 @@ function recordOwnerWire() {
 // The packed bin and SDK run normally. Interpose the exported factory and
 // forward calls to the original workspace from the same tarball.
 export function spyWorkspace(create, args) {
-  record('workspace');
+  if (open) record('workspace', args);
+  else record('workspace');
   const workspace = create(...args);
+  let minted;
   async function dispatch(frame, ...options) {
     record('dispatch', frame);
+    if (open) {
+      const [dispatchOptions] = options;
+      record(
+        'dispatch-options',
+        options.length,
+        Object.keys(dispatchOptions ?? {}).sort(),
+        minted != null && dispatchOptions?.capability === minted,
+        dispatchOptions?.signal instanceof AbortSignal
+          ? dispatchOptions.signal.aborted
+          : null,
+      );
+    }
     const answer = await workspace.dispatch(frame, ...options);
     const identity =
       frame.operation === 'session.attach' &&
@@ -191,8 +244,17 @@ export function spyWorkspace(create, args) {
           ? grants.map((grant) => (typeof grant === 'string' ? grant : null))
           : null,
       );
-      return workspace.mintCapability(...args);
+      return (minted = workspace.mintCapability(...args));
     },
+    ...(open
+      ? {
+          async dispose() {
+            record('dispose');
+            await workspace.dispose();
+            record('disposed');
+          },
+        }
+      : {}),
     async dispatch(frame, ...options) {
       await planted;
       const answer = await dispatch(frame, ...options);
@@ -233,6 +295,8 @@ function recordClientDispatch() {
 async function plantEffect() {
   if (control === 'config')
     await import(pathToFileURL(process.env.PMS_DISCOVERY_CONFIG).href);
+  if (control === 'requested-config')
+    await import(pathToFileURL(process.env.PMS_DISCOVERY_REQUESTED).href);
   if (control === 'spawn') {
     const child = childProcess.spawn(process.execPath, ['-e', ''], {
       detached: true,
@@ -271,6 +335,7 @@ async function plantEffect() {
 let planted;
 if (trace != null) {
   record('preload', process.argv[1] ?? null);
+  if (open) process.once('exit', (status) => record('process-exit', status));
   recordEffects();
   if (process.env.PMS_DISCOVERY_ROLE === 'owner') recordOwnerWire();
   else recordClientDispatch();

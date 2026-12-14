@@ -232,7 +232,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "T3.1 checks 32 packed Linux discovery cells against fixture facts and registry declarations, and 16 direct attachment cells. Direct success pins complete Project Service identities independent of key order and consult-only handshakes without forwarding. Direct failures pin execution and after-refresh on owner-required. The matrix checks dispatch, sockets, closure, config, lease, processes and writes. Each watched directory delivers witnesses after independent snapshots. T3.1c checks three F-none envelopes with four write controls each."
+    reason: "T3.1 covers 32 packed Linux discovery and 16 direct attach cells. Attach pins Project Service identities, consult-only handshakes without forwarding, and execution and after-refresh on owner-required. The 16 direct opens pin both config markers, stage dispatch and disposal, Project Service identities, owner probe closure, and lease state. Effect controls and capture mutations check these assertions, including equivalent key, grant and listener orders. T3.1c checks three F-none envelopes with four write controls each using observer witnesses and independent snapshots."
     reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
@@ -240,9 +240,9 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
-        sha256: d8809be936d4272e1de7af3fd31478a66fcced97ad33742ac80845e8abe52e14
+        sha256: eab586dd6d6709ae044234a41908eef2f58795bbbff21f0f80bb7d74f570e312
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery-recorder.mjs
-        sha256: 199176aa12b1e2e67303cbd01b4678ccd117413b4e73d80e1797614d2966d0ff
+        sha256: 80b6b6c073ee32bc4839aae622d58544c85aa83a160308b6c59391bc7849866f
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
