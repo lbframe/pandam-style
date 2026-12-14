@@ -496,7 +496,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/transform.js
         sha256: 5c2a77ace79f6bfc0d55b27c0825bf154c44c403ec8ccf2c979dddc67aa0b671
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 5741b49e56aa1d8f906fcdafc1c1f76e3dc091ae41c8599a5d6296a8df913591
+        sha256: 4ebd59d1e0aed254b57fe660a1d8fcfde243336614460997b70f2657f850c2a9
       - path: packages/compiler/src/design-system/recipes/validate.js
         sha256: 63dfc483f1a230d05c60a741fda1baa67cc3d6c229a00615d6c4533fed33b32a
       - path: packages/compiler/src/design-system/recipes/compile.js
@@ -1365,7 +1365,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
-        sha256: 66ca97994b7985f284e72f2163c88ac01f492b2e170699093a5e6ad4a4d7319c
+        sha256: c3aac80e7904054c4d4e885a334479e8f4e078ff9b3cc2ee87d7dfdfea00b016
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
@@ -1586,11 +1586,11 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-field-semantics
     value: implemented
-    reason: "V1 binds bounded lists, repairs, verdict and coverage to a revision. Consultations mask the registry digest. Style and spread sites carry no causal edges. Condition choices preserve occupied declarations in each namespace. Pattern choices require a unique literal and policy and target acceptance. Discovery covers public patterns, parameters and spacing tokens. Tests cover both views, bridge v1, pagination of 300 diagnostics, target refusal, neighboring errors, emitted CSS and private versus absent tokens."
+    reason: "V1 binds bounded lists, repairs, verdict and coverage to a revision. Consultation masks the registry digest. Style and spread sites carry no causal edges. Condition choices preserve occupied declarations. Pattern choices require a unique literal and policy and target acceptance. Discovery covers public patterns, parameters and spacing tokens. Fixtures assert both orders for condition fixes and token discovery in both views. Tests also cover bridge v1, 300 diagnostics, target refusal, neighboring errors, emitted CSS and private versus absent tokens."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 5741b49e56aa1d8f906fcdafc1c1f76e3dc091ae41c8599a5d6296a8df913591
+        sha256: 4ebd59d1e0aed254b57fe660a1d8fcfde243336614460997b70f2657f850c2a9
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
         sha256: 804bc9496492947234145278642a0572b5a7b5eb71573616957659418a8e290f
       - path: packages/compiler/src/protocol/diagnostics-result.js
@@ -1610,7 +1610,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js
         sha256: 8ee809bcf6dafc130d74eabeb4b12f3b067f5d50475b0a9342d26b0869747e20
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
-        sha256: 1a7ddfdae231c85c8b205002ff927f5968f3c269b8af2100e50abb3c1352b4f6
+        sha256: 7fc0e816f81035d851ad3b0e42c67efc73a36b1fc1d1abe18bb9fac09ea4f680
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
         sha256: 1c90aea3781a3d422bbc8629cab58eed6ca8d3b023309ccaa897f2158047784a
   - fact: requirement-satisfaction
@@ -1621,7 +1621,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 5741b49e56aa1d8f906fcdafc1c1f76e3dc091ae41c8599a5d6296a8df913591
+        sha256: 4ebd59d1e0aed254b57fe660a1d8fcfde243336614460997b70f2657f850c2a9
       - path: packages/compiler/src/design-system/registry/diagnostics.js
         sha256: c374d2abbb5bc4ff24855dd7a516dafdbbc2276b5153101afa3a361af966b4b2
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
