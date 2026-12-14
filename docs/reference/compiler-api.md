@@ -182,13 +182,17 @@ parent empty and compiles successfully. A fresh `session.attach` reports
 
 The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
 that the refusal matches an `agent: false` reference before adding a witness
-file or editing the already watched file. When the test omits only the protected
-root from the real bridge call, attachment succeeds. A directory watcher
-observes the descriptor, key and socket. For the glob and the single file,
-the witness triggers its configured effect and the bridge entries leave the
-trace unchanged. The fixture observes real HMR `full-reload` sends and receipts
-for `reload-page` and actual `onRestart` hook calls for `reload-server` in the
-JS API. The CLI restart and agent reconnection are covered by T4.11. See the
+file or editing the already watched file. During that interval the fixture
+checks the declared tree for persistent and transient changes using native
+Linux watches, directory entries and inode metadata. The watch set includes
+the root, the runtime parent and any pre-existing witness. When the test omits
+only the protected root from the real bridge call, attachment succeeds. A
+directory watcher observes the descriptor, key and socket. For the glob and
+the single file, the witness triggers its configured effect and the bridge
+entries leave the trace unchanged. The fixture observes real HMR `full-reload`
+sends and receipts for `reload-page` and actual `onRestart` hook calls for
+`reload-server` in the JS API. The CLI restart and agent reconnection are
+covered by T4.11. See the
 [executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service

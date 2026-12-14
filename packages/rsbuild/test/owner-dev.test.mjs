@@ -576,11 +576,17 @@ test(
   },
 );
 
-async function runtimeState(directory) {
-  const { dev, ino, mode, mtimeNs, ctimeNs } = await fs.stat(directory, {
-    bigint: true,
-  });
-  return { dev, ino, mode, mtimeNs, ctimeNs };
+async function placementState(paths) {
+  return Promise.all(
+    paths.map(async (file) => {
+      const stat = await fs.lstat(file, { bigint: true });
+      const { dev, ino, mode, size, mtimeNs, ctimeNs } = stat;
+      const entries = stat.isDirectory()
+        ? (await fs.readdir(file)).sort()
+        : null;
+      return { file, dev, ino, mode, size, mtimeNs, ctimeNs, entries };
+    }),
+  );
 }
 
 const reloadEvents = new Set(['add', 'change', 'unlink']);
@@ -1117,7 +1123,6 @@ for (const [label, type, input] of [
       // Detect even a transient mkdir/rmdir in the runtime parent.
       const past = new Date('2000-01-01T00:00:00Z');
       await fs.utimes(runtime, past, past);
-      const initialRuntime = await runtimeState(runtime);
       process.env.XDG_RUNTIME_DIR = runtime;
       const candidate = path.join(runtime, 'pandamstyle');
       const client = workspace(t, fixture, candidate);
@@ -1126,6 +1131,15 @@ for (const [label, type, input] of [
       const restart = type === 'reload-server';
       const watchTarget = directory ? watched : witness;
       if (!directory) await fs.writeFile(witness, 'initial witness');
+      const placementPaths = directory
+        ? [watched, runtime]
+        : [watched, runtime, witness];
+      const initialPlacement = await placementState(placementPaths);
+      assert.deepEqual(
+        initialPlacement[0].entries,
+        directory ? ['runtime'] : ['runtime', 'witness.txt'],
+      );
+      assert.deepEqual(initialPlacement[1].entries, []);
       const core = import.meta.resolve('@rsbuild/core');
       const {
         chokidar_namespaceObject: { default: chokidar },
@@ -1246,34 +1260,50 @@ for (const [label, type, input] of [
             : options;
           return startBridge(forwarded);
         };
-        const run = await host(fixture, 'development', {
-          config,
-          options: { agent: disabled ? false : undefined },
-          setup(api) {
-            if (disabled) {
-              // Give the reference socket the same view of the first compile.
-              api.onAfterCreateCompiler(({ compiler }) => {
-                compiler.hooks.watchRun.tapPromise(
-                  'watch-baseline',
-                  () => gate.promise,
-                );
-              });
-            }
-            api.onAfterDevCompile(({ stats }) => {
-              compiles.push(stats.hasErrors());
-            });
-            api.onRestart(({ action, event, filePath }) => {
-              observation.restarts.push({
-                id: watchEvent.getStore()?.id ?? null,
-                kind: event,
-                file: filePath,
-                action,
-              });
-            });
-          },
-        });
+        const placementEvents = [];
+        const placementWatches = [];
+        let run;
         let server;
         try {
+          if (!control) {
+            // These are all the existing inodes under the protected root.
+            // A new subtree first changes one of the watched directories.
+            for (const file of placementPaths) {
+              const watcher = nodeFs.watch(file, (kind, name) =>
+                placementEvents.push({ file, kind, name }),
+              );
+              placementWatches.push(watcher);
+              watcher.on('error', (error) =>
+                placementEvents.push({ file, error }),
+              );
+            }
+          }
+          run = await host(fixture, 'development', {
+            config,
+            options: { agent: disabled ? false : undefined },
+            setup(api) {
+              if (disabled) {
+                // Give the reference socket the same view of the first compile.
+                api.onAfterCreateCompiler(({ compiler }) => {
+                  compiler.hooks.watchRun.tapPromise(
+                    'watch-baseline',
+                    () => gate.promise,
+                  );
+                });
+              }
+              api.onAfterDevCompile(({ stats }) => {
+                compiles.push(stats.hasErrors());
+              });
+              api.onRestart(({ action, event, filePath }) => {
+                observation.restarts.push({
+                  id: watchEvent.getStore()?.id ?? null,
+                  kind: event,
+                  file: filePath,
+                  action,
+                });
+              });
+            },
+          });
           ({ server } = await run.instance.startDevServer());
           if (!disabled)
             await waitFor(() => attempts.length, 'the bridge write barrier');
@@ -1460,14 +1490,21 @@ for (const [label, type, input] of [
           } else {
             outcome(await client.attach(), 'owner-required', 'owner-absent');
             await checkQuiet();
-            assert.deepEqual(await fs.readdir(runtime), []);
-            assert.deepEqual(await runtimeState(runtime), initialRuntime);
           }
           assert.deepEqual(run.failures, []);
           assert.deepEqual(compiles, [false]);
           if (disabled) baseline = trace();
           else assert.deepEqual(trace(), baseline);
 
+          if (!control) {
+            const state = await placementState(placementPaths);
+            await nextTurn();
+            assert.deepEqual(
+              { state, events: placementEvents },
+              { state: initialPlacement, events: [] },
+              'the protected root changed before the witness',
+            );
+          }
           if (phase === 'refused') {
             await fs.writeFile(witness, 'witness');
             await checkEffects(
@@ -1486,10 +1523,11 @@ for (const [label, type, input] of [
         } finally {
           gate.resolve();
           try {
+            for (const watcher of placementWatches) watcher.close();
             socket?.close();
             await (server ? server.close() : observation.watcher?.close());
           } finally {
-            run.restoreSignals();
+            run?.restoreSignals();
             if (socket)
               await waitFor(
                 () => socket.readyState === WebSocket.CLOSED,
