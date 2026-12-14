@@ -29,6 +29,8 @@ import {
   holdBridgeClose,
   observeBridge,
   verifyClientDescriptors,
+  verifyCommitRecovery,
+  verifyDefinitionEvaluation,
   withDevHost,
 } from '../../../tools/pms/owner-lifecycle.mjs';
 import {
@@ -1464,6 +1466,40 @@ test(
     await idle(f);
   },
 );
+
+for (const mode of ['dev', 'build']) {
+  test(
+    `T1.3 Vite ${mode} evaluates the imported marker once`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await verifyDefinitionEvaluation(
+        t,
+        { ...f, entry: f.file },
+        f.pluginOptions,
+        'vite',
+        mode,
+      );
+    },
+  );
+}
+
+for (const mode of ['dev', 'middleware', 'build']) {
+  test(
+    `T4.13(a) Vite ${mode} rolls back a competing process and retries`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await verifyCommitRecovery(
+        t,
+        { ...f, entry: f.file },
+        f.pluginOptions,
+        'vite',
+        mode,
+      );
+    },
+  );
+}
 
 test(
   'dev close during a held bridge start waits and rolls back exactly once',

@@ -21,6 +21,8 @@ import {
   holdBridgeClose,
   observeBridge,
   verifyClientDescriptors,
+  verifyCommitRecovery,
+  verifyDefinitionEvaluation,
   withDevHost,
 } from '../../../tools/pms/owner-lifecycle.mjs';
 import {
@@ -334,6 +336,36 @@ test(
       'a new instance after rollback',
     );
     outcome(await client.attach(), 'success');
+  },
+);
+
+test(
+  'T1.3 Rsbuild dev evaluates the imported marker once',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyDefinitionEvaluation(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'dev',
+    );
+  },
+);
+
+test(
+  'T4.13(a) Rsbuild dev rolls back a competing process and retries',
+  linux,
+  async (t) => {
+    const f = await makeFixture(t);
+    await verifyCommitRecovery(
+      t,
+      { ...f, directory: f.dir, entry: f.sourceFile },
+      { projectId: 'rsbuild-owner-fixture', definition },
+      'rsbuild',
+      'dev',
+    );
   },
 );
 
