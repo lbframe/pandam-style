@@ -18,6 +18,7 @@ import {
 } from '../../../tools/pms/custom-output-publication.mjs';
 import {
   holdBridgeClose,
+  holdBridgeStart,
   verifyCommitRecovery,
   verifyDefinitionEvaluation,
 } from '../../../tools/pms/owner-lifecycle.mjs';
@@ -479,6 +480,109 @@ test(
       );
     } finally {
       run.restoreSignals();
+    }
+  },
+);
+
+test(
+  'T4.14 Rsbuild build watch close reaches the adapter during watchRun',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const held = holdBridgeStart(
+      fixture.runtimeDir,
+      () => leaseCount(fixture),
+      () => files(fixture.runtimeDir),
+    );
+    wrapAgentEntry(t, held.wrap);
+    let watchCommits = 0;
+    const commitFailures = [];
+    function recordFailure(error) {
+      // Snapshot the primitive code before handing the error to Rspack.
+      commitFailures.push({ error, code: error?.diagnostics?.[0]?.code });
+    }
+    function rethrow(error) {
+      recordFailure(error);
+      throw error;
+    }
+    let watchCloses = 0;
+    const run = await host(fixture, 'production', {
+      setup(api) {
+        api.onAfterCreateCompiler(({ compiler }) => {
+          compiler.hooks.watchRun.intercept({
+            register(tap) {
+              if (tap.name !== 'pandamstyle-rsbuild') return tap;
+              return {
+                ...tap,
+                fn(...args) {
+                  watchCommits++;
+                  if (tap.type === 'async') {
+                    const callback = args.pop();
+                    return tap.fn.call(this, ...args, function (...values) {
+                      if (values[0]) recordFailure(values[0]);
+                      return callback.apply(this, values);
+                    });
+                  }
+                  let result;
+                  try {
+                    result = tap.fn.apply(this, args);
+                  } catch (error) {
+                    return rethrow(error);
+                  }
+                  return tap.type === 'promise'
+                    ? result.then(undefined, rethrow)
+                    : result;
+                },
+              };
+            },
+          });
+          compiler.hooks.watchClose.tap('observe-watch-close', () => {
+            watchCloses++;
+          });
+        });
+      },
+      wrapClose(hook, close) {
+        return hook === 'onCloseBuild' ? () => held.observeClose(close) : close;
+      },
+    });
+    const building = run.instance.build({ watch: true });
+    void building.catch(() => {});
+    try {
+      await held.verify(async () => {
+        const result = await building;
+        assert.equal(
+          watchCommits,
+          1,
+          'first PandamStyle watchRun commit reached',
+        );
+        assert.deepEqual(run.failures, [], 'first compilation still pending');
+        return result.close();
+      });
+      assert.deepEqual(
+        commitFailures.map(({ code }) => code),
+        ['PMS_SESSION_CLOSED'],
+        'PandamStyle watchRun delivered the structured close code',
+      );
+      assert.equal(run.failures.length, 1);
+      assert.equal(run.failures[0], commitFailures[0].error);
+      assert.equal(
+        run.failures[0].diagnostics?.[0]?.code,
+        'PMS_SESSION_CLOSED',
+      );
+      assert.equal(watchCloses, 1, 'Rspack watch closed once');
+      assert.equal(run.compiler.watching, undefined);
+      assert.deepEqual(run.warnings, []);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
+    } finally {
+      try {
+        await (await building).close();
+      } finally {
+        run.restoreSignals();
+      }
     }
   },
 );

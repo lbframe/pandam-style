@@ -86,6 +86,18 @@ attachable at its original revision. The rejected process can create and serve
 a fresh attached session after the incumbent finishes and frees the output.
 See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
 
+On Linux with Vite 8.3.1 and its default `ssr` environment, a close that
+reaches the plugin during bridge startup makes the HTTP `listen()` call
+reject with `PMS_SESSION_CLOSED` from the commit after the bridge closes.
+The HTML hook that was already awaiting this startup receives the same error
+object. With Rsbuild 2.2.11 in build watch mode, when `onCloseBuild` reaches
+the plugin during bridge startup in the first `watchRun`, the PandamStyle
+commit tap delivers `PMS_SESSION_CLOSED` in its first structured diagnostic
+and Rspack's `failed` hook receives that error object. Both hosts hold the
+output lease through bridge closure. When the host close promise resolves,
+the lease is free and a fresh attach reports `owner-absent`.
+See the [executed close-during-start evidence](../architecture/ag-02.2-plugin-owners.md#executed-close-during-start-evidence).
+
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
