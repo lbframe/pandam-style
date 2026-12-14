@@ -39,6 +39,7 @@ const discoverInput = {
 };
 const configName = 'pandamstyle.config.js';
 const requestedConfig = 't31-open.cjs';
+const statusOperation = 'session.status';
 const plannedOperation = 'session.apply-changes';
 const unknownOperation = 't31.unregistered';
 const effectControls = [
@@ -97,6 +98,7 @@ const ownerCode = `
     const stopping = Promise.race([once(process, 'message'), once(process, 'disconnect')]);
     const { revision } = await session.current();
     let identities;
+    let status;
     if (fixture !== 'F-lease' || process.env.PMS_DISCOVERY_REFERENCE) {
       // Take the reference at the Project Service boundary, before any client
       // connects. The private hook reads the initialized revision in one step.
@@ -104,7 +106,7 @@ const ownerCode = `
         (symbol) => symbol.description === 'pandamstyle.agentSessionHooks',
       );
       assert.ok(key);
-      const { identities: current } = await session[key].status();
+      const { identities: current, value } = await session[key].status();
       assert.deepEqual(current.revision, revision);
       assert.ok(current.designSystem);
       assert.ok(current.discovery);
@@ -116,8 +118,10 @@ const ownerCode = `
         designSystem: current.designSystem,
         discovery: current.discovery,
       };
+      status = { initialized: value.initialized, generationId: value.generationId };
+      assert.deepEqual(status, { initialized: true, generationId: null });
     }
-    process.send({ sessionId: session.sessionId, name: owner?.name ?? null, identities });
+    process.send({ sessionId: session.sessionId, name: owner?.name ?? null, identities, status });
     await stopping;
   } finally {
     await owner?.close();
@@ -396,19 +400,23 @@ function assertDirectAttach(envelope, owner, requestId, label) {
   );
 }
 
+function ownerRequiredContract(operation, reason) {
+  return {
+    status: 27,
+    operation,
+    outcome: 'owner-required',
+    reason,
+    code: 'PMS_OWNER_REQUIRED',
+    stage: 'execution',
+    retry: 'after-refresh',
+    capability: null,
+  };
+}
+
 function refusalContract(operation, planned, attachReason) {
   // AG-02.5 §5.5 and §6 (S4–S8), AG-01.1 §3.5–3.9.
   if (attachReason != null)
-    return {
-      status: 27,
-      operation: 'session.attach',
-      outcome: 'owner-required',
-      reason: attachReason,
-      code: 'PMS_OWNER_REQUIRED',
-      stage: 'execution',
-      retry: 'after-refresh',
-      capability: null,
-    };
+    return ownerRequiredContract('session.attach', attachReason);
   if (operation === planned.name)
     return {
       status: 22,
@@ -723,6 +731,75 @@ function openContract(mode, fixture, client) {
   return { operation, status: 0, outcome: 'success' };
 }
 
+function statusContract(mode, fixture, client) {
+  if (mode === 'standalone') {
+    const opening = openContract(mode, fixture, client);
+    if (opening.status !== 0) return opening;
+  } else if (mode === 'none') {
+    return {
+      ...ownerRequiredContract(statusOperation, 'owner-absent'),
+      stage: 'request',
+    };
+  } else if (fixture !== 'F-live') {
+    return ownerRequiredContract(
+      'session.attach',
+      fixture === 'F-dead' ? 'owner-unreachable' : 'owner-absent',
+    );
+  }
+  return { operation: statusOperation, status: 0, outcome: 'success' };
+}
+
+function assertStatusPayload(
+  envelope,
+  expected,
+  request,
+  project,
+  owner,
+  mode,
+  label,
+) {
+  if (expected.operation === 'session.open') {
+    assertOpenPayload(envelope, expected, request, project, owner, label);
+    return;
+  }
+  if (expected.status !== 0) {
+    assertRefusal(envelope, expected, {}, request.requestId, label);
+    return;
+  }
+  const { sessionId } = envelope.identities;
+  let identities = owner.identities;
+  if (mode === 'standalone') {
+    assert(typeof sessionId === 'string' && sessionId.length > 0, label);
+    assert.notEqual(
+      sessionId,
+      owner.sessionId,
+      `${label}: reused fixture session`,
+    );
+    identities = {
+      ...identities,
+      sessionId,
+      revision: { ...identities.revision, sessionId },
+    };
+  }
+  assert.equal(envelope.requestId, request.requestId, `${label}: request ID`);
+  assert.deepEqual(
+    envelope.identities,
+    identities,
+    `${label}: Project Service identities`,
+  );
+  assert.deepEqual(
+    envelope.result,
+    owner.status,
+    `${label}: Project Service status`,
+  );
+  assert.equal(envelope.failure, null, label);
+  assert.deepEqual(envelope.diagnostics, [], label);
+  assert.equal(envelope.diagnosticsTotal, 0, label);
+  assert.equal(envelope.diagnosticsTruncated, false, label);
+  assert.deepEqual(envelope.references, [], label);
+  assertCompactEnvelope(envelope, label);
+}
+
 function assertOpenPayload(envelope, expected, request, project, owner, label) {
   const { identities, failure, references } = envelope;
   const outDir = path.join(project, 'generated');
@@ -859,6 +936,7 @@ function assertOpenProcess(
     executable,
     args,
     request,
+    step,
     envelope,
     expected,
     mode,
@@ -904,6 +982,12 @@ function assertOpenProcess(
     return events.slice(3);
   };
   const answer = digest(envelope);
+  const dispatch = (frame) => [
+    ['dispatch', frame],
+    frame.requestId == null
+      ? ['dispatch-options', 1, ['capability'], true, null]
+      : ['dispatch-options', 1, ['capability', 'signal'], true, false],
+  ];
   const sdk =
     expected.status === 20
       ? []
@@ -913,12 +997,11 @@ function assertOpenProcess(
             'mint-capability',
             standalone ? ['consult', 'load-config'] : ['consult'],
           ],
-          ['dispatch', request],
-          ['dispatch-options', 1, ['capability', 'signal'], true, false],
+          ...dispatch(step ?? request),
         ];
   const leaseAddress = '\0' + lease.slice(1);
   const acquired = standalone && expected.status === 0;
-  if (standalone && socket) sdk.push(['connect', socket]);
+  if (socket) sdk.push(['connect', socket]);
   if (acquired || expected.reason === 'output-owned')
     sdk.push(
       ['listen', leaseAddress],
@@ -926,6 +1009,27 @@ function assertOpenProcess(
         ? ['lease-listening', leaseAddress]
         : ['lease-error', leaseAddress, 'EADDRINUSE'],
     );
+  if (step) {
+    const { revision, designSystem } = envelope.identities;
+    sdk.push(
+      [
+        'answer',
+        step.operation,
+        'success',
+        {
+          identities: digestIdentities(envelope.identities),
+          ...(standalone
+            ? {
+                result: digestIdentities({
+                  identities: { revision, designSystem },
+                }),
+              }
+            : { grants: ['consult'] }),
+        },
+      ],
+      ...dispatch(request),
+    );
+  }
   if (expected.status !== 20) {
     sdk.push(
       ['answer', request.operation, envelope.outcome, answer],
@@ -944,7 +1048,9 @@ function assertOpenProcess(
         ['spawn', process.execPath, [process.execPath, stage, ...args], false],
         ['stdio', ['inherit', 'ignore', 'ignore', 'ipc']],
         ['child-start', stagePid],
-        ['child-message', 'signal', null],
+        ...(request.requestId == null
+          ? []
+          : [['child-message', 'signal', null]]),
         ['child-message', 'envelope', answer],
         ['child-exit', stagePid, 0, null],
         ['child-close', stagePid, 0, null],
@@ -1150,6 +1256,71 @@ function assertOpenControls(capture, stagePid, owner, wire, label) {
         () => assertWire(changed, owner, null, true, envelope, label),
         { code: 'ERR_ASSERTION' },
         `${label}: owner connection control`,
+      );
+  }
+}
+
+function assertStatusControls(capture, userRequest, owner, wire, label) {
+  const { cli, envelope, expected, mode, project, request, step } = capture;
+  const checkPayload = (value) =>
+    assertStatusPayload(value, expected, request, project, owner, mode, label);
+  checkPayload(reverseJsonKeys(envelope));
+  const changedRequest = { ...envelope, requestId: 'other-request' };
+  assert.throws(
+    () => checkPayload(changedRequest),
+    { code: 'ERR_ASSERTION' },
+    label,
+  );
+  if (expected.status === 0) {
+    for (const result of [
+      { ...envelope.result, initialized: false },
+      { ...envelope.result, generationId: 1 },
+    ])
+      assert.throws(
+        () => checkPayload({ ...envelope, result }),
+        { code: 'ERR_ASSERTION' },
+        label,
+      );
+    const wrongIdentity = structuredClone(envelope);
+    wrongIdentity.identities.revision.revisionId++;
+    assert.throws(
+      () => checkPayload(wrongIdentity),
+      { code: 'ERR_ASSERTION' },
+      label,
+    );
+  }
+
+  const terminal = cli.findIndex(
+    ({ event }) =>
+      event[0] === 'dispatch' && isDeepStrictEqual(event[1], request),
+  );
+  assert(terminal >= 0, `${label}: control needs terminal dispatch`);
+  const changed = structuredClone(cli);
+  if (step) changed.splice(terminal, 1);
+  else
+    changed.splice(terminal + 1, 0, {
+      pid: cli[terminal].pid,
+      event: ['dispatch', userRequest],
+    });
+  assert.throws(
+    () => assertOpenProcess({ ...capture, cli: changed }, label),
+    { code: 'ERR_ASSERTION' },
+    `${label}: missing or extra requested dispatch`,
+  );
+
+  if (expected.reason === 'owner-present') {
+    const forwarded = {
+      pid: owner.pid,
+      event: ['received', 'request', 1, userRequest],
+    };
+    for (const changedWire of [
+      wire.slice(0, -1),
+      [...wire.slice(0, -1), forwarded, wire.at(-1)],
+    ])
+      assert.throws(
+        () => assertWire(changedWire, owner, null, true, envelope, label),
+        { code: 'ERR_ASSERTION' },
+        `${label}: probe closure and absence of forwarding`,
       );
   }
 }
@@ -1532,13 +1703,30 @@ async function assertFixtureMatrix(
     const requestedPath = path.join(project, requestedConfig);
     fs.writeFileSync(requestedPath, configFor('requested:'));
     const initialLease = leaseInodes(lease);
-    const open = async (mode, control) => {
-      const requestId = [fixture, 'session.open', mode ?? 'omitted'].join(':');
+    let reference = owner;
+    const runSession = async (operation, mode, control) => {
+      const requestId = [fixture, operation, mode ?? 'omitted'].join(':');
       const label = control ? `${requestId} control ${control}` : requestId;
-      const input = { config: requestedConfig, mode: 'standalone' };
-      const request = frame('session.open', input, requestId);
+      const standalone = mode === 'standalone';
+      const directOpen = operation === 'session.open';
+      const probeLive = standalone && fixture === 'F-live';
+      const attach = !directOpen && (mode == null || mode === 'attach');
+      const forwarded = attach && fixture === 'F-live';
+      const openingInput = { config: requestedConfig, mode: 'standalone' };
+      const input = directOpen ? openingInput : {};
+      const userRequest = frame(operation, input, requestId);
+      const step = attach
+        ? frame('session.attach', { protocolVersions: [1] })
+        : !directOpen && standalone
+          ? frame('session.open', openingInput)
+          : null;
+      const expected = directOpen
+        ? openContract(mode, fixture, client)
+        : statusContract(mode, fixture, client);
+      const completedStep = step != null && expected.status === 0;
+      const request = completedStep ? userRequest : (step ?? userRequest);
       const args = [
-        request.operation,
+        operation,
         '--project',
         project,
         '--request-id',
@@ -1547,9 +1735,8 @@ async function assertFixtureMatrix(
         JSON.stringify(input),
       ];
       if (mode != null) args.push('--owner', mode);
-      const standalone = mode === 'standalone';
-      const probeLive = standalone && fixture === 'F-live';
-      const expected = openContract(mode, fixture, client);
+      if (!directOpen && standalone)
+        args.push('--session-input', JSON.stringify(openingInput));
       const idle = await observe(base, () => delay(quietMs), observerOptions);
       assertNoWrites(idle, `${label}: idle filesystem`);
       expectTrace(records(ownerTrace), [], `${label}: idle owner`);
@@ -1580,8 +1767,8 @@ async function assertFixtureMatrix(
                 pid = value;
               },
             },
-            probeLive ? owner.owner : null,
-            { sessionId: owner?.sessionId },
+            probeLive || forwarded ? owner.owner : null,
+            forwarded ? { requestId } : { sessionId: owner?.sessionId },
             label,
           ),
         observerOptions,
@@ -1596,12 +1783,13 @@ async function assertFixtureMatrix(
         executable,
         args,
         request,
+        step: completedStep ? step : null,
         envelope,
         expected,
         mode,
         project,
         lease,
-        socket: standalone ? socket : null,
+        socket: standalone || attach ? socket : null,
       };
       const checkProcess = () => assertOpenProcess(capture, label);
       const checkWrites = () =>
@@ -1610,7 +1798,18 @@ async function assertFixtureMatrix(
       if (controlChecks[control]?.includes('path'))
         assert.throws(checkProcess, { code: 'ERR_ASSERTION' }, label);
       else stagePid = checkProcess();
-      assertWire(wire, owner, null, probeLive, envelope, label);
+      const checkWire = () =>
+        assertWire(
+          wire,
+          owner,
+          forwarded ? userRequest : null,
+          probeLive,
+          envelope,
+          label,
+        );
+      if (control === 'forward')
+        assert.throws(checkWire, { code: 'ERR_ASSERTION' }, label);
+      else checkWire();
 
       const evaluated = standalone && !probeLive;
       const expectedMarkers = evaluated
@@ -1648,8 +1847,7 @@ async function assertFixtureMatrix(
           label,
         );
       } else checkWrites();
-      if (control)
-        assertControl(control, request.operation, cli, wire, lease, label);
+      if (control) assertControl(control, operation, cli, wire, lease, label);
       assertFixture(fixture, env, lease, owner);
       assert.deepEqual(
         leaseInodes(lease),
@@ -1658,10 +1856,9 @@ async function assertFixtureMatrix(
       );
       fs.writeFileSync(ownerTrace, '');
 
-      // Take the independent initial Project Service identities after the last
-      // F-none capture, so the reference cannot warm the project being tested.
-      let reference = owner;
-      if (fixture === 'F-none' && expected.status === 0) {
+      // Take the independent Project Service reference after the last direct
+      // open on F-none. The status calls reuse it after its lease closes.
+      if (directOpen && fixture === 'F-none' && expected.status === 0) {
         reference = await startOwner(
           'F-lease',
           project,
@@ -1679,30 +1876,75 @@ async function assertFixtureMatrix(
           `${label}: reference lease closed`,
         );
       }
-      assertOpenPayload(envelope, expected, request, project, reference, label);
+      if (directOpen)
+        assertOpenPayload(
+          envelope,
+          expected,
+          request,
+          project,
+          reference,
+          label,
+        );
+      else
+        assertStatusPayload(
+          envelope,
+          expected,
+          request,
+          project,
+          reference,
+          mode,
+          label,
+        );
       if (!control) {
         const sessionId = envelope.identities.sessionId;
-        if (sessionId != null) {
+        if (standalone && sessionId != null) {
           assert(
             !openedSessions.has(sessionId),
             `${label}: reused standalone session ID`,
           );
           openedSessions.add(sessionId);
         }
-        assertOpenControls(capture, stagePid, reference, wire, label);
+        if (directOpen)
+          assertOpenControls(capture, stagePid, reference, wire, label);
+        else assertStatusControls(capture, userRequest, reference, wire, label);
       }
       return result.stdout;
     };
 
     for (const mode of ownerModes) {
-      const baseline = await open(mode);
+      const baseline = await runSession('session.open', mode);
       if (fixture === 'F-none' && mode == null) {
         for (const control of [...effectControls, 'requested-config'])
           assert(
-            (await open(mode, control)).equals(baseline),
+            (await runSession('session.open', mode, control)).equals(baseline),
             `${control}: unchanged open refusal`,
           );
       }
+    }
+
+    // Both classes use the same fixtures, including the independent F-none
+    // Project Service reference. Discard its setup observations and the open
+    // markers after checking them, before observing another invocation.
+    fs.writeFileSync(ownerTrace, '');
+    fs.writeFileSync(
+      marker,
+      initialMarkers.map((entry) => entry + '\n').join(''),
+    );
+    for (const mode of ownerModes) {
+      const baseline = await runSession(statusOperation, mode);
+      const controls =
+        fixture === 'F-none' && mode === 'none'
+          ? [...effectControls, 'requested-config']
+          : fixture === 'F-dead' && mode == null
+            ? ['dispatch']
+            : fixture === 'F-live' && mode === 'attach'
+              ? ['forward']
+              : [];
+      for (const control of controls)
+        assert(
+          (await runSession(statusOperation, mode, control)).equals(baseline),
+          `${fixture} ${statusOperation} ${control}: unchanged stdout`,
+        );
     }
   } finally {
     try {
@@ -1718,6 +1960,17 @@ export async function assertDiscoveryMatrix(
   projectFixture,
   client,
 ) {
+  const status = compiler.REGISTRY.byName[statusOperation];
+  assert.equal(status.status, 'implemented');
+  assert.deepEqual(status.requires, {
+    binding: 'session',
+    grant: 'consult',
+    revision: 'none',
+  });
+  assert.deepEqual(status.effects, [{ kind: 'reads-registry' }]);
+  assert(!client.PLANNED_OPERATIONS.includes(statusOperation));
+  assert(!client.WORKSPACE_OPERATIONS.includes(statusOperation));
+  assert.equal(client.OPERATION_BINDINGS[statusOperation], 'session');
   const planned = compiler.REGISTRY.byName[plannedOperation];
   assert.equal(planned.status, 'planned');
   assert.equal(planned.requires.binding, 'session');

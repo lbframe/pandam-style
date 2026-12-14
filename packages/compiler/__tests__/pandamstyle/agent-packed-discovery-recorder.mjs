@@ -203,15 +203,19 @@ export function spyWorkspace(create, args) {
       );
     }
     const answer = await workspace.dispatch(frame, ...options);
-    const identity =
-      frame.operation === 'session.attach' &&
-      frame.requestId == null &&
-      answer.outcome === 'success'
-        ? {
-            identities: digestIdentities(answer.identities),
-            grants: answer.result.granted,
-          }
-        : digest(answer);
+    let identity = digest(answer);
+    if (frame.requestId == null && answer.outcome === 'success') {
+      if (frame.operation === 'session.attach')
+        identity = {
+          identities: digestIdentities(answer.identities),
+          grants: answer.result.granted,
+        };
+      if (frame.operation === 'session.open')
+        identity = {
+          identities: digestIdentities(answer.identities),
+          result: digestIdentities(answer.result),
+        };
+    }
     record('answer', frame.operation, answer.outcome, identity);
     return answer;
   }
