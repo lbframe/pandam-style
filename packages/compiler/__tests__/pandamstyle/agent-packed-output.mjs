@@ -8,9 +8,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import {
+  capture,
+  captureTimeout,
+  processStat,
+} from './agent-packed-capture.mjs';
 import compiler from '../../../../.pms-test-support/compiler-inspection.cjs';
 
 const colors = [
@@ -20,7 +26,6 @@ const colors = [
   { TERM: 'xterm-256color', NO_COLOR: '1' },
 ];
 const empty = Buffer.alloc(0);
-const captureTimeout = 5000;
 const marker = 'pms-output-probe:';
 const trace = 'agent-output-trace.txt';
 const probeEnv = {
@@ -62,94 +67,6 @@ const dispatchProbeEnv = {
   NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(dispatchPreload)}`,
   PMS_DISPATCH_TRACE: dispatchTrace,
 };
-
-function quote(value) {
-  return "'" + value.replaceAll("'", "'\\''") + "'";
-}
-
-function collect(command, args, options, onSpawn) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, options);
-    const stdout = [];
-    const stderr = [];
-    const deadline = setTimeout(() => {
-      try {
-        // A leader can exit before a descendant closes an inherited pipe.
-        // Its PID still identifies the process group in that interval.
-        if (options.detached && child.pid != null) terminateGroup(child.pid);
-        else child.kill('SIGKILL');
-        reject(new Error(`capture exceeded ${captureTimeout} ms`));
-      } catch (error) {
-        reject(error);
-      } finally {
-        child.stdout.destroy();
-        child.stderr.destroy();
-      }
-    }, captureTimeout);
-    onSpawn?.(child.pid);
-    child.stdout.on('data', (chunk) => stdout.push(chunk));
-    child.stderr.on('data', (chunk) => stderr.push(chunk));
-    child.once('error', (error) => {
-      clearTimeout(deadline);
-      reject(error);
-    });
-    child.once('close', (status, signal) => {
-      clearTimeout(deadline);
-      resolve({
-        status,
-        signal,
-        stdout: Buffer.concat(stdout),
-        stderr: Buffer.concat(stderr),
-      });
-    });
-  });
-}
-
-async function capture(
-  command,
-  args,
-  { tty = false, overrides = {}, onSpawn } = {},
-) {
-  const env = { ...process.env };
-  for (const key of ['TERM', 'FORCE_COLOR', 'NO_COLOR', 'NODE_OPTIONS'])
-    delete env[key];
-  Object.assign(env, overrides);
-  const options = {
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  };
-  if (!tty)
-    return collect(command, args, { ...options, detached: true }, onSpawn);
-
-  // The outer PTY supplies fd 2. Save its slave as fd 3 for the inner
-  // command, and send the inner PTY's master output (fd 1) to fd 4.
-  // script's own stderr stays on a third channel reserved for harness errors.
-  const inner = [command, ...args].map(quote).join(' ');
-  env.SHELL = '/bin/sh';
-  env.PMS_OUTPUT_PTY_COMMAND = `stty raw -echo && exec ${inner} 2>&3`;
-  const stdoutPath = 'agent-output-pty-stdout.bin';
-  const stdoutFd = fs.openSync(stdoutPath, 'w');
-  try {
-    const result = await collect(
-      'script',
-      [
-        '-qefc',
-        'stty raw -echo && exec script -qefc "$PMS_OUTPUT_PTY_COMMAND" /dev/null </dev/null 3>&1 1>&4',
-        '/dev/null',
-      ],
-      { ...options, stdio: [...options.stdio, 'ignore', stdoutFd] },
-    );
-    assert.deepEqual(result.stderr, empty, 'script diagnostics');
-    return {
-      ...result,
-      stdout: fs.readFileSync(stdoutPath),
-      stderr: result.stdout,
-    };
-  } finally {
-    fs.closeSync(stdoutFd);
-    fs.rmSync(stdoutPath);
-  }
-}
 
 function assertExit(result, status, label) {
   assert.equal(result.signal, null, label);
@@ -377,90 +294,168 @@ function assertLeaseTrace(entries, checks, label) {
   );
 }
 
-function terminateGroup(pid) {
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch (error) {
-    if (error.code !== 'ESRCH') throw error;
-  }
-}
-
 async function captureNoise(command, args, env, verify) {
   fs.rmSync(env.PMS_NOISE_TRACE, { force: true });
   let supervisor;
+  const result = await capture(command, args, {
+    overrides: env,
+    onSpawn: (pid) => {
+      supervisor = pid;
+    },
+  });
+  return verify(result, supervisor);
+}
+
+const captureSource = new URL('./agent-packed-capture.mjs', import.meta.url);
+const deadlineProbe = `
+  import assert from 'node:assert/strict';
+  import { spawn } from 'node:child_process';
+  import { once } from 'node:events';
+  import fs from 'node:fs';
+  import { fileURLToPath } from 'node:url';
+  const [captureSource, trace, collector, transport] = process.argv.slice(1);
+  const { processStat } = await import(captureSource);
+  const tty = transport === 'PTY';
+  const groups = [];
+  const outputs = new Set();
+  for (let pid = process.pid; pid !== Number(collector);) {
+    const { parent, group, session } = processStat(pid);
+    assert.equal(pid, group);
+    assert.equal(pid, session);
+    groups.push(pid);
+    for (const fd of [1, 2]) outputs.add(fs.readlinkSync('/proc/' + pid + '/fd/' + fd));
+    pid = parent;
+  }
+  assert.equal(groups.length, tty ? 3 : 1);
+  const watchers = new Map();
+  for (const pid of fs.readdirSync('/proc').filter((name) => /^[1-9]\\d*$/.test(name))) {
+    try {
+      const { group, parent } = processStat(pid);
+      if (!groups.includes(group)) continue;
+      const [, file, action] = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\\0');
+      if (file !== fileURLToPath(captureSource) || action !== 'watch') continue;
+      assert.notEqual(parent, group, 'the watcher must be reparented before exec');
+      assert(!watchers.has(group), 'one watcher per group');
+      for (const fd of fs.readdirSync('/proc/' + pid + '/fd')) {
+        const target = fs.readlinkSync('/proc/' + pid + '/fd/' + fd);
+        if (Number(fd) <= 2) assert.equal(target, '/dev/null');
+        assert(!outputs.has(target), 'watcher inherited a captured descriptor');
+      }
+      watchers.set(group, Number(pid));
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error;
+    }
+  }
+  assert.deepEqual([...watchers.keys()].sort(), [...groups].sort());
+  const descendant = spawn(process.execPath, ['-e',
+    "process.on('SIGHUP', () => {}); setTimeout(() => {}, 7000)"],
+    { stdio: 'inherit' },
+  );
+  await once(descendant, 'spawn');
+  assert.equal(processStat(descendant.pid).group, groups[0]);
+  fs.writeFileSync(trace, JSON.stringify({
+    groups, watchers: [...watchers.values()], descendant: descendant.pid,
+  }));
+  if (!tty) process.exit(0);
+  await once(descendant, 'exit');
+`;
+
+function isRunning(pid) {
   try {
-    const result = await capture(command, args, {
-      overrides: env,
-      onSpawn: (pid) => {
-        supervisor = pid;
-      },
-    });
-    return verify(result, supervisor);
-  } finally {
-    // Own the entire process group even if a failed capture left a child behind.
-    if (supervisor != null) terminateGroup(supervisor);
+    return processStat(pid).state !== 'Z';
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
   }
 }
 
-async function assertCaptureDeadline() {
-  const scratch = fs.mkdtempSync('agent-pipe-deadline-');
-  const traceFile = path.resolve(scratch, 'descendant.pid');
-  let group;
+async function assertCaptureDeadline(tty) {
+  const transport = tty ? 'PTY' : 'pipe';
+  const scratch = fs.mkdtempSync('agent-capture-deadline-');
+  const traceFile = path.resolve(scratch, 'processes.json');
+  let leader;
   try {
     const start = performance.now();
     await assert.rejects(
       capture(
         process.execPath,
         [
+          '--input-type=module',
           '-e',
-          `
-          const descendant = require('node:child_process').spawn(
-            process.execPath, ['-e', 'setTimeout(() => {}, 7000)'],
-            { stdio: 'inherit' },
-          );
-          descendant.once('spawn', () => {
-            require('node:fs').writeFileSync(process.env.PMS_NOISE_TRACE, String(descendant.pid));
-            process.exit(0);
-          });
-          `,
+          deadlineProbe,
+          captureSource.href,
+          traceFile,
+          String(process.pid),
+          transport,
         ],
         {
-          overrides: { PMS_NOISE_TRACE: traceFile },
+          tty,
           onSpawn(pid) {
-            group = pid;
+            leader = pid;
           },
         },
       ),
       /capture exceeded 5000 ms/,
     );
-    assert(performance.now() - start < captureTimeout + 1000, 'pipe deadline');
-    const pid = Number(fs.readFileSync(traceFile, 'utf8'));
-    assert(Number.isSafeInteger(pid) && pid > 0);
-    // SIGKILL and reaping can complete after the pipe deadline.
-    const stat = `/proc/${pid}/stat`;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      try {
-        const state = fs.readFileSync(stat, 'utf8');
-        if (state[state.lastIndexOf(')') + 2] === 'Z') return;
-      } catch (error) {
-        if (error.code === 'ENOENT') return;
-        throw error;
-      }
+    assert(
+      performance.now() - start < captureTimeout + 1000,
+      `${transport} deadline`,
+    );
+    const { groups, watchers, descendant } = JSON.parse(
+      fs.readFileSync(traceFile, 'utf8'),
+    );
+    assert.equal(groups.at(-1), leader);
+    const descendants = [...groups, ...watchers, descendant];
+    for (
+      let attempt = 0;
+      attempt < 20 && descendants.some(isRunning);
+      attempt++
+    )
       await delay(25);
-    }
-    assert.fail('the pipe holder survived the capture deadline');
+    assert(
+      !isRunning(descendant),
+      `the ${transport} holder survived the capture deadline`,
+    );
+    assert.deepEqual(
+      descendants.filter(isRunning),
+      [],
+      `${transport} capture processes still running`,
+    );
   } finally {
-    try {
-      if (group != null) terminateGroup(group);
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+export async function assertCaptureDeadlines() {
+  const witness = spawn(
+    process.execPath,
+    ['-e', "process.on('disconnect', () => {});"],
+    { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
+  );
+  const exited = once(witness, 'exit');
+  try {
+    await once(witness, 'spawn');
+    assert.equal(processStat(witness.pid).group, processStat('self').group);
+    const results = await Promise.allSettled([
+      assertCaptureDeadline(false),
+      assertCaptureDeadline(true),
+    ]);
+    assert(
+      isRunning(witness.pid),
+      'the process outside the test groups must survive',
+    );
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason;
     }
+  } finally {
+    if (witness.connected) witness.disconnect();
+    await exited;
   }
 }
 
 // T2.6/T2.6a. The public SDK witnesses the same project in a fresh session.
 export async function assertNoisyStandalone(executable) {
-  await assertCaptureDeadline();
+  await assertCaptureDeadlines();
   const source = fs.readFileSync(noiseSource, 'utf8');
   for (const [scenario, operation, status, outcome, reason] of [
     ['valid', 'check', 0, 'success', undefined],
@@ -525,7 +520,7 @@ export async function assertNoisyStandalone(executable) {
       }
       const row = { operation, status, outcome, reason };
       const checks = operation === 'check';
-      const assertFinished = (supervisor, sdk) => {
+      const assertFinished = async (supervisor, sdk) => {
         const [start, ...entries] = fs
           .readFileSync(env.PMS_NOISE_TRACE, 'utf8')
           .trimEnd()
@@ -536,15 +531,26 @@ export async function assertNoisyStandalone(executable) {
         if (sdk) assert.equal(pid, supervisor);
         else assert.notEqual(pid, supervisor);
         assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+        // The socket closes during watcher exit, before its reaper necessarily
+        // removes the last process from the group.
+        for (let attempt = 0; attempt < 20; attempt++) {
+          try {
+            process.kill(-supervisor, 0);
+          } catch (error) {
+            if (error.code !== 'ESRCH') throw error;
+            break;
+          }
+          await delay(25);
+        }
         assert.throws(() => process.kill(-supervisor, 0), { code: 'ESRCH' });
         assertLeaseTrace(entries, checks, `${scenario} ${sdk ? 'SDK' : 'CLI'}`);
         return entries;
       };
 
-      const assertSdk = (result, pid) => {
+      const assertSdk = async (result, pid) => {
         const label = `T2.6a ${scenario} SDK`;
         assertExit(result, 0, label);
-        assertFinished(pid, true);
+        await assertFinished(pid, true);
         const response = JSON.parse(fs.readFileSync(sdkOutput, 'utf8'));
         assertEnvelopeFields(response, row, label);
         if (!checks) assert.equal(response.diagnostics.length, 1, label);
@@ -553,7 +559,7 @@ export async function assertNoisyStandalone(executable) {
       };
 
       const sdk = await captureNoise(process.execPath, sdkArgs, env, assertSdk);
-      await captureNoise(executable, cliArgs, env, (result, pid) => {
+      await captureNoise(executable, cliArgs, env, async (result, pid) => {
         const label = `T2.6 ${scenario}`;
         const cli = assertQuietEnvelope(result, row, label);
         assertStandaloneParity(sdk, cli, label, requestId);
@@ -577,7 +583,7 @@ export async function assertNoisyStandalone(executable) {
             /requestId/,
           );
         }
-        const entries = assertFinished(pid, false);
+        const entries = await assertFinished(pid, false);
         if (checks) {
           assert.throws(
             () =>
@@ -656,7 +662,7 @@ export async function assertNoisyStandalone(executable) {
         fs.writeFileSync(configFile, silent);
         fs.rmSync(sdkOutput);
         await captureNoise(process.execPath, sdkArgs, env, (result, pid) => {
-          assert.throws(
+          return assert.rejects(
             () => assertSdk(result, pid),
             /SDK stdout missing pms-config-noise:import:console\.info:end/,
           );
