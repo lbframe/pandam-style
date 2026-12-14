@@ -1465,7 +1465,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 3736406fcf6c695f101e6c8a05dfd86cb18bf09255133292841ecf5acdbe71ea
+        sha256: f08737c8524ca939fd19851b7a0277e26fc67620042162e50772ae3736cbec53
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1484,7 +1484,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, Rspack startup and shutdown, output lease ownership or the process fixture changes."
     evidence:
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 3736406fcf6c695f101e6c8a05dfd86cb18bf09255133292841ecf5acdbe71ea
+        sha256: f08737c8524ca939fd19851b7a0277e26fc67620042162e50772ae3736cbec53
       - path: packages/rsbuild/test/owner-build.test.mjs
         sha256: 348cc79e6480a3d9b46ee70cf5fd60a1abc2086485c7844e7a9b630851c51b47
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -1499,7 +1499,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 3736406fcf6c695f101e6c8a05dfd86cb18bf09255133292841ecf5acdbe71ea
+        sha256: f08737c8524ca939fd19851b7a0277e26fc67620042162e50772ae3736cbec53
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
@@ -1512,22 +1512,20 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 3736406fcf6c695f101e6c8a05dfd86cb18bf09255133292841ecf5acdbe71ea
+        sha256: f08737c8524ca939fd19851b7a0277e26fc67620042162e50772ae3736cbec53
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Tooling covers package boundaries, donor closure, browser/runtime packaging and oracle integrity. Linux AG-02.2 fixtures check generated bindings and CSS declarations. T3.2 reads discovery, state and artifact members independently. T4 fixtures observe Unix listeners, runtime entries and fd targets independently of client answers. T6.1 attributes registrations to distinct sessions and checks watcher traces and audit receipts. T1.3 records marker evaluations by host PID. T4.13(a) compares registration bytes and matches Unix sockets to host processes before testing same-process reuse."
+    reason: "Tooling covers package boundaries, donor closure, browser/runtime packaging and oracle integrity. Linux AG-02.2 fixtures check generated bindings and CSS declarations. T3.2 reads discovery, state and artifact members independently. T4 fixtures observe Unix listeners, runtime entries and host fd targets independently of client answers. T6.1 attributes registrations to distinct sessions, compares watcher traces and checks the audit receipt against the document."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/owner-runtime-watch.mjs
         sha256: ca9a6e608cfc2de17a4acaef679bfb6856454eb35cae37b0e74a6bd6e03d5603
       - path: tools/pms/owner-lifecycle.mjs
-        sha256: 945e34f45ed99383cad01420f3422a4feac472c8f13552402a24b31e8c744a6a
-      - path: tools/pms/owner-recovery-child.mjs
-        sha256: aa1d6b86fb9b52ccc87aa8fed3172a14482f3d6c7e7df0d77c24903c139f055f
+        sha256: 0e8e7acd8071dfe43ae9de5f1fb77134de7d20a4de4470b9a2c81c84fe89d253
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
@@ -1540,6 +1538,17 @@ reviewedOverrides:
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
         sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/tooling
+    key: requirement.adr0010-consequences-and-acceptance-evidence
+    value: implemented
+    reason: "T1.3 records imported marker evaluations by host PID. T4.13(a) compares registration bytes and matches lease and endpoint inodes to host processes. It observes adapter watch handles, close hooks and unhandled rejections before requiring same-process reuse."
+    reviewWhen: "When the definition marker, host process fixture or ownership witnesses change."
+    evidence:
+      - path: tools/pms/owner-lifecycle.mjs
+        sha256: 0e8e7acd8071dfe43ae9de5f1fb77134de7d20a4de4470b9a2c81c84fe89d253
+      - path: tools/pms/owner-recovery-child.mjs
+        sha256: aa1d6b86fb9b52ccc87aa8fed3172a14482f3d6c7e7df0d77c24903c139f055f
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-normative-json-shape-arch-16

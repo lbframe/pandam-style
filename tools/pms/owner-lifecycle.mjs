@@ -210,10 +210,13 @@ export async function verifyClientDescriptors(pid, projectDir, runtimeDir) {
     } finally {
       await client.dispose();
     }
-    // Let the host process the peer shutdown before checking exact equality.
+    // Auxiliary descriptors can close after the peer socket. Share one deadline.
     const deadline = Date.now() + 5000;
     let released = await descriptors(pid);
-    while (released.includes(accepted[0]) && Date.now() < deadline) {
+    while (
+      (released.includes(accepted[0]) || released.length !== baseline.length) &&
+      Date.now() < deadline
+    ) {
       await delay(20);
       released = await descriptors(pid);
     }

@@ -837,6 +837,8 @@ function verifyRsbuildWatchTrace(roots) {
             reloadCount() > beforeWitness,
           'the public witness event and HMR reload',
         );
+        // Keep recording delayed duplicate reloads before the source edit.
+        await delay(200);
         assert.deepEqual(
           trace.snapshot('public witness'),
           [
