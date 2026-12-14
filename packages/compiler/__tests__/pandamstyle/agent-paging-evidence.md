@@ -216,9 +216,9 @@ The independently specified diagnostic is `PMS_UNKNOWN_TOKEN` at
 `definition.themes.unknown-override` for `dark`. It fits inline in all six
 cases. Compact applies its 20-record cap to the request for 256. An indexed
 `records.read` on the same revision and in the same view reconstructs the record
-in 256-byte chunks using the returned continuations. The paging suite also
-exercises withheld records whose initial read reference comes from the failed
-response. [Failed-bootstrap fixture](actionable-diagnostics-test.js)
+in chunks of at most 256 bytes using the returned continuations. The paging
+suite also exercises withheld records whose initial read reference comes from
+the failed response. [Failed-bootstrap fixture](actionable-diagnostics-test.js)
 
 Each counterexample changed one production source at a time, rebuilt the
 inspection bundle using the existing Rollup configuration and reran the Jest
@@ -252,3 +252,19 @@ regressions are included. AgentDoc at CI pin
 the two clean `compile` and `check --strict --require-clean` cycles produced
 byte-identical graphs. This replay covers the compiler's agent binding and the
 failed-bootstrap slice of AC3.
+
+### R1 fragment checks
+
+On macOS with Node 22.22.0, returning the entire record from the first
+`records.read` call passed all six cases on `920d7a9a`. The revised fixture
+checks each chunk's UTF-8 byte count, offset and limit, requires progress and
+follows the continuation until the declared size is reached. Each response must
+identify the same revision, view, record size and digest. The test recomputes
+the digest from the assembled text before comparing the diagnostic.
+
+Using the same Jest filter as above, we tested five changes separately in the
+private inspection bundle. Ignoring the limit, shifting the offset by one,
+undercounting the chunk by one byte, ending the read early and returning an
+incorrect digest each caused all six cases to fail. Capping chunks at 128 bytes
+passed all six cases. The original bundle was restored and compared byte for
+byte before running the unmodified suites.

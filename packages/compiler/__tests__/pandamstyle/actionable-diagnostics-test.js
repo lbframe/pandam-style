@@ -455,14 +455,40 @@ describe('public check after failed bootstrap', () => {
         ],
       });
 
+      const chunkLimit = 256;
+      let received = 0;
+      let record;
       const read = await readRecord(
-        project.dispatch,
+        async (name, input, extra) => {
+          const response = await project.dispatch(name, input, extra);
+          expect(response).toMatchObject({
+            operation: 'records.read',
+            view,
+            outcome: 'success',
+            identities: { revision: rev },
+          });
+          const { bytes, chunk, returned, nextOffset } = response.result;
+          record ??= { bytes, sha256: response.result.sha256 };
+          expect(response.result).toMatchObject({
+            ...record,
+            offset: received,
+          });
+          expect(returned).toBe(Buffer.byteLength(chunk));
+          expect(returned).toBeGreaterThan(0);
+          expect(returned).toBeLessThanOrEqual(chunkLimit);
+          received += returned;
+          expect(received).toBeLessThanOrEqual(bytes);
+          expect(nextOffset).toBe(received < bytes ? received : null);
+          return response;
+        },
         rev,
         { kind: 'diagnostic', index: 0 },
-        256,
+        chunkLimit,
         view,
       );
-      expect(read.bytes).toBeGreaterThan(256);
+      expect(read.bytes).toBeGreaterThan(chunkLimit);
+      expect(received).toBe(read.bytes);
+      expect(sha256(read.text)).toBe(read.sha256);
       expect(JSON.parse(read.text)).toEqual(document.diagnostics[0]);
     },
   );
