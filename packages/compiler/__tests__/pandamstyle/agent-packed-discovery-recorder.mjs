@@ -162,7 +162,7 @@ export function spyWorkspace(create, args) {
       frame.requestId == null &&
       answer.outcome === 'success'
         ? {
-            sessionId: answer.identities.sessionId,
+            identities: digestIdentities(answer.identities),
             grants: answer.result.granted,
           }
         : digest(answer);
@@ -179,7 +179,7 @@ export function spyWorkspace(create, args) {
           { ...frame, operation: 'protocol.operations', input: {} },
           ...options,
         );
-      if (control === 'forward' && frame.operation === 'protocol.operations')
+      if (control === 'forward' && frame.operation !== 'session.attach')
         await dispatch(frame, ...options);
       return answer;
     },

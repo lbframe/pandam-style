@@ -38,6 +38,8 @@ const discoverInput = {
   ],
 };
 const configName = 'pandamstyle.config.js';
+const plannedOperation = 'session.apply-changes';
+const unknownOperation = 't31.unregistered';
 const effectControls = [
   'config',
   'spawn',
@@ -380,6 +382,133 @@ function assertDirectAttach(envelope, owner, requestId, label) {
   );
 }
 
+function refusalContract(operation, planned, attachReason) {
+  // AG-02.5 §5.5 and §6 (S4–S8), AG-01.1 §3.5–3.9.
+  if (attachReason != null)
+    return {
+      status: 27,
+      operation: 'session.attach',
+      outcome: 'owner-required',
+      reason: attachReason,
+      code: 'PMS_OWNER_REQUIRED',
+      stage: 'execution',
+      retry: 'after-refresh',
+      capability: null,
+    };
+  if (operation === planned.name)
+    return {
+      status: 22,
+      operation,
+      outcome: 'unsupported-capability',
+      reason: 'planned',
+      code: 'PMS_OPERATION_UNSUPPORTED',
+      stage: 'request',
+      retry: 'never',
+      capability: `op:${operation}`,
+      owner: planned.owner,
+    };
+  return {
+    status: 20,
+    outcome: 'invalid-input',
+    reason: 'unknown-operation',
+    code: 'PMS_UNKNOWN_OPERATION',
+    stage: 'request',
+    retry: 'never',
+    capability: null,
+  };
+}
+
+function assertRefusal(envelope, expected, identities, requestId, label) {
+  assert.equal(envelope.requestId, requestId, `${label}: request ID`);
+  assert.deepEqual(envelope.identities, identities, `${label}: identities`);
+  assert.deepEqual(
+    envelope.failure,
+    {
+      stage: expected.stage,
+      reason: expected.reason,
+      precondition: null,
+      capability: expected.capability,
+      retry: expected.retry,
+    },
+    `${label}: failure details`,
+  );
+  assert.equal(envelope.diagnostics.length, 1, `${label}: diagnostics`);
+  const { code, severity, phase, rule, context, revision } =
+    envelope.diagnostics[0];
+  assert.deepEqual(
+    { code, severity, phase, rule, context, revision },
+    {
+      code: expected.code,
+      severity: 'error',
+      phase: 'agent',
+      rule: `agent.${expected.outcome}`,
+      context: {
+        reason: expected.reason,
+        ...(expected.owner == null ? {} : { owner: expected.owner }),
+      },
+      revision: null,
+    },
+    `${label}: diagnostic details`,
+  );
+  assert.equal(envelope.result, null, label);
+  assert.equal(envelope.diagnosticsTotal, 1, label);
+  assert.equal(envelope.diagnosticsTruncated, false, label);
+  assert.deepEqual(envelope.references, [], label);
+  assert.deepEqual(envelope.withheld, [], label);
+  assert.equal(envelope.page, null, label);
+  assert.equal(envelope.view, 'compact', label);
+  const { maxResponseBytes, floor, frameMax } = compiler.REGISTRY.views.compact;
+  assert.deepEqual(
+    envelope.limits,
+    {
+      maxResponseBytes,
+      floor,
+      frameMax,
+      responseBytes: Buffer.byteLength(JSON.stringify(envelope)),
+    },
+    `${label}: response limits`,
+  );
+}
+
+function assertRefusalContentControls(
+  envelope,
+  expected,
+  identities,
+  requestId,
+  label,
+) {
+  const { failure, limits } = envelope;
+  const [diagnostic] = envelope.diagnostics;
+  const mutations = [
+    ['request ID', { requestId: 'different-request' }],
+    ['identities', { identities: { ...identities, projectId: 'other' } }],
+    ['failure details', { failure: { ...failure, stage: 'bootstrap' } }],
+    ['failure details', { failure: { ...failure, retry: 'same-request' } }],
+    ['failure details', { failure: { ...failure, capability: 'op:other' } }],
+    [
+      'diagnostic details',
+      { diagnostics: [{ ...diagnostic, context: { reason: 'wrong' } }] },
+    ],
+    ['response limits', { limits: { ...limits, responseBytes: 0 } }],
+  ];
+  for (const [field, change] of mutations) {
+    assert.throws(
+      () =>
+        assertRefusal(
+          { ...envelope, ...change },
+          expected,
+          identities,
+          requestId,
+          label,
+        ),
+      (error) =>
+        error.code === 'ERR_ASSERTION' &&
+        error.message.split('\n', 1)[0] === `${label}: ${field}`,
+      label,
+    );
+  }
+}
+
 async function captureDiscovery(
   executable,
   args,
@@ -418,7 +547,7 @@ async function captureDiscovery(
 }
 
 function assertClient(
-  { cli, pid, executable, frames, socket, envelope },
+  { cli, pid, executable, frames, socket, envelope, owner },
   label,
 ) {
   assert(
@@ -457,7 +586,7 @@ function assertClient(
       final
         ? digest(envelope)
         : {
-            sessionId: envelope.identities.sessionId,
+            identities: digestIdentities(owner.identities),
             grants: ['consult'],
           },
     ]);
@@ -465,13 +594,11 @@ function assertClient(
   expectTrace(dispatches, route, `${label}: client dispatch path`);
 }
 
-function assertWire(wire, owner, request, envelope, label) {
+function assertWire(wire, owner, request, direct, envelope, label) {
   assert(
     wire.every(({ pid }) => pid === owner?.pid),
     `${label}: owner PID`,
   );
-  const direct =
-    envelope.operation === 'session.attach' && envelope.outcome === 'success';
   const expected =
     request || direct
       ? [
@@ -484,7 +611,7 @@ function assertWire(wire, owner, request, envelope, label) {
             'ready',
             owner.sessionId,
             ['consult'],
-            ...(direct ? [digestIdentities(owner.identities)] : []),
+            digestIdentities(owner.identities),
           ],
           ...(request
             ? [
@@ -495,11 +622,7 @@ function assertWire(wire, owner, request, envelope, label) {
           ['peer-closed'],
         ]
       : [];
-  const actual = wire.map(({ event }) =>
-    !direct && event[0] === 'sent' && event[1] === 'ready'
-      ? event.slice(0, 4)
-      : event,
-  );
+  const actual = wire.map(({ event }) => event);
   const summary = actual.map(([kind, type]) =>
     typeof type === 'string' ? `${kind}/${type}` : kind,
   );
@@ -513,7 +636,7 @@ function assertWire(wire, owner, request, envelope, label) {
   );
 }
 
-function assertControl(control, cli, wire, lease, label) {
+function assertControl(control, operation, cli, wire, lease, label) {
   const effect = cli
     .map(({ event }) => event)
     .filter(([kind]) => processEffects.has(kind));
@@ -537,7 +660,7 @@ function assertControl(control, cli, wire, lease, label) {
       operations,
       control === 'dispatch'
         ? ['session.attach', 'protocol.operations']
-        : ['session.attach', 'protocol.operations', 'protocol.operations'],
+        : ['session.attach', operation, operation],
       label,
     );
   }
@@ -560,6 +683,7 @@ async function assertFixtureMatrix(
   projectFixture,
   client,
   fixture,
+  planned,
 ) {
   const base = path.resolve(fs.mkdtempSync('d-'));
   const project = path.join(base, 'project');
@@ -642,12 +766,16 @@ async function assertFixtureMatrix(
 
       const requestId = [fixture, operation, mode ?? 'omitted'].join(':');
       const directAttach = operation === 'session.attach';
+      const requestRefusal =
+        operation === planned.name || operation === unknownOperation;
       const attachInput = { protocolVersions: [1] };
       const input = directAttach
         ? attachInput
         : operation === 'discover'
           ? discoverInput
-          : {};
+          : requestRefusal
+            ? { probe: requestId }
+            : {};
       const args = [
         operation,
         '--project',
@@ -660,9 +788,11 @@ async function assertFixtureMatrix(
       if (mode != null) args.push('--owner', mode);
       const request = frame(operation, input, requestId);
       const refusal =
-        mode === 'standalone' ||
-        (mode === 'attach' && operation !== 'protocol.operations');
-      const attachStep = !refusal && mode === 'attach';
+        !requestRefusal &&
+        (mode === 'standalone' ||
+          (mode === 'attach' && operation !== 'protocol.operations'));
+      const attachStep =
+        !refusal && (mode === 'attach' || (requestRefusal && mode == null));
       const attaches = !refusal && (directAttach || attachStep);
       const attached = attaches && fixture === 'F-live';
       const forwarded = attached && attachStep;
@@ -700,25 +830,50 @@ async function assertFixtureMatrix(
           ? [frame('session.attach', attachInput)]
           : [request];
       if (forwarded) frames.push(request);
-      const expected = refusal
-        ? {
-            status: 20,
-            outcome: 'invalid-input',
-            reason: 'schema-enum',
-            envelope: client.invalidTransportRequest('schema-enum', [
-              'argv',
-              'owner',
-            ]),
-          }
-        : attaches && !attached
-          ? {
-              status: 27,
-              operation: 'session.attach',
-              outcome: 'owner-required',
-              reason,
-            }
-          : { status: 0, operation, outcome: 'success' };
+      let expected;
+      if (requestRefusal)
+        expected = refusalContract(
+          operation,
+          planned,
+          attachStep && !attached ? reason : null,
+        );
+      else if (refusal)
+        expected = {
+          status: 20,
+          outcome: 'invalid-input',
+          reason: 'schema-enum',
+          envelope: client.invalidTransportRequest('schema-enum', [
+            'argv',
+            'owner',
+          ]),
+        };
+      else if (attaches && !attached)
+        expected = {
+          status: 27,
+          operation: 'session.attach',
+          outcome: 'owner-required',
+          reason,
+        };
+      else expected = { status: 0, operation, outcome: 'success' };
       const envelope = assertEnvelope(observations.result, expected, testLabel);
+      if (requestRefusal) {
+        const identities = forwarded
+          ? {
+              projectId: owner.identities.projectId,
+              sessionId: owner.sessionId,
+            }
+          : {};
+        const resultId = attachStep && !attached ? undefined : requestId;
+        assertRefusal(envelope, expected, identities, resultId, testLabel);
+        if (control == null)
+          assertRefusalContentControls(
+            envelope,
+            expected,
+            identities,
+            resultId,
+            testLabel,
+          );
+      }
       if (directAttach && !refusal)
         assertDirectAttach(
           envelope,
@@ -752,6 +907,7 @@ async function assertFixtureMatrix(
             frames,
             socket: attaches ? socket : null,
             envelope,
+            owner,
           },
           testLabel,
         );
@@ -760,6 +916,7 @@ async function assertFixtureMatrix(
           wire,
           owner,
           forwarded ? request : null,
+          directAttach && attached,
           envelope,
           testLabel,
         );
@@ -786,7 +943,8 @@ async function assertFixtureMatrix(
           assert.throws(check, { code: 'ERR_ASSERTION' }, testLabel);
         else check();
       }
-      if (control) assertControl(control, cli, wire, lease, testLabel);
+      if (control)
+        assertControl(control, operation, cli, wire, lease, testLabel);
       if (control === 'config') {
         assert.deepEqual(
           markerLines(),
@@ -851,6 +1009,27 @@ async function assertFixtureMatrix(
           );
       }
     }
+
+    for (const operation of [planned.name, unknownOperation]) {
+      for (const mode of ownerModes) {
+        const baseline = await run(operation, mode);
+        const attaches = mode == null || mode === 'attach';
+        const controls =
+          fixture === 'F-none' && mode === 'standalone'
+            ? effectControls
+            : fixture === 'F-live' && attaches
+              ? ['forward']
+              : (fixture === 'F-dead' && mode == null) ||
+                  (fixture === 'F-none' && mode === 'attach')
+                ? ['dispatch']
+                : [];
+        for (const control of controls)
+          assert(
+            (await run(operation, mode, control)).equals(baseline),
+            `${fixture} ${operation} ${control}: unchanged envelope`,
+          );
+      }
+    }
   } finally {
     try {
       if (owner && fixture !== 'F-dead') await owner.stop();
@@ -865,6 +1044,20 @@ export async function assertDiscoveryMatrix(
   projectFixture,
   client,
 ) {
+  const planned = compiler.REGISTRY.byName[plannedOperation];
+  assert.equal(planned.status, 'planned');
+  assert.equal(planned.requires.binding, 'session');
+  assert.equal(planned.requires.grant, 'mutate-sources');
+  assert(client.PLANNED_OPERATIONS.includes(plannedOperation));
+  assert.equal(client.OPERATION_BINDINGS[plannedOperation], 'session');
+  assert(!Object.hasOwn(compiler.REGISTRY.byName, unknownOperation));
+  assert(!Object.hasOwn(client.OPERATION_BINDINGS, unknownOperation));
   for (const fixture of fixtures)
-    await assertFixtureMatrix(executable, projectFixture, client, fixture);
+    await assertFixtureMatrix(
+      executable,
+      projectFixture,
+      client,
+      fixture,
+      planned,
+    );
 }
