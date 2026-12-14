@@ -240,7 +240,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
-        sha256: 2b8800fc910cd57705ede46df9074ddf7a9ee846e68f7c8d3457e281d9da2f5b
+        sha256: a33b8d748ed86c31c5bf9dd1c23347611d3de15a9f01a21e71cd1f78b1709645
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery-recorder.mjs
         sha256: a2bed8bf031e9c74c3e460de7688fbef61dce9edbeebe9df7e023a3b1b5ec37d
   - fact: requirement-satisfaction
