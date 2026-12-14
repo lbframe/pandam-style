@@ -190,3 +190,81 @@ node node_modules/jest/bin/jest.js --runInBand --roots packages/compiler \
   --cacheDirectory "$TMPDIR/jest" --runTestsByPath \
   packages/compiler/__tests__/pandamstyle/{phase-15b-patterns,phase-15b-patterns-host,property-domains,targets-policy,negative-builds,coverage-graph,provenance-props}-test.js
 ```
+
+## AC3 failed-bootstrap parity on #303
+
+Base `3b1652df9f16eae3b4000396b9273bffe5d86d54`, tree
+`8236cf00defc0703c288d4ea433d86f9fa4c27e3`.
+[Parent #303](https://github.com/lbframe/pandam-style/pull/303) ·
+[Issue #22](https://github.com/lbframe/pandam-style/issues/22) ·
+[AG-06.1 §3.11](../../../../docs/architecture/ag-06.1-actionable-diagnostics.md#311-pagination-verdict-and-completeness)
+·
+[§6.6](../../../../docs/architecture/ag-06.1-actionable-diagnostics.md#66-view-parity)
+
+The fixture starts with a successful `check`, then removes the token
+declarations while keeping the dark theme's overrides. One Project Service
+session supplies the resulting revision to all six requests. Each view at
+requested sizes 1, 7 and 256 independently requires a v1 document with
+`ok: false`, `constraint-violation` at `bootstrap`, partial declared-project
+coverage and `resyncRequired: false`. The envelope names the current revision
+and carries the fixture's system ID as `lastValidDesignSystem`, with a null
+digest and the earlier valid revision. The current system identity is absent in
+the envelope and has null fields in the document. A request using the earlier
+revision returns `stale-revision` with `result: null`.
+
+The independently specified diagnostic is `PMS_UNKNOWN_TOKEN` at
+`definition.themes.unknown-override` for `dark`. It fits inline in all six
+cases. Compact applies its 20-record cap to the request for 256. An indexed
+`records.read` on the same revision and in the same view reconstructs the record
+in chunks of at most 256 bytes using the returned continuations. The paging
+suite also exercises withheld records whose initial read reference comes from
+the failed response. [Failed-bootstrap fixture](actionable-diagnostics-test.js)
+
+Each counterexample changed one production source at a time, rebuilt the
+inspection bundle using the existing Rollup configuration and reran the Jest
+cases with `--testNamePattern 'public check after failed bootstrap'`.
+
+| Mutation                                           | Rejected cases | Assertion                    |
+| -------------------------------------------------- | -------------- | ---------------------------- |
+| Classify only compact as successful                | 3 compact      | Envelope outcome             |
+| Return only the failure envelope in detail         | 3 detail       | `check` output schema        |
+| Report complete coverage in both views             | 6              | Completeness status          |
+| Require resync in both views                       | 6              | `resyncRequired`             |
+| Omit the fallback identity in both views           | 6              | `lastValidDesignSystem`      |
+| Drop the diagnostic before either view projects it | 6              | Diagnostic page total        |
+| Omit the indexed read's continuation in detail     | 3 detail       | Required `records.read` link |
+
+```sh
+(cd packages/compiler && ../../node_modules/.bin/rollup --config rollup.config.mjs)
+node node_modules/jest/bin/jest.js --runInBand --roots packages/compiler \
+  --cacheDirectory "$TMPDIR/jest" --runTestsByPath \
+  packages/compiler/__tests__/pandamstyle/{actionable-diagnostics,agent-paging,agent-protocol,agent-result,definition-diagnostics,diagnostic-privacy,pattern-diagnostics,style-channel-diagnostics}-test.js
+node_modules/.bin/eslint packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js
+node_modules/.bin/prettier --check packages/compiler/__tests__/pandamstyle/{actionable-diagnostics-test.js,agent-paging-evidence.md}
+git diff --check
+node benchmarks/agentic/bin/pms-agentic.mjs heldout guard
+```
+
+On KH with Node 22.22.0, the restored build passed all 239 tests in the eight
+listed suites. The initial-bootstrap, oversized-record and 300-diagnostic
+regressions are included. AgentDoc at CI pin
+`9f9847848a5177e6a68b1f4d224eef2dcd41d32a` validated the updated evidence and
+the two clean `compile` and `check --strict --require-clean` cycles produced
+byte-identical graphs. This replay covers the compiler's agent binding and the
+failed-bootstrap slice of AC3.
+
+### R1 fragment checks
+
+On macOS with Node 22.22.0, returning the entire record from the first
+`records.read` call passed all six cases on `920d7a9a`. The revised fixture
+checks each chunk's UTF-8 byte count, offset and limit, requires progress and
+follows the continuation until the declared size is reached. Each response must
+identify the same revision, view, record size and digest. The test recomputes
+the digest from the assembled text before comparing the diagnostic.
+
+Using the same Jest filter as above, we tested five changes separately in the
+private inspection bundle. Ignoring the limit, shifting the offset by one,
+undercounting the chunk by one byte, ending the read early and returning an
+incorrect digest each caused all six cases to fail. Capping chunks at 128 bytes
+passed all six cases. The original bundle was restored and compared byte for
+byte before running the unmodified suites.
