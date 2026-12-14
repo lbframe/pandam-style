@@ -498,16 +498,16 @@ describe('AC3: materialization requires mutation authority and produces a tracea
         entryCount: JSON.parse(bytes).entryCount,
       });
       expect(fs.lstatSync(file).isFile()).toBe(true);
-      expect(receipt.sha256).toBe(compute.result.audit.canonical.sha256);
-      expect(receipt.bytes).toBe(compute.result.audit.canonical.bytes);
+      expect(compute.result.audit.canonical.sha256).toBeNull();
+      expect(compute.result.audit.canonical.bytes).toBeNull();
       const read = await project.dispatch('audit.read', { rev });
       expect(read.result.artifacts[1]).toEqual({
         location: 'audit-directory',
         path: file,
         status: 'fresh',
         reason: null,
-        bytes: receipt.bytes,
-        sha256: receipt.sha256,
+        bytes: null,
+        sha256: null,
       });
       // The v1 block names the path; it is not staged.
       const block = await auditBlock(project, rev);
@@ -645,7 +645,7 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
     );
     expect(response.outcome).toBe('success');
     for (const artifact of response.result.artifacts)
-      expect(artifact.sha256 == null).toBe(artifact.status !== 'fresh');
+      expect(artifact.sha256).toBeNull();
     return response.result;
   };
   const statuses = (result) =>
@@ -670,8 +670,11 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
       const inGeneration = fs.readFileSync(
         path.join(project.fixture.outDir, 'coverage.json'),
       );
-      expect(staged.artifacts[0].sha256).toBe(sha256(inGeneration));
-      expect(staged.canonical.sha256).toBe(sha256(inGeneration));
+      expect(JSON.parse(inGeneration).documentKind).toBe(
+        'pandamstyle-coverage-report',
+      );
+      expect(staged.artifacts[0].sha256).toBeNull();
+      expect(staged.canonical.sha256).toBeNull();
       await materializer(project)({ rev, expectedGenerationId: 1 });
       expect(statuses(await read(project, rev))).toEqual([
         ['fresh', null],

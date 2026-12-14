@@ -74,7 +74,15 @@ async function openWith(module, name = 'valid') {
     binding.dispatch(request(operation, input), { capability });
   const rev = (await dispatch('session.status', {})).identities.revision;
   await session.validate(rev);
+  // Obtain the reference bytes from transactional generation, independently
+  // of the post-publication writer and before injecting any I/O fault.
+  await session.requestFullAudit(rev);
   await session.compile(rev);
+  const canonicalBytes = fs.readFileSync(
+    path.join(fixture.outDir, 'coverage.json'),
+  );
+  const { audit } = (await dispatch('audit.compute', { rev })).result;
+  expect(audit.canonical).toMatchObject({ bytes: null, sha256: null });
   return {
     module,
     fixture,
@@ -82,6 +90,8 @@ async function openWith(module, name = 'valid') {
     binding,
     dispatch,
     rev,
+    canonicalDigest: sha256(canonicalBytes),
+    canonicalByteCount: canonicalBytes.length,
     write,
     root: fixture.project,
     auditDir: auditDirOf(fixture),
@@ -101,8 +111,10 @@ const WRITERS = {
       { rev: project.rev, expectedGenerationId: 1 },
       project.write,
     );
-    if (response.outcome === 'success')
+    if (response.outcome === 'success') {
+      expect(response.result.sha256).toMatch(/^[a-f0-9]{64}$/);
       return { ok: true, receipt: response.result };
+    }
     return {
       ok: false,
       outcome: response.outcome,
@@ -244,9 +256,6 @@ async function writerCase(project, write, outside, hook, undoBox) {
   const blockBefore = JSON.stringify(
     (await project.session.agentResult(project.rev)).audit,
   );
-  const canonical = (
-    await project.dispatch('audit.compute', { rev: project.rev })
-  ).result.audit.canonical;
   project.module.setAuditStepHook(hook);
   let result;
   try {
@@ -270,12 +279,14 @@ async function writerCase(project, write, outside, hook, undoBox) {
     } catch {
       violations.push('receipt-path-unreadable');
     }
-    if (bytes != null && sha256(bytes) !== canonical.sha256)
+    if (bytes != null && sha256(bytes) !== project.canonicalDigest)
       violations.push('file-not-canonical');
+    if (result.receipt.bytes !== project.canonicalByteCount)
+      violations.push('receipt-size-not-canonical');
     if (result.receipt.sha256 != null) {
       if (bytes != null && sha256(bytes) !== result.receipt.sha256)
         violations.push('receipt-digest-differs');
-      if (result.receipt.sha256 !== canonical.sha256)
+      if (result.receipt.sha256 !== project.canonicalDigest)
         violations.push('receipt-not-canonical');
     }
     if (result.receipt.path !== project.final)
@@ -551,7 +562,7 @@ async function readerMatrix(module) {
           runs += 1;
           if (response.outcome !== 'success') violations.push('outcome');
           if (elapsed > 2000) violations.push('slow');
-          if ((artifact?.sha256 != null) !== (artifact?.status === 'fresh'))
+          if (artifact?.sha256 !== null || artifact?.bytes !== null)
             violations.push('digest-disclosed');
           if (violations.length > 0)
             report.push({

@@ -943,7 +943,7 @@ describe('ce021-unauthorized consumer', () => {
       // (existing behavior), asserted below.
       [],
       [['PMS_UNSUPPORTED_PROPERTY', 'supported-properties.unrecognized']],
-      [['PMS_TOKEN_NOT_PUBLIC', 'visibility.consumer']],
+      [['PMS_UNKNOWN_TOKEN', 'registry.tokens']],
       [],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
     ]);
@@ -1232,8 +1232,8 @@ describe('freshness across an invalid propertyDomains', () => {
       // checked against the new table, not the last good one.
       const r5 = await advance({ definition: withDomains(base, NARROW) });
       const narrowed = await project.dispatch('check', { rev: r5 });
-      expect(narrowed.identities.designSystem.registryDigest).not.toBe(
-        original.registryDigest,
+      expect(narrowed.identities.discovery.digest).not.toBe(
+        valid.identities.discovery.digest,
       );
       expect(narrowed.result.document.ok).toBe(false);
       expect(

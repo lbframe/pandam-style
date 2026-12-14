@@ -191,7 +191,7 @@ renders a human-readable line. See [agent-repair](../agent-repair.md) for the
 local repair loop.
 
 Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
-`PMS_INVALID_TOKEN_CATEGORY`, `PMS_TOKEN_NOT_PUBLIC`, `PMS_FORBIDDEN_VALUE`,
+`PMS_INVALID_TOKEN_CATEGORY`, `PMS_FORBIDDEN_VALUE`,
 `PMS_UNSUPPORTED_PROPERTY`, `PMS_UNSUPPORTED_PROPERTY_FORM`,
 `PMS_UNKNOWN_CONDITION`, `PMS_INVALID_VARIANT_KEY`,
 `PMS_INVALID_VARIANT_VALUE`, `PMS_INVALID_RECIPE_SLOT`,
@@ -200,6 +200,10 @@ Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
 `PMS_COVERAGE_GAP`, `PMS_ABI_MISMATCH` and `PMS_INVALID_PROPERTY_DOMAIN` (a
 refused `propertyDomains` entry, phase `registry`). This list is not
 exhaustive.
+
+Consumer lookups report `PMS_UNKNOWN_TOKEN` for both private and undeclared
+token names. The protocol can offer discovery of the public token domain for
+the property.
 
 Browser targets (CE-01.1) add phase `targets` codes: `PMS_INVALID_TARGET_CONFIG`,
 `PMS_INCOMPATIBLE_TARGET_ENGINE`, `PMS_TARGET_CAPABILITY_INCOMPATIBLE`,

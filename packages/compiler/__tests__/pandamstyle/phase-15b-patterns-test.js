@@ -332,7 +332,7 @@ export const layout = patterns.grid({columns: 9});`);
       expect(validation.ok).toBe(false);
       expect(validation.diagnostics).toContainEqual(
         expect.objectContaining({
-          code: 'PMS_TOKEN_NOT_PUBLIC',
+          code: 'PMS_UNKNOWN_TOKEN',
           context: expect.objectContaining({ tokenId: 'spacing.md' }),
         }),
       );

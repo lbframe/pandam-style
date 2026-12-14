@@ -1013,6 +1013,7 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
           domain: { kind: 'category-index', index: 0 },
         },
         'diagnostics.affected': { rev },
+        'diagnostics.compare': { rev, baseline: { origin: rev, entries: [] } },
         'records.read': {
           rev,
           address: { kind: 'affected', index: 0 },
