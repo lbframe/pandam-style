@@ -143,9 +143,18 @@ names a runtime path. Vite observes an added file under the project root.
 Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
 `removed` against the project root. It observes an added public file and an
 HMR reload, and compiles again after a source edit. Both Rsbuild variants check
-closure of the adapter's native watchers and of Chokidar. These checks cover
-the default `consult` owner and the 200 ms observation windows described in the
+closure of the adapter's native watchers and of Chokidar. The default
+`consult` checks use the 200 ms observation windows described in the
 [executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
+
+With an explicit `materialize-audit` grant, both hosts pass the same
+comparison during an audit write for `roots: ['src']` and `roots: ['.']`.
+The file on disk matches the receipt for the host revision and generation.
+The traces contain no audit or runtime directory paths. In Rsbuild, both
+Watchpack and the adapter's native source watcher exclude compiler output,
+audit, staging, backup, publication state files and their `.tmp` files.
+Same-prefix source paths remain watchable.
+See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-audit-materialization).
 
 ## Rsbuild dev watchFiles placement
 
