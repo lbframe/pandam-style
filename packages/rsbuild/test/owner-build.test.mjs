@@ -497,6 +497,14 @@ test(
     wrapAgentEntry(t, held.wrap);
     let watchCommits = 0;
     const commitFailures = [];
+    function recordFailure(error) {
+      // Snapshot the primitive code before handing the error to Rspack.
+      commitFailures.push({ error, code: error?.diagnostics?.[0]?.code });
+    }
+    function rethrow(error) {
+      recordFailure(error);
+      throw error;
+    }
     let watchCloses = 0;
     const run = await host(fixture, 'production', {
       setup(api) {
@@ -508,25 +516,22 @@ test(
                 ...tap,
                 fn(...args) {
                   watchCommits++;
-                  const rethrow = (error) => {
-                    commitFailures.push(error);
-                    throw error;
-                  };
+                  if (tap.type === 'async') {
+                    const callback = args.pop();
+                    return tap.fn.call(this, ...args, function (...values) {
+                      if (values[0]) recordFailure(values[0]);
+                      return callback.apply(this, values);
+                    });
+                  }
+                  let result;
                   try {
-                    if (tap.type === 'async') {
-                      const callback = args.pop();
-                      return tap.fn.call(this, ...args, function (...values) {
-                        if (values[0]) commitFailures.push(values[0]);
-                        return callback.apply(this, values);
-                      });
-                    }
-                    const result = tap.fn.apply(this, args);
-                    return tap.type === 'promise'
-                      ? result.then(undefined, rethrow)
-                      : result;
+                    result = tap.fn.apply(this, args);
                   } catch (error) {
                     return rethrow(error);
                   }
+                  return tap.type === 'promise'
+                    ? result.then(undefined, rethrow)
+                    : result;
                 },
               };
             },
@@ -554,12 +559,16 @@ test(
         return result.close();
       });
       assert.deepEqual(
-        commitFailures.map((error) => error.diagnostics?.[0]?.code),
+        commitFailures.map(({ code }) => code),
         ['PMS_SESSION_CLOSED'],
-        'structured failure came from the PandamStyle watchRun commit',
+        'PandamStyle watchRun delivered the structured close code',
       );
       assert.equal(run.failures.length, 1);
-      assert.equal(run.failures[0], commitFailures[0]);
+      assert.equal(run.failures[0], commitFailures[0].error);
+      assert.equal(
+        run.failures[0].diagnostics?.[0]?.code,
+        'PMS_SESSION_CLOSED',
+      );
       assert.equal(watchCloses, 1, 'Rspack watch closed once');
       assert.equal(run.compiler.watching, undefined);
       assert.deepEqual(run.warnings, []);

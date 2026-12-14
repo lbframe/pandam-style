@@ -1457,7 +1457,7 @@ reviewedOverrides:
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0010-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Rsbuild registers at Rspack commit. Linux T4.14 observes onCloseBuild during watchRun, lease retention through bridge close and the same structured PMS_SESSION_CLOSED at PandamStyle's commit tap and Rspack failed. T4.4 checks withdrawal while leased, T4.12 exact dev fd recovery, and T4.5(b) release with three entries retained at mode 0500. T3.3 checks revision, serialized requests and attach after close or SIGKILL. T3.1 C1–C6, T3.2 and T3.4 check publication, readable bindings and CSS. T3.2 checks discovery against state and members for default and custom output."
+    reason: "Rsbuild registers at Rspack commit. Linux T4.14 observes onCloseBuild during watchRun and the lease through bridge close. It records the structured PMS_SESSION_CLOSED at commit tap delivery and checks error identity at Rspack failed. T4.4 checks leased withdrawal, T4.12 exact dev fd recovery and T4.5(b) release with three entries retained at mode 0500. T3.3 checks revision, serialized requests and attach after close or SIGKILL. T3.1 C1–C6, T3.2 and T3.4 check publication, bindings and CSS. T3.2 compares discovery with state and members for default and custom output."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/rsbuild/src/index.js
@@ -1469,7 +1469,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: f4eb2399b8380c4df7d199a91264ebbecd63dfa0aafef6b59af5200a984aaa52
+        sha256: e2464609fa1f361d00f28f19cd3a4a2bde3b40e99417f7b7a04720821a80881a
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
       - path: packages/rsbuild/test/owner-build-child.mjs
@@ -1486,7 +1486,7 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-dev.test.mjs
         sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: f4eb2399b8380c4df7d199a91264ebbecd63dfa0aafef6b59af5200a984aaa52
+        sha256: e2464609fa1f361d00f28f19cd3a4a2bde3b40e99417f7b7a04720821a80881a
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
@@ -2451,7 +2451,7 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "Vite validates grants and registers after commit. Linux T4.14 observes ssr closeBundle during HTTP listen and PMS_SESSION_CLOSED from the commit after verified bridge close, still leased at bridge completion. T4.4 checks withdrawal while leased, T4.12 exact dev fd recovery, and T4.5(b) release with three entries retained at mode 0500. T3.3 checks revision, close and SIGKILL. T6.2/T6.3 check placement refusal, envDir restart and publicDir adds. T3.1 C1–C6, T3.2 and T3.4 check publication, state, readable bindings and CSS. Q6 checks SIGINT, lease, stale entries and recovery."
+    reason: "Vite registers with validated grants after commit. Linux T4.14 sees ssr closeBundle during listen. The HTML hook entered before close and listen receive the same PMS_SESSION_CLOSED object after verified bridge close. Lease lasts through bridge closure. T4.4 checks leased withdrawal, T4.12 exact dev fd recovery and T4.5(b) release with three entries at mode 0500. T3.3 checks revision, close and SIGKILL. T6.2/T6.3 check placement refusal, envDir restart and publicDir adds. T3.1 C1–C6, T3.2 and T3.4 check publication, state, bindings and CSS. Q6 checks SIGINT, lease, stale entries and recovery."
     reviewWhen: "When grants, startup, bridge scope, audit exclusion, release order, dev shutdown, watcher behavior, CLI signals or publication evidence change."
     evidence:
       - path: packages/vite/src/index.js
@@ -2459,7 +2459,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: e8b94368a9041fa0ef936dc6ff643ae5ffb69db6f6f0b8c2ba7f98c81953eedf
       - path: packages/vite/test/owner-build-child.mjs
@@ -2472,7 +2472,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, output lease ownership, build or dev rollback or the process fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -2481,7 +2481,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -2490,7 +2490,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 75beb8f81c62bfa6e74c40d548160e72845729e29f99750130f68865c64a6e07
+        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
