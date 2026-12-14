@@ -154,9 +154,15 @@ function frameReader(direction, onFrame) {
   };
 }
 
+const startupPeer = Promise.withResolvers();
+export const startupPeerClosed = startupPeer.promise;
+
 function recordOwnerWire() {
+  let firstPeer = true;
   wrap(net.Server.prototype, 'emit', (event, socket) => {
     if (event !== 'connection') return;
+    const startup = firstPeer;
+    firstPeer = false;
     record('accept');
     let requestId;
     let sessionId;
@@ -175,6 +181,7 @@ function recordOwnerWire() {
     );
     socket.once('close', () => {
       record('peer-closed');
+      if (startup) startupPeer.resolve();
       if (process.connected && (requestId != null || sessionId != null))
         process.send({ peerClosed: true, requestId, sessionId });
     });
