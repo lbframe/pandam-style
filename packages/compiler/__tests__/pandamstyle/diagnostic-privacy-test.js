@@ -28,6 +28,11 @@ beforeAll(() => {
   sharedFixture = openProject('valid');
 });
 
+afterEach(() => {
+  // Observations within a test share the same project and source path.
+  fs.rmSync(sharedFixture.src(file), { force: true });
+});
+
 async function observe(tokenValue, input, tokenVisibility = 'private') {
   const session = sharedFixture.openPublicSession({
     projectId: 'diagnostic-privacy',
