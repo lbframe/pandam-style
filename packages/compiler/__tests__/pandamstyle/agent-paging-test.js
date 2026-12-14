@@ -1257,7 +1257,7 @@ describe('AG-01.1 oversized values inside records (I11, T14)', () => {
     }
   });
 
-  test('a definition failure: a token cycle through a 1,200,000-character name', async () => {
+  test('a definition token cycle remains readable in both views when one address is too long to select', async () => {
     const base = openProject('valid');
     const project = await openAgentProject('valid', {
       definition: definitionWith(base, (definition) => {
@@ -1270,13 +1270,23 @@ describe('AG-01.1 oversized values inside records (I11, T14)', () => {
       for (const view of ['compact', 'detail']) {
         const response = await project.dispatch('check', { rev }, { view });
         expect(response.failure.stage).toBe('bootstrap');
-        const { entry } = await expectWithheld(
-          project,
-          response,
-          { kind: 'diagnostic', index: 0 },
+        checkResponse('check', response);
+        expect(response.withheld).toEqual([]);
+        const [record] = response.result.document.diagnostics;
+        expect(record.code).toBe('PMS_TOKEN_CYCLE');
+        expect(record.context.cycle).toEqual([
+          null,
+          { token: 'spacing.loop' },
+          null,
+        ]);
+        const read = await readRecord(
+          project.dispatch,
           rev,
+          { kind: 'diagnostic', index: 0 },
+          262144,
+          view,
         );
-        expect(entry.code).toBe('PMS_TOKEN_CYCLE');
+        expect(JSON.parse(read.text)).toEqual(record);
       }
     } finally {
       await project.close();
