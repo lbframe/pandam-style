@@ -98,20 +98,20 @@ const forbidden = (i) =>
 const clean = (i) =>
   `export const s${i} = create({ box: { padding: token('spacing.md') } });\n`;
 
-/**
- * Reads a whole list by following the operation's paging, reading every
- * withheld record through `records.read`. Returns the records in order.
- */
 async function readList(project, operation, input, view, limit, inspectPage) {
-  const out = [];
-  // Only the first request is built here. Every later page, and every
-  // withheld record, is reached by following a reference the response
-  // returned (R2).
-  let request = {
+  const first = {
     operation,
     view,
     input: { ...input, page: { offset: 0, limit } },
   };
+  return readListFromReference(project, first, inspectPage);
+}
+
+/** Follows the first request, all continuations and all withheld reads. */
+async function readListFromReference(project, first, inspectPage) {
+  const { operation, view } = first;
+  const out = [];
+  let request = first;
   for (let guard = 0; guard < 10000; guard += 1) {
     const response = checkResponse(
       operation,
@@ -501,6 +501,7 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
         const expectedTotal = declarations.length;
         const digest = (value) => sha256(JSON.stringify(value));
         let checkOffset = 0;
+        const checkReferences = new Map();
         const effectiveLimit = Math.min(limit, pageLimit);
         const records = await readList(
           project,
@@ -512,6 +513,7 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             const offset = checkOffset;
             const returned = Math.min(effectiveLimit, expectedTotal - offset);
             checkOffset += returned;
+            const nextOffset = checkOffset < expectedTotal ? checkOffset : null;
             expect(response).toMatchObject({
               view,
               outcome: 'constraint-violation',
@@ -525,11 +527,30 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
                 limit: effectiveLimit,
                 returned,
                 total: expectedTotal,
-                nextOffset:
-                  offset + returned < expectedTotal ? offset + returned : null,
+                nextOffset,
+                truncated: nextOffset != null,
               },
               withheld: [],
             });
+            const { document, page } = response.result;
+            if (offset > 0)
+              expect(page).toMatchObject({
+                list: 'diagnostics',
+                offset,
+                total: expectedTotal,
+                withheld: [],
+              });
+            const diagnostics =
+              offset === 0 ? document.diagnostics : page.records;
+            expect(diagnostics).toMatchObject(
+              declarations
+                .slice(offset, checkOffset)
+                .map(({ file, code, rule }) => ({
+                  code,
+                  rule,
+                  source: { file },
+                })),
+            );
             const candidateReferences = response.references.filter(
               ({ operation }) => operation === 'diagnostics.candidates',
             );
@@ -538,18 +559,24 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
               requireCheckReference ||
               values.length > inlineLimit ||
               candidateReferences.length > 0
-            )
-              expect(candidateReferences).toEqual([
-                {
-                  operation: 'diagnostics.candidates',
-                  view,
-                  input: {
-                    rev,
-                    domain: { kind: 'from-diagnostic', index: offset, list },
-                    page: { offset: 0, limit: pageLimit },
-                  },
+            ) {
+              expect(candidateReferences).toHaveLength(1);
+              const [reference] = candidateReferences;
+              const { limit: referenceLimit } = reference.input.page;
+              expect(Number.isInteger(referenceLimit)).toBe(true);
+              expect(referenceLimit).toBeGreaterThanOrEqual(1);
+              expect(referenceLimit).toBeLessThanOrEqual(pageLimit);
+              expect(reference).toEqual({
+                operation: 'diagnostics.candidates',
+                view,
+                input: {
+                  rev,
+                  domain: { kind: 'from-diagnostic', index: offset, list },
+                  page: { offset: 0, limit: referenceLimit },
                 },
-              ]);
+              });
+              checkReferences.set(offset, reference);
+            }
             if (offset === 0)
               expect(response.result.document).toMatchObject({
                 schemaVersion: 1,
@@ -656,43 +683,57 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             limit: inlineLimit,
             revision: rev,
           });
-          let offset = record.candidatesQuery.offset;
-          const all = await readList(
-            project,
-            record.candidatesQuery.method,
-            {
+          const verifyCandidatePages = async (first) => {
+            const size = Math.min(first.input.page.limit, pageLimit);
+            let offset = 0;
+            const all = await readListFromReference(
+              project,
+              first,
+              (response) => {
+                const end = Math.min(offset + size, total);
+                const nextOffset = end < total ? end : null;
+                expect(response).toMatchObject({
+                  operation: 'diagnostics.candidates',
+                  view,
+                  outcome: 'success',
+                  identities: {
+                    revision: rev,
+                    designSystem: { systemId: 'domain-parity' },
+                  },
+                  result: {
+                    page: { list: 'candidates', offset, total, withheld: [] },
+                  },
+                  page: {
+                    offset,
+                    limit: size,
+                    returned: end - offset,
+                    total,
+                    nextOffset,
+                    truncated: nextOffset != null,
+                  },
+                  withheld: [],
+                });
+                expect(response.result.page.records).toEqual(
+                  pagedEntries.slice(offset, end),
+                );
+                expect(response.references).toHaveLength(
+                  nextOffset == null ? 0 : 1,
+                );
+                offset = end;
+              },
+            );
+            expect(offset).toBe(total);
+            expect(all).toEqual(pagedEntries);
+          };
+          await verifyCandidatePages({
+            operation: record.candidatesQuery.method,
+            view,
+            input: {
               rev: record.candidatesQuery.revision,
               domain: record.candidatesQuery.domain,
+              page: { offset: record.candidatesQuery.offset, limit },
             },
-            view,
-            limit,
-            (response) => {
-              const returned = Math.min(effectiveLimit, total - offset);
-              const nextOffset = offset + returned;
-              expect(response).toMatchObject({
-                view,
-                outcome: 'success',
-                identities: {
-                  revision: rev,
-                  designSystem: { systemId: 'domain-parity' },
-                },
-                result: {
-                  page: { list: 'candidates', offset, total, withheld: [] },
-                },
-                page: {
-                  offset,
-                  limit: effectiveLimit,
-                  returned,
-                  total,
-                  nextOffset: nextOffset < total ? nextOffset : null,
-                },
-                withheld: [],
-              });
-              offset = nextOffset;
-            },
-          );
-          expect(offset).toBe(total);
-          expect(all).toEqual(pagedEntries);
+          });
           expect(record.candidates).toEqual(isFix ? prefix : []);
           expect(record.candidatesTotal).toBe(isFix ? total : 0);
           expect(record.candidatesTruncated).toBe(isFix && metadata.truncated);
@@ -708,6 +749,8 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
           expect(record.expected.domain).toEqual(
             isFix ? null : { ...metadata, entries: prefix },
           );
+          const reference = checkReferences.get(index);
+          if (reference != null) await verifyCandidatePages(reference);
         }
       } finally {
         await project.close();

@@ -322,3 +322,58 @@ The full compiler selection is the eight-suite command under
 onto #298 at `b80908207c25ebd77ac21cd34abb2d8ff48aa738` includes the Jest
 inventory correction on that branch. The dedicated inventory check is
 `node node_modules/jest/bin/jest.js --runInBand --runTestsByPath tools/pms/__tests__/jest-config-test.js`.
+
+### R1 page slices and emitted candidate references on #309
+
+The R1 replay started from `1484e5811bf4924d08af62da30cf34b0d7e40547`, tree
+`b2bc7862f7dc7587c9b45fbb1e28aaafb7c0217e`. For each response, the test derives
+the offset, number of entries, exact ordered slice and end from the fixture and
+the request's effective page size. A continuation must preserve the operation,
+view, revision, selector and effective page size. The final page must end the
+traversal. The existing verdict, identity, cause, fix and inline-prefix
+assertions still apply in all 18 combinations, including the six shared
+condition/token combinations.
+
+The requested sizes 1, 7 and 256 still read each domain independently. The test
+also follows each `diagnostics.candidates` reference emitted by these `check`
+pages as returned, starting with its revision, view, selector, offset 0 and own
+integer limit between 1 and the view cap. It follows that response's own links
+to the end. A truncated inline list in the nine-entry fixtures requires a
+reference even when the independent size traversal succeeds.
+
+The probes changed only the private Rollup inspection bundle. Each row used the
+same fixture on the original and corrected tests where both results are listed.
+The move probes changed the entries while keeping the envelope counters,
+continuations and concatenation correct. The refusal probe rejected offset 0
+only for the compact link's advertised size 20. The independent compact requests
+at 1, 7 and 256 still completed.
+
+| Probe                                                                             | Original                               | Corrected                                          |
+| --------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------------- |
+| Move the next entry to the first size-1 page, which delivers 2 with `returned: 1` | 4 passed                               | 4 rejected at the first page's slice               |
+| Move the next entry to the first size-7 page, which delivers 8 with `returned: 7` | 4 passed                               | 4 rejected at the first page's slice               |
+| Refuse the emitted compact link at size 20                                        | 6 passed                               | 6 rejected at the linked request's outcome         |
+| Emit a valid compact link at size 7                                               | 6 rejected by the fixed size assertion | 6 passed with 7 entries then 2, at offsets 0 and 7 |
+| Emit a compact link with size 0 or 21                                             | —                                      | 6 rejected for each size                           |
+| Change the size-7 compact link's continuation to size 6                           | —                                      | 4 rejected at the continuation                     |
+| Add a continuation to that link's last page                                       | —                                      | 4 rejected at the last page                        |
+| Reverse the last two entries at size 7                                            | —                                      | 4 rejected at the last page's slice                |
+
+The move and final-order probes cover both nine-entry domains in both views. The
+compact continuation probes used independent requested sizes 1 and 256, so the
+altered size-7 path was reached through the emitted link. The restored bundle
+matched the original byte for byte before the full suite replay.
+
+On KH with Node 22.22.0, Rollup and the eight-suite command under
+[failed-bootstrap parity](#ac3-failed-bootstrap-parity-on-303) passed with 251
+tests. The projection uses #298 at `f5683706e9b5bfbbd91e589434eba962bbfb74ac`.
+Its tree with the original proof was `7d37c0955cf0194fb5d7375f9ef5bf3202a6cada`.
+The projection runs Rollup and both the pagination and inventory suites with
+root-level Jest discovery.
+
+```sh
+node node_modules/jest/bin/jest.js --runInBand \
+  --cacheDirectory "$TMPDIR/jest-projection" --runTestsByPath \
+  packages/compiler/__tests__/pandamstyle/agent-paging-test.js \
+  tools/pms/__tests__/jest-config-test.js
+```
