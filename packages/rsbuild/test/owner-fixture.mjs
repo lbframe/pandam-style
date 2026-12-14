@@ -138,7 +138,7 @@ export async function waitFor(read, description, timeout = 8000) {
 export async function host(
   fixture,
   mode,
-  { options, config, setup, onCloseEntered } = {},
+  { options, config, setup, onCloseEntered, wrapClose } = {},
 ) {
   let compiler;
   const events = [];
@@ -183,17 +183,20 @@ export async function host(
       onEvent: (event) => events.push(event),
       ...options,
     });
-    if (onCloseEntered) {
+    if (onCloseEntered || wrapClose) {
       const setupAdapter = adapter.setup;
-      adapter.setup = (api) =>
-        setupAdapter({
-          ...api,
-          onCloseDevServer: (close) =>
-            api.onCloseDevServer(async () => {
-              onCloseEntered();
-              await close();
-            }),
-        });
+      adapter.setup = (api) => {
+        const observed = { ...api };
+        for (const hook of ['onCloseDevServer', 'onCloseBuild', 'onExit']) {
+          if (!wrapClose && hook !== 'onCloseDevServer') continue;
+          observed[hook] = (close) =>
+            api[hook](async () => {
+              if (hook === 'onCloseDevServer') onCloseEntered?.();
+              await (wrapClose ? wrapClose(hook, close) : close)();
+            });
+        }
+        return setupAdapter(observed);
+      };
     }
     const instance = await createRsbuild({
       cwd: fixture.root,

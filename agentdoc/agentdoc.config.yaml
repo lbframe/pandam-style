@@ -1471,17 +1471,30 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 5a4deefc85850a4aedcc9eb96ac704f1b15bf59758e27976a445d7ba53a81088
+        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
-        sha256: 25ef1def156c5345624805596571afeb53f26f7aafc77bd4c73a572b378cb2c4
+        sha256: 348cc79e6480a3d9b46ee70cf5fd60a1abc2086485c7844e7a9b630851c51b47
       - path: packages/rsbuild/test/owner-fixture.mjs
-        sha256: 827c18a196c6d59c3d4ac058869430aa82dd2ee6aa29fffe8712bb9e4bcb4533
+        sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
       - path: packages/rsbuild/test/owner-build-child.mjs
         sha256: ff954fbbc3ecd0d4df801e7e45215c4b4834652f12d581aae580a4edd5f19cf1
       - path: packages/rsbuild/test/owner-cli-probe.mjs
         sha256: 6d2edb7148f48f09d56d8e903dc62f13d42c0b328fabf81e9cfedd64ffbce9ec
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/rsbuild
+    key: requirement.adr0010-consequences-and-acceptance-evidence
+    value: implemented
+    reason: "Linux T1.3 records one imported marker evaluation per dev and build process with and without attach. T4.13(a) explicitly invalidates the same rejected dev compiler and requires the new failed hook's structured PMS_SESSION_CLOSED code. Each failure leaves the contender free of owner resources and the incumbent attachable at its original revision before close. A new host in the contender process attaches after the output is freed."
+    reviewWhen: "When definition loading, Rspack startup and shutdown, output lease ownership or the process fixture changes."
+    evidence:
+      - path: packages/rsbuild/test/owner-dev.test.mjs
+        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
+      - path: packages/rsbuild/test/owner-build.test.mjs
+        sha256: 348cc79e6480a3d9b46ee70cf5fd60a1abc2086485c7844e7a9b630851c51b47
+      - path: packages/rsbuild/test/owner-fixture.mjs
+        sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
@@ -1492,9 +1505,9 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 5a4deefc85850a4aedcc9eb96ac704f1b15bf59758e27976a445d7ba53a81088
+        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
       - path: packages/rsbuild/test/owner-fixture.mjs
-        sha256: 827c18a196c6d59c3d4ac058869430aa82dd2ee6aa29fffe8712bb9e4bcb4533
+        sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -1505,9 +1518,9 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 5a4deefc85850a4aedcc9eb96ac704f1b15bf59758e27976a445d7ba53a81088
+        sha256: f9540f50d74c6f2bac9fc7813c338c8895751a2ab07fb6e7812481e521a9eac8
       - path: packages/rsbuild/test/owner-fixture.mjs
-        sha256: 827c18a196c6d59c3d4ac058869430aa82dd2ee6aa29fffe8712bb9e4bcb4533
+        sha256: c3032825596eaf7e3b2d2416df1a66f6f5e0a6b3372a41a0efcf972603a9d83b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0010-consequences-and-acceptance-evidence
@@ -1518,7 +1531,7 @@ reviewedOverrides:
       - path: tools/pms/owner-runtime-watch.mjs
         sha256: ca9a6e608cfc2de17a4acaef679bfb6856454eb35cae37b0e74a6bd6e03d5603
       - path: tools/pms/owner-lifecycle.mjs
-        sha256: 8820bc0a6c1a77e921b030936b89be2823ca018b5d2ab0feb315e9cc1a3fd294
+        sha256: d16ee9bfb24b42dfd3dc0867cc57c9141cbabdb3d3851ec641ae039a88cbe869
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
@@ -1531,6 +1544,17 @@ reviewedOverrides:
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
         sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/tooling
+    key: requirement.adr0010-consequences-and-acceptance-evidence
+    value: implemented
+    reason: "T1.3 records imported marker evaluations by host PID. After each T4.13(a) failure, before closing the contender, the fixture compares incumbent registration bytes and lease and endpoint inodes, reads contender fd targets and checks adapter watch handles, pending close hooks and unhandled rejections. Recovery requires same-process reuse."
+    reviewWhen: "When the definition marker, host process fixture or ownership witnesses change."
+    evidence:
+      - path: tools/pms/owner-lifecycle.mjs
+        sha256: d16ee9bfb24b42dfd3dc0867cc57c9141cbabdb3d3851ec641ae039a88cbe869
+      - path: tools/pms/owner-recovery-child.mjs
+        sha256: f3b220c9a6cb9f3dc947fee8355ba42b7bcc6ef8cfed4eda0047b9b07a5348cc
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-normative-json-shape-arch-16
@@ -2447,7 +2471,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 53031e49a4d1b69f3271c78ff2549fddb768653615b9a97ecd75a5c41e1776ba
+        sha256: 99661b306d91c0916fec85674070b0e85c6df8e1645e0a7d8b14e90543134113
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: e8b94368a9041fa0ef936dc6ff643ae5ffb69db6f6f0b8c2ba7f98c81953eedf
       - path: packages/vite/test/owner-build-child.mjs
@@ -2456,11 +2480,20 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
+    reason: "Linux T1.3 records one imported marker evaluation per dev and build process with and without attach. T4.13(a) observes rollback of an overlapping process during an HTTP dev start, a middleware request and a held build. It verifies the incumbent's revision and registration and attaches to a fresh session in the surviving contender process."
+    reviewWhen: "When definition loading, output lease ownership, build or dev rollback or the process fixture changes."
+    evidence:
+      - path: packages/vite/test/agent-owner.test.mjs
+        sha256: 99661b306d91c0916fec85674070b0e85c6df8e1645e0a7d8b14e90543134113
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/vite
+    key: requirement.compiler-api-vite-owner-bridge
+    value: implemented
     reason: "Q6 fixture teardown stops and awaits the CLI before removing the fixture directory, including after an assertion failure."
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 53031e49a4d1b69f3271c78ff2549fddb768653615b9a97ecd75a5c41e1776ba
+        sha256: 99661b306d91c0916fec85674070b0e85c6df8e1645e0a7d8b14e90543134113
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -2469,7 +2502,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 53031e49a4d1b69f3271c78ff2549fddb768653615b9a97ecd75a5c41e1776ba
+        sha256: 99661b306d91c0916fec85674070b0e85c6df8e1645e0a7d8b14e90543134113
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types

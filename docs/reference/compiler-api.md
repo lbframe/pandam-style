@@ -72,6 +72,20 @@ Vite excludes the compiler's audit directory from its watcher.
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
 completed build removes the owner.
+
+On Linux, Vite and Rsbuild dev and production fixtures observe one evaluation
+of a module imported by the design-system definition per host process. Both
+variants enable the bridge. One attaches and checks the host's revision, and
+the other completes without a client.
+
+An overlapping Vite or Rsbuild process for the same output receives
+`output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read
+this result from the Rspack compilation failure. In Vite middleware mode, read
+it from the first request that needs the session. The incumbent remains
+attachable at its original revision. The rejected process can create and serve
+a fresh attached session after the incumbent finishes and frees the output.
+See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
+
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
