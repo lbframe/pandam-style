@@ -2451,7 +2451,7 @@ reviewedOverrides:
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
     value: implemented
-    reason: "Vite registers with validated grants after commit. Linux T4.14 sees ssr closeBundle during listen. The HTML hook entered before close and listen receive the same PMS_SESSION_CLOSED object after verified bridge close. Lease lasts through bridge closure. T4.4 checks leased withdrawal, T4.12 exact dev fd recovery and T4.5(b) release with three entries at mode 0500. T3.3 checks revision, close and SIGKILL. T6.2/T6.3 check placement refusal, envDir restart and publicDir adds. T3.1 C1–C6, T3.2 and T3.4 check publication, state, bindings and CSS. Q6 checks SIGINT, lease, stale entries and recovery."
+    reason: "Vite registers with validated grants. Linux T4.14 sees ssr closeBundle during listen. The shared commit rejects with PMS_SESSION_CLOSED after verified bridge close while the lease is held. Listen and HTML receive that error object. T4.4 checks leased withdrawal, T4.12 dev fd recovery and T4.5(b) release with three entries at mode 0500. T3.3 checks revision, close and SIGKILL. T6.2/T6.3 check placement, envDir restart and publicDir adds. T3.1 C1–C6, T3.2 and T3.4 check publication, state, bindings and CSS. Q6 checks SIGINT, lease, stale entries and recovery."
     reviewWhen: "When grants, startup, bridge scope, audit exclusion, release order, dev shutdown, watcher behavior, CLI signals or publication evidence change."
     evidence:
       - path: packages/vite/src/index.js
@@ -2459,7 +2459,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
+        sha256: 7df88f3eab9fba3043c83919b56852143f8a4e8e869c3cf85dccd310f231f1b1
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: e8b94368a9041fa0ef936dc6ff643ae5ffb69db6f6f0b8c2ba7f98c81953eedf
       - path: packages/vite/test/owner-build-child.mjs
@@ -2472,7 +2472,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, output lease ownership, build or dev rollback or the process fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
+        sha256: 7df88f3eab9fba3043c83919b56852143f8a4e8e869c3cf85dccd310f231f1b1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -2481,7 +2481,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
+        sha256: 7df88f3eab9fba3043c83919b56852143f8a4e8e869c3cf85dccd310f231f1b1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -2490,7 +2490,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 2f8913293e92f8e54496a5ecebf373358e59b5e12dafdcefbfddc78fe328cd35
+        sha256: 7df88f3eab9fba3043c83919b56852143f8a4e8e869c3cf85dccd310f231f1b1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
