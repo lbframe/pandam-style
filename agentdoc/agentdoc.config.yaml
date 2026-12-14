@@ -213,7 +213,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: 4e31e7c695ef699d37cfc4743079bf5990686bf3489f8f57ea5670ffc852b5b3
+        sha256: 0f54e0afd3ba79ae450deffc4656c35a9f0cd6bbd728b6e70ec0031368f59c05
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
         sha256: e830865f88d40f313b45cd8184c1119a0a5143921a84db8f8b942ecf8262e969
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
@@ -232,13 +232,17 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "T3.1c checks three packed F-none envelopes on Linux. Independent filesystem events and snapshots cover the project, runtime and temporary roots. Four write controls per cell require both the event path and the changed snapshot entry."
-    reviewWhen: "When the packed suite, filesystem observer or T3.1c contract changes."
+    reason: "T3.1 checks 32 packed Linux discovery cells against fixture facts and registry declarations. It checks client dispatch, the resolved socket target, request-bound owner closure, config, lease, process and filesystem effects. Every watched directory delivers its own witness events after independent snapshots. T3.1c checks three packed F-none envelopes and four write controls per cell."
+    reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: 4e31e7c695ef699d37cfc4743079bf5990686bf3489f8f57ea5670ffc852b5b3
+        sha256: 0f54e0afd3ba79ae450deffc4656c35a9f0cd6bbd728b6e70ec0031368f59c05
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
-        sha256: 3e3dfdae73bcb2b7b3013b03aeec4ed330b3fb1671ced1e1fa4ad5a3ade85645
+        sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
+      - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
+        sha256: 305ac0fca6a06db23b300af059ec472f7284d73297ee0b4571a4ea254e95e64d
+      - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery-recorder.mjs
+        sha256: c171fe0cd6ce721e94bbedd9f8e9ea66e328ac0598af56fcb592d10cfccd208d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
@@ -2407,7 +2411,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent-client.js
         sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: 4e31e7c695ef699d37cfc4743079bf5990686bf3489f8f57ea5670ffc852b5b3
+        sha256: 0f54e0afd3ba79ae450deffc4656c35a9f0cd6bbd728b6e70ec0031368f59c05
       - path: packages/compiler/rollup.config.mjs
         sha256: 42a3e58b6a968910a879c3de733eec1d520509d3c4a465e7be59d466c37edab4
       - path: packages/compiler/src/api/index.js

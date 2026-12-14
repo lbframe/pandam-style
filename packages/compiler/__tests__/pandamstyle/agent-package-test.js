@@ -18,6 +18,13 @@ const COMPILER = path.resolve(__dirname, '../..');
 const REPO = path.resolve(COMPILER, '../..');
 const FIXTURES = path.join(__dirname, 'fixtures');
 
+const DISCOVERY = `
+import path from 'node:path';
+import * as client from '@pandamstyle/compiler/agent/client';
+const { assertDiscoveryMatrix } = await import(process.argv[2]);
+await assertDiscoveryMatrix('node_modules/.bin/pandamstyle-agent', path.resolve('valid'), client);
+`;
+
 const CONSUMER = `
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -681,6 +688,19 @@ testOnLinux(
         });
       const runtime = path.join(root, 'runtime');
       fs.mkdirSync(runtime, { mode: 0o700 });
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-',
+          path.join(__dirname, 'agent-packed-discovery.mjs'),
+        ],
+        {
+          input: DISCOVERY,
+          cwd: root,
+          timeout: 30000,
+        },
+      );
       execFileSync(
         process.execPath,
         [
