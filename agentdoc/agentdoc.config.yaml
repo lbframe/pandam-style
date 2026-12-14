@@ -201,7 +201,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Source review covers licenses, attribution, derived headers and the package allowlist. T1.3 checks packed dispatch, schema, status and streams. T2.6b covers transport source, stage attempts and bounded stdin. T2.6c probes both streams through shutdown. Linux T2.6 and T2.6a cover three paired envelopes, writer and silent-call traces, live and released leases, and the pipe deadline. Compiler warning emission remains open."
+    reason: "Source review covers licenses, attribution, derived headers and the package allowlist. T1.3 checks packed dispatch, schema, status and streams. T2.6b covers transport source, stage attempts and bounded stdin. T2.5 and T2.6c check both streams. Linux capture controls cover deadlines on pipes and PTYs. T2.6 and T2.6a cover three paired envelopes, writer and silent-call traces, and live and released leases. Compiler warning emission remains open."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
@@ -220,8 +220,10 @@ reviewedOverrides:
         sha256: 865ee3d33225bafc5aabcbec2e3918e2023ab8ee9fe056240543f3df1444a380
       - path: packages/compiler/__tests__/pandamstyle/agent-output-preload.mjs
         sha256: 003be274d07ca6d3245d38dd23457014d84c29b6cceef0499e81888a980e3d91
+      - path: packages/compiler/__tests__/pandamstyle/agent-packed-capture.mjs
+        sha256: 6a4c45ee938cf9d2c1c006323b791d946bad408f3c7bcc9d73df90520c4f7d16
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-output.mjs
-        sha256: 9d67af66857291fe2b769325b903505a5de58eed31710dc63605547aa5efd0c9
+        sha256: 97bb454d5a45b2a4c88552d6f0123c5f3b80c80158d00a6a8f514bd55ac02a09
       - path: packages/compiler/__tests__/pandamstyle/agent-noisy-config.mjs
         sha256: 9fd4eced41843f751c095fc19cca3fdf3459ce739a0fdff55d831087d344b05e
   - fact: requirement-satisfaction
