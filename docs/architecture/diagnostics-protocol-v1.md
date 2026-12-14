@@ -171,6 +171,33 @@ A position identity is evidence only for the same file text. A null identity
 carries no continuity claim. Compare within the owning project and consume the
 current record's fixes on every revision.
 
+`diagnostics.compare` accepts a caller-supplied baseline and returns one record
+per entry, in baseline order. Pass the original revision as `baseline.origin`.
+Each entry carries `id`, `site`, `anchor`, `scope`, `sourceDigest`, `code`
+and `rule`. The comparison
+uses the validated revision in `rev`. It can establish resolution for a
+consumer file analysed by the compiler in a complete accepted revision.
+An observed removal takes precedence, then a refused anchor, an unavailable
+design system, and unavailable evidence. A caller can page the
+comparison by resending the baseline with `page.offset` set to the returned
+`page.nextOffset`. The response never repeats the baseline entries.
+
+Consumer lookups give private and absent tokens the same diagnostic, including
+`PMS_UNKNOWN_TOKEN` with rule `registry.tokens` for a residual `token()` call.
+Without a property, its `expected.domain` lists public tokens for discovery
+and its `use-declared-token` fix has placeholder applicability. Recipe
+provenance uses slots from public recipes only. For a current design system,
+agent consultations carry the revision's public `identities.discovery` and
+use a null registry digest. The agent's `check` document uses a null artifact
+digest. Audit consultations expose availability, coverage and freshness status
+with null byte counts and digests. The materialization receipt retains its
+attestation under its own grant. Generated files and the CLI build report have
+their own publication contracts and still carry their artifact identities.
+
+A consumer token diagnostic that names a property carries a placeholder repair.
+Its discovery list uses the public tokens from the property's allowed
+categories. Use the `expected` selector to page either discovery list.
+
 For these records a `placeholder` describes an edit whose content requires
 validation. Discovery is reported through `expected.domain`, with entries, kind,
 total, truncation and its read selector. A `valid-choice` means the compiler
@@ -243,3 +270,29 @@ Removing mandatory fields or changing coordinate, `ok`, revision, or candidate
 semantics requires a new schema. Consumers must use structured fields rather
 than infer authority from message text, and compiler changes are checked against
 independent authored fixtures.
+
+### Agent envelope codes
+
+The SDK and machine CLI return the `pandamstyle-agent` v1 envelope. Read
+`outcome` and `failure.reason` to handle a failed operation, and use
+`failure.stage` and `failure.retry` for its stage and retry hint. The agent
+layer reports the codes below in `diagnostics[].code`, with `phase: "agent"`
+and `rule` formed from `agent.` and the outcome. A reason can vary within a
+code. The table gives representative reasons.
+
+| Code | Outcome | Meaning and example reasons |
+| --- | --- | --- |
+| `PMS_INVALID_REQUEST` | `invalid-input` | The request fails schema or limit checks, for example `schema-type` or `schema-enum`. A standalone open that cannot find its configuration or definition reports `config-not-found` at `bootstrap`. |
+| `PMS_UNKNOWN_OPERATION` | `invalid-input` | The registry handling the request has no entry for the name (`unknown-operation`). |
+| `PMS_OPERATION_UNSUPPORTED` | `unsupported-capability` | The requested operation or capability is unavailable, for example a registered operation with reason `planned` or a refusal with reason `protocol-version`. |
+| `PMS_ACCESS_DENIED` | `denied-access` | The agent layer refuses access, for example `missing-grant` when the caller lacks the grant required by the operation. |
+| `PMS_CANCELLED` | `cancelled` | Cancellation takes effect before the operation starts (`before-start`). The envelope carries `retry: "same-request"`. |
+| `PMS_INTERNAL` | `internal-error` | The agent layer reports a fault, for example `unclassified` for an unexpected failure. The original exception message is omitted. |
+| `PMS_OWNER_REQUIRED` | `owner-required` | No owner can serve the live operation in the current binding, for example `owner-absent` or `owner-closed`. The envelope carries `retry: "after-refresh"`. |
+| `PMS_CONFIG_LOAD` | `constraint-violation` | Standalone configuration loading fails at `bootstrap` with `config-threw`, `config-not-object` or `config-invalid`. |
+
+The [compiler diagnostic families](#stable-code-families-and-repairs) describe
+compiler and runtime rules. Compiler diagnostics carried in an agent envelope
+keep their original codes. For example, when a definition fails validation
+during bootstrap, `check` can report `PMS_INVALID_DEFINITION` in
+`result.document.diagnostics`.

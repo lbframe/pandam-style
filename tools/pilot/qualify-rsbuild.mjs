@@ -436,9 +436,23 @@ async function isolation() {
   const invalid = states[0].events.findLast(
     (event) => event.kind === 'rejected' && event.diagnostics?.ok === false,
   );
-  const candidateIds = invalid.diagnostics.diagnostics
-    .flatMap((item) => item.candidates ?? [])
-    .map((item) => item.tokenId);
+  const diagnostic = invalid?.diagnostics.diagnostics.find(
+    (item) =>
+      item.code === 'PMS_UNKNOWN_TOKEN' &&
+      item.rule === 'registry.tokens' &&
+      item.context.tokenId === 'spacing.unknown',
+  );
+  assert(
+    diagnostic,
+    'Expected the isolated project to reject the unknown token',
+  );
+  const domain = diagnostic.expected.domain;
+  assert.equal(domain.kind, 'token');
+  assert.equal(domain.scope, 'consumer-visible');
+  assert.equal(domain.complete, true);
+  assert.equal(domain.truncated, false);
+  assert.equal(domain.total, domain.entries.length);
+  const candidateIds = domain.entries.map((entry) => entry.value);
   assert(candidateIds.includes('spacing.onlyA'));
   assert(!candidateIds.includes('spacing.onlyB'));
   assert.equal((await canonical(roots[1])).digest, sets[1].digest);

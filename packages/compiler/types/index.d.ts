@@ -329,7 +329,12 @@ export interface DiagnosticDomain {
     index: number;
     list: 'fix' | 'expected';
   }>;
-  readonly kind: 'value' | 'recipe' | 'variant-axis' | 'variant-value';
+  readonly kind:
+    | 'value'
+    | 'recipe'
+    | 'variant-axis'
+    | 'variant-value'
+    | 'token';
   readonly scope: 'consumer-visible';
   readonly complete: boolean;
   readonly total: number;
