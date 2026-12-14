@@ -7,11 +7,20 @@
 
 import { context } from '../context/handler.js';
 import { query, queryUsages } from '../discovery/handler.js';
-import { auditCompute, auditMaterialize, auditRead } from './audit.js';
+import {
+  auditCompute,
+  auditMaterialize,
+  auditRead,
+  auditReadEvidence,
+} from './audit.js';
 import { check } from './check.js';
 import { describe } from './describe.js';
 import { discover } from './discover.js';
-import { diagnosticsAffected, diagnosticsCandidates } from './lists.js';
+import {
+  diagnosticsAffected,
+  diagnosticsCandidates,
+  diagnosticsCompare,
+} from './lists.js';
 import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
 import { sessionAttach } from './session-attach.js';
@@ -35,9 +44,11 @@ export const HANDLERS = Object.freeze({
   'query.usages': queryUsages,
   context,
   'diagnostics.candidates': diagnosticsCandidates,
+  'diagnostics.compare': diagnosticsCompare,
   'diagnostics.affected': diagnosticsAffected,
   'records.read': recordsRead,
   'audit.read': auditRead,
+  'audit.read.evidence': auditReadEvidence,
   'audit.compute': auditCompute,
   'audit.materialize': auditMaterialize,
 });
