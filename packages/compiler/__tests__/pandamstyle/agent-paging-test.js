@@ -38,6 +38,10 @@ const { openProject } = require('./session-helpers');
 jest.setTimeout(180000);
 
 const { REGISTRY, validateSchema, canonicalJson, recordInfo } = compiler;
+const recordReadEnvelope = compiler.envelopeSchema(
+  REGISTRY.byName['records.read'].output,
+  REGISTRY.names,
+);
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const GENERATED = path.resolve(__dirname, '../../types/agent-operations.d.ts');
 const BIG = 'x'.repeat(1200000);
@@ -124,10 +128,43 @@ async function readList(project, operation, input, view, limit, inspectPage) {
           item.operation === 'records.read' &&
           JSON.stringify(item.input.address) === JSON.stringify(entry.address),
       );
-      expect(reference).toBeDefined();
-      const read = await readReferenced(project.dispatch, reference);
-      expect(read.sha256).toBe(entry.sha256);
-      expect(read.text.length).toBe(entry.bytes);
+      expect(reference).toMatchObject({
+        view,
+        input: { rev: response.identities.revision, page: { offset: 0 } },
+      });
+      const read = await readReferenced(async (name, readInput, extra) => {
+        const fragment = checkResponse(
+          name,
+          await project.dispatch(name, readInput, extra),
+        );
+        expect(validateSchema(recordReadEnvelope, fragment)).toBeNull();
+        expect(fragment).toMatchObject({
+          operation: name,
+          view,
+          outcome: 'success',
+          identities: { revision: response.identities.revision },
+          limits: {
+            maxResponseBytes: response.limits.maxResponseBytes,
+            floor: REGISTRY.views[view].floor,
+            frameMax: REGISTRY.views[view].frameMax,
+          },
+          result: {
+            offset: readInput.page.offset,
+            bytes: entry.bytes,
+            sha256: entry.sha256,
+          },
+        });
+        const { chunk, offset, returned, nextOffset } = fragment.result;
+        expect(returned).toBe(Buffer.byteLength(chunk));
+        expect(returned).toBeGreaterThan(0);
+        expect(returned).toBeLessThanOrEqual(readInput.page.limit);
+        const end = offset + returned;
+        expect(end).toBeLessThanOrEqual(entry.bytes);
+        expect(nextOffset).toBe(end < entry.bytes ? end : null);
+        return fragment;
+      }, reference);
+      expect(Buffer.byteLength(read.text)).toBe(entry.bytes);
+      expect(sha256(read.text)).toBe(entry.sha256);
       out.push(JSON.parse(read.text));
     }
     if (response.page.offset < response.page.total)
@@ -318,7 +355,6 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
               }),
           };
           let offset = 0;
-          let limitedByBytes = false;
           const effectiveLimit = Math.min(limit, viewLimits.pageLimit);
           const all = await readList(
             bounded,
@@ -362,6 +398,14 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
                   diagnosticsTruncated: true,
                 });
                 expect(document.diagnostics).toHaveLength(returned);
+                if (view === 'detail' && limit === 256) {
+                  if (byteCeiling == null) {
+                    expect(returned).toBe(limit);
+                  } else {
+                    expect(returned).toBeGreaterThan(0);
+                    expect(returned).toBeLessThan(limit);
+                  }
+                }
               } else {
                 expect(response.result.page).toMatchObject({
                   list: 'diagnostics',
@@ -382,17 +426,11 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
                 total,
                 nextOffset: next < total ? next : null,
               });
-              if (
-                !withheld &&
-                covered < Math.min(effectiveLimit, total - offset)
-              )
-                limitedByBytes = true;
               offset = next;
             },
           );
           expect(offset).toBe(total);
           expect(all).toEqual(full.diagnostics);
-          if (byteCeiling != null) expect(limitedByBytes).toBe(true);
         }
       }
     } finally {

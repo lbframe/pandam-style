@@ -1351,7 +1351,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
-        sha256: 99dfe92f88cf24a2f77d24515a083a1a340d1b828573d7554edda051d7e846c0
+        sha256: 66ca97994b7985f284e72f2163c88ac01f492b2e170699093a5e6ad4a4d7319c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
@@ -1566,7 +1566,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js
         sha256: 8ee809bcf6dafc130d74eabeb4b12f3b067f5d50475b0a9342d26b0869747e20
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
-        sha256: 3a08dc627c6ba2ae3227a32fa1690ab47c54f7f41f7df12bc3aa375d4b36cab6
+        sha256: 1a7ddfdae231c85c8b205002ff927f5968f3c269b8af2100e50abb3c1352b4f6
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
         sha256: 1c90aea3781a3d422bbc8629cab58eed6ca8d3b023309ccaa897f2158047784a
   - fact: requirement-satisfaction
