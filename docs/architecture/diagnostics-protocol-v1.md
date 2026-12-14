@@ -227,11 +227,13 @@ evaluation of the site's resulting CSS. For a responsive pattern parameter,
 the proof uses the substituted entry and its emitted condition branch. A
 neighboring error can remain after a valid substitution. A candidate may not
 overwrite an existing key or another declaration for the same CSS property
-under the same condition definition. This includes distinct names for the
-same selector or at-rule, across property maps and underscore blocks in one
-namespace or within one pattern parameter. Different properties may still
-share a condition. An unresolved edit site gets a public discovery
-domain and a placeholder.
+under the same condition definition. For `create()`, the compiler compares
+property maps, underscore blocks and literal blocks beginning with `:`, `@`
+or `[` within the edited namespace. It treats arrays and token references as
+declaration values when identifying property maps. Different properties and
+namespaces can share a condition. For patterns, the comparison applies within
+the edited responsive parameter. An unresolved edit site gets a public
+discovery domain and a placeholder.
 An empty substitution domain makes the repair unavailable. An empty public
 vocabulary supports requesting an extension. Each `valid-choice` offers
 `choose-candidate` followed by `edit-source`. Unknown theme accesses using

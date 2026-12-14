@@ -17,7 +17,11 @@
 
 import * as t from '@babel/types';
 import { defineRecipeSelector } from '@pandamstyle/core';
-import { compileStyles, lookupStyleToken } from '../../engine/lowering/styles';
+import {
+  compileStyles,
+  lookupStyleToken,
+  occupiedStyleConditions,
+} from '../../engine/lowering/styles';
 import { createPatternIR } from '../../design-system/patterns/compile';
 import { repairDomainOf } from '../../design-system/registry/snapshot';
 import { evaluateTargets } from '../../targets/evaluate';
@@ -47,6 +51,7 @@ import { isAdmitted, provenanceOf } from '../../semantics/provenance/index';
 import { phase as perfPhase } from '../../observability/metrics';
 
 const CORE_PROPS_LOCAL = '__pmsProps';
+const CREATE_REF_KIND = 'compiler';
 
 function lineOnly(ctx, nodePath) {
   return {
@@ -141,7 +146,7 @@ function compileNamespaces(namespaces, ctx, ds, source, locate) {
     role: 'consumer',
     allowPrivateTokens: false,
     source,
-    refKind: 'compiler',
+    refKind: CREATE_REF_KIND,
     locate,
     options: ctx.options.engineOptions ?? {},
   });
@@ -178,28 +183,13 @@ function isNamedCondition(name) {
   return name !== 'base' && name !== 'default';
 }
 
-// Lowering groups declarations by CSS definition and property. Two distinct
-// condition names can therefore overwrite the same declaration.
-function occupiedConditions({ conditions }, declarations, properties, blocks) {
+// A responsive pattern parameter lowers its entries by CSS definition.
+function occupiedPatternConditions({ conditions }, values) {
   const occupied = new Set();
-  for (const property of properties) {
-    const values = declarations[property];
-    if (values == null || typeof values !== 'object') continue;
-    for (const key of Object.keys(values)) {
-      if (isNamedCondition(key) && Object.hasOwn(conditions, key))
-        occupied.add(conditions[key].definition);
-    }
-  }
-  if (!blocks) return occupied;
-  for (const [key, block] of Object.entries(declarations)) {
-    if (!key.startsWith('_') || block == null || typeof block !== 'object')
-      continue;
-    const name = key.slice(1);
-    if (
-      Object.hasOwn(conditions, name) &&
-      properties.some((property) => Object.hasOwn(block, property))
-    )
+  for (const name of Object.keys(values)) {
+    if (isNamedCondition(name) && Object.hasOwn(conditions, name)) {
       occupied.add(conditions[name].definition);
+    }
   }
   return occupied;
 }
@@ -261,10 +251,17 @@ function createConditionSite(namespaces, ctx, ds, source, context) {
     ? [namespace, `_${condition}`]
     : [namespace, property, condition];
   const styles = namespaces[namespace];
-  const properties = block ? Object.keys(styles[`_${condition}`]) : [property];
+  const properties = new Set(
+    block ? Object.keys(styles[`_${condition}`]) : [property],
+  );
   return {
     keys,
-    occupied: occupiedConditions(ds.registry, styles, properties, true),
+    occupied: occupiedStyleConditions(
+      ds.registry,
+      styles,
+      properties,
+      CREATE_REF_KIND,
+    ),
     compile(name) {
       if (!block) {
         const values = styles[property];
@@ -641,11 +638,9 @@ function transformPatternCall(callPath, ctx, ds) {
           'patterns.constrained-domain',
           ({ parameter, condition }) => ({
             keys: [parameter, condition],
-            occupied: occupiedConditions(
+            occupied: occupiedPatternConditions(
               ds.registry,
-              parameters,
-              [parameter],
-              false,
+              parameters[parameter],
             ),
             compile(name) {
               const values = parameters[parameter];

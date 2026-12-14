@@ -158,6 +158,59 @@ function hasCondition(registry, name) {
   return typeof name === 'string' && Object.hasOwn(registry.conditions, name);
 }
 
+function isBaseCondition(name) {
+  return name === 'base' || name === BASE_CONDITION;
+}
+
+function conditionMapKeys(value, refKind) {
+  return value !== null &&
+    typeof value === 'object' &&
+    tokenPathOf(value, refKind) == null &&
+    !Array.isArray(value)
+    ? Object.keys(value)
+    : [];
+}
+
+function conditionBlockKind(key, value) {
+  if (key.startsWith('_') && value !== null && typeof value === 'object') {
+    return 'named';
+  }
+  if (key.startsWith(':') || key.startsWith('@') || key.startsWith('[')) {
+    return 'literal';
+  }
+  return null;
+}
+
+// A substitution must preserve other declarations that lower to the same
+// condition definition and property in this namespace.
+export function occupiedStyleConditions(registry, styles, properties, refKind) {
+  const occupied = new Set();
+  for (const [key, value] of Object.entries(styles)) {
+    const blockKind = conditionBlockKind(key, value);
+    if (blockKind == null) {
+      if (!properties.has(key)) continue;
+      for (const name of conditionMapKeys(value, refKind)) {
+        if (!isBaseCondition(name) && hasCondition(registry, name)) {
+          occupied.add(registry.conditions[name].definition);
+        }
+      }
+      continue;
+    }
+
+    const name = key.slice(1);
+    if (blockKind === 'named' && !hasCondition(registry, name)) continue;
+    if (
+      value != null &&
+      Object.keys(value).some((prop) => properties.has(prop))
+    ) {
+      occupied.add(
+        blockKind === 'literal' ? key : registry.conditions[name].definition,
+      );
+    }
+  }
+  return occupied;
+}
+
 /**
  * Normalizes a declaration value into { condition, tokenRef|literal } entries.
  * Property-oriented public form ({ base, <cond> }) normalized into blocks (D-05).
@@ -172,48 +225,34 @@ function expandValue(
   diagnose,
   diagnostics,
 ) {
-  if (
-    value !== null &&
-    typeof value === 'object' &&
-    tokenPathOf(value, refKind) == null &&
-    !Array.isArray(value)
-  ) {
-    // An object with no statically named key is not a condition map: it is a
-    // raw value (an object imitating an internal reference, for instance).
-    // Treating it as an empty condition map would silently drop the
-    // declaration, which is exactly the silent exemption P0 forbids.
-    if (Object.keys(value).length === 0) {
-      return [[null, value]];
+  const keys = conditionMapKeys(value, refKind);
+  // Keep raw values, including objects with no statically named keys. An
+  // empty condition map would silently drop the declaration.
+  if (keys.length === 0) return [[null, value]];
+  const entries = [];
+  for (const name of keys) {
+    const base = isBaseCondition(name);
+    if (!base && !hasCondition(registry, name)) {
+      diagnostics.push(
+        diagnose(Codes.UNKNOWN_CONDITION, 'conditions.named-only', () => ({
+          message: `Unknown condition "${name}" on ${property}.`,
+          source,
+          context: {
+            namespace,
+            property,
+            condition: name,
+            conditionPath: [name],
+            admitted:
+              registry.vocabularyDomains?.conditionNames ??
+              Object.keys(registry.conditions),
+          },
+        })),
+      );
+      continue;
     }
-    const entries = [];
-    for (const condName of Object.keys(value)) {
-      const cond =
-        condName === 'base' || condName === 'default'
-          ? BASE_CONDITION
-          : condName;
-      if (cond !== BASE_CONDITION && !hasCondition(registry, cond)) {
-        diagnostics.push(
-          diagnose(Codes.UNKNOWN_CONDITION, 'conditions.named-only', () => ({
-            message: `Unknown condition "${cond}" on ${property}.`,
-            source,
-            context: {
-              namespace,
-              property,
-              condition: condName,
-              conditionPath: [condName],
-              admitted:
-                registry.vocabularyDomains?.conditionNames ??
-                Object.keys(registry.conditions),
-            },
-          })),
-        );
-        continue;
-      }
-      entries.push([cond === BASE_CONDITION ? null : cond, value[condName]]);
-    }
-    return entries;
+    entries.push([base ? null : name, value[name]]);
   }
-  return [[null, value]];
+  return entries;
 }
 
 // Rule of an unsupported property, by its CE-00.1 disposition. Recognition
@@ -470,7 +509,8 @@ export function compileStyles({
       }
       // Author syntax `_hover` (carried over from Panda): named condition resolved
       // to its canonical definition before lowering.
-      if (key.startsWith('_') && value !== null && typeof value === 'object') {
+      const blockKind = conditionBlockKind(key, value);
+      if (blockKind === 'named') {
         const condName = key.slice(1);
         const condDef = hasCondition(registry, condName)
           ? registry.conditions[condName].definition
@@ -520,12 +560,8 @@ export function compileStyles({
         }
         continue;
       }
-      const isConditionBlock =
-        key.startsWith(':') || key.startsWith('@') || key.startsWith('[');
-      if (isConditionBlock) {
-        // Engine condition block: only registered names are admitted
-        // on the consumer side; here the internal normalized form already carries the
-        // canonical definition - public entries go through expandValue.
+      if (blockKind === 'literal') {
+        // Literal blocks already carry the CSS condition definition.
         for (const prop of Object.keys(value)) {
           const lowered = checkValue({
             property: prop,

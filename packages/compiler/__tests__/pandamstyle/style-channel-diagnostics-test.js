@@ -823,6 +823,187 @@ test.each([
   );
 });
 
+async function expectConditionChoices(project, names, remainingCodes) {
+  const diagnostics = await parity(project);
+  const record = diagnostics.find(({ code }) => code === conditionCode);
+  expect(
+    diagnostics.filter((entry) => entry !== record).map(({ code }) => code),
+  ).toEqual(remainingCodes);
+  const expected = names.map((value) => ({ value }));
+  expect(record.candidates).toEqual(expected);
+  const { domain } = record.candidatesQuery;
+  const rev = await project.revision();
+  for (const view of ['compact', 'detail']) {
+    for (const [offset, entry] of expected.entries()) {
+      const reply = await project.dispatch(
+        'diagnostics.candidates',
+        { rev, domain, page: { offset, limit: 1 } },
+        view,
+      );
+      expect(reply.outcome).toBe('success');
+      expect(reply.page.total).toBe(expected.length);
+      expect(reply.result.page.records).toEqual([entry]);
+    }
+  }
+}
+
+async function artifactRules(project) {
+  const { css } = await project.readArtifact();
+  return css.flatMap(({ content }) => content.split('}'));
+}
+
+const literalConditionBlocks = [
+  ':hover',
+  '@media (min-width: 40rem)',
+  '[data-busy]',
+];
+const conditionEdits = [
+  "display: { typo: 'block' }",
+  "_typo: { opacity: 1, display: 'block' }",
+];
+
+test.each(
+  literalConditionBlocks.flatMap((selector) =>
+    conditionEdits.flatMap((edit) => {
+      const literal = `${JSON.stringify(selector)}: { display: 'grid' }`;
+      return [
+        [selector, `${literal}, ${edit}`],
+        [selector, `${edit}, ${literal}`],
+      ];
+    }),
+  ),
+)('preserves the literal CSS condition %s in %s', async (selector, styles) => {
+  const text = `export const sheet = create({ root: { ${styles} } });`;
+  const other =
+    "\nexport const other = create({ root: { display: 'bad-value' } });";
+  await withPage(
+    text + other,
+    async (project) => {
+      await expectConditionChoices(project, ['focus'], ['PMS_FORBIDDEN_VALUE']);
+      const fixed = text.replace('typo:', 'focus:');
+      await project.edit(fixed + other);
+      const remaining = await parity(project);
+      expect(remaining.map(({ code }) => code)).toEqual([
+        'PMS_FORBIDDEN_VALUE',
+      ]);
+      await project.edit(fixed);
+      expect((await project.check()).result.document.ok).toBe(true);
+      const rules = await artifactRules(project);
+      expect(
+        rules.some(
+          (rule) => rule.includes(selector) && /display:\s*grid/.test(rule),
+        ),
+      ).toBe(true);
+      expect(
+        rules.some(
+          (rule) => rule.includes(':focus') && /display:\s*block/.test(rule),
+        ),
+      ).toBe(true);
+    },
+    { definition: { conditions: { aAlias: selector, focus: ':focus' } } },
+  );
+});
+
+test('literal conditions in other properties and namespaces leave aliases available', async () => {
+  const text = `export const sheet = create({
+    root: { ':hover': { opacity: 1 }, display: { typo: 'block' } },
+    sibling: { ':hover': { display: 'grid' } }
+  });`;
+  await withPage(
+    text,
+    async (project) => {
+      await expectConditionChoices(project, ['aAlias'], []);
+      await project.edit(text.replace('typo:', 'aAlias:'));
+      expect((await project.check()).result.document.ok).toBe(true);
+      const rules = await artifactRules(project);
+      for (const declaration of [
+        /opacity:\s*1/,
+        /display:\s*block/,
+        /display:\s*grid/,
+      ]) {
+        expect(
+          rules.some(
+            (rule) => rule.includes(':hover') && declaration.test(rule),
+          ),
+        ).toBe(true);
+      }
+    },
+    { definition: { conditions: { aAlias: ':hover' } } },
+  );
+});
+
+test('an array index is not an occupied CSS condition', async () => {
+  const text =
+    "export const sheet = create({ root: { display: ['grid'], _typo: { display: 'block' } } });";
+  await withPage(
+    text,
+    async (project) => {
+      await expectConditionChoices(project, ['0'], ['PMS_FORBIDDEN_VALUE']);
+      const fixed = text.replace('_typo:', '_0:');
+      await project.edit(fixed);
+      const remaining = await parity(project);
+      expect(remaining.map(({ code }) => code)).toEqual([
+        'PMS_FORBIDDEN_VALUE',
+      ]);
+      await project.edit(fixed.replace("['grid']", "'grid'"));
+      expect((await project.check()).result.document.ok).toBe(true);
+      const rules = await artifactRules(project);
+      expect(
+        rules.some(
+          (rule) => rule.includes(':hover') && /display:\s*block/.test(rule),
+        ),
+      ).toBe(true);
+      expect(
+        rules.some(
+          (rule) => !rule.includes(':hover') && /display:\s*grid/.test(rule),
+        ),
+      ).toBe(true);
+      await project.edit(text.replace("['grid']", "{ 0: 'grid' }"));
+      const [collision] = await parity(project);
+      expect(collision.code).toBe(conditionCode);
+      expect(collision.candidates).toEqual([]);
+    },
+    { definition: { conditions: { '0': ':hover' } } },
+  );
+});
+
+test('a base token reference leaves a condition available for the same property', async () => {
+  const text = `export const sheet = create({ root: {
+    paddingTop: token('spacing.one'),
+    _typo: { paddingTop: token('spacing.two') }
+  } });`;
+  await withPage(
+    text,
+    async (project) => {
+      await expectConditionChoices(project, ['hover'], []);
+      await project.edit(text.replace('typo:', 'hover:'));
+      expect((await project.check()).result.document.ok).toBe(true);
+      const rules = await artifactRules(project);
+      const declarations = rules
+        .map((rule) => ({
+          rule,
+          value: rule.match(/padding-top:\s*(var\([^)]+\))/)?.[1],
+        }))
+        .filter(({ value }) => value != null);
+      const base = declarations.find(({ rule }) => !rule.includes(':hover'));
+      const hover = declarations.find(({ rule }) => rule.includes(':hover'));
+      expect(base?.value).toBeDefined();
+      expect(hover?.value).toBeDefined();
+      expect(base.value).not.toBe(hover.value);
+    },
+    {
+      definition: {
+        tokens: {
+          spacing: {
+            one: { value: '4px', visibility: 'public' },
+            two: { value: '8px', visibility: 'public' },
+          },
+        },
+      },
+    },
+  );
+});
+
 test('pattern proof respects occupied keys and treats a private token as absent', async () => {
   const text =
     "export const sheet = patterns.grid({ columns: { typo: 2, hover: 1 }, gap: { other: token('spacing.syntheticProbe') } });";
