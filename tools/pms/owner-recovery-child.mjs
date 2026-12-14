@@ -190,9 +190,10 @@ async function rsbuild() {
     async invalidate() {
       const compiler = run.compiler;
       assert.ok(compiler.watching);
+      const failureCount = run.failures.length;
       compiler.watching.invalidate();
       const compiled = await waitFor(
-        () => run.failures[1] ?? findRevision('settled'),
+        () => run.failures[failureCount] ?? findRevision('settled'),
         'second watchRun on the same Rspack compiler',
       );
       assert.equal(run.compiler, compiler);
@@ -228,7 +229,7 @@ process.on('message', async (command) => {
   } catch (error) {
     if (command === 'start') rejected = true;
     failure = {
-      code: error.code,
+      diagnosticCode: error.diagnostics?.[0]?.code,
       message: error.message,
       // Rolldown's build rejection wraps the plugin error in `errors`.
       reasons: (error.errors ?? [error]).flatMap(
