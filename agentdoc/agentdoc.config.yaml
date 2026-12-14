@@ -1465,7 +1465,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: f97e2dc9a5353cf2ddb3abbf89edc6d569b7291ae214d5921718164f396bcff5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 6524842cc31fe1fe1a695a8265d7d268d16addd5f8bba804899145cfd2c58c17
+        sha256: 5a4deefc85850a4aedcc9eb96ac704f1b15bf59758e27976a445d7ba53a81088
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1486,7 +1486,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 6524842cc31fe1fe1a695a8265d7d268d16addd5f8bba804899145cfd2c58c17
+        sha256: 5a4deefc85850a4aedcc9eb96ac704f1b15bf59758e27976a445d7ba53a81088
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: 827c18a196c6d59c3d4ac058869430aa82dd2ee6aa29fffe8712bb9e4bcb4533
   - fact: requirement-satisfaction
@@ -1499,7 +1499,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 8fd32031a8896d4eceda08fee100fb96aac5f2c9d7403946dd6bf838785a896b
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 6524842cc31fe1fe1a695a8265d7d268d16addd5f8bba804899145cfd2c58c17
+        sha256: 5a4deefc85850a4aedcc9eb96ac704f1b15bf59758e27976a445d7ba53a81088
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: 827c18a196c6d59c3d4ac058869430aa82dd2ee6aa29fffe8712bb9e4bcb4533
   - fact: requirement-satisfaction
