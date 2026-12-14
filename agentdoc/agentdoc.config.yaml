@@ -1337,7 +1337,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0008-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. This is reviewed protocol implementation evidence, not a fresh conformance test."
+    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. The paging replay records revision-bound diagnostic access in both views."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -1350,6 +1350,8 @@ reviewedOverrides:
         sha256: daccb0ed4494ea2121603f89b68b27b69a9cb8409d5e5df7d927487f43ee528d
       - path: packages/compiler/types/index.d.ts
         sha256: c4c949ea6a84ce70b0119e70f85e84bbf631073759a9e4d514ac94918a9e680d
+      - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
+        sha256: 99dfe92f88cf24a2f77d24515a083a1a340d1b828573d7554edda051d7e846c0
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
@@ -1540,7 +1542,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-field-semantics
     value: implemented
-    reason: "V1 uses explicit nulls, bounded lists, structured repairs and revision, completeness and generation fields. Consultations mask the registry digest. Residual tokens use public discovery. Style channels and spreads use observed sites without causal edges. Condition sites include the public subject. Pattern choices pass policy and targets. Create choices use the lowering forms and exclude occupied conditions for the same property and namespace. Tests cover view parity, bridge v1, pagination, a neighboring error and emitted CSS."
+    reason: "V1 uses explicit nulls, bounded lists, structured repairs and revision, completeness and generation fields. Consultations mask the registry digest. Residual tokens use public discovery. Style channels and spreads use observed sites without causal edges. Condition sites include the public subject. Pattern choices pass policy and targets. Create choices use the lowering forms and exclude occupied conditions for the same property and namespace. Tests cover view parity, bridge v1, pagination of 300 diagnostics, a neighboring error and emitted CSS."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
@@ -1564,7 +1566,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js
         sha256: 4164fabba92dc1d6e5ccb2c40c68a54d715be9a1d07a3f1926b707baf7a8e806
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
-        sha256: 61859f9b3295f7fb44cc26ebe62e9708e3a24cc7c38b43a29595c59e071c2413
+        sha256: 3a08dc627c6ba2ae3227a32fa1690ab47c54f7f41f7df12bc3aa375d4b36cab6
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
         sha256: 1c90aea3781a3d422bbc8629cab58eed6ca8d3b023309ccaa897f2158047784a
   - fact: requirement-satisfaction

@@ -98,7 +98,7 @@ const clean = (i) =>
  * Reads a whole list by following the operation's paging, reading every
  * withheld record through `records.read`. Returns the records in order.
  */
-async function readList(project, operation, input, view, limit) {
+async function readList(project, operation, input, view, limit, inspectPage) {
   const out = [];
   // Only the first request is built here. Every later page, and every
   // withheld record, is reached by following a reference the response
@@ -113,6 +113,7 @@ async function readList(project, operation, input, view, limit) {
       operation,
       await follow(project.dispatch, request),
     );
+    inspectPage?.(response);
     expect(['success', 'constraint-violation']).toContain(response.outcome);
     const page = response.result.page ?? null;
     const records = page?.records ?? response.result.document.diagnostics;
@@ -218,6 +219,182 @@ describe('AG-01.1 compact and detail (AC #8 required check)', () => {
         truncated: false,
       });
       expect(past.outcome).toBe('constraint-violation');
+    } finally {
+      await project.close();
+    }
+  });
+});
+
+describe('AG-06.1 diagnostic availability and verdict under projection', () => {
+  test('300 real diagnostics remain ordered and reachable in both views', async () => {
+    const total = 300;
+    const sources = Array.from({ length: total }, (_, index) => {
+      const file = `src/paging-${String(index).padStart(3, '0')}.jsx`;
+      // The leading error fits the detail record ceiling and is withheld in
+      // compact. A verdict based on the displayed prefix sees no error there.
+      if (index === 0)
+        return {
+          file,
+          text: `${HEADER}export const s = create({ a: { padding: token('spacing.${'x'.repeat(10000)}') } });\n`,
+          code: 'PMS_UNKNOWN_TOKEN',
+          rule: 'registry.tokens',
+          line: 2,
+        };
+      return {
+        file,
+        text: `export const page = <div style={{ color: "red" }} />;\n// ${index}\n`,
+        code: 'PMS_FORBIDDEN_STYLE_CHANNEL',
+        rule: 'profile.closed.style-channel',
+        line: 1,
+      };
+    });
+    const project = await openAgentProject('valid', {
+      prepare: (fixture) => {
+        for (const { file, text } of [...sources].reverse())
+          fs.writeFileSync(fixture.src(file), text);
+      },
+    });
+    try {
+      const rev = await project.revision();
+      await project.session.validate(rev);
+      const completeness = {
+        status: 'complete',
+        scope: 'declared-project',
+        discovery: 'full-discovery',
+        evidence: 'filesystem-scan',
+        resyncRequired: false,
+      };
+      const expected = sources.map(({ file, text, code, rule, line }) => ({
+        code,
+        rule,
+        severity: 'error',
+        source: { file, line },
+        revision: rev,
+        identity: {
+          id: expect.stringMatching(/^[0-9a-f]{64}$/),
+          scope: { kind: 'file', file },
+          sourceDigest: sha256(text),
+        },
+      }));
+      const detailed = await project.session.agentResult(rev, {
+        candidateLimit: REGISTRY.views.detail.candidatesPerDiagnostic,
+      });
+      const identities = detailed.diagnostics.map(({ identity }) => identity);
+      expect(new Set(identities.map((identity) => identity?.id)).size).toBe(
+        total,
+      );
+
+      for (const view of ['compact', 'detail']) {
+        const viewLimits = REGISTRY.views[view];
+        // Check the unpaged SDK result against the fixture before using it
+        // as a whole-record reference for the agent response.
+        const full =
+          view === 'detail'
+            ? detailed
+            : await project.session.agentResult(rev, {
+                candidateLimit: viewLimits.candidatesPerDiagnostic,
+              });
+        expect(full).toMatchObject({
+          revision: rev,
+          ok: false,
+          completeness,
+          diagnosticsTotal: total,
+          diagnosticsTruncated: false,
+          diagnostics: expected,
+        });
+        expect(full.diagnostics.map(({ identity }) => identity)).toEqual(
+          identities,
+        );
+
+        const runs = [[1], [7], [256]];
+        if (view === 'detail') runs.push([256, viewLimits.floor]);
+        for (const [limit, byteCeiling] of runs) {
+          const cap = byteCeiling ?? viewLimits.maxResponseBytes;
+          const bounded = {
+            dispatch: (operation, input, extra) =>
+              project.dispatch(operation, input, {
+                ...extra,
+                maxResponseBytes: cap,
+              }),
+          };
+          let offset = 0;
+          let limitedByBytes = false;
+          const effectiveLimit = Math.min(limit, viewLimits.pageLimit);
+          const all = await readList(
+            bounded,
+            'check',
+            { rev },
+            view,
+            limit,
+            (response) => {
+              expect(response).toMatchObject({
+                view,
+                outcome: 'constraint-violation',
+                failure: { stage: 'execution', reason: 'validation-errors' },
+                identities: {
+                  revision: rev,
+                  designSystem: { systemId: full.designSystem.systemId },
+                },
+                limits: { maxResponseBytes: cap },
+              });
+              const { returned } = response.page;
+              const withheld = offset === 0 && view === 'compact';
+              const addresses = withheld
+                ? [{ kind: 'diagnostic', index: 0 }]
+                : [];
+              expect(response.withheld.map(({ address }) => address)).toEqual(
+                addresses,
+              );
+              expect(
+                response.references
+                  .filter((reference) => reference.operation === 'records.read')
+                  .map((reference) => reference.input.address),
+              ).toEqual(addresses);
+              if (withheld) expect(returned).toBe(0);
+
+              if (offset === 0) {
+                const document = response.result.document;
+                expect(document).toMatchObject({
+                  revision: rev,
+                  ok: false,
+                  completeness,
+                  diagnosticsTotal: total,
+                  diagnosticsTruncated: true,
+                });
+                expect(document.diagnostics).toHaveLength(returned);
+              } else {
+                expect(response.result.page).toMatchObject({
+                  list: 'diagnostics',
+                  offset,
+                  total,
+                });
+                expect(response.result.page.records).toHaveLength(returned);
+              }
+              const covered = returned + addresses.length;
+              expect(covered).toBeGreaterThan(0);
+              expect(covered).toBeLessThanOrEqual(
+                Math.min(effectiveLimit, total - offset),
+              );
+              const next = offset + covered;
+              expect(response.page).toMatchObject({
+                offset,
+                limit: effectiveLimit,
+                total,
+                nextOffset: next < total ? next : null,
+              });
+              if (
+                !withheld &&
+                covered < Math.min(effectiveLimit, total - offset)
+              )
+                limitedByBytes = true;
+              offset = next;
+            },
+          );
+          expect(offset).toBe(total);
+          expect(all).toEqual(full.diagnostics);
+          if (byteCeiling != null) expect(limitedByBytes).toBe(true);
+        }
+      }
     } finally {
       await project.close();
     }
