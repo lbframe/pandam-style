@@ -239,6 +239,40 @@ vocabulary supports requesting an extension. Each `valid-choice` offers
 `choose-candidate` followed by `edit-source`. Unknown theme accesses using
 the same code guide theme discovery without contributing condition candidates.
 
+Pattern diagnostics use the `patterns.constrained-domain` rule and a closed
+`context.problem`. The producer emits public pattern and parameter names when
+known, otherwise null. Rejected names, scalar values and token contents are
+absent from the record. A named responsive condition appears only when the
+registry recognizes it. Position identities require the same file text.
+
+| Code | `context.problem` | `fixes[0].kind` | Discovery or edit |
+| --- | --- | --- | --- |
+| `PMS_UNKNOWN_PATTERN` | `unknown-pattern` | `use-declared-pattern` | Discover the compiler's public `pattern` IDs. The cause is ambiguous between composition and compiler capability. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `argument-count`, `spread-argument` | `use-static-pattern-arguments` | Phase `transform`. `expected.arguments` requires at most one static object and disallows spread. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `parameter-object` | `use-static-pattern-object` | Phase `patterns`. Supply the `static-object` in `expected.form`. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `unknown-parameter` | `use-declared-pattern-parameter` | Discover the pattern's public `pattern-parameter` names. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `parameter-value` | `use-pattern-parameter-domain` | Read the finite `pattern-value` domain. A verified literal substitution is a `valid-choice` in the fix domain. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `spacing-reference` | `use-spacing-token` | Discover public spacing tokens. The caller must choose the reference and establish its source binding. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `empty-condition-map` | `supply-pattern-parameter-value` | Supply a value or a nonempty named-condition map. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `conflicting-base-entries` | `choose-pattern-base-entry` | Keep one intended base entry. |
+
+Parameter failures have an established composition cause. The author-side
+`patternStyles()` errors carry the same producer facts. Page discovery lists
+come from the revision's public snapshot. A missing pattern ID guides discovery
+because changing the pattern can change the layout contract. The spacing list
+does not validate a replacement token reference. An authored reference to a
+private or absent spacing token follows the same `PMS_UNKNOWN_TOKEN` path.
+
+For finite values, a unique direct literal at a resolvable key can yield
+`valid-choice`. The compiler lowers the whole edited call and checks the
+resulting CSS against the declared target policy. An occupied condition
+definition for the same responsive parameter blocks the offer. Indirect values
+and keys, conflicting declarations and a rejected target yield discovery with
+a placeholder. A separate diagnostic in the same file can survive a valid
+substitution. Dynamic inputs rejected by evaluation retain
+`PMS_NON_STATIC_VALUE`. The `fix` and `expected` selectors page the
+respective domains through the same revision-bound operation.
+
 Registry diagnostics in the `definition.tokens.*`, `definition.themes.*`,
 `definition.conditions.*` and `definition.recipes.*` families use the
 `design-system` source label and fixed message templates. Their context names a
@@ -277,6 +311,7 @@ incompatibility.
 | PMS_UNSUPPORTED_PROPERTY, PMS_UNSUPPORTED_PROPERTY_FORM                               | Supported property/longhand form; no arbitrary raw CSS escape. Since CE-02.1 the PMS_UNSUPPORTED_PROPERTY rule is `supported-properties.` followed by `unrecognized` (`context.admitted` lists the admitted properties), `not-admitted`, `alias`, `deprecated` or `platform-extension`, from the name's CE-00.1 disposition (`context.disposition`, `css`, `replacement`, `platform`). Recognition authorizes nothing: platform extensions are rejected under every target profile |
 | PMS_UNKNOWN_CONDITION                                                                 | Named declared condition; choose manifest condition                                                                                      |
 | PMS_INVALID_VARIANT_KEY, PMS_INVALID_VARIANT_VALUE                                    | Declared recipe axis/domain/defaults; choose generated selection                                                                         |
+| PMS_UNKNOWN_PATTERN, PMS_INVALID_PATTERN_PARAMETER                                   | Use the closed pattern problem and the revision's discovery or verified fix domain described above.                                       |
 | PMS_UNSUPPORTED_FEATURE, PMS_NON_STATIC_VALUE                                         | Capability/static expression required; retain false capability or replace unsupported expression                                         |
 | PMS_FORBIDDEN_IMPORT, PMS_FORBIDDEN_STYLE_CHANNEL, PMS_ROLE_VIOLATION                 | Import/channel/role boundary; remove forbidden source or correct author role; do not weaken closed policy                                |
 | PMS_UNVERIFIED_JSX_SPREAD, PMS_UNVERIFIED_PROPS_SOURCE, PMS_UNVERIFIED_PROVENANCE     | Identity proof required; repair not automatically applicable when provenance cannot be demonstrated                                      |

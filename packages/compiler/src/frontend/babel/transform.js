@@ -22,7 +22,10 @@ import {
   lookupStyleToken,
   occupiedStyleConditions,
 } from '../../engine/lowering/styles';
-import { createPatternIR } from '../../design-system/patterns/compile';
+import {
+  createPatternIR,
+  patternDiagnostic,
+} from '../../design-system/patterns/compile';
 import { repairDomainOf } from '../../design-system/registry/snapshot';
 import { evaluateTargets } from '../../targets/evaluate';
 import { pageTargetSources } from '../../targets/project';
@@ -194,15 +197,13 @@ function occupiedPatternConditions({ conditions }, values) {
   return occupied;
 }
 
-function conditionChoices(ctx, ds, compile, occupied) {
+function siteChoices(ctx, ds, values, compile) {
   const resolution = ds.snapshot?.targets;
-  if (ctx.role !== 'page' || resolution == null) return null;
-  const conditions = repairDomainOf(ds.snapshot, { kind: 'condition' });
+  if (ctx.role !== 'page' || resolution == null || values == null) return null;
   const accepted = [];
-  for (const name of conditions) {
-    if (occupied.has(ds.registry.conditions[name].definition)) continue;
+  for (const value of values) {
     try {
-      const result = compile(name);
+      const result = compile(value);
       if (result == null) continue;
       const targets = evaluateTargets({
         resolution,
@@ -213,7 +214,7 @@ function conditionChoices(ctx, ds, compile, occupied) {
         ),
       });
       if (!targets.errors.some((entry) => entry.location?.role === ctx.role))
-        accepted.push(name);
+        accepted.push(value);
     } catch (error) {
       // Rejection by the site validator is evidence against this candidate.
       // A failure to run the validator leaves the original diagnostic intact.
@@ -221,6 +222,18 @@ function conditionChoices(ctx, ds, compile, occupied) {
     }
   }
   return accepted;
+}
+
+function conditionChoices(ctx, ds, compile, occupied) {
+  const conditions =
+    ds.snapshot == null
+      ? null
+      : repairDomainOf(ds.snapshot, { kind: 'condition' });
+  return siteChoices(ctx, ds, conditions, (name) =>
+    occupied.has(ds.registry.conditions[name].definition)
+      ? null
+      : compile(name),
+  );
 }
 
 function conditionDiagnostics(errors, ctx, ds, callPath, scope, rule, siteOf) {
@@ -575,6 +588,74 @@ function compilePattern(
   );
 }
 
+function patternParameterDiagnostics(
+  errors,
+  ctx,
+  ds,
+  argument,
+  parameters,
+  source,
+) {
+  // Substituting one scalar cannot make the whole call pass another IR error.
+  if (errors.length !== 1) return errors;
+  return errors.map((entry) => {
+    if (
+      entry.code !== Codes.INVALID_PATTERN_PARAMETER ||
+      entry.context.problem !== 'parameter-value'
+    ) {
+      return entry;
+    }
+    const { patternId, parameter, condition } = entry.context;
+    const keys = condition == null ? [parameter] : [parameter, condition];
+    const key = conditionKeyPath(argument, keys);
+    const value = key?.parentPath.get('value');
+    if (
+      !value?.isStringLiteral() &&
+      !value?.isNumericLiteral() &&
+      !value?.isBooleanLiteral() &&
+      !value?.isNullLiteral()
+    ) {
+      return entry;
+    }
+    const alternatives =
+      ds.snapshot == null
+        ? null
+        : repairDomainOf(ds.snapshot, { kind: 'pattern', patternId })
+            ?.parameters[parameter]?.values;
+    const named = condition != null && isNamedCondition(condition);
+    const original = parameters[parameter];
+    if (named) {
+      const other = { ...original };
+      delete other[condition];
+      if (
+        occupiedPatternConditions(ds.registry, other).has(
+          ds.registry.conditions[condition].definition,
+        )
+      ) {
+        return entry;
+      }
+    }
+    const validatedValues = siteChoices(ctx, ds, alternatives, (choice) =>
+      compilePattern(
+        patternId,
+        {
+          ...parameters,
+          [parameter]:
+            condition == null ? choice : { ...original, [condition]: choice },
+        },
+        ctx,
+        ds,
+        source,
+      ),
+    );
+    return {
+      ...entry,
+      location: fullLoc(ctx, value),
+      validatedValues,
+    };
+  });
+}
+
 /** Patterns become the same StyleRef ABI as a compiled create() namespace. */
 function transformPatternCall(callPath, ctx, ds) {
   const access = resolveDesignAccess(callPath.get('callee'), ctx, 'patterns');
@@ -582,13 +663,14 @@ function transformPatternCall(callPath, ctx, ds) {
     access?.length === 2 ? access[1] : (access?.slice(1).join('.') ?? '?');
   const args = callPath.get('arguments');
   if (args.length > 1 || args[0]?.isSpreadElement()) {
-    reject(
-      ctx,
-      Codes.INVALID_PATTERN_PARAMETER,
-      `patterns.${patternId}() expects at most one static parameter object.`,
-      callPath,
-      'patterns.constrained-domain',
-      { patternId },
+    ctx.diags.push(
+      patternDiagnostic({
+        problem: args.length > 1 ? 'argument-count' : 'spread-argument',
+        message: 'A pattern call accepts at most one static object argument.',
+        patternId,
+        source: fullLoc(ctx, callPath),
+        phase: 'transform',
+      }),
     );
     return;
   }
@@ -601,7 +683,13 @@ function transformPatternCall(callPath, ctx, ds) {
   // Pattern declarations pass through the same property policy.
   addSemanticUnit(ctx, 'property-domains');
   // Locate parameter/token failures at their authored value, including conditions.
-  const locateParameter = (parameter, condition) => {
+  const locateParameter = (parameter, condition, problem) => {
+    if (problem === 'unknown-pattern')
+      return fullLoc(ctx, callPath.get('callee'));
+    if (problem === 'unknown-parameter') {
+      const key = conditionKeyPath(args[0], [parameter]);
+      return fullLoc(ctx, key ?? args[0] ?? callPath);
+    }
     let valuePath = args[0];
     for (const key of [parameter, condition]) {
       if (key == null || !valuePath?.isObjectExpression()) continue;
@@ -630,7 +718,14 @@ function transformPatternCall(callPath, ctx, ds) {
     if (Array.isArray(err?.diagnostics)) {
       ctx.diags.push(
         ...conditionDiagnostics(
-          err.diagnostics,
+          patternParameterDiagnostics(
+            err.diagnostics,
+            ctx,
+            ds,
+            args[0],
+            parameters,
+            source,
+          ),
           ctx,
           ds,
           callPath,
