@@ -17,8 +17,15 @@
 
 import * as t from '@babel/types';
 import { defineRecipeSelector } from '@pandamstyle/core';
-import { compileStyles } from '../../engine/lowering/styles';
+import {
+  compileStyles,
+  lookupStyleToken,
+  occupiedStyleConditions,
+} from '../../engine/lowering/styles';
 import { createPatternIR } from '../../design-system/patterns/compile';
+import { repairDomainOf } from '../../design-system/registry/snapshot';
+import { evaluateTargets } from '../../targets/evaluate';
+import { pageTargetSources } from '../../targets/project';
 import { diagnostic, Codes } from '../../protocol/diagnostics';
 import {
   toRecipeSpec,
@@ -44,6 +51,7 @@ import { isAdmitted, provenanceOf } from '../../semantics/provenance/index';
 import { phase as perfPhase } from '../../observability/metrics';
 
 const CORE_PROPS_LOCAL = '__pmsProps';
+const CREATE_REF_KIND = 'compiler';
 
 function lineOnly(ctx, nodePath) {
   return {
@@ -130,20 +138,151 @@ function registerRules(pluginPass, injected, callPath) {
  * Compiles an already-evaluated `create({...})` object.
  * Provenance locates each diagnostic inside the page.
  */
-function compileNamespaces(namespaces, ctx, ds) {
-  return perfPhase('policy_ms', () =>
-    compileStyles({
-      registry: ds.registry,
-      varsByToken: ds.varsByToken,
-      namespaces,
-      role: 'consumer',
-      allowPrivateTokens: false,
-      source: ctx.filename,
-      refKind: 'compiler',
-      locate: (ns, prop, cond) => locateOrigin(ctx, ns, prop, cond),
-      options: ctx.options.engineOptions ?? {},
-    }),
+function compileNamespaces(namespaces, ctx, ds, source, locate) {
+  return compileStyles({
+    registry: ds.registry,
+    varsByToken: ds.varsByToken,
+    namespaces,
+    role: 'consumer',
+    allowPrivateTokens: false,
+    source,
+    refKind: CREATE_REF_KIND,
+    locate,
+    options: ctx.options.engineOptions ?? {},
+  });
+}
+
+// A direct key must name one occurrence in the evaluated value. Spreads,
+// computed keys and duplicate keys can obscure which source edit did that.
+function conditionKeyPath(object, keys) {
+  for (const [index, key] of keys.entries()) {
+    if (!object?.isObjectExpression()) return null;
+    const properties = object.get('properties');
+    if (
+      properties.some(
+        (property) =>
+          !property.isObjectProperty() ||
+          property.node.computed ||
+          !['Identifier', 'StringLiteral', 'NumericLiteral'].includes(
+            property.node.key.type,
+          ),
+      )
+    )
+      return null;
+    const matches = properties.filter(
+      ({ node }) => String(node.key.name ?? node.key.value) === key,
+    );
+    if (matches.length !== 1 || matches[0].node.shorthand) return null;
+    object = matches[0];
+    if (index < keys.length - 1) object = object.get('value');
+  }
+  return object.get('key');
+}
+
+function isNamedCondition(name) {
+  return name !== 'base' && name !== 'default';
+}
+
+// A responsive pattern parameter lowers its entries by CSS definition.
+function occupiedPatternConditions({ conditions }, values) {
+  const occupied = new Set();
+  for (const name of Object.keys(values)) {
+    if (isNamedCondition(name) && Object.hasOwn(conditions, name)) {
+      occupied.add(conditions[name].definition);
+    }
+  }
+  return occupied;
+}
+
+function conditionChoices(ctx, ds, compile, occupied) {
+  const resolution = ds.snapshot?.targets;
+  if (ctx.role !== 'page' || resolution == null) return null;
+  const conditions = repairDomainOf(ds.snapshot, { kind: 'condition' });
+  const accepted = [];
+  for (const name of conditions) {
+    if (occupied.has(ds.registry.conditions[name].definition)) continue;
+    try {
+      const result = compile(name);
+      if (result == null) continue;
+      const targets = evaluateTargets({
+        resolution,
+        enhancements: ds.registry.enhancements,
+        sources: pageTargetSources(
+          ctx.filename,
+          Object.entries(result.injected),
+        ),
+      });
+      if (!targets.errors.some((entry) => entry.location?.role === ctx.role))
+        accepted.push(name);
+    } catch (error) {
+      // Rejection by the site validator is evidence against this candidate.
+      // A failure to run the validator leaves the original diagnostic intact.
+      if (!Array.isArray(error?.diagnostics)) return null;
+    }
+  }
+  return accepted;
+}
+
+function conditionDiagnostics(errors, ctx, ds, callPath, scope, rule, siteOf) {
+  const binding = moduleCallBinding(callPath);
+  const argument = callPath.get('arguments')[0];
+  return errors.map((entry) => {
+    if (entry.code !== Codes.UNKNOWN_CONDITION || entry.rule !== rule)
+      return entry;
+    const { keys, compile, occupied } = siteOf(entry.context);
+    const key = conditionKeyPath(argument, keys);
+    return {
+      ...entry,
+      location: fullLoc(ctx, key ?? callPath),
+      ...(key == null
+        ? {}
+        : {
+            anchorPath: binding == null ? null : [scope, binding, ...keys],
+            validatedValues: conditionChoices(ctx, ds, compile, occupied),
+          }),
+    };
+  });
+}
+
+function createConditionSite(namespaces, ctx, ds, source, context) {
+  const { namespace, property, condition } = context;
+  const block = property == null;
+  const keys = block
+    ? [namespace, `_${condition}`]
+    : [namespace, property, condition];
+  const styles = namespaces[namespace];
+  const properties = new Set(
+    block ? Object.keys(styles[`_${condition}`]) : [property],
   );
+  return {
+    keys,
+    occupied: occupiedStyleConditions(
+      ds.registry,
+      styles,
+      properties,
+      CREATE_REF_KIND,
+    ),
+    compile(name) {
+      if (!block) {
+        const values = styles[property];
+        if (!isNamedCondition(name) || Object.hasOwn(values, name)) return null;
+        return compileNamespaces(
+          { [namespace]: { [property]: { [name]: values[condition] } } },
+          ctx,
+          ds,
+          source,
+        );
+      }
+      const key = `_${name}`;
+      if (Object.hasOwn(styles, key)) return null;
+      return compileNamespaces(
+        { [namespace]: { [key]: styles[`_${condition}`] } },
+        ctx,
+        ds,
+        source,
+      );
+    },
+  };
 }
 
 function reject(ctx, code, message, nodePath, rule, context = {}) {
@@ -248,12 +387,28 @@ function transformCreateCall(callPath, ctx, ds) {
   // The verdict of every declaration depends on the effective property
   // domains, whether it passes or fails: recorded before compiling.
   addSemanticUnit(ctx, 'property-domains');
+  const source = fullLoc(ctx, callPath);
   let result;
   try {
-    result = compileNamespaces(namespaces, ctx, ds);
+    result = perfPhase('policy_ms', () =>
+      compileNamespaces(namespaces, ctx, ds, source, (ns, prop, cond) =>
+        locateOrigin(ctx, ns, prop, cond),
+      ),
+    );
   } catch (err) {
     if (err != null && Array.isArray(err.diagnostics)) {
-      ctx.diags.push(...err.diagnostics);
+      ctx.diags.push(
+        ...conditionDiagnostics(
+          err.diagnostics,
+          ctx,
+          ds,
+          callPath,
+          'create',
+          'conditions.named-only',
+          (context) =>
+            createConditionSite(namespaces, ctx, ds, source, context),
+        ),
+      );
       return;
     }
     throw err;
@@ -375,6 +530,51 @@ function checkPatternInputs(argumentPath, ctx) {
   return valid;
 }
 
+function compilePattern(
+  patternId,
+  parameters,
+  ctx,
+  ds,
+  source,
+  { locate, condition } = {},
+) {
+  const ir = createPatternIR(patternId, parameters, {
+    registry: ds.registry,
+    refKind: 'compiler',
+    source,
+    locate,
+  });
+  let declarations = ir.declarations;
+  if (condition != null) {
+    // The probe supplies one responsive entry. Only its emitted branch
+    // belongs to the site, even when the pattern also supplies defaults.
+    declarations = {};
+    for (const [property, values] of Object.entries(ir.declarations)) {
+      if (
+        values != null &&
+        typeof values === 'object' &&
+        Object.hasOwn(values, condition)
+      )
+        declarations[property] = { [condition]: values[condition] };
+    }
+    if (Object.keys(declarations).length === 0) return null;
+  }
+  const parameterFor = {
+    alignItems: 'align',
+    justifyContent: 'justify',
+    gridTemplateColumns: 'columns',
+  };
+  return compileNamespaces(
+    { pattern: declarations },
+    ctx,
+    ds,
+    source,
+    locate &&
+      ((_namespace, property, condition) =>
+        locate(parameterFor[property] ?? property, condition)),
+  );
+}
+
 /** Patterns become the same StyleRef ABI as a compiled create() namespace. */
 function transformPatternCall(callPath, ctx, ds) {
   const access = resolveDesignAccess(callPath.get('callee'), ctx, 'patterns');
@@ -416,29 +616,10 @@ function transformPatternCall(callPath, ctx, ds) {
     }
     return fullLoc(ctx, valuePath ?? callPath);
   };
+  const source = fullLoc(ctx, callPath);
   try {
-    const ir = createPatternIR(patternId, parameters, {
-      registry: ds.registry,
-      refKind: 'compiler',
-      source: fullLoc(ctx, callPath),
+    const result = compilePattern(patternId, parameters, ctx, ds, source, {
       locate: locateParameter,
-    });
-    const parameterFor = {
-      alignItems: 'align',
-      justifyContent: 'justify',
-      gridTemplateColumns: 'columns',
-    };
-    const result = compileStyles({
-      registry: ds.registry,
-      varsByToken: ds.varsByToken,
-      namespaces: { pattern: ir.declarations },
-      role: 'consumer',
-      allowPrivateTokens: false,
-      refKind: 'compiler',
-      source: ctx.filename,
-      locate: (_namespace, property, condition) =>
-        locateParameter(parameterFor[property] ?? property, condition),
-      options: ctx.options.engineOptions ?? {},
     });
     registerRules(ctx.pluginPass, result.injected, callPath);
     callPath.replaceWith(
@@ -447,17 +628,45 @@ function transformPatternCall(callPath, ctx, ds) {
     ctx.used = true;
   } catch (err) {
     if (Array.isArray(err?.diagnostics)) {
-      ctx.diags.push(...err.diagnostics);
+      ctx.diags.push(
+        ...conditionDiagnostics(
+          err.diagnostics,
+          ctx,
+          ds,
+          callPath,
+          'pattern',
+          'patterns.constrained-domain',
+          ({ parameter, condition }) => ({
+            keys: [parameter, condition],
+            occupied: occupiedPatternConditions(
+              ds.registry,
+              parameters[parameter],
+            ),
+            compile(name) {
+              const values = parameters[parameter];
+              if (!isNamedCondition(name) || Object.hasOwn(values, name))
+                return null;
+              return compilePattern(
+                patternId,
+                { [parameter]: { [name]: values[condition] } },
+                ctx,
+                ds,
+                source,
+                { condition: name },
+              );
+            },
+          }),
+        ),
+      );
       return;
     }
     throw err;
   }
 }
 
-function recipeAxisAnchor(callPath, axis) {
+function moduleCallBinding(callPath) {
   const declaration = callPath.parentPath;
   if (
-    typeof axis !== 'string' ||
     !declaration.isVariableDeclarator() ||
     declaration.node.init !== callPath.node ||
     !declaration.get('id').isIdentifier() ||
@@ -465,7 +674,14 @@ function recipeAxisAnchor(callPath, axis) {
     !['const', 'let'].includes(declaration.parentPath.node.kind)
   )
     return null;
-  return ['recipe', declaration.node.id.name, axis];
+  return declaration.node.id.name;
+}
+
+function recipeAxisAnchor(callPath, axis) {
+  const binding = moduleCallBinding(callPath);
+  return binding == null || typeof axis !== 'string'
+    ? null
+    : ['recipe', binding, axis];
 }
 
 function selectionAlternatives(select, selection, error) {
@@ -717,22 +933,21 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
     return;
   }
   const tokenId = evaluated;
-  addSemanticUnit(ctx, `token:${tokenId}`);
-  addSemanticUnit(ctx, 'runtime-identity');
-  const varRef = ds.varsByToken[tokenId];
+  const entry = lookupStyleToken(ds.registry, tokenId, 'consumer');
+  const varRef = entry == null ? null : ds.varsByToken[tokenId];
   if (varRef == null) {
-    ctx.diags.push(
-      diagnostic({
-        code: Codes.UNKNOWN_TOKEN,
-        phase: 'transform',
-        message: `Unknown token: ${tokenId}.`,
-        source: fullLoc(ctx, callPath),
-        rule: 'registry.tokens',
-        context: { tokenId, systemId: ds.registry.systemId },
-      }),
+    reject(
+      ctx,
+      Codes.UNKNOWN_TOKEN,
+      `Unknown token: ${tokenId}.`,
+      callPath,
+      'registry.tokens',
+      { tokenId, systemId: ds.registry.systemId },
     );
     return;
   }
+  addSemanticUnit(ctx, `token:${tokenId}`);
+  addSemanticUnit(ctx, 'runtime-identity');
   callPath.replaceWith(t.stringLiteral(varRef));
   ctx.used = true;
 }

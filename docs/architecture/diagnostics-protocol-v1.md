@@ -164,22 +164,96 @@ The selected page diagnostics below carry additive `cause`, `fixes`, `next`,
 `identity` and `relations` fields. The contract is selected by code and rule.
 Consumers can use `fixes` when present and treat a record without that field as
 a legacy diagnostic. `relations` is empty pending producer evidence for a causal
-edge. A structural identity names a bound import or module-scope recipe axis.
+edge. A structural identity names a bound import, a module-scope recipe axis,
+or a unique condition key in a module-scope `create()` or pattern initializer.
 Changing an import request changes its ID and preserves its site when the
 declared bindings stay the same. Changing a bound recipe axis changes the site.
-A position identity is evidence only for the same file text. A null identity
-carries no continuity claim. Compare within the owning project and consume the
-current record's fixes on every revision.
+A position identity is evidence only for the same file text. Unknown conditions
+in property maps, underscore blocks and pattern parameters include the public
+diagnostic subject in a position site, distinguishing entries at the same
+source location. A null identity carries no continuity claim. Compare within
+the owning project and consume the current record's fixes on every revision.
 
-For these records a `placeholder` describes an edit whose content requires
-validation. Discovery is reported through `expected.domain`, with entries, kind,
-total, truncation and its read selector. A `valid-choice` means the compiler
-accepted each offered substitution at the diagnosed site. A caller can page both
-lists using `diagnostics.candidates` with
+`diagnostics.compare` accepts a caller-supplied baseline and returns one record
+per entry, in baseline order. Pass the original revision as `baseline.origin`.
+Each entry carries `id`, `site`, `anchor`, `scope`, `sourceDigest`, `code`
+and `rule`. The comparison
+uses the validated revision in `rev`. It can establish resolution for a
+consumer file analysed by the compiler in a complete accepted revision.
+An observed removal takes precedence, then a refused anchor, an unavailable
+design system, and unavailable evidence. A caller can page the
+comparison by resending the baseline with `page.offset` set to the returned
+`page.nextOffset`. The response never repeats the baseline entries.
+
+Consumer lookups give private and absent tokens the same diagnostic, including
+`PMS_UNKNOWN_TOKEN` with rule `registry.tokens` for a residual `token()` call.
+Without a property, its `expected.domain` lists public tokens for discovery
+and its `use-declared-token` fix has placeholder applicability. Recipe
+provenance uses slots from public recipes only. For a current design system,
+agent consultations carry the revision's public `identities.discovery` and
+use a null registry digest. The agent's `check` document uses a null artifact
+digest. Audit consultations expose availability and coverage with null byte
+counts and digests. The materialization receipt retains its attestation under
+its own grant. Generated files and the CLI build report retain their artifact
+identities and are governed by host filesystem permissions.
+
+A consumer token diagnostic that names a property carries a placeholder repair.
+Its discovery list uses the public tokens from the property's allowed
+categories. Use the `expected` selector to page either discovery list.
+
+For these consumer records a `placeholder` describes an edit whose content
+requires validation. Discovery is reported through `expected.domain`, with
+entries, kind, total, truncation and its read selector. A `valid-choice` means
+the compiler accepted each offered substitution at the diagnosed site. A caller
+can page both lists using `diagnostics.candidates` with
 `{ kind: 'from-diagnostic', index, list: 'expected' | 'fix' }` and the owning
 revision. The legacy selector without `list` still selects a token category. The
 first fix supplies the compatibility `repair` and substitution prefix.
 Validation at a site grants no source-edit capability, and `autofix` stays null.
+
+The closed style-channel rule exposes `remove-the-channel` as a placeholder
+in both `imports` and `coverage`. Its target identifies the stylesheet request
+and loading form or the rejected JSX attribute. Attribute sites and stylesheet
+loads without bindings use position identities. An unverified JSX spread also
+uses a position identity. Its cause is ambiguous between composition and
+compiler capability. It offers the `spread-proven-props` placeholder without
+claiming a causal relation to another diagnostic.
+
+An unknown condition in a property map, underscore block or responsive pattern
+parameter carries the consumer file, role and local coverage. A unique authored
+key can yield a `condition` fix domain. Its candidates come from the public
+snapshot and must pass the applicable style or pattern checks and the target
+evaluation of the site's resulting CSS. For a responsive pattern parameter,
+the proof uses the substituted entry and its emitted condition branch. A
+neighboring error can remain after a valid substitution. A candidate may not
+overwrite an existing key or another declaration for the same CSS property
+under the same condition definition. For `create()`, the compiler compares
+property maps, underscore blocks and literal blocks beginning with `:`, `@`
+or `[` within the edited namespace. It treats arrays and token references as
+declaration values when identifying property maps. Different properties and
+namespaces can share a condition. For patterns, the comparison applies within
+the edited responsive parameter. An unresolved edit site gets a public
+discovery domain and a placeholder.
+An empty substitution domain makes the repair unavailable. An empty public
+vocabulary supports requesting an extension. Each `valid-choice` offers
+`choose-candidate` followed by `edit-source`. Unknown theme accesses using
+the same code guide theme discovery without contributing condition candidates.
+
+Registry diagnostics in the `definition.tokens.*`, `definition.themes.*`,
+`definition.conditions.*` and `definition.recipes.*` families use the
+`design-system` source label and fixed message templates. Their context names a
+closed field and may identify declarations through canonical addresses.
+The registry can know these addresses before a design system builds. To use
+one with `describe`, first obtain a current revision with a design system.
+A missing, ambiguous or oversized address is `null`.
+
+A private token or recipe is represented as
+`{ kind, visibility: 'private', ordinal }`. The ordinal is zero-based among
+private declarations of that kind in canonical address order, including
+declarations without metadata. It describes only the current definition.
+Cycle evidence includes at most 16 references and an exact `cycleLength`,
+counting the closing entry. Definition fixes are unavailable to a consumer
+and offer no candidate edits.
 
 ## Stable code families and repairs
 
@@ -236,6 +310,17 @@ not a file. Post-publication audit cannot rewrite an immutable committed report.
 Coverage reports and build reports are separate, versioned documents; a
 reference to one does not imply that it has been materialized. No background
 work is implied by a result reference.
+
+`audit.read.evidence` returns the two anchored locations of a validated current
+revision. It reports public filesystem facts, `stale / revision-invalid` for
+a regular file on an invalid revision, and `indeterminate / private-evidence`
+where comparing a regular file requires private bytes. `audit.read` returns a
+global `unsupported-capability` with `PMS_OPERATION_UNSUPPORTED`, reason
+`private-evidence`, retry `never` and a null result if either location is
+indeterminate. Both consultation operations stop before byte comparison.
+Discover the additive operation on the current owner and stop if unavailable,
+including `invalid-input / unknown-operation` on targeted discovery. See
+[AG-06.1 N4](ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
 
 Additive optional context/extensions/new codes are allowed in v1. Consumers
 ignore unknown optional fields but reject unsupported document/schema versions.

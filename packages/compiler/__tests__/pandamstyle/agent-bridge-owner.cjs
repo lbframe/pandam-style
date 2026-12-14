@@ -76,7 +76,7 @@ const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
   });
   // Exit without closing: only the bridge's exit handler cleans up.
   process.on('SIGUSR2', () => process.exit(0));
-  // The parent may signal the owner as soon as it reads this line.
+  // The parent can signal immediately after it reads this readiness line.
   print({
     owner: true,
     started: bridge.started,
