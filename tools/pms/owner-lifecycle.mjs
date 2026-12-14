@@ -324,7 +324,11 @@ async function withOwnerProcess(t, fixture, framework, mode, run) {
             response.failure?.message,
           );
         } else if (expected === 'PMS_SESSION_CLOSED') {
-          assert.match(response.failure?.message ?? '', /PMS_SESSION_CLOSED/);
+          assert.equal(
+            response.failure?.diagnosticCode,
+            expected,
+            'watchRun failure code',
+          );
         } else {
           assert.equal(response.failure, undefined, response.failure?.message);
         }
@@ -492,22 +496,27 @@ export async function verifyCommitRecovery(t, input, options, framework, mode) {
     await checkOwner(fixture, revision);
     await withOwnerProcess(t, fixture, framework, mode, async (contender) => {
       assert.notEqual(contender.pid, owner.pid);
-      await contender.request('start', 'output-owned');
-      const targets = await descriptors(contender.pid);
-      const endpointFds = await socketFds(`/${incumbent.endpoint}`);
-      for (const resource of new Set([...incumbent.owned, ...endpointFds]))
-        assert.ok(
-          !targets.includes(resource),
-          `contender retained ${resource}`,
-        );
-      await assertIncumbent(fixture, owner.pid, incumbent);
 
-      if (framework === 'rsbuild' && mode === 'dev')
+      async function assertRejectedContender() {
+        const targets = await descriptors(contender.pid);
+        const endpointFds = await socketFds(`/${incumbent.endpoint}`);
+        for (const resource of new Set([...incumbent.owned, ...endpointFds]))
+          assert.ok(
+            !targets.includes(resource),
+            `contender retained ${resource}`,
+          );
+        await assertIncumbent(fixture, owner.pid, incumbent);
+        // A fresh client exercises the original registration and listener.
+        assert.deepEqual(await hostRevision(fixture, ready), revision);
+        await checkOwner(fixture, revision);
+      }
+
+      await contender.request('start', 'output-owned');
+      await assertRejectedContender();
+      if (framework === 'rsbuild' && mode === 'dev') {
         await contender.request('invalidate', 'PMS_SESSION_CLOSED');
-      // Check with a fresh client so a cached connection cannot hide damage
-      // to the registration or listener.
-      assert.deepEqual(await hostRevision(fixture, ready), revision);
-      await checkOwner(fixture, revision);
+        await assertRejectedContender();
+      }
       await contender.request('close');
       await assertIncumbent(fixture, owner.pid, incumbent);
       await checkOwner(fixture, revision);

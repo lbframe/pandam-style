@@ -317,13 +317,18 @@ test(
 
     const compiler = competing.run.compiler;
     assert.ok(compiler.watching);
+    const failureCount = competing.run.failures.length;
     compiler.watching.invalidate();
     const second = await waitFor(
-      () => competing.run.failures[1],
+      () => competing.run.failures[failureCount],
       'a second watchRun on the same compiler',
     );
     assert.equal(competing.run.compiler, compiler);
-    assert.match(second.message, /PMS_SESSION_CLOSED/);
+    assert.equal(
+      second.diagnostics?.[0]?.code,
+      'PMS_SESSION_CLOSED',
+      'watchRun failure code',
+    );
     assert.equal(settled(competing.run).length, 0);
     await competing.server.close();
     competing.run.restoreSignals();
