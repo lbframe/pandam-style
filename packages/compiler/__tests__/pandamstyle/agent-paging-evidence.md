@@ -268,3 +268,57 @@ undercounting the chunk by one byte, ending the read early and returning an
 incorrect digest each caused all six cases to fail. Capping chunks at 128 bytes
 passed all six cases. The original bundle was restored and compared byte for
 byte before running the unmodified suites.
+
+## AC3 nine-entry variant and opacity domains
+
+The Project Service replay on
+[#307](https://github.com/lbframe/pandam-style/pull/307) at
+`77b65533f60a4e708a4a8cab48bfd928b2291a13`, tree
+`8fc0ae2102d06d6ca87f250fc40ff7dd4940105d`, used two real projects with one
+diagnostic each. The permanent cases exercise
+[§3.11](../../../../docs/architecture/ag-06.1-actionable-diagnostics.md#311-pagination-verdict-and-completeness)
+and
+[§6.6](../../../../docs/architecture/ag-06.1-actionable-diagnostics.md#66-view-parity)
+in the [paging suite](agent-paging-test.js).
+
+| Source declaration     | Diagnostic and selector                               | Order in the inline prefix and full pages                                        |
+| ---------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `badge.tone` variants  | `PMS_INVALID_VARIANT_VALUE` · `variant-value` / `fix` | `zulu`, `alpha`, `tango`, `bravo`, `sierra`, `charlie`, `romeo`, `delta`, `echo` |
+| `opacity` value domain | `PMS_FORBIDDEN_VALUE` · `value` / `expected`          | `0.75`, `0`, `1`, `0.125`, `0.625`, `0.25`, `0.875`, `0.375`, `0.5`              |
+
+Each order comes from the fixture's declaration. The compact prefix has eight
+entries and is truncated. The detail prefix has nine entries and is complete.
+Each view reports nine domain entries. Each starts reading at offset 0 and
+returns all nine entries through the revision-bound selector. At requested sizes
+1, 7 and 256, the candidate pages contain nine single entries, seven plus two
+entries, and all nine in one page, respectively. Compact applies its page limit
+of 20 to the request for 256. The `check` verdict remains `constraint-violation`
+with `ok: false`, complete declared coverage, and one diagnostic. The fixtures
+specify the diagnostic identity, cause, fix, next steps and relations
+independently of both responses.
+
+Each counterexample changed one production source in the private export, rebuilt
+the Rollup inspection bundle and ran the two cases with their six view/size
+combinations. The source was restored after each run.
+
+| Mutation                                                       | Rejected cases | Assertion                                      |
+| -------------------------------------------------------------- | -------------- | ---------------------------------------------- |
+| Drop the diagnostic before either view projects it             | 12             | Check verdict reason and page total            |
+| Drop the ninth domain value before either view projects it     | 12             | Fix total for variants, page total for opacity |
+| Replace the first inline entry with the second                 | 12             | Exact inline entries                           |
+| Replace the first paged entry with the second                  | 12             | Exact paged entries                            |
+| Omit the candidate reference when the inline list is truncated | 6 compact      | Check reference with the exact selector        |
+
+```sh
+(cd packages/compiler && ../../node_modules/.bin/rollup --config rollup.config.mjs)
+node node_modules/jest/bin/jest.js --runInBand --roots packages/compiler \
+  --cacheDirectory "$TMPDIR/jest" --runTestsByPath \
+  packages/compiler/__tests__/pandamstyle/agent-paging-test.js \
+  --testNamePattern 'diagnostic domain parity for nine (variant|opacity) values'
+```
+
+The full compiler selection is the eight-suite command under
+[failed-bootstrap parity](#ac3-failed-bootstrap-parity-on-303). The projection
+onto #298 at `b80908207c25ebd77ac21cd34abb2d8ff48aa738` includes the Jest
+inventory correction on that branch. The dedicated inventory check is
+`node node_modules/jest/bin/jest.js --runInBand --runTestsByPath tools/pms/__tests__/jest-config-test.js`.
