@@ -14,6 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { capture, captureTimeout } from './agent-packed-capture.mjs';
+import { digestIdentities } from './agent-packed-discovery-recorder.mjs';
 import { assertNoWrites, observe } from './agent-packed-no-writes.mjs';
 import { assertEnvelope } from './agent-packed-output.mjs';
 import compiler from '../../../../.pms-test-support/compiler-inspection.cjs';
@@ -83,7 +84,29 @@ const ownerCode = `
       assert.equal(owner.started, true);
     }
     const stopping = Promise.race([once(process, 'message'), once(process, 'disconnect')]);
-    process.send({ sessionId: session.sessionId, name: owner?.name ?? null });
+    const { revision } = await session.current();
+    let identities;
+    if (fixture === 'F-live') {
+      // Take the reference at the Project Service boundary, before any client
+      // connects. The private hook reads the initialized revision in one step.
+      const key = Object.getOwnPropertySymbols(session).find(
+        (symbol) => symbol.description === 'pandamstyle.agentSessionHooks',
+      );
+      assert.ok(key);
+      const { identities: current } = await session[key].status();
+      assert.deepEqual(current.revision, revision);
+      assert.ok(current.designSystem);
+      assert.ok(current.discovery);
+      assert.equal(current.lastValidDesignSystem, null);
+      identities = {
+        projectId: session.projectId,
+        sessionId: session.sessionId,
+        revision,
+        designSystem: current.designSystem,
+        discovery: current.discovery,
+      };
+    }
+    process.send({ sessionId: session.sessionId, name: owner?.name ?? null, identities });
     await stopping;
   } finally {
     await owner?.close();
@@ -324,18 +347,56 @@ function assertOperationDescriptions(result, label) {
   );
 }
 
+function assertDirectAttach(envelope, owner, requestId, label) {
+  assert.equal(envelope.requestId, requestId, label);
+  if (!owner) {
+    assert.deepEqual(envelope.identities, {}, label);
+    assert.equal(envelope.result, null, label);
+    assert.equal(
+      envelope.failure.retry,
+      'after-refresh',
+      label + ': failure retry',
+    );
+    assert.equal(
+      envelope.failure.stage,
+      'execution',
+      label + ': failure stage',
+    );
+    return;
+  }
+  assert.deepEqual(
+    envelope.identities,
+    owner.identities,
+    label + ': Project Service identities',
+  );
+  assert.deepEqual(
+    envelope.result,
+    {
+      identities: owner.identities,
+      granted: ['consult'],
+      previousSessionId: null,
+    },
+    label,
+  );
+}
+
 async function captureDiscovery(
   executable,
   args,
   options,
   ownerProcess,
-  requestId,
+  closeIdentity,
   label,
 ) {
   const closed = Promise.withResolvers();
   const onMessage = (message) => {
-    // The bridge may also close a connection it used during fixture setup.
-    if (message?.peerClosed === requestId) closed.resolve();
+    if (
+      message?.peerClosed &&
+      (closeIdentity.requestId == null
+        ? message.sessionId === closeIdentity.sessionId
+        : message.requestId === closeIdentity.requestId)
+    )
+      closed.resolve();
   };
   ownerProcess?.on('message', onMessage);
   let timeout;
@@ -409,19 +470,36 @@ function assertWire(wire, owner, request, envelope, label) {
     wire.every(({ pid }) => pid === owner?.pid),
     `${label}: owner PID`,
   );
-  const expected = request
-    ? [
-        ['accept'],
-        ['received', 'hello'],
-        ['sent', 'challenge'],
-        ['received', 'auth'],
-        ['sent', 'ready', owner.sessionId, ['consult']],
-        ['received', 'request', 1, request],
-        ['sent', 'response', 1, digest(envelope)],
-        ['peer-closed'],
-      ]
-    : [];
-  const actual = wire.map(({ event }) => event);
+  const direct =
+    envelope.operation === 'session.attach' && envelope.outcome === 'success';
+  const expected =
+    request || direct
+      ? [
+          ['accept'],
+          ['received', 'hello'],
+          ['sent', 'challenge'],
+          ['received', 'auth'],
+          [
+            'sent',
+            'ready',
+            owner.sessionId,
+            ['consult'],
+            ...(direct ? [digestIdentities(owner.identities)] : []),
+          ],
+          ...(request
+            ? [
+                ['received', 'request', 1, request],
+                ['sent', 'response', 1, digest(envelope)],
+              ]
+            : []),
+          ['peer-closed'],
+        ]
+      : [];
+  const actual = wire.map(({ event }) =>
+    !direct && event[0] === 'sent' && event[1] === 'ready'
+      ? event.slice(0, 4)
+      : event,
+  );
   const summary = actual.map(([kind, type]) =>
     typeof type === 'string' ? `${kind}/${type}` : kind,
   );
@@ -563,7 +641,13 @@ async function assertFixtureMatrix(
       );
 
       const requestId = [fixture, operation, mode ?? 'omitted'].join(':');
-      const input = operation === 'discover' ? discoverInput : {};
+      const directAttach = operation === 'session.attach';
+      const attachInput = { protocolVersions: [1] };
+      const input = directAttach
+        ? attachInput
+        : operation === 'discover'
+          ? discoverInput
+          : {};
       const args = [
         operation,
         '--project',
@@ -577,9 +661,11 @@ async function assertFixtureMatrix(
       const request = frame(operation, input, requestId);
       const refusal =
         mode === 'standalone' ||
-        (operation === 'discover' && mode === 'attach');
-      const attach = !refusal && mode === 'attach';
-      const forwarded = attach && fixture === 'F-live';
+        (mode === 'attach' && operation !== 'protocol.operations');
+      const attachStep = !refusal && mode === 'attach';
+      const attaches = !refusal && (directAttach || attachStep);
+      const attached = attaches && fixture === 'F-live';
+      const forwarded = attached && attachStep;
       fs.writeFileSync(cliTrace, '');
       let pid;
       const observations = await observe(
@@ -599,8 +685,8 @@ async function assertFixtureMatrix(
                 pid = value;
               },
             },
-            forwarded ? owner.owner : null,
-            requestId,
+            attached ? owner.owner : null,
+            directAttach ? { sessionId: owner?.sessionId } : { requestId },
             testLabel,
           ),
         observerOptions,
@@ -610,8 +696,8 @@ async function assertFixtureMatrix(
         fixture === 'F-dead' ? 'owner-unreachable' : 'owner-absent';
       const frames = refusal
         ? []
-        : attach
-          ? [frame('session.attach', { protocolVersions: [1] })]
+        : attachStep
+          ? [frame('session.attach', attachInput)]
           : [request];
       if (forwarded) frames.push(request);
       const expected = refusal
@@ -624,7 +710,7 @@ async function assertFixtureMatrix(
               'owner',
             ]),
           }
-        : attach && !forwarded
+        : attaches && !attached
           ? {
               status: 27,
               operation: 'session.attach',
@@ -633,7 +719,14 @@ async function assertFixtureMatrix(
             }
           : { status: 0, operation, outcome: 'success' };
       const envelope = assertEnvelope(observations.result, expected, testLabel);
-      if (expected.status === 0) {
+      if (directAttach && !refusal)
+        assertDirectAttach(
+          envelope,
+          attached ? owner : null,
+          requestId,
+          testLabel,
+        );
+      if (!directAttach && expected.status === 0) {
         assert.equal(envelope.requestId, requestId, testLabel);
         if (operation === 'discover')
           assertDiscovery(envelope, fixture, config, descriptor, facts);
@@ -657,7 +750,7 @@ async function assertFixtureMatrix(
             pid,
             executable,
             frames,
-            socket: attach ? socket : null,
+            socket: attaches ? socket : null,
             envelope,
           },
           testLabel,
@@ -684,7 +777,10 @@ async function assertFixtureMatrix(
         config: assertMarker,
         write: assertTree,
       };
-      const affected = controlChecks[control] ?? [];
+      const affected =
+        control === 'dispatch' && attached
+          ? ['path', 'owner']
+          : (controlChecks[control] ?? []);
       for (const [kind, check] of Object.entries(checks)) {
         if (affected.includes(kind))
           assert.throws(check, { code: 'ERR_ASSERTION' }, testLabel);
@@ -719,10 +815,14 @@ async function assertFixtureMatrix(
       return observations.result.stdout;
     };
 
-    for (const operation of ['discover', 'protocol.operations']) {
+    for (const operation of [
+      'discover',
+      'protocol.operations',
+      'session.attach',
+    ]) {
       for (const mode of ownerModes) {
         const baseline = await run(operation, mode);
-        const controls =
+        const discoveryControls =
           fixture === 'F-none' && operation === 'discover' && mode == null
             ? effectControls
             : fixture === 'F-dead' &&
@@ -734,6 +834,16 @@ async function assertFixtureMatrix(
                   operation === 'protocol.operations'
                 ? ['forward']
                 : [];
+        const attachControls =
+          fixture === 'F-none' && mode == null
+            ? effectControls
+            : mode == null && (fixture === 'F-dead' || fixture === 'F-live')
+              ? ['dispatch']
+              : fixture === 'F-live' && mode === 'standalone'
+                ? ['spawn-sync']
+                : [];
+        const controls =
+          operation === 'session.attach' ? attachControls : discoveryControls;
         for (const control of controls)
           assert(
             (await run(operation, mode, control)).equals(baseline),

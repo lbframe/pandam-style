@@ -25,6 +25,21 @@ export function digest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+// Ready identities are JSON objects. Keep the trace to one digest while
+// ignoring object key order, including within the nested identities.
+export function digestIdentities(identities) {
+  const json = JSON.stringify(identities, (_key, value) =>
+    value != null && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
+  return createHash('sha256').update(json).digest('hex');
+}
+
 function record(...event) {
   fs.appendFileSync(trace, JSON.stringify({ pid: process.pid, event }) + '\n');
 }
@@ -95,7 +110,13 @@ function frameReader(direction, onFrame) {
       else if (frame.t === 'response')
         record(direction, frame.t, frame.seq, digest(frame.envelope));
       else if (frame.t === 'ready')
-        record(direction, frame.t, frame.identities.sessionId, frame.grants);
+        record(
+          direction,
+          frame.t,
+          frame.identities.sessionId,
+          frame.grants,
+          digestIdentities(frame.identities),
+        );
       else record(direction, frame.t);
     }
   };
@@ -106,17 +127,24 @@ function recordOwnerWire() {
     if (event !== 'connection') return;
     record('accept');
     let requestId;
+    let sessionId;
     socket.on(
       'data',
       frameReader('received', (frame) => {
         if (frame.t === 'request') requestId = frame.request?.requestId;
       }),
     );
-    wrap(socket, 'write', frameReader('sent'));
+    wrap(
+      socket,
+      'write',
+      frameReader('sent', (frame) => {
+        if (frame.t === 'ready') sessionId = frame.identities.sessionId;
+      }),
+    );
     socket.once('close', () => {
       record('peer-closed');
-      if (process.connected && requestId != null)
-        process.send({ peerClosed: requestId });
+      if (process.connected && (requestId != null || sessionId != null))
+        process.send({ peerClosed: true, requestId, sessionId });
     });
   });
 }
@@ -130,7 +158,9 @@ export function spyWorkspace(create, args) {
     record('dispatch', frame);
     const answer = await workspace.dispatch(frame, ...options);
     const identity =
-      frame.operation === 'session.attach' && answer.outcome === 'success'
+      frame.operation === 'session.attach' &&
+      frame.requestId == null &&
+      answer.outcome === 'success'
         ? {
             sessionId: answer.identities.sessionId,
             grants: answer.result.granted,
@@ -216,8 +246,11 @@ async function plantEffect() {
   }
 }
 
-record('preload', process.argv[1] ?? null);
-recordEffects();
-if (process.env.PMS_DISCOVERY_ROLE === 'owner') recordOwnerWire();
-else recordClientDispatch();
-const planted = plantEffect();
+let planted;
+if (trace != null) {
+  record('preload', process.argv[1] ?? null);
+  recordEffects();
+  if (process.env.PMS_DISCOVERY_ROLE === 'owner') recordOwnerWire();
+  else recordClientDispatch();
+  planted = plantEffect();
+}
