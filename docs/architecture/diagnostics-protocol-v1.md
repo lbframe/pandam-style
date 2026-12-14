@@ -189,10 +189,10 @@ and its `use-declared-token` fix has placeholder applicability. Recipe
 provenance uses slots from public recipes only. For a current design system,
 agent consultations carry the revision's public `identities.discovery` and
 use a null registry digest. The agent's `check` document uses a null artifact
-digest. Audit consultations expose availability, coverage and freshness status
-with null byte counts and digests. The materialization receipt retains its
-attestation under its own grant. Generated files and the CLI build report have
-their own publication contracts and still carry their artifact identities.
+digest. Audit consultations expose availability and coverage with null byte
+counts and digests. The materialization receipt retains its attestation under
+its own grant. Generated files and the CLI build report retain their artifact
+identities and are governed by host filesystem permissions.
 
 A consumer token diagnostic that names a property carries a placeholder repair.
 Its discovery list uses the public tokens from the property's allowed
@@ -279,6 +279,17 @@ not a file. Post-publication audit cannot rewrite an immutable committed report.
 Coverage reports and build reports are separate, versioned documents; a
 reference to one does not imply that it has been materialized. No background
 work is implied by a result reference.
+
+`audit.read.evidence` returns the two anchored locations of a validated current
+revision. It reports public filesystem facts, `stale / revision-invalid` for
+a regular file on an invalid revision, and `indeterminate / private-evidence`
+where comparing a regular file requires private bytes. `audit.read` returns a
+global `unsupported-capability` with `PMS_OPERATION_UNSUPPORTED`, reason
+`private-evidence`, retry `never` and a null result if either location is
+indeterminate. Both consultation operations stop before byte comparison.
+Discover the additive operation on the current owner and stop if unavailable,
+including `invalid-input / unknown-operation` on targeted discovery. See
+[AG-06.1 N4](ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
 
 Additive optional context/extensions/new codes are allowed in v1. Consumers
 ignore unknown optional fields but reject unsupported document/schema versions.
