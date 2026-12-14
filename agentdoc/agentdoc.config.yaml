@@ -1367,7 +1367,9 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
-        sha256: c3aac80e7904054c4d4e885a334479e8f4e078ff9b3cc2ee87d7dfdfea00b016
+        sha256: d02b349baafd1fc166d0fe8fcde018db469b22bcc48f34f4f46dc4090694c9e5
+      - path: packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js
+        sha256: a6a5f3b9b629a98caa0c4972bfcf28b7756ad83173c1df1f9313f1e9c28ac2a7
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
