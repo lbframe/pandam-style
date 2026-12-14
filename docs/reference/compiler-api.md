@@ -72,6 +72,20 @@ Vite excludes the compiler's audit directory from its watcher.
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
 completed build removes the owner.
+
+On Linux, Vite and Rsbuild dev and production fixtures observe one evaluation
+of a module imported by the design-system definition per host process. Both
+variants enable the bridge. One attaches and checks the host's revision, and
+the other completes without a client.
+
+An overlapping Vite or Rsbuild process for the same output receives
+`output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read
+this result from the Rspack compilation failure. In Vite middleware mode, read
+it from the first request that needs the session. The incumbent remains
+attachable at its original revision. The rejected process can create and serve
+a fresh attached session after the incumbent finishes and frees the output.
+See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
+
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
@@ -143,9 +157,18 @@ names a runtime path. Vite observes an added file under the project root.
 Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
 `removed` against the project root. It observes an added public file and an
 HMR reload, and compiles again after a source edit. Both Rsbuild variants check
-closure of the adapter's native watchers and of Chokidar. These checks cover
-the default `consult` owner and the 200 ms observation windows described in the
+closure of the adapter's native watchers and of Chokidar. The default
+`consult` checks use the 200 ms observation windows described in the
 [executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
+
+With an explicit `materialize-audit` grant, both hosts pass the same
+comparison during an audit write for `roots: ['src']` and `roots: ['.']`.
+The file on disk matches the receipt for the host revision and generation.
+The traces contain no audit or runtime directory paths. In Rsbuild, both
+Watchpack and the adapter's native source watcher exclude compiler output,
+audit, staging, backup, publication state files and their `.tmp` files.
+Same-prefix source paths remain watchable.
+See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-audit-materialization).
 
 ## Rsbuild dev watchFiles placement
 
