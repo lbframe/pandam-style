@@ -64,6 +64,10 @@ function completenessOf(value) {
     : 'partial';
 }
 
+function consultAudit(canonical) {
+  return canonical == null ? null : { ...canonical, bytes: null, sha256: null };
+}
+
 /**
  * `audit.compute`: the coverage audit of the validated current revision,
  * valid or not. It is not a verdict operation: it succeeds whenever it
@@ -94,7 +98,7 @@ export async function auditCompute(ctx) {
               summary: value.summary,
             },
             limitations: limitationsOf(value, identities.designSystem != null),
-            canonical: value.canonical,
+            canonical: consultAudit(value.canonical),
           }
         : null;
     const packed = pack(ctx, {
@@ -137,14 +141,14 @@ export async function auditRead(ctx) {
     return {
       identities,
       result: {
-        canonical: value.canonical,
+        canonical: consultAudit(value.canonical),
         artifacts: value.artifacts.map((artifact) => ({
           location: artifact.location,
           path: artifact.path,
           status: artifact.status,
           reason: artifact.reason,
-          bytes: artifact.bytes,
-          sha256: artifact.sha256,
+          bytes: null,
+          sha256: null,
         })),
       },
       references: [

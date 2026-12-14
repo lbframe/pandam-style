@@ -149,13 +149,13 @@ describe('pandamstyle: rejets de politique (sans TypeScript)', () => {
     }
   });
 
-  test('token privé côté consommateur -> PMS_TOKEN_NOT_PUBLIC', () => {
+  test('token privé côté consommateur -> PMS_UNKNOWN_TOKEN', () => {
     const ds = build();
     try {
       ds.create({ page: { color: token('colors.blue.500') } });
       throw new Error('should have failed');
     } catch (e) {
-      expect(e.diagnostics[0].code).toBe('PMS_TOKEN_NOT_PUBLIC');
+      expect(e.diagnostics[0].code).toBe('PMS_UNKNOWN_TOKEN');
     }
   });
 

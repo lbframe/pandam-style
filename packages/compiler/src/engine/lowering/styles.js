@@ -99,6 +99,14 @@ export function compileTokens(registry, options = {}) {
 
 const BASE_CONDITION = 'default';
 
+/** Resolve a token before a style use can read its category or compiled value. */
+export function lookupStyleToken(registry, tokenId, role) {
+  const entry = Object.hasOwn(registry.tokens, tokenId)
+    ? registry.tokens[tokenId]
+    : null;
+  return role === 'consumer' && entry?.visibility !== 'public' ? null : entry;
+}
+
 /**
  * Memoised admissible-token lists, keyed on the REGISTRY OBJECT.
  *
@@ -355,7 +363,7 @@ function checkValue({
   }
   const admitted = admittedTokens(registry, categories, allowPrivateTokens);
 
-  const entry = registry.tokens[tokenId];
+  const entry = lookupStyleToken(registry, tokenId, role);
   if (entry == null) {
     diagnostics.push(
       diagnostic({
@@ -368,8 +376,8 @@ function checkValue({
           property,
           tokenId,
           systemId,
-          category: entry?.category ?? null,
-          visibility: entry?.visibility ?? null,
+          category,
+          visibility: null,
           candidates: admitted,
           conditionPath,
         },
@@ -392,27 +400,6 @@ function checkValue({
           actual: entry.category,
           tokenId,
           visibility: entry.visibility,
-          conditionPath,
-        },
-      }),
-    );
-    return null;
-  }
-  if (role === 'consumer' && entry.visibility !== 'public') {
-    diagnostics.push(
-      diagnostic({
-        code: Codes.TOKEN_NOT_PUBLIC,
-        phase: 'policy',
-        message: `Token ${tokenId} is not selectable from the consumer side.`,
-        source: where,
-        rule: 'visibility.consumer',
-        context: {
-          property,
-          tokenId,
-          systemId,
-          category: entry.category,
-          visibility: entry.visibility,
-          candidates: admitted,
           conditionPath,
         },
       }),
