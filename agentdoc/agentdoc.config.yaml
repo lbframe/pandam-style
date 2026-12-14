@@ -1512,7 +1512,7 @@ reviewedOverrides:
       - path: tools/pms/owner-runtime-watch.mjs
         sha256: ca9a6e608cfc2de17a4acaef679bfb6856454eb35cae37b0e74a6bd6e03d5603
       - path: tools/pms/owner-lifecycle.mjs
-        sha256: 567df1d2fabe98572d526d88691106ce1bbaa2bcbf9da2d12f027dc7495d36cd
+        sha256: 8820bc0a6c1a77e921b030936b89be2823ca018b5d2ab0feb315e9cc1a3fd294
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
