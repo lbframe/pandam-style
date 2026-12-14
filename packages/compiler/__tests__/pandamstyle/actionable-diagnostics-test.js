@@ -323,41 +323,156 @@ test('a withheld diagnostic reaches its discovery domain from the completed reco
   }
 });
 
-test('public check reports partial coverage and a nullable fallback identity after failed bootstrap', async () => {
-  const project = await openAgentProject();
-  try {
-    const initial = await project.revision();
-    const good = await project.dispatch('check', { rev: initial });
-    expect(good.outcome).toBe('success');
+describe('public check after failed bootstrap', () => {
+  let project;
+  let initial;
+  let rev;
+  let systemId;
+
+  beforeAll(async () => {
+    project = await openAgentProject();
+    initial = await project.revision();
     const definition = project.definition();
+    systemId = definition.systemId;
+    const good = await project.dispatch('check', { rev: initial });
+    expect(good).toMatchObject({
+      outcome: 'success',
+      identities: { revision: initial, designSystem: { systemId } },
+      result: { document: { ok: true, diagnosticsTotal: 0 } },
+    });
     definition.tokens = {};
     await project.session.applyChanges({
       ...emptyMutation(initial),
       definition,
     });
-    const rev = await project.revision();
-    const failed = await project.dispatch('check', { rev });
-    expect(failed.outcome).toBe('constraint-violation');
-    expect(failed.failure.reason).toBe('design-system-unavailable');
-    expect(failed.identities).toMatchObject({
-      lastValidDesignSystem: {
-        systemId: good.identities.designSystem.systemId,
-        registryDigest: null,
-        derivedFromRevision: initial,
-      },
+    rev = await project.revision();
+    expect(rev).not.toEqual(initial);
+  });
+
+  afterAll(async () => {
+    await project?.close();
+  });
+
+  test.each([
+    ['compact', 1, 1],
+    ['compact', 7, 7],
+    ['compact', 256, 20],
+    ['detail', 1, 1],
+    ['detail', 7, 7],
+    ['detail', 256, 256],
+  ])(
+    '%s at page size %i keeps the failed verdict',
+    async (view, limit, effectiveLimit) => {
+      const failed = await project.dispatch(
+        'check',
+        { rev, page: { offset: 0, limit } },
+        { view },
+      );
+      expect(failed).toMatchObject({
+        operation: 'check',
+        view,
+        outcome: 'constraint-violation',
+        failure: { stage: 'bootstrap', reason: 'design-system-unavailable' },
+        identities: {
+          revision: rev,
+          lastValidDesignSystem: {
+            systemId,
+            registryDigest: null,
+            derivedFromRevision: initial,
+          },
+        },
+        diagnostics: [],
+        diagnosticsTotal: 0,
+        withheld: [],
+        references: [],
+        page: {
+          offset: 0,
+          limit: effectiveLimit,
+          returned: 1,
+          nextOffset: null,
+          total: 1,
+          truncated: false,
+        },
+      });
+      expect(failed.identities).not.toHaveProperty('designSystem');
+      expect(
+        compiler.validateSchema(
+          compiler.REGISTRY.byName.check.output,
+          failed.result,
+        ),
+      ).toBeNull();
+
+      const { document } = failed.result;
+      expect(document).toMatchObject({
+        documentKind: 'pandamstyle-diagnostics-result',
+        schemaVersion: 1,
+        revision: rev,
+        ok: false,
+        designSystem: { systemId: null, registryDigest: null },
+        completeness: {
+          status: 'partial',
+          scope: 'declared-project',
+          discovery: 'full-discovery',
+          evidence: 'filesystem-scan',
+          resyncRequired: false,
+        },
+        diagnosticsTotal: 1,
+        diagnosticsTruncated: false,
+        // Clearing tokens leaves the dark theme's override without a target.
+        diagnostics: [
+          {
+            code: 'PMS_UNKNOWN_TOKEN',
+            rule: 'definition.themes.unknown-override',
+            severity: 'error',
+            source: { label: 'design-system', file: null },
+            context: {
+              entity: { theme: 'dark' },
+              field: 'tokens',
+              token: null,
+            },
+            revision: rev,
+            identity: null,
+            cause: {
+              class: 'definition',
+              confidence: 'established',
+              exhaustive: false,
+            },
+            fixes: [
+              {
+                kind: 'edit-design-system-definition',
+                applicability: 'not-applicable',
+                target: { entity: { theme: 'dark' }, field: 'tokens' },
+                prerequisites: [],
+                unavailable: 'requires-design-system-role',
+              },
+            ],
+            next: [{ step: 'report' }],
+            relations: [],
+            candidates: [],
+            candidatesTotal: 0,
+            expected: { domain: null },
+          },
+        ],
+      });
+
+      const read = await readRecord(
+        project.dispatch,
+        rev,
+        { kind: 'diagnostic', index: 0 },
+        256,
+        view,
+      );
+      expect(read.bytes).toBeGreaterThan(256);
+      expect(JSON.parse(read.text)).toEqual(document.diagnostics[0]);
+    },
+  );
+
+  test('a stale request is refused without a check document', async () => {
+    const stale = await project.dispatch('check', { rev: initial });
+    expect(stale).toMatchObject({
+      outcome: 'stale-revision',
+      failure: { stage: 'execution', reason: 'revision-mismatch' },
+      result: null,
     });
-    expect(
-      compiler.validateSchema(
-        compiler.REGISTRY.byName.check.output,
-        failed.result,
-      ),
-    ).toBeNull();
-    expect(failed.result.document).toMatchObject({
-      ok: false,
-      designSystem: { systemId: null, registryDigest: null },
-      completeness: { status: 'partial', resyncRequired: false },
-    });
-  } finally {
-    await project.close();
-  }
+  });
 });
