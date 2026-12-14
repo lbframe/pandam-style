@@ -30,7 +30,7 @@ import * as agent from '@pandamstyle/compiler/agent';
 import * as client from '@pandamstyle/compiler/agent/client';
 import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
-const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands, assertNoisyStandalone } = await import(process.argv[2]);
+const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands, assertNoisyStandalone, assertSessionOpenModes } = await import(process.argv[2]);
 const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
@@ -71,6 +71,7 @@ try {
 }
 assertStageLaunches(executable, rootDir, client);
 await assertNoisyStandalone(executable);
+await assertSessionOpenModes(executable, rootDir, false, client.invalidTransportRequest);
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
   await session.initialize();
@@ -92,6 +93,8 @@ try {
         operation: 'session.attach', protocolVersion: 1, input: { protocolVersions: [1] },
       }, { capability });
       assert.equal(attached.identities.sessionId, session.sessionId);
+      assert.deepEqual(attached.result.granted, ['consult']);
+      await assertSessionOpenModes(executable, rootDir, true, client.invalidTransportRequest);
       const revision = attached.identities.revision;
       const { stdout, stderr } = await promisify(execFile)(executable,
         ['check', '--project', rootDir, '--rev', 'session']);
