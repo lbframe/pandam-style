@@ -1502,6 +1502,16 @@ for (const mode of ['dev', 'middleware', 'build']) {
   );
 }
 
+function observeCloseBundle(plugin, observe) {
+  const hook = plugin.closeBundle;
+  const handler = typeof hook === 'function' ? hook : hook.handler;
+  function wrapped(...args) {
+    return observe.call(this, () => handler.apply(this, args));
+  }
+  plugin.closeBundle =
+    typeof hook === 'function' ? wrapped : { ...hook, handler: wrapped };
+}
+
 test(
   'T4.14 Vite HTTP dev close reaches the adapter while listen is held',
   linux,
@@ -1509,22 +1519,31 @@ test(
     const f = await fixture(t);
     const held = holdBridgeStart(f.bridgeDir, f.leases, f.entries);
     wrapViteAgentEntry(t, held.wrap);
-    const closeBundle = f.plugin.closeBundle;
-    f.plugin.closeBundle = function (...args) {
-      const close = () => closeBundle.apply(this, args);
+    observeCloseBundle(f.plugin, function (close) {
       return this.environment.name === 'ssr'
         ? held.observeClose(close)
         : close();
-    };
+    });
     const server = await createServer(f.config);
-    const listening = server.listen();
+    const listening = assert.rejects(server.listen(), (error) => {
+      assert.equal(error.code, 'PMS_SESSION_CLOSED');
+      held.assertBridgeClosed();
+      // The request readiness check can throw the same code. Check the
+      // adapter frame where this error originated, independently of its text.
+      assert.match(
+        error.stack?.slice(String(error).length) ?? '',
+        /^\s+at checkClose \(.*\/packages\/vite\/src\/index\.js:\d+:\d+\)$/m,
+        'listen rejected from the commit close check',
+      );
+      return true;
+    });
     void listening.catch(() => {});
     try {
       await held.verify(() => {
         assert.equal(server.httpServer.listening, false);
         return server.close();
       });
-      await assert.rejects(listening, { code: 'PMS_SESSION_CLOSED' });
+      await listening;
       assert.equal(server.httpServer.listening, false);
       await idle(f);
     } finally {
@@ -1548,12 +1567,11 @@ test(
   async (t) => {
     const f = await fixture(t);
     const requested = deferred();
-    const closeBundle = f.plugin.closeBundle;
-    f.plugin.closeBundle = function () {
-      const result = closeBundle.call(this);
+    observeCloseBundle(f.plugin, (close) => {
+      const result = close();
       requested.resolve();
       return result;
-    };
+    });
     const server = await createServer({
       ...f.config,
       server: { ...f.config.server, middlewareMode: true },

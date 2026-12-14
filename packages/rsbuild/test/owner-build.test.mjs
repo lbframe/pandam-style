@@ -506,13 +506,26 @@ test(
               if (tap.name !== 'pandamstyle-rsbuild') return tap;
               return {
                 ...tap,
-                async fn(...args) {
+                fn(...args) {
                   watchCommits++;
-                  try {
-                    return await tap.fn.apply(this, args);
-                  } catch (error) {
+                  const rethrow = (error) => {
                     commitFailures.push(error);
                     throw error;
+                  };
+                  try {
+                    if (tap.type === 'async') {
+                      const callback = args.pop();
+                      return tap.fn.call(this, ...args, function (...values) {
+                        if (values[0]) commitFailures.push(values[0]);
+                        return callback.apply(this, values);
+                      });
+                    }
+                    const result = tap.fn.apply(this, args);
+                    return tap.type === 'promise'
+                      ? result.then(undefined, rethrow)
+                      : result;
+                  } catch (error) {
+                    return rethrow(error);
                   }
                 },
               };
