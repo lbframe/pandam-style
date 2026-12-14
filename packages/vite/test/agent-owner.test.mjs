@@ -25,6 +25,10 @@ import {
   assertCustomOutputPublication,
   assertFixtureMembers,
 } from '../../../tools/pms/custom-output-publication.mjs';
+import {
+  ownerWatchTrace,
+  verifyRuntimeRegistration,
+} from '../../../tools/pms/owner-runtime-watch.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const projectId = 'vite-agent-fixture';
@@ -802,6 +806,109 @@ function watchesPath(watcher, file) {
   // appears in _closers only after its watch has actually been installed.
   return watcher?._closers?.has(file) === true;
 }
+
+test(
+  'T6.1 Vite dev bridge entries leave the watcher trace unchanged',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const witness = path.join(f.root, 'witness.txt');
+    let baseline;
+    for (const disabled of [true, false]) {
+      const client = f.client();
+      const trace = ownerWatchTrace(f.runtime);
+      const logger = createLogger('silent');
+      const warnings = [];
+      const errors = [];
+      logger.warn = (line) => warnings.push(line);
+      logger.error = (line) => errors.push(line);
+      logger.info = (line) => {
+        const file = stripVTControlCharacters(line).match(
+          /^(.*) changed, restarting server\.\.\./,
+        )?.[1];
+        if (file) trace.record('restart', path.resolve(file));
+      };
+      let ready = false;
+      const server = await createServer({
+        ...f.config,
+        customLogger: logger,
+        plugins: [
+          pandamstyle({
+            ...f.pluginOptions,
+            agent: disabled ? false : undefined,
+          }),
+          {
+            name: 'observe-owner-watcher',
+            configResolved() {
+              trace.record('configResolved');
+            },
+            configureServer({ watcher }) {
+              watcher.once('ready', () => {
+                ready = true;
+              });
+              watcher.on('all', (kind, file) =>
+                trace.record(kind, path.resolve(f.root, file)),
+              );
+            },
+          },
+        ],
+      });
+      try {
+        await until(
+          () => ready && watchesPath(server.watcher, f.root),
+          () => 'Vite watcher did not become ready for the project root',
+        );
+        assert.deepEqual(
+          await f.entries(),
+          [],
+          'before the server listens and commits',
+        );
+        await server.listen();
+        const revision = await cssRevision(server);
+        assert.match(
+          (await server.transformRequest('/src/main.js')).code,
+          /className/,
+        );
+        const checkHost = async () => {
+          assert.deepEqual(warnings, []);
+          assert.deepEqual(errors, []);
+          assert.equal(await f.leases(), 1);
+          assert.deepEqual(await cssRevision(server), revision);
+          if (disabled) failure(await client.attach(), 'owner-absent');
+          else await matchesHost({ ...f, ...client }, revision);
+        };
+        const phases = await verifyRuntimeRegistration({
+          ...f,
+          runtimeDir: f.bridgeDir,
+          host: 'vite',
+          revision,
+          disabled,
+          trace,
+          checkHost,
+        });
+        if (disabled) baseline = phases;
+        else assert.deepEqual(phases, baseline);
+
+        await fs.writeFile(witness, 'watcher witness');
+        const event = JSON.stringify(['add', witness]);
+        await until(
+          () => trace.snapshot('source witness').includes(event),
+          () => 'Vite watcher did not emit add for the witness',
+        );
+        assert.deepEqual(
+          trace.snapshot('source witness'),
+          [...phases.commit, event].sort(),
+        );
+        await checkHost();
+      } finally {
+        await server.close();
+        await fs.rm(witness, { force: true });
+      }
+      assert.equal(server.watcher.closed, true);
+      await idle({ ...f, attach: f.client().attach });
+    }
+  },
+);
 
 for (const name of ['envDir', 'publicDir']) {
   test(
