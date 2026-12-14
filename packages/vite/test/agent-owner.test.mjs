@@ -26,7 +26,16 @@ import {
   assertFixtureMembers,
 } from '../../../tools/pms/custom-output-publication.mjs';
 import {
+  holdBridgeClose,
+  observeBridge,
+  verifyClientDescriptors,
+  verifyCommitRecovery,
+  verifyDefinitionEvaluation,
+  withDevHost,
+} from '../../../tools/pms/owner-lifecycle.mjs';
+import {
   ownerWatchTrace,
+  verifyMaterializedAudit,
   verifyRuntimeRegistration,
 } from '../../../tools/pms/owner-runtime-watch.mjs';
 import { pandamstyle } from '../src/index.js';
@@ -83,18 +92,19 @@ async function fixture(t, options = {}, runtimeParent = '') {
   const config = {
     configFile: false,
     root,
+    cacheDir: path.join(directory, 'vite-cache'),
     logLevel: 'silent',
     server: { host: '127.0.0.1', port: 0, ws: false },
     plugins: [plugin],
   };
   const bridgeDir = path.join(runtime, 'pandamstyle');
-  const client = () => {
+  const client = (grants = ['consult']) => {
     const workspace = inspection.createWorkspaceBinding({
       projectDir: root,
       runtimeDir: bridgeDir,
     });
     t.after(() => workspace.dispose());
-    const capability = workspace.mintCapability({ grants: ['consult'] });
+    const capability = workspace.mintCapability({ grants });
     const request = (operation, input) =>
       workspace.dispatch(
         { protocolVersion: 1, operation, input },
@@ -211,6 +221,30 @@ function deferred() {
     resolve = done;
   });
   return { promise, resolve };
+}
+
+function wrapViteAgentEntry(t, wrap) {
+  const entry = '@pandamstyle/compiler/agent';
+  const adapter = new URL('../src/index.js', import.meta.url).href;
+  const key = 'pandamstyle.vite.fixture.bridge';
+  const symbol = Symbol.for(key);
+  const url = `data:text/javascript,${encodeURIComponent(
+    `import { startOwnerBridge as start } from ${JSON.stringify(import.meta.resolve(entry))};
+     export const startOwnerBridge = (options) =>
+       globalThis[Symbol.for(${JSON.stringify(key)})](start, options);`,
+  )}`;
+  globalThis[symbol] = wrap;
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      if (specifier === entry && context.parentURL === adapter)
+        return { url, shortCircuit: true };
+      return next(specifier, context);
+    },
+  });
+  t.after(() => {
+    hook.deregister();
+    delete globalThis[symbol];
+  });
 }
 
 async function until(predicate, describeTimeout) {
@@ -365,6 +399,43 @@ test('T3.3: Vite dev owner is unreachable after SIGKILL', linux, async (t) => {
     child.kill('SIGKILL');
     await exited;
   }
+});
+
+test('T4.4 Vite dev holds the lease after bridge close', linux, async (t) => {
+  const f = await fixture(t);
+  const held = holdBridgeClose(f.bridgeDir, f.leases);
+  wrapViteAgentEntry(t, held.wrap);
+  const server = await createServer(f.config);
+  try {
+    await server.listen();
+    await matchesHost(f, await cssRevision(server));
+    await held.verify(() => server.close());
+  } finally {
+    await server.close();
+  }
+  await idle(f);
+});
+
+test('T4.4 Vite build holds the lease after bridge close', linux, async (t) => {
+  const f = await fixture(t);
+  const held = holdBridgeClose(f.bridgeDir, f.leases);
+  wrapViteAgentEntry(t, held.wrap);
+  await held.verify(() => build(f.config));
+  await idle(f);
+});
+
+test('T4.12 Vite dev returns to its pre-client fd count', linux, async (t) => {
+  const f = await fixture(t);
+  await withDevHost(
+    t,
+    new URL('./owner-dev-child.mjs', import.meta.url),
+    [f.root, JSON.stringify(f.pluginOptions)],
+    async (pid, port) => {
+      const revision = await verifyClientDescriptors(pid, f.root, f.bridgeDir);
+      assert.deepEqual(revision, await cssRevisionAt(port));
+      assert.equal(await f.leases(), 1);
+    },
+  );
 });
 
 test(
@@ -807,16 +878,16 @@ function watchesPath(watcher, file) {
   return watcher?._closers?.has(file) === true;
 }
 
-test(
-  'T6.1 Vite dev bridge entries leave the watcher trace unchanged',
-  linux,
-  async (t) => {
-    const f = await fixture(t);
+function verifyViteWatchTrace(roots) {
+  return async (t) => {
+    const f = await fixture(t, roots ? { roots } : {});
+    const auditDir = roots && path.join(f.root, '..pandamstyle.pms-audit');
+    const grants = roots ? ['consult', 'materialize-audit'] : ['consult'];
     const witness = path.join(f.root, 'witness.txt');
     let baseline;
     for (const disabled of [true, false]) {
-      const client = f.client();
-      const trace = ownerWatchTrace(f.runtime);
+      const client = f.client(grants);
+      const trace = ownerWatchTrace(f.runtime, auditDir);
       const logger = createLogger('silent');
       const warnings = [];
       const errors = [];
@@ -831,11 +902,12 @@ test(
       let ready = false;
       const server = await createServer({
         ...f.config,
+        cacheDir: path.join(f.directory, 'vite-cache', String(disabled)),
         customLogger: logger,
         plugins: [
           pandamstyle({
             ...f.pluginOptions,
-            agent: disabled ? false : undefined,
+            agent: disabled ? false : roots ? { grants } : undefined,
           }),
           {
             name: 'observe-owner-watcher',
@@ -885,6 +957,31 @@ test(
           disabled,
           trace,
           checkHost,
+          materializeAudit:
+            roots &&
+            (async () => {
+              await assert.rejects(fs.lstat(auditDir), { code: 'ENOENT' });
+              if (disabled) return;
+              const status = await client.request('session.status', {});
+              assert.equal(
+                status.outcome,
+                'success',
+                JSON.stringify(status.failure),
+              );
+              assert.deepEqual(status.identities.revision, revision);
+              const generationId = status.result.generationId;
+              const audit = await client.request('audit.materialize', {
+                rev: revision,
+                expectedGenerationId: generationId,
+              });
+              await verifyMaterializedAudit({
+                auditDir,
+                audit,
+                revision,
+                generationId,
+                coveredRoots: roots.map((root) => path.resolve(f.root, root)),
+              });
+            }),
         });
         if (disabled) baseline = phases;
         else assert.deepEqual(phases, baseline);
@@ -907,8 +1004,22 @@ test(
       assert.equal(server.watcher.closed, true);
       await idle({ ...f, attach: f.client().attach });
     }
-  },
+  };
+}
+
+test(
+  'T6.1 Vite dev bridge entries leave the watcher trace unchanged',
+  linux,
+  verifyViteWatchTrace(),
 );
+
+for (const roots of [['src'], ['.']]) {
+  test(
+    `T6.1 Vite dev audit materialization leaves the watcher trace unchanged (roots=${roots})`,
+    linux,
+    verifyViteWatchTrace(roots),
+  );
+}
 
 for (const name of ['envDir', 'publicDir']) {
   test(
@@ -929,26 +1040,8 @@ for (const name of ['envDir', 'publicDir']) {
       const overlapWarning =
         '{"pandamstyle":"agent-bridge","started":false,"reason":"runtime-dir-overlap"}';
       const configFile = path.join(f.root, 'vite.config.mjs');
-      const entry = '@pandamstyle/compiler/agent';
-      const adapter = new URL('../src/index.js', import.meta.url).href;
-      const key = 'pandamstyle.vite.fixture.bridge';
-      const wrap = Symbol.for(key);
-      const url = `data:text/javascript,${encodeURIComponent(
-        `import { startOwnerBridge as start } from ${JSON.stringify(import.meta.resolve(entry))};
-       export const startOwnerBridge = (options) =>
-         globalThis[Symbol.for(${JSON.stringify(key)})](start, options);`,
-      )}`;
-      const hook = registerHooks({
-        resolve(specifier, context, next) {
-          if (specifier === entry && context.parentURL === adapter)
-            return { url, shortCircuit: true };
-          return next(specifier, context);
-        },
-      });
-      t.after(() => {
-        hook.deregister();
-        delete globalThis[wrap];
-      });
+      let forwardBridge;
+      wrapViteAgentEntry(t, (...args) => forwardBridge(...args));
 
       let baseline;
       for (const run of ['baseline', 'refused', 'control']) {
@@ -956,7 +1049,7 @@ for (const name of ['envDir', 'publicDir']) {
 
         const attempts = [];
         let configuredWatcher;
-        globalThis[wrap] = (start, options) => {
+        forwardBridge = (start, options) => {
           attempts.push({
             roots: options.watchRoots,
             parentWatched: watchesPath(configuredWatcher, f.runtime),
@@ -1200,6 +1293,61 @@ export default { plugins: [pandamstyle(${JSON.stringify({
 }
 
 test(
+  'T4.5(b) Vite dev releases resources when mode 0500 retains bridge entries',
+  { ...linux, skip: linux.skip || process.getuid?.() === 0 },
+  async (t) => {
+    const f = await fixture(t);
+    const open = () =>
+      createServer({
+        ...f.config,
+        plugins: [pandamstyle(f.pluginOptions)],
+      });
+    const server = await open();
+    const warnings = [];
+    server.config.logger.warn = (line) => warnings.push(line);
+    let revision;
+    try {
+      await server.listen();
+      revision = await cssRevision(server);
+      await matchesHost(f, revision);
+      const probe = await observeBridge(f.bridgeDir);
+      await fs.chmod(f.bridgeDir, 0o500);
+      try {
+        await server.close();
+        await probe.assertClosed({ entriesRemain: true });
+        assert.equal(await f.leases(), 0);
+        failure(await f.client().attach(), 'runtime-dir-unusable');
+      } finally {
+        await fs.chmod(f.bridgeDir, 0o700);
+      }
+      assert.deepEqual(warnings.map(JSON.parse), [
+        {
+          pandamstyle: 'agent-bridge',
+          closed: false,
+          reason: 'bridge-close-fault',
+        },
+      ]);
+      failure(await f.client().attach(), 'owner-unreachable');
+      await probe.assertClosed({ entriesRemain: true });
+    } finally {
+      await server.close();
+    }
+
+    const replacement = await open();
+    try {
+      await replacement.listen();
+      const current = await cssRevision(replacement);
+      assert.notEqual(current.sessionId, revision.sessionId);
+      await matchesHost(f, current);
+      await observeBridge(f.bridgeDir);
+    } finally {
+      await replacement.close();
+    }
+    await idle(f);
+  },
+);
+
+test(
   'dev bridge close fault logs once and the host releases the lease',
   linux,
   async (t) => {
@@ -1318,6 +1466,40 @@ test(
     await idle(f);
   },
 );
+
+for (const mode of ['dev', 'build']) {
+  test(
+    `T1.3 Vite ${mode} evaluates the imported marker once`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await verifyDefinitionEvaluation(
+        t,
+        { ...f, entry: f.file },
+        f.pluginOptions,
+        'vite',
+        mode,
+      );
+    },
+  );
+}
+
+for (const mode of ['dev', 'middleware', 'build']) {
+  test(
+    `T4.13(a) Vite ${mode} rolls back a competing process and retries`,
+    linux,
+    async (t) => {
+      const f = await fixture(t);
+      await verifyCommitRecovery(
+        t,
+        { ...f, entry: f.file },
+        f.pluginOptions,
+        'vite',
+        mode,
+      );
+    },
+  );
+}
 
 test(
   'dev close during a held bridge start waits and rolls back exactly once',

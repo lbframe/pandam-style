@@ -879,15 +879,21 @@ describe('ce021-narrowed-domain', () => {
   });
 
   test('a recipe outside the narrowed domain refuses the design system', () => {
+    const recipes = "    badge: { base: { position: 'absolute' } },";
+    expect(openWith({ domains: '', recipes }).session.validate().ok).toBe(true);
     const h = openWith({
       domains: NARROWED,
-      recipes: "    badge: { base: { position: 'absolute' } },",
+      recipes,
     });
     const validation = h.session.validate();
     expect(validation.ok).toBe(false);
-    expect(
-      validation.diagnostics.map((d) => [d.code, d.rule, d.context?.origin]),
-    ).toContainEqual(['PMS_FORBIDDEN_VALUE', 'structural-domain', 'narrowed']);
+    expect(validation.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'PMS_FORBIDDEN_VALUE',
+        rule: 'definition.recipes.css.structural-domain',
+        context: { entity: { recipe: 'badge' }, field: 'base' },
+      }),
+    );
   });
 
   test('narrowing below a pattern refuses the design system', () => {
@@ -943,7 +949,7 @@ describe('ce021-unauthorized consumer', () => {
       // (existing behavior), asserted below.
       [],
       [['PMS_UNSUPPORTED_PROPERTY', 'supported-properties.unrecognized']],
-      [['PMS_TOKEN_NOT_PUBLIC', 'visibility.consumer']],
+      [['PMS_UNKNOWN_TOKEN', 'registry.tokens']],
       [],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
     ]);
@@ -1232,8 +1238,8 @@ describe('freshness across an invalid propertyDomains', () => {
       // checked against the new table, not the last good one.
       const r5 = await advance({ definition: withDomains(base, NARROW) });
       const narrowed = await project.dispatch('check', { rev: r5 });
-      expect(narrowed.identities.designSystem.registryDigest).not.toBe(
-        original.registryDigest,
+      expect(narrowed.identities.discovery.digest).not.toBe(
+        valid.identities.discovery.digest,
       );
       expect(narrowed.result.document.ok).toBe(false);
       expect(

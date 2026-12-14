@@ -17,7 +17,7 @@
 
 import * as t from '@babel/types';
 import { defineRecipeSelector } from '@pandamstyle/core';
-import { compileStyles } from '../../engine/lowering/styles';
+import { compileStyles, lookupStyleToken } from '../../engine/lowering/styles';
 import { createPatternIR } from '../../design-system/patterns/compile';
 import { diagnostic, Codes } from '../../protocol/diagnostics';
 import {
@@ -717,22 +717,21 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
     return;
   }
   const tokenId = evaluated;
-  addSemanticUnit(ctx, `token:${tokenId}`);
-  addSemanticUnit(ctx, 'runtime-identity');
-  const varRef = ds.varsByToken[tokenId];
+  const entry = lookupStyleToken(ds.registry, tokenId, 'consumer');
+  const varRef = entry == null ? null : ds.varsByToken[tokenId];
   if (varRef == null) {
-    ctx.diags.push(
-      diagnostic({
-        code: Codes.UNKNOWN_TOKEN,
-        phase: 'transform',
-        message: `Unknown token: ${tokenId}.`,
-        source: fullLoc(ctx, callPath),
-        rule: 'registry.tokens',
-        context: { tokenId, systemId: ds.registry.systemId },
-      }),
+    reject(
+      ctx,
+      Codes.UNKNOWN_TOKEN,
+      `Unknown token: ${tokenId}.`,
+      callPath,
+      'registry.tokens',
+      { tokenId, systemId: ds.registry.systemId },
     );
     return;
   }
+  addSemanticUnit(ctx, `token:${tokenId}`);
+  addSemanticUnit(ctx, 'runtime-identity');
   callPath.replaceWith(t.stringLiteral(varRef));
   ctx.used = true;
 }
