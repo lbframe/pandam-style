@@ -27,6 +27,7 @@ import {
 } from '../../../tools/pms/custom-output-publication.mjs';
 import {
   holdBridgeClose,
+  holdBridgeStart,
   observeBridge,
   verifyClientDescriptors,
   verifyCommitRecovery,
@@ -223,9 +224,12 @@ function deferred() {
   return { promise, resolve };
 }
 
-function wrapViteAgentEntry(t, wrap) {
+function wrapViteAgentEntry(
+  t,
+  wrap,
+  adapter = new URL('../src/index.js', import.meta.url).href,
+) {
   const entry = '@pandamstyle/compiler/agent';
-  const adapter = new URL('../src/index.js', import.meta.url).href;
   const key = 'pandamstyle.vite.fixture.bridge';
   const symbol = Symbol.for(key);
   const url = `data:text/javascript,${encodeURIComponent(
@@ -1501,18 +1505,167 @@ for (const mode of ['dev', 'middleware', 'build']) {
   );
 }
 
+function observeCloseBundle(plugin, observe) {
+  const hook = plugin.closeBundle;
+  const handler = typeof hook === 'function' ? hook : hook.handler;
+  function wrapped(...args) {
+    return observe.call(this, () => handler.apply(this, args));
+  }
+  plugin.closeBundle =
+    typeof hook === 'function' ? wrapped : { ...hook, handler: wrapped };
+}
+
+async function loadWithCommitObserver(t, adapter, observe) {
+  const key = 'pandamstyle.vite.fixture.startup-commit';
+  const symbol = Symbol.for(key);
+  globalThis[symbol] = observe;
+  t.after(() => delete globalThis[symbol]);
+  const hook = registerHooks({
+    load(url, context, next) {
+      const loaded = next(url, context);
+      if (url !== adapter) return loaded;
+      const source = Buffer.from(loaded.source).toString();
+      const awaitCommit = 'await commitOwner(record);';
+      assert.equal(source.split(awaitCommit).length, 2, 'one startup await');
+      // Observe the real promise at the await in readyForRequest. The
+      // observer returns that same promise to the unchanged adapter logic.
+      return {
+        ...loaded,
+        source: source.replace(
+          awaitCommit,
+          `await globalThis[Symbol.for(${JSON.stringify(key)})](commitOwner(record));`,
+        ),
+      };
+    },
+  });
+  try {
+    return (await import(adapter)).pandamstyle;
+  } finally {
+    hook.deregister();
+  }
+}
+
+test(
+  'T4.14 Vite HTTP dev close reaches the adapter while listen is held',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const held = holdBridgeStart(f.bridgeDir, f.leases, f.entries);
+    function observeRejection(error) {
+      assert.equal(error.code, 'PMS_SESSION_CLOSED');
+      held.assertBridgeClosed();
+      return error;
+    }
+    const adapter = new URL('../src/index.js?observe-commit', import.meta.url)
+      .href;
+    const commits = [];
+    let settlement;
+    const createPlugin = await loadWithCommitObserver(t, adapter, (commit) => {
+      commits.push(commit);
+      settlement ??= commit.then(
+        () => ({ status: 'fulfilled' }),
+        (error) => ({ status: 'rejected', error: observeRejection(error) }),
+      );
+      void settlement.catch(() => {});
+      return commit;
+    });
+    const plugin = createPlugin(f.pluginOptions);
+    wrapViteAgentEntry(t, held.wrap, adapter);
+    observeCloseBundle(plugin, function (close) {
+      return this.environment.name === 'ssr'
+        ? held.observeClose(close)
+        : close();
+    });
+    const server = await createServer({ ...f.config, plugins: [plugin] });
+    const listening = server
+      .listen()
+      .then(
+        () => assert.fail('listen fulfilled during the close'),
+        observeRejection,
+      );
+    void listening.catch(() => {});
+    let transforming;
+    try {
+      await held.verify(async () => {
+        assert.equal(server.httpServer.listening, false);
+        assert.equal(commits.length, 1, 'listen reached the startup commit');
+        // Enter the plugin's HTML hook before requesting close so it can
+        // observe the same in-flight startup as listen().
+        const hook = plugin.transformIndexHtml;
+        const handler = typeof hook === 'function' ? hook : hook.handler;
+        let pending = true;
+        transforming = Promise.resolve(
+          handler('<html></html>', { path: '/index.html', server }),
+        )
+          .then(
+            () => assert.fail('HTML hook fulfilled during the close'),
+            observeRejection,
+          )
+          .finally(() => {
+            pending = false;
+          });
+        void transforming.catch(() => {});
+        await until(
+          () => commits.length >= 2 || !pending,
+          () => 'HTML hook never reached the startup commit',
+        );
+        assert.equal(commits.length, 2, 'HTML hook reached the startup commit');
+        assert.equal(
+          commits[1],
+          commits[0],
+          'both calls await the same commit',
+        );
+        assert.ok(pending, 'HTML hook is awaiting startup before host close');
+        return server.close();
+      });
+      const commit = await settlement;
+      assert.equal(
+        commit.status,
+        'rejected',
+        'startup commit fulfilled during the close',
+      );
+      const [listenError, htmlError] = await Promise.all([
+        listening,
+        transforming,
+      ]);
+      assert.equal(
+        listenError,
+        commit.error,
+        'listen received the commit rejection',
+      );
+      assert.equal(
+        htmlError,
+        commit.error,
+        'the HTML hook received the commit rejection',
+      );
+      assert.equal(server.httpServer.listening, false);
+      await idle(f);
+    } finally {
+      await server.close();
+      await Promise.allSettled([listening, transforming]);
+      // A regressed startup can bind HTTP after Vite's close has resolved.
+      if (server.httpServer.listening) {
+        await new Promise((resolve, reject) => {
+          server.httpServer.close((error) =>
+            error ? reject(error) : resolve(),
+          );
+        });
+      }
+    }
+  },
+);
+
 test(
   'dev close during a held bridge start waits and rolls back exactly once',
   linux,
   async (t) => {
     const f = await fixture(t);
     const requested = deferred();
-    const closeBundle = f.plugin.closeBundle;
-    f.plugin.closeBundle = function () {
-      const result = closeBundle.call(this);
+    observeCloseBundle(f.plugin, (close) => {
+      const result = close();
       requested.resolve();
       return result;
-    };
+    });
     const server = await createServer({
       ...f.config,
       server: { ...f.config.server, middlewareMode: true },
