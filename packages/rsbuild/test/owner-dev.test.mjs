@@ -12,8 +12,15 @@ import nodeFs from 'node:fs';
 import fs from 'node:fs/promises';
 import { once } from 'node:events';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import {
+  setImmediate as nextTurn,
+  setTimeout as delay,
+} from 'node:timers/promises';
 import test from 'node:test';
+import {
+  ownerWatchTrace,
+  verifyRuntimeRegistration,
+} from '../../../tools/pms/owner-runtime-watch.mjs';
 import {
   definition,
   files,
@@ -428,6 +435,266 @@ async function runtimeState(directory) {
 }
 
 const reloadEvents = new Set(['add', 'change', 'unlink']);
+
+test(
+  'T6.1 Rsbuild dev bridge entries leave the watcher trace unchanged',
+  linux,
+  async (t) => {
+    const fixture = await makeFixture(t);
+    const publicDir = path.join(fixture.root, 'public');
+    const witness = path.join(publicDir, 'witness.txt');
+    await fs.mkdir(publicDir);
+    const core = import.meta.resolve('@rsbuild/core');
+    const {
+      chokidar_namespaceObject: { default: chokidar },
+    } = await import(new URL('./chokidar.js', core));
+    const watch = chokidar.watch;
+    const watchNative = nodeFs.watch;
+    const adapterSource = new URL('../src/index.js', import.meta.url).href;
+    const filePaths = (paths = []) =>
+      paths.map((file) => path.resolve(fixture.root, file)).sort();
+    let baseline;
+    for (const disabled of [true, false]) {
+      const client = workspace(t, fixture);
+      const trace = ownerWatchTrace(fixture.runtime);
+      const gate = Promise.withResolvers();
+      const watchers = [];
+      const nativeWatchers = new Map();
+      const events = [];
+      const settlements = () => settled({ events });
+      let publicWatcher;
+      const run = await host(fixture, 'development', {
+        options: {
+          agent: disabled ? false : undefined,
+          onEvent(event) {
+            events.push(event);
+            // Keep path fields distinct and visible to the runtime-path check.
+            trace.record(
+              'plugin',
+              event.kind,
+              event.file && path.resolve(fixture.root, event.file),
+              'invalidatedModules',
+              ...filePaths(event.invalidatedModules),
+              'removed',
+              ...filePaths(event.removed),
+            );
+          },
+        },
+        config: {
+          server: {
+            host: '127.0.0.1',
+            port: 0,
+            publicDir: { name: publicDir, watch: true },
+          },
+          dev: { client: { path: '/_pms_hmr' } },
+        },
+        setup(api) {
+          api.onAfterCreateCompiler(({ compiler }) => {
+            compiler.hooks.invalid.tap('owner-watcher-trace', (file) =>
+              trace.record('invalid', file),
+            );
+            compiler.hooks.watchRun.tapPromise(
+              { name: 'observe-before-owner-commit', stage: -Infinity },
+              () => gate.promise,
+            );
+            compiler.hooks.watchRun.tap('owner-watcher-trace', () =>
+              trace.record(
+                'watchRun',
+                ...[
+                  ...(compiler.modifiedFiles ?? []),
+                  ...(compiler.removedFiles ?? []),
+                ].sort(),
+              ),
+            );
+          });
+          api.onAfterDevCompile(({ stats }) =>
+            trace.record('compile', stats.hasErrors()),
+          );
+          api.onRestart(({ action, event, filePath }) =>
+            trace.record('restart', action, event, filePath),
+          );
+        },
+      });
+      let server;
+      let socket;
+      const messages = [];
+      const intercept = t.mock.method(chokidar, 'watch', (paths, options) => {
+        const watcher = watch(paths, options);
+        watchers.push(watcher);
+        const cwd = options?.cwd ?? process.cwd();
+        const watched = [paths].flat().map((entry) => path.resolve(cwd, entry));
+        trace.record('chokidar', ...watched.sort());
+        if (watched.includes(publicDir)) {
+          watcher.once('ready', () => {
+            publicWatcher = watcher;
+          });
+        }
+        watcher.on('all', (kind, file) =>
+          trace.record(kind, path.resolve(cwd, file)),
+        );
+        return watcher;
+      });
+      nodeFs.watch = function (file, ...args) {
+        // Chokidar and Rsbuild can also allocate native watches.
+        const caller = new Error().stack.split('\n')[2];
+        const watcher = watchNative.call(this, file, ...args);
+        if (caller?.includes(adapterSource + ':')) {
+          nativeWatchers.set(watcher, file);
+          watcher.once('close', () => nativeWatchers.delete(watcher));
+        }
+        return watcher;
+      };
+      try {
+        ({ server } = await run.instance.startDevServer());
+        await waitFor(() => publicWatcher, 'the public watcher ready event');
+        assert.ok(Object.hasOwn(publicWatcher.getWatched(), publicDir));
+        const port = server.httpServer.address().port;
+        const { webSocketToken } = Object.values(server.environments)[0]
+          .context;
+        socket = new WebSocket(
+          `ws://127.0.0.1:${port}/_pms_hmr?token=${webSocketToken}`,
+        );
+        socket.addEventListener('message', ({ data }) => {
+          const { type } = JSON.parse(data);
+          messages.push(type);
+          trace.record('hmr', type);
+        });
+        await once(socket, 'open', { signal: t.signal });
+        assert.deepEqual(
+          await files(fixture.runtimeDir),
+          [],
+          'before watchRun commits',
+        );
+        gate.resolve();
+        const first = await waitFor(
+          () => settlements()[0],
+          'the initial compile',
+        );
+        assert.ok(
+          [...nativeWatchers.values()].includes(
+            path.dirname(fixture.sourceFile),
+          ),
+          'observed the adapter native source watcher',
+        );
+        await waitFor(
+          () => messages.includes('ok'),
+          'the initial compile on HMR',
+        );
+        const checkHost = async () => {
+          assert.deepEqual(run.warnings, []);
+          assert.deepEqual(run.failures, []);
+          assert.deepEqual(settlements(), [first]);
+          assert.deepEqual(
+            messages.filter((type) => ['errors', 'full-reload'].includes(type)),
+            [],
+            'no HMR error or reload during bridge registration or removal',
+          );
+          assert.equal(await leaseCount(fixture), 1);
+          const attached = await client.attach();
+          if (disabled) outcome(attached, 'owner-required', 'owner-absent');
+          else
+            assert.deepEqual(
+              outcome(attached, 'success').identities.revision,
+              first.revision,
+            );
+        };
+        const phases = await verifyRuntimeRegistration({
+          ...fixture,
+          entries: () => files(fixture.runtimeDir),
+          host: 'rsbuild',
+          revision: first.revision,
+          disabled,
+          trace,
+          checkHost,
+        });
+        assert.equal(
+          phases.commit.filter((event) => event.startsWith('["compile",'))
+            .length,
+          1,
+        );
+        assert.ok(phases.commit.includes(JSON.stringify(['compile', false])));
+        if (disabled) baseline = phases;
+        else assert.deepEqual(phases, baseline);
+
+        await fs.writeFile(witness, 'watcher witness');
+        const event = JSON.stringify(['add', witness]);
+        await waitFor(
+          () =>
+            trace.snapshot('public witness').includes(event) &&
+            messages.includes('full-reload'),
+          'the public witness event and HMR reload',
+        );
+        assert.deepEqual(
+          trace.snapshot('public witness'),
+          [
+            ...phases.commit,
+            event,
+            JSON.stringify(['hmr', 'full-reload']),
+          ].sort(),
+        );
+        await fs.writeFile(fixture.sourceFile, source('grid'));
+        const next = await waitFor(
+          () => settlements()[1],
+          'a compile from the source witness',
+        );
+        assert.equal(next.revision.sessionId, first.revision.sessionId);
+        assert.ok(next.revision.revisionId > first.revision.revisionId);
+        assert.ok(
+          trace
+            .snapshot('source witness')
+            .includes(JSON.stringify(['invalid', fixture.sourceFile])),
+        );
+        if (!disabled)
+          assert.deepEqual(
+            outcome(await client.attach(), 'success').identities.revision,
+            next.revision,
+          );
+      } finally {
+        gate.resolve();
+        try {
+          socket?.close();
+          if (server) {
+            await server.close();
+            // FSWatcher delivers its close event on the next tick.
+            await nextTurn();
+            assert.deepEqual(
+              [...nativeWatchers.values()],
+              [],
+              `adapter native watchers still open after server.close (agent: ${disabled ? 'false' : 'consult'})`,
+            );
+            assert.ok(watchers.every(({ closed }) => closed));
+          }
+        } finally {
+          nodeFs.watch = watchNative;
+          intercept.mock.restore();
+          run.restoreSignals();
+          for (const watcher of nativeWatchers.keys()) watcher.close();
+          await Promise.all(
+            watchers
+              .filter(({ closed }) => !closed)
+              .map((watcher) => watcher.close()),
+          );
+          if (socket)
+            await waitFor(
+              () => socket.readyState === WebSocket.CLOSED,
+              'the HMR socket to close',
+            );
+        }
+      }
+      assert.deepEqual(await files(fixture.runtimeDir), []);
+      assert.equal(await leaseCount(fixture), 0);
+      outcome(
+        await workspace(t, fixture).attach(),
+        'owner-required',
+        'owner-absent',
+      );
+      await fs.rm(witness, { force: true });
+      await fs.writeFile(fixture.sourceFile, source());
+      const past = new Date('2000-01-01T00:00:00Z');
+      await fs.utimes(fixture.sourceFile, past, past);
+    }
+  },
+);
 
 for (const root of ['publicDir', 'dev.watchFiles']) {
   test(
