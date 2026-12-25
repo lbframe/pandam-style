@@ -241,7 +241,7 @@ function fileInventory(root) {
 
 const CODE_FILE_RE = /\.(?:mjs|js|cjs|jsx|ts|tsx)$/;
 
-function importsOf(source) {
+function importsOf(source, closedRuntime = false) {
   const found = [];
   const ast = parse(source, {
     sourceType: 'unambiguous',
@@ -261,16 +261,14 @@ function importsOf(source) {
     ) {
       found.push(node.source.value);
     } else if (
-      node.type === 'ImportExpression' &&
-      node.source?.type === 'StringLiteral'
+      node.type === 'ImportExpression' ||
+      (node.type === 'CallExpression' && node.callee?.type === 'Import')
     ) {
-      found.push(node.source.value);
-    } else if (
-      node.type === 'CallExpression' &&
-      node.callee?.type === 'Import' &&
-      node.arguments[0]?.type === 'StringLiteral'
-    ) {
-      found.push(node.arguments[0].value);
+      const target = node.source ?? node.arguments[0];
+      if (target?.type === 'StringLiteral') found.push(target.value);
+      else assert(!closedRuntime, 'core has a nonliteral dynamic import');
+    } else if (node.type === 'Identifier' && node.name === 'require') {
+      assert(!closedRuntime, 'core has a CommonJS require reference');
     }
     for (const [key, value] of Object.entries(node)) {
       if (
@@ -331,47 +329,32 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
   );
   assert.equal(manifest.repository?.directory, `packages/${expected.slug}`);
 
+  const assertTarget = (field, target) => {
+    const absolute = path.resolve(unpackedPackage, target);
+    assert(
+      !path.isAbsolute(target) && inside(unpackedPackage, absolute),
+      `${name} ${field} escapes package: ${target}`,
+    );
+    assert(
+      fs.lstatSync(absolute, { throwIfNoEntry: false })?.isFile(),
+      `${name} ${field} target is not a packed file: ${target}`,
+    );
+  };
   const targets = [];
   for (const [subpath, targetValue] of Object.entries(manifest.exports)) {
     for (const target of collectTargets(targetValue)) {
       assert(
         target.startsWith('./'),
-        `${name} export ${subpath} target must be package-relative: ${target}`,
+        `${name} export ${subpath} target must start with ./: ${target}`,
       );
-      const absolute = path.resolve(unpackedPackage, target);
-      assert(
-        inside(unpackedPackage, absolute),
-        `${name} export ${subpath} escapes package: ${target}`,
-      );
-      assert(
-        fs.existsSync(absolute),
-        `${name} export ${subpath} target is absent: ${target}`,
-      );
+      assertTarget(`export ${subpath}`, target);
       targets.push({ subpath, target });
     }
   }
-  if (manifest.types)
-    assert(
-      fs.existsSync(
-        path.join(unpackedPackage, manifest.types.replace(/^\.\//, '')),
-      ),
-      `${name} types target is absent`,
-    );
-  if (manifest.module)
-    assert(
-      fs.existsSync(
-        path.join(unpackedPackage, manifest.module.replace(/^\.\//, '')),
-      ),
-      `${name} module target is absent`,
-    );
-  if (manifest.bin) {
-    for (const [binName, target] of Object.entries(manifest.bin)) {
-      assert(
-        fs.existsSync(path.join(unpackedPackage, target.replace(/^\.\//, ''))),
-        `${name} bin ${binName} target is absent`,
-      );
-    }
-  }
+  if (manifest.types) assertTarget('types', manifest.types);
+  if (manifest.module) assertTarget('module', manifest.module);
+  for (const [binName, target] of Object.entries(manifest.bin ?? {}))
+    assertTarget(`bin ${binName}`, target);
   assert.equal(
     manifest.exports['.']?.require,
     undefined,
@@ -381,6 +364,14 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
   const dependencies = manifest.dependencies ?? {};
   const peerDependencies = manifest.peerDependencies ?? {};
   const optionalDependencies = manifest.optionalDependencies ?? {};
+  for (const field of ['bundleDependencies', 'bundledDependencies']) {
+    assert(
+      manifest[field] == null ||
+        manifest[field] === false ||
+        (Array.isArray(manifest[field]) && manifest[field].length === 0),
+      `${name} must not bundle dependencies`,
+    );
+  }
   const allowedPandamStyle = {
     '@pandamstyle/core': [],
     '@pandamstyle/compiler': ['@pandamstyle/core'],
@@ -395,11 +386,22 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
     optionalDependencies,
   })) {
     for (const [dependency, version] of Object.entries(values)) {
-      if (dependency.startsWith('@pandamstyle/'))
+      if (dependency.startsWith('@pandamstyle/')) {
         assert(
           allowedPandamStyle.includes(dependency),
           `${name} has a forbidden/private edge to ${dependency}`,
         );
+        assert.equal(
+          kind,
+          'dependencies',
+          `${name} must declare ${dependency} in dependencies`,
+        );
+        assert.equal(
+          version,
+          manifest.version,
+          `${name} must pin ${dependency} to the exact candidate version`,
+        );
+      }
       assert(
         !/^workspace:|^file:/i.test(version),
         `${name} ${kind} has a workspace/local reference: ${dependency}=${version}`,
@@ -548,12 +550,34 @@ function assertTarballContents(name, inventory) {
     );
 }
 
-function packOne(name, destination, suffix, commandLog) {
+function readPackedArchive(name, archive, entry) {
+  const bytes = fs.readFileSync(archive);
+  const integrity = `sha512-${crypto.createHash('sha512').update(bytes).digest('base64')}`;
+  assert.equal(
+    entry.name,
+    name,
+    `npm pack metadata identifies a different package for ${name}`,
+  );
+  assert.equal(
+    entry.integrity,
+    integrity,
+    `${name} archive differs from npm pack integrity`,
+  );
+  return { bytes, archiveSha256: sha256(bytes) };
+}
+
+function packOne(
+  name,
+  destination,
+  suffix,
+  commandLog,
+  directory = EXPECTED[name].directory,
+) {
   fs.mkdirSync(destination, { recursive: true });
   const result = requireSuccess(
     'npm',
     ['pack', '--json', '--ignore-scripts', '--pack-destination', destination],
-    { cwd: EXPECTED[name].directory },
+    { cwd: directory },
   );
   const metadata = JSON.parse(result.stdout);
   assert.equal(
@@ -563,12 +587,18 @@ function packOne(name, destination, suffix, commandLog) {
   );
   const entry = metadata[0];
   const archive = path.join(destination, entry.filename);
-  assert(fs.existsSync(archive), `npm pack did not create ${archive}`);
+  const { archiveSha256 } = readPackedArchive(name, archive, entry);
   const unpacked = path.join(destination, 'unpacked');
   fs.mkdirSync(unpacked, { recursive: true });
   requireSuccess('tar', ['-xzf', archive, '-C', unpacked]);
+  assert.equal(sha256(fs.readFileSync(archive)), archiveSha256);
   const packageDir = path.join(unpacked, 'package');
   const manifest = readJson(path.join(packageDir, 'package.json'));
+  assert.equal(
+    manifest.version,
+    entry.version,
+    `${name} archive differs from npm pack version`,
+  );
   const inventory = fileInventory(packageDir);
   const inventoryDigest = sha256(Buffer.from(JSON.stringify(inventory)));
   const packReport = {
@@ -588,7 +618,15 @@ function packOne(name, destination, suffix, commandLog) {
     exitCode: 0,
     durationMs: result.durationMs,
   });
-  return { entry, archive, packageDir, manifest, inventory, packReport };
+  return {
+    entry,
+    archive,
+    archiveSha256,
+    packageDir,
+    manifest,
+    inventory,
+    packReport,
+  };
 }
 
 function comparePackContents(first, second, name) {
@@ -624,6 +662,93 @@ function comparePackContents(first, second, name) {
       sha256(fs.readFileSync(second.archive)),
     ],
     contentInventoryDigest: first.packReport.contentInventoryDigest,
+  };
+}
+
+function auditCandidatePackage(name, packed) {
+  assertTarballContents(name, packed.inventory);
+  const manifest = packageManifestAudit(
+    name,
+    packed.manifest,
+    packed.packageDir,
+  );
+  for (const { path: file } of packed.inventory) {
+    assert(
+      fs.lstatSync(path.join(packed.packageDir, file)).isFile(),
+      `${name} packed path is not a regular file: ${file}`,
+    );
+  }
+  for (const target of Object.values(manifest.bin ?? {})) {
+    const file = path.resolve(packed.packageDir, target);
+    assert(
+      fs.statSync(file).mode & 0o111,
+      `${name} bin is not executable: ${target}`,
+    );
+    assert(
+      fs.readFileSync(file, 'utf8').startsWith('#!/usr/bin/env node\n'),
+      `${name} bin has an unexpected Node shebang: ${target}`,
+    );
+  }
+  return manifest;
+}
+
+function assertInstalledArchives(consumerDir, packages, graph) {
+  const lockPath = path.join(consumerDir, 'package-lock.json');
+  const lockBytes = fs.readFileSync(lockPath);
+  const lock = JSON.parse(lockBytes);
+  const installed = graph.installedPandamStyleRealpaths;
+  for (const { name, realpath } of graph.packages) {
+    assert(
+      inside(path.join(consumerDir, 'node_modules'), realpath),
+      `${name} resolves outside the external consumer`,
+    );
+    if (name.startsWith('@pandamstyle/')) {
+      assert.equal(
+        realpath,
+        installed[name],
+        `${name} resolves outside the candidate set`,
+      );
+    }
+  }
+  for (const [name, { first }] of Object.entries(packages)) {
+    const { archiveSha256 } = readPackedArchive(
+      name,
+      first.archive,
+      first.entry,
+    );
+    assert.equal(
+      archiveSha256,
+      first.archiveSha256,
+      `${name} archive changed during qualification`,
+    );
+    const lockEntry = lock.packages?.[`node_modules/${name}`];
+    assert.equal(
+      lockEntry?.version,
+      first.manifest.version,
+      `${name} lockfile version differs from the archive`,
+    );
+    assert.equal(
+      lockEntry.integrity,
+      first.entry.integrity,
+      `${name} lockfile integrity differs from the archive`,
+    );
+    const installedFiles = fileInventory(installed[name]).filter(
+      ({ path: file }) => !file.startsWith('node_modules/'),
+    );
+    assert.deepEqual(
+      installedFiles,
+      first.inventory,
+      `${name} installed files differ from the archive`,
+    );
+  }
+  return {
+    packageLockSha256: sha256(lockBytes),
+    archives: Object.fromEntries(
+      Object.entries(packages).map(([name, { first }]) => [
+        name,
+        first.archiveSha256,
+      ]),
+    ),
   };
 }
 
@@ -1369,42 +1494,53 @@ console.log(JSON.stringify(reports));
   return { entries, output, cases: Object.keys(cases) };
 }
 
-function assertBrowserSafety(consumerDir, unpackedPackages) {
+function inspectBrowserArtifact(label, root) {
   const inspected = [];
-  for (const [label, root] of [
+  const closedRuntime = label === 'core-tarball';
+  for (const file of listFiles(root)) {
+    if (!CODE_FILE_RE.test(file)) continue;
+    const source = fs.readFileSync(file, 'utf8');
+    const imports = importsOf(source, closedRuntime);
+    const forbiddenImports = imports.filter((item) => {
+      if (!closedRuntime)
+        return isBuiltin(item) || BUNDLE_FORBIDDEN_RE.test(item);
+      const target = path.resolve(path.dirname(file), item);
+      return (
+        !item.startsWith('./') ||
+        !inside(root, target) ||
+        !fs.statSync(target, { throwIfNoEntry: false })?.isFile()
+      );
+    });
+    const processReferences = [
+      ...source.matchAll(/\bprocess\.(?:env|cwd|argv|versions)\b/g),
+    ].map((match) => match[0]);
+    assert.deepEqual(
+      forbiddenImports,
+      [],
+      `${label} contains forbidden runtime imports in ${path.relative(root, file)}`,
+    );
+    assert.deepEqual(
+      processReferences,
+      [],
+      `${label} contains Node process-dependent runtime code in ${path.relative(root, file)}`,
+    );
+    inspected.push({
+      artifact: label,
+      file: path.relative(root, file).split(path.sep).join('/'),
+      imports,
+      forbiddenImports,
+      processReferences,
+    });
+  }
+  return inspected;
+}
+
+function assertBrowserSafety(consumerDir, unpackedPackages) {
+  const inspected = [
     ['core-tarball', unpackedPackages['@pandamstyle/core']],
     ['generated-runtime', path.join(consumerDir, 'generated')],
     ['browser-bundles', path.join(consumerDir, 'bundle-output')],
-  ]) {
-    for (const file of listFiles(root)) {
-      if (!CODE_FILE_RE.test(file)) continue;
-      const source = fs.readFileSync(file, 'utf8');
-      const imports = importsOf(source);
-      const forbiddenImports = imports.filter(
-        (item) => isBuiltin(item) || BUNDLE_FORBIDDEN_RE.test(item),
-      );
-      const processReferences = [
-        ...source.matchAll(/\bprocess\.(?:env|cwd|argv|versions)\b/g),
-      ].map((match) => match[0]);
-      assert.deepEqual(
-        forbiddenImports,
-        [],
-        `${label} contains forbidden runtime imports in ${path.relative(root, file)}`,
-      );
-      assert.deepEqual(
-        processReferences,
-        [],
-        `${label} contains Node process-dependent runtime code in ${path.relative(root, file)}`,
-      );
-      inspected.push({
-        artifact: label,
-        file: path.relative(root, file).split(path.sep).join('/'),
-        imports,
-        forbiddenImports,
-        processReferences,
-      });
-    }
-  }
+  ].flatMap(([label, root]) => inspectBrowserArtifact(label, root));
   return { pass: true, inspected };
 }
 
@@ -2934,11 +3070,113 @@ async function qualifyPackedSurface(report, scratchRoot, consumerDir) {
   recordViteSurfaces(report.rows, report.observations.viteClient);
 }
 
+async function qualifyCandidateArchives(
+  report,
+  scratchRoot,
+  consumerDir,
+  output,
+) {
+  const names = Object.keys(EXPECTED);
+  const packages = {};
+  const core = '@pandamstyle/core';
+  report.checks = {
+    archiveContents: { status: 'not-run' },
+    coreRuntimeImports: { status: 'not-run' },
+    installedClosure: { status: 'not-run' },
+  };
+  report.notRun = [
+    'SDK, CLI and MCP behavior',
+    'Host mode, lifecycle and browser bundle checks',
+    'Static CSS and CSP behavior',
+    'Consumer migrations',
+    'Final release qualification',
+  ];
+  report.publication = 'blocked';
+  const check = async (name, inspect) => {
+    try {
+      report.checks[name] = { status: 'passed', ...(await inspect()) };
+    } catch (error) {
+      report.checks[name] = { status: 'failed', error: error.message };
+      throw error;
+    }
+  };
+
+  await check('archiveContents', () => {
+    buildCompiler(report.commandLog);
+    fs.mkdirSync(output, { recursive: true });
+    const retained = fs.mkdtempSync(path.join(output, 'archives-'));
+    for (const name of names) {
+      const first = packOne(
+        name,
+        path.join(scratchRoot, 'tarballs', EXPECTED[name].slug),
+        'candidate',
+        report.commandLog,
+      );
+      const manifest = auditCandidatePackage(name, first);
+      const { bytes, archiveSha256 } = readPackedArchive(
+        name,
+        first.archive,
+        first.entry,
+      );
+      assert.equal(
+        archiveSha256,
+        first.archiveSha256,
+        `${name} archive changed after unpacking`,
+      );
+      const retainedFile = path.join(retained, path.basename(first.archive));
+      fs.writeFileSync(retainedFile, bytes);
+      packages[name] = { first };
+      report.packages[name] = {
+        archive: path.relative(output, retainedFile),
+        archiveSha256,
+        npmIntegrity: first.entry.integrity,
+        manifest,
+        inventory: first.inventory,
+      };
+    }
+  });
+  await check('coreRuntimeImports', () => ({
+    archiveSha256: packages[core].first.archiveSha256,
+    inspected: inspectBrowserArtifact(
+      'core-tarball',
+      packages[core].first.packageDir,
+    ),
+  }));
+  await check('installedClosure', () =>
+    withPackageSourcesUnavailable(scratchRoot, () => {
+      writeJson(path.join(consumerDir, 'package.json'), {
+        name: 'pandamstyle-candidate-consumer',
+        private: true,
+      });
+      const args = ['install', '--ignore-scripts', '--no-audit', '--no-fund'];
+      const archives = names.map((name) => packages[name].first.archive);
+      const install = requireSuccess('npm', [...args, ...archives], {
+        cwd: consumerDir,
+      });
+      report.commandLog.push({
+        name: 'external-install-candidate-archives',
+        command: `npm ${args.join(' ')} ${archives.map((file) => path.basename(file)).join(' ')}`,
+        exitCode: 0,
+        durationMs: install.durationMs,
+      });
+      const graph = assertNoRepositoryLeak(consumerDir, REPO, names);
+      const evidence = assertInstalledArchives(consumerDir, packages, graph);
+      fs.copyFileSync(
+        path.join(consumerDir, 'package-lock.json'),
+        path.join(output, 'package-lock.json'),
+      );
+      return { ...evidence, dependencyGraph: graph };
+    }),
+  );
+}
+
 async function main() {
   const packedSurface = process.argv[2] === '--packed-surface';
+  const candidateArchives = process.argv[2] === '--candidate-archives';
   const output = path.resolve(
-    process.argv[packedSurface ? 3 : 2] ??
+    process.argv[packedSurface || candidateArchives ? 3 : 2] ??
       (packedSurface ? 'out-pandamstyle/packed-surface' : undefined) ??
+      (candidateArchives ? 'out-pandamstyle/candidate-archives' : undefined) ??
       process.env.PMS_PACKAGE_QUALIFICATION_OUT ??
       'evidence/phase-8-9-checkpoint/package-qualification',
   );
@@ -2960,7 +3198,9 @@ async function main() {
   const report = {
     documentKind: packedSurface
       ? 'pandamstyle-packed-surface-slice-v1'
-      : 'pandamstyle-standalone-package-qualification-v1',
+      : candidateArchives
+        ? 'pandamstyle-candidate-archive-qualification-v1'
+        : 'pandamstyle-standalone-package-qualification-v1',
     testedCommit,
     testedTree,
     startedAt: new Date().toISOString(),
@@ -2997,6 +3237,19 @@ async function main() {
       writeJson(reportPath, report);
       process.stdout.write(
         'packed surface slice: PASS (AG-13.3 closure open)\n',
+      );
+      return;
+    }
+    if (candidateArchives) {
+      report.workspaceDirty = Boolean(
+        requireSuccess('git', ['status', '--porcelain']).stdout.trim(),
+      );
+      await qualifyCandidateArchives(report, scratchRoot, consumerDir, output);
+      report.status = 'passed';
+      report.completedAt = new Date().toISOString();
+      writeJson(reportPath, report);
+      process.stdout.write(
+        'candidate archive qualification: PASS (final qualification open)\n',
       );
       return;
     }
@@ -3137,7 +3390,17 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error?.stack ?? error}\n`);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write(`${error?.stack ?? error}\n`);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  assertInstalledArchives,
+  auditCandidatePackage,
+  inspectBrowserArtifact,
+  packOne,
+  readPackedArchive,
+};
