@@ -1077,8 +1077,7 @@ export function createProjectSession(config, isolatedInputs) {
     return realPathWithinProjectRoot(candidate) === true;
   }
 
-  function probeResolution(fromFile, request) {
-    const base = path.resolve(path.dirname(fromFile), request);
+  function probeResolution(base) {
     for (const candidate of candidatesOf(base)) {
       const generatedOverlay =
         candidate === state.generatedModulePath && state.overlay.has(candidate);
@@ -1134,8 +1133,7 @@ export function createProjectSession(config, isolatedInputs) {
    */
   function indexResolutionKey(key, entry) {
     unindexResolutionKey(key);
-    const base = path.resolve(path.dirname(entry.fromFile), entry.request);
-    for (const candidate of candidatesOf(base)) {
+    for (const candidate of candidatesOf(entry.base)) {
       let set = resolutionCandidates.get(candidate);
       if (set === undefined) {
         set = new Set();
@@ -1149,8 +1147,7 @@ export function createProjectSession(config, isolatedInputs) {
   function unindexResolutionKey(key) {
     const entry = resolutionKeys.get(key);
     if (entry == null || entry.candidatesIndexed !== true) return;
-    const base = path.resolve(path.dirname(entry.fromFile), entry.request);
-    for (const candidate of candidatesOf(base)) {
+    for (const candidate of candidatesOf(entry.base)) {
       const set = resolutionCandidates.get(candidate);
       if (set === undefined) continue;
       set.delete(key);
@@ -1200,11 +1197,21 @@ export function createProjectSession(config, isolatedInputs) {
     return `${path.dirname(fromFile)}\u0000${request}`;
   }
 
+  /**
+   * Answers `request` for `fromFile`, and remembers that `fromFile` asked.
+   *
+   * A key is shared by every file of one directory that writes the same
+   * request, so an answer has as many readers as it has importers. All of them
+   * are kept: the file that happened to ask first is not the only one whose
+   * edge moves when the answer does, and it can leave the project before the
+   * others do.
+   */
   function resolveLocal(fromFile, request) {
     if (!request.startsWith('.')) return null;
     const key = resolutionKeyOf(fromFile, request);
     const known = resolutionKeys.get(key);
     if (known !== undefined) {
+      known.importers.add(fromFile);
       // Resolution strings are cached, but symlink targets can change without
       // changing the candidate path. Recheck the physical target before the
       // cached answer can re-enter the coverage graph.
@@ -1213,15 +1220,19 @@ export function createProjectSession(config, isolatedInputs) {
         !isSafeResolutionCandidate(known.resolved)
       ) {
         known.resolved = phase('session_resolve_ms', () =>
-          probeResolution(fromFile, request),
+          probeResolution(known.base),
         );
       }
       return known.resolved;
     }
-    const resolved = phase('session_resolve_ms', () =>
-      probeResolution(fromFile, request),
-    );
-    const entry = { fromFile, request, resolved, candidatesIndexed: false };
+    const base = path.resolve(path.dirname(fromFile), request);
+    const resolved = phase('session_resolve_ms', () => probeResolution(base));
+    const entry = {
+      base,
+      importers: new Set([fromFile]),
+      resolved,
+      candidatesIndexed: false,
+    };
     resolutionKeys.set(key, entry);
     // Positive resolution also depends on candidate existence/order. Keep the
     // existing candidate index for every answer, so a new earlier candidate or
@@ -1249,9 +1260,10 @@ export function createProjectSession(config, isolatedInputs) {
    *   always done and the only thing that can be correct without a complete
    *   mutation set. A set of keys re-probes only those, which is what an
    *   explicit mutation set can justify.
+   * @returns every file that asked a question whose answer changed.
    */
   function revalidateResolution(scope) {
-    const repaired = [];
+    const repaired = new Set();
     const keys =
       scope === null
         ? [...resolutionKeys.keys()]
@@ -1262,15 +1274,15 @@ export function createProjectSession(config, isolatedInputs) {
       if (entry == null) continue;
       const before = entry.resolved;
       const after = phase('session_resolve_ms', () =>
-        probeResolution(entry.fromFile, entry.request),
+        probeResolution(entry.base),
       );
       // A removed winner is a resolution change just like a negative answer
       // becoming positive. Keep the answer aligned with the current revision
       // so the coverage graph can retire the stale edge and report the missing
-      // request at its importer. Unreadable stubs are retained only while a
+      // request at each importer. Unreadable stubs are retained only while a
       // current edge still names them.
       if (before !== after) {
-        repaired.push(entry.fromFile);
+        for (const importer of entry.importers) repaired.add(importer);
         if (before === null) count('negative_resolution_keys_rechecked', 1);
       }
       entry.resolved = after;
@@ -2787,7 +2799,7 @@ export function createProjectSession(config, isolatedInputs) {
     bump('session_file_states', state.fileStates.size);
     count('session_resolution_keys', resolutionKeys.size);
     count('session_resolution_dirs', dirListings.size);
-    pruneResolution();
+    pruneResolution(active);
     active.counters = buildReportCounters(active);
     // The verdict for THIS revision now exists, and it is stamped before the
     // agent result is built, so `diagnosticsMs` reports the compilation and not
@@ -2815,10 +2827,17 @@ export function createProjectSession(config, isolatedInputs) {
     };
   }
 
-  /** Drops resolution keys for files that are no longer part of the project. */
-  function pruneResolution() {
+  /**
+   * Forgets the importers that are no longer part of the project, and a key
+   * once nobody asks for it. Only a revision that removed a file can have any.
+   */
+  function pruneResolution(active) {
+    if (active.removedFiles.size === 0) return;
     for (const [key, entry] of [...resolutionKeys]) {
-      if (state.fileStates.has(entry.fromFile)) continue;
+      for (const importer of entry.importers) {
+        if (!state.fileStates.has(importer)) entry.importers.delete(importer);
+      }
+      if (entry.importers.size > 0) continue;
       unindexResolutionKey(key);
       resolutionKeys.delete(key);
     }
