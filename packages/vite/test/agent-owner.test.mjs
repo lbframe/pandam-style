@@ -469,6 +469,20 @@ test('T4.12 Vite dev returns to its pre-client fd count', linux, async (t) => {
 });
 
 test(
+  'T4.12 a read the host ends after readiness is not in the baseline',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    await withDevHost(
+      t,
+      new URL('./owner-dev-transient-child.mjs', import.meta.url),
+      [f.root, JSON.stringify(f.pluginOptions)],
+      (pid) => verifyClientDescriptors(pid, f.root, f.bridgeDir),
+    );
+  },
+);
+
+test(
   'T3.1 C1/C2 and T3.4: completed Vite builds publish or reuse independently of member readability',
   linux,
   async (t) => {
