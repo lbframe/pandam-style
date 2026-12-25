@@ -335,25 +335,37 @@ binding in a form the compiler accepts without resolving it to an entity. Such
 a file can still validate after the entity is deleted, and the application then
 fails at run time. The page is `partial`, lists no site for that
 reference, and an empty one does not show that the entity is unused: search the
-sources for `recipes`, `themes`, `patterns` or `token` before you delete or
-rename it. The forms include destructuring (`const { button } = recipes`), a
+sources for `recipes`, `themes`, `patterns`, `token` or `manifest` before you
+delete or rename it. The forms include destructuring (`const { button } = recipes`), a
 computed name (`recipes[name]`), an optional call (`recipes.button?.()`), any
 use as a value (`Object.values(themes)`, `list.map(token)`), an export of the
 imported binding (`export { themes }`), an alias the compiler does not follow,
-and a literal `import()` or `require()` of the generated module or a relay of
-it.
+a value read of the generated `manifest` (`manifest.recipes.button`,
+`ds.manifest`), and a literal `import()` or `require()` of the generated module
+or a relay of it.
+
+A relay whose export set the compiler cannot complete is another form. Its
+`export *` leads to a package, back to the relay itself, or through more modules
+than the compiler follows (16 below the imported one, the generated module
+included). A name it may forward is then not resolved: `r.recipes.button()`
+after `import * as r from './relay'` is such a reference. So is an import by
+name through a chain of re-exports that is too long. That chain adds the
+limitation even if it leads to no design system, because the compiler does not
+read its end.
 
 The limitation applies to the entity kinds that the reference can reach: a
 destructured `recipes` limits every recipe and no token. A destructured
-namespace and a dynamically loaded module limit each kind they expose. Direct
+namespace and a dynamically loaded module limit each kind they expose, an
+incomplete relay each kind it may forward, and the manifest every kind. Direct
 calls, `const` aliases with resolved uses, `export { recipes } from`, and
 references erased with the types add no limitation. Write
 `recipes.button(...)`, `themes.dark`, `patterns.stack(...)` and `token('...')`
 directly to keep the page `complete`. `query.usages` does not report this
 limitation, so its `unused` state is not proof of absence either.
 
-A module loaded through a renamed or optional `require` is outside the coverage
-graph, and impact does not report it.
+A module loaded through a renamed or optional `require`, `createRequire`,
+`module.require` or `import.meta.glob`, or by code in a direct `eval`, is
+outside the coverage graph, and impact does not report it.
 
 This scope excludes transitive effects through other definitions, local
 declaration and composition use graphs, bundler reachability, runtime
