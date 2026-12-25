@@ -60,7 +60,8 @@ installation report and runs
 from a clean checkout. It checks the report against the current commit, tree
 and inventory, then recomputes the two Vite verdicts from the recorded
 observations. CI retains the installation report and the versioned conformance
-result together. The final tarball row uses `external-evidence-unavailable`
+result together, in an artifact the `pandamstyle` verdict job does not collect.
+The final tarball row uses `external-evidence-unavailable`
 while the two locally observed rows use `passed`.
 
 ## Qualification browser
