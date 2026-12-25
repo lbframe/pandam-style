@@ -73,7 +73,8 @@ earlier report: the output directory must be empty.
 1. It runs the packed surface qualification, which builds the compiler, and
    validates the report as above. It also packs core, compiler and Vite again and
    compares the archive digests.
-2. It checks the distributed operation reference against the compiler registry.
+2. It checks the distributed operation reference against the compiler registry
+   and runs its two named tests. A skipped, filtered or missing one is an error.
 3. It runs the registry, protocol, freshness and audit suites. A skipped test, a
    missing suite or a named block of tests that did not run is an error.
 4. It writes `proof-matrix.json` beside `report.json`, with the commit, tree, plan

@@ -30,6 +30,7 @@ import {
   planRequirements,
   proofRows,
   qualification,
+  referenceTestResult,
   suiteBlocks,
   verifyPackedEvidence,
 } from '../../tools/pms/agent-conformance.mjs';
@@ -49,6 +50,12 @@ const SUITE_DIR = 'packages/compiler/__tests__/pandamstyle';
 const suites = {};
 for (const { suite, describes } of LOCAL_CHECKS)
   for (const block of describes) (suites[suite] ??= {})[block] = 10;
+
+const REFERENCE_NAMES = [
+  'the reference matches the local registry detail for every implemented operation',
+  'regeneration is byte-stable and check rejects missing or altered references without writing',
+];
+const referenceTests = { names: REFERENCE_NAMES, passed: 9 };
 
 test('requires every frozen plan lot exactly once and rejects a changed plan', () => {
   assert.equal(checkPlan(plan).path, PLAN);
@@ -323,12 +330,72 @@ test('counts only complete, passed runs of the expected suites', () => {
       const missing = structuredClone(suites);
       delete missing[suite][block];
       assert.throws(
-        () => proofRows(missing, [], [], plan),
+        () => proofRows(missing, referenceTests, [], [], plan),
         (error) =>
           error.message.includes(`no passing tests: ${suite}, "${block}"`) &&
           error.message.includes(id),
       );
     }
+  }
+});
+
+test('counts the reference tests that ran, not the exit code of their command', () => {
+  // Real runs of `node --test` that all exit zero.
+  const directory = mkdtempSync(join(tmpdir(), 'reference-tap-'));
+  const tap = (source, ...flags) => {
+    const file = join(directory, 'reference.test.mjs');
+    writeFileSync(file, `import test from 'node:test';\n${source}`);
+    const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
+    return execFileSync(
+      process.execPath,
+      ['--test', '--test-reporter=tap', ...flags, file],
+      { encoding: 'utf8', env },
+    );
+  };
+  const [first, second] = REFERENCE_NAMES.map((name) => JSON.stringify(name));
+  try {
+    const nested = 'async (t) => { await t.test(\'inner\', () => {}); }';
+    const complete = `test(${first}, () => {});\ntest(${second}, ${nested});\n`;
+    assert.deepEqual(referenceTestResult(tap(complete)), {
+      names: REFERENCE_NAMES,
+      passed: 3,
+    });
+    for (const [source, message, ...flags] of [
+      [
+        `test.skip(${first}, () => {});\ntest.skip(${second}, () => {});\n`,
+        /skipped/,
+      ],
+      [
+        `test(${first}, () => {});\ntest(${second}, async (t) => { await t.test('inner', { skip: true }, () => {}); });\n`,
+        /skipped/,
+      ],
+      [
+        `test(${first}, () => {});\ntest.todo(${second}, () => { throw new Error('x'); });\n`,
+        /todo/,
+      ],
+      [`test(${first}, () => {});\n`, /missing or unexpected reference test/],
+      [
+        `test('other', () => {});\ntest(${second}, () => {});\n`,
+        /missing or unexpected reference test/,
+      ],
+      ['', /missing or unexpected reference test/],
+      [
+        complete,
+        /missing or unexpected|skipped/,
+        '--test-name-pattern=no such test',
+      ],
+    ]) {
+      assert.throws(() => referenceTestResult(tap(source, ...flags)), message);
+    }
+    assert.throws(() => referenceTestResult(''), /report no "fail" count/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  for (const absent of [undefined, { names: [], passed: 0 }]) {
+    assert.throws(
+      () => proofRows(suites, absent, [], [], plan),
+      /the reference tests did not run/,
+    );
   }
 });
 
@@ -342,7 +409,8 @@ test('refuses a finished matrix that hides, doubles or awards a requirement', ()
     contracts,
     JSON.stringify({ operations: contracts.slice(0, 1) }),
   );
-  const rows = () => proofRows(suites, [], structuredClone(operations), plan);
+  const rows = () =>
+    proofRows(suites, referenceTests, [], structuredClone(operations), plan);
   const check = (value, registry = contracts) =>
     checkMatrix(value, plan, registry);
   assert.equal(check(rows()).length, rows().length);
@@ -411,10 +479,10 @@ test('reports only bounded passes and keeps all outstanding qualification requir
     { id: 'HOST-vite-client-css', status: 'passed' },
     { id: 'AG-13-final-tarballs', status: 'external-evidence-unavailable' },
   ];
-  const rows = proofRows(suites, packedRows, [], plan);
+  const rows = proofRows(suites, referenceTests, packedRows, [], plan);
   assert.deepEqual(
     rows,
-    proofRows(suites, structuredClone(packedRows), [], plan),
+    proofRows(suites, referenceTests, structuredClone(packedRows), [], plan),
   );
   assert.deepEqual(
     rows.filter(({ status }) => status === 'passed').map(({ id }) => id),
@@ -486,12 +554,18 @@ test('reports only bounded passes and keeps all outstanding qualification requir
     assert(result.blockers.includes(id), id);
   }
   assert.throws(
-    () => proofRows({}, packedRows, [], plan),
+    () => proofRows({}, referenceTests, packedRows, [], plan),
     /incomplete conformance suites/,
   );
   assert.throws(
     () =>
-      proofRows({ ...suites, 'agent-audit-test.js': {} }, packedRows, [], plan),
+      proofRows(
+        { ...suites, 'agent-audit-test.js': {} },
+        referenceTests,
+        packedRows,
+        [],
+        plan,
+      ),
     /no passing tests/,
   );
   assert.deepEqual(

@@ -56,7 +56,13 @@ const REFERENCE_CHECK = [
 const REFERENCE_TEST = [
   'node',
   '--test',
+  '--test-reporter=tap',
   'tools/agent/operation-reference.test.mjs',
+];
+// The named tests behind the reference row. Renaming one needs an edit here.
+const REFERENCE_TESTS = [
+  'the reference matches the local registry detail for every implemented operation',
+  'regeneration is byte-stable and check rejects missing or altered references without writing',
 ];
 const JEST = [
   'node',
@@ -245,11 +251,22 @@ export function verifyPackedEvidence(
   };
 }
 
-export function proofRows(suites, packedRows, operations, planBytes) {
+export function proofRows(
+  suites,
+  referenceTests,
+  packedRows,
+  operations,
+  planBytes,
+) {
   assert.deepEqual(
     Object.keys(suites).sort(),
     SUITES,
     'incomplete conformance suites',
+  );
+  assert.deepEqual(
+    referenceTests?.names,
+    REFERENCE_TESTS,
+    'the reference tests did not run',
   );
   const { exitCriteria, requirements } = planRequirements(planBytes);
   return [
@@ -289,6 +306,7 @@ export function proofRows(suites, packedRows, operations, planBytes) {
       evidence: {
         reference: REFERENCE,
         commands: [REFERENCE_CHECK, REFERENCE_TEST],
+        testsPassed: referenceTests.passed,
       },
     },
     ...WORKFLOWS.map(([workflow]) => ({
@@ -446,6 +464,32 @@ export function suiteBlocks(result) {
   );
 }
 
+/**
+ * The reference tests that passed, from the TAP output of `node --test`. The
+ * exit code alone is zero when every test is skipped or filtered out.
+ */
+export function referenceTestResult(tap) {
+  const count = (name) => {
+    const found = [...tap.matchAll(new RegExp(`^# ${name} (\\d+)$`, 'gm'))];
+    assert.equal(found.length, 1, `reference tests report no "${name}" count`);
+    return Number(found[0][1]);
+  };
+  for (const name of ['fail', 'cancelled', 'skipped', 'todo'])
+    assert.equal(count(name), 0, `reference tests ${name}`);
+  const passed = count('pass');
+  assert.equal(passed, count('tests'), 'reference tests did not all pass');
+  // Results of subtests are indented: their parent stands for them.
+  const names = [...tap.matchAll(/^(?:not )?ok \d+ - (.*)$/gm)].map(
+    ([, name]) => name,
+  );
+  assert.deepEqual(
+    names,
+    REFERENCE_TESTS,
+    'missing or unexpected reference test',
+  );
+  return { names, passed };
+}
+
 /** The archive digests of the packages, packed again from this checkout. */
 function packArchives() {
   const scratch = mkdtempSync(join(tmpdir(), 'pms-matrix-'));
@@ -486,7 +530,9 @@ function checkConformance(outputDir, identity) {
     packArchives(),
   );
   run(REFERENCE_CHECK);
-  run(REFERENCE_TEST);
+  const referenceTests = referenceTestResult(
+    run(REFERENCE_TEST, { capture: true }),
+  );
   const suites = suiteBlocks(JSON.parse(run(JEST, { capture: true })));
   const { REGISTRY, describeOperations } = createRequire(import.meta.url)(
     join(REPO, '.pms-test-support/compiler-inspection.cjs'),
@@ -496,6 +542,7 @@ function checkConformance(outputDir, identity) {
   const rows = checkMatrix(
     proofRows(
       suites,
+      referenceTests,
       packed.rows,
       operationRows(REGISTRY.names, contracts, reference),
       planBytes,

@@ -288,7 +288,7 @@ reviewedOverrides:
       - path: tools/pms/packed-surface-conformance.mjs
         sha256: 20198fd95caf5b55fe576fe07c58eccb357b23634abbd348533cfc8e426c0a5e
       - path: tools/pms/agent-conformance.mjs
-        sha256: 2fa71b6efbd7bc5a8ed5f044871484e31624cec3abcd3db24ac8e6d011f75f62
+        sha256: 766a27895b4b811f76e5920ffcad342ad15039289e016f2afe5bfd08aec7d646
       - path: tools/pms/agent-conformance-requirements.mjs
         sha256: 34720d017590662242684f68c1bc50bea5c7617e6aab06481c9d4f9a9ad2cff6
       - path: tools/pms/__tests__/candidate-archives.test.mjs
