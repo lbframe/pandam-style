@@ -25,11 +25,13 @@ import * as t from '@babel/types';
 import { createPassState } from './pass-state';
 import { PmsError } from '../../protocol/diagnostics';
 import {
+  collectDesignReferences,
   createUsageContext,
   isCreateCall,
   isPropsCall,
   readDynamicModuleFacts,
   readStaticModuleFacts,
+  recordUnresolvedReferences,
   resolvePmsAccess,
 } from './evaluate';
 import {
@@ -541,6 +543,7 @@ export function pandamstyleBabelPlugin(api) {
           if (ctx.diags.length === 0) {
             const ds = pluginPass.opts?.designSystem;
             if (ds != null) {
+              const references = collectDesignReferences(ctx);
               // Pass 1 compiles create()/recipes/themes/props.
               //
               // The traversal does NOT stop at the first diagnostic: every
@@ -572,6 +575,7 @@ export function pandamstyleBabelPlugin(api) {
                   });
                 });
               }
+              recordUnresolvedReferences(references, ctx);
             }
           }
 
@@ -586,6 +590,11 @@ export function pandamstyleBabelPlugin(api) {
           };
           pluginPass.file.metadata.pandamstyleSemanticUnits = [
             ...ctx.semanticUnits,
+          ].sort();
+          pluginPass.file.metadata.pandamstyleSemanticUseSites =
+            ctx.semanticUseSites;
+          pluginPass.file.metadata.pandamstyleUnresolvedKinds = [
+            ...ctx.unresolvedKinds,
           ].sort();
 
           count('diagnostics', ctx.diags.length);

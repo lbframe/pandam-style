@@ -48,6 +48,7 @@ export function captureCandidateBase({
   definition,
   definitionVersion,
   targetsDigest,
+  targetResolution,
   babelTargets,
   sourceHashes,
   hostSourceOverlays,
@@ -80,12 +81,28 @@ export function captureCandidateBase({
     definition: encodeCandidateData(definition, { definition: true }),
     definitionVersion,
     targetsDigest,
+    targetResolution: encodeCandidateData(targetResolution),
+    targetResolutionDigest: digestCandidateData(targetResolution),
     babelTargets,
     babelTargetsDigest: digestCandidateData(babelTargets),
     sources: sourceRecord,
     hostSourceOverlays: overlayRecord,
     sourcesDigest: digestCandidateData([sourceRecord, overlayRecord]),
   });
+}
+
+// AG-07.1 §3.4 binds the compiler to the base, before any changes. Only the
+// declared identities belong to the digest, not the private storage shape.
+export function digestCandidateBase(base, compilerDigest) {
+  return digestCandidateData([
+    compilerDigest,
+    base.revision,
+    base.configDigest,
+    base.definitionVersion,
+    base.targetsDigest,
+    base.babelTargetsDigest,
+    base.sourcesDigest,
+  ]);
 }
 
 // Input is the private, schema-checked operation data. The live base and the
@@ -109,6 +126,8 @@ export function prepareCandidateChanges(base, changes) {
     const exists = Object.hasOwn(base.sources, file);
     if (kind === 'create' && typeof text === 'string') {
       if (exists) throw new CandidateInputError('base-diverged', [file]);
+      if (!text.isWellFormed())
+        throw new CandidateInputError('invalid-changes', [file]);
       return Object.freeze({ kind, path: file, text });
     }
     if (kind !== 'edit' && kind !== 'delete')
@@ -148,6 +167,9 @@ export function prepareCandidateChanges(base, changes) {
   });
 }
 
+// A source is UTF-8 on disk, so a text with a lone surrogate would be checked
+// as one text and written as another. Only the result can tell: edits may
+// split a pair that a later edit completes.
 export function applyCandidateEdits(source, change) {
   let end = 0;
   let result = '';
@@ -157,5 +179,8 @@ export function applyCandidateEdits(source, change) {
     result += source.slice(end, edit.start) + edit.text;
     end = edit.end;
   }
-  return result + source.slice(end);
+  result += source.slice(end);
+  if (!result.isWellFormed())
+    throw new CandidateInputError('invalid-edits', [change.path]);
+  return result;
 }

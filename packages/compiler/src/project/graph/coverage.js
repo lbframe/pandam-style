@@ -643,7 +643,7 @@ function stubRemovedNode(graph, node, seeds, delta) {
     const targetNode = graph.nodes.get(target);
     if (targetNode == null) continue;
     targetNode.parents.delete(node.file);
-    seeds.add(targetNode);
+    seeds.add(targetNode.file);
   }
   node.edges = [];
   node.rootIds.clear();

@@ -41,6 +41,20 @@ test('concurrent Next qualification runs receive isolated disposable profiles', 
   }
 });
 
+test('the identity of a CI run is not used as a profile id', async () => {
+  // verify-pms.sh and join-groups.js name a CI run `ci-<run>-<attempt>`.
+  await expect(
+    createNextBrowserProfile(os.tmpdir(), 'ci-1001-1'),
+  ).rejects.toThrow('NEXT_BROWSER_PROFILE_RUN_ID_INVALID');
+  const source = fs.readFileSync(
+    path.join(__dirname, '../qualify-next.mjs'),
+    'utf8',
+  );
+  expect(source.match(/createNextBrowserProfile\([^)]*\)/g)).toEqual([
+    'createNextBrowserProfile(output)',
+  ]);
+});
+
 test('Chromium launch receives its allocated profile path', async () => {
   const output = fs.mkdtempSync(
     path.join(os.tmpdir(), 'pms-next-browser-launch-test-'),

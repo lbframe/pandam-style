@@ -6,6 +6,7 @@
  */
 
 import { classifyVerdict } from '../../protocol/envelope.js';
+import { candidateReferences } from './lists.js';
 import {
   agentPage,
   continuation,
@@ -25,9 +26,16 @@ import {
  */
 function candidateReference(ctx, rev, covered, offset) {
   const index = covered.findIndex(
-    (record) => record.candidatesTruncated === true,
+    (record) =>
+      record.candidatesTruncated === true &&
+      record.candidatesQuery?.method === 'candidateTokens',
   );
-  if (index < 0) return [];
+  if (index < 0) {
+    const record = covered.find(
+      (entry) => entry.candidatesQuery?.method === 'diagnostics.candidates',
+    );
+    return candidateReferences(ctx, rev, record);
+  }
   return [
     {
       operation: 'diagnostics.candidates',

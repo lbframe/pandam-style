@@ -285,8 +285,13 @@ test('a concurrent definition change invalidates both the revision and the old d
   });
   expect(fresh.result.decision.reason).toBe('target-already-declared');
   expect(fresh.result.requestDigest).not.toBe(receipt.result.requestDigest);
-  expect(fresh.identities.designSystem).not.toEqual(
-    receipt.identities.designSystem,
+  // The registry digest is withheld. The public projection shows the change.
+  expect(fresh.identities.designSystem).toEqual({
+    systemId: 'conformance@0.1',
+    registryDigest: null,
+  });
+  expect(fresh.identities.discovery.digest).not.toBe(
+    receipt.identities.discovery.digest,
   );
 });
 

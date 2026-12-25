@@ -56,6 +56,10 @@ const REQUEST_FRAME = obj(
   ['protocolVersion', 'operation'],
 );
 
+export const REQUEST_FRAME_FIELDS = Object.freeze(
+  Object.keys(REQUEST_FRAME.properties),
+);
+
 const VOCABULARIES = Object.freeze({
   grants: [...GRANTS],
   effects: [...EFFECT_KINDS],
@@ -64,7 +68,7 @@ const VOCABULARIES = Object.freeze({
   retry: [...RETRY_HINTS],
 });
 
-function requestError(reason, context = {}) {
+export function requestError(reason, context = {}) {
   return new AgentError({
     outcome: 'invalid-input',
     code: AgentCodes.INVALID_REQUEST,
@@ -110,6 +114,7 @@ export function createDispatchCore({
   kind,
   hooks = null,
   bootstrapOf = () => null,
+  candidateScope = null,
   beforeExecute = null,
   workspace = null,
   missingGrantOf = missingGrant,
@@ -406,8 +411,9 @@ export function createDispatchCore({
         requestId,
         hooks: entry.requires.binding === 'session' ? hooks : null,
         beforeStart,
+        signal: entry.cancellation === 'in-flight' ? signal : undefined,
         budget: { remaining: maxResponseBytes - viewLimits.frameMax },
-        binding: { bootstrapFailure: () => bootstrap },
+        binding: { bootstrapFailure: () => bootstrap, candidateScope },
         grants: grantsOf(capability, key),
         limitsOf: (name) => own(views, name),
         vocabularies: VOCABULARIES,
