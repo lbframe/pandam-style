@@ -138,9 +138,36 @@ code that writes the summary of a local run. The job passes only if:
 - every step of [`pms/step-contracts.js`](pms/step-contracts.js) ran in the
   group that owes it, and in no other, and is verified;
 - `install` and `build` passed in every group;
+- the parts of the Next qualification join into one;
 - all groups report the same commit, tree, lockfile digest and toolchain;
 - each group has exactly one evidence upload, from this run and this attempt;
 - every group job ended in `success`.
+
+The Next qualification is five parts and a join. The parts run on their own, in
+separate CI groups or one after the other in a local run:
+
+- `next-webpack-owner`: the webpack owner suite on an installed Next;
+- `next-webpack`: strict webpack in production and development, the failure
+  cases, the minimum Node and the native tests of the semantic-dev host;
+- `next-turbopack-node22`: the Turbopack lane on Node 22.22.0;
+- `next-turbopack-node24`: the Turbopack lane on Node 24.21.0;
+- `next-turbopack-node26`: the experimental lane on Node 26.10.0. It must run
+  and be recorded; its result never decides the verdict.
+
+Each part packs the delivered packages, installs them in its own external app
+and writes its own report. The `next-qualification` step runs
+[`pms/join-next-qualification.mjs`](pms/join-next-qualification.mjs) on these
+reports and does what needs more than one part: every part belongs to this run,
+used the same browser and tested the same package bytes; both required lanes
+have all 40 rows; and each lane matches the strict webpack regression (row T39).
+It only reads files, so in CI the final job runs it, once every part is
+verified.
+
+The compiler suites are two steps of one group, both run by
+[`pms/run-compiler-tests.js`](pms/run-compiler-tests.js). `pandamstyle` runs
+with three workers. `pandamstyle-in-band` runs the suites that measure time or
+send signals one at a time; the script names them, and its test fails when a
+suite of that kind is not named.
 
 Because evidence from an earlier attempt is refused, use "Re-run all jobs"
 after a failure. "Re-run failed jobs" cannot pass.
@@ -149,7 +176,7 @@ For draft and fork pull requests, the group jobs and the `pandamstyle` job are
 all skipped. The `pandamstyle` job keeps that guard next to `always()`: there is
 no evidence to judge.
 
-A step added to the contracts must be added to one group;
+A step added to the contracts must be added to one group, or to `JOINED_STEPS`;
 `pms/__tests__/join-groups-test.js` fails otherwise.
 
 Run the full required qualification from the repository root with

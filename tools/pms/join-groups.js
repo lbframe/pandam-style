@@ -12,7 +12,8 @@
  * job, and each of those runs is incomplete by itself. This module joins their
  * evidence into one step table and gives it to `run-summary.js`, which judges
  * it as it judges a single run. What is added here is only what a single run
- * cannot get wrong: whether the parts belong together.
+ * cannot get wrong: whether the parts belong together. It also runs the steps
+ * that need the evidence of several groups (`JOINED_STEPS`).
  *
  * Usage:
  *   NEEDS='<toJSON(needs)>' GITHUB_RUN_ID=<id> GITHUB_RUN_ATTEMPT=<n> \
@@ -27,11 +28,18 @@
 
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { isDeepStrictEqual } = require('util');
 
 const { readStepTable, summarizeRun } = require('./run-summary');
 const { STEP_CONTRACTS } = require('./step-contracts');
-const { SETUP_STEPS, STEP_GROUPS, jobFor, stepsFor } = require('./step-groups');
+const {
+  JOINED_STEPS,
+  SETUP_STEPS,
+  STEP_GROUPS,
+  jobFor,
+  stepsFor,
+} = require('./step-groups');
 
 /** What every group must report identically, from its env.json. */
 const IDENTITY = {
@@ -172,15 +180,59 @@ function checkExecutions(groups, report) {
 }
 
 /**
+ * Runs a joined step on the evidence of its parts and returns its row. Without
+ * every part verified there is nothing to join: the step did not run.
+ */
+function runJoinedStep(step, { groups, summaries, outDir, runId, runAttempt }) {
+  const { script, parts } = JOINED_STEPS[step];
+  const dirs = [];
+  for (const part of parts) {
+    const group = Object.keys(STEP_GROUPS).find((name) =>
+      STEP_GROUPS[name].includes(part),
+    );
+    const verdict = summaries.get(group)?.steps[part].verification.verdict;
+    if (verdict !== 'verified') {
+      return [step, 'skipped', '-', `its part ${part} is not verified`];
+    }
+    dirs.push(path.join(groups.get(group).dir, part));
+  }
+  fs.mkdirSync(outDir, { recursive: true });
+  const { status, error, stdout, stderr } = spawnSync(
+    process.execPath,
+    [path.join(__dirname, script), path.join(outDir, step), ...dirs],
+    {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      env: {
+        ...process.env,
+        // The identity verify-pms.sh gives every part of this run.
+        PMS_NEXT_QUALIFICATION_RUN: `ci-${runId}-${runAttempt}`,
+      },
+    },
+  );
+  fs.writeFileSync(
+    path.join(outDir, `${step}.log`),
+    `${stdout ?? ''}${stderr ?? ''}${error ? `${error.stack}\n` : ''}`,
+  );
+  // No exit code (a signal, a launch error) is a failure, not a pass.
+  const code = status ?? 1;
+  return [step, code === 0 ? 'passed' : 'failed', String(code), ''];
+}
+
+/**
  * One row per required step, and the directory that holds its evidence. A
  * setup step runs in every group: its row is the worst one, so a single group
  * that did not verify it keeps the whole run from being verified.
  */
-function joinRows(groups, summaries) {
+function joinRows(groups, summaries, joined) {
   const rank = { verified: 0, unverified: 1, incomplete: 1, failed: 2 };
   const rows = [];
   const dirs = new Map();
   for (const step of Object.keys(STEP_CONTRACTS)) {
+    if (joined.has(step)) {
+      rows.push(joined.get(step));
+      continue;
+    }
     let worst = null;
     for (const [group, { dir, rows: recorded }] of groups) {
       if (!stepsFor(group).includes(step)) continue;
@@ -229,7 +281,13 @@ function joinGroups({ evidenceDir, outDir, needs, runId, runAttempt }) {
       }),
     ]),
   );
-  const { rows, dirs } = joinRows(groups, summaries);
+  const joined = new Map(
+    Object.keys(JOINED_STEPS).map((step) => [
+      step,
+      runJoinedStep(step, { groups, summaries, outDir, runId, runAttempt }),
+    ]),
+  );
+  const { rows, dirs } = joinRows(groups, summaries, joined);
   const evidence = [...groups.values()];
   const run = summarizeRun({
     ...identityOf(evidence[0]?.env),

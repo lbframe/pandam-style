@@ -299,6 +299,80 @@ does not publish. In both modes the build report records each profile as
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
 [browser targets](../architecture/ce-01.1-browser-targets.md).
 
+### Impact
+
+`impact({ rev, entity, page? })` is a consult operation on the current,
+validated Project Service revision. It uses the same public address or index
+as `describe`. Its envelope carries the project, session, revision,
+design-system ID and public discovery digest. `entityIndex`, `entityDigest`
+and `origin` identify the `describe` record in that same snapshot. The digest
+identifies the public projection. The revision is required even if that
+projection stays identical after an authored value changes.
+
+The `usage-sites` page reports compiler-resolved token calls, recipe calls,
+theme accesses and pattern calls. Each dependency on the selected shared entity
+has a project-relative `file`, a SHA-256 `sourceDigest` of the exact UTF-8 text
+used by the compiler, and a half-open `region: { start, end }` in UTF-16 code
+units of that text. A hoisted call has one authored site even if multiple
+declarations consume it. A recipe call's site identifies use of the recipe
+without predicting its runtime variant. Offset references preserve the entity
+by index and the exact revision. An oversized record can be read with
+`records.read` at its `usage-site` address.
+
+`complete` means the direct compiler sites for a supported entity in the
+analysed coverage are available, and that no analysed file holds an unresolved
+reference that could reach the entity. `partial` includes only the independently
+analysed, mapped sites when files fail or evidence is missing. `unknown`
+means the entity kind is untracked or analysis did not run. `limitations`
+names the coverage gaps, and an empty page in `partial` or `unknown` does
+not establish absence of usages. Private and absent entity addresses have the
+same refusal. A file that references an entity outside the consumer projection
+is reported exactly like a file that failed analysis, as in `query.usages`: it
+contributes no site and adds `failed-files`. Impact performs no validation, live source reads or writes.
+
+`unresolved-references` means that an analysed file refers to a design-system
+binding in a form the compiler accepts without resolving it to an entity. Such
+a file can still validate after the entity is deleted, and the application then
+fails at run time. The page is `partial`, lists no site for that
+reference, and an empty one does not show that the entity is unused: search the
+sources for `recipes`, `themes`, `patterns`, `token` or `manifest` before you
+delete or rename it. The forms include destructuring (`const { button } = recipes`), a
+computed name (`recipes[name]`), an optional call (`recipes.button?.()`), any
+use as a value (`Object.values(themes)`, `list.map(token)`), an export of the
+imported binding (`export { themes }`), an alias the compiler does not follow,
+a value read of the generated `manifest` (`manifest.recipes.button`,
+`ds.manifest`), and a literal `import()` or `require()` of the generated module
+or a relay of it.
+
+A relay whose export set the compiler cannot complete is another form. Its
+`export *` leads to a package, back to the relay itself, or through more modules
+than the compiler follows (16 below the imported one, the generated module
+included). A name it may forward is then not resolved: `r.recipes.button()`
+after `import * as r from './relay'` is such a reference. So is an import by
+name through a chain of re-exports that is too long. That chain adds the
+limitation even if it leads to no design system, because the compiler does not
+read its end.
+
+The limitation applies to the entity kinds that the reference can reach: a
+destructured `recipes` limits every recipe and no token. A destructured
+namespace and a dynamically loaded module limit each kind they expose, an
+incomplete relay each kind it may forward, and the manifest every kind. Direct
+calls, `const` aliases with resolved uses, `export { recipes } from`, and
+references erased with the types add no limitation. Write
+`recipes.button(...)`, `themes.dark`, `patterns.stack(...)` and `token('...')`
+directly to keep the page `complete`. `query.usages` does not report this
+limitation, so its `unused` state is not proof of absence either.
+
+A module loaded through a renamed or optional `require`, `createRequire`,
+`module.require` or `import.meta.glob`, or by code in a direct `eval`, is
+outside the coverage graph, and impact does not report it.
+
+This scope excludes transitive effects through other definitions, local
+declaration and composition use graphs, bundler reachability, runtime
+selection, browser capability and application outcome. A consumer of the
+facts must keep source and revision identities when attaching separate CSS,
+rendered DOM or behavior evidence.
+
 ## Generated artifacts
 
 The compiler produces generated JavaScript, types, manifest, CSS and artifact
