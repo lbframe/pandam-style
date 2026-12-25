@@ -17,6 +17,7 @@ import { check } from './check.js';
 import { candidateOperation } from './candidate.js';
 import { describe } from './describe.js';
 import { auditPlan, discover } from './discover.js';
+import { extensionPropose, extensionRequest } from './extension.js';
 import { impact } from './impact.js';
 import {
   diagnosticsAffected,
@@ -60,4 +61,6 @@ export const HANDLERS = Object.freeze({
   'audit.read.evidence': auditReadEvidence,
   'audit.compute': auditCompute,
   'audit.materialize': auditMaterialize,
+  'extend.request': extensionRequest,
+  'extend.propose': extensionPropose,
 });
