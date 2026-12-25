@@ -40,9 +40,11 @@ export default withPandamStyle({
   roots: ['./app'],
   ...(agent == null ? {} : { agent: JSON.parse(agent) }),
   onEvent(event) {
+    const at = process.hrtime.bigint().toString();
     const sockets = socketLines();
     log({
       ...event,
+      at,
       leaseHeld: sockets.includes(` @pandamstyle-output-${lease}\n`),
       bridgeListening: sockets
         .split('\n')
