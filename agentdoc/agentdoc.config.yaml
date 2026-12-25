@@ -151,6 +151,19 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/project-candidate-test.js
         sha256: 1dde6f5d2fcc5cd4d9c0718136d45f80b580f44fc8782153878c59b44e91bb05
   - fact: requirement-satisfaction
+    subject: component:pandamstyle/compiler
+    key: requirement.constraints-publication-and-integrations
+    value: implemented
+    reason: "Internal application check evidence compares existing revision and publication identities without becoming a publisher or execution entry point. A null registry digest, as consult results report it, leaves the comparison unverified. This is source review of the pinned implementation and fixture expectations."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/compiler/src/agent/evidence.js
+        sha256: 68e9704215ab736b76c3c2a8e6397f2232983e17af0b082a964335cb48549bde
+      - path: packages/compiler/src/protocol/identities.js
+        sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
+      - path: packages/compiler/__tests__/pandamstyle/agent-evidence-test.js
+        sha256: 6ece3e96d5a4c195744bb2006e71cac1c2284c17442fb75f84426c14d491376b
+  - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.constraints-publication-and-integrations
     value: implemented
