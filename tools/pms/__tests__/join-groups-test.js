@@ -570,6 +570,53 @@ describe('the workflow runs the declared groups', () => {
     }
   });
 
+  test('the static job runs the packed Vite check once and can fail on it', () => {
+    const job = jobs.get('static');
+    const [, step] = job.split(
+      '      - name: agent conformance (packed Vite)\n',
+    );
+    expect(step.slice(0, step.indexOf('\n      - '))).toBe(
+      [
+        '        if: ${{ !cancelled() }}',
+        '        id: packed-vite',
+        '        run: |',
+        '          node --test tests/agentic/packed-surface-conformance.test.mjs',
+        '          proof_dir=$(mktemp -d "$RUNNER_TEMP/pms-packed-vite.XXXXXXXX")',
+        '          node tools/pms/package-qualification.js --packed-surface "$proof_dir"',
+        '          node tools/pms/packed-surface-conformance.mjs "$proof_dir/report.json" > "$proof_dir/conformance.json"',
+        '          echo "proof-dir=$proof_dir" >> "$GITHUB_OUTPUT"',
+      ].join('\n'),
+    );
+    expect(workflow.split('--packed-surface')).toHaveLength(2);
+    expect(job).toContain(`    if: >-\n      ${guard}\n`);
+    expect(job).not.toContain('continue-on-error');
+  });
+
+  test('the packed Vite evidence stays out of the artifacts the final job joins', () => {
+    const [, upload] = jobs
+      .get('static')
+      .split("steps.packed-vite.outcome == 'success' }}\n");
+    expect(upload.slice(0, upload.indexOf('\n      #'))).toBe(
+      [
+        '        with:',
+        '          name: agent-conformance-packed-vite-attempt-${{ github.run_attempt }}',
+        '          path: ${{ steps.packed-vite.outputs.proof-dir }}',
+        '          if-no-files-found: error',
+        '          retention-days: 7',
+      ].join('\n'),
+    );
+    const names = [...workflow.matchAll(/\n {10}name: (.+)/g)].map(
+      ([, name]) => name,
+    );
+    const [prefix, suffix] = /pattern: (.+)/.exec(final)[1].split('*');
+    const joined = names.filter(
+      (name) => name.startsWith(prefix) && name.endsWith(suffix),
+    );
+    expect(joined).toHaveLength(GROUPS.length);
+    expect(joined.join()).not.toContain('packed-vite');
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   test('the final job always judges, except where the groups never run', () => {
     expect(final).toContain(
       `    if: >-\n      always() &&\n      (${guard})\n`,
