@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { fork } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseInvocation } from './invocation.js';
 import { DISPOSAL_MS, runInvocation } from './run.js';
@@ -20,13 +20,15 @@ export const EXIT_STATUS = Object.freeze({
   cancelled: 25,
   'internal-error': 26,
   'owner-required': 27,
+  'limit-exceeded': 30,
 });
 
-function runStage(invocation, io) {
-  const stage = fork(fileURLToPath(new URL('./stage.js', import.meta.url)), {
-    stdio: ['inherit', 'ignore', 'ignore', 'ipc'],
-    execArgv: [],
-  });
+function runStage(args, invocation, io) {
+  const stage = spawn(
+    process.execPath,
+    [fileURLToPath(new URL('./stage.js', import.meta.url)), ...args],
+    { stdio: ['inherit', 'ignore', 'ignore', 'ipc'] },
+  );
   io.onStage(stage);
   return new Promise((resolve) => {
     let timer;
@@ -90,7 +92,7 @@ export async function execute(args, io) {
     io.envelope(JSON.stringify(invocation.failure));
   else if (invocation.standalone) {
     try {
-      await runStage(invocation, io);
+      await runStage(args, invocation, io);
     } catch {
       io.failStage();
     }

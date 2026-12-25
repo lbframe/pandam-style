@@ -6,12 +6,35 @@
  */
 
 import { AGENT_SESSION_HOOKS } from '../api/project.js';
+import { CandidateInputError } from '../project/candidate/identity.js';
+import {
+  createCandidateManager,
+  normalizeCandidateLimits,
+} from '../project/candidate/manager.js';
+import { createCandidateWorkerJobs } from '../project/candidate/worker-jobs.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
-import { mintCapability } from './capabilities.js';
+import { capabilityDenial, mintCapability } from './capabilities.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
 import { stringBytes } from './schema.js';
 import { BOUNDS } from './schemas.js';
+
+const sourceAuthorities = new WeakMap();
+
+export function sourceMutationDenial(binding, session, capability) {
+  const authority = sourceAuthorities.get(binding);
+  if (authority == null || authority.session !== session)
+    return 'foreign-binding';
+  // Dispatch can still report a bootstrap failure using its binding key.
+  // That key confers no authority for a private source mutation.
+  if (authority.bootstrapFailed) return 'revoked';
+  return capabilityDenial(capability, authority.key, 'mutate-sources');
+}
+
+// The owner's candidate table keeps one scope for each binding.
+export function candidateScopeOf(binding) {
+  return sourceAuthorities.get(binding)?.candidateScope;
+}
 
 /**
  * AG-01.1 host binding: the only way to mint a capability on a session, and
@@ -36,6 +59,7 @@ export async function createAgentBinding({
   session,
   initialize = false,
   limits = {},
+  candidateLimits,
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -46,6 +70,7 @@ export async function createAgentBinding({
   }
   checkHostBound('projectId', session.projectId, BOUNDS.projectId);
   const paths = hooks.paths();
+  const simulationLimits = normalizeCandidateLimits(candidateLimits);
   checkHostBound('rootDir', paths.rootDir, BOUNDS.rootDir);
   checkHostBound('outDir', paths.outDir, BOUNDS.outDir);
 
@@ -60,6 +85,16 @@ export async function createAgentBinding({
   const key = Object.freeze({
     revoked: () => disposed || (bootstrap == null && hooks.closed()),
   });
+  const candidateScope = Object.freeze({
+    revoked: key.revoked,
+    createManager: (getJobs) =>
+      createCandidateManager(
+        getJobs(() => createCandidateWorkerJobs(simulationLimits)),
+        simulationLimits,
+      ),
+    reasonOf: (error) =>
+      error instanceof CandidateInputError ? error.reason : null,
+  });
   const core = createDispatchCore({
     registry,
     limits,
@@ -68,6 +103,7 @@ export async function createAgentBinding({
     key,
     kind: 'host',
     hooks,
+    candidateScope,
     bootstrapOf: () => bootstrap,
   });
 
@@ -84,7 +120,7 @@ export async function createAgentBinding({
     }
   }
 
-  return Object.freeze({
+  const binding = Object.freeze({
     projectId: session.projectId,
     sessionId: session.sessionId,
     mintCapability({ grants } = {}) {
@@ -94,10 +130,18 @@ export async function createAgentBinding({
     dispatch: core.dispatch,
     dispose() {
       disposed = true;
+      return hooks.disposeCandidateScope(candidateScope);
     },
     // AG-02.1: what the owner bridge needs from its own binding. The paths are
     // the session's canonical ones; `revoked()` is the capability state.
     paths: () => ({ rootDir: paths.rootDir, outDir: paths.outDir }),
     revoked: () => key.revoked(),
   });
+  sourceAuthorities.set(binding, {
+    session,
+    key,
+    candidateScope,
+    bootstrapFailed: bootstrap != null,
+  });
+  return binding;
 }

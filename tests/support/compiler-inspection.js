@@ -8,6 +8,10 @@
 // Private oracle/test access. This module is bundled to a CJS file by the
 // compiler build, outside the published package and its export map.
 export {
+  prepareRepairProposal,
+  simulateRepairProposal,
+} from '../../packages/compiler/src/agent/repair/simulation.js';
+export {
   assertCoverageConsistency,
   buildProject,
   collectCoveredFiles,
@@ -18,6 +22,11 @@ export {
 } from '../../packages/compiler/src/project/session/fresh.js';
 export { compileFile } from '../../packages/compiler/src/frontend/babel/compile-file.js';
 export {
+  captureTargetDataPackages,
+  dataPackages,
+  verifyTargetProjection,
+} from '../../packages/compiler/src/targets/resolve.js';
+export {
   createPatternIR,
   patternEmissions,
   patternStyles,
@@ -27,6 +36,7 @@ export {
 export {
   beginGeneration,
   digestOfTree,
+  readPublishedGenerationMembers,
   withGeneration,
 } from '../../packages/compiler/src/artifacts/publication/transaction.js';
 export { generateDesignSystemModule } from '../../packages/compiler/src/artifacts/javascript/design-module.js';
@@ -38,6 +48,7 @@ export {
   withDesignSystemCssIdentity,
 } from '../../packages/compiler/src/artifacts/metadata/artifact-set.js';
 export { buildDesignSystem } from '../../packages/compiler/src/design-system/registry/build-system.js';
+export { definitionFingerprints } from '../../packages/compiler/src/design-system/semantics/fingerprints.js';
 export {
   candidateDomainOf,
   createCanonicalDesignSystemSnapshot,
@@ -186,6 +197,17 @@ export * as targets from '../../packages/compiler/src/targets/index.js';
 // AG-01.1 agent layer: reachable from this private bundle only, never from a
 // published entry (design note §3.1, §5.3).
 export { createAgentBinding } from '../../packages/compiler/src/agent/binding.js';
+export { candidateScopeOf } from '../../packages/compiler/src/agent/binding.js';
+export { applyCheckedCandidate } from '../../packages/compiler/src/agent/repair/apply.js';
+export { createSourceWriteAdapter } from '../../packages/compiler/src/agent/repair/source-write-adapter.js';
+export {
+  LEXICAL_VERSION,
+  tableOf,
+} from '../../packages/compiler/src/agent/discovery/index.js';
+export {
+  compareMatches,
+  queryVocabulary,
+} from '../../packages/compiler/src/agent/discovery/query.js';
 export {
   createRegistry,
   envelopeSchema,
@@ -247,7 +269,12 @@ export {
   INVALID_REVISION_OUTCOMES,
   OUTCOMES,
 } from '../../packages/compiler/src/protocol/envelope.js';
-export { AGENT_SESSION_HOOKS } from '../../packages/compiler/src/api/project.js';
+export {
+  AGENT_SESSION_HOOKS,
+  discoveryInputOf,
+} from '../../packages/compiler/src/api/project.js';
+export { contextIdentityOf } from '../../packages/compiler/src/agent/context/identity.js';
+export { createContextStore } from '../../packages/compiler/src/agent/context/store.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

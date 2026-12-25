@@ -5,11 +5,25 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { auditCompute, auditMaterialize, auditRead } from './audit.js';
+import { context } from '../context/handler.js';
+import { query, queryUsages } from '../discovery/handler.js';
+import {
+  auditCompute,
+  auditMaterialize,
+  auditRead,
+  auditReadEvidence,
+} from './audit.js';
 import { check } from './check.js';
+import { candidateOperation } from './candidate.js';
+import { describe } from './describe.js';
 import { auditPlan, discover } from './discover.js';
+import { impact } from './impact.js';
 import { installApply, installPlan } from './install.js';
-import { diagnosticsAffected, diagnosticsCandidates } from './lists.js';
+import {
+  diagnosticsAffected,
+  diagnosticsCandidates,
+  diagnosticsCompare,
+} from './lists.js';
 import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
 import { sessionAttach } from './session-attach.js';
@@ -28,11 +42,23 @@ export const HANDLERS = Object.freeze({
   'session.open': sessionOpen,
   discover,
   check,
+  'candidate.create': candidateOperation('create'),
+  'candidate.check': candidateOperation('check'),
+  'candidate.read': candidateOperation('read'),
+  'candidate.cancel': candidateOperation('cancel'),
+  'candidate.discard': candidateOperation('discard'),
+  describe,
+  query,
+  'query.usages': queryUsages,
+  context,
+  impact,
   'diagnostics.candidates': diagnosticsCandidates,
+  'diagnostics.compare': diagnosticsCompare,
   'diagnostics.affected': diagnosticsAffected,
   'records.read': recordsRead,
   'audit.plan': auditPlan,
   'audit.read': auditRead,
+  'audit.read.evidence': auditReadEvidence,
   'audit.compute': auditCompute,
   'audit.materialize': auditMaterialize,
   'install.plan': installPlan,

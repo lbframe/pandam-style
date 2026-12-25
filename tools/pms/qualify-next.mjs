@@ -16,19 +16,29 @@ import { fileURLToPath } from 'node:url';
 import { pathToFileURL } from 'node:url';
 import net from 'node:net';
 import { createRequire, isBuiltin } from 'node:module';
-import { writeSemanticDevPerformance } from './next-semantic-dev-performance.mjs';
 import nextBrowserProfile from './next-browser-profile.js';
 import browserTooling from './browser.js';
 import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
 import pageReadiness from './page-readiness.js';
+import testCounts from './test-counts.js';
 
 const { createNextBrowserProfile } = nextBrowserProfile;
+const { countSkippedUnder, parseJestCounts } = testCounts;
 const { nextBrowserExecutable, qualifyBrowser } = browserTooling;
 const { gotoQualified, readComputedStyles, trackDocumentResponses } =
   pageReadiness;
 
+// The webpack parts of the Next qualification. The Turbopack lanes are in
+// qualify-next-semantic-dev.mjs, and join-next-qualification.mjs joins them all.
+//
+//   node tools/pms/qualify-next.mjs OUTPUT [APP]           strict webpack
+//   node tools/pms/qualify-next.mjs OUTPUT --webpack-owner  the owner suite
+//
+// Both pack the delivered packages and install them in an external app first.
 async function main() {
-  const runId = randomUUID();
+  const ownerPart = process.argv[3] === '--webpack-owner';
+  // One identity for every part of one qualification.
+  const runId = process.env.PMS_NEXT_QUALIFICATION_RUN ?? randomUUID();
   const repo = path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     '../..',
@@ -38,15 +48,18 @@ async function main() {
     executable: nextBrowserExecutable(),
   });
   const output = path.resolve(process.argv[2]);
-  const app = process.argv[3]
-    ? path.resolve(process.argv[3])
-    : await fs.mkdtemp(path.join(os.tmpdir(), 'pms-next-external-'));
+  const app =
+    process.argv[3] && !ownerPart
+      ? path.resolve(process.argv[3])
+      : await fs.mkdtemp(path.join(os.tmpdir(), 'pms-next-external-'));
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1', CI: '1' };
   // The clean build's canonical bytes, compared after the host targets knob.
   let canonicalBeforeKnob = null;
   delete env.NODE_PATH;
   const report = {
-    scope: 'pandamstyle-next-external-qualification',
+    scope: ownerPart
+      ? 'pandamstyle-next-webpack-owner'
+      : 'pandamstyle-next-external-qualification',
     runId,
     app,
     node: process.version,
@@ -165,6 +178,35 @@ async function main() {
       'external-install',
     );
     assert.equal(installed.code, 0, installed.text);
+    if (ownerPart) {
+      // The suite needs Linux and is skipped elsewhere: nothing to qualify.
+      assert.equal(process.platform, 'linux');
+      const ownerQualification = await run(
+        repo,
+        process.execPath,
+        [
+          path.join(repo, 'node_modules/jest/bin/jest.js'),
+          '--runInBand',
+          '--runTestsByPath',
+          'packages/next/test/webpack-owner.test.js',
+        ],
+        'webpack-owner',
+        { PMS_NEXT_WEBPACK_TEST_NODE_MODULES: path.join(app, 'node_modules') },
+      );
+      assert.equal(ownerQualification.code, 0, ownerQualification.text);
+      const counts = parseJestCounts(ownerQualification.text);
+      report.webpackOwner = { counts, ms: ownerQualification.ms };
+      assert(counts?.testsPassed > 0);
+      // Only the opt-in T3.8 study may be skipped: it needs its own setting.
+      report.webpackOwner.optInSkipped = countSkippedUnder(
+        ownerQualification.text,
+        'T3.8(',
+      );
+      assert.equal(counts.testsSkipped, report.webpackOwner.optInSkipped);
+      assert.equal(counts.testsPassed + counts.testsSkipped, counts.testsTotal);
+      report.pass = true;
+      return;
+    }
     for (const slug of ['core', 'compiler', 'vite', 'next']) {
       const installedPath = await fs.realpath(
         path.join(app, 'node_modules/@pandamstyle', slug),
@@ -453,7 +495,7 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
     assert(report.events.some((event) => event.type === 'committed'));
     await qualifyRuntime();
     const strictProofFile = path.join(output, 'strict-regression-result.json');
-    const strictRunId = `strict-webpack-${randomUUID()}`;
+    const strictRunId = `strict-webpack-${runId}`;
     const strictReportFile = path.join(output, 'strict-regression-report.json');
     const strictBytes =
       JSON.stringify(
@@ -483,69 +525,6 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
         2,
       ) + '\n',
     );
-    const semanticOutput = path.join(output, 'turbopack');
-    const semantic = await run(
-      repo,
-      process.execPath,
-      [
-        path.join(repo, 'tools/pms/qualify-next-semantic-dev.mjs'),
-        semanticOutput,
-        '--strict-result',
-        strictProofFile,
-        '--strict-run-id',
-        strictRunId,
-      ],
-      'turbopack-full-qualification',
-    );
-    assert.equal(semantic.code, 0, semantic.text);
-    const semanticReportFile = path.join(semanticOutput, 'report.json');
-    const semanticBytes = await fs.readFile(semanticReportFile);
-    const semanticReport = JSON.parse(semanticBytes);
-    assert.equal(semanticReport.pass, true);
-    assert.equal(semanticReport.scope, 'pandamstyle-packed-next-semantic-dev');
-    assert.equal(semanticReport.matrix.pass, true);
-    assert.equal(semanticReport.matrix.totalRows, 80);
-    assert.equal(semanticReport.matrix.laneCount, 2);
-    assert.equal(semanticReport.strictProduction.pass, true);
-    assert.equal(semanticReport.strictRegression.runId, strictRunId);
-    assert.equal(semanticReport.toolchain.next, '16.3.8');
-    assert.equal(semanticReport.toolchain.react, '19.2.8');
-    assert.equal(semanticReport.toolchain.reactDom, '19.2.8');
-    assert.deepEqual(semanticReport.lanes.map((lane) => lane.node).sort(), [
-      '22.22.0',
-      '24.21.0',
-    ]);
-    for (const lane of semanticReport.lanes) {
-      assert.equal(lane.pass, true);
-      assert.equal(lane.matrix.pass, true);
-      assert.equal(lane.strictProduction.pass, true);
-      assert.deepEqual(
-        lane.matrix.rows.map((row) => row.id),
-        Array.from(
-          { length: 40 },
-          (_, index) => 'T' + String(index + 1).padStart(2, '0'),
-        ),
-      );
-      for (const row of lane.matrix.rows) assert.equal(row.status, 'PASS');
-    }
-    const performanceFile = path.join(semanticOutput, 'performance.json');
-    const performanceReport = await writeSemanticDevPerformance(
-      semanticReportFile,
-      performanceFile,
-    );
-    assert.equal(performanceReport.pass, true);
-    report.turbopack = {
-      pass: true,
-      status: 'qualified',
-      semanticDev: semanticReport.matrix,
-      strictProduction: semanticReport.strictProduction,
-      reportFile: semanticReportFile,
-      reportSha256: createHash('sha256').update(semanticBytes).digest('hex'),
-      toolchain: semanticReport.toolchain,
-      performanceFile,
-      ms: semantic.ms,
-    };
-    report.phase10Complete = true;
     report.pass = true;
   } catch (error) {
     report.error = error.stack;
@@ -602,7 +581,9 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
     const { default: puppeteer } = await import(
       pathToFileURL(resolve.resolve('puppeteer-core')).href
     );
-    const browserProfile = await createNextBrowserProfile(output, runId);
+    // The profile has its own id: in CI, the run identity is not a UUID.
+    const browserProfile = await createNextBrowserProfile(output);
+    report.browserProfile.runId = browserProfile.runId;
     report.browserProfile.userDataDir = browserProfile.userDataDir;
     report.browserProfile.launchAttempted = true;
     report.browserProfile.browserProcess.status = 'launching';

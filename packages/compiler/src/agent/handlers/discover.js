@@ -329,12 +329,21 @@ function ownersFact(workspace) {
   };
 }
 
+/**
+ * `audit.plan` (AG-11.1): the static facts that precede an audit, and the
+ * registry contract of each coverage audit operation. It dispatches none of
+ * them. A config file under another name is not observed, so an empty list
+ * proves no absence.
+ */
 export async function auditPlan(ctx) {
   ctx.beforeStart?.();
   const { workspace, registry, input } = ctx;
   const files = configFiles(canonicalPath(workspace.projectDir));
   const discovery = {
-    'config-files': configFilesFact(files),
+    'config-files': {
+      ...configFilesFact(files),
+      absenceProvesNoConfig: false,
+    },
     owners: ownersFact(workspace),
   };
   const selected = new Set(input.steps ?? ['audit.read', 'audit.compute']);

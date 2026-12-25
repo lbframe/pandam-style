@@ -21,7 +21,9 @@
   },
   "files": [
     "bin",
+    "lib/transport-fallback.js",
     "src",
+    "reference/operations.json",
     "LICENSE",
     "README.md"
   ],

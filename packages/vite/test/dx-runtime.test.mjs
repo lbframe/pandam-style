@@ -100,6 +100,15 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   );
   const address = server.httpServer.address();
   const base = `http://localhost:${address.port}`;
+  const client = await fetch(base + '/@id/__x00__pandamstyle:client');
+  assert.equal(client.status, 200);
+  const clientSource = await client.text();
+  assert.doesNotMatch(
+    clientSource,
+    /pandamstyle-vite-diagnostics|showDiagnostics|pandamstyle:diagnostics/,
+  );
+  assert.match(clientSource, /pandamstyle:css-update/);
+  assert.match(clientSource, /link\[data-pandamstyle\]/);
   const css = await fetch(base + '/__pandamstyle.css');
   assert.equal(css.status, 200);
   const mapAddress = css.headers.get('SourceMap');
@@ -112,6 +121,13 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   const modules = [
     ...server.environments.client.moduleGraph.getModulesByFile(file),
   ];
+  const events = [];
+  const hot = server.environments.client.hot;
+  const send = hot.send.bind(hot);
+  hot.send = (event, ...args) => {
+    events.push({ event, data: args[0] });
+    return send(event, ...args);
+  };
   const changed = source;
   const updateSource = async (nextSource, previousTransform) => {
     await fs.writeFile(file, nextSource);
@@ -144,6 +160,17 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   const themeTransform = await updateSource(themeEdit, recipeTransform);
   const tokenEdit = themeEdit.replace('colors.ink', 'colors.accent');
   await updateSource(tokenEdit, themeTransform);
+  const cssUpdate = events.findLast(
+    ({ event }) => event === 'pandamstyle:css-update',
+  ).data;
+  const validCssResponse = await fetch(new URL(cssUpdate.href, base));
+  assert.equal(validCssResponse.status, 200);
+  assert.equal(
+    validCssResponse.headers.get('X-PandamStyle-Revision'),
+    `${cssUpdate.revision.sessionId}-${cssUpdate.revision.revisionId}`,
+  );
+  const validCss = await validCssResponse.text();
+  const invalidCursor = events.length;
   const invalid = tokenEdit.replace('colors.accent', 'colors.missing');
   await fs.writeFile(file, invalid);
   assert.deepEqual(
@@ -156,9 +183,36 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     }),
     [],
   );
-  await assert.rejects(
-    server.transformRequest('/shared/styles.js'),
-    /requires a valid current revision/,
+  const invalidEvents = events.slice(invalidCursor);
+  const diagnostics = invalidEvents.find(
+    ({ event }) => event === 'pandamstyle:diagnostics',
+  ).data;
+  assert.equal(diagnostics.documentKind, 'pandamstyle-diagnostics-result');
+  assert.equal(diagnostics.schemaVersion, 1);
+  assert.equal(diagnostics.ok, false);
+  assert.ok(
+    diagnostics.diagnostics.some(({ code }) => code === 'PMS_UNKNOWN_TOKEN'),
+  );
+  const observation = invalidEvents.find(
+    ({ event }) => event === 'pandamstyle:revision',
+  ).data;
+  assert.equal(observation.outcome, 'diagnostic');
+  assert.deepEqual(diagnostics.revision, observation.revisionAfter);
+  assert.equal(observation.generationAfter, observation.generationBefore);
+  assert.equal(
+    invalidEvents.some(({ event }) => event === 'pandamstyle:css-update'),
+    false,
+  );
+  assert.equal(
+    await (await fetch(new URL(cssUpdate.href, base))).text(),
+    validCss,
+  );
+  await assert.rejects(server.transformRequest('/shared/styles.js'), (error) =>
+    error.diagnostics?.some(
+      ({ code, context }) =>
+        code === 'PMS_INVALID_REVISION' &&
+        context?.reason === 'revision-invalid',
+    ),
   );
   await fs.writeFile(file, tokenEdit);
   await plugin.handleHotUpdate({

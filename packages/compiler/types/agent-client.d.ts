@@ -25,10 +25,13 @@ export const WORKSPACE_OPERATIONS: readonly [
   'session.open',
   'discover',
   'audit.plan',
+  'install.plan',
+  'install.apply',
 ];
 export const PLANNED_OPERATIONS: readonly (keyof OperationInputs)[];
 export const AUDIT_STEPS: readonly [
   'audit.read',
+  'audit.read.evidence',
   'audit.compute',
   'audit.materialize',
 ];
@@ -83,3 +86,6 @@ export function invalidTransportRequest(
   path?: readonly (string | number)[],
 ): AgentEnvelope<never>;
 export function internalTransportError(): AgentEnvelope<never>;
+
+/** Read inherited stdin through EOF, or resolve to null at MAX_REQUEST_BYTES + 1. */
+export function readBoundedStdin(): Promise<string | null>;

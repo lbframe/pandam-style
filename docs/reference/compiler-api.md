@@ -24,9 +24,19 @@ Do not import package-private files or infer an export from an internal source
 module. The consumer authoring API is the host-generated design-system module,
 not direct calls to internal compiler functions.
 
-On Linux, `startOwnerBridge({ session, host, grants, watchRoots })` advertises
-an initialized session from the compiler SDK. The default grant is `consult`.
+On Linux, `startOwnerBridge({ session, host, grants, candidateLimits, watchRoots })`
+advertises an initialized session from the compiler SDK. The default grant is
+`consult`.
 Pass absolute host watch roots to keep bridge files out of watched trees.
+To enable candidate operations, include `simulate` in the host's grant list.
+The host can set `candidateLimits` to override shared owner budgets. The owner
+validates the values against its ceilings and fills omitted keys from its
+defaults. The first binding to use `candidate.create` selects the budgets while
+bindings using that manager remain active. When the last such binding closes,
+the owner clears candidate handles and waits for its workers to exit. A bridge
+started again on the same session then uses the new limits and retains the
+session revision. See the
+[candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
 connections can still use the session until the bridge closes. If startup was
@@ -34,6 +44,13 @@ withdrawn before acquiring a listener, the promise can resolve with reason
 `withdrawn`. If it resolves with `started: true`, await the result's `close()`
 before closing the session, even after withdrawal. Close attempts every bridge
 release step before reporting a cleanup failure.
+
+## Agent CLI exit status
+
+The `pandamstyle-agent` executable in `@pandamstyle/agent` returns status 30
+for a written `limit-exceeded` envelope. Its `failure.reason` and
+`failure.retry` describe the limit and retry conditions. See the
+[exit status table](../architecture/ag-02.5-sdk-cli.md#54-exit-status).
 
 ## Host option types
 
@@ -45,14 +62,173 @@ only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
 
+Direct Next webpack development and production expose the host's compiler
+session to local agents with the `consult` grant by default. Set `agent: false`
+to disable attachment, or set
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow coverage audit
+writes. The host keeps control of stylesheet publication. After a successful
+production build, the owner closes and the canonical artifacts remain available.
+
 The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
-(the default) or `agent: false`. In either mode, agents attach over the
-authenticated bridge to the supervisor's Project Service session. Strict
-publication requires Next's public completion and successful exit.
+(the default) or `agent: false` to disable attachment. With attachment enabled,
+agents use the authenticated bridge to the supervisor's Project Service session.
+Strict publication requires Next's public completion and successful exit.
 
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.
+
+## Vite owner bridge
+
+The Vite plugin registers its Project Service with the local owner bridge
+during development and production builds. It defaults to `consult`.
+Set `agent: false` to skip registration or use
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow audit writes.
+Vite excludes the compiler's audit directory from its watcher.
+
+The owner appears after the host commits its session. Preview holds no owner,
+and middleware mode waits for a request after server startup. A normally
+completed build removes the owner.
+
+On Linux, Vite and Rsbuild dev and production fixtures observe one evaluation
+of a module imported by the design-system definition per host process. Both
+variants enable the bridge. One attaches and checks the host's revision, and
+the other completes without a client.
+
+An overlapping Vite or Rsbuild process for the same output receives
+`output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read
+this result from the Rspack compilation failure. In Vite middleware mode, read
+it from the first request that needs the session. The incumbent remains
+attachable at its original revision. The rejected process can create and serve
+a fresh attached session after the incumbent finishes and frees the output.
+See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
+
+On Linux with Vite 8.3.1 and its default `ssr` environment, a close that
+reaches the plugin during bridge startup makes the HTTP `listen()` call
+reject with `PMS_SESSION_CLOSED` from the commit after the bridge closes.
+The HTML hook that was already awaiting this startup receives the same error
+object. With Rsbuild 2.2.11 in build watch mode, when `onCloseBuild` reaches
+the plugin during bridge startup in the first `watchRun`, the PandamStyle
+commit tap delivers `PMS_SESSION_CLOSED` in its first structured diagnostic
+and Rspack's `failed` hook receives that error object. Both hosts hold the
+output lease through bridge closure. When the host close promise resolves,
+the lease is free and a fresh attach reports `owner-absent`.
+See the [executed close-during-start evidence](../architecture/ag-02.2-plugin-owners.md#executed-close-during-start-evidence).
+
+The host can continue without an owner if registration is refused. In that
+case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
+`started: false` and a machine-readable reason. A bridge close fault uses
+`closed: false` and `reason: 'bridge-close-fault'`.
+
+The [Vite dev fixture](../../packages/vite/test/agent-owner.test.mjs) verifies
+that a bridge path under an external `envDir` or `publicDir` is refused with
+`runtime-dir-overlap` before the bridge directory is created. It verifies
+the same refusal and `owner-absent` after an `envDir` restart. On Linux with
+Vite 8.3.1, the [watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-vite-dev-evidence-for-t62-and-t63)
+observe a `.env` change restart on the server that publishes the control
+entries. Before that change, the control entries under `envDir` leave the
+observed trace equal to the `agent: false` baseline. Under `publicDir`, the
+control watches the runtime parent before starting the bridge and observes
+`add` for each published entry.
+
+For the Vite and Rsbuild development servers on Linux, a fresh
+`session.attach` reports `owner-absent` after a clean server close and
+`owner-unreachable` after `SIGKILL` leaves the registration files behind.
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-dev.test.mjs) T3.3 fixtures first
+attach and verify the host revision. In both cases the previous attachment
+reports `owner-closed` on `session.status` and the output lease is released.
+
+For production builds on Linux with the default output directory, read
+completion from the Vite or Rsbuild build result. Clean completion and clean
+rejection both leave `session.attach` reporting `owner-absent`. After a killed
+build, a surviving descriptor appears in `discover.owners` as unverified
+advertising, and a fresh attach reports `owner-unreachable`. Use
+`discover.artifacts` for generation and publisher provenance. An unchanged
+build can reuse the previous publisher's generation, and a build that rejects
+after publication can be the publisher. Read the generated design module and
+`styles.css` to verify member readability.
+
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, a non-watch `build()` call gives
+the caller a pending promise during bridge startup. The
+[executed T4.14 build fixtures](../architecture/ag-02.2-plugin-owners.md#executed-non-watch-build-evidence)
+observe no close handle at that boundary. Normal completion releases the bridge
+and output lease. Rsbuild exposes `result.close()` after the build fulfills.
+
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
+exercise the six cases in [AG-02.2 §4.7]
+and verify that a missing or mode-`000` stylesheet leaves the discovery
+metadata intact while the member read fails. The permissions control runs
+under a non-root UID.
+
+`discover.artifacts` reads the default `.pandamstyle/` output and its state
+record. A build with `outDir: 'generated'` leaves that observation at
+`unknown` with reason `requires-config` if the default state is absent. If a
+default build published earlier, discovery still reports that earlier
+generation and publisher. Read members at the configured path to verify the
+custom output. Both production fixtures exercise this behavior in T3.2.
+The T3.1 and T3.2 fixtures also load the generated module to check the entry's
+bindings and parse the stylesheet to check the expected display declaration
+on the fixture's CSS rule.
+
+[AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
+
+On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
+observes the same `SIGINT` termination with `agent: false` and with an attached
+owner. A fresh `session.attach` reports `owner-unreachable` for the entries
+left by the signaled owner. A replacement owner registers and cleans up on
+normal close. The fixture stops any remaining CLI process and awaits its exit
+before removing its temporary directory, including after a failed assertion.
+
+## Dev owner watcher traces
+
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, the T6.1 development fixtures
+use a runtime directory outside the project's watched roots. The trace
+matches an `agent: false` reference through the host commit and as a separate
+Project Service adds and removes its bridge entries in the same directory.
+The host retains its revision through these phases, and no watcher observation
+names a runtime path. Vite observes an added file under the project root.
+Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
+`removed` against the project root. It observes an added public file and an
+HMR reload, and compiles again after a source edit. Both Rsbuild variants check
+closure of the adapter's native watchers and of Chokidar. The default
+`consult` checks use the 200 ms observation windows described in the
+[executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
+
+With an explicit `materialize-audit` grant, both hosts pass the same
+comparison during an audit write for `roots: ['src']` and `roots: ['.']`.
+The file on disk matches the receipt for the host revision and generation.
+The traces contain no audit or runtime directory paths. In Rsbuild, both
+Watchpack and the adapter's native source watcher exclude compiler output,
+audit, staging, backup, publication state files and their `.tmp` files.
+Same-prefix source paths remain watchable.
+See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-audit-materialization).
+
+## Rsbuild dev watchFiles placement
+
+On Linux with Rsbuild 2.2.11, `dev.watchFiles` protects the CWD-relative
+directory in `reload-page` mode, the static directory prefix of a
+project-relative `reload-page` glob, and the directory itself or the file's
+parent for `reload-server` paths. With the bridge runtime parent inside one
+of these protected trees, the host logs `runtime-dir-overlap`, leaves the
+parent empty and compiles successfully. A fresh `session.attach` reports
+`owner-absent`.
+
+The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
+that the refusal matches an `agent: false` reference before adding a witness
+file or editing the already watched file. During that interval the fixture
+checks the declared tree for persistent and transient changes using native
+Linux watches, directory entries and inode metadata. The watch set includes
+the root, the runtime parent and any pre-existing witness. When the test omits
+only the protected root from the real bridge call, attachment succeeds. A
+directory watcher observes the descriptor, key and socket. For the glob and
+the single file, the witness triggers its configured effect and the bridge
+entries leave the trace unchanged. The fixture observes real HMR `full-reload`
+sends and receipts for `reload-page` and actual `onRestart` hook calls for
+`reload-server` in the JS API. The CLI restart and agent reconnection are
+covered by T4.11. See the
+[executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service
 
@@ -63,6 +239,22 @@ revision workflow includes initialization, changes, validation, compilation,
 generated artifacts, diagnostics, audit and lifecycle methods. Consult
 `packages/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
+
+On a validated revision, `context` version 4 includes `import` items at
+`contract` and `examples` for covered files named by the task. Regions use
+file-level evidence. An item carries the source SHA-256 and the compiler's
+project-root-relative module name when the file imports the generated design
+system. A file observed without such an import reports `not-imported`. Both
+observed states include coverage graph edge counts. A file outside consumer
+observation reports `unknown` with its source digest. Import items share the
+context budgets and revision-bound continuation and `records.read` references.
+
+The `import` and `convention` sections report `not-requested` when the level
+excludes them. At a level that includes the section, a task without file or
+region inputs returns `unavailable` with reason `no-file-input`. If analysis
+cannot run for supplied selectors, the reason is `usage-unavailable`. With
+analysis available, selectors that all miss yield a `listed` section with
+zero items.
 
 The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile
@@ -80,7 +272,7 @@ renders a human-readable line. See [agent-repair](../agent-repair.md) for the
 local repair loop.
 
 Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
-`PMS_INVALID_TOKEN_CATEGORY`, `PMS_TOKEN_NOT_PUBLIC`, `PMS_FORBIDDEN_VALUE`,
+`PMS_INVALID_TOKEN_CATEGORY`, `PMS_FORBIDDEN_VALUE`,
 `PMS_UNSUPPORTED_PROPERTY`, `PMS_UNSUPPORTED_PROPERTY_FORM`,
 `PMS_UNKNOWN_CONDITION`, `PMS_INVALID_VARIANT_KEY`,
 `PMS_INVALID_VARIANT_VALUE`, `PMS_INVALID_RECIPE_SLOT`,
@@ -89,6 +281,10 @@ Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
 `PMS_COVERAGE_GAP`, `PMS_ABI_MISMATCH` and `PMS_INVALID_PROPERTY_DOMAIN` (a
 refused `propertyDomains` entry, phase `registry`). This list is not
 exhaustive.
+
+Consumer lookups report `PMS_UNKNOWN_TOKEN` for both private and undeclared
+token names. The protocol can offer discovery of the public token domain for
+the property.
 
 Browser targets (CE-01.1) add phase `targets` codes: `PMS_INVALID_TARGET_CONFIG`,
 `PMS_INCOMPATIBLE_TARGET_ENGINE`, `PMS_TARGET_CAPABILITY_INCOMPATIBLE`,
@@ -102,6 +298,80 @@ does not publish. In both modes the build report records each profile as
 `passing` or `failing`. A design-system `enhancements` policy turns a covered
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
 [browser targets](../architecture/ce-01.1-browser-targets.md).
+
+### Impact
+
+`impact({ rev, entity, page? })` is a consult operation on the current,
+validated Project Service revision. It uses the same public address or index
+as `describe`. Its envelope carries the project, session, revision,
+design-system ID and public discovery digest. `entityIndex`, `entityDigest`
+and `origin` identify the `describe` record in that same snapshot. The digest
+identifies the public projection. The revision is required even if that
+projection stays identical after an authored value changes.
+
+The `usage-sites` page reports compiler-resolved token calls, recipe calls,
+theme accesses and pattern calls. Each dependency on the selected shared entity
+has a project-relative `file`, a SHA-256 `sourceDigest` of the exact UTF-8 text
+used by the compiler, and a half-open `region: { start, end }` in UTF-16 code
+units of that text. A hoisted call has one authored site even if multiple
+declarations consume it. A recipe call's site identifies use of the recipe
+without predicting its runtime variant. Offset references preserve the entity
+by index and the exact revision. An oversized record can be read with
+`records.read` at its `usage-site` address.
+
+`complete` means the direct compiler sites for a supported entity in the
+analysed coverage are available, and that no analysed file holds an unresolved
+reference that could reach the entity. `partial` includes only the independently
+analysed, mapped sites when files fail or evidence is missing. `unknown`
+means the entity kind is untracked or analysis did not run. `limitations`
+names the coverage gaps, and an empty page in `partial` or `unknown` does
+not establish absence of usages. Private and absent entity addresses have the
+same refusal. A file that references an entity outside the consumer projection
+is reported exactly like a file that failed analysis, as in `query.usages`: it
+contributes no site and adds `failed-files`. Impact performs no validation, live source reads or writes.
+
+`unresolved-references` means that an analysed file refers to a design-system
+binding in a form the compiler accepts without resolving it to an entity. Such
+a file can still validate after the entity is deleted, and the application then
+fails at run time. The page is `partial`, lists no site for that
+reference, and an empty one does not show that the entity is unused: search the
+sources for `recipes`, `themes`, `patterns`, `token` or `manifest` before you
+delete or rename it. The forms include destructuring (`const { button } = recipes`), a
+computed name (`recipes[name]`), an optional call (`recipes.button?.()`), any
+use as a value (`Object.values(themes)`, `list.map(token)`), an export of the
+imported binding (`export { themes }`), an alias the compiler does not follow,
+a value read of the generated `manifest` (`manifest.recipes.button`,
+`ds.manifest`), and a literal `import()` or `require()` of the generated module
+or a relay of it.
+
+A relay whose export set the compiler cannot complete is another form. Its
+`export *` leads to a package, back to the relay itself, or through more modules
+than the compiler follows (16 below the imported one, the generated module
+included). A name it may forward is then not resolved: `r.recipes.button()`
+after `import * as r from './relay'` is such a reference. So is an import by
+name through a chain of re-exports that is too long. That chain adds the
+limitation even if it leads to no design system, because the compiler does not
+read its end.
+
+The limitation applies to the entity kinds that the reference can reach: a
+destructured `recipes` limits every recipe and no token. A destructured
+namespace and a dynamically loaded module limit each kind they expose, an
+incomplete relay each kind it may forward, and the manifest every kind. Direct
+calls, `const` aliases with resolved uses, `export { recipes } from`, and
+references erased with the types add no limitation. Write
+`recipes.button(...)`, `themes.dark`, `patterns.stack(...)` and `token('...')`
+directly to keep the page `complete`. `query.usages` does not report this
+limitation, so its `unused` state is not proof of absence either.
+
+A module loaded through a renamed or optional `require`, `createRequire`,
+`module.require` or `import.meta.glob`, or by code in a direct `eval`, is
+outside the coverage graph, and impact does not report it.
+
+This scope excludes transitive effects through other definitions, local
+declaration and composition use graphs, bundler reachability, runtime
+selection, browser capability and application outcome. A consumer of the
+facts must keep source and revision identities when attaching separate CSS,
+rendered DOM or behavior evidence.
 
 ## Generated artifacts
 

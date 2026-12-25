@@ -13,13 +13,27 @@ export type AgentBridgeGrant =
   | 'publish'
   | 'mutate-sources'
   | 'extend-design-system'
-  | 'materialize-audit';
+  | 'materialize-audit'
+  | 'simulate';
 
 export interface OwnerBridgeOptions {
   readonly session: ProjectSession;
   readonly host: AgentBridgeHost;
   /** Defaults to consult. An explicit grant list must include consult. */
   readonly grants?: readonly AgentBridgeGrant[];
+  /** Shared owner budgets for candidate jobs and retained results.
+   * Omitted keys use server defaults. A bridge restarted after close uses
+   * its own limits when no other binding is using the candidate manager.
+   */
+  readonly candidateLimits?: {
+    readonly capacity?: number;
+    readonly concurrency?: number;
+    readonly timeoutMs?: number;
+    readonly heapMb?: number;
+    readonly snapshotBytes?: number;
+    readonly resultBytes?: number;
+    readonly idleMs?: number;
+  };
   /** Absolute host watch roots to keep separate from the runtime directory. */
   readonly watchRoots?: readonly string[];
 }

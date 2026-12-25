@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
+  overlay in the page. Agents and qualification tools that read diagnostics
+  should consume the structured `pandamstyle:diagnostics` event during Vite
+  development. SDK callers that catch a `PmsError` can read its `diagnostics`
+  field. Revision-bound CSS updates still use `pandamstyle:css-update`.
+- Compiler (AG-03.2, #13) projects public metadata into the manifest file,
+  the type-only `PmsSemantics` export and the revision-bound agent `describe`
+  operation. Discovery has a separate content digest. CSS and embedded
+  vocabulary remain independent of metadata. Metadata-only edits can reuse
+  compiled rules while revalidating metadata and examples.
+- Compiler (#161) compares the effective definition across both
+  `applyChanges` routes and distinguishes non-finite numeric values and
+  `token()` marks from their former string encodings.
+
 - Compiler (AG-01.1, #8): a definition whose `systemId` is missing, not a
   string, empty or longer than 128 UTF-8 bytes now fails with the new
   `PMS_INVALID_DEFINITION` (rule `definition.system-id`) instead of
@@ -31,6 +45,12 @@
   pre-publication staging branch, used by the CLI, is unchanged.
 - The agent layer implements `audit.read`, `audit.compute` and
   `audit.materialize` (private compiler source, no package export).
+- Agent audit consultation (AG-06.1 N4, #22) adds `audit.read.evidence`.
+  A location whose freshness needs private bytes reports
+  `indeterminate / private-evidence`. Legacy `audit.read` refuses the whole
+  result with `unsupported-capability / private-evidence` in that case.
+  Discover the new operation on the current owner and stop if it is
+  unavailable. See the [migration contract](docs/architecture/ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
 - The agent layer (AG-02.1, #11) implements `discover` and the standalone
   `session.open` on the workspace binding (private compiler source, no package
   export). `discover` reports labelled observations and executes nothing.
@@ -61,7 +81,7 @@
   slots, variant axes and values, compiler patterns and `propertyDomains`
   entries. It is validated against a closed schema, stored in
   `registry.semantics` outside every compiled record, and never changes the
-  registry digest, CSS, types, manifest or module. Invalid metadata fails with
+  registry digest, CSS, enforced declarations, embedded manifest or module. Invalid metadata fails with
   the new `PMS_INVALID_METADATA` (rules `metadata.*`). Migration:
   - a `meta` key that was silently ignored at one of those positions is now
     validated, and invalid content fails the build;
