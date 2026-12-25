@@ -34,6 +34,7 @@ const FILES = {
 };
 /** What a page adds in a skipped revision. No other source contributes it. */
 const ADDED = 'opacity: 0.37';
+const SHARED_IMPORT = "import '../lib/shared';\n";
 const REJECTED = "padding: '13px'";
 
 /** Every way a revision can end without being published. */
@@ -46,13 +47,20 @@ const ENDINGS = {
   'refused by the publisher before staging': (rig) => rig.failCommit(),
   'refused by the publisher while staging': (rig) =>
     rig.failCommit('mid-stage'),
+  'refused by the publisher after staging': (rig) =>
+    rig.failCommit('before-commit'),
 };
+/** Without the one that needs an artifact to write: a step may change none. */
+const RANDOM_ENDINGS = Object.keys(ENDINGS).filter(
+  (name) => !/before validation|while staging/.test(name),
+);
 /** The engine options under which a logical property gets a second rule. */
 const RIGHT_TO_LEFT = {
   enableLogicalStylesPolyfill: true,
   styleResolution: 'legacy-expand-shorthands',
 };
 const MODES = ['full-discovery', 'verified-explicit'];
+const EVERY_MODE = [...MODES, 'watcher'];
 
 async function withRig(options, body) {
   const rig = await openRig({ files: FILES, ...options });
@@ -203,6 +211,174 @@ describe('inputs that are not one file', () => {
   });
 });
 
+describe.each(EVERY_MODE)(
+  'a module that several files import, with %s transactions',
+  (mode) => {
+    const SHARED = 'lib/shared.js';
+    const STYLES = moduleOf('opacity: 0.61');
+    const page = (n) => SHARED_IMPORT + moduleOf(`opacity: 0.3${n}`);
+    const files = {
+      'src/a.js': page(1),
+      'src/b.js': page(2),
+      'src/c.js': moduleOf('opacity: 0.33'),
+      [SHARED]: STYLES,
+    };
+    const okAfter = async (rig, options) => {
+      await rig.apply(options);
+      return (await rig.validate()).ok;
+    };
+
+    test('removed after a skipped revision, then restored', async () => {
+      await withRig({ mode, files }, async (rig) => {
+        rig.write('src/c.js', moduleOf('opacity: 0.34'));
+        await rig.apply();
+        rig.remove(SHARED);
+        expect(await okAfter(rig)).toBe(false);
+        rig.write(SHARED, STYLES);
+        expect(await okAfter(rig)).toBe(true);
+        expect((await commitEqualsCold(rig)).css).toContain('opacity:.61');
+      });
+    });
+
+    test('restored after the engine options changed while it was missing', async () => {
+      await withRig({ mode, files }, async (rig) => {
+        rig.remove(SHARED);
+        expect(await okAfter(rig)).toBe(false);
+        const nextConfig = { engineOptions: RIGHT_TO_LEFT };
+        expect(await okAfter(rig, { nextConfig })).toBe(false);
+        rig.write(SHARED, STYLES);
+        expect(await okAfter(rig)).toBe(true);
+        await commitEqualsCold(rig);
+      });
+    });
+
+    test('renamed to another file that answers the same request', async () => {
+      await withRig({ mode, files }, async (rig) => {
+        for (const [from, to] of [
+          [SHARED, 'lib/shared.ts'],
+          ['lib/shared.ts', 'lib/shared.tsx'],
+          ['lib/shared.tsx', SHARED],
+        ]) {
+          rig.rename(from, to);
+          expect([to, await okAfter(rig)]).toEqual([to, true]);
+          await commitEqualsCold(rig);
+        }
+      });
+    });
+
+    // Whichever file asked first, the others still ask after it has left.
+    test.each(['src/a.js', 'src/b.js'])(
+      'renamed after its importer %s was removed',
+      async (gone) => {
+        const three = { ...files, 'src/c.js': page(3) };
+        await withRig({ mode, files: three }, async (rig) => {
+          rig.remove(gone);
+          expect(await okAfter(rig)).toBe(true);
+          rig.rename(SHARED, 'lib/shared.ts');
+          expect(await okAfter(rig)).toBe(true);
+          await commitEqualsCold(rig);
+        });
+      },
+    );
+
+    test('its own import moved while nothing imported it', async () => {
+      const chain = {
+        ...files,
+        'src/b.js': files['src/c.js'],
+        [SHARED]: `import './leaf';\n${STYLES}`,
+        'lib/leaf.js': moduleOf('opacity: 0.71'),
+      };
+      await withRig({ mode, files: chain }, async (rig) => {
+        rig.remove('src/a.js');
+        expect(await okAfter(rig)).toBe(true);
+        rig.rename('lib/leaf.js', 'lib/leaf.ts');
+        expect(await okAfter(rig)).toBe(true);
+        rig.write('src/b.js', page(2));
+        expect(await okAfter(rig)).toBe(true);
+        expect((await commitEqualsCold(rig)).css).toContain('opacity:.71');
+      });
+    });
+  },
+);
+
+describe('the report describes the publication, whatever came before it', () => {
+  const EDITED = { rulesAdded: 1, rulesRemoved: 1 };
+
+  /** Commits, and requires the report of a session nothing interrupted. */
+  async function commitCosts(rig, expected) {
+    await commitEqualsCold(rig);
+    expect(rig.cssCost()).toEqual(await rig.uninterruptedCssCost());
+    expect(rig.cssCost()).toMatchObject(expected);
+  }
+
+  test.each(['mid-stage', 'before-commit'])(
+    'a commit refused at %s and retried, for the same revision and for the next',
+    async (point) => {
+      await withRig({}, async (rig) => {
+        await rig.uninterruptedCssCost();
+        rig.write(PAGE, moduleOf(ADDED));
+        await rig.apply();
+        await rig.failCommit(point);
+        await rig.failCommit(point);
+        await commitCosts(rig, { incremental: true, ...EDITED });
+
+        // A file that leaves, one that enters and a design-system rule.
+        rig.remove(OTHER);
+        rig.write('src/added.js', moduleOf("gap: token('spacing.lg')"));
+        const nextDefinition = rig.newDefinition();
+        nextDefinition.recipes.badge = {
+          base: { opacity: 0.61 },
+          variants: {},
+        };
+        await rig.apply({ nextDefinition });
+        await rig.failCommit(point);
+        await rig.apply();
+        await commitCosts(rig, { incremental: true });
+        expect(rig.cssCost().rulesAdded).toBeGreaterThanOrEqual(2);
+
+        await rig.apply();
+        await commitCosts(rig, { rulesAdded: 0, rulesRemoved: 0 });
+      });
+    },
+  );
+
+  test('a refused commit that a later revision takes back', async () => {
+    await withRig({}, async (rig) => {
+      await rig.uninterruptedCssCost();
+      rig.write(PAGE, moduleOf(ADDED));
+      await rig.apply();
+      await rig.failCommit('before-commit');
+      rig.write(PAGE, FILES[PAGE]);
+      await rig.apply();
+      await commitCosts(rig, { rulesAdded: 0, rulesRemoved: 0 });
+    });
+  });
+
+  test.each([
+    ['engine options', { engineOptions: RIGHT_TO_LEFT }],
+    ['layer variant', { useCSSLayers: true }],
+  ])(
+    'a rebuild for the %s, skipped or refused before',
+    async (_, nextConfig) => {
+      for (const end of [(rig) => rig.validate(), (rig) => rig.failCommit()]) {
+        await withRig({}, async (rig) => {
+          await rig.uninterruptedCssCost();
+          await rig.apply({ nextConfig });
+          await end(rig);
+          await rig.apply();
+          await commitCosts(rig, {
+            incremental: false,
+            fallbackReason: 'compiler-configuration',
+          });
+          // Asked for once, so it is paid for once.
+          await rig.apply();
+          await commitCosts(rig, { incremental: true, rulesAdded: 0 });
+        });
+      }
+    },
+  );
+});
+
 describe('the cost stays the cost of what changed', () => {
   const costOf = (rig) =>
     JSON.parse(rig.published('build-report.json')).incremental;
@@ -247,6 +423,28 @@ describe('the cost stays the cost of what changed', () => {
       expect(await discoveries(() => rig.apply())).toBe(0);
     });
   });
+
+  test.each(['verified-explicit', 'watcher'])(
+    'the full discovery of %s transactions names the inputs it caught up with',
+    async (mode) => {
+      await withRig({ mode }, async (rig) => {
+        const reasonsOf = (options) =>
+          rig.fallbackReasons(async () => {
+            await rig.apply(options);
+            await rig.validate();
+          });
+        expect(await reasonsOf()).toEqual([]);
+        await rig.apply();
+        expect(await reasonsOf()).toEqual(['superseded-inputs']);
+        expect(await reasonsOf()).toEqual([]);
+        // A caller that asked for the discovery is still the reason for it.
+        await rig.apply();
+        expect(
+          await reasonsOf({ transaction: { forceFullDiscovery: true } }),
+        ).toEqual(['caller-requested']);
+      });
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -282,8 +480,48 @@ const DECLARATIONS = [
 ];
 const RELAY = 'lib/system.js';
 const RELAY_TEXT = "export * from '../generated/design.pandamstyle';\n";
+/** The files that answer `../lib/shared` here. All resolve the same imports. */
+const SHARED_FILES = ['lib/shared.js', 'lib/shared.ts', 'lib/shared.tsx'];
+/**
+ * Two files keep importing the shared module and nothing else edits them, so a
+ * step that moves it has several importers that the declared set does not name.
+ */
+const SHARED_IMPORTERS = ['src/d.js', 'src/e.js'];
+const SHARED_PROJECT = {
+  'src/d.js': SHARED_IMPORT + moduleOf('opacity: 0.41'),
+  'src/e.js': SHARED_IMPORT + moduleOf('opacity: 0.42'),
+  [SHARED_FILES[0]]: moduleOf('opacity: 0.43'),
+};
 
-/** Applies one random step's edits. Returns the options of `apply()`. */
+/** Removes, restores or renames the shared module, or changes who asks. */
+function moveShared(rig, { chance, pick }, seen) {
+  const current = SHARED_FILES.find(rig.exists);
+  if (current == null) {
+    if (!chance(0.6)) return;
+    rig.write(pick(SHARED_FILES), SHARED_PROJECT[SHARED_FILES[0]]);
+    seen.restored += 1;
+  } else if (chance(0.12)) {
+    rig.remove(current);
+    seen.removed += 1;
+  } else if (chance(0.15)) {
+    rig.rename(current, pick(SHARED_FILES.filter((f) => f !== current)));
+    seen.renamed += 1;
+  }
+  for (const file of SHARED_IMPORTERS) {
+    if (!chance(0.08)) continue;
+    if (rig.exists(file)) rig.remove(file);
+    else rig.write(file, SHARED_PROJECT[file]);
+  }
+}
+
+/**
+ * Applies one random step's edits. Returns the options of `apply()`.
+ *
+ * Left out, because they differ from a cold build without any skipped revision
+ * (issue #332): a root enabled again with an old file list, a change of roots
+ * together with a removal, the source digest of a file that came back, and a
+ * new file that exists only as an overlay.
+ */
 function mutate(rig, random, model, step) {
   const { chance, pick } = random;
   const { broken } = model;
@@ -335,10 +573,19 @@ function mutate(rig, random, model, step) {
     model.useCSSLayers = !model.useCSSLayers;
     options.nextConfig = { useCSSLayers: model.useCSSLayers };
   }
+  if (chance(0.08)) {
+    model.rightToLeft = !model.rightToLeft;
+    options.nextConfig = {
+      ...options.nextConfig,
+      engineOptions: model.rightToLeft ? RIGHT_TO_LEFT : {},
+    };
+  }
+  moveShared(rig, random, model.shared);
   model.ok =
     broken.size === 0 &&
     !model.definitionBroken &&
-    (rig.exists(RELAY) || !rig.exists('src/relayed.js'));
+    (rig.exists(RELAY) || !rig.exists('src/relayed.js')) &&
+    (SHARED_FILES.some(rig.exists) || !SHARED_IMPORTERS.some(rig.exists));
   return options;
 }
 
@@ -351,11 +598,18 @@ describe('random revision sequences', () => {
     'seed $seed, $mode: every commit equals a cold build',
     async ({ seed, mode, rightToLeft }) => {
       const random = randomOf(seed);
-      const model = { broken: new Set(), useCSSLayers: false, ok: true };
+      const model = {
+        broken: new Set(),
+        useCSSLayers: false,
+        rightToLeft,
+        shared: { removed: 0, restored: 0, renamed: 0 },
+        ok: true,
+      };
       const seen = { commits: 0, skipped: 0, refused: 0 };
       const config = { engineOptions: rightToLeft ? RIGHT_TO_LEFT : {} };
-      const files = { ...FILES, [RELAY]: RELAY_TEXT };
+      const files = { ...FILES, ...SHARED_PROJECT, [RELAY]: RELAY_TEXT };
       await withRig({ mode, config, files }, async (rig) => {
+        await rig.uninterruptedCssCost();
         for (let step = 0; step < 60; step += 1) {
           await rig.apply(mutate(rig, random, model, step));
           if (random.chance(0.15)) {
@@ -372,15 +626,21 @@ describe('random revision sequences', () => {
               step,
               await rig.cold(),
             ]);
+            expect([step, rig.cssCost()]).toEqual([
+              step,
+              await rig.uninterruptedCssCost(),
+            ]);
           } else {
             seen.skipped += 1;
-            await ENDINGS[random.pick(Object.keys(ENDINGS).slice(1, 5))](rig);
+            await ENDINGS[random.pick(RANDOM_ENDINGS)](rig);
           }
         }
       });
       // The premise: the sequence did exercise every kind of ending.
       for (const count of Object.values(seen))
         expect(count).toBeGreaterThanOrEqual(8);
+      for (const count of Object.values(model.shared))
+        expect(count).toBeGreaterThanOrEqual(3);
     },
   );
 });

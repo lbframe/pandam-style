@@ -102,6 +102,12 @@ const transactionOf = (baseRevision, extra = {}) => ({
   ...extra,
 });
 
+/** What a publication says about the work its stylesheet took. */
+const cssCostOf = (project) =>
+  JSON.parse(
+    fs.readFileSync(path.join(project, OUT, 'build-report.json'), 'utf8'),
+  ).incremental.css;
+
 /** The served stylesheet and its source map, for the current revision. */
 async function servedStylesheet(session, revision, file) {
   const artifact = await session.readArtifact(revision, file);
@@ -133,6 +139,8 @@ async function openRig({
   let options = { ...config };
   /** absolute path -> whether it existed when the last revision was opened. */
   const touched = new Map();
+  /** absolute path before -> absolute path after, since the last revision. */
+  const moved = new Map();
   const arm = { point: null, fired: 0 };
 
   const argsFor = (root) => ({
@@ -155,13 +163,29 @@ async function openRig({
     if (!touched.has(abs)) touched.set(abs, true);
     fs.rmSync(abs);
   };
+  const rename = (from, to) => {
+    const text = fs.readFileSync(path.join(project, from), 'utf8');
+    remove(from);
+    write(to, text);
+    moved.set(path.join(project, from), path.join(project, to));
+  };
   for (const [file, text] of Object.entries(files)) write(file, text);
   touched.clear();
 
   /** What moved since the last revision, as a host would declare it. */
   const declaredMutation = () => {
-    const declared = { changed: [], added: [], removed: [] };
+    const declared = { changed: [], added: [], removed: [], renamed: [] };
+    const paired = new Set();
+    for (const [from, to] of moved) {
+      // Later edits can undo a rename. Then it is not one any more.
+      if (touched.get(from) !== true || fs.existsSync(from)) continue;
+      if (touched.get(to) !== false || !fs.existsSync(to)) continue;
+      declared.renamed.push({ from, to });
+      paired.add(from).add(to);
+    }
+    moved.clear();
     for (const [file, existed] of touched) {
+      if (paired.has(file)) continue;
       const exists = fs.existsSync(file);
       if (exists) declared[existed ? 'changed' : 'added'].push(file);
       else if (existed) declared.removed.push(file);
@@ -180,6 +204,7 @@ async function openRig({
     },
   });
   let revision = (await session.initialize()).revision;
+  let direct = null;
   const anySource = () =>
     `src/${fs.readdirSync(path.join(project, 'src')).sort()[0]}`;
 
@@ -188,9 +213,10 @@ async function openRig({
     newDefinition,
     write,
     remove,
+    rename,
 
     /** Opens the next revision over the edits made since the last one. */
-    async apply({ nextDefinition, nextConfig } = {}) {
+    async apply({ nextDefinition, nextConfig, transaction = {} } = {}) {
       if (nextDefinition != null) definition = nextDefinition;
       if (nextConfig != null) options = { ...options, ...nextConfig };
       const declared = declaredMutation();
@@ -200,6 +226,7 @@ async function openRig({
           ...(mode === 'full-discovery' ? {} : declared),
           ...(nextDefinition == null ? {} : { definition: nextDefinition }),
           ...(nextConfig == null ? {} : { config: nextConfig }),
+          ...transaction,
         }),
       );
       revision = applied.revision;
@@ -265,8 +292,72 @@ async function openRig({
       }
     },
 
+    /** What the last publication says about its stylesheet. */
+    cssCost: () => cssCostOf(project),
+
+    /**
+     * The same report from an uninterrupted session: one that opens a revision
+     * only where this one published, and never skips, retries or refuses any.
+     * Call it once after every commit.
+     */
+    async uninterruptedCssCost() {
+      const copy = path.join(path.dirname(project), 'uninterrupted');
+      const names = [...new Set([...roots, 'lib'])];
+      const sources = (root) =>
+        Object.assign(
+          {},
+          ...names
+            .filter((name) => fs.existsSync(path.join(root, name)))
+            .map((name) => readTree(path.join(root, name), root)),
+        );
+      const before = direct == null ? {} : sources(copy);
+      const after = sources(project);
+      for (const file of Object.keys(before))
+        if (!(file in after)) fs.rmSync(path.join(copy, file));
+      for (const [file, text] of Object.entries(after)) {
+        if (before[file] === text) continue;
+        fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true });
+        fs.writeFileSync(path.join(copy, file), text, 'utf8');
+      }
+      if (direct == null) {
+        const opened = compiler.createPublicProjectSession(argsFor(copy));
+        direct = { session: opened, ...(await opened.initialize()) };
+      } else {
+        direct = {
+          ...direct,
+          ...(await direct.session.applyChanges(
+            transactionOf(direct.revision, { definition, config: options }),
+          )),
+        };
+      }
+      await direct.session.compile(direct.revision);
+      return cssCostOf(copy);
+    },
+
     /** The text of one published artifact. */
     published: (file) => fs.readFileSync(path.join(project, OUT, file), 'utf8'),
+
+    /** Why the coverage of `operation` was derived again from the start. */
+    async fallbackReasons(operation) {
+      const prefix = 'closure_full_fallback_reason_';
+      const reasons = [];
+      const teardown = compiler.installPerfCollector({
+        addDuration() {},
+        addCount(name) {
+          if (name.startsWith(prefix)) reasons.push(name.slice(prefix.length));
+        },
+        addParse() {},
+        sampleMemory() {},
+        reset() {},
+        snapshot: () => ({}),
+      });
+      try {
+        await operation();
+      } finally {
+        teardown();
+      }
+      return reasons;
+    },
 
     /** How many times `operation` ignored its declared set and rescanned. */
     async discoveries(operation) {
@@ -289,7 +380,10 @@ async function openRig({
       return forced;
     },
 
-    close: () => session.close(),
+    async close() {
+      await direct?.session.close();
+      await session.close();
+    },
   };
 }
 
