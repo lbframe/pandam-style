@@ -1613,11 +1613,16 @@ export function createProjectSession(config) {
       expected,
       operation,
       beforeStart,
-      { withFiles = false, observeUsage = false, observeImports = false } = {},
+      {
+        withFiles = false,
+        observeUsage = false,
+        observeImports = false,
+        withCompilation = false,
+      } = {},
     ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
-        requireCurrentDesignSystem(operation);
+        const { registryDigest } = requireCurrentDesignSystem(operation);
         if (withFiles || observeUsage || observeImports)
           requireValidated(expected, operation);
         const projection = discoveryInputOf(
@@ -1632,6 +1637,13 @@ export function createProjectSession(config) {
               file: portableFile(file),
               units,
             })) ?? null;
+        // Agent identities mask the registry digest. Private retention reads it
+        // here, in the step that checks the revision.
+        if (withCompilation) {
+          projection.registryDigest = registryDigest;
+          projection.compilationFingerprint =
+            implementation._currentCompilationFingerprint();
+        }
         if (observeImports) {
           const facts = implementation._contextImportFacts(pageFiles);
           projection.imports =
