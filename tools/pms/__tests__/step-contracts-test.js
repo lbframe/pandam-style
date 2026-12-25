@@ -84,7 +84,19 @@ const NON_TEST_STEPS = [
   'package-qualification',
   'next-qualification',
 ];
-const CURRENT_NON_TEST_STEPS = [...NON_TEST_STEPS, 'rsbuild-qualification'];
+const NEXT_PARTS = [
+  'next-webpack-owner',
+  'next-webpack',
+  'next-turbopack-node22',
+  'next-turbopack-node24',
+  'next-turbopack-node26',
+];
+const CURRENT_TEST_STEPS = [...TEST_STEPS, 'pandamstyle-in-band'];
+const CURRENT_NON_TEST_STEPS = [
+  ...NON_TEST_STEPS,
+  ...NEXT_PARTS,
+  'rsbuild-qualification',
+];
 
 /**
  * The conjunction `summary.json`'s `complete` is computed from, restated here so
@@ -267,9 +279,15 @@ describe('step-contracts: a step that runs no tests is judged on what it owes', 
       'donor-closure',
       'install',
       'next-qualification',
+      'next-turbopack-node22',
+      'next-turbopack-node24',
+      'next-turbopack-node26',
+      'next-webpack',
+      'next-webpack-owner',
       'package-qualification',
       'pandamstyle',
       'pandamstyle-core',
+      'pandamstyle-in-band',
       'pilot',
       'rsbuild-qualification',
       'semantic-oracle',
@@ -284,7 +302,7 @@ describe('step-contracts: a step that runs no tests is judged on what it owes', 
         .filter(([, c]) => c.kind === 'test')
         .map(([n]) => n)
         .sort(),
-    ).toEqual([...TEST_STEPS].sort());
+    ).toEqual([...CURRENT_TEST_STEPS].sort());
     expect(
       classified
         .filter(([, c]) => c.kind !== 'test')

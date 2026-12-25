@@ -336,10 +336,15 @@ if is_filtered_out "pandamstyle"; then
   skip_step "pandamstyle" "not selected by PMS_ONLY_STEPS"
 else
   run_step "pandamstyle" \
-    "$REPO_ROOT/node_modules/.bin/jest" --config "$REPO_ROOT/jest.config.js" \
-      --ci --runInBand \
-      "$REPO_ROOT/packages/compiler/__tests__/pandamstyle" \
-      "$REPO_ROOT/packages/compiler/__tests__/engine-absorption-test.js"
+    node "$REPO_ROOT/tools/pms/run-compiler-tests.js" parallel
+fi
+
+# The compiler suites that measure time or send signals, one at a time.
+if is_filtered_out "pandamstyle-in-band"; then
+  skip_step "pandamstyle-in-band" "not selected by PMS_ONLY_STEPS"
+else
+  run_step "pandamstyle-in-band" \
+    node "$REPO_ROOT/tools/pms/run-compiler-tests.js" in-band
 fi
 
 if is_filtered_out "pandamstyle-core"; then
@@ -500,9 +505,81 @@ assert.equal(report.bundleScan.pass, true);
 assert.ok(['canonical', 'declaration-equivalent'].includes(report.cssIdentity?.status), JSON.stringify(report.cssIdentity));
 NODE
 )
+# The Next qualification: independent parts, then the checks that join them.
+# CI runs each part in its own job and joins them in the final one.
+#
+# One identity for every part of this run: the CI run and attempt, which every
+# job shares, or a new one.
+if [ -n "${GITHUB_RUN_ID:-}" ]; then
+  PMS_NEXT_QUALIFICATION_RUN="ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-1}"
+else
+  PMS_NEXT_QUALIFICATION_RUN="$(node -p 'crypto.randomUUID()')"
+fi
+export PMS_NEXT_QUALIFICATION_RUN
+
+if is_filtered_out "next-webpack-owner"; then
+  skip_step "next-webpack-owner" "not selected by PMS_ONLY_STEPS"
+else
+  run_step "next-webpack-owner" node "$REPO_ROOT/tools/pms/qualify-next.mjs" \
+    "$PMS_OUT_DIR/next-webpack-owner" --webpack-owner
+fi
+
+qualify_next_webpack() (
+  set -e
+  node "$REPO_ROOT/tools/pms/qualify-next.mjs" "$PMS_OUT_DIR/next-webpack"
+  node - "$PMS_OUT_DIR/next-webpack/report.json" <<'NODE'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+assert.equal(report.pass, true);
+// CE-01.2 (AC3): the delivered CSS is declaration-equivalent to styles.css.
+assert.ok(['canonical', 'declaration-equivalent'].includes(report.cssIdentity?.status), JSON.stringify(report.cssIdentity));
+NODE
+)
+if is_filtered_out "next-webpack"; then
+  skip_step "next-webpack" "not selected by PMS_ONLY_STEPS"
+else
+  run_step "next-webpack" qualify_next_webpack
+fi
+
+# qualify_next_turbopack <step> <node version>
+qualify_next_turbopack() (
+  set -e
+  node "$REPO_ROOT/tools/pms/qualify-next-semantic-dev.mjs" \
+    "$PMS_OUT_DIR/$1" --node "$2"
+  node - "$PMS_OUT_DIR/$1/report.json" <<'NODE'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+assert.equal(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).pass, true);
+NODE
+)
+if is_filtered_out "next-turbopack-node22"; then
+  skip_step "next-turbopack-node22" "not selected by PMS_ONLY_STEPS"
+else
+  run_step "next-turbopack-node22" \
+    qualify_next_turbopack next-turbopack-node22 22.22.0
+fi
+if is_filtered_out "next-turbopack-node24"; then
+  skip_step "next-turbopack-node24" "not selected by PMS_ONLY_STEPS"
+else
+  run_step "next-turbopack-node24" \
+    qualify_next_turbopack next-turbopack-node24 24.21.0
+fi
+# Experimental: a failure of this lane is recorded and fails nothing.
+if is_filtered_out "next-turbopack-node26"; then
+  skip_step "next-turbopack-node26" "not selected by PMS_ONLY_STEPS"
+else
+  run_step "next-turbopack-node26" \
+    qualify_next_turbopack next-turbopack-node26 26.10.0
+fi
+
 qualify_next() (
   set -e
-  node "$REPO_ROOT/tools/pms/qualify-next.mjs" "$PMS_OUT_DIR/next-qualification"
+  node "$REPO_ROOT/tools/pms/join-next-qualification.mjs" \
+    "$PMS_OUT_DIR/next-qualification" \
+    "$PMS_OUT_DIR/next-webpack-owner" "$PMS_OUT_DIR/next-webpack" \
+    "$PMS_OUT_DIR/next-turbopack-node22" "$PMS_OUT_DIR/next-turbopack-node24" \
+    "$PMS_OUT_DIR/next-turbopack-node26"
   node - "$PMS_OUT_DIR/next-qualification/report.json" <<'NODE'
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
