@@ -62,7 +62,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: read-the-diagnostic
-        sha256: e73880ebc800a52881b77eec19591e10490048ea0f149316633aee8977c19c71
+        sha256: 9c99a6663ee54a13d6876c6ed04afd7fb5c20f9ba65c90fa3d2db7d0012740d6
     - id: agent-repair-common-categories-and-local-repair
       key: requirement.agent-repair-common-categories-and-local-repair
       value: implemented
@@ -342,7 +342,7 @@ spec:
       source:
         path: docs/architecture/public-api-v0.1.md
         section: project-lifecycle
-        sha256: a23caf911a7973f72eef9a3278b4ae542b77c91d808af8b6118455dc743747fd
+        sha256: db919481b09a443aaeee473c8c3991ab7844a91768612bf3d9a51e8a5aaf2a96
     - id: forwarding-semantics-2026-09-generated-api-audit
       key: requirement.forwarding-semantics-2026-09-generated-api-audit
       value: implemented

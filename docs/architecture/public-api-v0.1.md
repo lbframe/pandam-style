@@ -60,6 +60,10 @@ complete generated artifact set. Compilation stages output and commits it
 atomically. A failed or invalid revision preserves the last committed output.
 Sessions are closed to release watchers and other resources.
 
+Repeating validation of the current valid revision preserves its prepared
+publication ticket. Committing still requires the exact prepared candidate and
+consumes the ticket.
+
 Compiler diagnostics carry stable codes and structured context. See the
 [diagnostics protocol](diagnostics-protocol-v1.md) and the public package API
 references for operation details.
