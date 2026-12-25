@@ -13,21 +13,21 @@ spec:
       source:
         path: docs/agent-migration.md
         section: machine-workflow-status
-        sha256: 009be17329c0cb997cdba52c6f8e6a63b2df4d56d13645fc695678959bb803d7
+        sha256: 7ccd8a1f46f592f72ca793d99c70ffcf2be2febb1d9774a2d0f60c7c150afaa4
     - id: install-vite-workflow
       key: requirement.install-vite-workflow
       value: implemented
       source:
         path: docs/agent-install.md
         section: machine-workflow-for-a-declared-vite-build
-        sha256: 7d9a7bad4061bd875413fb17460e18975187eee45eaab00ec31ee8359d7b53d7
+        sha256: 5bf1fb661025c46b37f0ade15066b16cf97f009a3f9d32742d65323b4ced5f0e
     - id: compiler-coverage-audit-plan
       key: requirement.compiler-coverage-audit-plan
       value: implemented
       source:
         path: docs/architecture/ag-11.1-audit-plan.md
         section: plan-and-dispatch-a-coverage-audit
-        sha256: 6f5075d42d14657c3cb225bf118b7f01a79e3c4335d0fd303915f83b3530f34e
+        sha256: 80d5444c01272a7afdcbb1f300c8f7132f3c405e90644ac116af3a39b917d7e8
     - id: compiler-api-agent-cli-exit-status
       key: requirement.compiler-api-agent-cli-exit-status
       value: implemented
