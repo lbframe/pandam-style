@@ -55,6 +55,7 @@ import {
   EXTENSION_REVIEW_REASON,
   EXTENSION_UNRESOLVED,
   IDENTITIES_OUTPUT,
+  IMPACT_SCOPE,
   int,
   nullable,
   obj,
@@ -375,6 +376,8 @@ export const WORKSPACE_OPERATIONS = Object.freeze([
   'session.open',
   'discover',
   'audit.plan',
+  'install.plan',
+  'install.apply',
 ]);
 
 /**
@@ -447,6 +450,10 @@ const PLAN_OUTPUT = obj({
   planDigest: { type: 'string', format: 'sha256' },
   page: AGENT_PAGE,
 });
+const INSTALL_PLAN_IDENTITY = {
+  planId: { type: 'string', format: 'uuid' },
+  planDigest: { type: 'string', format: 'sha256' },
+};
 const AUDIT_STEP_SELECTOR = str(BOUNDS.operationName, { minLength: 1 });
 
 const VIEW_LIMITS = obj({
@@ -1104,7 +1111,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-09.1 #27',
     summary:
-      'Pages direct compiler-resolved source sites for one shared entity, with revision-bound coverage limits.',
+      'Pages compiler-resolved source sites and, in shared-definition scope, their transitive definition dependencies and coverage limits.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'revision-validated', outcome: 'invalid-input' },
@@ -1116,7 +1123,12 @@ const ENTRIES = [
       { kind: 'computes' },
     ],
     input: obj(
-      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      {
+        rev: REVISION_INPUT,
+        entity: ENTITY_SELECTOR,
+        scope: IMPACT_SCOPE,
+        page: PAGE_INPUT,
+      },
       ['rev', 'entity'],
     ),
     output: obj({
@@ -1124,7 +1136,7 @@ const ENTRIES = [
       entityIndex: int(0),
       entityDigest: { type: 'string', format: 'sha256' },
       origin: enumOf(['definition', 'compiler']),
-      scope: constant('direct-compiler-sites'),
+      scope: IMPACT_SCOPE,
       completeness: enumOf(['complete', 'partial', 'unknown']),
       limitations: arr(
         enumOf([
@@ -1135,8 +1147,15 @@ const ENTRIES = [
           'failed-files',
           'unmapped-sites',
           'unresolved-references',
+          'conditions-not-followed',
+          'property-domains-not-followed',
+          'css-cascade-not-followed',
+          'local-composition-not-followed',
+          'bundler-not-followed',
+          'runtime-selection-not-followed',
+          'non-consumer-definitions-not-followed',
         ]),
-        7,
+        14,
       ),
     }),
     pagination: { kind: 'offset', boundTo: 'revision' },
@@ -1148,6 +1167,43 @@ const ENTRIES = [
         'unknown-entity',
         'index-out-of-range',
       ]),
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'css.capabilities',
+    status: 'implemented',
+    owner: 'AG-09.1 #27',
+    summary:
+      'Pages target qualification facts for all the CSS that the validated revision emits, optionally for one feature key. No row names the definition that emits it. Missing evaluation and an unobserved feature are distinct states.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        feature: str(512, { minLength: 1 }),
+        page: PAGE_INPUT,
+      },
+      ['rev'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      evaluation: enumOf(['evaluated', 'not-evaluated', 'not-observed']),
+      limitations: arr(enumOf(['definition-origin-not-reported']), 1),
+      factsDigest: nullable(str(71, { minLength: 71 })),
+      resolutionDigest: str(71, { minLength: 71 }),
+      enforcement: enumOf(['advisory', 'enforced']),
+      compatDataVersion: str(32),
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
     ],
     retry: SAFE,
   }),
@@ -1634,44 +1690,95 @@ const ENTRIES = [
   }),
   define({
     name: 'install.plan',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
-      'Plans an installation for a qualified host: steps, planned writes and unsupported steps, with a plan id and digest. Writes nothing.',
+      'Inspects a project configured for the qualified Vite build and plans creation of its missing host config. Returns installation input identity, planned writes and the declared build script, or an explicit configuration gap. Loads no modules and writes nothing.',
     requires: { grant: 'consult', binding: 'none', revision: 'none' },
     effects: [{ kind: 'reads-sources' }, { kind: 'computes' }],
     input: obj({
       host: enumOf(['vite', 'rsbuild', 'next-webpack', 'next-turbopack']),
       mode: enumOf(['dev', 'build']),
     }),
-    output: PLAN_OUTPUT,
+    output: obj({
+      plan: oneOf(
+        obj({
+          state: constant('ready'),
+          ...INSTALL_PLAN_IDENTITY,
+          plannedWrites: arr(constant('vite.config.mjs'), 1),
+          stagingFile: { type: 'string', format: 'project-relative-path' },
+          buildScript: constant('build'),
+        }),
+        obj({
+          state: constant('integrated'),
+          ...INSTALL_PLAN_IDENTITY,
+          plannedWrites: arr(constant('vite.config.mjs'), 0),
+          stagingFile: constant(null),
+          buildScript: constant('build'),
+        }),
+        obj({
+          state: constant('unconfigured'),
+          reason: enumOf([
+            'build-script-unconfigured',
+            'lockfile-unconfigured',
+            'dependencies-unconfigured',
+            'definition-unconfigured',
+            'source-root-unconfigured',
+          ]),
+        }),
+      ),
+    }),
     errors: [
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
         'host-unqualified',
+        'existing-host-config',
+        'anchoring-unavailable',
       ]),
+      contract('internal-error', AgentCodes.INTERNAL, ['install-io-failed']),
     ],
     retry: SAFE,
   }),
   define({
     name: 'install.apply',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
-      'Applies an installation plan inside the declared scope and returns the written files.',
+      'Rechecks the installation inputs, then creates the missing Vite configuration inside the declared scope without replacing an existing file. Returns a receipt distinct from build verification.',
     requires: { grant: 'mutate-sources', binding: 'none', revision: 'none' },
-    effects: [{ kind: 'writes-sources' }],
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'computes' },
+      { kind: 'writes-sources' },
+    ],
     input: obj({
-      planId: str(128),
-      planDigest: { type: 'string', format: 'sha256' },
+      ...INSTALL_PLAN_IDENTITY,
       scope: SCOPE,
     }),
-    output: NEW_REVISION_OUTPUT,
+    output: obj({
+      state: enumOf(['applied', 'already-integrated']),
+      receipt: obj({
+        written: arr(constant('vite.config.mjs'), 1),
+        sha256: { type: 'string', format: 'sha256' },
+        planDigest: { type: 'string', format: 'sha256' },
+      }),
+    }),
     errors: [
       contract('stale-revision', Codes.STALE_REVISION, ['plan-stale']),
       contract(
         'constraint-violation',
-        null,
-        ['out-of-scope'],
+        AgentCodes.ACCESS_DENIED,
+        ['out-of-scope', 'staging-occupied'],
+        ['effect:writes-sources'],
+      ),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+        'anchoring-unavailable',
+      ]),
+      contract(
+        'internal-error',
+        AgentCodes.INTERNAL,
+        ['install-io-failed'],
         ['effect:writes-sources'],
       ),
     ],
@@ -1754,6 +1861,7 @@ const REFERENCE_TARGETS = [
   'query.usages',
   'context',
   'impact',
+  'css.capabilities',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',

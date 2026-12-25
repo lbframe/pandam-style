@@ -17,9 +17,11 @@ import {
 
 export async function impact(ctx) {
   const { offset, limit } = pageWindow(ctx);
+  const scope = ctx.input.scope ?? 'direct-compiler-sites';
+  const shared = scope === 'shared-definition';
   const { identities, value } = await ctx.hooks.impact(
     ctx.input.rev,
-    { selector: ctx.input.entity, offset, limit },
+    { selector: ctx.input.entity, scope, offset, limit },
     ctx.beforeStart,
   );
   if (value.rejected != null) throw rejectRequest(value.rejected);
@@ -36,7 +38,11 @@ export async function impact(ctx) {
     records: entries,
     offset,
     total,
-    addressOf: (index) => ({ kind: 'usage-site', entityIndex, index }),
+    addressOf: (index) => ({
+      kind: shared ? 'impact-record' : 'usage-site',
+      entityIndex,
+      index,
+    }),
   });
   const rev = identities.revision;
   const references = packed.withheld.map((record) =>
@@ -47,7 +53,11 @@ export async function impact(ctx) {
       continuation(
         {
           ...ctx,
-          input: { rev, entity: { kind: 'index', index: entityIndex } },
+          input: {
+            rev,
+            entity: { kind: 'index', index: entityIndex },
+            ...(shared ? { scope } : {}),
+          },
         },
         'impact',
         packed.nextOffset,
@@ -58,11 +68,16 @@ export async function impact(ctx) {
   return {
     identities,
     result: {
-      page: agentPage('usage-sites', offset, packed, total),
+      page: agentPage(
+        shared ? 'shared-definition-impact' : 'usage-sites',
+        offset,
+        packed,
+        total,
+      ),
       entityIndex,
       entityDigest,
       origin,
-      scope: 'direct-compiler-sites',
+      scope,
       completeness,
       limitations,
     },

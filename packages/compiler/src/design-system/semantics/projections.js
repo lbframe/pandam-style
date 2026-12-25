@@ -14,6 +14,7 @@ import { semanticsViewOf } from './views';
 const SCHEMA_VERSION = 1;
 const discoveryCache = new WeakMap();
 const artifactCache = new WeakMap();
+const policyCache = new WeakMap();
 
 function enforcedFacts(manifest, address, conditions) {
   switch (kindOfAddress(address)) {
@@ -118,6 +119,62 @@ export function discoveryOf(snapshot) {
 
 export function entityRecordsOf(snapshot) {
   return discovery(snapshot).records;
+}
+
+/**
+ * The public records followed by one record per property whose policy is the
+ * compiler default. `describe` alone serves the additions: the discovery
+ * fingerprint covers them through the property table digest, and searches,
+ * impact and the published manifest keep the declared entities.
+ */
+export function policyRecordsOf(snapshot) {
+  let records = policyCache.get(snapshot);
+  if (records === undefined) {
+    const { byProperty } = snapshot.tooling.manifest.properties;
+    records = Object.freeze([
+      ...entityRecordsOf(snapshot),
+      ...Object.keys(byProperty)
+        .filter((property) => byProperty[property].origin === undefined)
+        .map((property) => {
+          const record = {
+            kind: 'pandamstyle-entity',
+            schemaVersion: SCHEMA_VERSION,
+            entity: { property },
+            visibility: 'public',
+            origin: { entity: 'compiler', meta: 'definition' },
+            enforced: {
+              ...byProperty[property],
+              css: snapshot.properties.descriptors[property].css,
+            },
+          };
+          return freezeProjection({
+            ...record,
+            digest: recordInfo(record).sha256,
+          });
+        }),
+    ]);
+    policyCache.set(snapshot, records);
+  }
+  return records;
+}
+
+/** `selectEntity` over `policyRecordsOf`. `entitiesTotal` counts declarations. */
+export function selectPolicyEntity(snapshot, selector) {
+  const selection = selectEntity(snapshot, selector);
+  if (selection.rejected === undefined) return selection;
+  const records = policyRecordsOf(snapshot);
+  const index =
+    selector.kind === 'index'
+      ? selector.index
+      : records.findIndex(
+          ({ entity }) => addressKey(entity) === addressKey(selector.address),
+        );
+  if (records[index] === undefined) return selection;
+  return {
+    index,
+    children: Object.freeze([]),
+    entitiesTotal: entityRecordsOf(snapshot).length,
+  };
 }
 
 export function selectEntity(snapshot, selector) {

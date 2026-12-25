@@ -22,6 +22,269 @@ async function artifacts(project, rev) {
   return Object.fromEntries(files.map(({ kind, content }) => [kind, content]));
 }
 
+// The dependencies that the shared-definition scope never follows.
+const unfollowed = [
+  'conditions-not-followed',
+  'property-domains-not-followed',
+  'css-cascade-not-followed',
+  'local-composition-not-followed',
+  'bundler-not-followed',
+  'runtime-selection-not-followed',
+  'non-consumer-definitions-not-followed',
+];
+
+describe('CSS capability consultation', () => {
+  const file = 'src/page.js';
+  const header =
+    "import { create, token } from '../generated/design.pandamstyle';\n";
+  const targets = { profiles: ['pandamstyle:default@1'] };
+  const stuck = 'at-rule:container/scroll-state';
+  const style = 'at-rule:container/style';
+  const prepare = (fixture) => {
+    fs.writeFileSync(
+      fixture.src(file),
+      header +
+        "export const styles = create({ box: { userSelect: 'none', display: { base: 'flex', stuck: 'block', styled: 'block' } } });",
+    );
+    fixture.setBuildOption('roots', [fixture.src(file)]);
+  };
+
+  test('projects actual native, transformed and degraded CSS and binds records to the revision', async () => {
+    const project = await openAgentProject('valid', { prepare });
+    try {
+      const definition = project.definition();
+      definition.tokens.fontFamilies.base.value =
+        'ui-rounded, system-ui, sans-serif';
+      definition.conditions.stuck = '@container scroll-state(stuck: top)';
+      definition.conditions.styled = '@container style(--mode: on)';
+      definition.enhancements = [stuck, style].map((feature) => ({
+        feature,
+        fallback: { kind: 'degrade', note: 'author prose' },
+      }));
+      definition.propertyDomains = { userSelect: { values: ['none'] } };
+      const { revision: rev } = await project.session.applyChanges({
+        ...emptyMutation(await project.revision()),
+        definition,
+        config: { targets },
+      });
+      expect(await project.dispatch('css.capabilities', { rev })).toMatchObject(
+        {
+          failure: { reason: 'not-validated' },
+        },
+      );
+      const generated = await artifacts(project, rev);
+      expect(generated.css).toContain(
+        '-webkit-user-select:none;user-select:none',
+      );
+      expect(generated.css).toContain('@container scroll-state(stuck: top)');
+      expect(generated.css).toContain('@container style(--mode: on)');
+      expect(generated.css).toContain('ui-rounded, system-ui, sans-serif');
+
+      const described = await project.dispatch('describe', {
+        rev,
+        entity: { kind: 'address', address: { property: 'userSelect' } },
+      });
+      expect(described.result.page.records[0]).toMatchObject({
+        origin: { entity: 'definition' },
+        enforced: { values: ['none'], origin: 'narrowed' },
+      });
+      expect(
+        await project.dispatch('describe', {
+          rev,
+          entity: { kind: 'address', address: { property: 'padding' } },
+        }),
+      ).toMatchObject({
+        result: {
+          page: {
+            records: [
+              {
+                origin: { entity: 'compiler' },
+                enforced: { css: 'padding', tokens: ['spacing'] },
+              },
+            ],
+          },
+        },
+      });
+      const query = (feature) =>
+        project.dispatch('css.capabilities', { rev, feature });
+      const transformed = await query('property:user-select/prefix-alias');
+      expect(transformed).toMatchObject({
+        outcome: 'success',
+        identities: described.identities,
+        result: {
+          enforcement: 'enforced',
+          evaluation: 'evaluated',
+          compatDataVersion: '8.1.6',
+          resolutionDigest: JSON.parse(generated.manifest).targets.digest,
+          page: { total: 1 },
+        },
+      });
+      const [row] = transformed.result.page.records;
+      expect(row.profiles[0].engines).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ engine: 'chrome', state: 'native' }),
+          expect.objectContaining({
+            engine: 'safari',
+            state: 'transformed-with-proof',
+            proof: expect.objectContaining({ variant: '-webkit-user-select' }),
+          }),
+        ]),
+      );
+      for (const [feature, engine, state] of [
+        [stuck, 'chrome', 'incompatible'],
+        [style, 'safari', 'unknown'],
+      ]) {
+        const response = await query(feature);
+        const [record] = response.result.page.records;
+        expect(record).toMatchObject({
+          required: false,
+          enhancement: { kind: 'degrade' },
+        });
+        expect(record.enhancement).toEqual({ kind: 'degrade' });
+        expect(record.profiles[0].engines).toContainEqual(
+          expect.objectContaining({ engine, state }),
+        );
+      }
+      expect(await query('property:anchor-name')).toMatchObject({
+        result: {
+          evaluation: 'not-observed',
+          factsDigest: transformed.result.factsDigest,
+          page: { total: 0 },
+        },
+      });
+      expect(await query('value:font-family/ui-rounded')).toMatchObject({
+        result: {
+          evaluation: 'not-observed',
+          page: { total: 0 },
+        },
+      });
+
+      const forced = await project.dispatch(
+        'css.capabilities',
+        { rev },
+        {},
+        { capability: null },
+      );
+      expect(forced.outcome).toBe('denied-access');
+      const first = await project.dispatch('css.capabilities', {
+        rev,
+        page: { offset: 0, limit: 1 },
+      });
+      const [next] = first.references;
+      expect((await follow(project.dispatch, next)).result.page.offset).toBe(1);
+      const recovered = await readReferenced(project.dispatch, {
+        operation: 'records.read',
+        view: 'compact',
+        input: {
+          rev,
+          address: { kind: 'css-capability', index: 0 },
+          page: { offset: 0, limit: 64 },
+        },
+      });
+      expect(JSON.parse(recovered.text)).toEqual(first.result.page.records[0]);
+
+      await project.session.applyChanges({
+        ...emptyMutation(rev),
+        definition: { ...definition, enhancements: [] },
+      });
+      expect(await follow(project.dispatch, next)).toMatchObject({
+        outcome: 'stale-revision',
+      });
+      const current = await project.revision();
+      const verdict = await project.dispatch('check', { rev: current });
+      expect(verdict.outcome).toBe('constraint-violation');
+      const diagnostic = verdict.result.document.diagnostics.find(
+        ({ context }) => context.feature === stuck,
+      );
+      const failed = await project.dispatch('css.capabilities', {
+        rev: current,
+        feature: diagnostic.context.feature,
+      });
+      expect(failed).toMatchObject({
+        identities: verdict.identities,
+        result: {
+          evaluation: 'evaluated',
+          page: {
+            records: [
+              {
+                required: true,
+                profiles: [
+                  {
+                    ref: diagnostic.context.profile,
+                    state: diagnostic.context.state,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+    } finally {
+      await project.close();
+    }
+  });
+
+  test('distinguishes a missing token vocabulary, a usage error and a property outside the compiler profile', async () => {
+    const project = await openAgentProject('valid', { prepare });
+    try {
+      fs.writeFileSync(
+        project.fixture.src(file),
+        header +
+          "export const styles = create({ box: { fontFamily: token('fontFamilies.base'), border: '0', backdropFilter: 'none' } });",
+      );
+      const definition = project.definition();
+      definition.tokens.fontFamilies.base.visibility = 'private';
+      const { revision: rev } = await project.session.applyChanges({
+        ...emptyMutation(await project.revision()),
+        definition,
+        changed: [file],
+      });
+      const verdict = await project.dispatch('check', { rev });
+      expect(verdict.outcome).toBe('constraint-violation');
+      for (const [property, kind] of [
+        ['fontFamily', 'project-vocabulary'],
+        ['border', 'composition'],
+        ['backdropFilter', 'compiler-capability'],
+      ]) {
+        expect(verdict.result.document.diagnostics).toContainEqual(
+          expect.objectContaining({
+            context: expect.objectContaining({ property }),
+            cause: expect.objectContaining({
+              class: kind,
+              confidence: 'established',
+            }),
+          }),
+        );
+      }
+      const vocabulary = verdict.result.document.diagnostics.find(
+        ({ context }) => context.property === 'fontFamily',
+      );
+      expect(vocabulary).toMatchObject({
+        expected: { domain: { total: 0 } },
+        fixes: [
+          {
+            applicability: 'not-applicable',
+            unavailable: 'empty-domain',
+          },
+        ],
+        next: [{ step: 'request-extension' }],
+      });
+      expect(await project.dispatch('css.capabilities', { rev })).toMatchObject(
+        {
+          outcome: 'success',
+          result: {
+            evaluation: 'not-evaluated',
+            factsDigest: null,
+            page: { total: 0 },
+          },
+        },
+      );
+    } finally {
+      await project.close();
+    }
+  });
+});
+
 describe('impact from the current compiler analysis', () => {
   const entity = (address) => ({ kind: 'address', address });
   const token = entity({ token: 'spacing.md' });
@@ -198,6 +461,24 @@ export const column = patterns.stack({});
           page: { total: 1, records: [{ file: 'src/page.js' }] },
         },
       });
+      const shared = {
+        entity: token,
+        scope: 'shared-definition',
+      };
+      expect(
+        await project.dispatch('impact', { ...shared, rev: revision }),
+      ).toMatchObject({
+        result: {
+          completeness: 'partial',
+          limitations: ['failed-files', ...unfollowed],
+          page: {
+            records: [
+              { kind: 'definition' },
+              { kind: 'usage-site', file: 'src/page.js' },
+            ],
+          },
+        },
+      });
       expect(await search(entity({ condition: 'wide' }))).toMatchObject({
         result: {
           completeness: 'unknown',
@@ -231,6 +512,246 @@ export const column = patterns.stack({});
           completeness: 'unknown',
           limitations: ['analysis-not-run', 'closure-incomplete'],
           page: { total: 0, records: [] },
+        },
+      });
+      expect(
+        await project.dispatch('impact', { ...shared, rev: incomplete }),
+      ).toMatchObject({
+        result: {
+          completeness: 'unknown',
+          limitations: [
+            'analysis-not-run',
+            'closure-incomplete',
+            ...unfollowed,
+          ],
+          page: { total: 1, records: [{ kind: 'definition' }] },
+        },
+      });
+    } finally {
+      await project.close();
+    }
+  });
+
+  test('traces aliases, accepted recipe tokens and effective theme lookups across modules and revisions', async () => {
+    const firstFile = 'src/page.js';
+    const firstSource = `import './second.js';
+import { create, token } from '../generated/design.pandamstyle';
+export const styles = create({ main: { padding: token('spacing.sm') } });
+`;
+    const secondSource = `import { recipes, themes } from '../generated/design.pandamstyle';
+export const button = recipes.button({ size: 'md' });
+export const inherited = themes.inherited;
+export const shadowed = themes.shadowed;
+`;
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        fs.writeFileSync(fixture.src(firstFile), firstSource);
+        fs.writeFileSync(fixture.src(consumer), secondSource);
+        fixture.setBuildOption('roots', [fixture.src(firstFile)]);
+      },
+    });
+    try {
+      const definition = project.definition();
+      const { spacing } = definition.tokens;
+      spacing.bridge = { ref: 'spacing.xl', visibility: 'public' };
+      spacing.hidden = { ref: 'spacing.xl', visibility: 'private' };
+      spacing.sm = { ref: 'spacing.bridge', visibility: 'public' };
+      spacing.unused = { ref: 'spacing.sm', visibility: 'public' };
+      definition.themes.parent = {
+        tokens: { spacing: { zero: { ref: 'spacing.sm' } } },
+      };
+      definition.themes.inherited = { extends: 'parent' };
+      definition.themes.shadowed = {
+        extends: 'parent',
+        tokens: { spacing: { zero: { value: '3px' } } },
+      };
+      const applyDefinition = async () => {
+        const { revision } = await project.session.applyChanges({
+          ...emptyMutation(await project.revision()),
+          definition,
+        });
+        return revision;
+      };
+      const rev = await applyDefinition();
+      const before = await artifacts(project, rev);
+      const css = await project.dispatch('css.capabilities', {
+        rev,
+        feature: 'property:padding',
+      });
+      expect(css).toMatchObject({
+        outcome: 'success',
+        identities: { revision: rev },
+        result: {
+          evaluation: 'evaluated',
+          page: { records: [{ feature: 'property:padding' }] },
+        },
+      });
+      expect(
+        await project.dispatch('impact', {
+          rev,
+          entity: entity({ token: 'spacing.sm' }),
+        }),
+      ).toMatchObject({
+        outcome: 'success',
+        identities: css.identities,
+        result: {
+          scope: 'direct-compiler-sites',
+          page: { records: [{ file: firstFile }] },
+        },
+      });
+      const input = {
+        rev,
+        entity: entity({ token: 'spacing.xl' }),
+        scope: 'shared-definition',
+      };
+      const first = await project.dispatch('impact', {
+        ...input,
+        page: { offset: 0, limit: 1 },
+      });
+      expect(first).toMatchObject({
+        outcome: 'success',
+        identities: css.identities,
+        result: {
+          scope: 'shared-definition',
+          completeness: 'partial',
+          limitations: unfollowed,
+          page: { list: 'shared-definition-impact' },
+        },
+      });
+      const [next] = first.references;
+      expect(next.input.scope).toBe('shared-definition');
+      const rest = await follow(project.dispatch, {
+        ...next,
+        input: { ...next.input, page: { offset: 1, limit: 30 } },
+      });
+      const records = [
+        ...first.result.page.records,
+        ...rest.result.page.records,
+      ];
+      const publicIdentity = async (address) => {
+        const described = await project.dispatch('describe', {
+          rev,
+          entity: entity(address),
+        });
+        return {
+          entityIndex: described.result.entityIndex,
+          entityDigest: described.result.page.records[0].digest,
+        };
+      };
+      const [bridge, alias, unused, button, parent, inherited, zero, selected] =
+        await Promise.all(
+          [
+            { token: 'spacing.bridge' },
+            { token: 'spacing.sm' },
+            { token: 'spacing.unused' },
+            { recipe: 'button' },
+            { theme: 'parent' },
+            { theme: 'inherited' },
+            { token: 'spacing.zero' },
+            { token: 'spacing.xl' },
+          ].map(publicIdentity),
+        );
+      expect(first.result).toMatchObject(selected);
+      const site = (file, text, via, snippet) => {
+        const start = text.indexOf(snippet);
+        return {
+          kind: 'usage-site',
+          via,
+          file,
+          sourceDigest: digest(text),
+          region: { start, end: start + snippet.length },
+        };
+      };
+      expect(records).toHaveLength(10);
+      expect(records).toEqual(
+        expect.arrayContaining([
+          { kind: 'definition', via: bridge, from: selected },
+          { kind: 'definition', via: alias, from: bridge },
+          ...[unused, button, parent, inherited, zero].map((via) => ({
+            kind: 'definition',
+            via,
+            from: alias,
+          })),
+          site(firstFile, firstSource, alias, "token('spacing.sm')"),
+          site(
+            consumer,
+            secondSource,
+            button,
+            "recipes.button({ size: 'md' })",
+          ),
+          site(consumer, secondSource, inherited, 'themes.inherited'),
+        ]),
+      );
+      expect(
+        await project.dispatch('impact', {
+          ...input,
+          entity: entity({ theme: 'parent' }),
+        }),
+      ).toMatchObject({ result: { page: { total: 4 } } });
+      for (const id of ['spacing.hidden', 'spacing.absent']) {
+        expect(
+          await project.dispatch('impact', {
+            ...input,
+            entity: entity({ token: id }),
+          }),
+        ).toMatchObject({
+          failure: { reason: 'unknown-entity' },
+          result: null,
+        });
+      }
+      const readInput = {
+        rev,
+        address: {
+          kind: 'impact-record',
+          entityIndex: selected.entityIndex,
+          index: 6,
+        },
+        page: { offset: 0, limit: 1024 },
+      };
+      const read = await project.dispatch('records.read', readInput);
+      expect(JSON.parse(read.result.chunk)).toEqual(records[6]);
+
+      spacing.xl.value = '47px';
+      const valueRevision = await applyDefinition();
+      const after = await artifacts(project, valueRevision);
+      expect(before.css).not.toContain(':47px');
+      expect(after.css).toContain(':47px');
+      expect(after.css).not.toBe(before.css);
+      const sameSites = await project.dispatch('impact', {
+        ...input,
+        rev: valueRevision,
+      });
+      expect(sameSites.identities.revision).toEqual(valueRevision);
+      expect(sameSites.result.page.records).toEqual(records);
+      expect((await follow(project.dispatch, next)).outcome).toBe(
+        'stale-revision',
+      );
+      expect((await project.dispatch('records.read', readInput)).outcome).toBe(
+        'stale-revision',
+      );
+
+      spacing.bridge.ref = 'spacing.lg';
+      const rewired = await applyDefinition();
+      await artifacts(project, rewired);
+      expect(
+        await project.dispatch('impact', { ...input, rev: rewired }),
+      ).toMatchObject({
+        result: {
+          completeness: 'partial',
+          limitations: unfollowed,
+          page: { total: 0 },
+        },
+      });
+      expect(
+        await project.dispatch('impact', {
+          ...input,
+          rev: rewired,
+          entity: entity({ condition: 'wide' }),
+        }),
+      ).toMatchObject({
+        result: {
+          completeness: 'unknown',
+          limitations: ['untracked-entity-kind', ...unfollowed],
         },
       });
     } finally {
