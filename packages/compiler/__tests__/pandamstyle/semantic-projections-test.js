@@ -13,6 +13,7 @@ const {
   openAgentProject,
   readReferenced,
 } = require('./agent-helpers');
+const { openDiscoveryFixture } = require('./discovery-fixture');
 
 async function artifacts(project, rev) {
   const validation = await project.session.validate(rev);
@@ -20,6 +21,17 @@ async function artifacts(project, rev) {
   const { files } = await project.session.readGeneratedArtifacts(rev);
   return Object.fromEntries(files.map(({ kind, content }) => [kind, content]));
 }
+
+// The dependencies that the shared-definition scope never follows.
+const unfollowed = [
+  'conditions-not-followed',
+  'property-domains-not-followed',
+  'css-cascade-not-followed',
+  'local-composition-not-followed',
+  'bundler-not-followed',
+  'runtime-selection-not-followed',
+  'non-consumer-definitions-not-followed',
+];
 
 describe('CSS capability consultation', () => {
   const file = 'src/page.js';
@@ -74,7 +86,7 @@ describe('CSS capability consultation', () => {
       });
       expect(described.result.page.records[0]).toMatchObject({
         origin: { entity: 'definition' },
-        enforced: { css: 'user-select', values: ['none'], origin: 'narrowed' },
+        enforced: { values: ['none'], origin: 'narrowed' },
       });
       expect(
         await project.dispatch('describe', {
@@ -252,10 +264,10 @@ describe('CSS capability consultation', () => {
         fixes: [
           {
             applicability: 'not-applicable',
-            unavailable: 'requires-design-system-role',
+            unavailable: 'empty-domain',
           },
         ],
-        next: [{ step: 'report' }],
+        next: [{ step: 'request-extension' }],
       });
       expect(await project.dispatch('css.capabilities', { rev })).toMatchObject(
         {
@@ -458,7 +470,7 @@ export const column = patterns.stack({});
       ).toMatchObject({
         result: {
           completeness: 'partial',
-          limitations: ['failed-files'],
+          limitations: ['failed-files', ...unfollowed],
           page: {
             records: [
               { kind: 'definition' },
@@ -507,7 +519,11 @@ export const column = patterns.stack({});
       ).toMatchObject({
         result: {
           completeness: 'unknown',
-          limitations: ['analysis-not-run', 'closure-incomplete'],
+          limitations: [
+            'analysis-not-run',
+            'closure-incomplete',
+            ...unfollowed,
+          ],
           page: { total: 1, records: [{ kind: 'definition' }] },
         },
       });
@@ -537,8 +553,9 @@ export const shadowed = themes.shadowed;
     try {
       const definition = project.definition();
       const { spacing } = definition.tokens;
-      spacing.hiddenBridge = { ref: 'spacing.xl', visibility: 'private' };
-      spacing.sm = { ref: 'spacing.hiddenBridge', visibility: 'public' };
+      spacing.bridge = { ref: 'spacing.xl', visibility: 'public' };
+      spacing.hidden = { ref: 'spacing.xl', visibility: 'private' };
+      spacing.sm = { ref: 'spacing.bridge', visibility: 'public' };
       spacing.unused = { ref: 'spacing.sm', visibility: 'public' };
       definition.themes.parent = {
         tokens: { spacing: { zero: { ref: 'spacing.sm' } } },
@@ -596,8 +613,8 @@ export const shadowed = themes.shadowed;
         identities: css.identities,
         result: {
           scope: 'shared-definition',
-          completeness: 'complete',
-          limitations: [],
+          completeness: 'partial',
+          limitations: unfollowed,
           page: { list: 'shared-definition-impact' },
         },
       });
@@ -621,9 +638,10 @@ export const shadowed = themes.shadowed;
           entityDigest: described.result.page.records[0].digest,
         };
       };
-      const [alias, unused, button, parent, inherited, selected] =
+      const [bridge, alias, unused, button, parent, inherited, selected] =
         await Promise.all(
           [
+            { token: 'spacing.bridge' },
             { token: 'spacing.sm' },
             { token: 'spacing.unused' },
             { recipe: 'button' },
@@ -643,10 +661,11 @@ export const shadowed = themes.shadowed;
           region: { start, end: start + snippet.length },
         };
       };
-      expect(records).toHaveLength(8);
+      expect(records).toHaveLength(9);
       expect(records).toEqual(
         expect.arrayContaining([
-          { kind: 'definition', via: alias, from: selected },
+          { kind: 'definition', via: bridge, from: selected },
+          { kind: 'definition', via: alias, from: bridge },
           ...[unused, button, parent, inherited].map((via) => ({
             kind: 'definition',
             via,
@@ -668,7 +687,7 @@ export const shadowed = themes.shadowed;
           entity: entity({ theme: 'parent' }),
         }),
       ).toMatchObject({ result: { page: { total: 4 } } });
-      for (const id of ['spacing.hiddenBridge', 'spacing.absent']) {
+      for (const id of ['spacing.hidden', 'spacing.absent']) {
         expect(
           await project.dispatch('impact', {
             ...input,
@@ -710,13 +729,17 @@ export const shadowed = themes.shadowed;
         'stale-revision',
       );
 
-      spacing.hiddenBridge.ref = 'spacing.lg';
+      spacing.bridge.ref = 'spacing.lg';
       const rewired = await applyDefinition();
       await artifacts(project, rewired);
       expect(
         await project.dispatch('impact', { ...input, rev: rewired }),
       ).toMatchObject({
-        result: { completeness: 'complete', page: { total: 0 } },
+        result: {
+          completeness: 'partial',
+          limitations: unfollowed,
+          page: { total: 0 },
+        },
       });
       expect(
         await project.dispatch('impact', {
@@ -727,12 +750,117 @@ export const shadowed = themes.shadowed;
       ).toMatchObject({
         result: {
           completeness: 'unknown',
-          limitations: ['untracked-entity-kind'],
+          limitations: ['untracked-entity-kind', ...unfollowed],
         },
       });
     } finally {
       await project.close();
     }
+  });
+
+  test('a private reference and an absent reference have the same impact, and a public hoisted call keeps its site', async () => {
+    const imports =
+      "import { create, token } from '../generated/design.pandamstyle';";
+    const direct = `${imports}
+export const styles = create({ box: { padding: token('spacing.sm') } });`;
+    const hoisted = `${imports}
+export const hidden = token('spacing.shadowed');
+export const styles = create({ box: { padding: token('spacing.sm') } });`;
+    const small = entity({ token: 'spacing.sm' });
+    const shadowed = entity({ token: 'spacing.shadowed' });
+    const results = [];
+    for (const visibility of ['private', null, 'public']) {
+      const spacing = { sm: { value: '4px' } };
+      if (visibility) spacing.shadowed = { value: '9px', visibility };
+      const project = await openDiscoveryFixture(
+        { systemId: 'impact-fixture', tokens: { spacing } },
+        { 'direct.js': direct, 'hoisted.js': hoisted },
+      );
+      try {
+        const rev = await project.revision();
+        const validation = await project.session.validate(rev);
+        const known = await project.dispatch('impact', { rev, entity: small });
+        const hidden = await project.dispatch('impact', {
+          rev,
+          entity: shadowed,
+        });
+        expect(known.outcome).toBe('success');
+        if (visibility === 'public') {
+          expect(validation.ok).toBe(true);
+          expect(known.result).toMatchObject({
+            completeness: 'complete',
+            limitations: [],
+            page: { total: 2 },
+          });
+          const call = "token('spacing.shadowed')";
+          const start = hoisted.indexOf(call);
+          expect(hidden.result.page.records).toEqual([
+            {
+              file: 'src/hoisted.js',
+              sourceDigest: digest(hoisted),
+              region: { start, end: start + call.length },
+            },
+          ]);
+          continue;
+        }
+        expect(validation.ok).toBe(false);
+        expect(known.result).toMatchObject({
+          completeness: 'partial',
+          limitations: ['failed-files'],
+          page: { total: 1, records: [{ file: 'src/direct.js' }] },
+        });
+        expect(hidden).toMatchObject({
+          outcome: 'invalid-input',
+          failure: { reason: 'unknown-entity' },
+          result: null,
+        });
+        expect(JSON.stringify(hidden)).not.toContain('shadowed');
+        results.push({ known: known.result, hidden: hidden.failure });
+      } finally {
+        await project.close();
+      }
+    }
+    expect(results).toHaveLength(2);
+    expect(results[0]).toEqual(results[1]);
+  });
+
+  test('a valid file with an overridden non-consumer reference is withheld as in query.usages', async () => {
+    const page = `import { create, token } from '../generated/design.pandamstyle';
+export const styles = create({
+  box: { padding: token('spacing.shadowed'), padding: token('spacing.sm') },
+});`;
+    const small = entity({ token: 'spacing.sm' });
+    const results = [];
+    for (const visibility of ['private', null]) {
+      const spacing = { sm: { value: '4px' } };
+      if (visibility) spacing.shadowed = { value: '9px', visibility };
+      const project = await openDiscoveryFixture(
+        { systemId: 'impact-fixture', tokens: { spacing } },
+        { 'page.js': page },
+      );
+      try {
+        const rev = await project.revision();
+        expect((await project.session.validate(rev)).ok).toBe(true);
+        const usages = await project.dispatch('query.usages', {
+          rev,
+          entity: small,
+        });
+        expect(usages.result.coverage).toEqual({ files: 1, observed: 0 });
+        const { result } = await project.dispatch('impact', {
+          rev,
+          entity: small,
+        });
+        expect(result).toMatchObject({
+          completeness: 'partial',
+          limitations: ['failed-files'],
+          page: { total: 0, records: [] },
+        });
+        results.push(result);
+      } finally {
+        await project.close();
+      }
+    }
+    expect(results[0]).toEqual(results[1]);
   });
 });
 

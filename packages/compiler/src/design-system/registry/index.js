@@ -418,39 +418,21 @@ export function buildRegistry(definition, metadataInputs) {
     sourceTheme,
     tokenId,
     visiting,
-    baseDependencies,
   ) => {
     const override = themeOverrides[sourceTheme][tokenId];
     if (override != null) {
       if (override.ref != null) {
-        return resolveThemeToken(
-          contextTheme,
-          override.ref,
-          baseDependencies,
-          visiting,
-        );
+        return resolveThemeToken(contextTheme, override.ref, visiting);
       }
       if (override.value != null) return override.value;
     }
     const parent = themeParents[sourceTheme];
     if (parent !== 'base') {
-      return resolveThemeOverride(
-        contextTheme,
-        parent,
-        tokenId,
-        visiting,
-        baseDependencies,
-      );
+      return resolveThemeOverride(contextTheme, parent, tokenId, visiting);
     }
-    baseDependencies.add(tokenId);
     return resolved[tokenId];
   };
-  const resolveThemeToken = (
-    themeName,
-    tokenId,
-    baseDependencies,
-    visiting = [],
-  ) => {
+  const resolveThemeToken = (themeName, tokenId, visiting = []) => {
     if (visiting.includes(tokenId)) {
       const cycle = [...visiting.slice(visiting.indexOf(tokenId)), tokenId];
       failTheme(
@@ -465,18 +447,14 @@ export function buildRegistry(definition, metadataInputs) {
         },
       );
     }
-    return resolveThemeOverride(
-      themeName,
-      themeName,
+    return resolveThemeOverride(themeName, themeName, tokenId, [
+      ...visiting,
       tokenId,
-      [...visiting, tokenId],
-      baseDependencies,
-    );
+    ]);
   };
 
   const themeDefs = {};
   const themeMetadata = {};
-  const themeTokenDependencies = {};
   for (const themeName of themeOrder) {
     const inheritedTokens = new Set();
     let ancestor = themeName;
@@ -487,14 +465,10 @@ export function buildRegistry(definition, metadataInputs) {
       ancestor = themeParents[ancestor];
     }
     const effective = {};
-    const baseDependencies = new Set();
     for (const tokenId of [...inheritedTokens].sort(lexicalCompare)) {
-      const value = resolveThemeToken(themeName, tokenId, baseDependencies);
-      // Lowering a sparse theme also compares each override to its base value.
-      baseDependencies.add(tokenId);
+      const value = resolveThemeToken(themeName, tokenId);
       if (value !== resolved[tokenId]) effective[tokenId] = value;
     }
-    themeTokenDependencies[themeName] = [...baseDependencies];
     const remaps = {};
     for (const tokenId of [...inheritedTokens].sort(lexicalCompare)) {
       let sourceTheme = themeName;
@@ -661,7 +635,6 @@ export function buildRegistry(definition, metadataInputs) {
     themeParents,
     themeOverrides,
     themeMetadata,
-    themeTokenDependencies,
     conditions: conds,
     conditionOrder,
     recipes: recs,

@@ -14,8 +14,9 @@ import { semanticsViewOf } from './views';
 const SCHEMA_VERSION = 1;
 const discoveryCache = new WeakMap();
 const artifactCache = new WeakMap();
+const policyCache = new WeakMap();
 
-function enforcedFacts(manifest, address, conditions, properties) {
+function enforcedFacts(manifest, address, conditions) {
   switch (kindOfAddress(address)) {
     case 'system':
       return {
@@ -44,13 +45,8 @@ function enforcedFacts(manifest, address, conditions, properties) {
     }
     case 'pattern':
       return ownValue(manifest.patterns, address.pattern);
-    case 'property': {
-      const { property } = address;
-      return {
-        ...manifest.properties.byProperty[property],
-        css: properties.descriptors[property].css,
-      };
-    }
+    case 'property':
+      return ownValue(manifest.properties.byProperty, address.property) ?? {};
     default:
       return {};
   }
@@ -75,20 +71,7 @@ function projectDiscovery(snapshot) {
   );
   const indexes = new Map();
   const descendants = new Map();
-  // Metadata views enumerate declared property overrides. Discovery also
-  // includes compiler-owned defaults from the effective property manifest.
-  const entries = [...view.entities];
-  for (const [property, policy] of Object.entries(
-    manifest.properties.byProperty,
-  )) {
-    if (policy.origin !== undefined) continue;
-    entries.push({
-      entity: { property },
-      visibility: 'public',
-      origin: { entity: 'compiler', meta: 'definition' },
-    });
-  }
-  const records = entries.map((entry, index) => {
+  const records = view.entities.map((entry, index) => {
     const { entity, visibility, origin } = entry;
     indexes.set(addressKey(entity), index);
     if (entity.recipe !== undefined && kindOfAddress(entity) !== 'recipe') {
@@ -101,12 +84,7 @@ function projectDiscovery(snapshot) {
       entity,
       visibility,
       origin,
-      enforced: enforcedFacts(
-        manifest,
-        entity,
-        conditions,
-        snapshot.properties,
-      ),
+      enforced: enforcedFacts(manifest, entity, conditions),
       ...(Object.hasOwn(entry, 'meta') ? { meta: entry.meta } : {}),
     };
     return freezeProjection({ ...record, digest: recordInfo(record).sha256 });
@@ -141,6 +119,62 @@ export function discoveryOf(snapshot) {
 
 export function entityRecordsOf(snapshot) {
   return discovery(snapshot).records;
+}
+
+/**
+ * The public records followed by one record per property whose policy is the
+ * compiler default. `describe` alone serves the additions: the discovery
+ * fingerprint covers them through the property table digest, and searches,
+ * impact and the published manifest keep the declared entities.
+ */
+export function policyRecordsOf(snapshot) {
+  let records = policyCache.get(snapshot);
+  if (records === undefined) {
+    const { byProperty } = snapshot.tooling.manifest.properties;
+    records = Object.freeze([
+      ...entityRecordsOf(snapshot),
+      ...Object.keys(byProperty)
+        .filter((property) => byProperty[property].origin === undefined)
+        .map((property) => {
+          const record = {
+            kind: 'pandamstyle-entity',
+            schemaVersion: SCHEMA_VERSION,
+            entity: { property },
+            visibility: 'public',
+            origin: { entity: 'compiler', meta: 'definition' },
+            enforced: {
+              ...byProperty[property],
+              css: snapshot.properties.descriptors[property].css,
+            },
+          };
+          return freezeProjection({
+            ...record,
+            digest: recordInfo(record).sha256,
+          });
+        }),
+    ]);
+    policyCache.set(snapshot, records);
+  }
+  return records;
+}
+
+/** `selectEntity` over `policyRecordsOf`. `entitiesTotal` counts declarations. */
+export function selectPolicyEntity(snapshot, selector) {
+  const selection = selectEntity(snapshot, selector);
+  if (selection.rejected === undefined) return selection;
+  const records = policyRecordsOf(snapshot);
+  const index =
+    selector.kind === 'index'
+      ? selector.index
+      : records.findIndex(
+          ({ entity }) => addressKey(entity) === addressKey(selector.address),
+        );
+  if (records[index] === undefined) return selection;
+  return {
+    index,
+    children: Object.freeze([]),
+    entitiesTotal: entityRecordsOf(snapshot).length,
+  };
 }
 
 export function selectEntity(snapshot, selector) {

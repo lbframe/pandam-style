@@ -9,6 +9,10 @@ export type PandamStyleOptions = Omit<
   readonly definition: Definition | string;
   /** Source roots that contain all app-local PandamStyle authoring modules. */
   readonly roots: readonly string[];
+  /** Defaults to consult. Set false to disable owner registration. */
+  readonly agent?:
+    | false
+    | { readonly grants: readonly ('consult' | 'materialize-audit')[] };
 };
 
 /** Create a Vite plugin backed by one canonical PandamStyle Project Service. */

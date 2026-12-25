@@ -23,12 +23,15 @@ const {
 const { assessStep } = require('../step-contracts');
 const { parseModuleImports } = require('../module-imports');
 const { parseJestCounts } = require('../test-counts');
+const { IN_BAND_SUITES } = require('../run-compiler-tests');
+const { JOINED_STEPS } = require('../step-groups');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const ORDER = [
   'install',
   'build',
   'pandamstyle',
+  'pandamstyle-in-band',
   'pandamstyle-core',
   'semantic-oracle',
   'tooling-tests',
@@ -36,6 +39,11 @@ const ORDER = [
   'artifacts',
   'donor-closure',
   'package-qualification',
+  'next-webpack-owner',
+  'next-webpack',
+  'next-turbopack-node22',
+  'next-turbopack-node24',
+  'next-turbopack-node26',
   'next-qualification',
   'rsbuild-qualification',
 ];
@@ -54,7 +62,9 @@ beforeAll(() => {
   for (const name of [
     'test-counts.js',
     'step-contracts.js',
+    'run-summary.js',
     'run-tooling-tests.js',
+    'run-compiler-tests.js',
     'module-imports.js',
   ]) {
     write(
@@ -80,18 +90,15 @@ fs.writeFileSync(output, JSON.stringify({ pass: true, findings: [] }) + '\\n');
     `const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../..');
-if (fs.readFileSync(path.join(root, 'mode'), 'utf8') !== 'qualification-missing') {
+const mode = fs.readFileSync(path.join(root, 'mode'), 'utf8');
+if (mode !== 'qualification-missing') {
   const output = process.argv[2];
   fs.mkdirSync(output, { recursive: true });
-  const names = fs.readFileSync(path.join(root, 'mode'), 'utf8') === 'qualification-without-vite'
-    ? ['@pandamstyle/core', '@pandamstyle/compiler']
-    : fs.readFileSync(path.join(root, 'mode'), 'utf8') === 'qualification-without-rsbuild'
-      ? ['@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/next']
-      : fs.readFileSync(path.join(root, 'mode'), 'utf8') === 'qualification-without-next'
-        ? ['@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/rsbuild']
-        : ['@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/next', '@pandamstyle/rsbuild'];
+  const missing = mode.startsWith('qualification-without-') ? '@pandamstyle/' + mode.slice('qualification-without-'.length) : null;
+  const names = ['@pandamstyle/agent', '@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/next', '@pandamstyle/rsbuild']
+    .filter(name => name !== missing);
   const packages = Object.fromEntries(names.map(name => [name, { tarballContents: 'passed', reproducibility: { contentDigestsStable: true } }]));
-  fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ pass: true, packages, externalConsumer: { vite: { pass: true }, next: { pass: true }, rsbuild: { pass: true }, checkpoint: { pass: true }, typeScript: { viteOptions: 'passed', rsbuildOptions: 'passed', nextOptions: 'passed' } } }) + '\\n');
+  fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ pass: true, packages, externalConsumer: { cli: { minimumNodeAgentCli: 'passed' }, vite: { pass: true }, next: { pass: true }, rsbuild: { pass: true }, checkpoint: { pass: true }, typeScript: { viteOptions: 'passed', rsbuildOptions: 'passed', nextOptions: 'passed' } } }) + '\\n');
 }
 `,
   );
@@ -102,10 +109,30 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 const mode = fs.readFileSync(path.join(root, 'mode'), 'utf8');
 const output = process.argv[2];
+const step = path.basename(output);
+if (!process.env.PMS_NEXT_QUALIFICATION_RUN) process.exit(1);
 fs.mkdirSync(output, { recursive: true });
-if (mode !== 'next-missing') fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ pass: true, phase10Complete: mode !== 'next-blocked', cssIdentity: { status: 'declaration-equivalent' } }));
+fs.writeFileSync(path.join(output, 'arguments'), process.argv.slice(3).join(' '));
+if (step === 'next-qualification' && process.argv.slice(3).some(part => !fs.existsSync(path.join(part, 'report.json')))) process.exit(1);
+if (mode !== step + '-missing') fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ run: process.env.PMS_NEXT_QUALIFICATION_RUN, pass: mode !== step + '-fails', phase10Complete: mode !== 'next-blocked', cssIdentity: { status: mode === step + '-css' ? 'different' : 'declaration-equivalent' } }));
 `,
   );
+  // One stand-in for every script of the Next qualification.
+  for (const name of [
+    'qualify-next-semantic-dev.mjs',
+    'join-next-qualification.mjs',
+  ]) {
+    fs.copyFileSync(
+      path.join(fixture, 'tools/pms/qualify-next.mjs'),
+      path.join(fixture, 'tools/pms', name),
+    );
+  }
+  for (const suite of [
+    ...IN_BAND_SUITES,
+    'packages/compiler/__tests__/pandamstyle/other-test.js',
+    'packages/compiler/__tests__/engine-absorption-test.js',
+  ])
+    write(suite, '// fixture suite\n');
   write('yarn.lock', '# fixture lockfile\n');
   write(
     'tools/pilot/run-rsbuild-qualification.js',
@@ -203,12 +230,23 @@ const core = args.some(a => a.includes('/packages/core/__tests__/core-test.js'))
 const semantic = args.some(a => a.includes('semantic-oracle'));
 const pandamstyle = args.some(a => a.includes('/packages/compiler/__tests__/pandamstyle'));
 const files = ['a', 'b', 'c'].map(n => path.join(root, 'tools/pms/__tests__', n + '-test.js'));
+if (pandamstyle) {
+  const inBand = args.includes('--runInBand');
+  const names = args.slice(args.indexOf('--runTestsByPath') + 1);
+  fs.writeFileSync(args[args.indexOf('--outputFile') + 1], JSON.stringify({
+    testResults: (mode === 'compiler-incomplete' ? names.slice(1) : names).map(name => ({name})) }));
+  if (mode === 'compiler-fails' && !inBand) process.exit(2);
+  if (mode === 'compiler-in-band-fails' && inBand) process.exit(2);
+  const tests = inBand ? 47 : 500;
+  process.stderr.write('Test Suites: ' + names.length + ' passed, ' + names.length + ' total\\nTests: ' + tests + ' passed, ' + tests + ' total\\n');
+  process.exit(0);
+}
 if (args.includes('--listTests')) {
   console.log(JSON.stringify(mode === 'discovery-missing' ? files.slice(1) : files));
   process.exit(0);
 }
-let tests = tooling ? 43 : core ? 14 : semantic ? 2 : pandamstyle ? 547 : 1007;
-let suites = tooling ? 3 : core ? 1 : semantic ? 1 : pandamstyle ? 25 : 42;
+let tests = tooling ? 43 : core ? 14 : semantic ? 2 : 1007;
+let suites = tooling ? 3 : core ? 1 : semantic ? 1 : 42;
 let log = 'Test Suites: ' + suites + ' passed, ' + (tests === 1007 ? '1 skipped, ' : '') + (suites + (tests === 1007 ? 1 : 0)) + ' total\\nTests: ' + tests + ' passed, ' + (tests === 1007 ? '64 skipped, ' : '') + (tests + (tests === 1007 ? 64 : 0)) + ' total\\n';
 if (tooling) {
   if (mode === 'command-fails') process.exit(2);
@@ -292,12 +330,12 @@ function run(mode = 'green', env = {}, omitted = false, reuseOutput = false) {
   };
 }
 
-test('the real summary accepts a green eleven-step fixture with separate and summed counts', () => {
+test('the real summary accepts a green fixture with every step and separate and summed counts', () => {
   const { status, stdout, summary } = run();
   if (status !== 0) throw new Error(`${stdout}\n${summary?.failedSteps ?? ''}`);
   expect(stdout).toContain('VERIFICATION OK');
   expect(Object.keys(summary.steps)).toEqual(ORDER);
-  expect(summary.requiredStepCount).toBe(12);
+  expect(summary.requiredStepCount).toBe(18);
   expect(summary.requiredStepOrder).toEqual(ORDER);
   expect(summary.omittedRequiredSteps).toEqual([]);
   expect(summary.complete).toBe(true);
@@ -310,13 +348,15 @@ test('the real summary accepts a green eleven-step fixture with separate and sum
   expect(summary.steps['tooling-tests'].counts.testsPassed).toBe(43);
   expect(summary.steps['semantic-oracle'].kind).toBe('test');
   expect(summary.steps['semantic-oracle'].counts.testsPassed).toBe(2);
-  expect(summary.steps.pandamstyle.counts.testsPassed).toBe(547);
+  expect(summary.steps.pandamstyle.counts.testsPassed).toBe(500);
+  expect(summary.steps['pandamstyle-in-band'].counts.testsPassed).toBe(47);
   expect(summary.steps['donor-closure'].kind).toBe('artifact-check');
   expect(summary.steps['package-qualification'].kind).toBe('artifact-check');
   expect(summary.steps['pandamstyle-core'].kind).toBe('test');
   expect(summary.steps['pandamstyle-core'].counts.testsPassed).toBe(14);
   expect(summary.verification.testsPassed).toBe(606);
-  expect(summary.verification.suitesPassed).toBe(30);
+  // Five suites of the other test steps and the two parallel compiler ones.
+  expect(summary.verification.suitesPassed).toBe(IN_BAND_SUITES.length + 7);
   expect(summary.verification.testsSkipped).toBe(0);
   expect(summary.verification.suitesSkipped).toBe(0);
   for (const name of [
@@ -350,6 +390,12 @@ test('the real verifier rejects package qualification that omits Vite', () => {
   expect(summary.failedSteps).toContain('package-qualification');
 });
 
+test('the real verifier rejects package qualification that omits the agent', () => {
+  const { status, summary } = run('qualification-without-agent');
+  expect(status).not.toBe(0);
+  expect(summary.failedSteps).toEqual(['package-qualification']);
+});
+
 test('the real verifier rejects a blocked Next backend', () => {
   const { status, summary } = run('next-blocked');
   expect(status).not.toBe(0);
@@ -358,9 +404,71 @@ test('the real verifier rejects a blocked Next backend', () => {
 });
 
 test('the real verifier rejects missing Next evidence', () => {
-  const { status, summary } = run('next-missing');
+  const { status, summary } = run('next-qualification-missing');
   expect(status).not.toBe(0);
   expect(summary.failedSteps).toContain('next-qualification');
+});
+
+const NEXT_PARTS = [
+  'next-webpack-owner',
+  'next-webpack',
+  'next-turbopack-node22',
+  'next-turbopack-node24',
+  'next-turbopack-node26',
+];
+
+test('one local run gives every Next part and the join one identity', () => {
+  expect(run().status).toBe(0);
+  const read = (step, file) =>
+    fs.readFileSync(path.join(fixture, 'evidence/run', step, file), 'utf8');
+  const runs = [...NEXT_PARTS, 'next-qualification'].map(
+    (step) => JSON.parse(read(step, 'report.json')).run,
+  );
+  expect(new Set(runs).size).toBe(1);
+  expect(read('next-webpack-owner', 'arguments')).toBe('--webpack-owner');
+  expect(read('next-webpack', 'arguments')).toBe('');
+  expect(read('next-turbopack-node22', 'arguments')).toBe('--node 22.22.0');
+  expect(read('next-turbopack-node24', 'arguments')).toBe('--node 24.21.0');
+  expect(read('next-turbopack-node26', 'arguments')).toBe('--node 26.10.0');
+  expect(
+    read('next-qualification', 'arguments')
+      .split(' ')
+      .map((dir) => path.basename(dir)),
+  ).toEqual(JOINED_STEPS['next-qualification'].parts);
+  // In CI every job derives the identity that join-groups.js expects.
+  run('green', { GITHUB_RUN_ID: '7', GITHUB_RUN_ATTEMPT: '3' });
+  expect(JSON.parse(read('next-webpack', 'report.json')).run).toBe('ci-7-3');
+});
+
+test.each(NEXT_PARTS)('the real verifier rejects a missing %s part', (step) => {
+  const { status, summary } = run(`${step}-missing`);
+  expect(status).not.toBe(0);
+  expect(summary.steps[step].verification.verdict).toBe('failed');
+  expect(summary.failedSteps).toContain('next-qualification');
+});
+
+test.each([
+  'next-webpack-fails',
+  'next-webpack-css',
+  'next-turbopack-node22-fails',
+  'next-turbopack-node24-fails',
+  'next-turbopack-node26-fails',
+  'next-qualification-fails',
+  'next-qualification-css',
+])('the real verifier reads the report of its Next steps: %s', (mode) => {
+  const { status, summary } = run(mode);
+  expect(status).not.toBe(0);
+  expect(summary.failedSteps).toEqual([mode.replace(/-(fails|css)$/, '')]);
+});
+
+test.each([
+  ['compiler-fails', ['pandamstyle']],
+  ['compiler-in-band-fails', ['pandamstyle-in-band']],
+  ['compiler-incomplete', ['pandamstyle', 'pandamstyle-in-band']],
+])('compiler suites cannot be green with %s', (mode, failed) => {
+  const { status, summary } = run(mode);
+  expect(status).not.toBe(0);
+  expect(summary.failedSteps).toEqual(failed);
 });
 
 test('the real verifier rejects package qualification that omits Next', () => {
@@ -391,6 +499,8 @@ test.each([
   'build',
   'pilot',
   'package-qualification',
+  'pandamstyle-in-band',
+  ...NEXT_PARTS,
   'next-qualification',
   'rsbuild-qualification',
 ])('a required %s step cannot be omitted from a green run', (step) => {
@@ -513,12 +623,14 @@ test('root workspace closure records only real PandamStyle packages', () => {
     workspaces: [
       'packages/core',
       'packages/compiler',
+      'packages/agent',
       'packages/vite',
       'packages/next',
       'packages/rsbuild',
     ],
     workspacePackages: [
       { path: 'packages/compiler', name: '@pandamstyle/compiler' },
+      { path: 'packages/agent', name: '@pandamstyle/agent' },
       { path: 'packages/core', name: '@pandamstyle/core' },
       { path: 'packages/vite', name: '@pandamstyle/vite' },
       { path: 'packages/next', name: '@pandamstyle/next' },
@@ -526,6 +638,37 @@ test('root workspace closure records only real PandamStyle packages', () => {
     ],
   });
   expect(workspace.scripts).not.toContain('release');
+});
+
+test('root workspace closure rejects an additional first-party workspace', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-workspace-test-'));
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'),
+    );
+    for (const workspace of manifest.workspaces) {
+      fs.mkdirSync(path.join(root, workspace), { recursive: true });
+      fs.copyFileSync(
+        path.join(ROOT, workspace, 'package.json'),
+        path.join(root, workspace, 'package.json'),
+      );
+    }
+    const extra = 'packages/unclassified';
+    fs.mkdirSync(path.join(root, extra), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, extra, 'package.json'),
+      JSON.stringify({ name: '@pandamstyle/unclassified' }),
+    );
+    manifest.workspaces.push(extra);
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest));
+    const findings = [];
+    inspectRootWorkspace(root, findings);
+    expect(findings.map(({ code }) => code)).toEqual([
+      'ROOT_WORKSPACE_SET_INVALID',
+    ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('installed closure records absent optional peers without failing the graph', () => {

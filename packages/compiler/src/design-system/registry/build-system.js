@@ -21,6 +21,7 @@ import {
   renderCss,
 } from '../../engine/lowering/styles';
 import { defineRecipe } from '../recipes/compile';
+import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { effectivePropertiesOf } from '../policy/domains';
@@ -73,54 +74,48 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
 
   const injected = { ...tokenStyles };
   const recipeInjected = {};
-  const definitionDependents = new Map();
-  function addDependency(input, dependent) {
-    let dependents = definitionDependents.get(input);
-    if (dependents == null) {
-      dependents = new Set();
-      definitionDependents.set(input, dependents);
-    }
-    dependents.add(dependent);
-  }
-  for (const [id, entry] of Object.entries(registry.tokens)) {
-    if (entry.ref != null) addDependency(`token:${entry.ref}`, `token:${id}`);
-  }
-  for (const [name, tokens] of Object.entries(
-    registry.themeTokenDependencies,
-  )) {
-    const parent = registry.themeParents[name];
-    if (parent !== 'base') addDependency(`theme:${parent}`, `theme:${name}`);
-    for (const id of tokens) addDependency(`token:${id}`, `theme:${name}`);
-  }
 
-  const compileStyleObject = (styleObj, nsName, onToken) => {
-    count('ds_recipe_style_compilations');
-    const { compiled, injected: rules } = compileStyles({
-      registry,
-      varsByToken,
-      namespaces: { [nsName]: styleObj },
-      role: 'system',
-      allowPrivateTokens: true,
-      source: `design-system:${nsName}`,
-      onToken,
-      options,
-    });
-    Object.assign(recipeInjected, rules);
-    return compiled[nsName];
-  };
-
+  const recipeReference = definitionReferences(
+    'recipe',
+    registry.recipes,
+    (entry) => entry.visibility,
+  );
+  const tokenReference = definitionReferences(
+    'token',
+    registry.tokens,
+    (entry) => entry.visibility,
+  );
   const recipes = {};
   perfPhase('ds_recipe_compile_ms', () => {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
-      const onToken = (id) =>
-        addDependency(`token:${id}`, `recipe:${recipeId}`);
       recipes[recipeId] = defineRecipe(
         {
           recipeId,
           systemId: registry.systemId,
           ...registry.recipes[recipeId],
         },
-        (style, name) => compileStyleObject(style, name, onToken),
+        (style, namespace, field, compoundIndex) => {
+          count('ds_recipe_style_compilations');
+          const { compiled, injected: rules } = compileStyles({
+            registry,
+            varsByToken,
+            namespaces: { [namespace]: style },
+            role: 'system',
+            allowPrivateTokens: true,
+            diagnose: (code, rule, _details, tokenId) =>
+              recipeStyleDiagnostic(code, rule, {
+                entity: recipeReference(recipeId),
+                field,
+                compoundIndex,
+                ...(tokenId === undefined
+                  ? {}
+                  : { token: tokenReference(tokenId) }),
+              }),
+            options,
+          });
+          Object.assign(recipeInjected, rules);
+          return compiled[namespace];
+        },
       );
     }
   });
@@ -185,7 +180,6 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
 
   return {
     snapshot,
-    definitionDependents,
     registry: snapshot.registry,
     varsByToken: snapshot.compiled.varsByToken,
     themes: snapshot.compiled.themes,

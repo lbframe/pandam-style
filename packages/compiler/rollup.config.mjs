@@ -18,6 +18,7 @@ import { babel } from '@rollup/plugin-babel';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'node:child_process';
 
 const __dirname = new URL('.', import.meta.url).pathname;
 const rootDir = path.resolve(__dirname, '../..');
@@ -42,10 +43,12 @@ const external = [
   'caniuse-lite',
   'electron-to-chromium',
   'node:crypto',
+  'node:events',
   'node:fs',
   'node:module',
   'node:path',
   'node:url',
+  'node:worker_threads',
   'assert',
   'crypto',
   'fs',
@@ -163,6 +166,30 @@ function recognizedProperties({ inline }) {
   });
 }
 
+function agentTransportFallback() {
+  return {
+    name: 'pandamstyle-agent-transport-fallback',
+    writeBundle() {
+      const directory = path.resolve(rootDir, 'packages/agent/lib');
+      fs.mkdirSync(directory, { recursive: true });
+      // Read the freshly written public SDK in a new process on every build.
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `import { writeFileSync } from 'node:fs';
+           import { internalTransportError } from '@pandamstyle/compiler/agent/client';
+           const line = JSON.stringify(internalTransportError());
+           writeFileSync(process.argv[1], 'export default ' + JSON.stringify(line) + ';\\n');`,
+          path.join(directory, 'transport-fallback.js'),
+        ],
+        { cwd: __dirname },
+      );
+    },
+  };
+}
+
 function plugins({ inlineCompatData = false } = {}) {
   return [
     // The private test bundle inlines the compat data text, which is UTF-8.
@@ -206,6 +233,7 @@ export default [
     input: {
       index: './src/api/index.js',
       agent: './src/api/agent.js',
+      'agent-client': './src/api/agent-client.js',
     },
     external,
     output: [
@@ -217,7 +245,7 @@ export default [
         chunkFileNames: '[name]-[hash].mjs',
       },
     ],
-    plugins: plugins(),
+    plugins: [...plugins(), agentTransportFallback()],
   },
   {
     input: './src/api/config.js',
@@ -230,6 +258,43 @@ export default [
     external,
     output: [{ file: './lib/host.mjs', format: 'es' }],
     plugins: plugins(),
+  },
+  {
+    // Private evidence worker. Its dependency graph has no Project Service
+    // or publication path.
+    input: './src/project/candidate/evidence-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-evidence-worker.mjs',
+        format: 'es',
+      },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
+    input: './src/project/candidate/compiler-load-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-compiler-load-worker.mjs',
+        format: 'es',
+      },
+      { file: './lib/candidate-compiler-load-worker.mjs', format: 'es' },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
+    input: './src/project/candidate/target-data-entry.js',
+    external,
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-target-data-entry.mjs',
+        format: 'es',
+      },
+      { file: './lib/candidate-target-data-entry.mjs', format: 'es' },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
   },
   {
     // Tests use this private bundle instead of expanding the stable SDK root.

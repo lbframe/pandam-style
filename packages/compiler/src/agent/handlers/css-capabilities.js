@@ -28,7 +28,7 @@ export async function cssCapabilities(ctx) {
     total,
     addressOf: (index) => ({
       kind: 'css-capability',
-      index: indexes == null ? index : indexes[index - offset],
+      index: indexes[index - offset],
     }),
   });
   const references = packed.withheld.map((record) =>
