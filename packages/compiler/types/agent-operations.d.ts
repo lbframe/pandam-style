@@ -3441,6 +3441,7 @@ export type ImpactOutput = {
     | 'files-not-analysed'
     | 'failed-files'
     | 'unmapped-sites'
+    | 'unresolved-references'
   >;
 };
 

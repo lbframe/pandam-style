@@ -3000,6 +3000,7 @@ export function createProjectSession(config, isolatedInputs) {
           sourceMap: result.sourceMap,
           ruleOrigins: result.metadata.pandamstyleRuleOrigins ?? [],
           semanticUseSites: result.metadata.pandamstyleSemanticUseSites,
+          unresolvedKinds: result.metadata.pandamstyleUnresolvedKinds ?? [],
           // The CONTENT identity of this file's published output, taken here -
           // once, when the file is compiled, which is O(changed) work - rather
           // than at publication time, which would be O(project size). The
@@ -5215,6 +5216,8 @@ export function createProjectSession(config, isolatedInputs) {
       if (stage === 'analysed' && unknown.length > 0)
         limitations.push('files-not-analysed');
 
+      const kind = unit?.slice(0, unit.indexOf(':'));
+      let unresolved = false;
       let unmapped = false;
       let failed = known.some((entry) => entry.failed);
       const clean = stage === 'analysed' ? active.usageCoverage.clean : [];
@@ -5232,6 +5235,9 @@ export function createProjectSession(config, isolatedInputs) {
           failed = true;
           continue;
         }
+        // Any entity of this kind may be the one behind such a reference.
+        if (owner?.contribution?.unresolvedKinds.includes(kind))
+          unresolved = true;
         if (unit == null || !owner?.semanticUnits.includes(unit)) continue;
         const file = path.relative(state.config.rootDir, absolute);
         const sites = owner.contribution?.semanticUseSites?.get(unit);
@@ -5261,6 +5267,7 @@ export function createProjectSession(config, isolatedInputs) {
       }
       if (failed) limitations.push('failed-files');
       if (unmapped) limitations.push('unmapped-sites');
+      if (unresolved) limitations.push('unresolved-references');
       const completeness =
         unit == null || stage !== 'analysed'
           ? 'unknown'

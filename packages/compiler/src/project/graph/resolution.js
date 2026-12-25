@@ -657,7 +657,9 @@ export function moduleEdgesOf(file) {
  *
  * `importSources` is kept separately because it is a different question with a
  * different consumer: the Babel plugin asks "which of my import declarations
- * reach the design system", and only static import declarations are asked that.
+ * reach the design system". Literal `import()` and `require()` requests are asked
+ * the same: a module object they load can carry design-system bindings, so the
+ * importing file has to follow a relay behind them too.
  */
 function extractModuleFacts(ast) {
   const edges = [];
@@ -723,6 +725,7 @@ function extractModuleFacts(ast) {
     if (dynamic != null) {
       if (dynamic.source?.type === 'StringLiteral') {
         add(dynamic.source.value, dynamic.form, node);
+        importSources.push(dynamic.source.value);
       } else {
         // No static string: the module this will load is unknown, so it cannot
         // be analysed. Reported as a gap rather than dropped.

@@ -38,6 +38,14 @@ export const REQUIRED_HELPERS = [
   'patterns',
 ];
 
+// The entity kind each helper gives access to. `create` and `props` name none.
+const ENTITY_KIND_OF_HELPER = new Map([
+  ['token', 'token'],
+  ['recipes', 'recipe'],
+  ['themes', 'theme'],
+  ['patterns', 'pattern'],
+]);
+
 const FORBIDDEN_IMPORT_PATTERNS = [
   { test: (s) => s === '@stylexjs/stylex', reason: 'upstream-stylex-entry' },
   {
@@ -140,6 +148,11 @@ export function createUsageContext({
     // the design system, so no host or parallel parser invents dependencies.
     semanticUnits: new Set(),
     semanticUseSites: new Map(),
+    // Identifier nodes through which a semantic unit was resolved.
+    resolvedReferences: new Set(),
+    // Entity kinds this file can reach through a reference the compiler
+    // accepted without resolving it to an entity.
+    unresolvedKinds: new Set(),
   };
 }
 
@@ -167,6 +180,13 @@ export function assignOwn(target, source) {
 
 export function addSemanticUnit(ctx, unit, nodePath) {
   ctx.semanticUnits?.add(unit);
+  if (nodePath != null) {
+    const access = resolvePmsAccess(
+      nodePath.isCallExpression() ? nodePath.get('callee') : nodePath,
+      ctx,
+    );
+    if (access != null) ctx.resolvedReferences.add(access.reference);
+  }
   const { start, end } = nodePath?.node ?? {};
   if (!Number.isInteger(start) || !Number.isInteger(end)) return;
   let sites = ctx.semanticUseSites.get(unit);
@@ -460,6 +480,16 @@ function checkDynamicRequest(nodePath, argPath, form, ctx) {
 }
 
 function checkDynamicLiteral(nodePath, request, form, ctx) {
+  // The module object stays a runtime value, so no use of it is resolved.
+  const resolved = resolveDesignSystemModule(ctx.filename, request, {
+    maxDepth: ctx.options.maxRelayDepth,
+  });
+  const helper = helperOf({
+    kind: 'namespace',
+    members: [...relayExportMap(resolved).values()],
+  });
+  for (const kind of entityKindsOf(helper)) ctx.unresolvedKinds.add(kind);
+
   // The same closed-profile rules as a static import apply to a literal
   // dynamic request: the back door is the problem, not the syntax.
   for (const pattern of FORBIDDEN_IMPORT_PATTERNS) {
@@ -546,6 +576,9 @@ function staticPropertyName(nodePath) {
  * A parameter, a function parameter shadowing the import, or a local variable
  * with the same spelling resolves to a different Binding and is therefore not
  * recognized: a name never confers trust.
+ *
+ * `reference` is the identifier node the expression starts from. For an alias
+ * it is the use of the alias, not the import it leads to.
  */
 export function resolvePmsAccess(nodePath, ctx, seenAliases = new Set()) {
   if (nodePath == null) return null;
@@ -578,11 +611,12 @@ export function resolvePmsAccess(nodePath, ctx, seenAliases = new Set()) {
       const alias = resolvePmsAccess(init, ctx, seenAliases);
       seenAliases.delete(binding);
       if (alias == null) return null;
-      return { ...alias, binding };
+      return { ...alias, binding, reference: nodePath.node };
     }
+    const reference = nodePath.node;
     if (helper.namespace === true)
-      return { exportPath: [], binding, members: helper.members };
-    return { exportPath: [helper.exportName], binding };
+      return { exportPath: [], binding, members: helper.members, reference };
+    return { exportPath: [helper.exportName], binding, reference };
   }
   if (
     nodePath.isTSAsExpression() ||
@@ -604,16 +638,98 @@ export function resolvePmsAccess(nodePath, ctx, seenAliases = new Set()) {
     if (objectAccess == null) return null;
     const prop = staticPropertyName(nodePath);
     if (prop == null) return null;
+    const { reference } = objectAccess;
     if (objectAccess.exportPath.length === 0) {
       const helper = objectAccess.members?.get(prop);
       if (helper == null) return null;
       return helper.namespace
-        ? { exportPath: [], members: helper.members }
-        : { exportPath: [helper.exportName] };
+        ? { exportPath: [], members: helper.members, reference }
+        : { exportPath: [helper.exportName], reference };
     }
-    return { exportPath: [...objectAccess.exportPath, prop] };
+    return { exportPath: [...objectAccess.exportPath, prop], reference };
   }
   return null;
+}
+
+/** Entity kinds reachable from a helper, or from every member of a namespace. */
+function entityKindsOf(helper) {
+  if (helper == null) return [];
+  if (helper.members != null)
+    return [...helper.members.values()].flatMap(entityKindsOf);
+  const kind = ENTITY_KIND_OF_HELPER.get(helper.exportName);
+  return kind == null ? [] : [kind];
+}
+
+/** `typeof recipes.button` in a type and `export type` are erased. */
+function isTypeOnlyReference(ref) {
+  let parent = ref.parentPath;
+  while (parent?.isTSQualifiedName()) parent = parent.parentPath;
+  return (
+    parent?.isTSTypeQuery() === true ||
+    (parent?.isExportSpecifier() === true &&
+      (parent.node.exportKind === 'type' ||
+        parent.parent.exportKind === 'type'))
+  );
+}
+
+/**
+ * Lists every reference to a design-system binding. It must run before the
+ * transform, which replaces the nodes it resolves.
+ */
+export function collectDesignReferences(ctx) {
+  const referencesOf = (binding, bindingKinds) =>
+    binding.referencePaths
+      .filter((ref) => !isTypeOnlyReference(ref))
+      .map((ref) => {
+        // Follow the longest access the resolver recognizes from here.
+        let access = resolvePmsAccess(ref, ctx);
+        let kinds = bindingKinds;
+        let top = ref;
+        for (;;) {
+          if (access != null)
+            kinds = entityKindsOf({
+              exportName: access.exportPath[0],
+              members: access.members,
+            });
+          const next = resolvePmsAccess(top.parentPath, ctx);
+          if (next == null || next.reference !== ref.node) break;
+          access = next;
+          top = top.parentPath;
+        }
+        const parent = top.parentPath;
+        if (
+          access?.members != null &&
+          (parent.isMemberExpression() ||
+            parent.isOptionalMemberExpression()) &&
+          staticPropertyName(parent) != null
+        ) {
+          // A static name outside the helpers, such as `ds.manifest`.
+          kinds = [];
+        }
+        let uses = null;
+        if (parent.isVariableDeclarator() && parent.node.init === top.node) {
+          const id = parent.get('id');
+          // The resolver decides whether this declaration is an alias.
+          if (id.isIdentifier() && resolvePmsAccess(id, ctx) != null)
+            uses = referencesOf(id.scope.getBinding(id.node.name), kinds);
+        }
+        return { node: ref.node, kinds, uses };
+      });
+  return [...ctx.helperBindings].flatMap(([binding, helper]) =>
+    referencesOf(binding, entityKindsOf(helper)),
+  );
+}
+
+/**
+ * Records the kinds of the references that the finished transform did not
+ * resolve. An alias is as resolved as its uses; an unused one is not.
+ */
+export function recordUnresolvedReferences(references, ctx) {
+  for (const { node, kinds, uses } of references) {
+    if (ctx.resolvedReferences.has(node)) continue;
+    if (uses?.length > 0) recordUnresolvedReferences(uses, ctx);
+    else for (const kind of kinds) ctx.unresolvedKinds.add(kind);
+  }
 }
 
 /**
