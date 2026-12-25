@@ -413,17 +413,22 @@ test('a failed recovery replacement is retryable without writing any source', as
   expect(read(B)).toBe(BEFORE);
 });
 
-test('excludes another process and recovers when its write is interrupted after admission', async () => {
-  const bundle = path.join(dir, 'source-journal.cjs');
-  require('esbuild').buildSync({
-    stdin: {
-      contents: `
+test.each([
+  ['its first write', A, []],
+  ['its second write', B, [A]],
+])(
+  'excludes another process and recovers when it dies in %s',
+  async (_label, inFlight, completed) => {
+    const bundle = path.join(dir, 'source-journal.cjs');
+    require('esbuild').buildSync({
+      stdin: {
+        contents: `
       const { readFileSync, writeFileSync } = require('node:fs');
       const { createHash } = require('node:crypto');
       const { join } = require('node:path');
       const { createSourceJournal } = require(${JSON.stringify(require.resolve('../../src/agent/repair/source-journal'))});
       const { createSourceWriteAdapter } = require(${JSON.stringify(require.resolve('../../src/agent/repair/source-write-adapter'))});
-      const [file, scope, sources, request] = process.argv.slice(2);
+      const [file, scope, sources, request, last] = process.argv.slice(2);
       const adapter = createSourceWriteAdapter({
         file, scope, writerCoverage: 'host-exclusive',
         readDigest(path) {
@@ -432,7 +437,7 @@ test('excludes another process and recovers when its write is interrupted after 
         },
         replaceSource(path, content) {
           writeFileSync(join(sources, path), content);
-          process.exit(86);
+          if (path === last) process.exit(86);
         },
       });
       createSourceJournal(adapter).run(JSON.parse(request)).catch(error => {
@@ -440,40 +445,52 @@ test('excludes another process and recovers when its write is interrupted after 
         process.exitCode = 1;
       });
       `,
-      resolveDir: __dirname,
-    },
-    outfile: bundle,
-    platform: 'node',
-    bundle: true,
-  });
-  function runChild() {
-    const { status, stderr } = spawnSync(
-      process.execPath,
-      [bundle, journalFile, SCOPE, sources, JSON.stringify(REQUEST)],
-      { encoding: 'utf8', timeout: 10000 },
+        resolveDir: __dirname,
+      },
+      outfile: bundle,
+      platform: 'node',
+      bundle: true,
+    });
+    function runChild() {
+      const { status, stderr } = spawnSync(
+        process.execPath,
+        [
+          bundle,
+          journalFile,
+          SCOPE,
+          sources,
+          JSON.stringify(REQUEST),
+          inFlight,
+        ],
+        { encoding: 'utf8', timeout: 10000 },
+      );
+      return { status, stderr };
+    }
+    await host().withExclusiveWrite(() => {
+      expect(runChild()).toEqual({ status: 1, stderr: 'EADDRINUSE\n' });
+      expect(fs.existsSync(journalFile)).toBe(false);
+      expect(read(A)).toBe(BEFORE);
+    });
+    expect(runChild()).toEqual({ status: 86, stderr: '' });
+    expect(read(inFlight)).toBe(AFTER);
+    await host().withExclusiveWrite(() => write(inFlight, USER));
+    const left = [read(A), read(B), read(UNRELATED)];
+    expect(left).toEqual(
+      inFlight === A ? [USER, BEFORE, USER] : [AFTER, USER, USER],
     );
-    return { status, stderr };
-  }
-  await host().withExclusiveWrite(() => {
-    expect(runChild()).toEqual({ status: 1, stderr: 'EADDRINUSE\n' });
-    expect(fs.existsSync(journalFile)).toBe(false);
-    expect(read(A)).toBe(BEFORE);
-  });
-  expect(runChild()).toEqual({ status: 86, stderr: '' });
-  expect(read(A)).toBe(AFTER);
-  await host().withExclusiveWrite(() => write(A, USER));
-  const recovered = await open().recover();
-  expect(recovered).toMatchObject({
-    status: 'interrupted',
-    completed: [],
-    inFlight: { path: A, observed: 'different' },
-  });
-  renameJournal.mockClear();
-  expect(await open().run(REQUEST)).toEqual(recovered);
-  expect(replaceSource).not.toHaveBeenCalled();
-  expect(renameJournal).not.toHaveBeenCalled();
-  expect([read(A), read(B), read(UNRELATED)]).toEqual([USER, BEFORE, USER]);
-});
+    const recovered = await open().recover();
+    expect(recovered).toMatchObject({
+      status: 'interrupted',
+      completed,
+      inFlight: { path: inFlight, observed: 'different' },
+    });
+    renameJournal.mockClear();
+    expect(await open().run(REQUEST)).toEqual(recovered);
+    expect(replaceSource).not.toHaveBeenCalled();
+    expect(renameJournal).not.toHaveBeenCalled();
+    expect([read(A), read(B), read(UNRELATED)]).toEqual(left);
+  },
+);
 
 test('seals an unacknowledged replacement as interrupted on recovery', async () => {
   replaceSource.mockResolvedValueOnce(false);
@@ -598,6 +615,7 @@ test('recovers interrupted source edits separately from the checked candidate an
   const fixture = openProject('valid');
   const first = fixture.openPublicSession();
   const page = 'src/page.js';
+  const earlier = 'src/only-recipe.js';
   const readPage = () => fs.readFileSync(fixture.src(page), 'utf8');
   const original = readPage();
   const replaceGap = (token) =>
@@ -605,17 +623,23 @@ test('recovers interrupted source edits separately from the checked candidate an
   const interrupted = replaceGap('spacing.interrupted');
   const concurrent = replaceGap('spacing.concurrent');
   const corrected = replaceGap('spacing.xl');
-  const edit = (sequence, expected, content) => ({
+  const readEarlier = () => fs.readFileSync(fixture.src(earlier), 'utf8');
+  const beforeEarlier = readEarlier();
+  const afterEarlier = `${beforeEarlier}// checked edit\n`;
+  const edit = (sequence, expected, content, others = []) => ({
     sequence,
     requestDigest: hash(`source request ${sequence}`),
-    changes: [{ path: page, expectedSha256: hash(expected), content }],
+    changes: [
+      { path: page, expectedSha256: hash(expected), content },
+      ...others,
+    ],
   });
-  const replacePage = jest.fn((file, content) =>
+  const writeSource = jest.fn((file, content) =>
     fs.writeFileSync(fixture.src(file), content),
   );
   const store = {
     readDigest: (file) => hash(fs.readFileSync(fixture.src(file))),
-    replaceSource: replacePage,
+    replaceSource: writeSource,
   };
   const journal = () => open(store);
   let reopened;
@@ -626,10 +650,17 @@ test('recovers interrupted source edits separately from the checked candidate an
     expect(bytes.has('manifest.json')).toBe(true);
     const formerTicket = await first.preparePublication(initial.revision);
 
-    const request = edit(1, original, interrupted);
-    const install = replacePage.getMockImplementation();
+    const request = edit(1, original, interrupted, [
+      {
+        path: earlier,
+        expectedSha256: hash(beforeEarlier),
+        content: afterEarlier,
+      },
+    ]);
+    const install = writeSource.getMockImplementation();
     // The adapter cannot stop between a finished write and its record.
-    replacePage.mockImplementationOnce((...args) => {
+    writeSource.mockImplementationOnce(install);
+    writeSource.mockImplementationOnce((...args) => {
       install(...args);
       throw new Error('injected interruption after the source write');
     });
@@ -647,12 +678,13 @@ test('recovers interrupted source edits separately from the checked candidate an
       status: 'interrupted',
       sequence: 1,
       requestDigest: request.requestDigest,
-      completed: [],
+      completed: [earlier],
       inFlight: { path: page, observed: 'different' },
     });
     expect(await journal().run(request)).toEqual(receipt);
-    expect(replacePage).toHaveBeenCalledTimes(1);
+    expect(writeSource).toHaveBeenCalledTimes(2);
     expect(readPage()).toBe(concurrent);
+    expect(readEarlier()).toBe(afterEarlier);
 
     reopened = fixture.openPublicSession();
     const { revision: invalid } = await reopened.initialize();
@@ -679,7 +711,7 @@ test('recovers interrupted source edits separately from the checked candidate an
     const applied = await journal().run(correction);
     expect(applied).toMatchObject({ status: 'applied', completed: [page] });
     expect(await journal().run(correction)).toEqual(applied);
-    expect(replacePage).toHaveBeenCalledTimes(2);
+    expect(writeSource).toHaveBeenCalledTimes(3);
     expect(readPage()).toBe(corrected);
     expect(await reopened.current()).toEqual({
       revision: invalid,
