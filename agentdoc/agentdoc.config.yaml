@@ -497,7 +497,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "Source review finds bounded candidate and affected lists, structured repairs and revisions in the v1 envelope. The private edit builder checks parser sites against captured digests and accepts only compiler-attested choices. Its tests apply choices from compiler diagnostics at synthetic sites. The private journal requires host-attested writer coverage and shares its lease with host writes. Fixtures cover contention, stale digests, partial receipts, and recovery and replay without source writes. Public diagnostics wiring, candidate simulation, promotion and host qualification remain planned."
+    reason: "Source review finds bounded candidate and affected lists, structured repairs and revisions in the v1 envelope. The private edit builder checks parser sites against captured digests and accepts only compiler-attested choices or equivalents. Tests apply compiler choices at synthetic sites. The private journal requires host-attested writer coverage and shares its lease with host writes. Fixtures cover contention, stale digests, partial receipts, and recovery and replay without source writes. Public diagnostics wiring, candidate simulation, promotion and host qualification remain planned."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
