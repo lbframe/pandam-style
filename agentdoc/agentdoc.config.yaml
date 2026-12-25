@@ -198,21 +198,21 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.constraints-publication-and-integrations
     value: implemented
-    reason: "The application check collector reads accepted snapshots, requires explicit host authorization and execution, and compares revision, publication and executor observations before exposing a measurement. It performs no publication. A null registry digest, as consult results report it, leaves the comparison unverified. This is source review of the pinned implementation and fixture expectations."
+    reason: "The application check collector reads accepted snapshots, requires explicit host authorization and execution, and compares revision, publication and executor observations before exposing a measurement. It performs no publication. A publication identity that is null, as consult results can report it, leaves the comparison unverified unless another identity differs, which makes it stale. This is source review of the pinned implementation and fixture expectations."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/agent/checks.js
-        sha256: d25a43757937e323fbb44db20d7b55ee706315c7f23dacf2cf74eb861a6a4aed
+        sha256: 6eacf092120e4bb8d1ea91cc2175c92a856f3495e24bded1fd63edc07cc2094c
       - path: packages/compiler/src/api/accepted-snapshot.js
         sha256: 0fbc51f777feed336221599b10deea20aad6ef8dbe7e0cfe88e2a0d8181430b8
       - path: packages/compiler/__tests__/pandamstyle/agent-checks-test.js
-        sha256: 5488808ce9e6f285d0c2afd40b6060ebac5a9f0375f34194e0757e53147b39b3
+        sha256: 808c18b53046b2aec1d1f4f801bd49f1df5e0bd81afec00e3ec547e776973e7a
       - path: packages/compiler/src/agent/evidence.js
-        sha256: fcb09b0dd1fa1f3d73d24c47f7a8f1196dca6131bd9badea2d188cb852d1d9d3
+        sha256: 3fddf2a55e3dfdde18e62653711fdd37ff202ca6d97d83185e32b133244bb91f
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/__tests__/pandamstyle/agent-evidence-test.js
-        sha256: 6ece3e96d5a4c195744bb2006e71cac1c2284c17442fb75f84426c14d491376b
+        sha256: 2b6f5e9cfbe722357825c6dbcd7edfc6b75915d312d3889e5868f09b9324a70b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.constraints-publication-and-integrations
@@ -2614,7 +2614,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent.js
         sha256: 92f55702abe9373eba90411ee3a7575c7b0f624e068a5dd852a44b5fde168288
       - path: packages/compiler/types/agent.d.ts
-        sha256: 61146f39bafcd1f38ee7e1423e5279f294da46f6a34349882b293ec7baaa4bcf
+        sha256: b13c883ced56a69951c278b228557ef3bc0c564d9cbd19045a9d1fbc87b11c88
       - path: packages/compiler/src/agent/bridge/server.js
         sha256: 7bf4f6138d06f64a918f740f200c29995ba656d7ea789ef99dce0ffa8a6db62c
       - path: packages/compiler/src/agent/binding.js

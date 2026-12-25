@@ -9,7 +9,7 @@ import { types as utilTypes } from 'node:util';
 import { sameRevisionIdentity } from '../protocol/identities.js';
 import { validateSchema } from './schema.js';
 import {
-  DESIGN_SYSTEM_OUTPUT,
+  BOUNDS,
   REVISION_OUTPUT,
   arr,
   enumOf,
@@ -31,16 +31,31 @@ export const CHECK_KINDS = Object.freeze([
   'visual-comparison',
   'behavior',
 ]);
+/**
+ * A null browser states that the check used no browser. These kinds need one,
+ * so for them it is a missing identity.
+ */
+const BROWSER_KINDS = new Set(['screenshot', 'visual-comparison']);
+/**
+ * Bindings come from the publication receipt or an accepted snapshot, where
+ * every publication identity is known. Consult results redact some of them to
+ * null: such a binding is recorded and never matches.
+ */
 const BINDING = obj({
   kind: enumOf(CHECK_KINDS),
   revision: REVISION_OUTPUT,
   generation: nullable(
     obj({
-      generationId: int(1),
-      artifactDigest: { type: 'string', format: 'hex-digest' },
-      artifactRevision: REVISION_OUTPUT,
-      associationRevision: REVISION_OUTPUT,
-      designSystem: DESIGN_SYSTEM_OUTPUT,
+      generationId: nullable(int(1)),
+      artifactDigest: nullable({ type: 'string', format: 'hex-digest' }),
+      artifactRevision: nullable(REVISION_OUTPUT),
+      associationRevision: nullable(REVISION_OUTPUT),
+      designSystem: nullable(
+        obj({
+          systemId: nullable(str(BOUNDS.systemId)),
+          registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
+        }),
+      ),
     }),
   ),
   inputDigest: nullable(SHA256),
@@ -85,7 +100,7 @@ export function readCheckBinding(input) {
   if (binding == null) return null;
   const { revision, generation, environment } = binding;
   if (
-    generation != null &&
+    generation?.associationRevision != null &&
     !sameRevisionIdentity(generation.associationRevision, revision)
   ) {
     return null;
@@ -193,57 +208,92 @@ export function openCheckEvidenceCapture() {
   };
 }
 
-export function sameEvidenceGeneration(left, right) {
-  return (
-    left.generationId === right.generationId &&
-    left.artifactDigest === right.artifactDigest &&
-    sameRevisionIdentity(left.artifactRevision, right.artifactRevision) &&
-    left.designSystem.systemId === right.designSystem.systemId &&
-    // Consult results redact this digest to null. That side is unknown, which
-    // is not a difference; the assessment below refuses to match on it.
-    (left.designSystem.registryDigest === right.designSystem.registryDigest ||
-      left.designSystem.registryDigest == null ||
-      right.designSystem.registryDigest == null)
-  );
+export function browserIdentityMissing(kind, environment) {
+  return BROWSER_KINDS.has(kind) && environment.browser == null;
 }
 
-function sameEnvironment(left, right) {
+/** Null on either side is unknown. A known difference decides over it. */
+function compareIdentities(pairs) {
+  let result = 'same';
+  for (const [left, right, equal = Object.is] of pairs) {
+    if (left == null || right == null) result = 'unknown';
+    else if (!equal(left, right)) return 'different';
+  }
+  return result;
+}
+
+export function compareEvidenceGeneration(left, right) {
+  return compareIdentities([
+    [left.generationId, right.generationId],
+    [left.artifactDigest, right.artifactDigest],
+    [left.artifactRevision, right.artifactRevision, sameRevisionIdentity],
+    // A binding's association is its revision, which is compared separately.
+    [left.associationRevision, right.associationRevision, () => true],
+    [left.designSystem?.systemId, right.designSystem?.systemId],
+    [left.designSystem?.registryDigest, right.designSystem?.registryDigest],
+  ]);
+}
+
+function compareEnvironment(left, right, kind) {
   const versions = new Map(
     right.tools.map(({ name, version }) => [name, version]),
   );
-  return (
-    left.digest === right.digest &&
-    left.browser?.product === right.browser?.product &&
-    left.browser?.version === right.browser?.version &&
-    left.tools.length === right.tools.length &&
-    left.tools.every(({ name, version }) => versions.get(name) === version)
-  );
+  if (
+    left.digest !== right.digest ||
+    left.tools.length !== right.tools.length ||
+    left.tools.some(({ name, version }) => versions.get(name) !== version)
+  )
+    return 'different';
+  if (left.browser == null || right.browser == null) {
+    if (BROWSER_KINDS.has(kind)) return 'unknown';
+    return left.browser === right.browser ? 'same' : 'different';
+  }
+  return left.browser.product === right.browser.product &&
+    left.browser.version === right.browser.version
+    ? 'same'
+    : 'different';
 }
 
-/** Evaluates an in-memory record from createCheckEvidence for a current check. */
+/** Null for a record that createCheckEvidence cannot have produced. */
+function readRecord(evidence) {
+  try {
+    const binding = readCheckBinding(evidence.binding);
+    const report = checkedSnapshot(REPORT, evidence.report);
+    return binding == null || report == null ? null : { binding, report };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Evaluates an in-memory record from createCheckEvidence for a current check.
+ * An unreadable record is unverified. Reading a record does not authenticate
+ * where it came from.
+ */
 export function assessCheckEvidence(evidence, currentInput) {
   const current = readCheckBinding(currentInput);
-  if (current == null) {
+  const record = readRecord(evidence);
+  if (current == null || record == null) {
     return { freshness: 'unverified', mismatches: [], measurement: null };
   }
-  const { binding, report } = evidence;
+  const { binding, report } = record;
+  const same = (equal) => (left, right) =>
+    equal(left, right) ? 'same' : 'different';
   const mismatches = [];
-  let unknown = [binding, current].some(
-    ({ generation }) =>
-      generation != null && generation.designSystem.registryDigest == null,
-  );
-  for (const [field, equal] of [
-    ['kind', Object.is],
-    ['revision', sameRevisionIdentity],
-    ['generation', sameEvidenceGeneration],
-    ['inputDigest', Object.is],
-    ['environment', sameEnvironment],
+  let unknown = false;
+  for (const [field, compare] of [
+    ['kind', same(Object.is)],
+    ['revision', same(sameRevisionIdentity)],
+    ['generation', compareEvidenceGeneration],
+    ['inputDigest', same(Object.is)],
+    ['environment', compareEnvironment],
   ]) {
-    if (binding[field] == null || current[field] == null) {
-      unknown = true;
-    } else if (!equal(binding[field], current[field])) {
-      mismatches.push(field);
-    }
+    const result =
+      binding[field] == null || current[field] == null
+        ? 'unknown'
+        : compare(binding[field], current[field], current.kind);
+    if (result === 'different') mismatches.push(field);
+    else if (result === 'unknown') unknown = true;
   }
   const freshness =
     mismatches.length > 0 ? 'stale' : unknown ? 'unverified' : 'matching';

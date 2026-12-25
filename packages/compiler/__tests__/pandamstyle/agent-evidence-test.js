@@ -311,3 +311,137 @@ test('oversized metadata is refused and reaching the exact output cap does not t
   expect(evidence.outputs.stdout.truncated).toBe(false);
   expect(evidence.outputs.stdout.base64).toBe(stdout.toString('base64'));
 });
+
+const absentIdentities = [
+  ['generationId', { generationId: null }],
+  ['artifactDigest', { artifactDigest: null }],
+  ['artifactRevision', { artifactRevision: null }],
+  ['associationRevision', { associationRevision: null }],
+  ['designSystem', { designSystem: null }],
+  ['systemId', { designSystem: { ...receipt.designSystem, systemId: null } }],
+  [
+    'registryDigest',
+    { designSystem: { ...receipt.designSystem, registryDigest: null } },
+  ],
+];
+
+test.each(absentIdentities)(
+  'a null %s gives an unverified record, and a known difference stays stale',
+  (_name, absent) => {
+    const redacted = {
+      ...binding,
+      generation: { ...binding.generation, ...absent },
+    };
+    const evidence = createCheckEvidence(redacted, passed);
+    for (const [record, current] of [
+      [evidence, redacted],
+      [evidence, binding],
+      [createCheckEvidence(binding, passed), redacted],
+    ]) {
+      expect(assessCheckEvidence(record, current)).toEqual({
+        freshness: 'unverified',
+        mismatches: [],
+        measurement: null,
+      });
+    }
+    expect(
+      assessCheckEvidence(evidence, {
+        ...binding,
+        inputDigest: 'e'.repeat(64),
+      }),
+    ).toEqual({
+      freshness: 'stale',
+      mismatches: ['inputDigest'],
+      measurement: null,
+    });
+    // Another publication identity decides over the absent one.
+    const other =
+      absent.generationId === null
+        ? { artifactDigest: 'e'.repeat(64) }
+        : { generationId: 2 };
+    expect(
+      assessCheckEvidence(evidence, {
+        ...binding,
+        generation: { ...binding.generation, ...other },
+      }).mismatches,
+    ).toEqual(['generation']);
+  },
+);
+
+test.each([
+  ['compilation', 'matching'],
+  ['typecheck', 'matching'],
+  ['dom', 'matching'],
+  ['accessibility', 'matching'],
+  ['behavior', 'matching'],
+  ['screenshot', 'unverified'],
+  ['visual-comparison', 'unverified'],
+])('a null browser for %s is %s', (kind, freshness) => {
+  const observed = { ...binding, kind };
+  const none = {
+    ...observed,
+    environment: { ...binding.environment, browser: null },
+  };
+  const measurement =
+    freshness === 'matching' ? { kind, verdict: 'pass' } : null;
+  expect(assessCheckEvidence(createCheckEvidence(none, passed), none)).toEqual({
+    freshness,
+    mismatches: [],
+    measurement,
+  });
+  // A browser on one side only: another environment, or an identity that a
+  // check requiring a browser did not observe.
+  const stale = freshness === 'matching';
+  for (const [recorded, current] of [
+    [none, observed],
+    [observed, none],
+  ]) {
+    expect(
+      assessCheckEvidence(createCheckEvidence(recorded, passed), current),
+    ).toEqual({
+      freshness: stale ? 'stale' : 'unverified',
+      mismatches: stale ? ['environment'] : [],
+      measurement: null,
+    });
+  }
+  expect(
+    assessCheckEvidence(createCheckEvidence(none, passed), {
+      ...observed,
+      environment: { ...binding.environment, digest: 'f'.repeat(64) },
+    }),
+  ).toMatchObject({ freshness: 'stale', mismatches: ['environment'] });
+});
+
+test('a foreign record is unverified instead of an exception', () => {
+  const evidence = createCheckEvidence(binding, passed);
+  for (const foreign of [
+    undefined,
+    null,
+    'record',
+    {},
+    { binding },
+    { report: passed },
+    { binding: null, report: null },
+    { binding: { ...binding, kind: 'unknown' }, report: passed },
+    { binding: { ...binding, generation: {} }, report: passed },
+    { binding: { ...binding, environment: {} }, report: passed },
+    { binding, report: { ...passed, measured: true } },
+    { binding, report: { verdict: 'pass' } },
+    {
+      get binding() {
+        throw new Error('unreadable');
+      },
+    },
+    new Proxy(evidence, {
+      get() {
+        throw new Error('unreadable');
+      },
+    }),
+  ]) {
+    expect(assessCheckEvidence(foreign, binding)).toEqual({
+      freshness: 'unverified',
+      mismatches: [],
+      measurement: null,
+    });
+  }
+});

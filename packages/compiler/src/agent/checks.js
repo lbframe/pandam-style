@@ -6,15 +6,17 @@
  */
 
 import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { types as utilTypes } from 'node:util';
 import { AGENT_SESSION_HOOKS } from '../api/project.js';
 import { sameRevisionIdentity } from '../protocol/identities.js';
 import {
   CHECK_KINDS,
   assessCheckEvidence,
+  browserIdentityMissing,
+  compareEvidenceGeneration,
   openCheckEvidenceCapture,
   readCheckBinding,
-  sameEvidenceGeneration,
 } from './evidence.js';
 import { validateSchema } from './schema.js';
 import { REVISION_OUTPUT, obj, str } from './schemas.js';
@@ -51,6 +53,13 @@ const noVerdict = (status, limitation) => ({
   verdict: null,
   limitations: [limitation],
 });
+/** Keeps what the check reported, without its verdict. */
+const interrupted = (report, limitation) => ({
+  ...report,
+  status: 'incomplete',
+  verdict: null,
+  limitations: [limitation, ...report.limitations.slice(0, 7)],
+});
 
 function generationOf(snapshot) {
   const {
@@ -76,11 +85,7 @@ function observedBinding(base, snapshotId, checkId, observed) {
   const validated = readCheckBinding({ ...base, inputDigest, environment });
   if (validated?.inputDigest == null || validated.environment == null)
     return null;
-  if (
-    (base.kind === 'screenshot' || base.kind === 'visual-comparison') &&
-    validated.environment.browser == null
-  )
-    return null;
+  if (browserIdentityMissing(base.kind, validated.environment)) return null;
   return {
     ...validated,
     inputDigest: createHash('sha256')
@@ -101,7 +106,7 @@ async function projectMismatch(session, revision, generation = null) {
   if (generation == null) return null;
   if (
     !sameRevisionIdentity(current.generation?.associationRevision, revision) ||
-    !sameEvidenceGeneration(generation, current.generation)
+    compareEvidenceGeneration(generation, current.generation) !== 'same'
   )
     return 'generation';
   return null;
@@ -163,7 +168,12 @@ export function createApplicationCheckCollector({
       const controller = new AbortController();
       const { signal } = controller;
       const capture = openCheckEvidenceCapture();
+      const expiresAt = performance.now() + timeoutMs;
+      // The timer cannot fire while host code blocks the event loop.
+      const expired = () => signal.aborted || performance.now() >= expiresAt;
       let base;
+      let evidence;
+      let timeoutReason = 'check-timeout';
       let timer;
       const deadline = new Promise((resolve) => {
         timer = setTimeout(() => resolve(TIMEOUT), timeoutMs);
@@ -172,7 +182,7 @@ export function createApplicationCheckCollector({
       async function execute() {
         if (await projectMismatch(session, revision))
           return refuse('unavailable', 'stale-revision');
-        if (signal.aborted) return TIMEOUT;
+        if (expired()) return TIMEOUT;
         let pin;
         try {
           pin = await session.pinAcceptedSnapshot(revision, {
@@ -192,7 +202,7 @@ export function createApplicationCheckCollector({
         const generation = generationOf(snapshot);
         if (await projectMismatch(session, revision, generation))
           return refuse('unavailable', 'accepted-snapshot-stale');
-        if (signal.aborted) return TIMEOUT;
+        if (expired()) return TIMEOUT;
         if (!allowed()) return refuse('denied', 'authorization-required');
 
         base = {
@@ -212,15 +222,18 @@ export function createApplicationCheckCollector({
             return null;
           }
         };
+        timeoutReason = 'observation-timeout';
         const before = await observation();
+        if (expired()) return TIMEOUT;
+        timeoutReason = 'check-timeout';
         if (before == null)
           return refuse('unavailable', 'check-inputs-unverified');
         if (await projectMismatch(session, revision, generation))
           return refuse('unavailable', 'accepted-snapshot-stale');
-        if (signal.aborted) return TIMEOUT;
+        if (expired()) return TIMEOUT;
         if (!allowed()) return refuse('denied', 'authorization-required');
 
-        let evidence;
+        timeoutReason = null; // From here on, output can exist.
         try {
           const result = await run(
             Object.freeze({ ...context, write: capture.write }),
@@ -233,15 +246,13 @@ export function createApplicationCheckCollector({
             check.kind === 'screenshot' &&
             !evidence.outputs.artifact?.bytes
           ) {
-            evidence = capture.record(binding, {
-              ...evidence.report,
-              status: 'incomplete',
-              verdict: null,
-              limitations: [
+            evidence = capture.record(
+              binding,
+              interrupted(
+                evidence.report,
                 'Screenshot bytes were not reported.',
-                ...evidence.report.limitations.slice(0, 7),
-              ],
-            });
+              ),
+            );
           }
         } catch {
           capture.close();
@@ -253,10 +264,11 @@ export function createApplicationCheckCollector({
             ),
           );
         }
-        if (signal.aborted) return TIMEOUT;
+        if (expired()) return TIMEOUT;
         if (!allowed()) return refuse('denied', 'authorization-required');
         const after = await observation();
         const mismatch = await projectMismatch(session, revision, generation);
+        if (expired()) return TIMEOUT;
         if (!allowed()) return refuse('denied', 'authorization-required');
         const first = assessCheckEvidence(evidence, before);
         const last = assessCheckEvidence(evidence, after);
@@ -293,12 +305,15 @@ export function createApplicationCheckCollector({
         capture.close();
         controller.abort();
         if (!allowed()) return refuse('denied', 'authorization-required');
-        if (base == null) return refuse('unavailable', 'check-timeout');
+        if (timeoutReason != null) return refuse('unavailable', timeoutReason);
+        const limitation = 'Check collection timed out.';
         return collected(
-          capture.record(
-            base,
-            noVerdict('incomplete', 'Check collection timed out.'),
-          ),
+          evidence == null
+            ? capture.record(base, noVerdict('incomplete', limitation))
+            : capture.record(
+                evidence.binding,
+                interrupted(evidence.report, limitation),
+              ),
         );
       } finally {
         clearTimeout(timer);

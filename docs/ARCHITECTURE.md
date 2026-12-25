@@ -64,44 +64,94 @@ Provenance and retained license obligations follow
 The [compiler evidence primitives](../packages/compiler/src/agent/evidence.js)
 record observations for one check kind at a time. Comparison uses the existing
 source revision and publication identities, including the association to the
-checked revision. The internal producer supplies an exact check input digest
-and an environment digest with observed tool versions and, when applicable,
-browser product and version. A known mismatch makes evidence stale. Missing
-identities leave matching unverified, including a registry digest that consult
-results redact to null. These primitives compare supplied observations and have
-no authority to discover or authenticate them.
+checked revision. The producer supplies an exact check input digest and an
+environment digest with observed tool versions and, when applicable, browser
+product and version. A known mismatch makes evidence stale. Otherwise a missing
+identity leaves matching unverified. These primitives compare supplied
+observations and have no authority to discover or authenticate them. A record
+they cannot read is unverified, and a record they can read is not thereby
+authentic.
+
+Publication identities in a binding come from the publication receipt or from
+an accepted snapshot, where all of them are known. Consult results can redact
+them to null. A binding built from such a result is recorded, and is
+unverified unless another identity differs.
 
 Only a completed check with an explicit verdict and matching identities yields
 a measurement. A pass conflicts with a nonzero exit code. A completed failing
 assertion can itself be measured. A compilation verdict covers compilation, and
 a capture verdict covers screenshot capture. DOM, accessibility, visual
-comparison and behavior each require their own verdict. Evidence can retain
-failure or partial output independently of any measurement, with up to 4096
-raw bytes per stdout, stderr and artifact, encoded losslessly as base64.
-Each retained output records received byte count and prefix truncation.
+comparison and behavior each require their own verdict. The declared kind alone
+names the measurement, and a report with undeclared fields is invalid. Evidence
+can retain failure or partial output independently of any measurement, with up
+to 4096 raw bytes per stdout, stderr and artifact, encoded losslessly as base64.
+Each retained output records received byte count and prefix truncation. The
+retained report is the tool's claim. Only `assessment.measurement` is a result.
+
+A null browser states that the check used no browser. It does not mean that the
+browser was not observed: an executor that cannot tell returns no observation.
+The accepted origins depend on the kind:
+
+- `screenshot` and `visual-comparison` need a browser. A null browser is a
+  missing identity for them, and they are never measured without one.
+- `dom`, `accessibility` and `behavior` accept a browser or an environment
+  without one, such as an emulated DOM. With a null browser, the measurement
+  covers the declared tools only and says nothing about a real browser. Read
+  `evidence.binding.environment.browser` to tell the two apart.
+- `compilation` and `typecheck` usually have a null browser.
 
 The `@pandamstyle/compiler/agent` entry exposes
 [`createApplicationCheckCollector`](../packages/compiler/types/agent.d.ts)
-for an in-process host. The host supplies project-declared IDs and kinds, a
-task-scoped authorization decision and an executor. An agent request selects
-an ID and exact revision. It cannot supply commands, arguments or capabilities.
-The host is responsible for constraining the executor, attesting the inputs
-actually used and keeping secrets out of retained output.
+for an in-process host only. The host supplies project-declared IDs and kinds, a
+task-scoped authorization decision and an executor. A request selects an ID and
+exact revision. It cannot supply commands, arguments or capabilities. The
+compiler chooses no command and starts no process for a check. The host is
+responsible for constraining the executor, attesting the inputs actually used
+and keeping secrets out of retained output.
+
+The collector resolves the ID, then the executor, then the authorization. An
+undeclared ID is therefore reported as `check-not-declared` even to a caller
+that would be denied. A host that relays requests from a less trusted caller
+must decide whether to pass this difference on. Authorization is asked again
+before each executor call and before output is returned. After a revocation the
+result is `denied` and carries no output.
 
 The Project Service must already have accepted a snapshot for the current
-revision with retention enabled. The executor receives the immutable canonical
-files and transformed modules from that snapshot. Its actual run observation
-must agree with observations before and after the check. The collector binds
-the input digest to the check ID and snapshot ID and rechecks the Project
-Service after execution. Known mismatches invalidate the measurement and
-missing observations leave it unverified. A screenshot pass requires capture
-bytes and an observed browser identity. Visual comparison requires a separate
-verdict and observed browser identity. A returned assessment covers the point
-of collection. Collect again to verify after a change.
+revision with retention enabled. An invalid revision has none and cannot be
+measured. The executor receives the immutable canonical files and transformed
+modules from that snapshot, not files read again from the disk. Its actual run
+observation must agree with observations before and after the check. The
+collector binds the input digest to the check ID and snapshot ID and rechecks
+the Project Service after execution. Known mismatches invalidate the
+measurement and missing observations leave it unverified. When the first
+observation is missing, the check does not run. A screenshot pass also requires
+capture bytes. A returned assessment covers the point of collection. Collect
+again to verify after a change.
 
 Each collector admits one in-flight check and applies a bounded deadline. At
-the deadline it seals retained output and signals cancellation. The executor
-owns process cleanup, and a timed-out executor holds the slot until it settles.
-Host adapters, the owner bridge and the CLI have no default executor. Browser
-tooling remains a host integration need tracked in the
+the deadline it seals retained output and signals cancellation. The result then
+depends on how far the collection went:
+
+- `unavailable` with `check-timeout`: the deadline passed in the collector's own
+  steps, before the check ran.
+- `unavailable` with `observation-timeout`: the first observation did not
+  settle, and the check did not run.
+- `collected` with an `incomplete` report: the check had started. Output so far
+  is kept. If the check had already reported, its exit status and limitations
+  are kept and its verdict is dropped.
+
+An executor that throws or returns an invalid report gives a `failed` report
+without an exit status, with the output written so far.
+
+The executor owns process cleanup. A timed-out executor holds the collector's
+slot until it settles, and its late result is discarded. If it never settles,
+every later request to that collector returns `collector-busy`. The collector
+has no reset: the host stops the work it started, then creates another
+collector. The accepted snapshot is not pinned meanwhile, and the session and
+other collectors stay usable.
+
+No real browser is qualified with this collector: its tests use fixture
+executors. Host adapters provide no default executor. The owner bridge, the CLI,
+the MCP projection and the operation registry do not expose the collector.
+Browser tooling remains a host integration need tracked in the
 [removal inventory](architecture/ag-13.1-surface-inventory.md).

@@ -4,6 +4,14 @@ import type {
   RevisionIdentity,
 } from './index.js';
 
+/**
+ * What a check measures. A verdict covers its own kind only.
+ *
+ * `screenshot` and `visual-comparison` need an observed browser. `dom`,
+ * `accessibility` and `behavior` accept a browser or an environment without
+ * one, such as an emulated DOM. Without one, the measurement says nothing about
+ * a real browser.
+ */
 export type ApplicationCheckKind =
   | 'compilation'
   | 'typecheck'
@@ -24,6 +32,10 @@ export interface ApplicationCheckEnvironment {
     readonly name: string;
     readonly version: string;
   }[];
+  /**
+   * Null states that the check used no browser. If the browser could not be
+   * observed, return a null observation instead.
+   */
   readonly browser: {
     readonly product: string;
     readonly version: string;
@@ -56,6 +68,10 @@ export interface ApplicationCheckReport {
   readonly limitations: readonly string[];
 }
 
+/**
+ * Host code. It owns the processes it starts and must settle after `signal`
+ * aborts: until then, its collector answers `collector-busy`.
+ */
 export interface ApplicationCheckExecutor {
   /** Observe current inputs and environment before and after the check. */
   observe(
@@ -121,6 +137,9 @@ export type ApplicationCheckResult =
         | 'accepted-snapshot-unavailable'
         | 'accepted-snapshot-stale'
         | 'check-inputs-unverified'
+        /** The first observation did not settle. The check did not run. */
+        | 'observation-timeout'
+        /** The deadline passed elsewhere, before the check ran. */
         | 'check-timeout';
     }
   | { readonly status: 'denied'; readonly reason: 'authorization-required' }
@@ -134,6 +153,7 @@ export type ApplicationCheckResult =
           readonly inputDigest: string | null;
           readonly environment: ApplicationCheckEnvironment | null;
         };
+        /** The executor's claim. Only `assessment.measurement` is a result. */
         readonly report: ApplicationCheckReport;
         readonly outputs: Readonly<
           Record<
@@ -159,7 +179,11 @@ export type ApplicationCheckResult =
       };
     };
 
-/** Create an in-process collector from host-configured checks and authority. */
+/**
+ * Create an in-process collector from host-configured checks and authority.
+ * Host only: the bridge, the CLI and the MCP projection do not expose it.
+ * It resolves the check ID, then the executor, then the authorization.
+ */
 export function createApplicationCheckCollector(
   options: ApplicationCheckCollectorOptions,
 ): {

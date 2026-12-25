@@ -51,10 +51,16 @@ supplies the declared checks, task authorization and executor. A collection
 request selects a declared check and the exact revision. Retention for accepted
 snapshots must be enabled on the session. The executor receives the accepted
 bytes and reports observations for the check it performed. Measurements require
-matching identities and a verdict for that check. See the [application check
+matching identities and a verdict for that check. `dom`, `accessibility` and
+`behavior` checks can run without a browser, which the evidence states as a null
+browser. `screenshot` and `visual-comparison` checks need one. An executor that
+never settles keeps its collector busy; create another one after stopping its
+work. See the [application check
 evidence contract](../ARCHITECTURE.md#application-check-evidence) for states and
 limits. The collector runs in the host process independently of bridge
-registration. Bridge grants and CLI commands provide no access to it.
+registration. The bridge, the CLI, the MCP projection and the operation registry
+provide no access to it. No host adapter supplies an executor, and no real
+browser is qualified with it yet.
 
 ## Agent CLI exit status
 

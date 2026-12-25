@@ -822,7 +822,7 @@
       "class": "agent",
       "surface": "`@pandamstyle/compiler/agent`: `createApplicationCheckCollector`",
       "location": "packages/compiler/src/api/agent.js",
-      "function": "Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot.",
+      "function": "Host only. Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot. Absent from the bridge, the CLI, the MCP projection and the operation registry.",
       "workflow": "obtain revision-bound application evidence through the host",
       "evidence": "tools/pms/package-qualification.js asserts the exact installed agent entry exports and collects against an accepted snapshot through an in-process fixture executor"
     },
@@ -1900,7 +1900,7 @@
       "location": "Repository qualification tools and the host-configured collector in @pandamstyle/compiler/agent",
       "function": "Qualification, oracles and revision-bound application checks.",
       "workflow": "Agents need browser tooling for independent DOM, accessibility, screenshot and visual comparison results.",
-      "evidence": "AG-09.2 accepts browser observations through a host executor. Browser drivers and concrete host execution remain integration work. See docs/ARCHITECTURE.md#application-check-evidence."
+      "evidence": "AG-09.2 accepts browser observations through a host executor. No real browser is qualified with the collector yet. For #28 there still remain a host adapter with a concrete executor, that qualification, and an end-to-end proof; #258 covers a projection to agents. See docs/ARCHITECTURE.md#application-check-evidence."
     },
     {
       "id": "FLY-135-agent-layer",
