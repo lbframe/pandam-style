@@ -563,6 +563,13 @@ test('checks revocation again after the asynchronous preflight', async () => {
   await refuse('revoked');
 });
 
+test('a capability revoked while a repeated call waits gets no receipt', async () => {
+  await expect(apply()).resolves.toMatchObject({ status: 'applied' });
+  const repeated = apply();
+  project.binding.dispose();
+  await expect(repeated).rejects.toMatchObject({ reason: 'revoked' });
+});
+
 test('holds the storage lease through the write and replays without another candidate check or write', async () => {
   write(unrelated, 'unrelated draft');
   await adapter.withExclusiveWrite(() => write(unrelated, userEdit));

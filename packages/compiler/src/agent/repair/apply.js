@@ -27,8 +27,9 @@ import {
 } from '../binding.js';
 import { createSourceJournal } from './source-journal.js';
 
-// Private host entry. Resolve the producer from the session and binding,
-// then let the checked transaction call its readers inside the storage lease.
+// Private host entry for a repair that this binding simulated and retained.
+// The host reads the input digest from the record of checkedRepairSource, and
+// keeps it to repeat the request. No agent operation reaches this function.
 export async function applyRetainedRepair(
   { session, binding, adapter },
   request,
@@ -44,7 +45,8 @@ export async function applyRetainedRepair(
 /**
  * Private consumer of the Project Service's checked record. resolveCandidate
  * reads the owner's retained record for this binding, never a request payload
- * or a portable receipt.
+ * or a portable receipt. applyRetainedRepair above supplies it from the
+ * candidate manager. The write advances no revision and publishes nothing.
  *
  * The host qualifies the adapter for the owner's disk store, where replacing
  * one path must preserve the contents of other paths. Its dependency reader

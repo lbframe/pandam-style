@@ -11,8 +11,9 @@ import { sameRevisionIdentity } from '../../protocol/identities.js';
 const MAX_ATTEMPTS = 32;
 
 // Each ledger belongs to one candidate scope. The owner queue serializes
-// reservations and settlement. Keep failed attempts at capacity so eviction
-// cannot make an already disproved edit eligible again.
+// reservations and settlement. At capacity, only a failure recorded for other
+// inputs makes room: it cannot match at this revision. A failure for the
+// current inputs is never released, so its edit stays refused.
 export function createRepairAttempts() {
   const attempts = new Map();
   return {
@@ -58,9 +59,6 @@ export function createRepairAttempts() {
             : 'repair-attempt-in-progress',
         };
       }
-      if (attempts.size >= MAX_ATTEMPTS)
-        return { reason: 'repair-attempt-limit' };
-
       const sameSite = [...attempts.values()].filter(
         (item) => item.site === site,
       );
@@ -72,17 +70,27 @@ export function createRepairAttempts() {
           : sameSite.length > 0
             ? 'cause-changed'
             : 'first-attempt';
+      if (attempts.size >= MAX_ATTEMPTS) {
+        // Insertion order is age. The oldest failure goes first.
+        const released = [...attempts].find(
+          ([, item]) => item.failed && item.inputs !== inputs,
+        );
+        if (released == null) return { reason: 'repair-attempt-limit' };
+        attempts.delete(released[0]);
+      }
       const attempt = { site, cause, inputs, failed: false };
       attempts.set(key, attempt);
       let settled = false;
       return {
         continuity,
         // Only the first call settles the reservation, so the owner can
-        // release on every exit without erasing a recorded failure.
+        // release on every exit without erasing a recorded failure. A state
+        // comes from a completed comparison only. An unknown target counts:
+        // the same inputs cannot prove more in a second run.
         finish(state) {
           if (settled) return attempt.failed;
           settled = true;
-          attempt.failed = state === 'persisting' || state === 'superseded';
+          attempt.failed = state != null && state !== 'resolved';
           if (!attempt.failed) attempts.delete(key);
           return attempt.failed;
         },
