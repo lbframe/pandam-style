@@ -7,11 +7,11 @@ COPY chrome-linux64 /opt/pms-ci-browser/chrome-linux64
 
 # The archive lists its own package dependencies in deb.deps. The other
 # packages are what the qualification scripts call beside Node, which the
-# runner provides.
+# runner provides, and libatomic1: the official Node 26 binary links it.
 RUN apt-get update -qq \
   && DEBIAN_FRONTEND=noninteractive xargs -d '\n' \
     apt-get satisfy -y -qq --no-install-recommends \
     < /opt/pms-ci-browser/chrome-linux64/deb.deps \
   && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    curl git perl procps unzip xz-utils \
+    curl git libatomic1 perl procps unzip xz-utils \
   && rm -rf /var/lib/apt/lists/*

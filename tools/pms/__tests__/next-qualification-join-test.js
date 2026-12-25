@@ -28,7 +28,10 @@ let scratch;
 // The real join script. The two readers of raw lane evidence have their own
 // tests, or run on real evidence only: here they record what they were given.
 beforeEach(() => {
-  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-next-join-'));
+  scratch = fs.mkdtempSync(
+    // The join reports resolved paths, and TMPDIR can be below a symbolic link.
+    path.join(fs.realpathSync(os.tmpdir()), 'pms-next-join-'),
+  );
   for (const name of [
     'join-next-qualification.mjs',
     'qualify-next-semantic-dev.mjs',
@@ -84,6 +87,7 @@ const edit = (part, change) => {
 
 const lane = (node) => ({
   node,
+  runtimeNode: `v${node}`,
   pass: true,
   reportFile: `node${node.split('.')[0]}/report.json`,
   matrix: {
@@ -93,7 +97,7 @@ const lane = (node) => ({
       status: 'PASS',
     })).filter(({ id }) => id !== 'T39'),
   },
-  strictProduction: { pass: true, cases: [] },
+  strictProduction: { pass: true, cases: [{}] },
   turbopackAgent: { pass: true },
 });
 
@@ -165,7 +169,7 @@ function writeParts() {
 }
 
 function join(parts = PARTS, env = { PMS_NEXT_QUALIFICATION_RUN: RUN }) {
-  const { status } = spawnSync(
+  const { status, stdout } = spawnSync(
     process.execPath,
     [
       path.join(scratch, 'join-next-qualification.mjs'),
@@ -177,7 +181,7 @@ function join(parts = PARTS, env = { PMS_NEXT_QUALIFICATION_RUN: RUN }) {
       env: { ...process.env, PMS_NEXT_QUALIFICATION_RUN: '', ...env },
     },
   );
-  return { status, report: readJSON('out/report.json') };
+  return { status, stdout, report: readJSON('out/report.json') };
 }
 
 function expectRejected(message, ...args) {
@@ -330,6 +334,71 @@ test.each([
 ])('an experimental lane that %s is refused', (_, parts, change) => {
   edit('node26', change);
   expectRejected(/AssertionError.*node26|strictly deep-equal/, parts);
+});
+
+test('failed rows of the experimental lane pass and are shown', () => {
+  edit('node26', ({ experimentalCompatibility: { lanes } }) => {
+    lanes[0].matrix.pass = false;
+    lanes[0].matrix.rows[4].status = 'FAIL';
+    lanes[0].matrix.rows[5].status = 'NOT RUN';
+  });
+  const { status, stdout, report } = join();
+  expect({ status, pass: report.pass }).toEqual({ status: 0, pass: true });
+  expect(report.turbopack.experimental).toEqual([
+    {
+      node: '26.10.0',
+      pass: false,
+      passedRows: 38,
+      failedRows: ['T05'],
+      notRunRows: ['T06'],
+      strictProduction: true,
+      turbopackAgent: true,
+    },
+  ]);
+  expect(stdout).toMatch(
+    /^::warning title=Experimental Node 26\.10\.0 lane failed::.*"T05"/m,
+  );
+});
+
+test('an experimental lane that passed gives no warning', () => {
+  edit('node26', (report) => {
+    report.experimentalCompatibility.lanes[0].pass = true;
+  });
+  const { status, stdout } = join();
+  expect(status).toBe(0);
+  expect(stdout).not.toMatch(/::warning/);
+});
+
+const NO_ROW = (l) => l.matrix.rows.forEach((row) => (row.status = 'NOT RUN'));
+describe.each(['node22', 'node24', 'node26'])('part %s', (part) => {
+  test.each([
+    [
+      'whose runtime did not start',
+      (l) => {
+        delete l.runtimeNode;
+        NO_ROW(l);
+        l.error = { message: 'exited 127: libatomic.so.1' };
+      },
+      /runtime of the Node \S+ lane did not start: exited 127: libatomic/,
+    ],
+    [
+      'that ran on another Node',
+      (l) => (l.runtimeNode = 'v20.0.0'),
+      /runtime of the Node \S+ lane did not start/,
+    ],
+    ['whose rows did not run', NO_ROW, /no row ran/],
+    ['without rows', (l) => (l.matrix.rows = []), /no row ran/],
+  ])('%s is refused, whatever it claims', (_, change, message) => {
+    edit(part, ({ lanes, experimentalCompatibility }) =>
+      change([...lanes, ...experimentalCompatibility.lanes][0]),
+    );
+    expectRejected(message);
+  });
+});
+
+test('a required lane without a strict production case is refused', () => {
+  edit('node24', (r) => (r.lanes[0].strictProduction.cases = []));
+  expectRejected(/24\.21\.0 lane records no strict production case/);
 });
 
 test.each([

@@ -13,6 +13,7 @@ import fs from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
 
 async function descriptors(pid) {
@@ -331,8 +332,34 @@ export async function withDevHost(t, script, args, observe) {
   }
 }
 
+const REST_MS = 500;
+const REST_DEADLINE_MS = 5000;
+
+/**
+ * The descriptors of a host at rest: the same list for REST_MS. A host that
+ * says it is ready can still be reading files, and a baseline that holds one
+ * of those descriptors is one too high as soon as the read ends.
+ */
+async function restingDescriptors(pid) {
+  const deadline = Date.now() + REST_DEADLINE_MS;
+  let since = Date.now();
+  let current = (await descriptors(pid)).sort();
+  while (Date.now() - since < REST_MS) {
+    const previous = current;
+    await delay(10);
+    current = (await descriptors(pid)).sort();
+    if (isDeepStrictEqual(current, previous)) continue;
+    since = Date.now();
+    assert.ok(
+      since < deadline,
+      `host descriptors never came to rest (before ${JSON.stringify(previous)}, after ${JSON.stringify(current)})`,
+    );
+  }
+  return current;
+}
+
 export async function verifyClientDescriptors(pid, projectDir, runtimeDir) {
-  const baseline = await descriptors(pid);
+  const baseline = await restingDescriptors(pid);
   assert.ok(baseline.includes(runtimeDir), 'baseline includes the live bridge');
   let revision;
   for (let cycle = 1; cycle <= 2; cycle++) {
@@ -355,14 +382,19 @@ export async function verifyClientDescriptors(pid, projectDir, runtimeDir) {
         assert.deepEqual(response.identities.revision, revision);
       }
       const attached = await descriptors(pid);
+      const lists = `(before ${JSON.stringify(baseline)}, attached ${JSON.stringify(attached)})`;
       assert.ok(
         attached.length > baseline.length,
-        `cycle ${cycle}: live fd increase`,
+        `cycle ${cycle}: live fd increase ${lists}`,
       );
       accepted = attached.filter(
         (target) => target.startsWith('socket:[') && !baseline.includes(target),
       );
-      assert.equal(accepted.length, 1, `cycle ${cycle}: new host-side socket`);
+      assert.equal(
+        accepted.length,
+        1,
+        `cycle ${cycle}: new host-side socket ${lists}`,
+      );
     } finally {
       await client.dispose();
     }
@@ -378,7 +410,7 @@ export async function verifyClientDescriptors(pid, projectDir, runtimeDir) {
     }
     assert.ok(
       !released.includes(accepted[0]),
-      `cycle ${cycle}: peer fd released`,
+      `cycle ${cycle}: peer fd released (before ${JSON.stringify(baseline)}, after ${JSON.stringify(released)})`,
     );
     assert.equal(
       released.length,
