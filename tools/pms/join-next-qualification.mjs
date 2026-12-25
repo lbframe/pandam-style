@@ -11,8 +11,8 @@
  * The strict webpack part and the Turbopack parts run on their own, in one
  * local run or in separate CI jobs. This script runs the checks that need more
  * than one of them: the parts belong to one run and tested the same packages,
- * the required Node lanes are all there with every row passed, and each lane
- * matches the strict webpack regression (row T39).
+ * every lane ran, the required Node lanes are all there with every row passed,
+ * and each lane matches the strict webpack regression (row T39).
  *
  * Usage:
  *   PMS_NEXT_QUALIFICATION_RUN=<id> node tools/pms/join-next-qualification.mjs \
@@ -32,6 +32,7 @@ import {
   JOINED_ROWS,
   LANES,
   QUALIFICATION_MATRIX,
+  laneNotRun,
   readJSON,
   sha256,
 } from './qualify-next-semantic-dev.mjs';
@@ -163,6 +164,14 @@ export async function joinNextQualification({
   for (const dir of turbopackDirs) {
     const part = await readJSON(path.join(dir, 'report.json'));
     assert.equal(part.scope, 'pandamstyle-packed-next-semantic-dev-part', dir);
+    // Before the verdict of the part, because it says what went wrong.
+    for (const lane of [
+      ...part.lanes,
+      ...(part.experimentalCompatibility?.lanes ?? []),
+    ]) {
+      const reason = laneNotRun(lane);
+      assert(reason === null, `${dir}: ${reason}`);
+    }
     assert.equal(part.pass, true, dir);
     assert.equal(part.runId, runId, `${dir}: this part is from another run`);
     assert.deepEqual(part.joinedRows, [...JOINED_ROWS], dir);
@@ -291,6 +300,10 @@ export async function joinNextQualification({
     assert.equal(lane.pass, true);
     assert.equal(lane.matrix.pass, true);
     assert.equal(lane.strictProduction.pass, true);
+    assert(
+      lane.strictProduction.cases?.length > 0,
+      `The Node ${lane.node} lane records no strict production case`,
+    );
     await verifyAgentReport(
       lane.turbopackAgent,
       path.join(
@@ -327,8 +340,24 @@ export async function joinNextQualification({
       reportSha256: sha256(semanticBytes),
       toolchain: semanticReport.toolchain,
       performanceFile,
+      experimental: experimentalLanes.map(laneSummary),
     },
     phase10Complete: true,
+  };
+}
+
+/** What a reader of the verdict must know about a lane that decides nothing. */
+function laneSummary({ node, pass, matrix, strictProduction, turbopackAgent }) {
+  const ids = (status) =>
+    matrix.rows.filter((row) => row?.status === status).map(({ id }) => id);
+  return {
+    node,
+    pass,
+    passedRows: ids('PASS').length,
+    failedRows: ids('FAIL'),
+    notRunRows: ids('NOT RUN'),
+    strictProduction: strictProduction.pass,
+    turbopackAgent: turbopackAgent.pass,
   };
 }
 
@@ -372,6 +401,13 @@ async function main([output, ownerDir, webpackDir, ...turbopackDirs]) {
   console.log(
     JSON.stringify({ pass: report.pass, error: report.error ?? null }),
   );
+  // A GitHub annotation: the run stays green, and its page shows the failure.
+  for (const { node, pass, ...result } of report.turbopack?.experimental ?? [])
+    if (!pass)
+      console.log(
+        `::warning title=Experimental Node ${node} lane failed::` +
+          JSON.stringify(result),
+      );
 }
 
 if (

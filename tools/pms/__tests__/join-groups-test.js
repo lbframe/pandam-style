@@ -56,6 +56,8 @@ fs.mkdirSync(output, { recursive: true });
 if (!reports.some((text) => text.includes('no-report')))
   fs.writeFileSync(output + '/report.json', JSON.stringify({
     parts, run: process.env.PMS_NEXT_QUALIFICATION_RUN }));
+if (reports.some((text) => text.includes('warned')))
+  console.log('{}\\n::warning title=lane::T05\\nother');
 if (reports.some((text) => text.includes('killed'))) process.kill(process.pid, 'SIGKILL');
 if (reports.some((text) => text.includes('rejected'))) process.exit(1);
 `,
@@ -353,6 +355,17 @@ describe('the joined verdict', () => {
     expect(result.summary.skippedSteps.sort()).toEqual(
       ['next-qualification', part].sort(),
     );
+  });
+
+  test('the job shows the warnings of the joined step, and nothing else of it', () => {
+    fs.writeFileSync(
+      path.join(evidence(groupOf(PARTS[1])), PARTS[1], 'report.json'),
+      JSON.stringify('warned'),
+    );
+    const { status, stdout } = join();
+    expect(status).toBe(0);
+    expect(stdout).toMatch(/^::warning title=lane::T05$/m);
+    expect(stdout).not.toMatch(/other/);
   });
 
   test.each([
