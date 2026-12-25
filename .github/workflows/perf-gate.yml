@@ -136,7 +136,7 @@ jobs:
           } | tee "$PERF_ROOT/results/host-start.txt"
 
       - name: Check out the harness (the commit of this workflow)
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           path: harness
           # The gate reads the budgets from Git history, and the workloads are
@@ -146,14 +146,14 @@ jobs:
 
       - name: Check out the baseline
         if: env.NEED_BASELINE == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.baseline_ref }}
           path: baseline
           persist-credentials: false
 
       - name: Check out the candidate
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.candidate_ref }}
           path: candidate
