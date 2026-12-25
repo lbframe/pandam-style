@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compiler (AG-07.2, #24, #331): `candidate.read` returns `null` for the
+  `codeSha256` and `mapSha256` of every module. They could follow the value of a
+  private token, and `payloadDigest` with them.
 - Compiler (AG-08.1, #26): `extend.request` checks a structured request for a
   missing design-system word under `consult`. `extend.propose` checks it again
   under the host-issued `extend-design-system` grant and returns a decision.
