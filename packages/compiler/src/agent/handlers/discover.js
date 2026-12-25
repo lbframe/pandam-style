@@ -47,7 +47,7 @@ const C = fs.constants;
  * descriptor. `status` is `absent`, `not-regular`, `too-large`, `unreadable`
  * or `observed`. A FIFO or a device is never read (`O_NONBLOCK`, then `fstat`).
  */
-function readRegular(file, limit, { follow }) {
+export function readRegular(file, limit, { follow }) {
   let fd;
   try {
     fd = fs.openSync(
@@ -106,7 +106,7 @@ function ancestorsOf(dir) {
 }
 
 /** The nearest installed manifest, shared by discovery and standalone open. */
-function observePackageVersion(dirs, name) {
+export function observePackageVersion(dirs, name) {
   for (const [ancestor, dir] of dirs.entries()) {
     const manifest = readJsonObject(
       path.join(dir, 'node_modules', name, 'package.json'),
@@ -151,7 +151,7 @@ function versionsFact(project) {
 const configFileName = (role, extension) => `${role}.config.${extension}`;
 
 /** The config files that exist, by their closed names. */
-function configFiles(project) {
+export function configFiles(project) {
   const files = [];
   for (const role of DISCOVER_CONFIG_ROLES) {
     for (const extension of DISCOVER_CONFIG_EXTENSIONS) {

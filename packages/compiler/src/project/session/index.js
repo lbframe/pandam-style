@@ -120,6 +120,7 @@ import {
   designDeclarationFile,
   withDesignSystemCssIdentity,
 } from '../../artifacts/metadata/artifact-set';
+import { consumerViewOf } from '../../design-system/registry/consumer-view';
 import {
   candidateDomainOf,
   manifestDocumentOf,
@@ -427,6 +428,17 @@ function resolvePublishVariant(name) {
 const publishesDelta = (variant) => variant !== 'session_full_publish';
 const usesIncrementalCss = (variant) =>
   variant === 'session_incremental_publish_css';
+
+// What the shared-definition impact graph never follows (AG-09.1).
+const UNFOLLOWED_DEPENDENCIES = Object.freeze([
+  'conditions-not-followed',
+  'property-domains-not-followed',
+  'css-cascade-not-followed',
+  'local-composition-not-followed',
+  'bundler-not-followed',
+  'runtime-selection-not-followed',
+  'non-consumer-definitions-not-followed',
+]);
 
 export function createProjectSession(config, isolatedInputs) {
   const graphContext = createModuleGraphContext();
@@ -4965,6 +4977,16 @@ export function createProjectSession(config, isolatedInputs) {
       return state.designSystemCurrent ? state.designSystem.snapshot : null;
     },
 
+    /**
+     * Target facts of the CSS that the whole revision emits, or null before
+     * target evaluation. `check`, the build report and the manifest read the
+     * same evaluation, so an answer that left a definition out would name it
+     * by comparison.
+     */
+    _targetFacts() {
+      return state.active?.targetFacts ?? null;
+    },
+
     _currentCompilationFingerprint() {
       return state.designSystemCurrent ? state.designSystem.compilation : null;
     },
@@ -5240,7 +5262,16 @@ export function createProjectSession(config, isolatedInputs) {
       return { analysed, removed: active?.removedFiles ?? new Set() };
     },
 
-    _semanticUsagePage(unit, consumerUnits, { offset, limit }) {
+    /**
+     * Compiler sites of `unit`. `publicEntities` (unit -> public identity)
+     * selects the shared-definition scope, which adds the definitions reached
+     * from the unit and their sites.
+     */
+    _semanticUsagePage(
+      unit,
+      consumerUnits,
+      { offset, limit, publicEntities = null },
+    ) {
       const { active } = state;
       const { stage, known, unknown } = auditListOf(active);
       const entries = [];
@@ -5253,7 +5284,56 @@ export function createProjectSession(config, isolatedInputs) {
       if (stage === 'analysed' && unknown.length > 0)
         limitations.push('files-not-analysed');
 
-      const kind = unit?.slice(0, unit.indexOf(':'));
+      const affected = new Map(unit == null ? [] : [[unit, null]]);
+      if (publicEntities != null) {
+        if (unit != null) {
+          const { dependents, themed } = consumerViewOf(
+            state.designSystem,
+            state.config.engineOptions,
+          );
+          // Map iteration also visits the units added below.
+          for (const input of affected.keys()) {
+            // The token reads of a theme are resolved in that theme. Following
+            // inheritance from it would restore a remap its child shadows.
+            if (unit.startsWith('token:') && input.startsWith('theme:'))
+              continue;
+            for (const dependent of dependents.get(input) ?? []) {
+              if (!affected.has(dependent)) affected.set(dependent, input);
+            }
+          }
+          // A token that a theme resolves to a reached one changes under that
+          // theme: its recipes and call sites follow, its base readers do not.
+          const under = new Map();
+          for (const input of affected.keys()) {
+            for (const token of themed.get(input) ?? []) {
+              if (!affected.has(token) && !under.has(token))
+                under.set(token, input);
+            }
+          }
+          for (const [token, input] of under) affected.set(token, input);
+          for (const token of under.keys()) {
+            for (const dependent of dependents.get(token) ?? []) {
+              if (dependent.startsWith('recipe:') && !affected.has(dependent))
+                affected.set(dependent, token);
+            }
+          }
+        }
+        for (const [dependent, from] of affected) {
+          if (dependent === unit) continue;
+          if (total >= offset && entries.length < limit) {
+            entries.push({
+              kind: 'definition',
+              via: publicEntities.get(dependent),
+              from: publicEntities.get(from),
+            });
+          }
+          total++;
+        }
+      }
+
+      const kinds = new Set(
+        [...affected.keys()].map((used) => used.slice(0, used.indexOf(':'))),
+      );
       let unresolved = false;
       let unmapped = false;
       let failed = known.some((entry) => entry.failed);
@@ -5272,39 +5352,51 @@ export function createProjectSession(config, isolatedInputs) {
           failed = true;
           continue;
         }
-        // Any entity of this kind may be the one behind such a reference.
-        if (owner?.contribution?.unresolvedKinds.includes(kind))
-          unresolved = true;
-        if (unit == null || !owner?.semanticUnits.includes(unit)) continue;
-        const file = path.relative(state.config.rootDir, absolute);
-        const sites = owner.contribution?.semanticUseSites?.get(unit);
+        // Any entity of these kinds may be the one behind such a reference.
         if (
-          owner.sourceHash == null ||
-          sites == null ||
-          path.isAbsolute(file) ||
-          file.split(path.sep)[0] === '..' ||
-          file.includes('\\')
-        ) {
-          unmapped = true;
-          continue;
-        }
-        const first = Math.max(offset - total, 0);
-        const count = limit - entries.length;
-        if (first < sites.size && count > 0) {
-          const ordered = [...sites.values()].sort((a, b) => a.start - b.start);
-          for (const region of ordered.slice(first, first + count)) {
-            entries.push({
-              file: file.split(path.sep).join('/'),
-              sourceDigest: owner.sourceHash,
-              region: { ...region },
-            });
+          owner?.contribution?.unresolvedKinds.some((kind) => kinds.has(kind))
+        )
+          unresolved = true;
+        const file = path.relative(state.config.rootDir, absolute);
+        for (const used of owner?.semanticUnits ?? []) {
+          if (!affected.has(used)) continue;
+          const sites = owner.contribution?.semanticUseSites?.get(used);
+          if (
+            owner.sourceHash == null ||
+            sites == null ||
+            path.isAbsolute(file) ||
+            file.split(path.sep)[0] === '..' ||
+            file.includes('\\')
+          ) {
+            unmapped = true;
+            continue;
           }
+          const first = Math.max(offset - total, 0);
+          const count = limit - entries.length;
+          if (first < sites.size && count > 0) {
+            const ordered = [...sites.values()].sort(
+              (a, b) => a.start - b.start,
+            );
+            for (const region of ordered.slice(first, first + count)) {
+              entries.push({
+                ...(publicEntities == null
+                  ? {}
+                  : { kind: 'usage-site', via: publicEntities.get(used) }),
+                file: file.split(path.sep).join('/'),
+                sourceDigest: owner.sourceHash,
+                region: { ...region },
+              });
+            }
+          }
+          total += sites.size;
         }
-        total += sites.size;
       }
       if (failed) limitations.push('failed-files');
       if (unmapped) limitations.push('unmapped-sites');
       if (unresolved) limitations.push('unresolved-references');
+      // Constant for the scope: none depends on whether the project has such a
+      // dependency, so the answer does not reveal a non-consumer definition.
+      if (publicEntities != null) limitations.push(...UNFOLLOWED_DEPENDENCIES);
       const completeness =
         unit == null || stage !== 'analysed'
           ? 'unknown'

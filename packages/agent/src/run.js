@@ -28,6 +28,11 @@ async function disposeWithin(dispose) {
   }
 }
 
+// A failed validation is a verdict too, and an invalid project can be audited.
+const recordsVerdict = ({ outcome, result }) =>
+  outcome === 'success' ||
+  (outcome === 'constraint-violation' && result?.document?.ok === false);
+
 export async function runInvocation(invocation, { signal, envelope, log }) {
   let workspace;
   let disposal;
@@ -48,6 +53,7 @@ export async function runInvocation(invocation, { signal, envelope, log }) {
     if (invocation.standalone) grants.push('load-config');
     if (invocation.standalone && invocation.materialize)
       grants.push('materialize-audit');
+    if (invocation.install) grants.push('mutate-sources');
     const capability = workspace.mintCapability({ grants });
     const frame = { ...invocation.frame, input: input.value };
     if (invocation.step != null) {
@@ -63,9 +69,19 @@ export async function runInvocation(invocation, { signal, envelope, log }) {
       if (invocation.bindRevision && isObject(frame.input))
         frame.input = { ...frame.input, rev: step.identities.revision };
     }
-    const requestedSignal = await signal();
+    let requestedSignal = await signal();
     if (invocation.deadline != null)
       deadline = setTimeout(dispose, invocation.deadline);
+    if (invocation.check != null) {
+      // The audit frame keeps this revision, and its owner checks it again.
+      const rev = frame.input?.rev;
+      const checked = await workspace.dispatch(
+        { ...invocation.check, input: rev == null ? {} : { rev } },
+        { capability, signal: requestedSignal },
+      );
+      if (!recordsVerdict(checked)) return checked;
+      requestedSignal = await signal();
+    }
     return workspace.dispatch(frame, { capability, signal: requestedSignal });
   }
 
