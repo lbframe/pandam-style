@@ -65,10 +65,10 @@ function withHelpers(file, found = new Set()) {
 }
 
 test('a suite that measures time or sends signals runs in band', () => {
-  // The elapsed time between two readings, a process sent a signal, or a fixed
-  // wait for something else to settle, in the suite or in one of its helpers.
+  // A clock reading, a process sent a signal, or a fixed wait for something
+  // else to settle, in the suite or in one of its helpers.
   const sensitive =
-    /(?:Date|performance)\.now\(\) - |hrtime|\.kill\(|setTimeout\((?:\(\) =>|resolve\b|$)|\b(?:sleep|tick|settle|delay)\(/m;
+    /(?:Date|performance)\.now\(|hrtime|monitorEventLoopDelay|\.kill\(|killSignal|(?<!jest\.)setTimeout\(|AbortSignal\.timeout\(|Atomics\.wait|\b(?:sleep|tick|settle|delay|wait\w*)\(/;
   expect(
     compilerSuites(ROOT).filter((suite) =>
       [...withHelpers(path.join(ROOT, suite))].some((file) =>
