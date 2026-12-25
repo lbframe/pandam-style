@@ -320,7 +320,8 @@ by index and the exact revision. An oversized record can be read with
 `records.read` at its `usage-site` address.
 
 `complete` means the direct compiler sites for a supported entity in the
-analysed coverage are available. `partial` includes only the independently
+analysed coverage are available, and that no analysed file holds an unresolved
+reference that could reach the entity. `partial` includes only the independently
 analysed, mapped sites when files fail or evidence is missing. `unknown`
 means the entity kind is untracked or analysis did not run. `limitations`
 names the coverage gaps, and an empty page in `partial` or `unknown` does
@@ -328,6 +329,31 @@ not establish absence of usages. Private and absent entity addresses have the
 same refusal. A file that references an entity outside the consumer projection
 is reported exactly like a file that failed analysis, as in `query.usages`: it
 contributes no site and adds `failed-files`. Impact performs no validation, live source reads or writes.
+
+`unresolved-references` means that an analysed file refers to a design-system
+binding in a form the compiler accepts without resolving it to an entity. Such
+a file can still validate after the entity is deleted, and the application then
+fails at run time. The page is `partial`, lists no site for that
+reference, and an empty one does not show that the entity is unused: search the
+sources for `recipes`, `themes`, `patterns` or `token` before you delete or
+rename it. The forms include destructuring (`const { button } = recipes`), a
+computed name (`recipes[name]`), an optional call (`recipes.button?.()`), any
+use as a value (`Object.values(themes)`, `list.map(token)`), an export of the
+imported binding (`export { themes }`), an alias the compiler does not follow,
+and a literal `import()` or `require()` of the generated module or a relay of
+it.
+
+The limitation applies to the entity kinds that the reference can reach: a
+destructured `recipes` limits every recipe and no token. A destructured
+namespace and a dynamically loaded module limit each kind they expose. Direct
+calls, `const` aliases with resolved uses, `export { recipes } from`, and
+references erased with the types add no limitation. Write
+`recipes.button(...)`, `themes.dark`, `patterns.stack(...)` and `token('...')`
+directly to keep the page `complete`. `query.usages` does not report this
+limitation, so its `unused` state is not proof of absence either.
+
+A module loaded through a renamed or optional `require` is outside the coverage
+graph, and impact does not report it.
 
 This scope excludes transitive effects through other definitions, local
 declaration and composition use graphs, bundler reachability, runtime
