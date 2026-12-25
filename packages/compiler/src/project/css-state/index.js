@@ -94,6 +94,23 @@ function digestOfRuleText(ltr, rtl) {
   return `${h}:${ltr.length}:${rtl == null ? -1 : rtl.length}`;
 }
 
+/** Whether two compilations of one file contributed the same rules. */
+function sameRules(a, b) {
+  return (
+    a.length === b.length &&
+    a.every(([className, styleObj, priority], i) => {
+      const [otherName, other, otherPriority] = b[i];
+      const keys = Object.keys(styleObj);
+      return (
+        className === otherName &&
+        priority === otherPriority &&
+        keys.length === Object.keys(other).length &&
+        keys.every((key) => styleObj[key] === other[key])
+      );
+    })
+  );
+}
+
 /**
  * @param config the aggregator's own config object, passed straight through so
  *        the two cannot disagree about layers, legacy classname order, RTL
@@ -104,9 +121,29 @@ export function createCssState(config) {
   const transform = transformRuleEntry;
 
   /** className -> record. */
-  const records = new Map();
+  let records = new Map();
   /** file -> Set<className> */
-  const ownerIndex = new Map();
+  let ownerIndex = new Map();
+  /**
+   * file -> the rule list this state last applied for it.
+   *
+   * The state records what it has applied, so what is left to apply is a
+   * comparison with the revision being published and not a claim made by that
+   * revision. A revision can be validated or prepared and never published; its
+   * recompilations reach this state with the next publication, whichever
+   * revision that is. A compilation always produces a new list, so identity
+   * answers "same contribution?" with one lookup per file and no rule work, and
+   * the rules themselves are compared only for a file that was compiled again.
+   */
+  let applied = new Map();
+  /**
+   * Takes back the last `apply`, or null once `commit` has accepted it.
+   *
+   * This state describes the PUBLISHED stylesheet. A publication can still be
+   * refused after its stylesheet was derived, and an attempt that never reached
+   * the output directory must not become what the next one is compared with.
+   */
+  let undo = null;
   /** The sorted array. */
   let ordered = [];
   /** The current constant-substitution table, and a digest of its identity. */
@@ -449,8 +486,10 @@ export function createCssState(config) {
    * Fallbacks are counted and named so an unmodelled input stays visible.
    */
   const rebuildAll = (fileRules, designSystemRules, reason) => {
-    records.clear();
-    ownerIndex.clear();
+    // New containers, never cleared ones: `undo` still holds the previous ones.
+    records = new Map();
+    ownerIndex = new Map();
+    applied = new Map();
     ordered = [];
     logicalFloatCount = 0;
     identityViolation = null;
@@ -477,6 +516,7 @@ export function createCssState(config) {
         if (styleObj?.constKey != null && styleObj?.constVal != null) continue;
         addOwner(file, className, styleObj, priority, true);
       }
+      applied.set(file, rules);
     }
     // One sort, not one insertion per rule. Inserting 10,000 rules into a
     // growing array one at a time is quadratic and would make the FALLBACK
@@ -486,6 +526,71 @@ export function createCssState(config) {
     totals.lastFallbackReason = reason;
     groups = [];
     lastCss = null;
+  };
+
+  // ----------------------------------------------------------- taking back ----
+
+  /** Before a rebuild, which replaces every container and mutates none. */
+  const undoOfRebuild = () => {
+    const before = {
+      records,
+      ownerIndex,
+      applied,
+      ordered,
+      logicalFloatCount,
+      identityViolation,
+      currentConsts,
+      constSig,
+      designSystemRuleKeys,
+    };
+    return () => {
+      ({
+        records,
+        ownerIndex,
+        applied,
+        ordered,
+        logicalFloatCount,
+        identityViolation,
+        currentConsts,
+        constSig,
+        designSystemRuleKeys,
+      } = before);
+    };
+  };
+
+  /** Before an incremental update of `files`. O(the update), not O(project). */
+  const undoOfUpdate = (files) => {
+    const constsBefore = currentConsts;
+    const designSystemBefore = designSystemRuleKeys;
+    const filesBefore = files.map((file) => [file, applied.get(file)]);
+    return () => {
+      identityViolation = null;
+      currentConsts = constsBefore;
+      // Every changed owner leaves before any returns, so a rule that moved
+      // between two of them never has two descriptions at once.
+      for (const [file] of filesBefore) dropOwner(file);
+      updateDesignSystemOwner(
+        [...designSystemBefore].map(([className, { styleObj, priority }]) => [
+          className,
+          styleObj,
+          priority,
+        ]),
+      );
+      for (const [file, rules] of filesBefore) {
+        if (rules === undefined) {
+          applied.delete(file);
+        } else {
+          setFile(file, rules);
+          applied.set(file, rules);
+        }
+      }
+    };
+  };
+
+  const rollBack = () => {
+    const takeBack = undo;
+    undo = null;
+    takeBack?.();
   };
 
   // ------------------------------------------------------------ serialize ----
@@ -662,31 +767,28 @@ export function createCssState(config) {
 
   return {
     /**
-     * Brings the state to the revision being published.
+     * Brings the state to the revision being published. The caller confirms the
+     * publication with `commit`; without it the next call starts again from the
+     * stylesheet that is still published.
      *
-     * @param fileRules        every covered file's contribution, for a rebuild.
+     * The delta is derived here, from the contributions this state already
+     * holds, and is not a parameter: the revisions between two publications
+     * are not visible to the caller's last revision, so a list of "files
+     * recompiled this revision" omits the work of every one that was skipped.
+     *
+     * @param fileRules        every covered file's current contribution. It
+     *                         decides both what changed and who still owns
+     *                         rules: a file stops owning them by DELETION, by
+     *                         leaving the covered set, or by failing to
+     *                         compile, and in each case it is absent here.
      * @param designSystemRules the design system's injected rules. Their
      *                         owner is diffed incrementally when the constant
      *                         substitution table is stable.
-     * @param changedFiles     files recompiled this revision, and their NEW
-     *                         contributions. `undefined` forces a rebuild.
-     * @param liveOwners       every file that currently owns a contribution.
-     *                          This, not a list of departures, is what decides
-     *                          ownership: a file stops owning a rule by DELETION,
-     *                          by leaving the covered set, or by failing to
-     *                          compile, and a list of the first of those misses
-     *                          the other two. Anything the state knows about that
-     *                          is not here is retired.
      * @param fallback         `true`, or a reason string, to rebuild.
      */
-    apply({
-      fileRules,
-      designSystemRules,
-      changedFiles,
-      liveOwners,
-      fallback = null,
-    }) {
+    apply({ fileRules, designSystemRules, fallback = null }) {
       const start = perfNow();
+      rollBack();
       revision = {
         rulesAdded: 0,
         rulesRemoved: 0,
@@ -694,10 +796,8 @@ export function createCssState(config) {
         orderInserted: 0,
         orderRemoved: 0,
       };
-      if (identityViolation != null) {
+      if (identityViolation != null)
         fallback = fallback ?? 'css-rule-identity-violated';
-        identityViolation = null;
-      }
       let nextConsts = null;
       if (fallback == null && designSystemRules != null && constSig != null) {
         const { constantRules } = splitConstantRules(designSystemRules);
@@ -705,38 +805,58 @@ export function createCssState(config) {
         if (nextConsts.sig !== constSig)
           fallback = 'design-system-constant-set';
       }
-      const mustRebuild =
-        fallback != null ||
-        changedFiles == null ||
-        constSig == null ||
-        currentConsts == null;
-      if (mustRebuild) {
+      if (fallback != null || constSig == null) {
         const reason = fallback ?? 'initial';
-        rebuildAll(fileRules ?? new Map(), designSystemRules, reason);
+        undo = undoOfRebuild();
+        rebuildAll(fileRules, designSystemRules, reason);
         count('css_full_fallback', 1);
         return { fallback: true, reason, ns: perfNow() - start };
       }
+
+      // Retire every file that no longer contributes. O(files), not O(rules):
+      // a project that did not change pays one lookup per file and no rule
+      // work at all.
+      const retired = [];
+      for (const file of applied.keys())
+        if (!fileRules.has(file)) retired.push(file);
+      const changed = [];
+      for (const [file, rules] of fileRules) {
+        const before = applied.get(file);
+        if (before === rules) continue;
+        // Compiled again into what is already published: an edit that a later
+        // revision took back, for one.
+        if (before !== undefined && sameRules(before, rules))
+          applied.set(file, rules);
+        else changed.push(file);
+      }
+      undo = undoOfUpdate([...changed, ...retired]);
 
       if (nextConsts != null) currentConsts = nextConsts.constsMap;
       updateDesignSystemOwner(designSystemRules ?? []);
-      for (const [file, rules] of changedFiles) setFile(file, rules);
+      for (const file of changed) {
+        const rules = fileRules.get(file);
+        setFile(file, rules);
+        applied.set(file, rules);
+      }
       if (identityViolation != null) {
         const reason = 'css-rule-identity-violated';
-        rebuildAll(fileRules ?? new Map(), designSystemRules, reason);
+        rollBack();
+        undo = undoOfRebuild();
+        rebuildAll(fileRules, designSystemRules, reason);
         count('css_full_fallback', 1);
         return { fallback: true, reason, ns: perfNow() - start };
       }
 
-      // Retire every owner that is not live any more. O(owners), not O(rules):
-      // a project that did not change pays one Set lookup per file and no rule
-      // work at all.
-      if (liveOwners != null) {
-        for (const owner of [...ownerIndex.keys()]) {
-          if (owner === DESIGN_SYSTEM_OWNER) continue;
-          if (!liveOwners.has(owner)) dropOwner(owner);
-        }
+      for (const file of retired) {
+        dropOwner(file);
+        applied.delete(file);
       }
       return { fallback: false, reason: null, ns: perfNow() - start };
+    },
+
+    /** The publication this state was last brought to is on disk. */
+    commit() {
+      undo = null;
     },
 
     serialize,

@@ -12,6 +12,10 @@ import {
   AGENT_PROTOCOL_VERSION,
   createWorkspaceBinding,
 } from '@pandamstyle/compiler/agent/client';
+import {
+  collectOperationReference,
+  referenceBytes,
+} from './operation-catalog.mjs';
 
 const REPO = new URL('../../', import.meta.url);
 const MANIFEST = new URL(
@@ -28,42 +32,16 @@ export async function buildOperationReference() {
   // An unbound workspace serves protocol.operations from the local compiler.
   const binding = createWorkspaceBinding({ projectDir: fileURLToPath(REPO) });
   try {
-    const records = [];
-    let input = {};
-    for (;;) {
-      const response = await binding.dispatch({
-        operation: 'protocol.operations',
-        protocolVersion: AGENT_PROTOCOL_VERSION,
-        view: 'detail',
-        input,
-      });
-      if (response.outcome !== 'success' || response.withheld.length !== 0)
-        throw new Error('The local operation catalog is incomplete.');
-
-      const { protocol, protocolVersion, limits, page } = response.result;
-      const { truncated, nextOffset, offset, limit, total } = response.page;
-      if (offset !== records.length)
-        throw new Error('The local operation catalog skipped records.');
-      records.push(...page.records);
-      if (!truncated) {
-        if (records.length !== total)
-          throw new Error('The local operation catalog ended early.');
-        return {
-          compilerVersion,
-          protocol,
-          protocolVersion,
-          stringLengthUnit: limits.stringLengthUnit,
-          operations: records
-            .filter(({ status }) => status === 'implemented')
-            .map(({ availability: _availability, ...operation }) => operation),
-        };
-      }
-      if (nextOffset <= offset || nextOffset !== records.length)
-        throw new Error(
-          'The local operation catalog did not advance correctly.',
-        );
-      input = { page: { offset: nextOffset, limit } };
-    }
+    return await collectOperationReference(
+      (input) =>
+        binding.dispatch({
+          operation: 'protocol.operations',
+          protocolVersion: AGENT_PROTOCOL_VERSION,
+          view: 'detail',
+          input,
+        }),
+      compilerVersion,
+    );
   } finally {
     await binding.dispose();
   }
@@ -71,7 +49,7 @@ export async function buildOperationReference() {
 
 export async function syncOperationReference(destination, { check }) {
   const reference = await buildOperationReference();
-  const expected = Buffer.from(JSON.stringify(reference, null, 2) + '\n');
+  const expected = referenceBytes(reference);
   if (check) {
     const actual = await readFile(destination).catch((error) => {
       if (error.code !== 'ENOENT') throw error;

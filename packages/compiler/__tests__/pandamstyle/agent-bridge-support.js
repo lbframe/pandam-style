@@ -211,17 +211,29 @@ async function rawAuthenticated(runtimeDir, name) {
 }
 
 /** Starts a child-process owner; resolves with its first JSON line. */
-function startChildOwner(project, runtimeDir, mode = 'bridge') {
+function startChildOwner(project, runtimeDir, mode = 'bridge', gatedWorker) {
   const child = spawn(
     process.execPath,
-    [path.join(__dirname, 'agent-bridge-owner.cjs'), project, runtimeDir, mode],
-    { stdio: ['ignore', 'pipe', 'pipe'] },
+    [
+      path.join(__dirname, 'agent-bridge-owner.cjs'),
+      project,
+      runtimeDir,
+      mode,
+      ...(gatedWorker == null ? [] : [gatedWorker]),
+    ],
+    gatedWorker == null
+      ? { stdio: ['ignore', 'pipe', 'pipe'] }
+      : {
+          stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+          env: { ...process.env, TMPDIR: path.dirname(gatedWorker) },
+        },
   );
-  onCleanup(() => {
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  onCleanup(async () => {
     if (child.exitCode == null && child.signalCode == null)
       child.kill('SIGKILL');
+    if (gatedWorker != null && child.pid != null) await exited;
   });
-  const exited = new Promise((resolve) => child.once('exit', resolve));
   return new Promise((resolve, reject) => {
     let text = '';
     let stderr = '';
