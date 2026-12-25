@@ -34,7 +34,9 @@ import {
   AUDIT_ARTIFACT,
   AUDIT_ARTIFACT_EVIDENCE,
   AUDIT_OUTPUT,
+  AUDIT_PLAN_MAX_SELECTIONS,
   AUDIT_RECEIPT,
+  AUDIT_STEPS,
   CANONICAL_AUDIT,
   CANONICAL_AUDIT_EVIDENCE,
   arr,
@@ -48,6 +50,10 @@ import {
   DISCOVER_OUTPUT,
   ENTITY_SELECTOR,
   enumOf,
+  EXTENSION_DIGEST,
+  EXTENSION_REQUEST,
+  EXTENSION_REVIEW_REASON,
+  EXTENSION_UNRESOLVED,
   IDENTITIES_OUTPUT,
   int,
   nullable,
@@ -368,6 +374,7 @@ export const WORKSPACE_OPERATIONS = Object.freeze([
   'session.attach',
   'session.open',
   'discover',
+  'audit.plan',
 ]);
 
 /**
@@ -440,6 +447,7 @@ const PLAN_OUTPUT = obj({
   planDigest: { type: 'string', format: 'sha256' },
   page: AGENT_PAGE,
 });
+const AUDIT_STEP_SELECTOR = str(BOUNDS.operationName, { minLength: 1 });
 
 const VIEW_LIMITS = obj({
   maxResponseBytes: int(1),
@@ -1194,36 +1202,63 @@ const ENTRIES = [
     retry: NEVER,
   }),
   sessionEntry({
-    name: 'extend.propose',
-    status: 'planned',
+    name: 'extend.request',
+    status: 'implemented',
     owner: 'AG-08.1 #26',
     summary:
-      'Proposes a design-system extension under the definition policy, with a proposal id and digest. Writes nothing.',
+      'Checks a structured request for an additive design-system extension against the current consumer vocabulary. Returns a revision-bound request digest and readiness or an unresolved reason. Writes nothing.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [{ kind: 'computes' }, { kind: 'reads-registry' }],
+    input: obj({ rev: REVISION_INPUT, request: EXTENSION_REQUEST }),
+    output: obj({
+      requestDigest: EXTENSION_DIGEST,
+      decision: oneOf(obj({ status: constant('ready') }), EXTENSION_UNRESOLVED),
+    }),
+    errors: [...REVISION_IDENTITY_ERRORS, DESIGN_SYSTEM_UNAVAILABLE],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'extend.propose',
+    status: 'implemented',
+    owner: 'AG-08.1 #26',
+    summary:
+      'Rechecks the exact extension request and proposes it as an unverified design change, or records why it remains unresolved. Writes nothing.',
+    requires: {
+      grant: 'extend-design-system',
+      binding: 'session',
+      revision: 'current',
+    },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [{ kind: 'computes' }, { kind: 'reads-registry' }],
     input: obj({
       rev: REVISION_INPUT,
-      request: obj({
-        kind: enumOf([
-          'token',
-          'recipe',
-          'variant',
-          'pattern',
-          'condition',
-          'theme',
-        ]),
-        name: str(256, { minLength: 1 }),
-        rationale: str(2048),
-      }),
+      request: EXTENSION_REQUEST,
+      requestDigest: EXTENSION_DIGEST,
+      unresolvedReason: EXTENSION_REVIEW_REASON,
     }),
     output: obj({
-      proposalId: str(128),
-      proposalDigest: { type: 'string', format: 'sha256' },
-      page: AGENT_PAGE,
+      requestDigest: EXTENSION_DIGEST,
+      decision: oneOf(
+        obj({
+          status: constant('proposed'),
+          proposalDigest: EXTENSION_DIGEST,
+          verification: constant('pending'),
+        }),
+        EXTENSION_UNRESOLVED,
+      ),
     }),
     errors: [
       ...REVISION_IDENTITY_ERRORS,
-      contract('constraint-violation', null, ['policy-refused']),
+      DESIGN_SYSTEM_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'extension-request-mismatch',
+        'blank-review-reason',
+      ]),
     ],
     retry: SAFE,
   }),
@@ -1435,6 +1470,63 @@ const ENTRIES = [
       ]),
     ],
     retry: NEVER,
+  }),
+  define({
+    name: 'audit.plan',
+    status: 'implemented',
+    owner: 'AG-11.1 #30',
+    summary:
+      'Observes candidate configuration files and unverified advertised owners without connecting or loading config. Empty findings prove no absence. Lists the coverage audit operations with their registry contracts, and reports unconfigured and unsupported selections. Dispatches none of them.',
+    requires: { grant: 'consult', binding: 'none', revision: 'none' },
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'reads-owner-descriptors' },
+      { kind: 'reads-registry' },
+      { kind: 'computes' },
+    ],
+    input: obj(
+      { steps: arr(AUDIT_STEP_SELECTOR, AUDIT_PLAN_MAX_SELECTIONS) },
+      [],
+    ),
+    output: obj({
+      discovery: obj({
+        'config-files': obj({
+          ...DISCOVER_OUTPUT.properties['config-files'].properties,
+          absenceProvesNoConfig: constant(false),
+        }),
+        owners: DISCOVER_OUTPUT.properties.owners,
+      }),
+      steps: arr(
+        obj({
+          operation: enumOf(AUDIT_STEPS),
+          selection: enumOf(['selected', 'unconfigured']),
+          grant: enumOf(GRANTS),
+          effects: arr(
+            obj(
+              {
+                kind: enumOf(EFFECT_KINDS),
+                detail: enumOf(Object.values(EFFECT_DETAILS).flat()),
+                grant: enumOf(GRANTS),
+              },
+              ['kind'],
+            ),
+            EFFECT_KINDS.length,
+          ),
+          preconditions: arr(
+            enumOf(Object.keys(PRECONDITIONS)),
+            Object.keys(PRECONDITIONS).length,
+          ),
+        }),
+        AUDIT_STEPS.length,
+      ),
+      unsupportedSteps: arr(AUDIT_STEP_SELECTOR, AUDIT_PLAN_MAX_SELECTIONS),
+    }),
+    errors: [
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+      ]),
+    ],
+    retry: SAFE,
   }),
   sessionEntry({
     name: 'audit.read',

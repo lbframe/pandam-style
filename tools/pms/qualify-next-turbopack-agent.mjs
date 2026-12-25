@@ -447,6 +447,15 @@ function strictInputs(rev, generationId, root) {
   const candidateId = '00000000-0000-4000-8000-000000000001';
   const proposal = { rev, proposalId: 'qualification', proposalDigest: digest };
   const plan = { planId: 'qualification', planDigest: digest, scope: [] };
+  const extension = {
+    intent: 'qualification',
+    missingConcept: 'qualification',
+    affectedUsages: ['semantic/Shared.jsx'],
+    alternatives: ['qualification'],
+    gapType: 'missing-vocabulary',
+    proposal: { target: { token: 'colors.sample' }, summary: 'qualification' },
+    expectedVerification: ['qualification'],
+  };
   return {
     'protocol.operations': { page: { offset: 0, limit: 1 } },
     'session.status': {},
@@ -484,13 +493,12 @@ function strictInputs(rev, generationId, root) {
     },
     'repair.propose': { rev, diagnostics: [] },
     'repair.apply': { ...proposal, scope: [] },
+    'extend.request': { rev, request: extension },
     'extend.propose': {
       rev,
-      request: {
-        kind: 'token',
-        name: 'colors.sample',
-        rationale: 'qualification',
-      },
+      request: extension,
+      requestDigest: digest,
+      unresolvedReason: null,
     },
     'extend.apply': proposal,
     'session.open': { config: 'next.config.mjs', mode: 'standalone' },
@@ -518,6 +526,9 @@ function strictInputs(rev, generationId, root) {
     'candidate.read': { candidateId, part: 'summary' },
     'candidate.cancel': { candidateId },
     'candidate.discard': { candidateId },
+    'audit.plan': {
+      steps: ['audit.compute', 'install.plan', 'audit.compute'],
+    },
     'audit.read': { rev },
     'audit.read.evidence': { rev },
     'audit.compute': { rev },
@@ -603,6 +614,57 @@ async function verifyImpact(root, reply) {
   assert.deepEqual(limitations, ['unresolved-references']);
 }
 
+async function verifyAuditPlan(root, reply) {
+  assert.equal(reply.outcome, 'success', JSON.stringify(reply.failure));
+  // Static facts are bound to no revision, even with an owner attached.
+  assert.deepEqual(reply.identities, {});
+  const { discovery, steps, unsupportedSteps } = reply.result;
+  const { files, ...configuration } = discovery['config-files'];
+  assert.deepEqual(configuration, {
+    label: 'observed',
+    interpreted: false,
+    absenceProvesNoConfig: false,
+  });
+  const source = await fs.readFile(path.join(root, 'next.config.mjs'));
+  assert.deepEqual(
+    files.find((file) => file.path === 'next.config.mjs'),
+    {
+      path: 'next.config.mjs',
+      role: 'next',
+      status: 'observed',
+      bytes: source.length,
+      sha256: sha256(source),
+    },
+  );
+  const { owners } = discovery;
+  assert.equal(owners.label, 'advertised');
+  assert.equal(owners.verified, false);
+  assert.equal(owners.absenceProvesNoWriter, false);
+  assert.equal(owners.total, 1);
+  assert.equal(owners.entries[0].rootDepth, 0);
+  assert.equal(owners.entries[0].outDir, path.join(root, outputName));
+  assert.deepEqual(
+    steps,
+    [
+      ['audit.read', 'unconfigured'],
+      ['audit.read.evidence', 'unconfigured'],
+      ['audit.compute', 'selected'],
+      ['audit.materialize', 'unconfigured'],
+    ].map(([name, selection]) => {
+      const { requires, effects, preconditions } =
+        inspection.REGISTRY.byName[name];
+      return {
+        operation: name,
+        selection,
+        grant: requires.grant,
+        effects,
+        preconditions: preconditions.map(({ id }) => id),
+      };
+    }),
+  );
+  assert.deepEqual(unsupportedSteps, ['install.plan']);
+}
+
 async function qualifyRegistry(
   root,
   runtimeDir,
@@ -629,7 +691,7 @@ async function qualifyRegistry(
   const registry = inspection.REGISTRY;
   assert.deepEqual(Object.keys(inputs).sort(), [...registry.names].sort());
   const workspaceOnly = new Set(inspection.agentClientSdk.WORKSPACE_OPERATIONS);
-  // These three operations normally stay in the local workspace. Send them to
+  // These operations normally stay in the local workspace. Send them to
   // the same authenticated owner as well to exercise the host binding refusal.
   const wire = await inspection.connectOwner({
     projectDir: root,
@@ -642,6 +704,7 @@ async function qualifyRegistry(
     const observations = [];
     for (const [name, input] of Object.entries(inputs)) {
       let usageEntity;
+      let auditPlan;
       const entry = registry.byName[name];
       assert.equal(inspection.validateSchema(entry.input, input), null, name);
       const request = operation(name, input);
@@ -660,10 +723,18 @@ async function qualifyRegistry(
       } else if (workspaceOnly.has(name)) {
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'binding', name);
+        if (name === 'audit.plan') {
+          auditPlan = await call(request);
+          await verifyAuditPlan(root, auditPlan);
+        }
       } else if (entry.status === 'planned') {
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'planned', name);
-      } else if (entry.requires.grant === 'materialize-audit') {
+      } else if (
+        ['materialize-audit', 'extend-design-system'].includes(
+          entry.requires.grant,
+        )
+      ) {
         assert.equal(reply.outcome, 'denied-access', name);
         assert.equal(reply.failure.reason, 'missing-grant', name);
       } else {
@@ -698,6 +769,10 @@ async function qualifyRegistry(
             [input.entity.address],
           );
         if (name === 'context') verifyContext(input, reply);
+        if (name === 'extend.request') {
+          assert.match(reply.result.requestDigest, /^[a-f0-9]{64}$/, name);
+          assert.deepEqual(reply.result.decision, { status: 'ready' }, name);
+        }
         if (name === 'impact') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           await verifyImpact(root, reply);
@@ -724,6 +799,7 @@ async function qualifyRegistry(
           capability: reply.failure.capability,
         }),
         ...(name === 'diagnostics.compare' && { result: reply.result }),
+        ...(name === 'audit.plan' && { workspace: auditPlan.result }),
         ...(name === 'context' && {
           revision: reply.identities.revision,
           summary: reply.result.summary,

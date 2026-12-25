@@ -687,7 +687,6 @@ export function createProjectSession(config) {
   async function validate(expectedRevision) {
     requireRevision(expectedRevision, 'validate()');
     validated = null;
-    revokeTickets();
     try {
       const value = implementation.validate();
       if (acceptedSnapshots.enabled) {
@@ -700,6 +699,8 @@ export function createProjectSession(config) {
         }
       }
       validated = { revision: revision(), ok: value.ok === true };
+      // Revalidating the same valid revision preserves its ticket.
+      // commitPrepared still checks the candidate digest before publishing.
       if (!validated.ok) revokeTickets();
       return summary(value);
     } catch (error) {
@@ -1555,6 +1556,18 @@ export function createProjectSession(config) {
             return coverage.removed.has(absolute) ? { present: false } : null;
           },
         );
+      }),
+    extensionTargets: (expected, { operation, target, parent }, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, operation);
+        requireCurrentDesignSystem(operation);
+        const snapshot = implementation._currentDesignSystemSnapshot();
+        const hasEntity = (address) =>
+          selectEntity(snapshot, { kind: 'address', address }).rejected == null;
+        return {
+          targetExists: target != null && hasEntity(target),
+          parentExists: parent == null || hasEntity(parent),
+        };
       }),
     describe: (expected, { selector, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
