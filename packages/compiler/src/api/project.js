@@ -27,12 +27,15 @@ import { ownDefinitionOf } from '../design-system/registry/ingress.js';
 import {
   discoveryOf,
   entityRecordsOf,
+  policyRecordsOf,
   selectEntity,
+  selectPolicyEntity,
 } from '../design-system/semantics/projections.js';
 import {
   addressKey,
   kindOfAddress,
 } from '../design-system/semantics/schema.js';
+import { enforcementOf } from '../targets/project.js';
 import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
@@ -1574,7 +1577,7 @@ export function createProjectSession(config) {
         requireRevision(expected, 'describe');
         requireCurrentDesignSystem('describe');
         const snapshot = implementation._currentDesignSystemSnapshot();
-        const selection = selectEntity(snapshot, selector);
+        const selection = selectPolicyEntity(snapshot, selector);
         if (selection.rejected != null) return selection;
         const { index, children, entitiesTotal } = selection;
         const total = 1 + children.length;
@@ -1583,7 +1586,7 @@ export function createProjectSession(config) {
           offset + limit - 1,
         );
         if (offset === 0) indexes.unshift(index);
-        const records = entityRecordsOf(snapshot);
+        const records = policyRecordsOf(snapshot);
         return {
           index,
           entitiesTotal,
@@ -1596,11 +1599,47 @@ export function createProjectSession(config) {
       agentStep(beforeStart, () => {
         requireRevision(expected, 'records.read');
         requireCurrentDesignSystem('records.read');
-        return entityRecordsOf(implementation._currentDesignSystemSnapshot())[
+        return policyRecordsOf(implementation._currentDesignSystemSnapshot())[
           index
         ];
       }),
-    impact: (expected, { selector, offset, limit }, beforeStart) =>
+    cssCapabilities: (expected, { feature, offset, limit }, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'css.capabilities');
+        requireCurrentDesignSystem('css.capabilities');
+        const { targets } = implementation._currentDesignSystemSnapshot();
+        const facts = implementation._targetFacts();
+        // Indexes address the unfiltered revision table: several emitted forms
+        // can share one public feature key.
+        const rows = (facts?.features ?? [])
+          .map((entry, index) => ({ entry, index }))
+          .filter(
+            ({ entry }) => feature === undefined || entry.feature === feature,
+          );
+        const page = rows.slice(offset, offset + limit);
+        return {
+          entries: page.map(({ entry: { enhancement, ...entry } }) => ({
+            ...entry,
+            // Policy kind is enforced data. The author's note is prose.
+            enhancement:
+              enhancement == null ? null : { kind: enhancement.kind },
+          })),
+          indexes: page.map(({ index }) => index),
+          total: rows.length,
+          evaluation:
+            facts == null
+              ? 'not-evaluated'
+              : feature !== undefined && rows.length === 0
+                ? 'not-observed'
+                : 'evaluated',
+          limitations: ['definition-origin-not-reported'],
+          factsDigest: facts?.digest ?? null,
+          resolutionDigest: targets.digest,
+          enforcement: enforcementOf(targets),
+          compatDataVersion: targets.data.compatData.bcd.version,
+        };
+      }),
+    impact: (expected, { selector, scope, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
         requireValidated(expected, 'impact');
         requireCurrentDesignSystem('impact');
@@ -1616,11 +1655,20 @@ export function createProjectSession(config) {
             ? `${kind}:${entity[kind]}`
             : null;
         };
+        const publicEntities =
+          scope === 'shared-definition'
+            ? new Map(
+                records.map((entry, entityIndex) => [
+                  unitOf(entry),
+                  { entityIndex, entityDigest: entry.digest },
+                ]),
+              )
+            : null;
         return {
           ...implementation._semanticUsagePage(
             unitOf(record),
             new Set(records.map(unitOf)),
-            { offset, limit },
+            { offset, limit, publicEntities },
           ),
           entityIndex: index,
           entityDigest: record.digest,

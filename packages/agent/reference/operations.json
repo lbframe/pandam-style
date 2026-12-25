@@ -2603,7 +2603,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -2852,6 +2854,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -4257,7 +4301,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -4506,6 +4552,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -5456,7 +5544,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -5705,6 +5795,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -6691,7 +6823,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -6940,6 +7074,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -7858,7 +8034,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -8107,6 +8285,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -9183,6 +9403,48 @@
                 "required": [
                   "kind",
                   "entityIndex",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "impact-record"
+                  },
+                  "entityIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
+                  "entityIndex",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "css-capability"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "kind",
                   "index"
                 ],
                 "additionalProperties": false
@@ -10969,7 +11231,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -11218,6 +11482,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -12542,7 +12848,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -12791,6 +13099,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -13913,7 +14263,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -14162,6 +14514,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -15490,7 +15884,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -15739,6 +16135,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -17199,7 +17637,7 @@
       "name": "impact",
       "status": "implemented",
       "owner": "AG-09.1 #27",
-      "summary": "Pages direct compiler-resolved source sites for one shared entity, with revision-bound coverage limits.",
+      "summary": "Pages compiler-resolved source sites and, in shared-definition scope, their transitive definition dependencies and coverage limits.",
       "requires": {
         "grant": "consult",
         "binding": "session",
@@ -17651,6 +18089,13 @@
               }
             ]
           },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "direct-compiler-sites",
+              "shared-definition"
+            ]
+          },
           "page": {
             "type": "object",
             "properties": {
@@ -17701,7 +18146,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -17950,6 +18397,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false
@@ -18549,7 +19038,11 @@
             ]
           },
           "scope": {
-            "const": "direct-compiler-sites"
+            "type": "string",
+            "enum": [
+              "direct-compiler-sites",
+              "shared-definition"
+            ]
           },
           "completeness": {
             "type": "string",
@@ -18570,10 +19063,17 @@
                 "files-not-analysed",
                 "failed-files",
                 "unmapped-sites",
-                "unresolved-references"
+                "unresolved-references",
+                "conditions-not-followed",
+                "property-domains-not-followed",
+                "css-cascade-not-followed",
+                "local-composition-not-followed",
+                "bundler-not-followed",
+                "runtime-selection-not-followed",
+                "non-consumer-definitions-not-followed"
               ]
             },
-            "maxItems": 7
+            "maxItems": 14
           }
         },
         "required": [
@@ -18584,6 +19084,1234 @@
           "scope",
           "completeness",
           "limitations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "css.capabilities",
+      "status": "implemented",
+      "owner": "AG-09.1 #27",
+      "summary": "Pages target qualification facts for all the CSS that the validated revision emits, optionally for one feature key. No row names the definition that emits it. Missing evaluation and an unobserved feature are distinct states.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-validated",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "design-system-current",
+          "outcome": "constraint-violation"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "reads-registry"
+        },
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "design-system-unavailable"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": {
+        "kind": "offset",
+        "boundTo": "revision"
+      },
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "feature": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1
+          },
+          "page": {
+            "type": "object",
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              }
+            },
+            "required": [
+              "offset",
+              "limit"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "rev"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "pandamstyle-agent-page"
+              },
+              "list": {
+                "type": "string",
+                "enum": [
+                  "diagnostics",
+                  "diagnostic-comparison",
+                  "candidates",
+                  "affected",
+                  "bootstrap",
+                  "operations",
+                  "audit-entries",
+                  "entities",
+                  "matches",
+                  "usages",
+                  "context",
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
+                ]
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "records": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 256
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "withheld": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "diagnostic"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "candidate"
+                            },
+                            "domain": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category-index"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "category"
+                                    },
+                                    "category": {
+                                      "type": "string",
+                                      "maxLength": 256,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "category"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "const": "from-diagnostic"
+                                    },
+                                    "index": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "list": {
+                                      "type": "string",
+                                      "enum": [
+                                        "expected",
+                                        "fix"
+                                      ]
+                                    },
+                                    "fix": {
+                                      "const": 0
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "index"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "domain",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "affected"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "bootstrap"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "audit-entry"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "entity"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "usage"
+                            },
+                            "entity": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entity",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "usage-site"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "match"
+                            },
+                            "text": {
+                              "type": "string",
+                              "maxLength": 256,
+                              "minLength": 1
+                            },
+                            "filter": {
+                              "type": "object",
+                              "properties": {
+                                "kinds": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "token",
+                                      "recipe",
+                                      "slot",
+                                      "variant",
+                                      "value",
+                                      "condition",
+                                      "theme",
+                                      "pattern"
+                                    ]
+                                  },
+                                  "maxItems": 8
+                                },
+                                "category": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "const": "category-index"
+                                        },
+                                        "index": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "index"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "const": "category"
+                                        },
+                                        "category": {
+                                          "type": "string",
+                                          "maxLength": 256,
+                                          "minLength": 1
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "category"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                "property": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "maxLength": 128,
+                                      "minLength": 1
+                                    },
+                                    "show": {
+                                      "type": "string",
+                                      "enum": [
+                                        "compatible",
+                                        "all"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "key"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "role": {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "minLength": 1
+                                },
+                                "relatedTo": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "const": "index"
+                                        },
+                                        "index": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "index"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "const": "address"
+                                        },
+                                        "address": {
+                                          "oneOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "system": {
+                                                  "const": true
+                                                }
+                                              },
+                                              "required": [
+                                                "system"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "token": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "token"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "recipe": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "recipe"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "recipe": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                },
+                                                "slot": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "recipe",
+                                                "slot"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "recipe": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                },
+                                                "variant": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "recipe",
+                                                "variant"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "recipe": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                },
+                                                "variant": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                },
+                                                "value": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "recipe",
+                                                "variant",
+                                                "value"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "theme": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "theme"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "condition": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "condition"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "pattern": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "pattern"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "property": {
+                                                  "type": "string",
+                                                  "maxLength": 256,
+                                                  "minLength": 1
+                                                }
+                                              },
+                                              "required": [
+                                                "property"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "address"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                "component": {
+                                  "type": "object",
+                                  "properties": {
+                                    "module": {
+                                      "type": "string",
+                                      "maxLength": 256,
+                                      "minLength": 1
+                                    },
+                                    "export": {
+                                      "type": "string",
+                                      "maxLength": 128,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "module"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "deprecation": {
+                                  "type": "string",
+                                  "enum": [
+                                    "include",
+                                    "exclude",
+                                    "only"
+                                  ]
+                                },
+                                "usage": {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "used",
+                                        "unused"
+                                      ]
+                                    },
+                                    "file": {
+                                      "type": "string",
+                                      "maxLength": 4096,
+                                      "minLength": 1
+                                    }
+                                  },
+                                  "required": [
+                                    "state"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [],
+                              "additionalProperties": false
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-item"
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "candidate-record"
+                            },
+                            "part": {
+                              "type": "string",
+                              "enum": [
+                                "diagnostics",
+                                "modules",
+                                "artifact",
+                                "unconsumedChanges",
+                                "undeclared"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "part",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "severity": {
+                      "type": "string",
+                      "enum": [
+                        "error",
+                        "warning",
+                        "info"
+                      ]
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "format": "sha256"
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "bytes",
+                    "sha256"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 1
+              }
+            },
+            "required": [
+              "kind",
+              "list",
+              "offset",
+              "records",
+              "total",
+              "withheld"
+            ],
+            "additionalProperties": false
+          },
+          "evaluation": {
+            "type": "string",
+            "enum": [
+              "evaluated",
+              "not-evaluated",
+              "not-observed"
+            ]
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "definition-origin-not-reported"
+              ]
+            },
+            "maxItems": 1
+          },
+          "factsDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 71,
+            "minLength": 71
+          },
+          "resolutionDigest": {
+            "type": "string",
+            "maxLength": 71,
+            "minLength": 71
+          },
+          "enforcement": {
+            "type": "string",
+            "enum": [
+              "advisory",
+              "enforced"
+            ]
+          },
+          "compatDataVersion": {
+            "type": "string",
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "page",
+          "evaluation",
+          "limitations",
+          "factsDigest",
+          "resolutionDigest",
+          "enforcement",
+          "compatDataVersion"
         ],
         "additionalProperties": false
       }
@@ -22041,7 +23769,9 @@
                   "matches",
                   "usages",
                   "context",
-                  "usage-sites"
+                  "usage-sites",
+                  "shared-definition-impact",
+                  "css-capabilities"
                 ]
               },
               "offset": {
@@ -22290,6 +24020,48 @@
                           "required": [
                             "kind",
                             "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "impact-record"
+                            },
+                            "entityIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "entityIndex",
+                            "index"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "css-capability"
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "kind",
                             "index"
                           ],
                           "additionalProperties": false

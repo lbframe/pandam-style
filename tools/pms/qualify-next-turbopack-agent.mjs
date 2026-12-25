@@ -491,6 +491,7 @@ function strictInputs(rev, generationId, root) {
       rev,
       entity: { kind: 'address', address: { token: 'spacing.sm' } },
     },
+    'css.capabilities': { rev, feature: 'property:padding' },
     'repair.propose': { rev, diagnostics: [] },
     'repair.apply': { ...proposal, scope: [] },
     'extend.request': { rev, request: extension },
@@ -612,6 +613,19 @@ async function verifyImpact(root, reply) {
   // design system. The compiler does not resolve that reference and must say so.
   assert.equal(completeness, 'partial');
   assert.deepEqual(limitations, ['unresolved-references']);
+}
+
+function verifyCssCapabilities(input, reply) {
+  const { page, evaluation, limitations } = reply.result;
+  assert.equal(evaluation, 'evaluated');
+  assert.deepEqual(limitations, ['definition-origin-not-reported']);
+  assert.equal(page.list, 'css-capabilities');
+  assert.equal(page.total, 1);
+  assert.deepEqual(page.withheld, []);
+  const [row] = page.records;
+  assert.equal(row.feature, input.feature);
+  assert.ok(row.profiles.length > 0);
+  for (const { state } of row.profiles) assert.equal(state, 'native');
 }
 
 async function verifyAuditPlan(root, reply) {
@@ -777,6 +791,7 @@ async function qualifyRegistry(
           usageEntity = await verifyUsageEntity(call, input, reply);
           await verifyImpact(root, reply);
         }
+        if (name === 'css.capabilities') verifyCssCapabilities(input, reply);
         if (name === 'query.usages') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           const { support, state, page } = reply.result;

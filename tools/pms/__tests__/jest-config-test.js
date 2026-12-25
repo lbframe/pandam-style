@@ -225,6 +225,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-07.2 verified repairs.
         'packages/compiler/__tests__/pandamstyle/verified-repairs-test.js',
         'packages/compiler/__tests__/pandamstyle/impact-limitations-test.js',
+        'packages/compiler/__tests__/pandamstyle/shared-definition-impact-test.js',
         'packages/compiler/__tests__/pandamstyle/skipped-revision-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
         'packages/compiler/__tests__/pandamstyle/source-map-test.js',

@@ -55,6 +55,7 @@ import {
   EXTENSION_REVIEW_REASON,
   EXTENSION_UNRESOLVED,
   IDENTITIES_OUTPUT,
+  IMPACT_SCOPE,
   int,
   nullable,
   obj,
@@ -1110,7 +1111,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-09.1 #27',
     summary:
-      'Pages direct compiler-resolved source sites for one shared entity, with revision-bound coverage limits.',
+      'Pages compiler-resolved source sites and, in shared-definition scope, their transitive definition dependencies and coverage limits.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'revision-validated', outcome: 'invalid-input' },
@@ -1122,7 +1123,12 @@ const ENTRIES = [
       { kind: 'computes' },
     ],
     input: obj(
-      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      {
+        rev: REVISION_INPUT,
+        entity: ENTITY_SELECTOR,
+        scope: IMPACT_SCOPE,
+        page: PAGE_INPUT,
+      },
       ['rev', 'entity'],
     ),
     output: obj({
@@ -1130,7 +1136,7 @@ const ENTRIES = [
       entityIndex: int(0),
       entityDigest: { type: 'string', format: 'sha256' },
       origin: enumOf(['definition', 'compiler']),
-      scope: constant('direct-compiler-sites'),
+      scope: IMPACT_SCOPE,
       completeness: enumOf(['complete', 'partial', 'unknown']),
       limitations: arr(
         enumOf([
@@ -1141,8 +1147,15 @@ const ENTRIES = [
           'failed-files',
           'unmapped-sites',
           'unresolved-references',
+          'conditions-not-followed',
+          'property-domains-not-followed',
+          'css-cascade-not-followed',
+          'local-composition-not-followed',
+          'bundler-not-followed',
+          'runtime-selection-not-followed',
+          'non-consumer-definitions-not-followed',
         ]),
-        7,
+        14,
       ),
     }),
     pagination: { kind: 'offset', boundTo: 'revision' },
@@ -1154,6 +1167,43 @@ const ENTRIES = [
         'unknown-entity',
         'index-out-of-range',
       ]),
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'css.capabilities',
+    status: 'implemented',
+    owner: 'AG-09.1 #27',
+    summary:
+      'Pages target qualification facts for all the CSS that the validated revision emits, optionally for one feature key. No row names the definition that emits it. Missing evaluation and an unobserved feature are distinct states.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        feature: str(512, { minLength: 1 }),
+        page: PAGE_INPUT,
+      },
+      ['rev'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      evaluation: enumOf(['evaluated', 'not-evaluated', 'not-observed']),
+      limitations: arr(enumOf(['definition-origin-not-reported']), 1),
+      factsDigest: nullable(str(71, { minLength: 71 })),
+      resolutionDigest: str(71, { minLength: 71 }),
+      enforcement: enumOf(['advisory', 'enforced']),
+      compatDataVersion: str(32),
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
     ],
     retry: SAFE,
   }),
@@ -1811,6 +1861,7 @@ const REFERENCE_TARGETS = [
   'query.usages',
   'context',
   'impact',
+  'css.capabilities',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',
