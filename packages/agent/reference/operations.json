@@ -1120,7 +1120,7 @@
       "name": "candidate.read",
       "status": "implemented",
       "owner": "AG-07.1",
-      "summary": "Reads a candidate receipt and pages its retained diagnostics, module digests or artifact kinds. Digests over private declarations are null.",
+      "summary": "Reads a candidate receipt and pages its retained diagnostics, module paths or artifact kinds. Digests over private declarations are null.",
       "requires": {
         "grant": "simulate",
         "binding": "session",
