@@ -61,6 +61,20 @@ authority:
   rules: []
 reviewedOverrides:
   - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.compiler-coverage-audit-plan
+    value: implemented
+    contractRef: packages/compiler/src/agent/registry.js
+    reason: "The canonical registry declares a workspace planner and separate revision-bound audit operations with their own effects and required grants. CLI routing keeps the planner local to the workspace, and the unpackaged MCP discovery module projects its schema from that registry."
+    reviewWhen: "When the audit planner, workspace routing, audit operations or normative workflow changes."
+    evidence:
+      - path: packages/compiler/src/agent/registry.js
+        sha256: 82a5f0ea5635fb4be7a11cc3c007bfd05d7e84e3a55a46adb1a7878f9614efd8
+      - path: packages/agent/src/invocation.js
+        sha256: 944de7adfb698d5254b2d70e6aa85830a175533aad447c64fe979eedb432b4b7
+      - path: packages/agent/mcp/discovery.js
+        sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
+  - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.constraints-semantic-authority
     value: implemented
@@ -299,7 +313,7 @@ reviewedOverrides:
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: 7812119d2c17db8290191dff28b6a55bffa2b62615dfbfc34c09ac59c202f0c9
+        sha256: 3df33e972c0dcf0fa444c100323ecdb4b033ed2a4bc5f69ac2d358821674c6eb
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
@@ -566,9 +580,9 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/extension.js
         sha256: 3d2f0efe4d40c6e559971231b7acee18eeb479a0c9769cb07250c80a8c4bd7f1
       - path: packages/compiler/src/agent/registry.js
-        sha256: aaa20529863469fadc13dac623912a4a666e4bc196f6f42094ccdd07d098c747
+        sha256: 82a5f0ea5635fb4be7a11cc3c007bfd05d7e84e3a55a46adb1a7878f9614efd8
       - path: packages/compiler/src/agent/schemas.js
-        sha256: 65984566baac21916d8d8ab2b225cab3a9605bf3a8c77c9cd2cadaa7d64a1902
+        sha256: 58c18f130dff33b6d675b4b4655111b504fe60e5a2f8f6545c3add542e2a0370
       - path: packages/compiler/src/api/project.js
         sha256: bb3c357c9afc122724b7be58867c9bff8d26584a9198bf042b3371be73f1b5bc
       - path: packages/compiler/__tests__/pandamstyle/agent-extension-test.js
@@ -1797,9 +1811,9 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/audit.js
         sha256: 722e942aceb359ca81a1225069567a294ed7cd9784fa82169a399f6791df83c0
       - path: packages/compiler/src/agent/registry.js
-        sha256: aaa20529863469fadc13dac623912a4a666e4bc196f6f42094ccdd07d098c747
+        sha256: 82a5f0ea5635fb4be7a11cc3c007bfd05d7e84e3a55a46adb1a7878f9614efd8
       - path: packages/compiler/src/agent/schemas.js
-        sha256: 65984566baac21916d8d8ab2b225cab3a9605bf3a8c77c9cd2cadaa7d64a1902
+        sha256: 58c18f130dff33b6d675b4b4655111b504fe60e5a2f8f6545c3add542e2a0370
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-test.js
         sha256: 378bdd0b57cf9344627ad90fd387f521f98bda1cfd8c087b28fffb4d1659621b
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js
@@ -2504,7 +2518,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/types/agent-client.d.ts
-        sha256: 25517977a9e7144a9aec328a068a05ec0d70a65aea61e222aeedf6081cab0800
+        sha256: 6c9b7be69602b57e0b457025085d67a612efa69983743086cf1e7af88cbd22f1
       - path: packages/compiler/src/api/agent-client.js
         sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
@@ -2814,7 +2828,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/targets-project-test.js
         sha256: fc4921a55784bea7a1594962f35d6e381c9dbb17e751abbf1c324f14f722f350
       - path: packages/compiler/src/agent/registry.js
-        sha256: aaa20529863469fadc13dac623912a4a666e4bc196f6f42094ccdd07d098c747
+        sha256: 82a5f0ea5635fb4be7a11cc3c007bfd05d7e84e3a55a46adb1a7878f9614efd8
       - path: packages/compiler/src/agent/handlers/impact.js
         sha256: 5286ae7c81030033c3afa455f74f77ce1dd2e4c685f7ccc3cca8b6516c4373ea
       - path: packages/compiler/src/frontend/babel/transform.js
@@ -3505,6 +3519,7 @@ docs:
     - docs/CONSTRAINTS.md
     - docs/architecture/adr/*.md
     - docs/architecture/generated-design-system-abi-v1.md
+    - docs/architecture/ag-11.1-audit-plan.md
     - docs/architecture/diagnostics-protocol-v1.md
     - docs/architecture/public-api-v0.1.md
     - docs/architecture/package-architecture-v1.md

@@ -16,7 +16,7 @@ import {
 import { check } from './check.js';
 import { candidateOperation } from './candidate.js';
 import { describe } from './describe.js';
-import { discover } from './discover.js';
+import { auditPlan, discover } from './discover.js';
 import { extensionPropose, extensionRequest } from './extension.js';
 import { impact } from './impact.js';
 import {
@@ -56,6 +56,7 @@ export const HANDLERS = Object.freeze({
   'diagnostics.compare': diagnosticsCompare,
   'diagnostics.affected': diagnosticsAffected,
   'records.read': recordsRead,
+  'audit.plan': auditPlan,
   'audit.read': auditRead,
   'audit.read.evidence': auditReadEvidence,
   'audit.compute': auditCompute,

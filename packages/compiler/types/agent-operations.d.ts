@@ -3952,6 +3952,111 @@ export type SessionApplyChangesOutput = {
   };
 };
 
+/** `audit.plan` (implemented, AG-11.1 #30). */
+export type AuditPlanInput = {
+  readonly steps?: readonly string[];
+};
+export type AuditPlanOutput = {
+  readonly discovery: {
+    readonly 'config-files': {
+      readonly label: 'observed';
+      readonly interpreted: false;
+      readonly files: ReadonlyArray<{
+        readonly path: string;
+        readonly role: 'pandamstyle' | 'vite' | 'rsbuild' | 'next';
+        readonly status:
+          | 'observed'
+          | 'not-regular'
+          | 'too-large'
+          | 'unreadable';
+        readonly bytes: number | null;
+        readonly sha256: string | null;
+      }>;
+      readonly absenceProvesNoConfig: false;
+    };
+    readonly owners: {
+      readonly label: 'advertised';
+      readonly verified: false;
+      readonly absenceProvesNoWriter: false;
+      readonly runtimeDir: 'usable' | 'absent' | 'unusable' | 'unsupported';
+      readonly entries: ReadonlyArray<{
+        readonly rootDepth: number;
+        readonly outDir: string;
+        readonly host: string;
+        readonly createdAt: string;
+      }>;
+      readonly total: number;
+      readonly truncated: boolean;
+      readonly invalid: number;
+    };
+  };
+  readonly steps: ReadonlyArray<{
+    readonly operation:
+      | 'audit.read'
+      | 'audit.read.evidence'
+      | 'audit.compute'
+      | 'audit.materialize';
+    readonly selection: 'selected' | 'unconfigured';
+    readonly grant:
+      | 'consult'
+      | 'publish'
+      | 'mutate-sources'
+      | 'extend-design-system'
+      | 'materialize-audit'
+      | 'load-config'
+      | 'manage-session'
+      | 'simulate';
+    readonly effects: ReadonlyArray<{
+      readonly kind:
+        | 'reads-registry'
+        | 'reads-sources'
+        | 'reads-generated'
+        | 'computes'
+        | 'session-state'
+        | 'session-lifecycle'
+        | 'schedules'
+        | 'writes-generated'
+        | 'writes-audit'
+        | 'writes-sources'
+        | 'executes-config'
+        | 'reads-owner-descriptors'
+        | 'candidate-state';
+      readonly detail?:
+        | 'creates-candidate'
+        | 'runs-candidate-worker'
+        | 'records-candidate-result'
+        | 'stops-candidate-worker'
+        | 'discards-candidate'
+        | 'records-validation-verdict'
+        | 'binds-client'
+        | 'revokes-publication-tickets'
+        | 'advances-revision'
+        | 'stages-audit'
+        | 'opens-session'
+        | 'acquires-output-lease'
+        | 'closes-session'
+        | 'releases-output-lease';
+      readonly grant?:
+        | 'consult'
+        | 'publish'
+        | 'mutate-sources'
+        | 'extend-design-system'
+        | 'materialize-audit'
+        | 'load-config'
+        | 'manage-session'
+        | 'simulate';
+    }>;
+    readonly preconditions: ReadonlyArray<
+      | 'session-initialized'
+      | 'revision-validated'
+      | 'design-system-current'
+      | 'revision-valid'
+      | 'output-lease-held'
+    >;
+  }>;
+  readonly unsupportedSteps: readonly string[];
+};
+
 /** `audit.read` (implemented, AG-01.2 #9). */
 export type AuditReadInput = {
   readonly rev: {
@@ -5070,6 +5175,7 @@ export interface OperationInputs {
   readonly 'session.attach': SessionAttachInput;
   readonly 'session.close': SessionCloseInput;
   readonly 'session.apply-changes': SessionApplyChangesInput;
+  readonly 'audit.plan': AuditPlanInput;
   readonly 'audit.read': AuditReadInput;
   readonly 'audit.read.evidence': AuditReadEvidenceInput;
   readonly 'audit.compute': AuditComputeInput;
@@ -5105,6 +5211,7 @@ export interface OperationResults {
   readonly 'extend.propose': ExtendProposeOutput;
   readonly 'session.open': SessionOpenOutput;
   readonly 'session.attach': SessionAttachOutput;
+  readonly 'audit.plan': AuditPlanOutput;
   readonly 'audit.read': AuditReadOutput;
   readonly 'audit.read.evidence': AuditReadEvidenceOutput;
   readonly 'audit.compute': AuditComputeOutput;
@@ -5157,6 +5264,7 @@ export type AgentEnvelopeFrame = {
     | 'session.attach'
     | 'session.close'
     | 'session.apply-changes'
+    | 'audit.plan'
     | 'audit.read'
     | 'audit.read.evidence'
     | 'audit.compute'
