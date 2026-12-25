@@ -11,6 +11,7 @@ import path from 'node:path';
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
 import { setTimeout as delay } from 'node:timers/promises';
+import { token } from '../../src/design-system/tokens/ref.js';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { observe, sha256 } from './agent-audit-support.js';
 import {
@@ -141,36 +142,164 @@ qualifiedTest(
   },
 );
 
-qualifiedTest(
-  'a tight result budget keeps artifact digests readable when bytes are dropped',
-  async () => {
-    const project = await openAgentProject();
-    const { dispatch } = await bind(project, { resultBytes: 16_384 });
-    const rev = await project.revision();
+// Runs every candidate operation, with its refusals, on one definition.
+async function candidateTranscript(edit) {
+  const project = await openAgentProject();
+  const { session } = project;
+  const workerMessages = [];
+  class ObservedWorker extends Worker {
+    constructor(entry, options) {
+      super(entry, options);
+      if (options.workerData.probe?.mode === 'project')
+        this.once('message', (message) => workerMessages.push(message));
+    }
+  }
+  const responses = [];
+  try {
+    await ownerHooks(project).ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+    );
+    const { dispatch } = await bind(project, { capacity: 2 });
+    const definition = project.definition();
+    edit(definition);
+    const { revision } = await session.applyChanges({
+      ...emptyMutation(await project.revision()),
+      definition,
+    });
+    expect(await session.validate(revision)).toMatchObject({ ok: true });
+    const base = await ownerHooks(project).candidateBase(revision);
+    const send = async (action, input) => {
+      const response = await dispatch(action, input);
+      responses.push(response);
+      return response;
+    };
+    const start = async (text) => {
+      const created = await send('create', {
+        rev: revision,
+        changes: [sourceEdit(project, text)],
+      });
+      expect(created.outcome).toBe('success');
+      const { candidateId, changeHash } = created.result.receipt;
+      return { candidateId, changeHash };
+    };
+    const parts = async ({ candidateId }) => {
+      for (const part of [
+        'summary',
+        'diagnostics',
+        'modules',
+        'artifact',
+        'unconsumedChanges',
+        'undeclared',
+      ])
+        expect(await send('read', { candidateId, part })).toMatchObject({
+          outcome: 'success',
+        });
+    };
+    const valid = await start('spacing.md');
+    await send('read', { candidateId: valid.candidateId, part: 'artifact' });
+    await send('check', { ...valid, changeHash: '0'.repeat(64) });
+    expect(await send('check', valid)).toMatchObject({ outcome: 'success' });
+    await parts(valid);
+    await send('check', valid);
+    // A guessed private id gets the answer of an unknown one.
+    const guessed = await start('spacing.candidateProbe');
+    expect(await send('check', guessed)).toMatchObject({
+      failure: { reason: 'candidate-invalid' },
+    });
+    await parts(guessed);
+    await send('create', {
+      rev: revision,
+      changes: [sourceEdit(project, 'spacing.lg')],
+    });
+    await send('cancel', { candidateId: guessed.candidateId });
+    await send('discard', { candidateId: guessed.candidateId });
+    await send('read', { candidateId: guessed.candidateId, part: 'summary' });
+    const diverged = await start('spacing.lg');
+    const dependency = project.fixture.src('src/barrel.js');
+    const original = fs.readFileSync(dependency, 'utf8');
+    fs.writeFileSync(dependency, original + '\nexport const other = true;');
     try {
-      await project.session.validate(rev);
-      const candidate = await create(dispatch, rev, [sourceEdit(project)]);
-      expect(await dispatch('check', candidate)).toMatchObject({
-        outcome: 'success',
-      });
-      const selector = { candidateId: candidate.candidateId, part: 'artifact' };
-      const metadata = await dispatch('read', selector);
-      expect(metadata.result.records[0]).toMatchObject({
-        sha256: expect.any(String),
-        bytes: expect.any(Number),
-      });
-      expect(
-        await dispatch('read', {
-          ...selector,
-          artifact: { index: 0, page: { offset: 0, limit: 32 } },
-        }),
-      ).toMatchObject({
-        outcome: 'invalid-input',
-        failure: { reason: 'artifact-bytes-unavailable' },
+      expect(await send('check', diverged)).toMatchObject({
+        failure: { reason: 'base-diverged' },
       });
     } finally {
-      await project.close();
+      fs.writeFileSync(dependency, original);
     }
+    // Name the per-run identities, and nothing else, by their position.
+    let transcript = JSON.stringify(responses, null, 1);
+    for (const [index, id] of [
+      revision.sessionId,
+      revision.projectId,
+      ...[valid, guessed, diverged].map(({ candidateId }) => candidateId),
+    ].entries())
+      transcript = transcript.replaceAll(
+        JSON.stringify(id),
+        JSON.stringify(`identity-${index}`),
+      );
+    return {
+      transcript,
+      registryDigest: base.designSystem.registryDigest,
+      definitionVersion: base.definitionVersion,
+      artifacts: workerMessages[0].probeResult.artifacts,
+    };
+  } finally {
+    await project.close();
+  }
+}
+
+qualifiedTest(
+  'candidate responses and logs do not depend on private declarations',
+  async () => {
+    const written = [];
+    const capture = (text) => {
+      written.push(String(text));
+      return true;
+    };
+    const spies = [
+      ...['log', 'info', 'warn', 'error', 'debug'].map((name) =>
+        jest.spyOn(console, name).mockImplementation(capture),
+      ),
+      ...[process.stdout, process.stderr].map((stream) =>
+        jest.spyOn(stream, 'write').mockImplementation(capture),
+      ),
+    ];
+    let first;
+    let second;
+    try {
+      first = await candidateTranscript(() => {});
+      second = await candidateTranscript((definition) => {
+        definition.tokens.spacing.candidateProbe = {
+          value: '7319px',
+          visibility: 'private',
+        };
+        definition.recipes.candidateProbe = {
+          base: { padding: token('spacing.candidateProbe') },
+          visibility: 'private',
+        };
+      });
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    // The exact values differ, so a served one would break the equality.
+    expect(second.registryDigest).not.toBe(first.registryDigest);
+    expect(second.definitionVersion).not.toBe(first.definitionVersion);
+    const kinds = ({ artifacts }) => artifacts.map(({ kind }) => kind);
+    expect(kinds(second)).toEqual(kinds(first));
+    for (const field of ['bytes', 'sha256'])
+      expect(
+        second.artifacts.some(
+          (artifact, index) =>
+            artifact[field] !== first.artifacts[index][field],
+        ),
+      ).toBe(true);
+    expect(second.transcript).toBe(first.transcript);
+    expect(written).toEqual([]);
+    for (const { transcript, artifacts, ...digests } of [first, second])
+      for (const value of [
+        ...Object.values(digests),
+        ...artifacts.map(({ sha256: digest }) => digest),
+      ])
+        expect(transcript).not.toContain(value);
   },
 );
 
@@ -354,12 +483,17 @@ qualifiedTest(
       const idleMs = 1000;
       const limits = { concurrency: 2, capacity: 2, idleMs };
       const workers = [];
+      const artifacts = [];
       const exited = new Set();
       class ObservedWorker extends Worker {
-        constructor(...args) {
-          super(...args);
+        constructor(entry, options) {
+          super(entry, options);
           workers.push(this);
           this.once('exit', () => exited.add(this));
+          if (options.workerData.probe?.mode === 'project')
+            this.once('message', (message) =>
+              artifacts.push(message.probeResult.artifacts),
+            );
         }
       }
       const loop = monitorEventLoopDelay({ resolution: 10 });
@@ -417,6 +551,17 @@ qualifiedTest(
         expect(checked[0].result.receipt.payloadDigest).toBe(
           checked[1].result.receipt.payloadDigest,
         );
+        // The payload serves null for the artifacts. Compare the exact values
+        // that each worker sent to the owner.
+        expect(artifacts).toHaveLength(2);
+        expect(artifacts[0]).toHaveLength(5);
+        for (const artifact of artifacts[0])
+          expect(artifact).toEqual({
+            kind: expect.any(String),
+            bytes: expect.any(Number),
+            sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+          });
+        expect(artifacts[1]).toEqual(artifacts[0]);
         expect(checked[0].result.receipt.compilerDigest).toBe(
           checked[1].result.receipt.compilerDigest,
         );
@@ -511,44 +656,10 @@ qualifiedTest(
       expect(artifacts.result.records).toEqual(
         expect.arrayContaining([{ kind: 'css', bytes: null, sha256: null }]),
       );
-      const index = artifacts.result.records.findIndex(
-        ({ kind }) => kind === 'css',
-      );
-      const expected = artifacts.result.records[index];
-      let input = {
-        candidateId: good.candidateId,
-        part: 'artifact',
-        artifact: { index, page: { offset: 0, limit: 251 } },
-      };
-      const chunks = [];
-      let offset = 0;
-      do {
-        const reply = await dispatch('read', input);
-        expect(reply.outcome).toBe('success');
-        const slice = reply.result.artifactChunk;
-        expect(slice).toMatchObject({
-          encoding: 'base64',
-          offset,
-          bytes: expected.bytes,
-          sha256: expected.sha256,
-        });
-        expect(slice.chunk.length).toBe(slice.returned);
-        expect(slice.returned).toBeGreaterThan(0);
-        chunks.push(slice.chunk);
-        offset += slice.returned;
-        expect(slice.nextOffset).toBe(
-          offset === slice.encodedBytes ? null : offset,
-        );
-        input = reply.references[0]?.input;
-      } while (input != null);
-      const decoded = Buffer.from(chunks.join(''), 'base64');
-      expect(decoded.length).toBe(expected.bytes);
-      expect(sha256(decoded)).toBe(expected.sha256);
       expect(
         await project.dispatch('candidate.read', {
           candidateId: good.candidateId,
           part: 'artifact',
-          artifact: { index, page: { offset: 0, limit: 251 } },
         }),
       ).toMatchObject({ outcome: 'denied-access' });
       expect(await dispatch('check', good)).toMatchObject({
@@ -641,7 +752,6 @@ qualifiedTest(
         await dispatch('read', {
           candidateId: good.candidateId,
           part: 'artifact',
-          artifact: { index, page: { offset: 0, limit: 251 } },
         }),
       ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
       expect((await project.session.commitPrepared(ticket)).revision).toEqual(

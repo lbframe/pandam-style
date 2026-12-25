@@ -8,9 +8,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { digestTypedData } from '../../src/design-system/semantics/fingerprints.js';
 import { COMPILER_GRAPH_NODE } from '../../src/project/candidate/compiler-graph.js';
 import { logicalCandidateDiagnostics } from '../../src/project/candidate/diagnostics.js';
+import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { compiler, emptyMutation, request, sha256 } from './agent-helpers.js';
 
 jest.setTimeout(180_000);
@@ -90,7 +92,7 @@ afterEach(() => {
 });
 
 function receiptDigests(base, { changeHash, compilerDigest }) {
-  // Reconstruct the public receipt from the owner's inputs (AG-07.1 §3.4).
+  // Reconstruct the retained digests from the owner's inputs (AG-07.1 §3.4).
   const baseDigest = digestTypedData([
     compilerDigest,
     base.revision,
@@ -102,6 +104,32 @@ function receiptDigests(base, { changeHash, compilerDigest }) {
   ]);
   const inputDigest = digestTypedData([baseDigest, changeHash]);
   return { baseDigest, inputDigest };
+}
+
+// Receipts serve null for the digests over private declarations. The manager
+// stores its record in a private table during one synchronous owner step, so
+// observing that step reaches the exact values the owner holds.
+function observeRecord(step) {
+  const { set } = Map.prototype;
+  const records = [];
+  const spy = jest
+    .spyOn(Map.prototype, 'set')
+    .mockImplementation(function (key, value) {
+      if (value?.id === key && Object.hasOwn(value, 'inputDigest'))
+        records.push(value);
+      return set.call(this, key, value);
+    });
+  try {
+    return { step: step(), records };
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+function expectWithheld({ base, inputDigest }) {
+  expect(base.designSystem.registryDigest).toBeNull();
+  expect(base.baseDigest).toBeNull();
+  expect(inputDigest).toBeNull();
 }
 
 async function checkCandidates(
@@ -121,8 +149,22 @@ async function checkCandidates(
   const symbol = compiler.AGENT_SESSION_HOOKS;
   const hooks = session[symbol];
   let retained;
+  let record;
+  let artifacts;
+  class ObservedWorker extends Worker {
+    constructor(entry, options) {
+      super(entry, options);
+      if (options.workerData.probe?.mode === 'project')
+        this.once('message', (message) => {
+          artifacts = message.probeResult?.artifacts;
+        });
+    }
+  }
   try {
     const initialized = await session.initialize();
+    await hooks.ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+    );
     if (conflict) {
       // Separate the owner's counter from the worker's first local revision.
       const { revision } = await session.applyChanges(
@@ -137,7 +179,11 @@ async function checkCandidates(
           ...hooks,
           // Observe the actual payload before the operation builds its summary.
           async candidateFinish(finish) {
-            const step = await hooks.candidateFinish(finish);
+            const step = await hooks.candidateFinish((revision) => {
+              const observed = observeRecord(() => finish(revision));
+              if (observed.records.length > 0) [record] = observed.records;
+              return observed.step;
+            });
             if (step.value.payload != null) retained = step.value;
             return step;
           },
@@ -165,6 +211,7 @@ async function checkCandidates(
     const base = await hooks.candidateBase(rev);
     const results = [];
     for (let index = 0; index < count; index++) {
+      record = undefined;
       const created = await dispatch('candidate.create', {
         rev,
         changes: [change],
@@ -176,9 +223,12 @@ async function checkCandidates(
         base,
         created.result.receipt,
       );
-      expect(created.result.receipt.base.baseDigest).toBe(baseDigest);
-      expect(created.result.receipt.inputDigest).toBe(inputDigest);
+      expectWithheld(created.result.receipt);
+      expect(record.id).toBe(candidateId);
+      expect(record.baseDigest).toBe(baseDigest);
+      expect(record.inputDigest).toBe(inputDigest);
       retained = undefined;
+      artifacts = undefined;
       const checked = await dispatch('candidate.check', {
         candidateId,
         changeHash,
@@ -203,12 +253,25 @@ async function checkCandidates(
         created.result.receipt.compilerDigest,
       );
       expect(receipt.changeHash).toBe(changeHash);
-      expect(receipt.base.baseDigest).toBe(baseDigest);
-      expect(receipt.inputDigest).toBe(inputDigest);
+      expectWithheld(receipt);
+      expect(record.state).toBe('checked');
+      expect(record.baseDigest).toBe(baseDigest);
+      expect(record.inputDigest).toBe(inputDigest);
+      expect(payload.artifacts).toEqual(
+        artifacts.map(({ kind }) => ({ kind, bytes: null, sha256: null })),
+      );
       expect(payload.verdict).toEqual(checked.result.verdict);
       expect(payload.incomplete).toEqual({ undeclared: [], outsideRoot: 0 });
       expect(payload.unconsumedChanges).toEqual([]);
-      results.push({ base, payload, receipt, sessionId, projectId });
+      results.push({
+        base,
+        payload,
+        receipt,
+        // Exact values, which no response serves.
+        held: { baseDigest, inputDigest, artifacts },
+        sessionId,
+        projectId,
+      });
     }
     return results;
   } finally {
@@ -230,8 +293,8 @@ function expectMovedReceipt(original, moved) {
   });
   expect(configDigest).not.toBe(unmovedBase.configDigest);
   const unmoved = receiptDigests(unmovedBase, moved.receipt);
-  expect(moved.receipt.base.baseDigest).not.toBe(unmoved.baseDigest);
-  expect(moved.receipt.inputDigest).not.toBe(unmoved.inputDigest);
+  expect(moved.held.baseDigest).not.toBe(unmoved.baseDigest);
+  expect(moved.held.inputDigest).not.toBe(unmoved.inputDigest);
 }
 
 // Diagnostic context is open data. Reserve identities, revision-bound handles
@@ -311,16 +374,18 @@ function expectPortable(results) {
     results.length,
   );
   const privateValues = new Set(locations);
-  for (const { receipt, sessionId, projectId } of results) {
+  for (const { base, held, receipt, sessionId, projectId } of results) {
     for (const value of [
       receipt.candidateId,
       sessionId,
       projectId,
-      receipt.base.baseDigest,
+      base.designSystem.registryDigest,
+      held.baseDigest,
+      ...held.artifacts.map(({ sha256: digest }) => digest),
       receipt.changeHash,
       receipt.compilerDigest,
       receipt.evidenceDigest,
-      receipt.inputDigest,
+      held.inputDigest,
       receipt.payloadDigest,
     ]) {
       expect(value).toEqual(expect.any(String));
@@ -349,6 +414,9 @@ function expectPortable(results) {
   }
   for (const bytes of serialized)
     expect(bytes.equals(serialized[0])).toBe(true);
+  // The payload has null here, so its digest no longer covers the artifacts.
+  for (const { held } of results)
+    expect(held.artifacts).toEqual(results[0].held.artifacts);
 }
 
 qualifiedTest.each([
@@ -409,10 +477,8 @@ qualifiedTest.each([
     const owners = [initial, otherOwner, fromOtherCwd, fromMovedRoot];
     expect(initial.sessionId).toBe(repeated.sessionId);
     expect(new Set(owners.map(({ sessionId }) => sessionId)).size).toBe(4);
-    expect(initial.receipt.base.baseDigest).toBe(
-      repeated.receipt.base.baseDigest,
-    );
-    expect(initial.receipt.inputDigest).toBe(repeated.receipt.inputDigest);
+    expect(initial.held.baseDigest).toBe(repeated.held.baseDigest);
+    expect(initial.held.inputDigest).toBe(repeated.held.inputDigest);
     for (const result of [otherOwner, fromOtherCwd]) {
       expect(result.base).toStrictEqual({
         ...initial.base,
@@ -423,12 +489,8 @@ qualifiedTest.each([
       fromOtherCwd.base.babelTargetsDigest,
     );
     expectMovedReceipt(fromOtherCwd, fromMovedRoot);
-    expect(
-      new Set(owners.map(({ receipt }) => receipt.base.baseDigest)).size,
-    ).toBe(4);
-    expect(new Set(owners.map(({ receipt }) => receipt.inputDigest)).size).toBe(
-      4,
-    );
+    expect(new Set(owners.map(({ held }) => held.baseDigest)).size).toBe(4);
+    expect(new Set(owners.map(({ held }) => held.inputDigest)).size).toBe(4);
     expectPortable([...owners, repeated]);
 
     const { payload } = initial;
@@ -436,6 +498,12 @@ qualifiedTest.each([
       expect(payload.diagnostics).toEqual([]);
       expect(payload.modules.map(({ path }) => path)).toEqual([page]);
       expect(payload.artifacts).toHaveLength(5);
+      for (const artifact of initial.held.artifacts)
+        expect(artifact).toEqual({
+          kind: expect.any(String),
+          bytes: expect.any(Number),
+          sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        });
     } else {
       expect(payload.diagnostics).toEqual([
         expect.objectContaining({
@@ -468,10 +536,8 @@ qualifiedTest(
       relocated.base.babelTargetsDigest,
     );
     expectMovedReceipt(initial, relocated);
-    expect(initial.receipt.base.baseDigest).not.toBe(
-      relocated.receipt.base.baseDigest,
-    );
-    expect(initial.receipt.inputDigest).not.toBe(relocated.receipt.inputDigest);
+    expect(initial.held.baseDigest).not.toBe(relocated.held.baseDigest);
+    expect(initial.held.inputDigest).not.toBe(relocated.held.inputDigest);
     expectPortable([initial, relocated]);
     expect(initial.payload.diagnostics).toEqual([
       expect.objectContaining(diagnostic),
