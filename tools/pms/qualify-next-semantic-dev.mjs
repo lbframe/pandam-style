@@ -20,6 +20,7 @@ import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire, isBuiltin } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import nextBrowserProfile from './next-browser-profile.js';
 import browserTooling from './browser.js';
 
@@ -646,7 +647,9 @@ export class MatrixRun {
       text += bytes;
       if (
         observation.nextReadyObservedAt == null &&
-        /Ready in [0-9]+ms/.test(text)
+        /^✓ Ready in \d+(?:\.\d+)?(?:ms|s|min)$/m.test(
+          stripVTControlCharacters(text),
+        )
       )
         observation.nextReadyObservedAt = Date.now();
       writes = writes.then(async () => (await logFile).write(bytes));
@@ -1070,6 +1073,132 @@ export class BrowserProbe {
     }, 'actual browser stylesheet for exact accepted snapshot ' + descriptor.snapshotId);
   }
 
+  async expectRouteSnapshot(
+    response,
+    descriptor,
+    expected,
+    { route = '/', selector = '#server-style', previousBoot },
+  ) {
+    const page = this.page;
+    const href = new URL(route, this.origin).href;
+    assert.equal(response?.status(), 200, 'Route navigation must return 200');
+    assert.equal(
+      response.url(),
+      href,
+      'Response must target the expected route',
+    );
+    const request = response.request();
+    assert(
+      request.isNavigationRequest() && request.frame() === page.mainFrame(),
+      'Response must navigate the observed main frame',
+    );
+    // In the pinned Puppeteer CDP backend a document navigation request ID
+    // is its loader ID. It distinguishes repeated navigations to the same URL.
+    const session = await page.createCDPSession();
+    const assertDocument = async () => {
+      const { frameTree } = await session.send('Page.getFrameTree');
+      assert.equal(
+        frameTree.frame.loaderId,
+        request.id,
+        'Response must belong to the observed route document',
+      );
+    };
+    try {
+      await assertDocument();
+      const observation = await this.expectBoundSnapshot(
+        descriptor,
+        expected,
+        selector,
+        page,
+      );
+      assert.equal(observation.href, href);
+      assert(observation.boot);
+      assert.notEqual(observation.boot, previousBoot);
+      const stylesheet = await page.evaluate(
+        ({ boot, href, selector, snapshotId, opacity }) => {
+          if (window.__pmsQualificationBoot !== boot || location.href !== href)
+            return null;
+          const node = document.querySelector(selector);
+          if (node == null || getComputedStyle(node).opacity !== opacity)
+            return null;
+          const matchingRule = (rules) => {
+            for (const rule of rules) {
+              if (
+                rule instanceof CSSStyleRule &&
+                rule.style.opacity === opacity &&
+                node.matches(rule.selectorText)
+              )
+                return rule.cssText;
+              if (
+                rule instanceof CSSLayerBlockRule ||
+                (rule instanceof CSSMediaRule &&
+                  matchMedia(rule.conditionText).matches) ||
+                (rule instanceof CSSSupportsRule &&
+                  CSS.supports(rule.conditionText))
+              ) {
+                const nested = matchingRule(rule.cssRules);
+                if (nested) return nested;
+              }
+            }
+            return null;
+          };
+          for (const sheet of document.styleSheets) {
+            if (!sheet.href || sheet.disabled) continue;
+            const url = new URL(sheet.href);
+            // Turbopack names the generated snapshot's styles.css chunk
+            // from its source directory (the snapshot ID) and filename.
+            const chunk = url.pathname.match(
+              /^\/_next\/static\/chunks\/[a-z0-9_-]+_([a-f0-9]{64})_styles_[a-z0-9_-]+\.css$/,
+            );
+            if (
+              url.origin !== location.origin ||
+              chunk?.[1] !== snapshotId ||
+              !matchMedia(sheet.media.mediaText || 'all').matches
+            )
+              continue;
+            try {
+              const rule = matchingRule(sheet.cssRules);
+              if (rule) return { url: sheet.href, rule };
+            } catch (error) {
+              // A same-origin link can redirect to an opaque stylesheet.
+              if (error.name !== 'SecurityError') throw error;
+            }
+          }
+          return null;
+        },
+        {
+          boot: observation.boot,
+          href,
+          selector,
+          snapshotId: descriptor.snapshotId,
+          opacity: expected.opacity,
+        },
+      );
+      await assertDocument();
+      assert(
+        stylesheet,
+        'Route document lacks the active accepted snapshot opacity rule',
+      );
+      return {
+        ...observation,
+        navigation: {
+          status: response.status(),
+          url: href,
+          loaderId: request.id,
+        },
+        stylesheet,
+      };
+    } finally {
+      await session.detach();
+    }
+  }
+
+  async leaveTemporaryRoute() {
+    // Discard the dev client before deletion can make it reload this route.
+    await this.navigate('about:blank');
+    assert.equal(this.page.url(), 'about:blank');
+  }
+
   async reloadHealthy(route = '/', page = this.page) {
     const url = new URL(route, this.origin).href;
     await until(async () => {
@@ -1084,10 +1213,12 @@ export class BrowserProbe {
     for (let attempt = 0; attempt < 4; attempt++) {
       const operation = attempt === 0 && reload ? 'reload' : 'goto';
       try {
-        if (operation === 'reload')
-          await page.reload({ waitUntil: 'domcontentloaded' });
-        else await page.goto(url, { waitUntil: 'domcontentloaded' });
-        return;
+        const options = { waitUntil: 'domcontentloaded' };
+        const response =
+          operation === 'reload'
+            ? await page.reload(options)
+            : await page.goto(url, options);
+        return response;
       } catch (error) {
         if (
           attempt === 3 ||
@@ -1531,7 +1662,8 @@ const observe = event => {
       const claim = arm + '.claimed-' + process.pid;
       try {
         const pending = JSON.parse(fs.readFileSync(arm, 'utf8'));
-        if (event.ticket.revision.revisionId <= (pending.afterRevisionId ?? -1)) return;
+        if (event.ticket.sessionId !== pending.sessionId ||
+            event.ticket.revision.revisionId <= pending.afterRevisionId) return;
         fs.renameSync(arm, claim);
         const mutation = JSON.parse(fs.readFileSync(claim, 'utf8'));
         for (const input of mutation.additionalWrites ?? []) fs.writeFileSync(path.join(root, input.file), input.source);
@@ -1596,7 +1728,8 @@ const observe = () => {
     const arm = path.join(root, '.qualification/prepared-race.json');
     try {
       const mutation = JSON.parse(fs.readFileSync(arm, 'utf8'));
-      if (event.ticket.revision.revisionId <= (mutation.afterRevisionId ?? -1)) continue;
+      if (event.ticket.sessionId !== mutation.sessionId ||
+          event.ticket.revision.revisionId <= mutation.afterRevisionId) continue;
       fs.renameSync(arm, arm + '.claimed-durable-' + process.pid);
       for (const input of mutation.additionalWrites ?? []) fs.writeFileSync(path.join(root, input.file), input.source);
       fs.writeFileSync(path.join(root, mutation.file), mutation.source);
@@ -1656,6 +1789,30 @@ export async function packedInstall(run, tarballs) {
   }
 }
 
+function nextBindCollision(exit, port) {
+  if (
+    exit.code !== 1 ||
+    exit.signal != null ||
+    exit.nextReadyObservedAt != null
+  )
+    return false;
+  const reason =
+    'Error: listen EADDRINUSE: address already in use 127.0.0.1:' + port;
+  const lines = stripVTControlCharacters(exit.text).trim().split(/\r?\n/);
+  return (
+    lines.length === 9 &&
+    lines[0] === '⨯ Failed to start server' &&
+    lines[1] === reason &&
+    lines[2] === '    at <unknown> (' + reason + ') {' &&
+    lines[3] === "  code: 'EADDRINUSE'," &&
+    /^ {2}errno: -\d+,$/.test(lines[4]) &&
+    lines[5] === "  syscall: 'listen'," &&
+    lines[6] === "  address: '127.0.0.1'," &&
+    lines[7] === '  port: ' + port &&
+    lines[8] === '}'
+  );
+}
+
 export class DevLane {
   constructor(run, runtime) {
     this.run = run;
@@ -1693,70 +1850,123 @@ export class DevLane {
       '.qualification/public-loader-driver.mjs',
       PUBLIC_LOADER_DRIVER,
     );
-    this.port = await unusedPort();
-    this.origin = 'http://127.0.0.1:' + this.port;
   }
 
-  async start(label = 'dev') {
+  async start(label = 'dev', { freshPort = false, coldCache = false } = {}) {
     assert(this.server == null, 'A dev owner is already running');
+    if (coldCache)
+      await fs.rm(path.join(this.run.root, '.next'), {
+        force: true,
+        recursive: true,
+      });
     const previousSessionId = this.options?.sessionId;
-    this.server = this.run.start(
-      this.runtime,
-      [
-        this.cli,
-        'dev',
-        '--turbopack',
-        '--hostname',
-        '127.0.0.1',
-        '--port',
-        String(this.port),
-      ],
-      label,
-      { environment: { PMS_QUALIFICATION_MODE: 'semantic-dev' } },
-    );
-    this.run.report.devLaunches ??= [];
-    this.run.report.devLaunches.push({
-      label,
-      cacheRetained: this.starts++ > 0,
-      pid: this.server.child.pid,
-      at: Date.now(),
-    });
-    await until(
-      async () => {
-        assert(
-          this.server.child.exitCode === null,
-          'Supervised dev exited: ' + this.server.text().slice(-3000),
-        );
-        const options = await readJSON(
-          path.join(this.run.root, 'observed-loader-options.json'),
-        );
-        const status = await readJSON(options.statusFile);
+    const selectPort = freshPort || this.port == null;
+    const deadline = performance.now() + 90000;
+    for (let attempt = 0; ; attempt++) {
+      const port = selectPort ? await unusedPort() : this.port;
+      const origin = 'http://127.0.0.1:' + port;
+      const launchLabel = attempt === 0 ? label : label + '-bind-retry';
+      const at = Date.now();
+      const handle = this.run.start(
+        this.runtime,
+        [
+          this.cli,
+          'dev',
+          '--turbopack',
+          '--hostname',
+          '127.0.0.1',
+          '--port',
+          String(port),
+        ],
+        launchLabel,
+        { environment: { PMS_QUALIFICATION_MODE: 'semantic-dev' } },
+      );
+      this.server = handle;
+      const closed = handle.closed.then((exit) => ({ exit }));
+      const result = await Promise.race([
+        closed,
+        until(
+          async () => {
+            if (
+              handle.child.exitCode != null ||
+              handle.child.signalCode != null
+            )
+              return { exited: true };
+            // Next announces readiness only after binding the requested port.
+            // Match the new supervisor session before probing HTTP.
+            if (handle.observation.nextReadyObservedAt == null) return false;
+            const options = await readJSON(
+              path.join(this.run.root, 'observed-loader-options.json'),
+            );
+            const status = await readJSON(options.statusFile);
+            if (
+              status.state !== 'ready' ||
+              status.sessionId !== options.sessionId ||
+              options.sessionId === previousSessionId
+            )
+              return false;
+            const response = await fetch(origin, {
+              signal: AbortSignal.timeout(3000),
+            });
+            if (response.status !== 200) return false;
+            const connection = await readJSON(options.credentialFile);
+            return { options, connection, httpReadyObservedAt: Date.now() };
+          },
+          'supervised semantic-dev ready with matching session and HTTP200',
+          deadline - performance.now(),
+        ),
+      ]);
+      if (
+        result.exit ||
+        result.exited ||
+        handle.child.exitCode != null ||
+        handle.child.signalCode != null
+      ) {
+        const { exit } = result.exit ? result : await closed;
+        this.server = null;
+        const collision = nextBindCollision(exit, port);
+        if (collision) handle.observation.bindCollision = { port };
         if (
-          status.state !== 'ready' ||
-          status.sessionId !== options.sessionId ||
-          options.sessionId === previousSessionId
+          collision &&
+          selectPort &&
+          attempt === 0 &&
+          performance.now() < deadline
         )
-          return false;
-        const response = await fetch(this.origin, {
-          signal: AbortSignal.timeout(3000),
-        });
-        if (response.status !== 200) return false;
-        this.run.report.devLaunches.at(-1).httpReadyObservedAt = Date.now();
-        this.run.report.devLaunches.at(-1).nextReadyObservedAt =
-          this.server.observation.nextReadyObservedAt;
-        this.options = options;
-        this.secrets ??= [];
-        const connection = await readJSON(options.credentialFile);
-        this.secrets.push(connection.authToken);
-        return true;
-      },
-      'supervised semantic-dev ready with matching session and HTTP200',
-      90000,
-    );
+          continue;
+        throw new Error(
+          'Supervised dev ' +
+            launchLabel +
+            ' exited (' +
+            (exit.code ?? exit.signal) +
+            '): ' +
+            exit.text.slice(-3000),
+        );
+      }
+      this.port = port;
+      this.origin = origin;
+      this.options = result.options;
+      this.secrets ??= [];
+      this.secrets.push(result.connection.authToken);
+      this.run.report.devLaunches ??= [];
+      this.run.report.devLaunches.push({
+        label: launchLabel,
+        cacheRetained: this.starts > 0 && !coldCache,
+        pid: handle.child.pid,
+        at,
+        origin,
+        httpReadyObservedAt: result.httpReadyObservedAt,
+        nextReadyObservedAt: handle.observation.nextReadyObservedAt,
+      });
+      this.starts++;
+      break;
+    }
     if (this.browser == null) {
       this.browser = new BrowserProbe(this.run, this.origin);
       await this.browser.launch();
-    } else await this.browser.reloadHealthy();
+    } else {
+      this.browser.origin = this.origin;
+      await this.browser.reloadHealthy();
+    }
     return this.state();
   }
 
@@ -2040,57 +2250,103 @@ export async function frameworkFailure(lane, needle) {
   return { status: response.status, evidence, overlay };
 }
 
+const sameRevision = (left, right) =>
+  left != null &&
+  right != null &&
+  left.projectId === right.projectId &&
+  left.sessionId === right.sessionId &&
+  left.revisionId === right.revisionId;
+
+const sameOwner = (event, owner) =>
+  event.projectId === owner.projectId && event.sessionId === owner.sessionId;
+
+function watcherDiagnostic(events, revision, file, baseline) {
+  return events.find(
+    (event) =>
+      event.type === 'diagnostics' &&
+      event.sequence > baseline &&
+      sameOwner(event, revision) &&
+      sameRevision(event.revision, revision) &&
+      event.result?.ok === true &&
+      event.result.completeness?.evidence === 'watcher-journal' &&
+      event.result.completeness?.discovery === 'watcher' &&
+      sameRevision(event.result.revision, revision) &&
+      event.result.affected?.entries?.some((entry) => entry.file === file),
+  );
+}
+
+function currentSourceTransform(events, current, { file, digest, baseline }) {
+  const { descriptor, status } = current;
+  return events.find(
+    (event) =>
+      event.type === 'module-transformed' &&
+      event.sequence > baseline &&
+      sameOwner(event, descriptor) &&
+      sameRevision(event.revision, status.revision) &&
+      event.file === file &&
+      event.sourceDigest === digest &&
+      event.snapshotId === descriptor.snapshotId &&
+      event.historical === false,
+  );
+}
+
 export async function sourceWatcherObservation(
   lane,
   file,
   writtenAt,
   eventBaseline,
+  { afterRejection } = {},
 ) {
   const expectedDigest = sha256(
     await fs.readFile(path.join(lane.run.root, file)),
   );
   return until(async () => {
+    let transformBaseline = eventBaseline;
+    if (afterRejection) {
+      // A loader request can reconcile disk inputs and consume the watcher
+      // change. Wait for the watcher to admit this source before loading it.
+      const observed = await lane.events();
+      const admitted = observed.findLast(
+        (event) =>
+          event.type === 'revision-accepted' &&
+          sameOwner(event, afterRejection),
+      );
+      if (
+        !admitted ||
+        admitted.sequence <= afterRejection.sequence ||
+        !watcherDiagnostic(observed, admitted.revision, file, eventBaseline)
+      )
+        return false;
+      transformBaseline = observed.at(-1).sequence;
+    }
     const loader = await lane.load(file);
     if (!loader.ok) return false;
     const current = await lane.state();
     const events = await lane.events();
-    const sameRevision = (value) =>
-      JSON.stringify(value) === JSON.stringify(current.status.revision);
-    const diagnostic = events.find(
-      (event) =>
-        event.type === 'diagnostics' &&
-        event.sequence > eventBaseline &&
-        event.projectId === current.descriptor.projectId &&
-        event.sessionId === current.descriptor.sessionId &&
-        event.result?.ok === true &&
-        event.result.completeness?.evidence === 'watcher-journal' &&
-        event.result.completeness?.discovery === 'watcher' &&
-        sameRevision(event.result.revision) &&
-        event.result.affected?.entries?.some((entry) => entry.file === file),
-    );
+    const revision = current.status.revision;
+    const diagnostic = watcherDiagnostic(events, revision, file, eventBaseline);
+    if (afterRejection && !sameOwner(afterRejection, revision)) return false;
     const committed = events.find(
       (event) =>
         event.type === 'semantic-committed' &&
-        sameRevision(event.receipt?.associationRevision) &&
+        sameOwner(event, revision) &&
+        sameRevision(event.receipt?.associationRevision, revision) &&
         event.receipt.generationId === current.descriptor.generationId,
     );
     const offered = events.find(
       (event) =>
         event.type === 'transport-complete' &&
         event.descriptor?.accepted === true &&
-        sameRevision(event.descriptor.associationRevision) &&
+        sameOwner(event, revision) &&
+        sameRevision(event.descriptor.associationRevision, revision) &&
         event.descriptor.snapshotId === current.descriptor.snapshotId &&
         event.descriptor.generationId === current.descriptor.generationId,
     );
-    const transformed = events.find(
-      (event) =>
-        event.type === 'module-transformed' &&
-        event.file === file &&
-        event.sourceDigest === expectedDigest &&
-        event.snapshotId === current.descriptor.snapshotId &&
-        event.historical !== true &&
-        sameRevision(event.revision),
-    );
+    const transformed = currentSourceTransform(events, current, {
+      file,
+      digest: expectedDigest,
+      baseline: transformBaseline,
+    });
     const admitted = events.findLast(
       (event) => event.type === 'revision-accepted',
     );
@@ -2099,7 +2355,9 @@ export async function sourceWatcherObservation(
       !committed ||
       !offered ||
       !transformed ||
-      !sameRevision(admitted?.revision) ||
+      !admitted ||
+      !sameOwner(admitted, revision) ||
+      !sameRevision(admitted.revision, revision) ||
       !(
         diagnostic.sequence < committed.sequence &&
         committed.sequence < offered.sequence &&
@@ -2134,6 +2392,116 @@ export async function sourceWatcherObservation(
   }, 'actual watcher-journal acceptance and exact transformed source for ' + file);
 }
 
+export function preparedRaceOutcome(events, writes, attempt) {
+  const { previous, sequence, observerReady, external, externalInput } =
+    attempt;
+  const prior = previous.status.revision;
+  const journal = events.filter(
+    (event) => event.sequence > sequence && sameOwner(event, prior),
+  );
+  const observed = writes.find(
+    (event) =>
+      event.type === 'fixture-prepared-race-write' &&
+      (event.owner === 'fixture-observer' ||
+        (event.owner === 'fixture-durable-event-observer' &&
+          event.observerPid === observerReady.observerPid)) &&
+      event.file === external.file &&
+      event.sourceDigest === external.sha256 &&
+      event.additionalWrites?.some(
+        (input) =>
+          input.file === externalInput.file &&
+          input.sourceDigest === externalInput.sha256,
+      ) &&
+      event.preparedRevision != null &&
+      sameOwner(event.preparedRevision, prior),
+  );
+  if (!observed) return false;
+  const prepared = journal.find(
+    (event) =>
+      event.type === 'semantic-prepared' &&
+      event.ticket?.state === 'prepared' &&
+      sameOwner(event.ticket, prior) &&
+      event.ticket.ticketId === observed.ticketId &&
+      sameRevision(event.ticket.revision, observed.preparedRevision) &&
+      sameRevision(event.revision, event.ticket.revision) &&
+      event.revision.revisionId > prior.revisionId,
+  );
+  if (!prepared) return false;
+  const following = journal.filter(
+    (event) => event.sequence > prepared.sequence,
+  );
+  const nextPrepared = following.find(
+    (event) => event.type === 'semantic-prepared',
+  );
+  const ticketEvents = following.filter(
+    (event) => !nextPrepared || event.sequence < nextPrepared.sequence,
+  );
+  const rejected = ticketEvents.find(
+    (event) => event.type === 'semantic-rejected',
+  );
+  const externalRevision = ticketEvents.find(
+    (event) =>
+      event.type === 'revision-accepted' &&
+      event.inputOwner === 'compiler-declared-external-source' &&
+      event.changed?.includes(externalInput.file) &&
+      event.revision != null &&
+      sameOwner(event.revision, prior) &&
+      event.revision.revisionId > prepared.revision.revisionId,
+  );
+  const r2Commit = following.find(
+    (event) =>
+      event.type === 'semantic-committed' &&
+      sameRevision(event.receipt?.associationRevision, prepared.revision),
+  );
+  if (r2Commit) {
+    // Coordinator acceptance is the boundary. The compiler can finish an
+    // in-flight commit after the raw disk write, before it admits that write.
+    const superseded = ticketEvents.some(
+      (event) =>
+        event.type === 'revision-accepted' &&
+        event.sequence < r2Commit.sequence &&
+        !sameRevision(event.revision, prepared.revision),
+    );
+    const late =
+      !rejected &&
+      !superseded &&
+      sameRevision(r2Commit.revision, prepared.revision) &&
+      externalRevision?.sequence > r2Commit.sequence;
+    if (late)
+      return { prepared, observed: [observed], externalRevision, r2Commit };
+    if (!rejected && !superseded && !externalRevision && !nextPrepared)
+      return false;
+    return {
+      prepared,
+      observed: [observed],
+      externalRevision,
+      rejected,
+      r2Commit,
+      invalid: 'R2 committed without a proven late admission',
+    };
+  }
+  if (
+    rejected?.error?.code === 'PMS_STALE_REVISION' &&
+    rejected.error.diagnostics?.some(
+      (diagnostic) =>
+        diagnostic.code === 'PMS_STALE_REVISION' &&
+        diagnostic.context?.reason === 'ticket-stale',
+    ) &&
+    externalRevision?.sequence < rejected.sequence &&
+    sameRevision(rejected.revision, externalRevision.revision)
+  )
+    return { prepared, observed: [observed], externalRevision, rejected };
+  if (rejected || nextPrepared)
+    return {
+      prepared,
+      observed: [observed],
+      externalRevision,
+      rejected,
+      invalid: 'R2 has no matching stale-ticket rejection',
+    };
+  return false;
+}
+
 export async function copySourceTree(from, to) {
   for (const directory of ['app', 'semantic']) {
     await fs.rm(path.join(to.root, directory), {
@@ -2165,27 +2533,30 @@ export async function freshOracle(primary, secondary, label) {
     force: true,
   });
   const incremental = await primary.state();
-  const fresh = await secondary.start(label);
-  assert.deepEqual(
-    fresh.canonical.members,
-    incremental.canonical.members,
-    'Fresh and incremental canonical five-file bytes differ',
-  );
-  const observed = await primary.browser.observe();
-  const expected = Object.fromEntries(
-    ['color', 'background', 'padding', 'opacity'].map((key) => [
-      key,
-      observed[key],
-    ]),
-  );
-  const browser = await secondary.browser.expect(expected);
-  await secondary.stop();
-  return {
-    incremental,
-    fresh,
-    primaryBrowser: observed,
-    freshBrowser: browser,
-  };
+  try {
+    const fresh = await secondary.start(label, { freshPort: true });
+    assert.deepEqual(
+      fresh.canonical.members,
+      incremental.canonical.members,
+      'Fresh and incremental canonical five-file bytes differ',
+    );
+    const observed = await primary.browser.observe();
+    const expected = Object.fromEntries(
+      ['color', 'background', 'padding', 'opacity'].map((key) => [
+        key,
+        observed[key],
+      ]),
+    );
+    const browser = await secondary.browser.expect(expected);
+    return {
+      incremental,
+      fresh,
+      primaryBrowser: observed,
+      freshBrowser: browser,
+    };
+  } finally {
+    await secondary.stop();
+  }
 }
 
 export async function runDevMatrix(lane, secondary, strictProof) {
@@ -2220,7 +2591,7 @@ export async function runDevMatrix(lane, secondary, strictProof) {
           force: true,
         });
         for (const handle of [...run.processes])
-          if (handle.observation.label === 'durable-prepared-observer')
+          if (handle.observation.label.startsWith('durable-prepared-observer'))
             await run.stop(handle);
         await lane.stop();
         if (lane.browser != null) {
@@ -2524,14 +2895,13 @@ export async function runDevMatrix(lane, secondary, strictProof) {
     };
   });
 
-  await row('T09', async () => {
-    const attempts = [];
+  const attempts = [];
+  const provePreparedRace = async () => {
+    const serverFile = 'semantic/Server.jsx';
+    const externalFile = 'external/race-padding/zz-late.js';
     const beforePadding = await lane.state();
     const externalInputs = [];
-    await run.write(
-      'external/race-padding/zz-late.js',
-      'export const lateDiskInput = 0;\n',
-    );
+    await run.write(externalFile, 'export const lateDiskInput = 0;\n');
     for (let index = 0; index < 512; index++) {
       const file =
         'external/race-padding/' + String(index).padStart(3, '0') + '.js';
@@ -2576,34 +2946,51 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       '.qualification/durable-prepared-observer.mjs',
       DURABLE_PREPARED_OBSERVER,
     );
-    const eventsFile = path.join(
-      path.dirname(lane.options.currentFile),
-      'sessions',
-      lane.options.sessionId,
-      'events.jsonl',
-    );
     const observerReadyFile = path.join(
       run.root,
       '.qualification/durable-observer-ready.json',
     );
-    const durableObserver = run.start(
-      lane.runtime,
-      [
-        '.qualification/durable-prepared-observer.mjs',
-        eventsFile,
-        run.root,
-        observerReadyFile,
-      ],
-      'durable-prepared-observer',
-    );
-    const observerReady = await until(
-      () => readJSON(observerReadyFile),
-      'real durable-event watcher established',
-    );
+    const startObserver = async (label) => {
+      const eventsFile = path.join(
+        path.dirname(lane.options.currentFile),
+        'sessions',
+        lane.options.sessionId,
+        'events.jsonl',
+      );
+      await fs.rm(observerReadyFile, { force: true });
+      const handle = run.start(
+        lane.runtime,
+        [
+          '.qualification/durable-prepared-observer.mjs',
+          eventsFile,
+          run.root,
+          observerReadyFile,
+        ],
+        label,
+      );
+      const ready = await until(async () => {
+        const observation = await readJSON(observerReadyFile);
+        return observation.eventsFile === eventsFile &&
+          observation.observerPid === handle.child.pid
+          ? observation
+          : false;
+      }, 'real durable-event watcher established');
+      return { handle, ready };
+    };
+    let observer = await startObserver('durable-prepared-observer');
+    const observerReady = observer.ready;
+    const maximumAttempts = 12;
     let rejection;
-    for (let attempt = 0; attempt < 12 && !rejection; attempt++) {
+    for (let attempt = 0; attempt < maximumAttempts && !rejection; attempt++) {
       const previous = await lane.state();
       const sequence = (await lane.events()).at(-1).sequence;
+      const evidence = {
+        attempt,
+        previous,
+        sequence,
+        observerReady: observer.ready,
+      };
+      attempts.push(evidence);
       const r2 = {
         ...server,
         opacity: 0.301 + attempt / 1000,
@@ -2616,54 +3003,150 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       };
       const r2Source = serverSource(r2);
       const r3Source = serverSource(r3);
-      await run.archiveBytes(r3Source);
+      const externalSource =
+        'export const lateDiskInput = ' + (attempt + 1) + ';\n';
+      evidence.expectedServer = await run.archiveBytes(r3Source);
+      evidence.expectedExternal = await run.archiveBytes(externalSource);
       await run.write(
         '.qualification/prepared-race.json',
         JSON.stringify({
-          file: 'semantic/Server.jsx',
+          file: serverFile,
           source: r3Source,
+          sessionId: previous.status.sessionId,
           afterRevisionId: previous.status.revision.revisionId,
-          additionalWrites: [
-            {
-              file: 'external/race-padding/zz-late.js',
-              source: 'export const lateDiskInput = ' + (attempt + 1) + ';\n',
-            },
-          ],
+          additionalWrites: [{ file: externalFile, source: externalSource }],
         }),
       );
-      await run.write('semantic/Server.jsx', r2Source);
+      evidence.r2 = await run.write(serverFile, r2Source);
       await until(async () => {
         const source = await fs.readFile(
-          path.join(run.root, 'semantic/Server.jsx'),
+          path.join(run.root, serverFile),
           'utf8',
         );
         return source === r3Source;
       }, 'actual public prepared observer wrote superseding R3');
-      const external = await run.recordExternalWrite('semantic/Server.jsx', {
+      const external = await run.recordExternalWrite(serverFile, {
         mechanism:
           'real prepared-event observer disk write; exact observer owner retained in fixture event',
       });
-      await run.recordExternalWrite('external/race-padding/zz-late.js', {
+      const externalInput = await run.recordExternalWrite(externalFile, {
         mechanism:
           'same real public prepared observer writes imported external input',
       });
+      Object.assign(evidence, { external, externalInput });
+      assert.equal(external.sha256, evidence.expectedServer.sha256);
+      assert.equal(externalInput.sha256, evidence.expectedExternal.sha256);
+      const outcome = await until(async () => {
+        const events = await lane.events();
+        const writes = await readEvents(
+          path.join(run.root, 'host-events.jsonl'),
+        );
+        const result = preparedRaceOutcome(events, writes, evidence);
+        evidence.events = events.filter((event) => event.sequence > sequence);
+        return result;
+      }, 'terminal outcome of the exact R2 ticket and both observer writes');
+      Object.assign(evidence, outcome, {
+        r2Committed: outcome.r2Commit != null,
+      });
+      assert(!outcome.invalid, outcome.invalid);
       server = r3;
-      current = await lane.acceptedAfter(previous);
-      let currentLoader = await lane.load('semantic/Server.jsx');
-      assert.equal(currentLoader.ok, true);
+      if (outcome.r2Commit) {
+        evidence.settledAfterCommit = await until(async () => {
+          const beforeLoad = (await lane.events()).at(-1).sequence;
+          const loader = await lane.load(serverFile);
+          if (!loader.ok) return false;
+          const state = await lane.state();
+          const events = await lane.events();
+          const transformed = currentSourceTransform(events, state, {
+            file: serverFile,
+            digest: external.sha256,
+            baseline: beforeLoad,
+          });
+          const admitted = events.findLast(
+            (event) => event.type === 'revision-accepted',
+          );
+          const revision = state.status.revision;
+          if (
+            !transformed ||
+            !sameRevision(state.descriptor.associationRevision, revision) ||
+            !sameOwner(revision, outcome.externalRevision.revision) ||
+            !admitted ||
+            !sameOwner(admitted, revision) ||
+            !sameRevision(admitted.revision, revision) ||
+            revision.revisionId < outcome.externalRevision.revision.revisionId
+          )
+            return false;
+          assertPairedImports(
+            loader.javascript,
+            state.descriptor,
+            path.join(run.root, serverFile),
+          );
+          assert(loader.javascript.includes(r3.label));
+          for (const input of [external, externalInput]) {
+            assert.equal(
+              sha256(await fs.readFile(path.join(run.root, input.file))),
+              input.sha256,
+            );
+          }
+          return { state, transformed, admitted, loader };
+        }, 'current exact R3 after the observed R2 commit');
+        evidence.events = (await lane.events()).filter(
+          (event) => event.sequence > sequence,
+        );
+        if (attempt + 1 < maximumAttempts) {
+          // Retained snapshots from a missed race spend the next attempt's
+          // retention budget. Restart the owner and follow its new journal.
+          await run.stop(observer.handle);
+          await lane.stop();
+          const stoppedEvents = await readEvents(observer.ready.eventsFile);
+          const closed = stoppedEvents.findLast(
+            (event) => event.type === 'coordinator-closed',
+          );
+          assert(closed && sameOwner(closed, previous.status));
+          // Next's cache can still contain modules built against the closed
+          // session's immutable paths. Rebuild them inside the new session.
+          const restarted = await lane.start('dev-t09-retry-' + (attempt + 1), {
+            coldCache: true,
+          });
+          assert.equal(restarted.status.projectId, previous.status.projectId);
+          assert.notEqual(
+            restarted.status.sessionId,
+            previous.status.sessionId,
+          );
+          evidence.reset = {
+            closed,
+            restarted,
+            launch: run.report.devLaunches.at(-1),
+          };
+          observer = await startObserver(
+            'durable-prepared-observer-retry-' + (attempt + 1),
+          );
+        }
+        continue;
+      }
+      await lane.acceptedAfter(previous);
       const watcherObservation = await sourceWatcherObservation(
         lane,
-        'semantic/Server.jsx',
+        serverFile,
         external.observedAt,
-        sequence,
+        outcome.rejected.sequence,
+        { afterRejection: outcome.rejected },
+      );
+      evidence.watcherObservation = watcherObservation;
+      assert.equal(watcherObservation.sourceDigest, external.sha256);
+      assert.equal(
+        sha256(await fs.readFile(path.join(run.root, externalFile))),
+        externalInput.sha256,
       );
       current = watcherObservation.current;
-      currentLoader = watcherObservation.loader;
+      const currentLoader = watcherObservation.loader;
       const serverHTTP = await lane.observeServerSSR({
         text: r3.label,
         javascript: currentLoader.javascript,
-        sourceDigest: sha256(r3Source),
+        sourceDigest: external.sha256,
+        descriptor: current.descriptor,
       });
+      evidence.serverHTTP = serverHTTP;
       const fullReloadStartedAt = Date.now();
       await lane.browser.reloadHealthy();
       const currentBrowser = await lane.browser.expectBoundSnapshot(
@@ -2673,82 +3156,49 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       const events = (await lane.events()).filter(
         (event) => event.sequence > sequence,
       );
-      const observed = (
-        await readEvents(path.join(run.root, 'host-events.jsonl'))
-      ).filter(
-        (event) =>
-          event.type === 'fixture-prepared-race-write' &&
-          event.sourceDigest === sha256(r3Source),
-      );
-      assert(observed.length > 0);
-      const prepared = events.find(
-        (event) =>
-          event.type === 'semantic-prepared' &&
-          event.ticket.ticketId === observed.at(-1).ticketId,
-      );
-      const rejected = events.find(
-        (event) =>
-          event.type === 'semantic-rejected' &&
-          event.sequence > prepared.sequence,
-      );
-      const r2Committed = events.some(
-        (event) =>
-          event.type === 'semantic-committed' &&
-          JSON.stringify(event.receipt.associationRevision) ===
-            JSON.stringify(prepared.ticket.revision),
-      );
-      const externalRevision =
-        rejected &&
-        events.find(
-          (event) =>
-            event.type === 'revision-accepted' &&
-            event.inputOwner === 'compiler-declared-external-source' &&
-            event.sequence > prepared.sequence &&
-            event.sequence < rejected.sequence &&
-            event.changed?.includes('external/race-padding/zz-late.js'),
-        );
-      attempts.push({
-        attempt,
-        previous,
-        prepared,
-        observed,
-        rejected,
-        r2Committed,
-        externalRevision,
-        external,
+      Object.assign(evidence, {
         final: current,
         currentLoader,
         currentBrowser,
-        watcherObservation,
-        serverHTTP,
         fullReloadStartedAt,
         intentionalReloadAfterControlledRace: true,
         events,
       });
-      server = r3;
-      if (rejected && externalRevision && !r2Committed) {
-        const late = await lane.load('semantic/Server.jsx', {
-          source: r2Source,
-        });
-        assert.equal(late.ok, false);
-        assert.equal(late.error.code, 'PMS_STALE_REVISION');
-        const afterLate = await lane.state();
-        assert.equal(
-          afterLate.descriptor.snapshotId,
-          current.descriptor.snapshotId,
-        );
-        rejection = {
-          rejected,
-          late,
-          afterLate,
-          browser: await lane.browser.expect({
-            text: r3.label,
-            opacity: String(r3.opacity),
-          }),
-        };
-      }
+      const late = await lane.load(serverFile, { source: r2Source });
+      evidence.late = late;
+      assert.equal(late.ok, false);
+      assert.equal(late.error.code, 'PMS_STALE_REVISION');
+      const afterLate = await lane.state();
+      assert.deepEqual(afterLate.status.revision, current.status.revision);
+      assert.equal(
+        afterLate.descriptor.snapshotId,
+        current.descriptor.snapshotId,
+      );
+      evidence.events = (await lane.events()).filter(
+        (event) => event.sequence > sequence,
+      );
+      assert(
+        !evidence.events.some(
+          (event) =>
+            event.type === 'semantic-committed' &&
+            sameRevision(
+              event.receipt?.associationRevision,
+              outcome.prepared.revision,
+            ),
+        ),
+        'Rejected R2 was committed',
+      );
+      rejection = {
+        rejected: outcome.rejected,
+        late,
+        afterLate,
+        browser: await lane.browser.expect({
+          text: r3.label,
+          opacity: String(r3.opacity),
+        }),
+      };
     }
-    await run.stop(durableObserver);
+    await run.stop(observer.handle);
     const cleanupEventBaseline = (await lane.events()).at(-1)?.sequence ?? 0;
     await run.write(
       'semantic/Broker.jsx',
@@ -2854,7 +3304,7 @@ export async function runDevMatrix(lane, secondary, strictProof) {
     for (const file of [
       ...externalInputs,
       'external/race-padding/index.js',
-      'external/race-padding/zz-late.js',
+      externalFile,
       'external/RaceShared.jsx',
     ])
       await run.remove(file);
@@ -2894,22 +3344,51 @@ export async function runDevMatrix(lane, secondary, strictProof) {
       'No actual prepared stale-ticket race obtained within bounded attempts',
     );
     return { attempts, rejection, observerReady, restoredBroker, cleanup };
+  };
+  await row('T09', async () => {
+    try {
+      return await provePreparedRace();
+    } catch (error) {
+      error.details = { ...error.details, attempts };
+      throw error;
+    }
   });
 
   await row('T10', async () => {
     let oldPage;
+    let history;
     try {
       const historical = await lane.state();
       const oldLoader = await lane.load('semantic/Server.jsx');
       assert.equal(oldLoader.ok, true);
-      const oldBrowser = await lane.browser.observe();
+      assertPairedImports(
+        oldLoader.javascript,
+        historical.descriptor,
+        path.join(run.root, 'semantic/Server.jsx'),
+      );
+      const expected = {
+        ...expectedDefinitionStyle(definition),
+        opacity: String(server.opacity),
+        text: server.label,
+      };
+      const oldBrowser = await lane.browser.expectBoundSnapshot(
+        historical.descriptor,
+        expected,
+      );
+      assert.equal(oldBrowser.href, new URL('/', lane.origin).href);
+      assert.equal(oldBrowser.text, expected.text);
       oldPage = await lane.browser.newPage();
       await lane.browser.navigate(lane.origin, oldPage);
-      await lane.browser.expect(
-        { opacity: String(server.opacity) },
+      const beforeOffline = await lane.browser.expectBoundSnapshot(
+        historical.descriptor,
+        expected,
         '#server-style',
         oldPage,
       );
+      assert.equal(beforeOffline.href, oldBrowser.href);
+      assert.equal(beforeOffline.className, oldBrowser.className);
+      assert.equal(beforeOffline.text, oldBrowser.text);
+      assert.notEqual(beforeOffline.boot, oldBrowser.boot);
       await oldPage.setOfflineMode(true);
       await writeServer({ opacity: 0.71, label: 'current-after-historical' });
       current = await lane.acceptedAfter(historical, { opacity: '0.71' });
@@ -2922,14 +3401,21 @@ import ${JSON.stringify(relativeImport(routeFile, historical.descriptor.stylesCS
 export default function Historical() { return <p id="historical-style" className=${JSON.stringify(oldBrowser.className)} data-registry={__pandamstyle.designSystem.registryDigest}>historical accepted consumer</p>; }
 `,
       );
-      await lane.browser.reloadHealthy('/historical');
-      const lazyHistorical = await lane.browser.expect(
+      const historicalResponse =
+        await lane.browser.reloadHealthy('/historical');
+      const lazyHistorical = await lane.browser.expectRouteSnapshot(
+        historicalResponse,
+        historical.descriptor,
         {
           opacity: oldBrowser.opacity,
           padding: oldBrowser.padding,
           color: oldBrowser.color,
         },
-        '#historical-style',
+        {
+          route: '/historical',
+          selector: '#historical-style',
+          previousBoot: oldBrowser.boot,
+        },
       );
       assert.equal(
         lazyHistorical.dataset.registry,
@@ -2939,11 +3425,17 @@ export default function Historical() { return <p id="historical-style" className
         '#server-style',
         oldPage,
       );
+      assert.equal(offlineHistorical.boot, beforeOffline.boot);
+      assert.equal(offlineHistorical.href, beforeOffline.href);
+      assert.equal(offlineHistorical.className, beforeOffline.className);
+      for (const [key, value] of Object.entries(expected))
+        assert.equal(offlineHistorical[key], value);
       assert.equal(offlineHistorical.opacity, oldBrowser.opacity);
-      return {
+      history = {
         historical,
         oldLoader,
         oldBrowser,
+        beforeOffline,
         lazyHistorical,
         offlineHistorical,
         current,
@@ -2952,11 +3444,23 @@ export default function Historical() { return <p id="historical-style" className
       };
     } finally {
       if (oldPage != null && !oldPage.isClosed()) await oldPage.close();
+      await lane.browser.leaveTemporaryRoute();
       await run.remove('app/historical/page.jsx').catch((error) => {
         if (error.code !== 'ENOENT') throw error;
       });
-      await lane.browser.reloadHealthy();
     }
+    const recoveryResponse = await lane.browser.reloadHealthy();
+    const recovered = await lane.browser.expectRouteSnapshot(
+      recoveryResponse,
+      current.descriptor,
+      { text: server.label, opacity: String(server.opacity) },
+      { previousBoot: history.lazyHistorical.boot },
+    );
+    return {
+      ...history,
+      recoveredRouteStatus: recoveryResponse.status(),
+      recovered,
+    };
   });
 
   await row('T11', async () => {
@@ -3143,7 +3647,7 @@ export default function Page() { return <Added />; }
       'utf8',
     );
     assert(!hasOpacityDeclaration(css, 0.4213));
-    await lane.browser.reloadHealthy();
+    const recoveryResponse = await lane.browser.reloadHealthy();
     return {
       previous,
       addedRevision: renamed,
@@ -3153,7 +3657,12 @@ export default function Page() { return <Added />; }
       removalObservation,
       removed: current,
       removedRuleAbsent: true,
-      browser: await lane.browser.expect({ text: server.label }),
+      browser: await lane.browser.expectRouteSnapshot(
+        recoveryResponse,
+        current.descriptor,
+        { text: server.label, opacity: String(server.opacity) },
+        { previousBoot: beforeRemovalBrowser.boot },
+      ),
     };
   });
 
@@ -3803,8 +4312,15 @@ export default function Page() { return <Added />; }
       '#error-boundary',
     );
     assert(Object.values(boundary.cssVariables).includes('27px'));
+    await lane.browser.leaveTemporaryRoute();
     await run.remove('app/fail/page.jsx');
-    await lane.browser.reloadHealthy();
+    const recoveryResponse = await lane.browser.reloadHealthy();
+    const recovered = await lane.browser.expectRouteSnapshot(
+      recoveryResponse,
+      previous.descriptor,
+      { text: server.label, opacity: String(server.opacity), padding: '27px' },
+      { previousBoot: boundary.boot },
+    );
     current = await lane.state();
     assert.equal(current.canonical.identity, previous.canonical.identity);
     assert.deepEqual(current.status.revision, previous.status.revision);
@@ -3815,6 +4331,8 @@ export default function Page() { return <Added />; }
       missing,
       failedRouteStatus: failed.status,
       boundary,
+      recoveredRouteStatus: recoveryResponse.status(),
+      recovered,
     };
   });
 
@@ -4283,33 +4801,44 @@ export default function Page() { return <main><Lazy /></main>; }
 
   await row('T35', async () => {
     const previous = await lane.state();
+    const file = 'semantic/Server.jsx';
+    const target = path.join(run.root, file);
+    const source = serverSource(server);
+    const unauthorizedImport = "import './unauthorized-author.css';\n";
+    assert.equal(await fs.readFile(target, 'utf8'), source);
     await run.write(
       'semantic/unauthorized-author.css',
       '.unauthorized { color: red; }\n',
     );
-    await run.write(
-      'semantic/Server.jsx',
-      "import './unauthorized-author.css';\n" + serverSource(server),
-    );
+    // Both edits keep the watched inode and leave a complete module on disk.
+    // Linux recursive fs.watch can lose the file after a rename over it.
+    await fs.appendFile(target, unauthorizedImport);
+    const invalidWrite = await run.recordExternalWrite(file, {
+      operation: 'append unauthorized import',
+    });
+    assert.equal(invalidWrite.sha256, sha256(source + unauthorizedImport));
     const failure = await lane.invalid(previous);
     assert(failure.events.some((event) => event.type === 'semantic-invalid'));
-    const loader = await lane.load('semantic/Server.jsx');
+    const loader = await lane.load(file);
     assert.equal(loader.ok, false);
     const browser = await frameworkFailure(lane, 'unauthorized-author.css');
     // Keep the now-unimported CSS fixture until development has stopped. Its
     // independent deletion can supersede the repaired source's observation,
     // and rejected CSS is not guaranteed to be an admitted watched module.
     const sourceEventBaseline = (await lane.events()).at(-1)?.sequence ?? 0;
-    await run.write('semantic/Server.jsx', serverSource(server));
+    await fs.truncate(target, Buffer.byteLength(source));
+    const writtenAt = Date.now();
+    const repairWrite = await run.recordExternalWrite(file, {
+      operation: 'truncate unauthorized import',
+      writtenAt,
+    });
+    assert.equal(repairWrite.sha256, sha256(source));
     current = await lane.acceptedAfter({ status: failure.status });
     const initialCurrent = current;
-    const write = run.report.inputMutations.findLast(
-      (mutation) => mutation.file === 'semantic/Server.jsx',
-    );
     const watcherObservation = await sourceWatcherObservation(
       lane,
-      'semantic/Server.jsx',
-      write.writtenAt,
+      file,
+      writtenAt,
       sourceEventBaseline,
     );
     current = watcherObservation.current;
@@ -4385,7 +4914,7 @@ export default function Page() { return <main><Lazy /></main>; }
     const line = invalid.slice(0, index).split('\n').length;
     const column = invalid.slice(0, index).split('\n').at(-1).length + 1;
     await run.write('semantic/Client.jsx', invalid);
-    const failure = await lane.invalid(current, 'PMS_TOKEN_NOT_PUBLIC');
+    const failure = await lane.invalid(current, 'PMS_UNKNOWN_TOKEN');
     const protocol = failure.events
       .filter((event) => event.type === 'semantic-invalid')
       .at(-1).result;
@@ -4393,7 +4922,7 @@ export default function Page() { return <main><Lazy /></main>; }
       file: 'semantic/Client.jsx',
       line,
       column,
-      code: 'PMS_TOKEN_NOT_PUBLIC',
+      code: 'PMS_UNKNOWN_TOKEN',
     });
     const sourceEventBaseline = (await lane.events()).at(-1)?.sequence ?? 0;
     await run.write('semantic/Client.jsx', original);
@@ -4850,7 +5379,7 @@ export async function runStrictProduction(lane, context) {
     return { name, pass: true, previous, result, order, browser };
   };
 
-  const negative = async (name, expectedText) => {
+  const negative = async (name, expectedText, verifyDiagnostics) => {
     const previous = await captureCanonical(run);
     const result = await build(name);
     assert.notEqual(
@@ -4862,6 +5391,7 @@ export async function runStrictProduction(lane, context) {
       result.outcome.text.includes(expectedText),
       'Expected framework/semantic error absent',
     );
+    verifyDiagnostics?.(result);
     assert.equal(result.canonical.identity, previous.identity);
     assert(!result.events.some((event) => event.type === 'semantic-committed'));
     return { name, pass: true, previous, result, canonicalRetained: true };
@@ -4940,7 +5470,25 @@ export async function runStrictProduction(lane, context) {
   };
   await run.write('definition.mjs', definitionSource(badDefinition));
   await productionCase('strict-semantic-failure', () =>
-    negative('strict-semantic-failure', 'colors.strict-missing'),
+    negative('strict-semantic-failure', 'PMS_UNKNOWN_TOKEN', (result) => {
+      const diagnoses = result.events.flatMap((event) =>
+        event.type === 'diagnostics' && event.result?.ok === false
+          ? event.result.diagnostics
+          : [],
+      );
+      const diagnostic = diagnoses.find(
+        (item) =>
+          item.code === 'PMS_UNKNOWN_TOKEN' &&
+          item.rule === 'definition.tokens.reference',
+      );
+      assert(diagnostic, 'Expected a definition token reference diagnostic');
+      assert.equal(diagnostic.role, 'design-system');
+      assert.equal(diagnostic.context.field, 'ref');
+      assert.deepEqual(diagnostic.context.entity, { token: 'colors.text' });
+      assert.equal(diagnostic.context.reference, null);
+      for (const text of [result.outcome.text, JSON.stringify(result.events)])
+        assert(!text.includes('colors.strict-missing'));
+    }),
   );
   await run.write('definition.mjs', definitionSource(definition));
 
@@ -5205,6 +5753,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       pass: false,
       matrix: { pass: false, rows: run.report.rows },
       strictProduction: { pass: false, cases: [] },
+      turbopackAgent: { pass: false },
       reportFile: path.relative(output, path.join(run.output, 'report.json')),
     };
     laneReport.required = node !== '26.10.0';
@@ -5275,6 +5824,15 @@ export async function main(arguments_ = process.argv.slice(2)) {
       run.report.tarballs = tarballs;
       oracle.report.packedPackages = report.packages;
       oracle.report.tarballs = tarballs;
+      const { qualifyTurbopackAgent } = await import(
+        './qualify-next-turbopack-agent.mjs'
+      );
+      laneReport.turbopackAgent = await qualifyTurbopackAgent(
+        consumerRoot,
+        path.join(run.output, 'turbopack-agent'),
+        runtime,
+        lane.cli,
+      );
       let context;
       try {
         context = await runDevMatrix(lane, secondary, {
@@ -5345,6 +5903,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       laneReport.pass =
         laneReport.matrix.pass &&
         laneReport.strictProduction.pass &&
+        laneReport.turbopackAgent.pass &&
         !laneReport.error &&
         !laneReport.cleanupError &&
         !laneReport.captureError;

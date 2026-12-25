@@ -48,6 +48,7 @@ export function captureCandidateBase({
   definition,
   definitionVersion,
   targetsDigest,
+  targetResolution,
   babelTargets,
   sourceHashes,
   hostSourceOverlays,
@@ -80,12 +81,28 @@ export function captureCandidateBase({
     definition: encodeCandidateData(definition, { definition: true }),
     definitionVersion,
     targetsDigest,
+    targetResolution: encodeCandidateData(targetResolution),
+    targetResolutionDigest: digestCandidateData(targetResolution),
     babelTargets,
     babelTargetsDigest: digestCandidateData(babelTargets),
     sources: sourceRecord,
     hostSourceOverlays: overlayRecord,
     sourcesDigest: digestCandidateData([sourceRecord, overlayRecord]),
   });
+}
+
+// AG-07.1 §3.4 binds the compiler to the base, before any changes. Only the
+// declared identities belong to the digest, not the private storage shape.
+export function digestCandidateBase(base, compilerDigest) {
+  return digestCandidateData([
+    compilerDigest,
+    base.revision,
+    base.configDigest,
+    base.definitionVersion,
+    base.targetsDigest,
+    base.babelTargetsDigest,
+    base.sourcesDigest,
+  ]);
 }
 
 // Input is the private, schema-checked operation data. The live base and the

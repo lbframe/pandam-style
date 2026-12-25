@@ -105,7 +105,13 @@ async function readDefinition(definitionPath, value) {
 export async function createCoordinator(
   root,
   options,
-  { command = 'dev', distDir = '.next', onEvent } = {},
+  {
+    command = 'dev',
+    distDir = '.next',
+    onEvent,
+    isStopping = () => false,
+    loadAgentBridge = () => import('@pandamstyle/compiler/agent'),
+  } = {},
 ) {
   if (
     options?.backend !== 'turbopack' ||
@@ -172,6 +178,7 @@ export async function createCoordinator(
   let watcher;
   let definitionWatcher;
   let transport;
+  let agentBridge;
   let tail = Promise.resolve();
   let scheduled = false;
   let closing = false;
@@ -645,6 +652,50 @@ export async function createCoordinator(
     }
     throw error;
   }
+
+  function agentBridgeIssue(details) {
+    emit('agent-bridge', details);
+    process.stderr.write(`PMS_AGENT_BRIDGE: ${details.reason}\n`);
+  }
+  async function closeAgentBridge(handle) {
+    try {
+      await handle.close();
+      emit('agent-bridge', { closed: true });
+    } catch {
+      agentBridgeIssue({ closed: false, reason: 'bridge-close-fault' });
+    }
+  }
+  if (options.agent !== false) {
+    let start;
+    try {
+      if (!isStopping()) {
+        const { startOwnerBridge } = await loadAgentBridge();
+        if (!isStopping())
+          start = await startOwnerBridge({
+            session: project,
+            host: 'next-turbopack',
+            grants: ['consult'],
+            watchRoots: [
+              nextDir,
+              ...roots,
+              ...(definitionPath == null ? [] : [path.dirname(definitionPath)]),
+            ],
+          });
+      }
+    } catch {
+      start = { started: false, reason: 'bridge-fault' };
+    }
+    if (isStopping()) {
+      if (start?.started) await closeAgentBridge(start);
+      agentBridgeIssue({ started: false, reason: 'stopped' });
+    } else if (start.started) {
+      agentBridge = start;
+      emit('agent-bridge', { started: true, name: start.name });
+    } else {
+      agentBridgeIssue({ started: false, reason: start.reason });
+    }
+  }
+
   function requireIdentity(request) {
     if (
       request?.projectId !== project.projectId ||
@@ -687,6 +738,9 @@ export async function createCoordinator(
     currentFile,
     eventsFile,
     events,
+    get agentAdvertised() {
+      return agentBridge != null;
+    },
     registerDescription() {
       return {
         protocol: 1,
@@ -1039,6 +1093,10 @@ export async function createCoordinator(
             firstError ??= error;
           }
         };
+        if (agentBridge != null) {
+          await cleanup(() => closeAgentBridge(agentBridge));
+          agentBridge = null;
+        }
         await cleanup(() => watcher.close());
         await cleanup(() => definitionWatcher?.close());
         await cleanup(() => tail);

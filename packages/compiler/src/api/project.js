@@ -18,6 +18,7 @@ import {
   sameRevisionIdentity,
 } from '../protocol/identities.js';
 import { buildDiagnosticsResult } from '../protocol/diagnostics-result-v1.js';
+import { compareDiagnostics } from '../protocol/diagnostic-contracts.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
 import { captureCandidateBase } from '../project/candidate/base.js';
@@ -29,6 +30,10 @@ import {
   selectEntity,
 } from '../design-system/semantics/projections.js';
 import {
+  addressKey,
+  kindOfAddress,
+} from '../design-system/semantics/schema.js';
+import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
   generatedImportsFor,
@@ -37,6 +42,20 @@ import {
 // The agent layer's private access to a session (AG-01.1). The symbol is not
 // exported from `api/index.js`, so no published entry can reach the hooks.
 export const AGENT_SESSION_HOOKS = Symbol('pandamstyle.agentSessionHooks');
+
+/** Private input for discovery on an immutable consumer projection. */
+export function discoveryInputOf(snapshot, scope) {
+  return {
+    scope,
+    systemId: snapshot.identity.systemId,
+    fingerprint: discoveryOf(snapshot),
+    records: entityRecordsOf(snapshot),
+    propertyCatalog: snapshot.tooling.manifest.properties.byProperty,
+    addressKey,
+    kindOfAddress,
+    select: (selector) => selectEntity(snapshot, selector),
+  };
+}
 
 // This registry coordinates exclusive output ownership only. It contains no
 // project graph, semantic cache, or session object, and entries are removed by
@@ -358,6 +377,10 @@ export function createProjectSession(config) {
   let validated = null;
   let closed = false;
   let candidateWorkerJobs = null;
+  let candidateManager = null;
+  let candidateDrain = null;
+  const candidateScopes = new Set();
+  let discoveryScope = null;
   let leaseAcquired = false;
   let processOutputLease = null;
   let association = null;
@@ -538,16 +561,30 @@ export function createProjectSession(config) {
       revision: revision(legacy?.revisionId ?? revisionId),
       designSystem: {
         systemId: identity?.systemId ?? null,
-        registryDigest: identity?.registryDigest ?? null,
+        registryDigest: options.consult
+          ? null
+          : (identity?.registryDigest ?? null),
       },
       candidateLimit: options.candidateLimit,
       repairDomain:
         identity == null
           ? null
           : (query) => implementation._repairDomain(query),
+      entities:
+        identity == null
+          ? null
+          : () =>
+              entityRecordsOf(implementation._currentDesignSystemSnapshot()),
+      sourceDigestOf: (file) =>
+        implementation._consumerSourceDigest(
+          path.resolve(normalized.rootDir, file),
+        ),
+      onDomain: options.onDomain,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
-      artifactDigest: committed?.artifactDigest ?? null,
+      artifactDigest: options.consult
+        ? null
+        : (committed?.artifactDigest ?? null),
       associationRevision:
         committed?.associationRevision ??
         (legacy?.generation?.published === true ? revision() : null),
@@ -826,8 +863,8 @@ export function createProjectSession(config) {
   }
 
   const requireCurrentDesignSystem = (operation) => {
-    if (currentDesignSystem() != null) return;
     const identity = implementation._designSystemIdentity();
+    if (identity?.current === true) return identity;
     throw lifecycleError(
       Codes.INVALID_REVISION,
       `${operation} requires a design system built for the current revision.`,
@@ -1250,19 +1287,23 @@ export function createProjectSession(config) {
   async function close() {
     if (closed) return;
     closed = true;
+    discoveryScope = null;
     revokeTickets();
     for (const watcher of [...watchers]) watcher.close();
     watchers.clear();
     const ownedImplementation = implementation;
     const ownedCandidateJobs = candidateWorkerJobs;
+    candidateManager?.close();
+    candidateManager = null;
     candidateWorkerJobs = null;
+    candidateScopes.clear();
     implementation = null;
     validated = null;
     association = null;
     generatedImportMetadata.clear();
     acceptedSnapshots.close();
     try {
-      if (ownedCandidateJobs != null) await ownedCandidateJobs.close();
+      await Promise.all([candidateDrain, ownedCandidateJobs?.close()]);
     } finally {
       try {
         ownedImplementation?.close();
@@ -1289,36 +1330,32 @@ export function createProjectSession(config) {
     typeof file === 'string' && path.isAbsolute(file)
       ? path.relative(normalized.rootDir, file).split(path.sep).join('/')
       : file;
+  const currentDiscoveryIdentity = () => {
+    const snapshot = implementation._currentDesignSystemSnapshot();
+    if (snapshot == null) return null;
+    const { schemaVersion, digest } = discoveryOf(snapshot);
+    return { schemaVersion, digest };
+  };
   const agentIdentities = () => {
     const identity = implementation?._designSystemIdentity() ?? null;
     const live = initialized && !closed;
-    const snapshot = live
-      ? implementation._currentDesignSystemSnapshot()
-      : null;
-    const discovery = snapshot == null ? null : discoveryOf(snapshot);
     return {
       projectId: project.projectId,
       sessionId: session.sessionId,
       revision: live ? revision() : null,
-      discovery:
-        discovery == null
-          ? null
-          : {
-              schemaVersion: discovery.schemaVersion,
-              digest: discovery.digest,
-            },
+      discovery: live ? currentDiscoveryIdentity() : null,
       designSystem:
         live && identity?.current === true
           ? {
               systemId: identity.systemId,
-              registryDigest: identity.registryDigest,
+              registryDigest: null,
             }
           : null,
       lastValidDesignSystem:
         live && identity != null && identity.current !== true
           ? {
               systemId: identity.systemId,
-              registryDigest: identity.registryDigest,
+              registryDigest: null,
               derivedFromRevision: revision(identity.derivedFromRevisionId),
             }
           : null,
@@ -1330,6 +1367,29 @@ export function createProjectSession(config) {
       const value = await step();
       return { identities: agentIdentities(), value };
     });
+  async function candidateStep(beforeStart, step) {
+    const start = () =>
+      candidateDrain == null ? step() : { drain: candidateDrain };
+    for (;;) {
+      const response = await agentStep(beforeStart, start);
+      if (response.value?.drain == null) return response;
+      // Wait outside the owner queue without overlapping two worker budgets.
+      await response.value.drain;
+    }
+  }
+  function candidateBase(expected) {
+    requireValidated(expected, 'candidateBase');
+    // The worker reconstructs the registry and needs its exact identity. The
+    // agent identities withhold that digest.
+    const { systemId, registryDigest } =
+      requireCurrentDesignSystem('candidateBase');
+    return captureCandidateBase({
+      ...implementation._candidateInputs(),
+      revision: revision(),
+      designSystem: { systemId, registryDigest },
+      discovery: currentDiscoveryIdentity(),
+    });
+  }
   const affectedPage = (offset, limit) => {
     const page = implementation._affectedCoverage({ offset, limit });
     return {
@@ -1342,9 +1402,11 @@ export function createProjectSession(config) {
       })),
     };
   };
-  const currentDocument = (candidateLimit) =>
+  const currentDocument = (candidateLimit, onDomain) =>
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
+      onDomain,
+      consult: true,
     });
   const candidateCategory = (selector, candidateLimit) => {
     if (selector.kind === 'category') return { category: selector.category };
@@ -1355,6 +1417,23 @@ export function createProjectSession(config) {
         : { rejected: 'index-out-of-range' };
     }
     requireValidated(revision(), 'diagnostics.candidates');
+    if (selector.fix != null && selector.list !== 'fix')
+      return { rejected: 'no-candidate-domain' };
+    if (selector.list != null) {
+      let entries;
+      const { diagnostics } = currentDocument(
+        candidateLimit,
+        (domain, values) => {
+          if (domain.index === selector.index && domain.list === selector.list)
+            entries = values;
+        },
+      );
+      if (selector.index >= diagnostics.length)
+        return { rejected: 'index-out-of-range' };
+      return entries == null
+        ? { rejected: 'no-candidate-domain' }
+        : { entries };
+    }
     const diagnostics = currentDocument(candidateLimit).diagnostics;
     if (selector.index >= diagnostics.length)
       return { rejected: 'index-out-of-range' };
@@ -1370,25 +1449,50 @@ export function createProjectSession(config) {
     // Capturing it here never runs validation or consults the filesystem.
     candidateBase: (expected) => {
       const requestedRevision = snapshotRevision(expected);
-      return enqueue(() => {
-        requireValidated(requestedRevision, 'candidateBase');
-        requireCurrentDesignSystem('candidateBase');
-        const { revision, designSystem, discovery } = agentIdentities();
-        return captureCandidateBase({
-          ...implementation._candidateInputs(),
-          revision,
-          designSystem,
-          discovery,
-        });
-      });
+      return enqueue(() => candidateBase(requestedRevision));
     },
+    candidateStart: (beforeStart, start) =>
+      candidateStep(beforeStart, () => {
+        requireInitialized('candidate');
+        return start({
+          manager: (scope, creating) => {
+            if (creating) {
+              candidateManager ??= scope.createManager(
+                (createJobs) => (candidateWorkerJobs ??= createJobs()),
+              );
+              candidateScopes.add(scope);
+            }
+            return candidateManager;
+          },
+          capture: candidateBase,
+          revision: revision(),
+        });
+      }),
+    candidateFinish: (finish) =>
+      agentStep(null, () => finish(closed ? null : revision())),
+    disposeCandidateScope: (scope) =>
+      enqueue(() => {
+        if (!candidateScopes.delete(scope)) return { pending: candidateDrain };
+        if (candidateScopes.size !== 0)
+          return { pending: Promise.all(candidateManager.dispose(scope)) };
+
+        candidateManager.close();
+        candidateManager = null;
+        candidateDrain = candidateWorkerJobs.close().finally(() => {
+          candidateDrain = null;
+        });
+        candidateWorkerJobs = null;
+        return { pending: candidateDrain };
+      })
+        .then(({ pending }) => pending)
+        .then(() => undefined),
     // The trusted candidate layer installs a shared job table on first use.
     // Starting jobs stays outside the owner queue so it can always close them.
     ownCandidateWorkerJobs: (create) =>
-      enqueue(() => {
+      candidateStep(null, () => {
         requireInitialized('ownCandidateWorkerJobs');
         return (candidateWorkerJobs ??= create());
-      }),
+      }).then(({ value }) => value),
     status: (beforeStart) =>
       agentStep(beforeStart, () => {
         requireOpen();
@@ -1418,6 +1522,34 @@ export function createProjectSession(config) {
       agentStep(beforeStart, () => {
         requireValidated(expected, 'records.read');
         return { document: currentDocument(options.candidateLimit) };
+      }),
+    compareDiagnostics: (expected, baseline, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'diagnostics.compare');
+        const coverage = implementation._consumerComparisonCoverage();
+        return compareDiagnostics(
+          baseline,
+          revision(),
+          currentDocument(0),
+          (file) => {
+            if (
+              path.isAbsolute(file) ||
+              file.includes('\\') ||
+              file
+                .split('/')
+                .some((part) => part === '' || part === '.' || part === '..')
+            )
+              return null;
+            const absolute = path.resolve(normalized.rootDir, file);
+            if (coverage.analysed.has(absolute)) {
+              return {
+                present: true,
+                sourceDigest: implementation._consumerSourceDigest(absolute),
+              };
+            }
+            return coverage.removed.has(absolute) ? { present: false } : null;
+          },
+        );
       }),
     describe: (expected, { selector, offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
@@ -1450,6 +1582,55 @@ export function createProjectSession(config) {
           index
         ];
       }),
+    discoverySnapshot: (
+      expected,
+      operation,
+      beforeStart,
+      {
+        withFiles = false,
+        observeUsage = false,
+        observeImports = false,
+        withCompilation = false,
+      } = {},
+    ) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, operation);
+        const { registryDigest } = requireCurrentDesignSystem(operation);
+        if (withFiles || observeUsage || observeImports)
+          requireValidated(expected, operation);
+        const projection = discoveryInputOf(
+          implementation._currentDesignSystemSnapshot(),
+          (discoveryScope ??= {}),
+        );
+        const pageFiles = withFiles ? implementation._contextPageFiles() : [];
+        if (withFiles) projection.files = pageFiles.map(portableFile).sort();
+        if (observeUsage)
+          projection.usageFiles =
+            implementation._usageFacts()?.map(({ file, units }) => ({
+              file: portableFile(file),
+              units,
+            })) ?? null;
+        // Agent identities mask the registry digest. Private retention reads it
+        // here, in the step that checks the revision.
+        if (withCompilation) {
+          projection.registryDigest = registryDigest;
+          projection.compilationFingerprint =
+            implementation._currentCompilationFingerprint();
+        }
+        if (observeImports) {
+          const facts = implementation._contextImportFacts(pageFiles);
+          projection.imports =
+            facts === null
+              ? null
+              : new Map(
+                  facts.map(({ file, module, ...fact }) => [
+                    portableFile(file),
+                    { ...fact, module: portableFile(module) },
+                  ]),
+                );
+        }
+        return projection;
+      }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
         requireValidated(expected, 'diagnostics.affected');
@@ -1465,6 +1646,17 @@ export function createProjectSession(config) {
         );
         if (selected.rejected != null) return selected;
         const categories = implementation._candidateCategories();
+        if (selected.entries != null) {
+          return {
+            categoriesTotal: categories.length,
+            categoryIndex: null,
+            total: selected.entries.length,
+            entries: selected.entries.slice(
+              options.offset,
+              options.offset + options.limit,
+            ),
+          };
+        }
         // Membership is checked against the enumeration, never by property
         // lookup, so a category such as `constructor` is simply empty.
         const { tokens, total } = categories.includes(selected.category)
@@ -1497,10 +1689,10 @@ export function createProjectSession(config) {
           canonical: options.summary === true,
         });
       }),
-    auditRead: (expected, beforeStart) =>
+    auditReadEvidence: (expected, operation, beforeStart) =>
       agentStep(beforeStart, () => {
-        requireValidated(expected, 'audit.read');
-        return implementation._auditArtifacts();
+        requireValidated(expected, operation);
+        return implementation._auditReadEvidence();
       }),
     // One queued step: the revision, validity and generation checks and the
     // write see the same state. It never stages and never revokes a ticket.

@@ -71,8 +71,8 @@ function loadAlpha1Policy() {
 
 const alpha1 = loadAlpha1Policy();
 
-// Alpha 1's checkValue dispatch (engine/lowering/styles.js at 01a556b) over the
-// pinned policy, for a consumer: [code, rule] or null when accepted.
+// Alpha 1's policy with the consumer privacy projection. Unavailable tokens
+// take the same path before any category is inspected.
 function alpha1Outcome(registry, property, value) {
   const kind = alpha1.propertyKind(property);
   if (kind === 'composite-form') {
@@ -93,12 +93,10 @@ function alpha1Outcome(registry, property, value) {
   const tokenId = compiler.tokenPathOf(value, 'author');
   if (tokenId == null) return ['PMS_FORBIDDEN_VALUE', 'category-strict'];
   const entry = registry.tokens[tokenId];
-  if (entry == null) return ['PMS_UNKNOWN_TOKEN', 'registry.tokens'];
+  if (entry == null || entry.visibility !== 'public')
+    return ['PMS_UNKNOWN_TOKEN', 'registry.tokens'];
   if (entry.category !== category) {
     return ['PMS_INVALID_TOKEN_CATEGORY', 'category-strict'];
-  }
-  if (entry.visibility !== 'public') {
-    return ['PMS_TOKEN_NOT_PUBLIC', 'visibility.consumer'];
   }
   return null;
 }
@@ -707,9 +705,290 @@ describe('descriptors agree with the engine tables', () => {
 });
 
 // ---------------------------------------------------------------------------
+// AG-02.5 §9. Probe the compiler in memory and calibrate the warning observer
+// with the engine's own rejected shorthand expansions.
+
+describe('CSS shorthand expansion warnings', () => {
+  const tokenValues = {
+    colors: '#345678',
+    spacing: '0.75rem',
+    radii: '4px',
+    fontFamilies: 'system-ui, sans-serif',
+    fontSizes: '1rem',
+    fontWeights: 600,
+    lineHeights: 1.5,
+    letterSpacings: '0.02em',
+    shadows: '0 1px 3px #0003',
+    durations: '150ms',
+    easings: 'ease-in-out',
+    sizes: '16rem',
+  };
+  const definition = {
+    systemId: 'css-shorthand-warnings',
+    conditions: { hover: ':hover' },
+    tokens: Object.fromEntries(
+      Object.entries(tokenValues).map(([category, value]) => [
+        category,
+        { sample: { value, visibility: 'public' } },
+      ]),
+    ),
+  };
+  const admitted = rows.filter((row) => row.domain != null);
+  const allApprovals = Object.fromEntries(
+    admitted.map(({ key }) => {
+      const { values, tokens, range } = compiler.descriptorOf(key).standard;
+      return [
+        key,
+        {
+          ...(values.length > 0 && { values }),
+          ...(tokens.length > 0 && { tokens }),
+          ...(range != null && { range }),
+        },
+      ];
+    }),
+  );
+  const defaults = compiler.buildDesignSystem(definition);
+  const approved = compiler.buildDesignSystem({
+    ...definition,
+    propertyDomains: allApprovals,
+  });
+  const narrowed = compiler.buildDesignSystem({
+    ...definition,
+    propertyDomains: { overflow: { values: ['clip'] } },
+  });
+
+  const modes = [
+    'application-order',
+    'property-specificity',
+    'legacy-expand-shorthands',
+  ];
+  const engineControls = [
+    {
+      styleResolution: 'application-order',
+      key: 'all',
+      value: 'unset',
+      message: 'all is not supported',
+      code: 'PMS_UNSUPPORTED_PROPERTY',
+    },
+    {
+      styleResolution: 'property-specificity',
+      key: 'background',
+      value: 'red',
+      message: 'background is not supported',
+      code: 'PMS_UNSUPPORTED_PROPERTY_FORM',
+    },
+    {
+      styleResolution: 'property-specificity',
+      key: 'border',
+      value: '1px solid red',
+      message: 'border is not supported',
+      code: 'PMS_UNSUPPORTED_PROPERTY_FORM',
+    },
+    {
+      styleResolution: 'legacy-expand-shorthands',
+      key: 'listStyle',
+      value: 'var(--marker)',
+      message: 'invalid "listStyle" value',
+      code: 'PMS_UNSUPPORTED_PROPERTY',
+    },
+  ];
+
+  function samples({ values, tokens, range }) {
+    const literals = values.includes('0') ? [...values, 0] : values;
+    const references = tokens.map((category) =>
+      compiler.token(`${category}.sample`),
+    );
+    if (range == null) return [...literals, ...references];
+    const end = range.max ?? range.min + 2;
+    return [
+      ...new Set([...literals, range.min, (range.min + end) / 2, end]),
+      ...references,
+    ];
+  }
+
+  function compile(system, declarations, options) {
+    return compiler.compileStyles({
+      registry: system.registry,
+      varsByToken: system.varsByToken,
+      namespaces: { probe: declarations },
+      options,
+    });
+  }
+
+  function expectPolicyError(run, property, code) {
+    expect(run).toThrow(
+      expect.objectContaining({
+        diagnostics: [
+          expect.objectContaining({
+            code,
+            phase: 'policy',
+            context: expect.objectContaining({ property }),
+          }),
+        ],
+      }),
+    );
+  }
+
+  let warnings;
+  beforeEach(() => {
+    warnings = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    warnings.mockRestore();
+  });
+
+  test.each(
+    modes.flatMap((mode) => [
+      [mode, false],
+      [mode, true],
+    ]),
+  )(
+    '%s with logical polyfill %s compiles catalog samples without warnings',
+    (styleResolution, enableLogicalStylesPolyfill) => {
+      const options = {
+        styleResolution,
+        enableLogicalStylesPolyfill,
+        enableMinifiedKeys: false,
+        propertyValidationMode: 'warn',
+      };
+      for (const [system, sampleCount] of [
+        [defaults, 163],
+        [approved, 432],
+      ]) {
+        const effective = Object.values(
+          compiler.effectivePropertiesOf(system.registry).descriptors,
+        );
+        expect(effective).toHaveLength(110);
+        expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
+          102,
+        );
+        const cases = effective.flatMap(({ key, domain }) =>
+          domain == null ? [] : samples(domain).map((value) => [key, value]),
+        );
+        expect(cases).toHaveLength(sampleCount);
+        for (const [key, value] of cases) {
+          const { injected } = compile(system, { [key]: value }, options);
+          expect({
+            key,
+            value,
+            warnings: warnings.mock.calls,
+            hasRule: Object.keys(injected).length > 0,
+          }).toEqual({ key, value, warnings: [], hasRule: true });
+        }
+      }
+
+      const margin = compiler.token('spacing.sample');
+      const { compiled, injected } = compile(
+        defaults,
+        { margin, _hover: { margin } },
+        options,
+      );
+      const css = compiler.renderCss(injected);
+      if (styleResolution === 'legacy-expand-shorthands') {
+        const sides = enableLogicalStylesPolyfill
+          ? ['margin-top', 'margin-bottom', 'margin-left', 'margin-right']
+          : [
+              'margin-top',
+              'margin-bottom',
+              'margin-inline-start',
+              'margin-inline-end',
+            ];
+        for (const property of sides) {
+          expect(css).toContain(`:hover{${property}:var(--`);
+        }
+        expect(css).not.toContain('{margin:');
+      } else {
+        expect(css).toContain(':hover{margin:var(--');
+        expect(compiled.probe.marginTop).toBe(
+          styleResolution === 'application-order' ? null : undefined,
+        );
+      }
+      expect(warnings).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(modes)(
+    '%s keeps policy diagnostics before expansion',
+    (styleResolution) => {
+      const options = { styleResolution, propertyValidationMode: 'warn' };
+      for (const { key, value, code } of [
+        ...engineControls,
+        {
+          key: 'borderTop',
+          value: '1px solid red',
+          code: 'PMS_UNSUPPORTED_PROPERTY',
+        },
+        { key: 'overflow', value: 'clip', code: 'PMS_FORBIDDEN_VALUE' },
+      ]) {
+        expectPolicyError(
+          () => compile(defaults, { [key]: value }, options),
+          key,
+          code,
+        );
+      }
+      expectPolicyError(
+        () => compile(narrowed, { overflow: 'hidden' }, options),
+        'overflow',
+        'PMS_FORBIDDEN_VALUE',
+      );
+      const { injected } = compile(narrowed, { overflow: 'clip' }, options);
+      expect(compiler.renderCss(injected)).toMatch(/\{overflow(?:-x)?:clip\}/);
+      expect(warnings).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a custom domain cannot admit the engine warning controls', () => {
+    expect(() =>
+      compiler.buildDesignSystem({
+        ...definition,
+        propertyDomains: Object.fromEntries(
+          engineControls.map(({ key, value }) => [key, { values: [value] }]),
+        ),
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        diagnostics: engineControls.map(({ key: property }) =>
+          expect.objectContaining({
+            code: 'PMS_INVALID_PROPERTY_DOMAIN',
+            phase: 'registry',
+            context: expect.objectContaining({ property }),
+          }),
+        ),
+      }),
+    );
+    expect(warnings).not.toHaveBeenCalled();
+  });
+
+  test.each(engineControls)(
+    '$styleResolution engine warning control for $key',
+    ({ styleResolution, key, value, message }) => {
+      const entry = [key, value];
+      const { flatMapExpandedShorthands: expand } = compiler;
+      expect(
+        expand(entry, { styleResolution, propertyValidationMode: 'warn' }),
+      ).toEqual([]);
+      expect(warnings).toHaveBeenCalledTimes(1);
+      expect(warnings).toHaveBeenCalledWith(
+        expect.stringContaining(`[stylex] ${message}`),
+      );
+      warnings.mockClear();
+
+      expect(() =>
+        expand(entry, { styleResolution, propertyValidationMode: 'throw' }),
+      ).toThrow(message);
+      expect(
+        expand(entry, { styleResolution, propertyValidationMode: 'silent' }),
+      ).toEqual([]);
+      expect(expand(entry, { styleResolution })).toEqual([]);
+      expect(warnings).not.toHaveBeenCalled();
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
 // Alpha 1 equivalence.
 
-describe('Alpha 1 equivalence', () => {
+describe('Alpha 1 policy with consumer privacy projection', () => {
   const ALPHA1_NAMES = Object.keys(alpha1.supportedProperties().categories)
     .concat(Object.keys(alpha1.supportedProperties().structuralSets))
     .concat(Object.keys(alpha1.supportedProperties().structuralNumbers))
@@ -720,7 +999,7 @@ describe('Alpha 1 equivalence', () => {
   });
 
   test.each(ALPHA1_NAMES.map((name) => [name]))(
-    '%s: every probe has the Alpha 1 outcome, code and rule',
+    '%s: every probe has the expected outcome, code and rule',
     (property) => {
       for (const value of probesOf(property)) {
         expect({
@@ -1023,7 +1302,7 @@ describe('prototype names in page source never vanish', () => {
     `const NAMESPACES = { ['__proto__']: { color: ${T} } };`,
   ];
   let byLine;
-  let unlocated;
+  let conditionKeys;
   let page;
   beforeAll(() => {
     const h = openProject('valid');
@@ -1043,7 +1322,9 @@ describe('prototype names in page source never vanish', () => {
     const validation = h.session.validate();
     expect(validation.ok).toBe(false);
     byLine = new Map();
-    unlocated = validation.diagnostics.filter((d) => d.location?.line == null);
+    conditionKeys = validation.diagnostics.filter(
+      (d) => d.context?.condition === '__proto__',
+    );
     for (const d of validation.diagnostics) {
       if (d.location?.file !== page) continue;
       if (!byLine.has(d.location.line)) byLine.set(d.location.line, []);
@@ -1051,8 +1332,7 @@ describe('prototype names in page source never vanish', () => {
     }
   });
 
-  // A spread reports at the declaration that defines the key; a condition-map
-  // key's PMS_UNKNOWN_CONDITION carries no source line (existing behavior).
+  // A spread reports at the declaration that defines the key.
   const LINE = new Map(
     Object.entries({
       'spread of a computed key': 2,
@@ -1062,15 +1342,17 @@ describe('prototype names in page source never vanish', () => {
   test.each(CASES.map((c, i) => [c[0], i, c[2], c[3]]))(
     '%s is refused, not dropped',
     (name, index, code, rule) => {
-      if (name === 'condition-map key') {
-        expect(
-          unlocated
-            .filter((d) => d.context?.condition === '__proto__')
-            .map((d) => [d.code, d.rule, d.context.property]),
-        ).toEqual([[code, rule, 'color']]);
-        return;
-      }
       const line = LINE.get(name) ?? HEADER.length + index + 1;
+      if (name === 'condition-map key') {
+        expect(conditionKeys).toMatchObject([
+          {
+            code,
+            rule,
+            context: { property: 'color', condition: '__proto__' },
+            location: { file: page, line, role: 'page' },
+          },
+        ]);
+      }
       expect(byLine.get(line)).toContainEqual([code, rule]);
       // The call's own line holds nothing else: the key was not dropped
       // silently while another diagnostic was reported.
@@ -1082,7 +1364,7 @@ describe('prototype names in page source never vanish', () => {
     const lines = new Set(byLine.keys());
     for (let i = 0; i < CASES.length; i++) {
       const [name] = CASES[i];
-      if (LINE.has(name) || name === 'condition-map key') continue;
+      if (LINE.has(name)) continue;
       expect(lines.has(HEADER.length + i + 1)).toBe(true);
     }
   });

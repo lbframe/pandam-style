@@ -48,6 +48,7 @@ export const BRIDGE_GRANTS = Object.freeze([
   'mutate-sources',
   'extend-design-system',
   'materialize-audit',
+  'simulate',
 ]);
 
 export const START_REFUSALS = Object.freeze([
@@ -110,7 +111,7 @@ function checkOptions({ session, host, grants, watchRoots }) {
     !grants.every((grant) => BRIDGE_GRANTS.includes(grant))
   )
     throw new TypeError(
-      'startOwnerBridge() grants must include consult and may add publish, mutate-sources, extend-design-system or materialize-audit; load-config and manage-session belong to the host.',
+      'startOwnerBridge() grants must include consult and may add publish, mutate-sources, extend-design-system, materialize-audit or simulate; load-config and manage-session belong to the host.',
     );
   if (
     !Array.isArray(watchRoots) ||
@@ -150,6 +151,7 @@ async function start(
     watchRoots = [],
     runtimeDir = null,
     registry = REGISTRY,
+    candidateLimits,
   } = {},
   registration,
 ) {
@@ -161,6 +163,7 @@ async function start(
     session,
     initialize: false,
     registry,
+    candidateLimits,
   });
   const status = await binding.dispatch(
     { protocolVersion: 1, operation: 'session.status', input: {} },
@@ -252,7 +255,11 @@ async function start(
       liveKey = null;
     }
     attempt(failures, () => dir.close());
-    attempt(failures, () => binding.dispose());
+    try {
+      await binding.dispose();
+    } catch (error) {
+      failures.push(error);
+    }
     return failures;
   }
 
