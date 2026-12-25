@@ -7,7 +7,7 @@
 
 'use strict';
 
-const { execFileSync } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -25,21 +25,24 @@ const { assertDiscoveryMatrix } = await import(process.argv[2]);
 await assertDiscoveryMatrix('node_modules/.bin/pandamstyle-agent', path.resolve('valid'), client);
 `;
 
-const CONSUMER = `
+// Each part of the packed consumer runs in its own process, with its own copy of
+// the installation, project and runtime directory. Some parts replace installed
+// files or write traces at fixed names, so they never share a directory.
+const CONSUMER_SETUP = `
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { promisify } from 'node:util';
-import { createHash } from 'node:crypto';
-import definition from './_shared/design.pms.config.mjs';
-import { createProjectSession } from '@pandamstyle/compiler';
-import * as agent from '@pandamstyle/compiler/agent';
 import * as client from '@pandamstyle/compiler/agent/client';
+const rootDir = path.resolve('valid');
+const executable = 'node_modules/.bin/pandamstyle-agent';
+`;
+
+const CONSUMERS = {
+  commands: `
+import * as agent from '@pandamstyle/compiler/agent';
 import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
-const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands, assertNoisyStandalone, assertSessionOpenModes } = await import(process.argv[2]);
-const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
+const { assertRegistryCommands } = await import(process.argv[2]);
 const { assertReadOnlyDiscovery } = await import(process.argv[4]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
@@ -58,14 +61,28 @@ assert.deepEqual(parseInvocation([
 });
 await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'),
   { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
-const rootDir = path.resolve('valid');
-const executable = 'node_modules/.bin/pandamstyle-agent';
 await assertReadOnlyDiscovery(executable, rootDir);
-await assertCaptureControls();
 const discovery = client.createWorkspaceBinding({ projectDir: rootDir });
 try {
   const capability = discovery.mintCapability({ grants: ['consult'] });
   await assertRegistryCommands(executable, rootDir, discovery, capability, EXIT_STATUS);
+} finally {
+  await discovery.dispose();
+}
+
+assert.deepEqual(Object.keys(EXIT_STATUS).sort(), [...client.OUTCOMES].sort());
+const statuses = Object.values(EXIT_STATUS);
+assert.equal(new Set(statuses).size, statuses.length);
+assert(!statuses.includes(28) && !statuses.includes(29));
+`,
+  streams: `
+const { assertCaptureControls, assertOutputParity, assertLateWrites } = await import(process.argv[2]);
+const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
+
+await assertCaptureControls();
+const discovery = client.createWorkspaceBinding({ projectDir: rootDir });
+try {
+  const capability = discovery.mintCapability({ grants: ['consult'] });
   const input = { include: ['owners'] };
   const discovered = await discovery.dispatch({
     operation: 'discover', protocolVersion: 1, input,
@@ -79,7 +96,44 @@ try {
   await discovery.dispose();
 }
 assertStageLaunches(executable, rootDir, client);
+
+const refusedArgs = ['discover', '--owner', 'standalone'];
+const refused = {
+  envelope: client.invalidTransportRequest('schema-enum', ['argv', 'owner']),
+  status: 20, outcome: 'invalid-input', reason: 'schema-enum',
+};
+await assertOutputParity(executable, refusedArgs, refused);
+await assertLateWrites(executable, refusedArgs, refused);
+
+const compiler = 'node_modules/@pandamstyle/compiler';
+fs.renameSync(compiler, 'compiler-unavailable');
+try {
+  await assertOutputParity(executable, ['discover'], {
+    envelope: client.internalTransportError(), status: 26, outcome: 'internal-error',
+    reason: 'unclassified',
+    stderr: Buffer.from(JSON.stringify({
+      log: 'pandamstyle-agent', v: 1, event: 'sdk-load-failed',
+      errorClass: 'Error', code: null, frames: [], framesDropped: 0,
+    }) + '\\n'),
+  });
+} finally {
+  fs.renameSync('compiler-unavailable', compiler);
+}
+`,
+  standalone: `
+const { assertNoisyStandalone } = await import(process.argv[2]);
+
 await assertNoisyStandalone(executable);
+`,
+  session: `
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import definition from './_shared/design.pms.config.mjs';
+import { createProjectSession } from '@pandamstyle/compiler';
+import * as agent from '@pandamstyle/compiler/agent';
+const { assertLateWrites, assertSessionOpenModes } = await import(process.argv[2]);
+
 await assertSessionOpenModes(executable, rootDir, false, client.invalidTransportRequest);
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
@@ -133,29 +187,6 @@ try {
   }
 } finally {
   await session.close();
-}
-
-const refusedArgs = ['discover', '--owner', 'standalone'];
-const refused = {
-  envelope: client.invalidTransportRequest('schema-enum', ['argv', 'owner']),
-  status: 20, outcome: 'invalid-input', reason: 'schema-enum',
-};
-await assertOutputParity(executable, refusedArgs, refused);
-await assertLateWrites(executable, refusedArgs, refused);
-
-const compiler = 'node_modules/@pandamstyle/compiler';
-fs.renameSync(compiler, 'compiler-unavailable');
-try {
-  await assertOutputParity(executable, ['discover'], {
-    envelope: client.internalTransportError(), status: 26, outcome: 'internal-error',
-    reason: 'unclassified',
-    stderr: Buffer.from(JSON.stringify({
-      log: 'pandamstyle-agent', v: 1, event: 'sdk-load-failed',
-      errorClass: 'Error', code: null, frames: [], framesDropped: 0,
-    }) + '\\n'),
-  });
-} finally {
-  fs.renameSync('compiler-unavailable', compiler);
 }
 
 function candidateChanges() {
@@ -295,12 +326,9 @@ if (process.version === 'v22.22.0') {
     await session.close();
   }
 }
-
-assert.deepEqual(Object.keys(EXIT_STATUS).sort(), [...client.OUTCOMES].sort());
-const statuses = Object.values(EXIT_STATUS);
-assert.equal(new Set(statuses).size, statuses.length);
-assert(!statuses.includes(28) && !statuses.includes(29));
-`;
+`,
+};
+const CONCURRENT_CONSUMERS = 3;
 
 const TYPES = `
 import type { ProjectSession } from '@pandamstyle/compiler';
@@ -754,10 +782,79 @@ function assertRuntimeGraph(root) {
   expect(foreign(`export { flag } from "${probe}";`, [probe])).toEqual([probe]);
 }
 
+function runConsumer(name, root) {
+  const runtime = path.join(root, 'runtime');
+  fs.mkdirSync(runtime, { mode: 0o700 });
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-',
+        path.join(__dirname, 'agent-packed-output.mjs'),
+        path.join(__dirname, 'agent-packed-transport.mjs'),
+        path.join(__dirname, 'agent-packed-no-writes.mjs'),
+      ],
+      {
+        cwd: root,
+        env: { ...process.env, XDG_RUNTIME_DIR: runtime },
+        timeout: 30000,
+      },
+      (error, stdout, stderr) => {
+        if (!error) resolve();
+        else
+          reject(
+            new Error(
+              `packed consumer "${name}" failed (status ${error.code}, signal ${error.signal})\n${stderr}`,
+              { cause: error },
+            ),
+          );
+      },
+    );
+    // An early exit is reported by the callback, not by a broken pipe.
+    child.stdin.on('error', () => {});
+    child.stdin.end(CONSUMER_SETUP + CONSUMERS[name]);
+  });
+}
+
+async function runConsumers(base, installed) {
+  const roots = {};
+  for (const name of Object.keys(CONSUMERS)) {
+    roots[name] = path.join(base, name);
+    // Keep the relative bin link, or every copy would start the same CLI.
+    for (const entry of ['node_modules', 'valid', '_shared'])
+      fs.cpSync(path.join(installed, entry), path.join(roots[name], entry), {
+        recursive: true,
+        verbatimSymlinks: true,
+      });
+  }
+  const queue = Object.entries(roots);
+  const run = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      try {
+        await runConsumer(...next);
+      } catch (error) {
+        // Start nothing else, but let the running consumers finish before the
+        // caller removes their directories.
+        queue.length = 0;
+        throw error;
+      }
+    }
+  };
+  const results = await Promise.allSettled(
+    Array.from({ length: CONCURRENT_CONSUMERS }, run),
+  );
+  for (const result of results)
+    if (result.status === 'rejected') throw result.reason;
+  return roots;
+}
+
 testOnLinux(
   'the packed agent entry starts and withdraws a bridge over the packed SDK session',
-  () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-agent-pack-'));
+  async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-agent-pack-'));
+    const root = path.join(base, 'root');
+    fs.mkdirSync(root);
     try {
       const [pack] = JSON.parse(
         execFileSync(
@@ -846,8 +943,6 @@ testOnLinux(
         fs.cpSync(path.join(FIXTURES, name), path.join(root, name), {
           recursive: true,
         });
-      const runtime = path.join(root, 'runtime');
-      fs.mkdirSync(runtime, { mode: 0o700 });
       execFileSync(
         process.execPath,
         [
@@ -861,22 +956,7 @@ testOnLinux(
           timeout: 45000,
         },
       );
-      execFileSync(
-        process.execPath,
-        [
-          '--input-type=module',
-          '-',
-          path.join(__dirname, 'agent-packed-output.mjs'),
-          path.join(__dirname, 'agent-packed-transport.mjs'),
-          path.join(__dirname, 'agent-packed-no-writes.mjs'),
-        ],
-        {
-          input: CONSUMER,
-          cwd: root,
-          env: { ...process.env, XDG_RUNTIME_DIR: runtime },
-          timeout: 30000,
-        },
-      );
+      const consumers = await runConsumers(base, root);
 
       const cwd = path.join(root, 'production');
       fs.mkdirSync(cwd);
@@ -915,7 +995,7 @@ testOnLinux(
         'node_modules/@pandamstyle/core',
       ]);
       fs.cpSync(
-        path.join(root, 'valid/generated'),
+        path.join(consumers.session, 'valid/generated'),
         path.join(cwd, 'valid/generated'),
         { recursive: true },
       );
@@ -937,7 +1017,7 @@ testOnLinux(
         { cwd: root, timeout: 30000, stdio: 'pipe' },
       );
     } finally {
-      fs.rmSync(root, { force: true, recursive: true });
+      fs.rmSync(base, { force: true, recursive: true });
     }
   },
   90000,
