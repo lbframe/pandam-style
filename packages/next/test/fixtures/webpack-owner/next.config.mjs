@@ -106,6 +106,24 @@ export default withPandamStyle({
           )
             throw new Error('fixture fatal client emit');
         });
+        if (!fallback && process.env.PMS_FIXTURE_REJECT_EMIT != null) {
+          for (const hook of ['emit', 'afterEmit'])
+            compiler.hooks[hook].intercept({
+              error(error) {
+                log({
+                  type: 'webpack-hook-error',
+                  compiler: compiler.name,
+                  hook,
+                  message: error.message,
+                });
+              },
+            });
+          compiler.hooks.emit.tapPromise('OwnerFixtureRejectEmit', async () => {
+            if (compiler.name !== process.env.PMS_FIXTURE_REJECT_EMIT) return;
+            await hold('emit', compiler.name);
+            throw new Error(`fixture rejected ${compiler.name} emit`);
+          });
+        }
       },
     });
     return config;

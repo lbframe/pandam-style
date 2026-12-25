@@ -211,6 +211,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
         // AG-06.1 actionable diagnostics.
         'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js',
+        'packages/compiler/__tests__/pandamstyle/definition-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js',
@@ -264,12 +268,16 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
         // AG-02.5 machine CLI process contract.
         'packages/compiler/__tests__/pandamstyle/agent-cli-test.js',
+        // AG-09.2 internal application check evidence.
+        'packages/compiler/__tests__/pandamstyle/agent-evidence-test.js',
         // AG-04.1 consumer vocabulary discovery.
         'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-usage-test.js',
         // AG-05.1 task context.
         'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
+        // AG-07.2 bounded AST repair preparation.
+        'packages/compiler/__tests__/pandamstyle/repair-edits-test.js',
       ].sort(),
     );
   });

@@ -94,17 +94,22 @@ export function createCandidateManager(jobs, limits) {
     }
   }
 
+  // The base covers private declarations. As in every agent response, a digest
+  // over them keeps its key and has no value; the record retains the exact one.
   function receipt(record) {
     return {
       candidateId: record.id,
       state: record.state,
       base: {
         revision: record.base.revision,
-        designSystem: record.base.designSystem,
-        baseDigest: record.baseDigest,
+        designSystem: {
+          systemId: record.base.designSystem.systemId,
+          registryDigest: null,
+        },
+        baseDigest: null,
       },
       changeHash: record.changeHash,
-      inputDigest: record.inputDigest,
+      inputDigest: null,
       compilerDigest: record.compilerDigest,
       evidenceDigest: record.evidenceDigest ?? null,
       payloadDigest: record.payloadDigest ?? null,
@@ -275,7 +280,13 @@ export function createCandidateManager(jobs, limits) {
         unconsumedChanges,
         diagnostics,
         modules,
-        artifacts,
+        // Generated artifacts embed the registry digest, and their size
+        // depends on private declarations.
+        artifacts: artifacts.map(({ kind }) => ({
+          kind,
+          bytes: null,
+          sha256: null,
+        })),
       };
       record.evidence = message.projectEvidence.evidence;
     }
