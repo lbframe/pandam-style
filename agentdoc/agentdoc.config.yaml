@@ -274,13 +274,13 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
       - path: tools/pms/qualify-next.mjs
-        sha256: e7c32303b49ef767cfd22a5158624356b007708d6744b3d3c2f41bfe6c104b85
+        sha256: 4459e695b187f4346a54f66c493ae2c497e7e86b13041bc5c38338b370bcd793
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 0ad72afb1c555040c17c2a1cce2bf9700b753817eab52cf8ee8e322898aedcbc
+        sha256: 4f232a5d706baca70750246ce23de6f097dc69c377aa105c78c016e60dcae3ba
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
@@ -923,7 +923,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.adr0002-decision
@@ -1120,7 +1120,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0004-decision
@@ -1247,7 +1247,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-decision
@@ -1356,7 +1356,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0007-consequences-and-acceptance-evidence
@@ -1388,7 +1388,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0008-decision
@@ -1616,7 +1616,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0010-consequences-and-acceptance-evidence
@@ -1968,7 +1968,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.phase-4-derived-source-provenance-provenance-basis
@@ -2104,7 +2104,7 @@ reviewedOverrides:
       - path: tools/semantic-oracle/integrity.js
         sha256: 1a0b82ef471cbbbf582017736d2819a7e1acfc01a527ab031c957c2adad83847
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.phase-4-engine-absorption-map-provenance
@@ -2984,13 +2984,13 @@ reviewedOverrides:
     reviewWhen: "When the canonical verifier, delegated integrity implementation or cited section changes; re-review delegation, totals and failure paths before repinning."
     evidence:
       - path: verify-pms.sh
-        sha256: 6f125532880095d8bba9e775890932be20f6dd5f8b9a851fb6b4bd4b4909689b
+        sha256: e80e99cc9ed22a068d058e8b0f7bda44d21ce7b5a9dc80231394a84d2a305402
       - path: tools/pms/run-summary.js
         sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
-        sha256: 88c91eacd927b0457e46ed9f5774ba7e040b6e1cf1e05065a38d7a6f3b553849
+        sha256: ca8faee63a8edfa579037d907fd650dcffd7b4f2a246615f19febcb01051a85e
       - path: tools/pms/step-contracts.js
-        sha256: 032f75a0069bfd311b1db3f5aea57487efcb208295ee097109396af430aafc81
+        sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
       - path: tools/semantic-oracle/run.js
         sha256: fd4ad88f8b6ddbaa5b88944021b6532a56d0808ffb63b89438b151800747a42f
       - path: tools/semantic-oracle/integrity.js
