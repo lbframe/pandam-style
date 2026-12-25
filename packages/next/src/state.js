@@ -15,6 +15,8 @@ import { createHostBridge } from '@pandamstyle/compiler/host';
 // Service handle routing, not a graph or semantic cache. Unsupported worker
 // topology is rejected at configuration; all access uses public SDK methods.
 const owners = new Map();
+let stopRequested = false;
+const fencedSignals = new Set();
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const same = (a, b) =>
   a != null &&
@@ -48,6 +50,37 @@ function event(owner, type, details = {}) {
       ...details,
     }),
   );
+}
+
+function withdrawDevOwners() {
+  stopRequested = true;
+  for (const owner of owners.values()) {
+    if (!owner.dev) continue;
+    try {
+      owner.registration?.withdraw();
+    } catch {
+      // Next's own handler still runs even if withdrawal faults.
+    }
+  }
+}
+
+export function armDevStopFence() {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    if (fencedSignals.has(signal) || process.listenerCount(signal) === 0)
+      continue;
+    fencedSignals.add(signal);
+    // Next already handles this signal. The synchronous withdrawal runs
+    // before its cleanup, which can wait for an open HTTP connection.
+    process.prependListener(signal, withdrawDevOwners);
+  }
+}
+
+function bridgeEvent(owner, details) {
+  if (details.started === false || details.closed === false)
+    process.stderr.write(
+      JSON.stringify({ pandamstyle: 'agent-bridge', ...details }) + '\n',
+    );
+  event(owner, 'agent-bridge', details);
 }
 
 function enqueue(owner, operation) {
@@ -88,11 +121,20 @@ async function validate(owner) {
   owner.validatedRevision = current.revision;
 }
 
-async function initialize(owner) {
-  if (owner.project != null) return;
+function assertOpen(owner) {
+  if (owner.closeRequested || owner.state === 'closed')
+    throw unsupported(
+      'PandamStyle Next owner is closed. Restart the Next command.',
+    );
+}
+
+async function acquire(owner) {
   const definition = await loadDefinition(owner);
+  assertOpen(owner);
+  const projectOptions = { ...owner.options };
+  delete projectOptions.agent;
   owner.project = createProjectSession({
-    ...owner.options,
+    ...projectOptions,
     rootDir: owner.root,
     definition,
     outDir: owner.outDir,
@@ -100,6 +142,7 @@ async function initialize(owner) {
   });
   owner.host = createHostBridge(owner.project);
   const initial = await owner.project.initialize();
+  assertOpen(owner);
   owner.revision = initial.revision;
   // Watcher journals are compiler-owned. Backend hooks flush before reads or
   // settlement; callbacks never compile or publish a separate semantic model.
@@ -109,14 +152,66 @@ async function initialize(owner) {
       event(owner, 'watcher-error', { code: error.code ?? null });
     },
   });
-  event(owner, 'initialized', { sessionId: owner.project.sessionId });
+}
+
+async function startAgent(owner) {
+  if (stopRequested) return { started: false, reason: 'host-stopping' };
+  try {
+    const { startOwnerBridge } = await import('@pandamstyle/compiler/agent');
+    assertOpen(owner);
+    if (stopRequested) return { started: false, reason: 'host-stopping' };
+    owner.registration = startOwnerBridge({
+      session: owner.project,
+      host: 'next-webpack',
+      grants: owner.options.agent.grants,
+      watchRoots: [
+        owner.distDir,
+        owner.outDir,
+        ...(owner.definitionPath == null
+          ? []
+          : [path.dirname(owner.definitionPath)]),
+      ],
+    });
+    const bridge = await owner.registration;
+    if (bridge.started) owner.bridge = bridge;
+    if (stopRequested) return { started: false, reason: 'host-stopping' };
+    return bridge.started
+      ? { started: true, name: bridge.name }
+      : { started: false, reason: bridge.reason };
+  } catch {
+    return {
+      started: false,
+      reason: stopRequested ? 'host-stopping' : 'bridge-fault',
+    };
+  }
+}
+
+// Both acquisition and release run on the owner's queue. The watchClose hook
+// sets closeRequested synchronously so an acquisition can unwind in place.
+async function initialize(owner) {
+  assertOpen(owner);
+  if (owner.state === 'committed') return;
+  owner.state = 'committing';
+  owner.primaries = new Set(owner.compilers.keys());
+  try {
+    await acquire(owner);
+    assertOpen(owner);
+    if (owner.options.agent !== false) {
+      const details = await startAgent(owner);
+      assertOpen(owner);
+      bridgeEvent(owner, details);
+      assertOpen(owner);
+    }
+    event(owner, 'initialized', { sessionId: owner.project.sessionId });
+    assertOpen(owner);
+    owner.state = 'committed';
+  } catch (error) {
+    await close(owner).catch(() => {});
+    throw error;
+  }
 }
 
 async function refresh(owner) {
-  if (owner.closed)
-    throw unsupported(
-      'PandamStyle Next owner is closed. Restart the Next command.',
-    );
   await initialize(owner);
   await owner.watcher.flush();
   if (owner.definitionPath != null) {
@@ -210,16 +305,38 @@ async function publish(owner) {
 }
 
 async function close(owner) {
-  if (owner.closed) return;
-  owner.closed = true;
-  try {
-    await abort(owner);
-  } finally {
-    owner.watcher?.close();
-    await owner.project?.close();
-    owners.delete(owner.id);
-    event(owner, 'closed');
+  if (owner.state === 'closed') return;
+  owner.state = 'closing';
+  const errors = [];
+  for (const release of [
+    () => abort(owner),
+    async () => {
+      if (owner.bridge == null) return;
+      let details = { closed: true };
+      try {
+        await owner.bridge.close();
+      } catch {
+        details = { closed: false, reason: 'bridge-close-fault' };
+      }
+      bridgeEvent(owner, details);
+    },
+    () => owner.watcher?.close(),
+    () => owner.project?.close(),
+  ]) {
+    try {
+      await release();
+    } catch (error) {
+      errors.push(error);
+    }
   }
+  owners.delete(owner.id);
+  owner.state = 'closed';
+  try {
+    event(owner, 'closed');
+  } catch (error) {
+    errors.push(error);
+  }
+  if (errors.length > 0) throw errors[0];
 }
 
 export function createOwner(root, options, dev, distDir) {
@@ -261,6 +378,7 @@ export function createOwner(root, options, dev, distDir) {
     root,
     roots,
     outDir,
+    distDir: path.resolve(root, distDir),
     hostDir,
     options,
     dev,
@@ -274,12 +392,16 @@ export function createOwner(root, options, dev, distDir) {
     project: null,
     host: null,
     watcher: null,
+    registration: null,
+    bridge: null,
     ticket: null,
     revision: null,
     validatedRevision: null,
     publishedRevision: null,
     generated: null,
-    closed: false,
+    state: 'pending',
+    closeRequested: false,
+    primaries: null,
     compilers: new Map(),
   };
   owners.set(id, owner);
@@ -315,6 +437,7 @@ export function wireCompiler(owner, compiler) {
   });
   compiler.hooks.done.tapPromise('PandamStyle', (stats) =>
     enqueue(owner, async () => {
+      if (owner.closeRequested || owner.state === 'closed') return;
       record.done = true;
       record.errors = stats.hasErrors();
       event(owner, 'compilation-done', {
@@ -362,8 +485,13 @@ export function wireCompiler(owner, compiler) {
   });
   compiler.hooks.watchClose.tap('PandamStyle', () => {
     owner.compilers.delete(compiler);
-    if (owner.compilers.size === 0)
-      void enqueue(owner, () => close(owner)).catch(() => {});
+    const lastPrimary =
+      owner.primaries == null
+        ? owner.compilers.size === 0
+        : owner.primaries.delete(compiler) && owner.primaries.size === 0;
+    if (!lastPrimary || !owner.dev || owner.closeRequested) return;
+    owner.closeRequested = true;
+    void enqueue(owner, () => close(owner)).catch(() => {});
   });
 }
 
@@ -499,6 +627,7 @@ export async function finishProduction(root) {
     );
   return enqueue(owner, async () => {
     try {
+      assertOpen(owner);
       await owner.watcher.flush();
       const current = await owner.project.current();
       if (!same(current.revision, owner.revision))

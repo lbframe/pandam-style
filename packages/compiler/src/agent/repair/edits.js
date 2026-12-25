@@ -27,6 +27,7 @@ const siteKinds = new Map([
   ['replace-with-value', 'declaration-value'],
   ['use-declared-variant-value', 'variant-value'],
   ['replace-condition', 'condition-key'],
+  ['use-declared-condition', 'condition-key'],
   ['use-declared-variant', 'variant-key'],
   ['use-declared-token', 'token-path'],
   ['use-declared-slot', 'slot-name'],
@@ -219,6 +220,25 @@ function keyEdit(path, value, source) {
   );
 }
 
+// Fix domains hold bare condition names. A block spells its name with a leading
+// underscore, while a condition map uses the name itself.
+function conditionEdit(path, name, source) {
+  if (
+    typeof name !== 'string' ||
+    !objectProperty(path, 'key') ||
+    !nameOf(path.node)?.startsWith('_')
+  )
+    return keyEdit(path, name, source);
+  const { value } = path.parent;
+  if (value.type === 'ObjectExpression')
+    return name.startsWith('_')
+      ? 'ambiguous-key'
+      : keyEdit(path, `_${name}`, source);
+  return literalValue(value) === undefined
+    ? 'ambiguous-key'
+    : keyEdit(path, name, source);
+}
+
 function importEdit(path, value) {
   if (
     !path.isImportSpecifier() ||
@@ -280,6 +300,7 @@ function operation(request, node, source, ast) {
         ? literalEdit(node, value, source)
         : 'unsupported-site';
     case 'condition-key':
+      return conditionEdit(node, value, source);
     case 'variant-key':
       return keyEdit(node, value, source);
     case 'token-path': {

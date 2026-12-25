@@ -6,6 +6,12 @@
  */
 
 import { AGENT_SESSION_HOOKS } from '../api/project.js';
+import { CandidateInputError } from '../project/candidate/identity.js';
+import {
+  createCandidateManager,
+  normalizeCandidateLimits,
+} from '../project/candidate/manager.js';
+import { createCandidateWorkerJobs } from '../project/candidate/worker-jobs.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
 import { capabilityDenial, mintCapability } from './capabilities.js';
 import { createDispatchCore } from './dispatch.js';
@@ -48,6 +54,7 @@ export async function createAgentBinding({
   session,
   initialize = false,
   limits = {},
+  candidateLimits,
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -58,6 +65,7 @@ export async function createAgentBinding({
   }
   checkHostBound('projectId', session.projectId, BOUNDS.projectId);
   const paths = hooks.paths();
+  const simulationLimits = normalizeCandidateLimits(candidateLimits);
   checkHostBound('rootDir', paths.rootDir, BOUNDS.rootDir);
   checkHostBound('outDir', paths.outDir, BOUNDS.outDir);
 
@@ -72,6 +80,16 @@ export async function createAgentBinding({
   const key = Object.freeze({
     revoked: () => disposed || (bootstrap == null && hooks.closed()),
   });
+  const candidateScope = Object.freeze({
+    revoked: key.revoked,
+    createManager: (getJobs) =>
+      createCandidateManager(
+        getJobs(() => createCandidateWorkerJobs(simulationLimits)),
+        simulationLimits,
+      ),
+    reasonOf: (error) =>
+      error instanceof CandidateInputError ? error.reason : null,
+  });
   const core = createDispatchCore({
     registry,
     limits,
@@ -80,6 +98,7 @@ export async function createAgentBinding({
     key,
     kind: 'host',
     hooks,
+    candidateScope,
     bootstrapOf: () => bootstrap,
   });
 
@@ -106,6 +125,7 @@ export async function createAgentBinding({
     dispatch: core.dispatch,
     dispose() {
       disposed = true;
+      return hooks.disposeCandidateScope(candidateScope);
     },
     // AG-02.1: what the owner bridge needs from its own binding. The paths are
     // the session's canonical ones; `revoked()` is the capability state.
