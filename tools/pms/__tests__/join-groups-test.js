@@ -14,6 +14,7 @@ const { spawnSync } = require('child_process');
 
 const { STEP_CONTRACTS } = require('../step-contracts');
 const {
+  JOINED_STEPS,
   SETUP_STEPS,
   STEP_GROUPS,
   jobFor,
@@ -25,11 +26,40 @@ const ROOT = path.resolve(__dirname, '../../..');
 const GROUPS = Object.keys(STEP_GROUPS);
 const RUN = { GITHUB_RUN_ID: '1001', GITHUB_RUN_ATTEMPT: '2' };
 const COUNTS = 'Test Suites: 1 passed, 1 total\nTests: 5 passed, 5 total\n';
+const PARTS = JOINED_STEPS['next-qualification'].parts;
 
 let scratch;
 
+// The real join-groups.js, without node_modules as in the final CI job. Only
+// the script of the joined step is a stand-in: it accepts parts whose report is
+// not marked, and records how it was called. next-qualification-join-test.js
+// tests the real one.
 beforeEach(() => {
   scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-join-groups-'));
+  const tools = path.join(scratch, 'tools/pms');
+  fs.mkdirSync(tools, { recursive: true });
+  for (const name of [
+    'join-groups.js',
+    'step-groups.js',
+    'step-contracts.js',
+    'run-summary.js',
+    'test-counts.js',
+  ]) {
+    fs.copyFileSync(path.join(ROOT, 'tools/pms', name), path.join(tools, name));
+  }
+  fs.writeFileSync(
+    path.join(tools, 'join-next-qualification.mjs'),
+    `import fs from 'node:fs';
+const [output, ...parts] = process.argv.slice(2);
+const reports = parts.map((dir) => fs.readFileSync(dir + '/report.json', 'utf8'));
+fs.mkdirSync(output, { recursive: true });
+if (!reports.some((text) => text.includes('no-report')))
+  fs.writeFileSync(output + '/report.json', JSON.stringify({
+    parts, run: process.env.PMS_NEXT_QUALIFICATION_RUN }));
+if (reports.some((text) => text.includes('killed'))) process.kill(process.pid, 'SIGKILL');
+if (reports.some((text) => text.includes('rejected'))) process.exit(1);
+`,
+  );
 });
 
 afterEach(() => {
@@ -111,7 +141,7 @@ function join(needs = allNeeds()) {
   const out = path.join(scratch, 'joined');
   const result = spawnSync(
     process.execPath,
-    [path.join(ROOT, 'tools/pms/join-groups.js'), evidence(''), out],
+    [path.join(scratch, 'tools/pms/join-groups.js'), evidence(''), out],
     {
       encoding: 'utf8',
       env: { ...process.env, ...RUN, NEEDS: JSON.stringify(needs) },
@@ -143,12 +173,31 @@ function expectRejected(result, verdict, codes) {
 }
 
 describe('the groups cover the step contracts', () => {
-  test('every step is in exactly one group; the setup steps are in none', () => {
+  test('every step is in exactly one group; the setup and joined steps are in none', () => {
     const grouped = Object.values(STEP_GROUPS).flat();
-    expect([...grouped, ...SETUP_STEPS].sort()).toEqual(
-      Object.keys(STEP_CONTRACTS).sort(),
-    );
+    expect(
+      [...grouped, ...SETUP_STEPS, ...Object.keys(JOINED_STEPS)].sort(),
+    ).toEqual(Object.keys(STEP_CONTRACTS).sort());
     expect(SETUP_STEPS).toEqual(['install', 'build']);
+  });
+
+  test('every part of a joined step is a step of its own group, with a report', () => {
+    expect(Object.keys(JOINED_STEPS)).toEqual(['next-qualification']);
+    expect([...PARTS, 'next-qualification'].sort()).toEqual(
+      Object.keys(STEP_CONTRACTS)
+        .filter((step) => step.startsWith('next-'))
+        .sort(),
+    );
+    const owners = PARTS.map((part) =>
+      GROUPS.find((group) => STEP_GROUPS[group].includes(part)),
+    );
+    expect(new Set(owners).size).toBe(PARTS.length);
+    for (const part of PARTS) {
+      expect(STEP_CONTRACTS[part]).toEqual({
+        kind: 'artifact-check',
+        artifact: `${part}/report.json`,
+      });
+    }
   });
 
   test('the steps that share the pilot work directory share a group', () => {
@@ -164,8 +213,8 @@ describe('the groups cover the step contracts', () => {
         [path.join(ROOT, 'tools/pms/step-groups.js'), ...args],
         { encoding: 'utf8' },
       );
-    expect(cli('steps', 'next').stdout).toBe(
-      'install,build,next-qualification\n',
+    expect(cli('steps', 'next-webpack').stdout).toBe(
+      'install,build,next-webpack\n',
     );
     for (const args of [['steps', 'other'], ['steps'], []]) {
       const refused = cli(...args);
@@ -175,8 +224,12 @@ describe('the groups cover the step contracts', () => {
   });
 
   test('evidence is not recorded without a run identity', () => {
-    expect(() => recordGroup('next', scratch, {})).toThrow(/GITHUB_RUN_ID/);
-    expect(fs.readdirSync(scratch)).toEqual([]);
+    const other = path.join(scratch, 'other');
+    fs.mkdirSync(other);
+    expect(() => recordGroup('next-webpack', other, {})).toThrow(
+      /GITHUB_RUN_ID/,
+    );
+    expect(fs.readdirSync(other)).toEqual([]);
   });
 });
 
@@ -196,7 +249,7 @@ describe('the joined verdict', () => {
     for (const step of Object.values(summary.steps)) {
       expect(step.verification.verdict).toBe('verified');
     }
-    expect(summary.verification.testsPassed).toBe(20);
+    expect(summary.verification.testsPassed).toBe(25);
     expect(summary.testedCommit).toBe('a'.repeat(40));
     expect(summary).toMatchObject({ runId: '1001', runAttempt: '2' });
   });
@@ -254,14 +307,72 @@ describe('the joined verdict', () => {
     },
   );
 
-  test('a missing artifact: failed', () => {
-    fs.rmSync(
-      path.join(
-        evidence('next'),
-        STEP_CONTRACTS['next-qualification'].artifact,
+  const groupOf = (step) =>
+    GROUPS.find((group) => STEP_GROUPS[group].includes(step));
+
+  test('the joined step reads every part, and knows the run they belong to', () => {
+    const { summary } = join();
+    expect(summary.steps['next-qualification']).toMatchObject({
+      status: 'passed',
+      exitCode: 0,
+    });
+    const report = JSON.parse(
+      fs.readFileSync(
+        path.join(scratch, 'joined/next-qualification/report.json'),
+        'utf8',
       ),
     );
-    expectRejected(join(), 'failed', ['ARTIFACT_MISSING']);
+    expect(report).toEqual({
+      parts: PARTS.map((part) => path.join(evidence(groupOf(part)), part)),
+      run: 'ci-1001-2',
+    });
+  });
+
+  test.each(PARTS)('part %s without its report: failed', (part) => {
+    fs.rmSync(
+      path.join(evidence(groupOf(part)), STEP_CONTRACTS[part].artifact),
+    );
+    const result = join();
+    // The parts are not joined, whatever the other ones say.
+    expectRejected(result, 'failed', ['ARTIFACT_MISSING', 'STEP_SKIPPED']);
+    expect(result.summary.skippedSteps).toEqual(['next-qualification']);
+  });
+
+  test.each(PARTS)('part %s failed: failed, and not joined', (part) => {
+    setStep(groupOf(part), part, 'failed', '1', '');
+    const result = join();
+    expectRejected(result, 'failed', ['EXIT_CODE_NONZERO', 'STEP_SKIPPED']);
+    expect(result.summary.failedSteps).toEqual([part]);
+    expect(result.summary.skippedSteps).toEqual(['next-qualification']);
+  });
+
+  test.each(PARTS)('part %s skipped: incomplete, and not joined', (part) => {
+    setStep(groupOf(part), part, 'skipped', '-', '');
+    const result = join();
+    expectRejected(result, 'incomplete', ['STEP_SKIPPED']);
+    expect(result.summary.skippedSteps.sort()).toEqual(
+      ['next-qualification', part].sort(),
+    );
+  });
+
+  test.each([
+    ['rejects the parts', 'rejected', 'EXIT_CODE_NONZERO'],
+    ['is killed', 'killed', 'EXIT_CODE_NONZERO'],
+    ['writes no report', 'no-report', 'ARTIFACT_MISSING'],
+  ])(
+    'every part is verified but the joined step %s: failed',
+    (_, how, code) => {
+      fs.writeFileSync(
+        path.join(evidence(groupOf(PARTS[1])), PARTS[1], 'report.json'),
+        JSON.stringify(how),
+      );
+      expectRejected(join(), 'failed', [code]);
+    },
+  );
+
+  test('a group cannot run the joined step itself', () => {
+    setStep('packages', 'next-qualification', 'passed', '0', '');
+    expectRejected(join(), 'failed', ['STEP_NOT_IN_GROUP']);
   });
 
   test.each([
@@ -301,18 +412,18 @@ describe('the joined verdict', () => {
   });
 
   test('install failed in one group and skipped in another: failed', () => {
-    setStep('next', 'install', 'skipped', '-', 'PMS_SKIP_INSTALL=1');
+    setStep('next-node22', 'install', 'skipped', '-', 'PMS_SKIP_INSTALL=1');
     setStep('packages', 'install', 'failed', '1', '');
     expectRejected(join(), 'failed', ['EXIT_CODE_NONZERO']);
   });
 
   test('a step executed in two groups: failed', () => {
-    setStep('next', 'pandamstyle', 'passed', '0', '');
+    setStep('next-node22', 'pandamstyle', 'passed', '0', '');
     expectRejected(join(), 'failed', ['STEP_DUPLICATED', 'STEP_NOT_IN_GROUP']);
   });
 
   test('a step executed only in a group that does not owe it: failed', () => {
-    setStep('next', 'pandamstyle', 'passed', '0', '');
+    setStep('next-node22', 'pandamstyle', 'passed', '0', '');
     setStep('compiler', 'pandamstyle', 'skipped', '-', '');
     expectRejected(join(), 'failed', ['STEP_NOT_IN_GROUP', 'STEP_SKIPPED']);
   });
@@ -326,12 +437,12 @@ describe('the joined verdict', () => {
   });
 
   test('two uploads of one group: failed', () => {
-    writeGroup('next', 'next-again');
+    writeGroup('next-node22', 'next-again');
     expectRejected(join(), 'failed', ['EVIDENCE_DUPLICATED']);
   });
 
   test('evidence of an undeclared group: failed', () => {
-    writeGroup('next', 'other');
+    writeGroup('next-node22', 'other');
     editJson('other', 'group.json', (record) => (record.group = 'other'));
     expectRejected(join(), 'failed', ['EVIDENCE_UNDECLARED']);
   });
@@ -362,7 +473,7 @@ describe('the joined verdict', () => {
 
   test('a job result that is not reported: incomplete', () => {
     const needs = allNeeds();
-    delete needs[jobFor('next')];
+    delete needs[jobFor('next-node24')];
     expectRejected(join(needs), 'incomplete', ['JOB_RESULT_MISSING']);
   });
 
@@ -378,7 +489,7 @@ describe('the joined verdict', () => {
     const result = spawnSync(
       process.execPath,
       [
-        path.join(ROOT, 'tools/pms/join-groups.js'),
+        path.join(scratch, 'tools/pms/join-groups.js'),
         evidence(''),
         path.join(scratch, 'joined'),
       ],
@@ -413,8 +524,14 @@ describe('the workflow runs the declared groups', () => {
     expect(
       [...jobs.keys()].filter((id) => id.startsWith('pandamstyle-')).sort(),
     ).toEqual([...groupJobs].sort());
-    const needs = /\n {4}needs: \[(.*)\]\n/.exec(final)[1].split(', ');
-    expect(needs.sort()).toEqual([...groupJobs].sort());
+    const needs = /\n {4}needs:\n((?: {6}- [\w-]+\n)+)/.exec(final)[1];
+    expect(
+      needs
+        .trim()
+        .split(/\n? *- /)
+        .filter(Boolean)
+        .sort(),
+    ).toEqual([...groupJobs].sort());
   });
 
   test.each(GROUPS)('the job of group %s runs and uploads it', (group) => {

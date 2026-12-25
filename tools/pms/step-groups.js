@@ -29,8 +29,12 @@ const path = require('path');
 const SETUP_STEPS = ['install', 'build'];
 
 const STEP_GROUPS = {
-  next: ['next-qualification'],
-  compiler: ['pandamstyle'],
+  'next-webpack-owner': ['next-webpack-owner'],
+  'next-webpack': ['next-webpack'],
+  'next-node22': ['next-turbopack-node22'],
+  'next-node24': ['next-turbopack-node24'],
+  'next-node26': ['next-turbopack-node26'],
+  compiler: ['pandamstyle', 'pandamstyle-in-band'],
   // `artifacts` and `donor-closure` read the pilot's work directory, and
   // `donor-closure` reads the output of `artifacts`: the three stay together.
   packages: [
@@ -43,6 +47,24 @@ const STEP_GROUPS = {
     'package-qualification',
     'rsbuild-qualification',
   ],
+};
+
+/**
+ * Steps that need the evidence of several groups. No group runs them: they only
+ * read files, and `join-groups.js` runs them in the final job. `parts` are the
+ * steps whose evidence directories the script takes, in this order.
+ */
+const JOINED_STEPS = {
+  'next-qualification': {
+    script: 'join-next-qualification.mjs',
+    parts: [
+      'next-webpack-owner',
+      'next-webpack',
+      'next-turbopack-node22',
+      'next-turbopack-node24',
+      'next-turbopack-node26',
+    ],
+  },
 };
 
 /** The CI job that runs a group. */
@@ -98,4 +120,11 @@ function main([command, group, dir]) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { SETUP_STEPS, STEP_GROUPS, jobFor, recordGroup, stepsFor };
+module.exports = {
+  JOINED_STEPS,
+  SETUP_STEPS,
+  STEP_GROUPS,
+  jobFor,
+  recordGroup,
+  stepsFor,
+};

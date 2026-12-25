@@ -26,7 +26,7 @@ import browserTooling from './browser.js';
 
 const { createNextBrowserProfile, launchWithNextBrowserProfile } =
   nextBrowserProfile;
-const { nextBrowserExecutable } = browserTooling;
+const { nextBrowserExecutable, qualifyBrowser } = browserTooling;
 
 export const CANONICAL_FILES = Object.freeze([
   'design.js',
@@ -80,6 +80,21 @@ export const QUALIFICATION_MATRIX = Object.freeze(
     ['T40', 'Unsupported mode, backend, and version'],
   ].map(([id, scenario]) => Object.freeze({ id, scenario })),
 );
+
+/**
+ * Rows that compare a lane with the strict webpack part. The parts run
+ * independently, so join-next-qualification.mjs runs these rows for each lane
+ * once both reports exist.
+ */
+export const JOINED_ROWS = Object.freeze(['T39']);
+
+/** The Node versions this script can run a lane on, and whether a delivery
+ * requires that lane. */
+export const LANES = Object.freeze({
+  '22.22.0': { required: true },
+  '24.21.0': { required: true },
+  '26.10.0': { required: false },
+});
 
 export const sha256 = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
@@ -519,7 +534,9 @@ export class MatrixRun {
       startedAt: new Date().toISOString(),
       inputMutations: [],
       commands: [],
-      rows: QUALIFICATION_MATRIX.map((row) => ({ ...row, status: 'NOT RUN' })),
+      rows: QUALIFICATION_MATRIX.filter(
+        ({ id }) => !JOINED_ROWS.includes(id),
+      ).map((row) => ({ ...row, status: 'NOT RUN' })),
       production: [],
       pass: false,
     };
@@ -2393,7 +2410,7 @@ export async function freshOracle(primary, secondary, label) {
   }
 }
 
-export async function runDevMatrix(lane, secondary, strictProof) {
+export async function runDevMatrix(lane, secondary) {
   const run = lane.run;
   const row = async (id, operation) => {
     const baseline = {
@@ -4727,44 +4744,7 @@ export default function Page() { return <main><Lazy /></main>; }
     lockSha256: run.report.installLockSha256,
   }));
 
-  await row('T39', async () => {
-    const proofBytes = await fs.readFile(strictProof.file);
-    const proof = JSON.parse(proofBytes);
-    assert.equal(proof.pass, true);
-    assert.equal(proof.runId, strictProof.runId);
-    assert.equal(proof.scope, 'pandamstyle-next-external-qualification');
-    const bytes = await fs.readFile(proof.sourceReport.path);
-    assert.equal(sha256(bytes), proof.sourceReport.sha256);
-    const result = JSON.parse(bytes);
-    assert.equal(result.pass, true);
-    assert(result.production.length >= 5 && result.dev.length >= 20);
-    assert(proof.negativeCases >= 10);
-    assert.equal(proof.nodeBoundary.minimum, '22.12.0');
-    assert.equal(proof.nodeBoundary.production, 'passed');
-    assert(/passed/.test(proof.nodeBoundary.dev));
-    const packageComparison = Object.fromEntries(
-      Object.entries(run.report.packedPackages).map(([name, metadata]) => [
-        name,
-        {
-          current: metadata.sha256,
-          strict: result.packages[name]?.sha256,
-          identical: metadata.sha256 === result.packages[name]?.sha256,
-        },
-      ]),
-    );
-    assert(
-      Object.values(packageComparison).every((value) => value.identical),
-      'Strict webpack proof and semantic-dev lanes use different packed candidates',
-    );
-    return {
-      proofFile: strictProof.file,
-      proofSha256: sha256(proofBytes),
-      proof,
-      packageComparison,
-      exactCurrentRun: true,
-    };
-  });
-
+  // T39 needs the strict webpack part: join-next-qualification.mjs runs it.
   await row('T40', async () => unsupportedCases(lane, run.report.tarballs));
   return { server, client, shared, definition, current: await lane.state() };
 }
@@ -5350,22 +5330,23 @@ export async function main(arguments_ = process.argv.slice(2)) {
   const outputArgument = arguments_.shift();
   assert(
     outputArgument,
-    'Usage: qualify-next-semantic-dev.mjs OUTPUT --strict-result FILE --strict-run-id ID [--consumer-root ROOT]',
+    'Usage: qualify-next-semantic-dev.mjs OUTPUT --node VERSION [--consumer-root ROOT]',
   );
   const options = {};
   while (arguments_.length) {
     const name = arguments_.shift();
     assert(
-      ['--strict-result', '--strict-run-id', '--consumer-root'].includes(name),
+      ['--node', '--consumer-root'].includes(name),
       'Unknown argument: ' + name,
     );
     const value = arguments_.shift();
     assert(value, 'Missing value for ' + name);
     options[name] = value;
   }
+  const selectedNode = options['--node'];
   assert(
-    options['--strict-result'] && options['--strict-run-id'],
-    'A fresh strict result and exact run identity are required',
+    Object.hasOwn(LANES, selectedNode ?? ''),
+    'Expected --node with one of ' + Object.keys(LANES).join(', '),
   );
   assert.equal(process.version, 'v22.22.0');
   const output = path.resolve(outputArgument);
@@ -5377,19 +5358,17 @@ export async function main(arguments_ = process.argv.slice(2)) {
     path.join(output, 'executed-harness.mjs.txt'),
     executedSource,
   );
-  const strictFile = path.resolve(options['--strict-result']);
-  const strictBytes = await fs.readFile(strictFile);
-  const proof = JSON.parse(strictBytes);
-  assert.equal(proof.pass, true);
-  assert.equal(proof.runId, options['--strict-run-id']);
-  const strictReportBytes = await fs.readFile(proof.sourceReport.path);
-  assert.equal(sha256(strictReportBytes), proof.sourceReport.sha256);
-  const strictReport = JSON.parse(strictReportBytes);
-  assert.equal(strictReport.pass, true);
+  // Before any pack or temporary app: an unexpected CI browser fails here.
+  const browser = qualifyBrowser({ executable: nextBrowserExecutable() });
   const report = {
-    scope: 'pandamstyle-packed-next-semantic-dev',
+    scope: 'pandamstyle-packed-next-semantic-dev-part',
+    runId: process.env.PMS_NEXT_QUALIFICATION_RUN ?? randomUUID(),
     startedAt: new Date().toISOString(),
     pass: false,
+    node: selectedNode,
+    required: LANES[selectedNode].required,
+    joinedRows: JOINED_ROWS,
+    browser,
     executedSourceSha256: sha256(executedSource),
     toolchain: {
       next: '16.3.8',
@@ -5402,13 +5381,6 @@ export async function main(arguments_ = process.argv.slice(2)) {
     lanes: [],
     matrix: { pass: false, totalRows: 0, laneCount: 0 },
     strictProduction: { pass: false, lanes: [] },
-    strictRegression: {
-      runId: proof.runId,
-      proofFile: strictFile,
-      proofSha256: sha256(strictBytes),
-      sourceReport: proof.sourceReport,
-      pass: true,
-    },
   };
   const save = () =>
     fs.writeFile(
@@ -5453,11 +5425,6 @@ export async function main(arguments_ = process.argv.slice(2)) {
     assert.equal(sha256(await fs.readFile(tarball)), hash);
     assert(metadata.files.some((member) => member.path === 'LICENSE'));
     assert(metadata.files.some((member) => member.path === 'ATTRIBUTIONS.md'));
-    assert.equal(
-      hash,
-      strictReport.packages[metadata.name]?.sha256,
-      'Fresh strict proof and current package differ: ' + metadata.name,
-    );
     report.packages[metadata.name] = {
       ...metadata,
       sha256: hash,
@@ -5475,7 +5442,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
     support: 'experimental',
     lanes: [],
   };
-  for (const node of ['22.22.0', '24.21.0', '26.10.0']) {
+  for (const node of [selectedNode]) {
     const label = 'node' + node.split('.')[0];
     const consumerRoot = options['--consumer-root']
       ? path.resolve(
@@ -5503,7 +5470,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       turbopackAgent: { pass: false },
       reportFile: path.relative(output, path.join(run.output, 'report.json')),
     };
-    laneReport.required = node !== '26.10.0';
+    laneReport.required = LANES[node].required;
     (laneReport.required
       ? report.lanes
       : report.experimentalCompatibility.lanes
@@ -5582,10 +5549,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       );
       let context;
       try {
-        context = await runDevMatrix(lane, secondary, {
-          file: strictFile,
-          runId: proof.runId,
-        });
+        context = await runDevMatrix(lane, secondary);
       } catch (error) {
         laneReport.matrixFatal = { message: error.message, stack: error.stack };
         await lane.stop();
@@ -5611,7 +5575,8 @@ export async function main(arguments_ = process.argv.slice(2)) {
       laneReport.matrix = {
         pass:
           !laneReport.matrixFatal &&
-          run.report.rows.length === 40 &&
+          run.report.rows.length ===
+            QUALIFICATION_MATRIX.length - JOINED_ROWS.length &&
           run.report.rows.every((row) => row.status === 'PASS'),
         rows: run.report.rows,
       };
@@ -5669,9 +5634,11 @@ export async function main(arguments_ = process.argv.slice(2)) {
       await save();
     }
   }
+  // An experimental lane is recorded: it ran, and it decides no verdict.
+  const requiredLanes = report.required ? 1 : 0;
   report.matrix = {
     pass:
-      report.lanes.length === 2 &&
+      report.lanes.length === requiredLanes &&
       report.lanes.every((lane) => lane.matrix.pass),
     totalRows: report.lanes.reduce(
       (count, lane) => count + lane.matrix.rows.length,
@@ -5681,7 +5648,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
   };
   report.strictProduction = {
     pass:
-      report.lanes.length === 2 &&
+      report.lanes.length === requiredLanes &&
       report.lanes.every((lane) => lane.strictProduction.pass),
     lanes: report.lanes.map((lane) => ({
       node: lane.node,

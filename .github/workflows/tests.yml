@@ -84,9 +84,9 @@ jobs:
   # each group are declared once, in tools/pms/step-groups.js. A group run is
   # incomplete by itself; the `pandamstyle` job below joins the groups and gives
   # the only verdict.
-  pandamstyle-next:
+  pandamstyle-next-webpack-owner:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 45
     # Draft PRs are verified locally; CI runs once they are ready for review.
     # PRs from forks do not run these jobs (this repository is public).
     if: >-
@@ -134,12 +134,12 @@ jobs:
           key: ${{ steps.browser-archive.outputs.cache-primary-key }}
       # The steps that launch the browser start their shell in that image.
       - run: |
-          steps="$(node tools/pms/step-groups.js steps next)"
+          steps="$(node tools/pms/step-groups.js steps next-webpack-owner)"
           PMS_ONLY_STEPS="$steps" ./verify-pms.sh
         shell: bash tools/pms/ci-browser/run.sh bash -e {0}
       # Binds the evidence to this group, run and attempt for the final job.
       - if: ${{ !cancelled() }}
-        run: node tools/pms/step-groups.js record next evidence/native
+        run: node tools/pms/step-groups.js record next-webpack-owner evidence/native
       # The runner VM is discarded after the job, so this upload is the only
       # copy of the run's evidence: keep it on every run, passed or failed.
       # Regenerated build artifacts and the pilot work tree are left out; the
@@ -147,7 +147,223 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: verify-pms-evidence-next-attempt-${{ github.run_attempt }}
+          name: verify-pms-evidence-next-webpack-owner-attempt-${{ github.run_attempt }}
+          path: |
+            evidence/native/
+            !evidence/native/artifacts/**
+            !evidence/native/pilot/**
+            evidence/native/artifacts/*.json
+            evidence/native/artifacts/digests.txt
+          retention-days: 7
+
+  pandamstyle-next-webpack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Draft PRs are verified locally; CI runs once they are ready for review.
+    # PRs from forks do not run these jobs (this repository is public).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The same checkout as the group that runs the floor check.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          # The package and Next qualifications assert this exact host
+          # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
+          node-version: '22.22.0'
+      - run: |
+          corepack enable && corepack prepare yarn@1.22.22 --activate
+          echo "YARN_CACHE_FOLDER=$RUNNER_TOOL_CACHE/yarn-cache" >> "$GITHUB_ENV"
+      - id: browser-archive
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: pms-ci-browser-linux64-${{ hashFiles('tools/pms/ci-browser.json', 'tools/pms/ci-browser/chrome-linux64.zip.sha256') }}
+      - name: browser
+        run: tools/pms/ci-browser/build-image.sh "$RUNNER_TEMP/pms-ci-browser"
+      - if: steps.browser-archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: ${{ steps.browser-archive.outputs.cache-primary-key }}
+      - run: |
+          steps="$(node tools/pms/step-groups.js steps next-webpack)"
+          PMS_ONLY_STEPS="$steps" ./verify-pms.sh
+        shell: bash tools/pms/ci-browser/run.sh bash -e {0}
+      - if: ${{ !cancelled() }}
+        run: node tools/pms/step-groups.js record next-webpack evidence/native
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-pms-evidence-next-webpack-attempt-${{ github.run_attempt }}
+          path: |
+            evidence/native/
+            !evidence/native/artifacts/**
+            !evidence/native/pilot/**
+            evidence/native/artifacts/*.json
+            evidence/native/artifacts/digests.txt
+          retention-days: 7
+
+  pandamstyle-next-node22:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Draft PRs are verified locally; CI runs once they are ready for review.
+    # PRs from forks do not run these jobs (this repository is public).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The same checkout as the group that runs the floor check.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          # The package and Next qualifications assert this exact host
+          # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
+          node-version: '22.22.0'
+      - run: |
+          corepack enable && corepack prepare yarn@1.22.22 --activate
+          echo "YARN_CACHE_FOLDER=$RUNNER_TOOL_CACHE/yarn-cache" >> "$GITHUB_ENV"
+      - id: browser-archive
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: pms-ci-browser-linux64-${{ hashFiles('tools/pms/ci-browser.json', 'tools/pms/ci-browser/chrome-linux64.zip.sha256') }}
+      - name: browser
+        run: tools/pms/ci-browser/build-image.sh "$RUNNER_TEMP/pms-ci-browser"
+      - if: steps.browser-archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: ${{ steps.browser-archive.outputs.cache-primary-key }}
+      - run: |
+          steps="$(node tools/pms/step-groups.js steps next-node22)"
+          PMS_ONLY_STEPS="$steps" ./verify-pms.sh
+        shell: bash tools/pms/ci-browser/run.sh bash -e {0}
+      - if: ${{ !cancelled() }}
+        run: node tools/pms/step-groups.js record next-node22 evidence/native
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-pms-evidence-next-node22-attempt-${{ github.run_attempt }}
+          path: |
+            evidence/native/
+            !evidence/native/artifacts/**
+            !evidence/native/pilot/**
+            evidence/native/artifacts/*.json
+            evidence/native/artifacts/digests.txt
+          retention-days: 7
+
+  pandamstyle-next-node24:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Draft PRs are verified locally; CI runs once they are ready for review.
+    # PRs from forks do not run these jobs (this repository is public).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The same checkout as the group that runs the floor check.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          # The package and Next qualifications assert this exact host
+          # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
+          node-version: '22.22.0'
+      - run: |
+          corepack enable && corepack prepare yarn@1.22.22 --activate
+          echo "YARN_CACHE_FOLDER=$RUNNER_TOOL_CACHE/yarn-cache" >> "$GITHUB_ENV"
+      - id: browser-archive
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: pms-ci-browser-linux64-${{ hashFiles('tools/pms/ci-browser.json', 'tools/pms/ci-browser/chrome-linux64.zip.sha256') }}
+      - name: browser
+        run: tools/pms/ci-browser/build-image.sh "$RUNNER_TEMP/pms-ci-browser"
+      - if: steps.browser-archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: ${{ steps.browser-archive.outputs.cache-primary-key }}
+      - run: |
+          steps="$(node tools/pms/step-groups.js steps next-node24)"
+          PMS_ONLY_STEPS="$steps" ./verify-pms.sh
+        shell: bash tools/pms/ci-browser/run.sh bash -e {0}
+      - if: ${{ !cancelled() }}
+        run: node tools/pms/step-groups.js record next-node24 evidence/native
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-pms-evidence-next-node24-attempt-${{ github.run_attempt }}
+          path: |
+            evidence/native/
+            !evidence/native/artifacts/**
+            !evidence/native/pilot/**
+            evidence/native/artifacts/*.json
+            evidence/native/artifacts/digests.txt
+          retention-days: 7
+
+  pandamstyle-next-node26:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Draft PRs are verified locally; CI runs once they are ready for review.
+    # PRs from forks do not run these jobs (this repository is public).
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    env:
+      PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # The same checkout as the group that runs the floor check.
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          # The package and Next qualifications assert this exact host
+          # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
+          node-version: '22.22.0'
+      - run: |
+          corepack enable && corepack prepare yarn@1.22.22 --activate
+          echo "YARN_CACHE_FOLDER=$RUNNER_TOOL_CACHE/yarn-cache" >> "$GITHUB_ENV"
+      - id: browser-archive
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: pms-ci-browser-linux64-${{ hashFiles('tools/pms/ci-browser.json', 'tools/pms/ci-browser/chrome-linux64.zip.sha256') }}
+      - name: browser
+        run: tools/pms/ci-browser/build-image.sh "$RUNNER_TEMP/pms-ci-browser"
+      - if: steps.browser-archive.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/pms-ci-browser
+          key: ${{ steps.browser-archive.outputs.cache-primary-key }}
+      - run: |
+          steps="$(node tools/pms/step-groups.js steps next-node26)"
+          PMS_ONLY_STEPS="$steps" ./verify-pms.sh
+        shell: bash tools/pms/ci-browser/run.sh bash -e {0}
+      - if: ${{ !cancelled() }}
+        run: node tools/pms/step-groups.js record next-node26 evidence/native
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-pms-evidence-next-node26-attempt-${{ github.run_attempt }}
           path: |
             evidence/native/
             !evidence/native/artifacts/**
@@ -282,11 +498,19 @@ jobs:
 
   # The one verdict of the verification. Every step of the contract must have
   # run and be verified in exactly one group, and every group job must have
-  # succeeded, on the same commit and toolchain, in this run attempt. After a
+  # succeeded, on the same commit and toolchain, in this run attempt. It also
+  # runs the step that joins the parts of the Next qualification. After a
   # failure, re-run all jobs: "re-run failed jobs" leaves the other groups with
   # the evidence of an older attempt, which is refused.
   pandamstyle:
-    needs: [pandamstyle-next, pandamstyle-compiler, pandamstyle-packages]
+    needs:
+      - pandamstyle-next-webpack-owner
+      - pandamstyle-next-webpack
+      - pandamstyle-next-node22
+      - pandamstyle-next-node24
+      - pandamstyle-next-node26
+      - pandamstyle-compiler
+      - pandamstyle-packages
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # `always()`: a failed, cancelled or skipped group must fail this job, not
