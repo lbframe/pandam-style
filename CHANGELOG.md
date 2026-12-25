@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
+  overlay in the page. Agents and qualification tools that read diagnostics
+  should consume the structured `pandamstyle:diagnostics` event during Vite
+  development. SDK callers that catch a `PmsError` can read its `diagnostics`
+  field. Revision-bound CSS updates still use `pandamstyle:css-update`.
 - Compiler (AG-03.2, #13) projects public metadata into the manifest file,
   the type-only `PmsSemantics` export and the revision-bound agent `describe`
   operation. Discovery has a separate content digest. CSS and embedded

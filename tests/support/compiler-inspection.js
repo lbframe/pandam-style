@@ -8,6 +8,10 @@
 // Private oracle/test access. This module is bundled to a CJS file by the
 // compiler build, outside the published package and its export map.
 export {
+  prepareRepairProposal,
+  simulateRepairProposal,
+} from '../../packages/compiler/src/agent/repair/simulation.js';
+export {
   assertCoverageConsistency,
   buildProject,
   collectCoveredFiles,
