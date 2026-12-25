@@ -1585,6 +1585,33 @@ export function createProjectSession(config) {
           index
         ];
       }),
+    impact: (expected, { selector, offset, limit }, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'impact');
+        requireCurrentDesignSystem('impact');
+        const snapshot = implementation._currentDesignSystemSnapshot();
+        const selection = selectEntity(snapshot, selector);
+        if (selection.rejected != null) return selection;
+        const { index } = selection;
+        const records = entityRecordsOf(snapshot);
+        const record = records[index];
+        const unitOf = ({ entity }) => {
+          const kind = kindOfAddress(entity);
+          return ['token', 'recipe', 'theme', 'pattern'].includes(kind)
+            ? `${kind}:${entity[kind]}`
+            : null;
+        };
+        return {
+          ...implementation._semanticUsagePage(
+            unitOf(record),
+            new Set(records.map(unitOf)),
+            { offset, limit },
+          ),
+          entityIndex: index,
+          entityDigest: record.digest,
+          origin: record.origin.entity,
+        };
+      }),
     discoverySnapshot: (
       expected,
       operation,

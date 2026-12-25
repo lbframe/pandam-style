@@ -133,6 +133,8 @@ export async function onBuildComplete(context) {
   fs.appendFileSync(process.env.PMS_FIXTURE_EVENTS,
     JSON.stringify({ type: 'build-complete-held', pid: process.pid }) + '\\n');
   while (!fs.existsSync('build-complete')) await delay(20);
+  if (process.env.PMS_FIXTURE_PUBLICATION_DELAY)
+    await delay(Number(process.env.PMS_FIXTURE_PUBLICATION_DELAY));
   const result = await actual.onBuildComplete(context);
   if (process.env.PMS_FIXTURE_REJECT_AFTER_COMMIT === '1') {
     fs.appendFileSync(process.env.PMS_FIXTURE_EVENTS,
@@ -326,18 +328,56 @@ function assertProcessOwnsSockets(project, descriptor) {
   }
 }
 
-function withinBuildClose(promise) {
-  const timeout = 1000;
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error(`Next build close exceeded ${timeout} ms`)),
-        timeout,
-      );
-    }),
-  ]).finally(() => clearTimeout(timer));
+const buildCloseMs = 1000;
+
+// The bound covers the close only: it starts at the owner's `committed` event.
+// `process.hrtime` reads the monotonic clock that Linux processes share.
+async function withinBuildClose(host, released, pending) {
+  const elapsed = (from, to = process.hrtime.bigint()) =>
+    Number(BigInt(to) - BigInt(from)) / 1e6;
+  const answered = pending.then((response) => ({
+    response,
+    at: process.hrtime.bigint(),
+  }));
+  const committed = await host.wait('committed');
+  let bridgeClosed;
+  let closed;
+  await host.until(() => {
+    // Read the clock before the journal: an end missing after it is late.
+    const late = elapsed(committed.at) > buildCloseMs;
+    const events = host.events();
+    bridgeClosed = events.find(
+      (event) => event.type === 'agent-bridge' && event.closed != null,
+    );
+    closed = events.find((event) => event.type === 'closed');
+    return late || (bridgeClosed && closed);
+  });
+  const answer = await Promise.race([
+    answered,
+    delay(Math.max(1, buildCloseMs - elapsed(committed.at))),
+  ]);
+  const publicationMs = elapsed(released, committed.at);
+  const ends = Object.entries({
+    'bridge close': bridgeClosed,
+    'owner close': closed,
+    response: answer,
+  }).map(([name, end]) => ({
+    name,
+    missing: end == null,
+    ms: elapsed(committed.at, end?.at),
+  }));
+  if (ends.some(({ missing, ms }) => missing || ms > buildCloseMs)) {
+    const times = ends.map(
+      ({ name, missing, ms }) =>
+        `${name} ${missing ? 'still missing after' : 'took'} ${ms.toFixed(1)} ms`,
+    );
+    throw new Error(
+      `Next build close exceeded ${buildCloseMs} ms. ` +
+        `Release to committed took ${publicationMs.toFixed(1)} ms. ` +
+        `From committed: ${times.join(', ')}.`,
+    );
+  }
+  return { bridgeClosed, closed, response: answer.response, publicationMs };
 }
 
 qualification('direct Next webpack owner', () => {
@@ -604,59 +644,66 @@ qualification('direct Next webpack owner', () => {
     },
   );
 
-  test('T3.6 build closes within one second with a dispatched request and an idle attachment', async () => {
-    holdBuildComplete(project);
-    wrapAgentEntry(project, 'held-request-agent.mjs');
-    const host = await start('build');
-    const before = await host.wait('build-complete-held');
-    expect(before.pid).toBe(host.child.pid);
-    const revision = await assertAttached(host);
-    const idle = await startDriver(project.root, project.runtimeDir);
-    try {
-      const attached = await idle.dispatch('session.attach', {
-        protocolVersions: [1],
+  test.each([
+    { publication: 'prompt', delayMs: 0 },
+    // Slower than the bound: time before `committed` is not part of the close.
+    { publication: 'slow', delayMs: buildCloseMs + 200 },
+  ])(
+    'T3.6 build closes within one second of a $publication publication with a dispatched request and an idle attachment',
+    async ({ delayMs }) => {
+      holdBuildComplete(project);
+      wrapAgentEntry(project, 'held-request-agent.mjs');
+      const host = await start('build', {
+        env:
+          delayMs > 0 ? { PMS_FIXTURE_PUBLICATION_DELAY: String(delayMs) } : {},
       });
-      expect(attached.outcome).toBe('success');
-      expect(attached.identities.revision).toEqual(revision);
+      const before = await host.wait('build-complete-held');
+      expect(before.pid).toBe(host.child.pid);
+      const revision = await assertAttached(host);
+      const idle = await startDriver(project.root, project.runtimeDir);
+      try {
+        const attached = await idle.dispatch('session.attach', {
+          protocolVersions: [1],
+        });
+        expect(attached.outcome).toBe('success');
+        expect(attached.identities.revision).toEqual(revision);
 
-      project.write('hold-agent-request', '');
-      let settled = false;
-      const pending = dispatch('session.status').finally(() => {
-        settled = true;
-      });
-      await expect(host.wait('agent-request-held')).resolves.toMatchObject({
-        pid: before.pid,
-      });
-      expect(settled).toBe(false);
-      project.write('build-complete', '');
-      const [bridgeClosed, closed, response] = await withinBuildClose(
-        Promise.all([
-          host.wait('agent-bridge', (event) => event.closed != null),
-          host.wait('closed'),
-          pending,
-        ]),
-      );
-      expect(bridgeClosed).toMatchObject({ pid: before.pid, closed: true });
-      expect(closed).toMatchObject({ pid: before.pid, leaseHeld: false });
-      expect(failure(response)).toEqual(outcome.closed);
-      expect(failure(await idle.dispatch('session.status', {}))).toEqual(
-        outcome.closed,
-      );
-      expect(await host.exited).toEqual({ code: 0, signal: null });
-      expect(entries(project.runtimeDir)).toEqual([]);
-      expect(failure(await attach())).toEqual(outcome.absent);
-      const { owners, artifacts } = await discover();
-      expect(owners).toMatchObject({ total: 0, entries: [] });
-      assertBuildProvenance(
-        artifacts,
-        host.events().find((event) => event.type === 'committed'),
-        revision,
-      );
-      expect(leaseCalls()).toEqual([]);
-    } finally {
-      await idle.kill();
-    }
-  });
+        project.write('hold-agent-request', '');
+        let settled = false;
+        const pending = dispatch('session.status').finally(() => {
+          settled = true;
+        });
+        await expect(host.wait('agent-request-held')).resolves.toMatchObject({
+          pid: before.pid,
+        });
+        expect(settled).toBe(false);
+        const released = process.hrtime.bigint();
+        project.write('build-complete', '');
+        const { bridgeClosed, closed, response, publicationMs } =
+          await withinBuildClose(host, released, pending);
+        if (delayMs > 0) expect(publicationMs).toBeGreaterThan(buildCloseMs);
+        expect(bridgeClosed).toMatchObject({ pid: before.pid, closed: true });
+        expect(closed).toMatchObject({ pid: before.pid, leaseHeld: false });
+        expect(failure(response)).toEqual(outcome.closed);
+        expect(failure(await idle.dispatch('session.status', {}))).toEqual(
+          outcome.closed,
+        );
+        expect(await host.exited).toEqual({ code: 0, signal: null });
+        expect(entries(project.runtimeDir)).toEqual([]);
+        expect(failure(await attach())).toEqual(outcome.absent);
+        const { owners, artifacts } = await discover();
+        expect(owners).toMatchObject({ total: 0, entries: [] });
+        assertBuildProvenance(
+          artifacts,
+          host.events().find((event) => event.type === 'committed'),
+          revision,
+        );
+        expect(leaseCalls()).toEqual([]);
+      } finally {
+        await idle.kill();
+      }
+    },
+  );
 
   async function assertBuildWithdrawn() {
     expect(entries(project.runtimeDir)).toEqual([]);
