@@ -1451,6 +1451,9 @@ export function createProjectSession(config) {
       const requestedRevision = snapshotRevision(expected);
       return enqueue(() => candidateBase(requestedRevision));
     },
+    // Keep the checked source transaction in one owner step. The callback
+    // owns the storage lease and can capture the base without re-enqueueing.
+    candidateApplyStep: (operation) => enqueue(() => operation(candidateBase)),
     candidateStart: (beforeStart, start) =>
       candidateStep(beforeStart, () => {
         requireInitialized('candidate');

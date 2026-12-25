@@ -1136,6 +1136,37 @@ qualifiedTest(
   },
 );
 
+qualifiedTest('refuses changed text that UTF-8 cannot represent', async () => {
+  const project = await openAgentProject();
+  try {
+    const { dispatch } = await bind(project);
+    const rev = await project.revision();
+    expect(await project.session.validate(rev)).toMatchObject({ ok: true });
+    const text = '// \ud83d\n';
+    expect(
+      await dispatch('create', {
+        rev,
+        changes: [{ kind: 'create', path: 'src/new.js', text }],
+      }),
+    ).toMatchObject({
+      outcome: 'invalid-input',
+      failure: { reason: 'invalid-changes' },
+    });
+    // Only the check reads the base text, so only it knows the result.
+    const change = sourceEdit(project);
+    change.edits = [{ start: 0, end: 0, text }];
+    expect(
+      await dispatch('check', await create(dispatch, rev, [change])),
+    ).toMatchObject({
+      outcome: 'invalid-input',
+      failure: { reason: 'invalid-edits' },
+      result: { receipt: { state: 'failed' }, verdict: null },
+    });
+  } finally {
+    await project.close();
+  }
+});
+
 qualifiedTest(
   'success, compiler rejection and both forms of cancellation preserve the active revision and ticket',
   async () => {
