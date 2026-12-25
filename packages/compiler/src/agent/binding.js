@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from 'node:crypto';
 import { AGENT_SESSION_HOOKS } from '../api/project.js';
 import { CandidateInputError } from '../project/candidate/identity.js';
 import {
@@ -164,6 +165,7 @@ export async function createAgentBinding({
     candidateScope,
     bootstrapFailed: bootstrap != null,
     repairSource: Object.freeze({
+      bindingId: randomUUID(),
       resolveCandidate: (id) =>
         hooks.candidateRetained(
           (manager, revision) =>

@@ -24,6 +24,7 @@ import { observe, sha256 } from './agent-audit-support.js';
 import {
   compiler,
   emptyMutation,
+  hashTree,
   openAgentProject,
   request,
 } from './agent-helpers.js';
@@ -503,6 +504,273 @@ qualifiedTest(
   },
   180_000,
 );
+
+describe('private checked repair apply', () => {
+  const source =
+    recipeImport +
+    "export const unrelated = 'bad';\n" +
+    "export const button = r.button({ variant: 'bad' });\n";
+
+  let project, binding, revision, candidateId, inputDigest;
+  let scratch, journal, adapter;
+  let read, readDigest, replaceSource, declarations, declarationEntry;
+
+  beforeEach(async () => {
+    project = await openAgentProject();
+    const initial = await project.revision();
+    expect((await project.session.validate(initial)).ok).toBe(true);
+    await project.session.compile(initial);
+    fs.writeFileSync(project.fixture.src(page), source);
+    await project.session.applyChanges(emptyMutation(initial));
+    revision = await project.revision();
+    expect((await project.session.validate(revision)).ok).toBe(false);
+
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-retained-apply-'));
+    journal = path.join(scratch, 'journal.json');
+    read = (file) => fs.readFileSync(project.fixture.src(file), 'utf8');
+    readDigest = jest.fn((file) => sha256(read(file)));
+    replaceSource = jest.fn((file, bytes) =>
+      fs.writeFileSync(project.fixture.src(file), bytes),
+    );
+    adapter = compiler.createSourceWriteAdapter({
+      file: journal,
+      scope: sha256(project.fixture.project),
+      writerCoverage: 'host-exclusive',
+      readDigest,
+      replaceSource,
+    });
+
+    // Use real workers, with a controllable declaration entry to model fresh
+    // resolution to another dependency graph after the producer has retained.
+    declarationEntry = null;
+    declarations = jest.fn();
+    class ObservingWorker extends Worker {
+      constructor(entry, options) {
+        const { workerData } = options;
+        super(
+          entry,
+          workerData.declare && declarationEntry != null
+            ? {
+                ...options,
+                workerData: { ...workerData, entry: declarationEntry },
+              }
+            : options,
+        );
+        if (workerData.declare) declarations();
+      }
+    }
+
+    const hooks = ownerHooks(project);
+    await hooks.ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({
+        WorkerClass: ObservingWorker,
+        timeoutMs: 90_000,
+      }),
+    );
+    const owner = await bind(project, { timeoutMs: 90_000 });
+    binding = owner.binding;
+    const prepared = await compiler.prepareDiagnosticRepairProposals(hooks, {
+      revision,
+      index: 0,
+      source,
+    });
+    expect(prepared.status).toBe('prepared');
+    const { proposal } = prepared.proposals.find(
+      ({ value }) => value === 'primary',
+    );
+    const result = await compiler.simulateRepairProposal(
+      binding,
+      proposal,
+      proposal.proposalDigest,
+      { capability: owner.capability },
+    );
+    expect(result).toMatchObject({
+      status: 'simulated',
+      simulation: { verdict: { complete: true, ok: true } },
+      promotion: { status: 'retained' },
+    });
+    // The promotion withholds the input digest. Only the host that owns the
+    // binding can read it, from the record that the promotion names.
+    expect(result.promotion).not.toHaveProperty('inputDigest');
+    candidateId = result.promotion.candidateId;
+    inputDigest = retainedRecord().inputDigest;
+    expect(read(page)).toBe(source);
+    expect(fs.existsSync(journal)).toBe(false);
+    declarations.mockClear();
+  }, 180_000);
+
+  afterEach(async () => {
+    await project?.close();
+    if (scratch != null) fs.rmSync(scratch, { recursive: true, force: true });
+  });
+
+  function retainedRecord() {
+    return compiler
+      .checkedRepairSource(project.session, binding)
+      .resolveCandidate(candidateId);
+  }
+
+  function apply(overrides = {}, host = binding) {
+    return compiler.applyRetainedRepair(
+      { session: project.session, binding: host, adapter },
+      {
+        sequence: 1,
+        candidateId,
+        inputDigest,
+        capability: host.mintCapability({ grants: ['mutate-sources'] }),
+        ...overrides,
+      },
+    );
+  }
+
+  function advance() {
+    return project.session.applyChanges({
+      ...emptyMutation(revision),
+      definition: {
+        ...project.definition(),
+        meta: { description: 'Owner advanced after retention.' },
+      },
+    });
+  }
+
+  function expectNoWrite(bytes = source) {
+    expect(replaceSource).not.toHaveBeenCalled();
+    expect(fs.existsSync(journal)).toBe(false);
+    expect(read(page)).toBe(bytes);
+  }
+
+  qualifiedTest(
+    'applies only the retained edit, then replays for the same binding without revalidation',
+    async () => {
+      const artifacts = hashTree(project.fixture.outDir);
+      const unrelated = read('src/only-recipe.js');
+      const other = project.binding;
+      await expect(apply({}, other)).rejects.toMatchObject({
+        reason: 'unknown-candidate',
+      });
+      await expect(
+        apply({ inputDigest: sha256('wrong check') }),
+      ).rejects.toMatchObject({
+        reason: 'candidate-mismatch',
+      });
+      expectNoWrite();
+      expect(declarations).not.toHaveBeenCalled();
+
+      const blockedWriter = jest.fn();
+      let competingWrite;
+      declarations.mockImplementation(() => {
+        competingWrite = adapter
+          .withExclusiveWrite(blockedWriter)
+          .catch((error) => error);
+      });
+      const receipt = await apply();
+      expect(receipt).toMatchObject({ status: 'applied', completed: [page] });
+      expect(declarations).toHaveBeenCalledTimes(1);
+      expect(await competingWrite).toMatchObject({ code: 'EADDRINUSE' });
+      expect(blockedWriter).not.toHaveBeenCalled();
+      expect(replaceSource).toHaveBeenCalledTimes(1);
+      expect(read(page)).toBe(
+        source.replace("variant: 'bad'", "variant: 'primary'"),
+      );
+      expect(read('src/only-recipe.js')).toBe(unrelated);
+      expect(hashTree(project.fixture.outDir)).toEqual(artifacts);
+      expect(await project.revision()).toEqual(revision);
+
+      await advance();
+      expect(retainedRecord()).toBeNull();
+      await adapter.withExclusiveWrite(() =>
+        fs.appendFileSync(project.fixture.src(page), '// editor save\n'),
+      );
+      const saved = read(page);
+      const terminal = fs.statSync(journal, { bigint: true });
+      readDigest.mockClear();
+      await expect(apply({}, other)).resolves.toEqual({
+        status: 'request-mismatch',
+      });
+      await expect(apply()).resolves.toEqual(receipt);
+      expect(declarations).toHaveBeenCalledTimes(1);
+      expect(readDigest).not.toHaveBeenCalled();
+      expect(replaceSource).toHaveBeenCalledTimes(1);
+      expect(fs.statSync(journal, { bigint: true }).ino).toBe(terminal.ino);
+      expect(read(page)).toBe(saved);
+    },
+  );
+
+  qualifiedTest(
+    'refuses a retained record after the owner revision advances',
+    async () => {
+      await advance();
+      await expect(apply()).rejects.toMatchObject({
+        reason: 'unknown-candidate',
+      });
+      expectNoWrite();
+      expect(declarations).not.toHaveBeenCalled();
+    },
+  );
+
+  qualifiedTest(
+    'refuses concurrent source bytes at the same owner revision',
+    async () => {
+      const saved = source + '// editor save\n';
+      await adapter.withExclusiveWrite(() =>
+        fs.writeFileSync(project.fixture.src(page), saved),
+      );
+      await expect(apply()).rejects.toMatchObject({ reason: 'base-diverged' });
+      expectNoWrite(saved);
+      expect(declarations).not.toHaveBeenCalled();
+    },
+  );
+
+  qualifiedTest(
+    'refuses dependency drift observed after retention by a fresh worker',
+    async () => {
+      await adapter.withExclusiveWrite(() => {
+        declarationEntry = path.join(scratch, 'alternate.cjs');
+        fs.writeFileSync(declarationEntry, 'exports.declare = () => {};\n');
+      });
+      await expect(apply()).rejects.toMatchObject({
+        reason: 'compiler-identity-mismatch',
+      });
+      expectNoWrite();
+      expect(declarations).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  qualifiedTest.each(['before', 'after'])(
+    'recovers an interruption %s replacement without reapplying',
+    async (observed) => {
+      replaceSource.mockImplementationOnce((file, bytes) => {
+        if (observed === 'after')
+          fs.writeFileSync(project.fixture.src(file), bytes);
+        throw new Error('injected interruption');
+      });
+      await expect(apply()).rejects.toThrow('injected interruption');
+      expect(JSON.parse(fs.readFileSync(journal, 'utf8'))).toMatchObject({
+        phase: 'writing',
+        completed: 0,
+        entries: [{ path: page }],
+      });
+      await expect(apply({ sequence: 2 })).resolves.toEqual({
+        status: 'recovery-required',
+      });
+
+      readDigest.mockClear();
+      const bytes = read(page);
+      const receipt = await apply();
+      expect(receipt).toMatchObject({
+        status: 'interrupted',
+        completed: [],
+        inFlight: { path: page, observed },
+      });
+      expect(readDigest.mock.calls).toEqual([[page]]);
+      await expect(apply()).resolves.toEqual(receipt);
+      expect(readDigest.mock.calls).toEqual([[page]]);
+      expect(declarations).toHaveBeenCalledTimes(1);
+      expect(replaceSource).toHaveBeenCalledTimes(1);
+      expect(read(page)).toBe(bytes);
+    },
+  );
+});
 
 qualifiedTest.each(['source', 'revision', 'dependencies', 'cancelled'])(
   'promotion refuses %s drift after a complete isolated check',
