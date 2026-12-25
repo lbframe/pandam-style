@@ -198,6 +198,20 @@ const SEMANTIC_CONFIG_KEYS = [
   'targets',
 ];
 
+/**
+ * Why results derived under `previous` cannot be kept under `next`, or null.
+ * The first reason in this order is the one a report names.
+ */
+function configFallbackReason(previous, next) {
+  for (const key of SEMANTIC_CONFIG_KEYS) {
+    if (previous[key] === next[key]) continue;
+    if (digestOf(previous[key]) !== digestOf(next[key]))
+      return 'compiler-configuration';
+  }
+  if (stableJson(previous.roots) !== stableJson(next.roots)) return 'roots';
+  return previous.outDir === next.outDir ? null : 'output-directory';
+}
+
 function sameArray(a, b) {
   if (a == null || b == null) return a === b;
   if (a.length !== b.length) return false;
@@ -524,6 +538,12 @@ export function createProjectSession(config, isolatedInputs) {
     dirtyInputMode: DEFAULT_DIRTY_INPUT_MODE,
     lastMutation: null,
     auditDue: false,
+    // True from the moment a revision is opened until its inputs are absorbed:
+    // hashed, in the coverage graph and in the design-system views. A declared
+    // mutation set describes ONE step, and the next one does not repeat it, so
+    // a revision that is superseded or refused before that point would take its
+    // edits with it. The next revision then re-derives them from the disk.
+    inputsPending: false,
     designDeclarationsKey: null,
     enforcedDeclarationsSource: null,
     semanticsDeclarations: null,
@@ -879,10 +899,12 @@ export function createProjectSession(config, isolatedInputs) {
       return null;
     }
   }
-  // The project's incremental CSS state. Null until a variant asks for it.
-  let cssState = null;
-  let cssStateKey = null;
-  let cssStateLastCss = null;
+  // The published stylesheet, once a variant has published one incrementally:
+  // the incremental state that derived it, the key of the configuration that
+  // state is built on, its text, and the configuration it was published under.
+  let publishedCss = null;
+  // A full fallback a caller asked for in a revision not published yet.
+  let requestedCssFallback = null;
 
   function listingOf(dir) {
     let names = dirListings.get(dir);
@@ -1071,8 +1093,7 @@ export function createProjectSession(config, isolatedInputs) {
     return realPathWithinProjectRoot(candidate) === true;
   }
 
-  function probeResolution(fromFile, request) {
-    const base = path.resolve(path.dirname(fromFile), request);
+  function probeResolution(base) {
     for (const candidate of candidatesOf(base)) {
       const generatedOverlay =
         candidate === state.generatedModulePath && state.overlay.has(candidate);
@@ -1128,8 +1149,7 @@ export function createProjectSession(config, isolatedInputs) {
    */
   function indexResolutionKey(key, entry) {
     unindexResolutionKey(key);
-    const base = path.resolve(path.dirname(entry.fromFile), entry.request);
-    for (const candidate of candidatesOf(base)) {
+    for (const candidate of candidatesOf(entry.base)) {
       let set = resolutionCandidates.get(candidate);
       if (set === undefined) {
         set = new Set();
@@ -1143,8 +1163,7 @@ export function createProjectSession(config, isolatedInputs) {
   function unindexResolutionKey(key) {
     const entry = resolutionKeys.get(key);
     if (entry == null || entry.candidatesIndexed !== true) return;
-    const base = path.resolve(path.dirname(entry.fromFile), entry.request);
-    for (const candidate of candidatesOf(base)) {
+    for (const candidate of candidatesOf(entry.base)) {
       const set = resolutionCandidates.get(candidate);
       if (set === undefined) continue;
       set.delete(key);
@@ -1194,11 +1213,21 @@ export function createProjectSession(config, isolatedInputs) {
     return `${path.dirname(fromFile)}\u0000${request}`;
   }
 
+  /**
+   * Answers `request` for `fromFile`, and remembers that `fromFile` asked.
+   *
+   * A key is shared by every file of one directory that writes the same
+   * request, so an answer has as many readers as it has importers. All of them
+   * are kept: the file that happened to ask first is not the only one whose
+   * edge moves when the answer does, and it can leave the project before the
+   * others do.
+   */
   function resolveLocal(fromFile, request) {
     if (!request.startsWith('.')) return null;
     const key = resolutionKeyOf(fromFile, request);
     const known = resolutionKeys.get(key);
     if (known !== undefined) {
+      known.importers.add(fromFile);
       // Resolution strings are cached, but symlink targets can change without
       // changing the candidate path. Recheck the physical target before the
       // cached answer can re-enter the coverage graph.
@@ -1207,15 +1236,19 @@ export function createProjectSession(config, isolatedInputs) {
         !isSafeResolutionCandidate(known.resolved)
       ) {
         known.resolved = phase('session_resolve_ms', () =>
-          probeResolution(fromFile, request),
+          probeResolution(known.base),
         );
       }
       return known.resolved;
     }
-    const resolved = phase('session_resolve_ms', () =>
-      probeResolution(fromFile, request),
-    );
-    const entry = { fromFile, request, resolved, candidatesIndexed: false };
+    const base = path.resolve(path.dirname(fromFile), request);
+    const resolved = phase('session_resolve_ms', () => probeResolution(base));
+    const entry = {
+      base,
+      importers: new Set([fromFile]),
+      resolved,
+      candidatesIndexed: false,
+    };
     resolutionKeys.set(key, entry);
     // Positive resolution also depends on candidate existence/order. Keep the
     // existing candidate index for every answer, so a new earlier candidate or
@@ -1243,9 +1276,10 @@ export function createProjectSession(config, isolatedInputs) {
    *   always done and the only thing that can be correct without a complete
    *   mutation set. A set of keys re-probes only those, which is what an
    *   explicit mutation set can justify.
+   * @returns every file that asked a question whose answer changed.
    */
   function revalidateResolution(scope) {
-    const repaired = [];
+    const repaired = new Set();
     const keys =
       scope === null
         ? [...resolutionKeys.keys()]
@@ -1256,15 +1290,15 @@ export function createProjectSession(config, isolatedInputs) {
       if (entry == null) continue;
       const before = entry.resolved;
       const after = phase('session_resolve_ms', () =>
-        probeResolution(entry.fromFile, entry.request),
+        probeResolution(entry.base),
       );
       // A removed winner is a resolution change just like a negative answer
       // becoming positive. Keep the answer aligned with the current revision
       // so the coverage graph can retire the stale edge and report the missing
-      // request at its importer. Unreadable stubs are retained only while a
+      // request at each importer. Unreadable stubs are retained only while a
       // current edge still names them.
       if (before !== after) {
-        repaired.push(entry.fromFile);
+        for (const importer of entry.importers) repaired.add(importer);
         if (before === null) count('negative_resolution_keys_rechecked', 1);
       }
       entry.resolved = after;
@@ -2231,6 +2265,8 @@ export function createProjectSession(config, isolatedInputs) {
       throw new Error('pandamstyle: the project session is closed.');
     }
     const active = beginRevision();
+    active.inheritsPendingInputs = state.inputsPending;
+    state.inputsPending = true;
     const previousConfig = state.config;
     let sourceOverlayChanged = false;
     const hostMutation = changes.mutation ?? null;
@@ -2253,17 +2289,7 @@ export function createProjectSession(config, isolatedInputs) {
     let fallbackReason = null;
     if (changes.config != null) {
       const merged = normalizeConfig({ ...previousConfig, ...changes.config });
-      for (const key of SEMANTIC_CONFIG_KEYS) {
-        if (digestOf(merged[key]) !== digestOf(previousConfig[key])) {
-          fallbackReason = fallbackReason ?? 'compiler-configuration';
-        }
-      }
-      if (stableJson(merged.roots) !== stableJson(previousConfig.roots)) {
-        fallbackReason = fallbackReason ?? 'roots';
-      }
-      if (merged.outDir !== previousConfig.outDir) {
-        fallbackReason = fallbackReason ?? 'output-directory';
-      }
+      fallbackReason = configFallbackReason(previousConfig, merged);
       nextConfig = merged;
     }
     if (changes.definition != null) {
@@ -2278,6 +2304,7 @@ export function createProjectSession(config, isolatedInputs) {
       // context, a policy resolved from outside the config. The caller says so
       // explicitly rather than the session guessing.
       fallbackReason = changes.fullFallback;
+      requestedCssFallback = fallbackReason;
     }
     if (fallbackReason != null) {
       state.semanticEpoch += 1;
@@ -2389,11 +2416,13 @@ export function createProjectSession(config, isolatedInputs) {
     for (const file of state.fileStates.keys()) known.add(file);
 
     const declared = changes.mutation;
-    // Three independent reasons to stop trusting the declared set, and all three
+    // Four independent reasons to stop trusting the declared set, and all four
     // land in the same place: re-derive everything and say so.
     const forcedFullDiscovery =
       declared != null &&
-      (declared.forceFullDiscovery === true || state.auditDue === true);
+      (declared.forceFullDiscovery === true ||
+        state.auditDue === true ||
+        active.inheritsPendingInputs);
     const trustDeclared =
       declared != null &&
       declared.mode !== 'full-discovery' &&
@@ -2479,6 +2508,13 @@ export function createProjectSession(config, isolatedInputs) {
       state.auditDue = false;
       bump('full_discovery_fallback');
       active.fullDiscoveryReason = 'mutation-set-audit-interval';
+    } else if (
+      declared != null &&
+      declared.mode !== 'full-discovery' &&
+      active.inheritsPendingInputs
+    ) {
+      bump('full_discovery_fallback');
+      active.fullDiscoveryReason = 'superseded-inputs';
     }
     active.dirtyInputMode = 'full-discovery';
     active.rootDelta = null;
@@ -2645,6 +2681,7 @@ export function createProjectSession(config, isolatedInputs) {
         if (fileState.contribution == null) active.invalid.add(file);
       }
       refreshDesignSystemViews(closure.covered, store);
+      state.inputsPending = false;
 
       if (closure.unresolved.length > 0) {
         throw new PmsError(
@@ -2746,11 +2783,10 @@ export function createProjectSession(config, isolatedInputs) {
       active.ruleCount = analysis.ruleCount;
       active.consistency = analysis.consistency;
       active.designSystemRuleCount = analysis.designSystemRuleCount;
-      // The three inputs the incremental CSS state consumes. They are properties
-      // of THIS revision and are recomputed with it.
+      // What the incremental CSS state consumes. It is the WHOLE contribution
+      // set of this revision and not what this revision recompiled: revisions
+      // that were validated and never published recompiled files too.
       active.designSystemRules = analysis.designSystemRules;
-      active.recompiledRules = analysis.recompiledRules;
-      active.liveRuleOwners = analysis.liveRuleOwners;
       active.coveredFiles = analysis.coveredFiles;
       active.ok = true;
     } catch (err) {
@@ -2770,7 +2806,7 @@ export function createProjectSession(config, isolatedInputs) {
     bump('session_file_states', state.fileStates.size);
     count('session_resolution_keys', resolutionKeys.size);
     count('session_resolution_dirs', dirListings.size);
-    pruneResolution();
+    pruneResolution(active);
     active.counters = buildReportCounters(active);
     // The verdict for THIS revision now exists, and it is stamped before the
     // agent result is built, so `diagnosticsMs` reports the compilation and not
@@ -2798,10 +2834,17 @@ export function createProjectSession(config, isolatedInputs) {
     };
   }
 
-  /** Drops resolution keys for files that are no longer part of the project. */
-  function pruneResolution() {
+  /**
+   * Forgets the importers that are no longer part of the project, and a key
+   * once nobody asks for it. Only a revision that removed a file can have any.
+   */
+  function pruneResolution(active) {
+    if (active.removedFiles.size === 0) return;
     for (const [key, entry] of [...resolutionKeys]) {
-      if (state.fileStates.has(entry.fromFile)) continue;
+      for (const importer of entry.importers) {
+        if (!state.fileStates.has(importer)) entry.importers.delete(importer);
+      }
+      if (entry.importers.size > 0) continue;
       unindexResolutionKey(key);
       resolutionKeys.delete(key);
     }
@@ -2853,15 +2896,6 @@ export function createProjectSession(config, isolatedInputs) {
     const failures = [];
     const outputs = [];
     const analysed = [];
-    // The two sets the incremental CSS state consumes: the files whose rule
-    // contribution this revision replaced, and the files that left. Everything
-    // else keeps the contribution it already had, which is what makes a CSS
-    // update a function of the changed set rather than of the project size.
-    // An EMPTY map means "no file was recompiled", which is the case
-    // incremental CSS exists for. `null` means "this caller did not supply a
-    // delta", which is a different statement entirely and the only one that
-    // forces a rebuild - so the two must not be the same value.
-    const recompiledRules = new Map();
 
     // The generated design-system module is the generator's own output, not a
     // page: it is staged as-is and never re-analysed. Relabelling it here,
@@ -3050,9 +3084,6 @@ export function createProjectSession(config, isolatedInputs) {
       const entryStart = timing ? perfNow() : 0;
       for (const rule of fileState.contribution.rules) allRules.push(rule);
       coverage.push(fileState.contribution.coverage);
-      if (fileState.compiledRevision === active.revisionId) {
-        recompiledRules.set(file, fileState.contribution.rules);
-      }
       analysed.push(file);
       outputs.push({
         file,
@@ -3088,18 +3119,6 @@ export function createProjectSession(config, isolatedInputs) {
       phase: 'cli',
     });
 
-    // Every file that currently owns a rule contribution. A file stops owning
-    // one by being deleted, by leaving the covered set, or by failing to compile
-    // - three different paths that all end in the same place here, and that a
-    // list of "files that were removed" would only catch one of.
-    const liveRuleOwners = new Set();
-    for (const file of coveredFileNames) {
-      if (file === designSystemPath) continue;
-      const fileState = state.fileStates.get(file);
-      if (fileState?.contribution == null) continue;
-      liveRuleOwners.add(file);
-    }
-
     return {
       allRules,
       // What the CSS aggregation actually consumed, for the report. Kept as a
@@ -3109,8 +3128,6 @@ export function createProjectSession(config, isolatedInputs) {
       ruleCount: allRules.length,
       designSystemRuleCount,
       designSystemRules: designSystemRulesForRevision,
-      recompiledRules,
-      liveRuleOwners,
       coveredFiles: coveredFileNames,
       coverage,
       failures,
@@ -3218,6 +3235,10 @@ export function createProjectSession(config, isolatedInputs) {
    * "which files own which rule, and in what order do they cascade" - is a
    * question about the project, not about a revision.
    *
+   * It is brought forward only here, when a revision is published. The state
+   * itself works out what changed since it was last brought forward, because the
+   * revisions in between were never published and left no trace in this one.
+   *
    * The full route is still the default and is still what the two publication
    * variants use: Phase A measured publication with CSS held constant, and
    * holding it constant is the only way that measurement means anything.
@@ -3232,22 +3253,23 @@ export function createProjectSession(config, isolatedInputs) {
     // reusing it would emit a stylesheet shaped by the previous configuration.
     // A config change is already a full fallback, so the cost of starting again
     // is paid exactly when everything else is being paid for.
-    const cssConfigKey = `${cfg.useCSSLayers}`;
-    if (cssState == null || cssStateKey !== cssConfigKey) {
-      cssState = createCssState({ useLayers: cfg.useCSSLayers });
-      cssStateKey = cssConfigKey;
-      cssStateLastCss = null;
-    }
+    const key = `${cfg.useCSSLayers}`;
+    const previous = publishedCss?.key === key ? publishedCss : null;
+    const cssState =
+      previous?.state ?? createCssState({ useLayers: cfg.useCSSLayers });
 
     // A change the session cannot reason about locally is a global CSS rebuild.
     // It is counted and NAMED, so a run that leans on it says so rather than
-    // looking incremental.
+    // looking incremental. What counts is what changed since the PUBLISHED
+    // stylesheet: the revision that changed it may have been skipped.
     const outcome = cssState.apply({
       fileRules: ruleContributionsOf(active),
       designSystemRules: active.designSystemRules,
-      changedFiles: active.recompiledRules,
-      liveOwners: active.liveRuleOwners,
-      fallback: active.fallbackReason,
+      fallback:
+        requestedCssFallback ??
+        (publishedCss == null
+          ? active.fallbackReason
+          : configFallbackReason(publishedCss.config, cfg)),
     });
 
     const result = cssState.serialize();
@@ -3268,8 +3290,13 @@ export function createProjectSession(config, isolatedInputs) {
     count('css_order_maintenance_ms', result.orderNs / 1e6);
     count('css_final_serialize_ms', result.serializeNs / 1e6);
     count('css_bytes_written', Buffer.byteLength(result.css, 'utf8'));
-    count('css_generation_reused', result.css === cssStateLastCss ? 1 : 0);
-    cssStateLastCss = result.css;
+    count('css_generation_reused', result.css === previous?.css ? 1 : 0);
+    active.cssPublication = {
+      state: cssState,
+      key,
+      css: result.css,
+      config: cfg,
+    };
     return result.css;
   }
 
@@ -3277,7 +3304,7 @@ export function createProjectSession(config, isolatedInputs) {
     return Math.max(0, result.ruleCount - stats.rulesAdded);
   }
 
-  /** Every covered file's rule contribution, for a full CSS rebuild. */
+  /** Every covered file's current rule contribution. */
   function ruleContributionsOf(active) {
     const out = new Map();
     for (const file of active.coveredFiles) {
@@ -3693,6 +3720,11 @@ export function createProjectSession(config, isolatedInputs) {
       ? committed.generationId
       : state.generationId + (generationReused ? 0 : 1);
     active.published = true;
+    if (active.cssPublication != null) {
+      publishedCss = active.cssPublication;
+      publishedCss.state.commit();
+      requestedCssFallback = null;
+    }
     state.published = {
       revisionId: active.revisionId,
       generationId: state.generationId,
@@ -5527,7 +5559,8 @@ export function createProjectSession(config, isolatedInputs) {
      * state to report.
      */
     cssState() {
-      if (cssState == null) return null;
+      if (publishedCss == null) return null;
+      const cssState = publishedCss.state;
       return {
         stats: cssState.stats(),
         ownership: cssState.ownership(),
@@ -5707,9 +5740,8 @@ export function createProjectSession(config, isolatedInputs) {
         roots: [],
         engineOptions: {},
       };
-      cssState = null;
-      cssStateKey = null;
-      cssStateLastCss = null;
+      publishedCss = null;
+      requestedCssFallback = null;
       tally.clear();
     },
   };
