@@ -273,8 +273,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
         // AG-02.5 machine CLI process contract.
         'packages/compiler/__tests__/pandamstyle/agent-cli-test.js',
-        // AG-09.2 internal application check evidence.
+        // AG-09.2 application check evidence and collection.
         'packages/compiler/__tests__/pandamstyle/agent-evidence-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-checks-test.js',
         // AG-04.1 consumer vocabulary discovery.
         'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
