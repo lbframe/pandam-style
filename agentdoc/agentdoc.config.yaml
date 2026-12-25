@@ -260,7 +260,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Pins cover package boundaries, donor closure, browser/runtime packaging and oracle integrity. Packed Next checks webpack ownership and Turbopack ownership and publication in separate dev and strict processes. The held strict build denies candidate operations under consult and preserves canonical state. Tests leave temporary routes before removal, bind HTTP 200 to the main document loader and URL, and verify computed CSS and the accepted snapshot's opacity rule in an enabled same-origin chunk. Error recovery preserves canonical and revision identity."
+    reason: "Pins cover package boundaries, donor closure, browser/runtime packaging and oracle integrity. Packed Next checks webpack and Turbopack ownership and publication in separate dev and strict processes. The held strict build denies candidate operations under consult. T09 separates late admission after commit from stale rejection and requires watcher, loader, SSR and browser evidence for R3. Tests leave temporary routes before removal, bind HTTP 200 to the main document URL, and verify computed CSS and the accepted opacity rule in a same-origin chunk. Error recovery keeps identities."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -278,7 +278,9 @@ reviewedOverrides:
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: b830d9f4bdd08a864586b08858a1cecc33fcf65bac38485d445cefcf8602ccc7
+        sha256: 0ad72afb1c555040c17c2a1cce2bf9700b753817eab52cf8ee8e322898aedcbc
+      - path: tools/pms/__tests__/next-prepared-race-test.js
+        sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
         sha256: 1c6d0baeda642c06875b646b60a39140ce9ce355f3f7ed765297e3b174bfa394
   - fact: requirement-satisfaction
