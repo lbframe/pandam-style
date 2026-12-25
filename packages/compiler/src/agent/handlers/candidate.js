@@ -45,12 +45,14 @@ const outcomes = [
       'memory-limit',
       'snapshot-limit',
       'result-limit',
+      'repair-attempt-in-progress',
+      'repair-attempt-limit',
     ],
   ],
   [
     'constraint-violation',
     AgentCodes.CANDIDATE_REJECTED,
-    ['candidate-incomplete', 'candidate-invalid'],
+    ['candidate-incomplete', 'candidate-invalid', 'repair-attempt-repeated'],
   ],
   [
     'unsupported-capability',
@@ -131,7 +133,7 @@ function readPage(ctx, value, identities) {
 
 export function candidateOperation(operation) {
   return async (ctx) => {
-    const { hooks, input, beforeStart, signal } = ctx;
+    const { hooks, input, beforeStart, signal, repairCheck } = ctx;
     const scope = ctx.binding.candidateScope;
     let response = await hooks.candidateStart(beforeStart, (owner) => {
       try {
@@ -141,7 +143,14 @@ export function candidateOperation(operation) {
         if (manager == null) return { reason: 'unknown-candidate' };
         return operation === 'create'
           ? manager.startCreate(base, input.changes, scope)
-          : manager.operate(operation, input, scope, owner.revision, signal);
+          : manager.operate(
+              operation,
+              input,
+              scope,
+              owner.revision,
+              signal,
+              repairCheck,
+            );
       } catch (error) {
         const reason = scope.reasonOf(error);
         if (reason == null) throw error;
@@ -156,6 +165,10 @@ export function candidateOperation(operation) {
       );
     }
     const { value, identities } = response;
+    if (repairCheck != null) {
+      repairCheck.comparison = value.repairComparison ?? null;
+      repairCheck.attempt = value.repairAttempt ?? null;
+    }
     if (operation === 'read' && value.receipt != null)
       return readPage(ctx, value, identities);
     const classified =

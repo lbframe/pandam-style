@@ -36,6 +36,27 @@ export function candidateScopeOf(binding) {
   return sourceAuthorities.get(binding)?.candidateScope;
 }
 
+// For the private apply consumer. Resolve synchronously inside its owner
+// step, and observe dependencies afresh while its storage lease is held.
+export function checkedRepairSource(session, binding) {
+  const authority = sourceAuthorities.get(binding);
+  return authority != null && authority.session === session
+    ? authority.repairSource
+    : null;
+}
+
+export async function retainCheckedRepair(
+  binding,
+  candidateId,
+  check,
+  options,
+) {
+  const authority = sourceAuthorities.get(binding);
+  if (authority == null)
+    return { status: 'unavailable', reason: 'foreign-binding' };
+  return authority.retainRepair(candidateId, check, options);
+}
+
 /**
  * AG-01.1 host binding: the only way to mint a capability on a session, and
  * its entry point to the agent protocol (D4). Its dispatch path is the shared
@@ -142,6 +163,64 @@ export async function createAgentBinding({
     key,
     candidateScope,
     bootstrapFailed: bootstrap != null,
+    repairSource: Object.freeze({
+      resolveCandidate: (id) =>
+        hooks.candidateRetained(
+          (manager, revision) =>
+            manager?.resolveRetained(id, candidateScope, revision) ?? null,
+        ),
+      readCompilerDigest: async () => {
+        if (key.revoked()) return null;
+        const observer = hooks.candidateRetained((manager) => manager);
+        const current = await observer?.readCompilerIdentity();
+        return key.revoked() ? null : (current?.digest ?? null);
+      },
+    }),
+    async retainRepair(id, check, { capability, signal }) {
+      function authorize() {
+        const denial = capabilityDenial(capability, key, 'simulate');
+        if (denial != null) throw new CandidateInputError(denial);
+        if (signal?.aborted) throw new CandidateInputError('cancelled');
+      }
+      try {
+        const { value: step } = await hooks.candidateStart(
+          authorize,
+          (owner) => {
+            const manager = owner.manager(candidateScope, false);
+            if (manager == null)
+              throw new CandidateInputError('unknown-candidate');
+            return manager.startPromotion(
+              id,
+              candidateScope,
+              check,
+              owner.revision,
+              signal,
+            );
+          },
+        );
+        const identity = await step.pending;
+        const { value } = await hooks.candidateStart(authorize, (owner) =>
+          step.finish(owner.revision, owner.capture, identity),
+        );
+        return value;
+      } catch (error) {
+        const { outcome, reason: classified } = classifyError(error, {
+          stage: 'execution',
+        });
+        const reason =
+          error instanceof CandidateInputError ? error.reason : classified;
+        return {
+          status:
+            outcome === 'stale-revision' ||
+            reason === 'base-diverged' ||
+            reason === 'base-revision-advanced' ||
+            reason === 'compiler-identity-mismatch'
+              ? 'stale'
+              : 'unavailable',
+          reason,
+        };
+      }
+    },
   });
   return binding;
 }
