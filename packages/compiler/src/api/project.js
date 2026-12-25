@@ -377,6 +377,9 @@ export function createProjectSession(config) {
   let validated = null;
   let closed = false;
   let candidateWorkerJobs = null;
+  let candidateManager = null;
+  let candidateDrain = null;
+  const candidateScopes = new Set();
   let discoveryScope = null;
   let leaseAcquired = false;
   let processOutputLease = null;
@@ -1290,14 +1293,17 @@ export function createProjectSession(config) {
     watchers.clear();
     const ownedImplementation = implementation;
     const ownedCandidateJobs = candidateWorkerJobs;
+    candidateManager?.close();
+    candidateManager = null;
     candidateWorkerJobs = null;
+    candidateScopes.clear();
     implementation = null;
     validated = null;
     association = null;
     generatedImportMetadata.clear();
     acceptedSnapshots.close();
     try {
-      if (ownedCandidateJobs != null) await ownedCandidateJobs.close();
+      await Promise.all([candidateDrain, ownedCandidateJobs?.close()]);
     } finally {
       try {
         ownedImplementation?.close();
@@ -1361,6 +1367,29 @@ export function createProjectSession(config) {
       const value = await step();
       return { identities: agentIdentities(), value };
     });
+  async function candidateStep(beforeStart, step) {
+    const start = () =>
+      candidateDrain == null ? step() : { drain: candidateDrain };
+    for (;;) {
+      const response = await agentStep(beforeStart, start);
+      if (response.value?.drain == null) return response;
+      // Wait outside the owner queue without overlapping two worker budgets.
+      await response.value.drain;
+    }
+  }
+  function candidateBase(expected) {
+    requireValidated(expected, 'candidateBase');
+    // The worker reconstructs the registry and needs its exact identity. The
+    // agent identities withhold that digest.
+    const { systemId, registryDigest } =
+      requireCurrentDesignSystem('candidateBase');
+    return captureCandidateBase({
+      ...implementation._candidateInputs(),
+      revision: revision(),
+      designSystem: { systemId, registryDigest },
+      discovery: currentDiscoveryIdentity(),
+    });
+  }
   const affectedPage = (offset, limit) => {
     const page = implementation._affectedCoverage({ offset, limit });
     return {
@@ -1420,25 +1449,50 @@ export function createProjectSession(config) {
     // Capturing it here never runs validation or consults the filesystem.
     candidateBase: (expected) => {
       const requestedRevision = snapshotRevision(expected);
-      return enqueue(() => {
-        requireValidated(requestedRevision, 'candidateBase');
-        const { systemId, registryDigest } =
-          requireCurrentDesignSystem('candidateBase');
-        return captureCandidateBase({
-          ...implementation._candidateInputs(),
-          revision: revision(),
-          designSystem: { systemId, registryDigest },
-          discovery: currentDiscoveryIdentity(),
-        });
-      });
+      return enqueue(() => candidateBase(requestedRevision));
     },
+    candidateStart: (beforeStart, start) =>
+      candidateStep(beforeStart, () => {
+        requireInitialized('candidate');
+        return start({
+          manager: (scope, creating) => {
+            if (creating) {
+              candidateManager ??= scope.createManager(
+                (createJobs) => (candidateWorkerJobs ??= createJobs()),
+              );
+              candidateScopes.add(scope);
+            }
+            return candidateManager;
+          },
+          capture: candidateBase,
+          revision: revision(),
+        });
+      }),
+    candidateFinish: (finish) =>
+      agentStep(null, () => finish(closed ? null : revision())),
+    disposeCandidateScope: (scope) =>
+      enqueue(() => {
+        if (!candidateScopes.delete(scope)) return { pending: candidateDrain };
+        if (candidateScopes.size !== 0)
+          return { pending: Promise.all(candidateManager.dispose(scope)) };
+
+        candidateManager.close();
+        candidateManager = null;
+        candidateDrain = candidateWorkerJobs.close().finally(() => {
+          candidateDrain = null;
+        });
+        candidateWorkerJobs = null;
+        return { pending: candidateDrain };
+      })
+        .then(({ pending }) => pending)
+        .then(() => undefined),
     // The trusted candidate layer installs a shared job table on first use.
     // Starting jobs stays outside the owner queue so it can always close them.
     ownCandidateWorkerJobs: (create) =>
-      enqueue(() => {
+      candidateStep(null, () => {
         requireInitialized('ownCandidateWorkerJobs');
         return (candidateWorkerJobs ??= create());
-      }),
+      }).then(({ value }) => value),
     status: (beforeStart) =>
       agentStep(beforeStart, () => {
         requireOpen();
@@ -1532,21 +1586,24 @@ export function createProjectSession(config) {
       expected,
       operation,
       beforeStart,
-      { withFiles = false, observeUsage = false, withCompilation = false } = {},
+      {
+        withFiles = false,
+        observeUsage = false,
+        observeImports = false,
+        withCompilation = false,
+      } = {},
     ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         const { registryDigest } = requireCurrentDesignSystem(operation);
-        if (withFiles || observeUsage) requireValidated(expected, operation);
+        if (withFiles || observeUsage || observeImports)
+          requireValidated(expected, operation);
         const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
           (discoveryScope ??= {}),
         );
-        if (withFiles)
-          projection.files = implementation
-            ._contextPageFiles()
-            .map(portableFile)
-            .sort();
+        const pageFiles = withFiles ? implementation._contextPageFiles() : [];
+        if (withFiles) projection.files = pageFiles.map(portableFile).sort();
         if (observeUsage)
           projection.usageFiles =
             implementation._usageFacts()?.map(({ file, units }) => ({
@@ -1559,6 +1616,18 @@ export function createProjectSession(config) {
           projection.registryDigest = registryDigest;
           projection.compilationFingerprint =
             implementation._currentCompilationFingerprint();
+        }
+        if (observeImports) {
+          const facts = implementation._contextImportFacts(pageFiles);
+          projection.imports =
+            facts === null
+              ? null
+              : new Map(
+                  facts.map(({ file, module, ...fact }) => [
+                    portableFile(file),
+                    { ...fact, module: portableFile(module) },
+                  ]),
+                );
         }
         return projection;
       }),

@@ -14,6 +14,7 @@ import {
   auditReadEvidence,
 } from './audit.js';
 import { check } from './check.js';
+import { candidateOperation } from './candidate.js';
 import { describe } from './describe.js';
 import { discover } from './discover.js';
 import {
@@ -39,6 +40,11 @@ export const HANDLERS = Object.freeze({
   'session.open': sessionOpen,
   discover,
   check,
+  'candidate.create': candidateOperation('create'),
+  'candidate.check': candidateOperation('check'),
+  'candidate.read': candidateOperation('read'),
+  'candidate.cancel': candidateOperation('cancel'),
+  'candidate.discard': candidateOperation('discard'),
   describe,
   query,
   'query.usages': queryUsages,
