@@ -1169,7 +1169,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-09.1 #27',
     summary:
-      'Pages target qualification facts for the CSS that consumer-visible definitions and pages emit in the validated revision, optionally for one feature key. Missing evaluation and an unobserved feature are distinct states.',
+      'Pages target qualification facts for all the CSS that the validated revision emits, optionally for one feature key. No row names the definition that emits it. Missing evaluation and an unobserved feature are distinct states.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'revision-validated', outcome: 'invalid-input' },
@@ -1187,7 +1187,7 @@ const ENTRIES = [
     output: obj({
       page: AGENT_PAGE,
       evaluation: enumOf(['evaluated', 'not-evaluated', 'not-observed']),
-      limitations: arr(enumOf(['non-consumer-definitions-not-reported']), 1),
+      limitations: arr(enumOf(['definition-origin-not-reported']), 1),
       factsDigest: nullable(str(71, { minLength: 71 })),
       resolutionDigest: str(71, { minLength: 71 }),
       enforcement: enumOf(['advisory', 'enforced']),

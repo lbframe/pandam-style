@@ -3807,7 +3807,7 @@ export type CssCapabilitiesOutput = {
     }>;
   };
   readonly evaluation: 'evaluated' | 'not-evaluated' | 'not-observed';
-  readonly limitations: readonly 'non-consumer-definitions-not-reported'[];
+  readonly limitations: readonly 'definition-origin-not-reported'[];
   readonly factsDigest: string | null;
   readonly resolutionDigest: string;
   readonly enforcement: 'advisory' | 'enforced';

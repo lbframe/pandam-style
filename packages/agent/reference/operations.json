@@ -19092,7 +19092,7 @@
       "name": "css.capabilities",
       "status": "implemented",
       "owner": "AG-09.1 #27",
-      "summary": "Pages target qualification facts for the CSS that consumer-visible definitions and pages emit in the validated revision, optionally for one feature key. Missing evaluation and an unobserved feature are distinct states.",
+      "summary": "Pages target qualification facts for all the CSS that the validated revision emits, optionally for one feature key. No row names the definition that emits it. Missing evaluation and an unobserved feature are distinct states.",
       "requires": {
         "grant": "consult",
         "binding": "session",
@@ -20274,7 +20274,7 @@
             "items": {
               "type": "string",
               "enum": [
-                "non-consumer-definitions-not-reported"
+                "definition-origin-not-reported"
               ]
             },
             "maxItems": 1

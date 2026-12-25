@@ -6,21 +6,23 @@
  */
 
 /**
- * PandamStyle - what consumer-visible definitions depend on and emit
- * (AG-09.1).
+ * PandamStyle - what reads each consumer-visible definition (AG-09.1).
  *
  * Built on consultation, from a design system that already compiled. Every
- * input is public or reached through public definitions only, so neither
- * member changes when a non-public definition is added, removed or edited:
+ * input is public or reached through public definitions only, so no member
+ * changes when a non-public definition is added, removed or edited. Both
+ * members map `kind:id` to a Set of `kind:id`:
  *
- *   dependents  Map `kind:id` -> Set of `kind:id`, the definitions that read it
- *   rules       the CSS rules of the public definitions
+ *   dependents  the definitions that read it in every context
+ *   themed      the tokens that a theme resolves to it. Under that theme they
+ *               take its value, for their recipes and call sites only: the
+ *               base aliases of such a token keep their base value.
  *
  * A chain stops at the first non-public definition. Its readers are not in
- * the view, and the operations that serve it declare that limit.
+ * the view, and the operation that serves it declares that limit.
  */
 
-import { compileStyles, compileTokens } from '../../engine/lowering/styles';
+import { compileStyles } from '../../engine/lowering/styles';
 import { defineRecipe } from '../recipes/compile';
 
 const views = new WeakMap();
@@ -34,90 +36,58 @@ export function consumerViewOf(designSystem, options = {}) {
   return view;
 }
 
-function buildConsumerView({ registry, varsByToken }, options) {
-  const { tokens, resolvedValues, themeOverrides, themeParents } = registry;
-  const dependents = new Map();
-  const addDependency = (input, dependent) => {
-    if (!dependents.has(input)) dependents.set(input, new Set());
-    dependents.get(input).add(dependent);
-  };
-  const isPublic = (id) => tokens[id].visibility === 'public';
-  const publicIds = Object.keys(tokens).filter(isPublic);
-  // Validation refused unknown references and cycles before this point.
-  const isPublicChain = (id) =>
-    isPublic(id) && (tokens[id].ref == null || isPublicChain(tokens[id].ref));
+function addTo(map, input, dependent) {
+  if (!map.has(input)) map.set(input, new Set());
+  map.get(input).add(dependent);
+}
 
-  for (const id of publicIds) {
+function buildConsumerView({ registry, varsByToken }, options) {
+  const { tokens, themeOverrides, themeParents } = registry;
+  const dependents = new Map();
+  const themed = new Map();
+  const isPublic = (id) => tokens[id].visibility === 'public';
+
+  // Validation refused unknown references and cycles before this point.
+  for (const id of Object.keys(tokens).filter(isPublic)) {
     const { ref } = tokens[id];
     if (ref != null && isPublic(ref))
-      addDependency(`token:${ref}`, `token:${id}`);
+      addTo(dependents, `token:${ref}`, `token:${id}`);
   }
 
-  // The value of a token in a theme, with the base values it reads, or null
-  // when the lookup leaves the public definitions.
-  const lookup = (theme, id, reads) => {
+  // The token whose base value `id` takes in a theme, or null when the theme
+  // supplies the value or the lookup leaves the public definitions.
+  const baseTokenOf = (theme, id) => {
     if (!isPublic(id)) return null;
     for (let source = theme; source !== 'base'; source = themeParents[source]) {
       const override = themeOverrides[source][id];
-      if (override?.ref != null) return lookup(theme, override.ref, reads);
-      if (override?.value != null) return { value: override.value };
+      if (override?.ref != null) return baseTokenOf(theme, override.ref);
+      if (override?.value != null) return null;
     }
-    reads.add(id);
-    return isPublicChain(id) ? { value: resolvedValues[id] } : null;
+    return id;
   };
 
-  const themes = {};
   for (const theme of Object.keys(registry.themes)) {
-    themes[theme] = {};
     const overridden = new Set();
     for (let source = theme; source !== 'base'; source = themeParents[source]) {
       for (const id of Object.keys(themeOverrides[source])) overridden.add(id);
     }
     if (themeParents[theme] !== 'base')
-      addDependency(`theme:${themeParents[theme]}`, `theme:${theme}`);
-    const reads = new Set();
+      addTo(dependents, `theme:${themeParents[theme]}`, `theme:${theme}`);
     for (const id of [...overridden].filter(isPublic).sort()) {
       // Theme lowering compares each override with the base value.
-      reads.add(id);
-      const found = lookup(theme, id, reads);
-      // A base value outside the view cannot be compared without revealing it.
-      // The value is then emitted by the theme or by the base rule.
-      if (
-        found != null &&
-        (!isPublicChain(id) || found.value !== resolvedValues[id])
-      )
-        themes[theme][id] = found.value;
+      addTo(dependents, `token:${id}`, `theme:${theme}`);
+      const read = baseTokenOf(theme, id);
+      if (read == null) continue;
+      addTo(dependents, `token:${read}`, `theme:${theme}`);
+      addTo(themed, `token:${read}`, `token:${id}`);
     }
-    for (const id of reads) addDependency(`token:${id}`, `theme:${theme}`);
   }
 
-  const { injected } = compileTokens(
-    {
-      systemId: registry.systemId,
-      tokens,
-      themes,
-      // The declaration of a public token stays in the view. A value that a
-      // non-public definition supplies is replaced by a neutral one.
-      resolvedValues: Object.fromEntries(
-        publicIds.map((id) => [
-          id,
-          isPublicChain(id) ? resolvedValues[id] : '0',
-        ]),
-      ),
-      vocabularyDomains: {
-        allTokenIds: publicIds,
-        themeNames: Object.keys(themes).sort(),
-      },
-    },
-    options,
-  );
-
-  const rules = { ...injected };
   for (const recipeId of registry.vocabularyDomains.publicRecipeIds) {
     defineRecipe(
       { recipeId, systemId: registry.systemId, ...registry.recipes[recipeId] },
-      (style, namespace) => {
-        const result = compileStyles({
+      (style, namespace) =>
+        compileStyles({
           registry,
           varsByToken,
           namespaces: { [namespace]: style },
@@ -125,14 +95,11 @@ function buildConsumerView({ registry, varsByToken }, options) {
           allowPrivateTokens: true,
           onToken: (id) => {
             if (isPublic(id))
-              addDependency(`token:${id}`, `recipe:${recipeId}`);
+              addTo(dependents, `token:${id}`, `recipe:${recipeId}`);
           },
           options,
-        });
-        Object.assign(rules, result.injected);
-        return result.compiled[namespace];
-      },
+        }).compiled[namespace],
     );
   }
-  return { dependents, rules };
+  return { dependents, themed };
 }

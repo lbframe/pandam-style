@@ -1606,7 +1606,7 @@ export function createProjectSession(config) {
         requireValidated(expected, 'css.capabilities');
         requireCurrentDesignSystem('css.capabilities');
         const { targets } = implementation._currentDesignSystemSnapshot();
-        const facts = implementation._consumerTargetFacts();
+        const facts = implementation._targetFacts();
         // Indexes address the unfiltered revision table: several emitted forms
         // can share one public feature key.
         const rows = (facts?.features ?? [])
@@ -1630,7 +1630,7 @@ export function createProjectSession(config) {
               : feature !== undefined && rows.length === 0
                 ? 'not-observed'
                 : 'evaluated',
-          limitations: ['non-consumer-definitions-not-reported'],
+          limitations: ['definition-origin-not-reported'],
           factsDigest: facts?.digest ?? null,
           resolutionDigest: targets.digest,
           enforcement: enforcementOf(targets),

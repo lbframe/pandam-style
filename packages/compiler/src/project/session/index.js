@@ -4978,31 +4978,13 @@ export function createProjectSession(config, isolatedInputs) {
     },
 
     /**
-     * Target facts of the CSS that consumer-visible definitions and pages
-     * emit, or null before target evaluation. Computed on consultation only.
+     * Target facts of the CSS that the whole revision emits, or null before
+     * target evaluation. `check`, the build report and the manifest read the
+     * same evaluation, so an answer that left a definition out would name it
+     * by comparison.
      */
-    _consumerTargetFacts() {
-      const { active, config, designSystem } = state;
-      if (active?.targetFacts == null) return null;
-      active.consumerTargetFacts ??= evaluateProjectTargets({
-        resolution: state.targetResolution.record,
-        designSystem: {
-          registry: designSystem.registry,
-          varsByToken: designSystem.varsByToken,
-          injected: consumerViewOf(designSystem, config.engineOptions).rules,
-        },
-        pages: active.usageCoverage.covered
-          .map((file) => [file, state.fileStates.get(file)?.contribution])
-          .filter(([, contribution]) => contribution != null)
-          .map(([file, { rules, ruleOrigins }]) => ({
-            file,
-            rules,
-            ruleOrigins,
-          })),
-        useCSSLayers: config.useCSSLayers,
-        engineOptions: config.engineOptions,
-      }).facts;
-      return active.consumerTargetFacts;
+    _targetFacts() {
+      return state.active?.targetFacts ?? null;
     },
 
     _currentCompilationFingerprint() {
@@ -5305,7 +5287,7 @@ export function createProjectSession(config, isolatedInputs) {
       const affected = new Map(unit == null ? [] : [[unit, null]]);
       if (publicEntities != null) {
         if (unit != null) {
-          const { dependents } = consumerViewOf(
+          const { dependents, themed } = consumerViewOf(
             state.designSystem,
             state.config.engineOptions,
           );
@@ -5317,6 +5299,22 @@ export function createProjectSession(config, isolatedInputs) {
               continue;
             for (const dependent of dependents.get(input) ?? []) {
               if (!affected.has(dependent)) affected.set(dependent, input);
+            }
+          }
+          // A token that a theme resolves to a reached one changes under that
+          // theme: its recipes and call sites follow, its base readers do not.
+          const under = new Map();
+          for (const input of affected.keys()) {
+            for (const token of themed.get(input) ?? []) {
+              if (!affected.has(token) && !under.has(token))
+                under.set(token, input);
+            }
+          }
+          for (const [token, input] of under) affected.set(token, input);
+          for (const token of under.keys()) {
+            for (const dependent of dependents.get(token) ?? []) {
+              if (dependent.startsWith('recipe:') && !affected.has(dependent))
+                affected.set(dependent, token);
             }
           }
         }

@@ -321,9 +321,9 @@ A default is not a declared entity: its `entityIndex` is at or above
 A system resource used as a property leads to discovery.
 
 `css.capabilities({ rev, feature?, page? })` is a consult operation on the
-current, validated revision. It pages the browser-target facts of the CSS that
-consumer-visible definitions and pages emit, also when these facts made the
-validation fail. `feature` selects the rows of one exact key, such as
+current, validated revision. It pages the browser-target facts of all the CSS
+that the revision emits, also when these facts made the validation fail.
+`feature` selects the rows of one exact key, such as
 `property:user-select/prefix-alias` or the `context.feature` of a target
 diagnostic. Offset continuations keep the selector, and `records.read` uses the
 `css-capability` address.
@@ -332,13 +332,18 @@ diagnostic. Offset continuations keep the selector, and `records.read` uses the
 - `evaluation: "not-observed"`: evaluation ran and no row has the selected key.
 - `evaluation: "evaluated"`: read the state, reason and basis of each engine.
 
-`limitations` always holds `non-consumer-definitions-not-reported`: a rule that
-only such a definition emits, or a value that it supplies, is not in the rows,
-the counts or `factsDigest`. `not-observed` is therefore not proof that the CSS
-lacks the feature. When every definition is public, `factsDigest` equals the one
-of the build report. `resolutionDigest` identifies the resolved target profiles
-and pinned data, `compatDataVersion` the bundled BCD release, and `enforcement`
-separates declared targets from the advisory default.
+`limitations` always holds `definition-origin-not-reported`: a row says that the
+revision emits a feature, never which definition does or whether consumers can
+see that definition. The rows are the table that `check` diagnoses and that the
+build report counts, with the same `factsDigest`; `targetRequirements` in
+`manifest.json` lists the required rows of the design system. These answers stay
+the same when a definition changes from private to public, so no comparison
+between them tells its visibility. The published stylesheet is outside that
+statement: it holds the rules of private definitions, unnamed, and a class that
+neither the generated module nor a page carries can be attributed to them.
+`resolutionDigest` identifies the resolved target profiles and pinned data,
+`compatDataVersion` the bundled BCD release, and `enforcement` separates
+declared targets from the advisory default.
 
 A `native` property says nothing about each of its keywords or forms.
 `transformed-with-proof` requires the emitted pair and a qualified entry of the
@@ -431,7 +436,10 @@ With `scope: "shared-definition"`, the `shared-definition-impact` page adds the
 public definitions that a change of the entity can reach, then their usage
 sites. It follows token aliases, the base values and remaps that a theme
 resolves in its own context, named theme inheritance, and the token references
-accepted in every compiled branch of a recipe.
+accepted in every compiled branch of a recipe. A token that a theme, or a theme
+it extends, resolves to a reached token is reached too, with its recipes and
+sites: they take the new value under that theme. Aliases of such a token keep
+its base value and are not reached through it.
 
 A definition record is `{ kind: "definition", via, from }`. `via` is the reached
 definition, `from` the public definition that it reads on one path from the
