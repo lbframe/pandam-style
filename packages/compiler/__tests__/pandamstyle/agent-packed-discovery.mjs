@@ -24,7 +24,18 @@ const preload = new URL(
   import.meta.url,
 );
 const ownerModes = [undefined, 'none', 'attach', 'standalone'];
-const fixtures = ['F-none', 'F-live', 'F-lease', 'F-dead'];
+// F-none holds almost half of the calls. Its two halves share no state, so each
+// gets a fixture of its own. The other fixtures run both halves on one owner.
+const matrices = [
+  ['F-none', ['workspace']],
+  ['F-none', ['session']],
+  ['F-live', ['workspace', 'session']],
+  ['F-dead', ['workspace', 'session']],
+  ['F-lease', ['workspace', 'session']],
+];
+// Every matrix owns its project, runtime, temporary directory, traces, owner
+// and lease. A fixed limit keeps one CPU of four free for the owners.
+const concurrentMatrices = 3;
 const quietMs = 25;
 const observerOptions = { witnessEveryDirectory: true };
 const discoverInput = {
@@ -1336,6 +1347,7 @@ async function assertFixtureMatrix(
   projectFixture,
   client,
   fixture,
+  halves,
   planned,
   openedSessions,
 ) {
@@ -1650,66 +1662,71 @@ async function assertFixtureMatrix(
       return observations.result.stdout;
     };
 
-    for (const operation of [
-      'discover',
-      'protocol.operations',
-      'session.attach',
-    ]) {
-      for (const mode of ownerModes) {
-        const baseline = await run(operation, mode);
-        const discoveryControls =
-          fixture === 'F-none' && operation === 'discover' && mode == null
-            ? effectControls
-            : fixture === 'F-dead' &&
-                mode === 'attach' &&
-                operation === 'protocol.operations'
-              ? ['dispatch']
-              : fixture === 'F-live' &&
+    const runWorkspaceHalf = async () => {
+      for (const operation of [
+        'discover',
+        'protocol.operations',
+        'session.attach',
+      ]) {
+        for (const mode of ownerModes) {
+          const baseline = await run(operation, mode);
+          const discoveryControls =
+            fixture === 'F-none' && operation === 'discover' && mode == null
+              ? effectControls
+              : fixture === 'F-dead' &&
                   mode === 'attach' &&
                   operation === 'protocol.operations'
-                ? ['forward']
-                : [];
-        const attachControls =
-          fixture === 'F-none' && mode == null
-            ? effectControls
-            : mode == null && (fixture === 'F-dead' || fixture === 'F-live')
-              ? ['dispatch']
-              : fixture === 'F-live' && mode === 'standalone'
-                ? ['spawn-sync']
-                : [];
-        const controls =
-          operation === 'session.attach' ? attachControls : discoveryControls;
-        for (const control of controls)
-          assert(
-            (await run(operation, mode, control)).equals(baseline),
-            `${fixture} ${control}: unchanged envelope`,
-          );
-      }
-    }
-
-    for (const operation of [planned.name, unknownOperation]) {
-      for (const mode of ownerModes) {
-        const baseline = await run(operation, mode);
-        const attaches = mode == null || mode === 'attach';
-        const controls =
-          fixture === 'F-none' && mode === 'standalone'
-            ? [
-                ...effectControls,
-                ...(operation === planned.name ? ['grant'] : []),
-              ]
-            : fixture === 'F-live' && attaches
-              ? ['forward']
-              : (fixture === 'F-dead' && mode == null) ||
-                  (fixture === 'F-none' && mode === 'attach')
                 ? ['dispatch']
-                : [];
-        for (const control of controls)
-          assert(
-            (await run(operation, mode, control)).equals(baseline),
-            `${fixture} ${operation} ${control}: unchanged envelope`,
-          );
+                : fixture === 'F-live' &&
+                    mode === 'attach' &&
+                    operation === 'protocol.operations'
+                  ? ['forward']
+                  : [];
+          const attachControls =
+            fixture === 'F-none' && mode == null
+              ? effectControls
+              : mode == null && (fixture === 'F-dead' || fixture === 'F-live')
+                ? ['dispatch']
+                : fixture === 'F-live' && mode === 'standalone'
+                  ? ['spawn-sync']
+                  : [];
+          const controls =
+            operation === 'session.attach' ? attachControls : discoveryControls;
+          for (const control of controls)
+            assert(
+              (await run(operation, mode, control)).equals(baseline),
+              `${fixture} ${control}: unchanged envelope`,
+            );
+        }
       }
-    }
+
+      for (const operation of [planned.name, unknownOperation]) {
+        for (const mode of ownerModes) {
+          const baseline = await run(operation, mode);
+          const attaches = mode == null || mode === 'attach';
+          const controls =
+            fixture === 'F-none' && mode === 'standalone'
+              ? [
+                  ...effectControls,
+                  ...(operation === planned.name ? ['grant'] : []),
+                ]
+              : fixture === 'F-live' && attaches
+                ? ['forward']
+                : (fixture === 'F-dead' && mode == null) ||
+                    (fixture === 'F-none' && mode === 'attach')
+                  ? ['dispatch']
+                  : [];
+          for (const control of controls)
+            assert(
+              (await run(operation, mode, control)).equals(baseline),
+              `${fixture} ${operation} ${control}: unchanged envelope`,
+            );
+        }
+      }
+    };
+
+    if (halves.includes('workspace')) await runWorkspaceHalf();
+    if (!halves.includes('session')) return;
 
     const requestedPath = path.join(project, requestedConfig);
     fs.writeFileSync(requestedPath, configFor('requested:'));
@@ -2041,13 +2058,30 @@ export async function assertDiscoveryMatrix(
   assert(!Object.hasOwn(compiler.REGISTRY.byName, unknownOperation));
   assert(!Object.hasOwn(client.OPERATION_BINDINGS, unknownOperation));
   const openedSessions = new Set();
-  for (const fixture of fixtures)
-    await assertFixtureMatrix(
-      executable,
-      projectFixture,
-      client,
-      fixture,
-      planned,
-      openedSessions,
-    );
+  const queue = [...matrices];
+  const run = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [fixture, halves] = next;
+      try {
+        await assertFixtureMatrix(
+          executable,
+          projectFixture,
+          client,
+          fixture,
+          halves,
+          planned,
+          openedSessions,
+        );
+      } catch (error) {
+        // Start nothing else, but let the running matrices stop their owners.
+        queue.length = 0;
+        throw error;
+      }
+    }
+  };
+  const results = await Promise.allSettled(
+    Array.from({ length: concurrentMatrices }, run),
+  );
+  for (const result of results)
+    if (result.status === 'rejected') throw result.reason;
 }
