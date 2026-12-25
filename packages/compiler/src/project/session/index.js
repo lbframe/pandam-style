@@ -198,6 +198,20 @@ const SEMANTIC_CONFIG_KEYS = [
   'targets',
 ];
 
+/**
+ * Why results derived under `previous` cannot be kept under `next`, or null.
+ * The first reason in this order is the one a report names.
+ */
+function configFallbackReason(previous, next) {
+  for (const key of SEMANTIC_CONFIG_KEYS) {
+    if (previous[key] === next[key]) continue;
+    if (digestOf(previous[key]) !== digestOf(next[key]))
+      return 'compiler-configuration';
+  }
+  if (stableJson(previous.roots) !== stableJson(next.roots)) return 'roots';
+  return previous.outDir === next.outDir ? null : 'output-directory';
+}
+
 function sameArray(a, b) {
   if (a == null || b == null) return a === b;
   if (a.length !== b.length) return false;
@@ -885,10 +899,12 @@ export function createProjectSession(config, isolatedInputs) {
       return null;
     }
   }
-  // The project's incremental CSS state. Null until a variant asks for it.
-  let cssState = null;
-  let cssStateKey = null;
-  let cssStateLastCss = null;
+  // The published stylesheet, once a variant has published one incrementally:
+  // the incremental state that derived it, the key of the configuration that
+  // state is built on, its text, and the configuration it was published under.
+  let publishedCss = null;
+  // A full fallback a caller asked for in a revision not published yet.
+  let requestedCssFallback = null;
 
   function listingOf(dir) {
     let names = dirListings.get(dir);
@@ -2273,17 +2289,7 @@ export function createProjectSession(config, isolatedInputs) {
     let fallbackReason = null;
     if (changes.config != null) {
       const merged = normalizeConfig({ ...previousConfig, ...changes.config });
-      for (const key of SEMANTIC_CONFIG_KEYS) {
-        if (digestOf(merged[key]) !== digestOf(previousConfig[key])) {
-          fallbackReason = fallbackReason ?? 'compiler-configuration';
-        }
-      }
-      if (stableJson(merged.roots) !== stableJson(previousConfig.roots)) {
-        fallbackReason = fallbackReason ?? 'roots';
-      }
-      if (merged.outDir !== previousConfig.outDir) {
-        fallbackReason = fallbackReason ?? 'output-directory';
-      }
+      fallbackReason = configFallbackReason(previousConfig, merged);
       nextConfig = merged;
     }
     if (changes.definition != null) {
@@ -2298,6 +2304,7 @@ export function createProjectSession(config, isolatedInputs) {
       // context, a policy resolved from outside the config. The caller says so
       // explicitly rather than the session guessing.
       fallbackReason = changes.fullFallback;
+      requestedCssFallback = fallbackReason;
     }
     if (fallbackReason != null) {
       state.semanticEpoch += 1;
@@ -3246,20 +3253,23 @@ export function createProjectSession(config, isolatedInputs) {
     // reusing it would emit a stylesheet shaped by the previous configuration.
     // A config change is already a full fallback, so the cost of starting again
     // is paid exactly when everything else is being paid for.
-    const cssConfigKey = `${cfg.useCSSLayers}`;
-    if (cssState == null || cssStateKey !== cssConfigKey) {
-      cssState = createCssState({ useLayers: cfg.useCSSLayers });
-      cssStateKey = cssConfigKey;
-      cssStateLastCss = null;
-    }
+    const key = `${cfg.useCSSLayers}`;
+    const previous = publishedCss?.key === key ? publishedCss : null;
+    const cssState =
+      previous?.state ?? createCssState({ useLayers: cfg.useCSSLayers });
 
     // A change the session cannot reason about locally is a global CSS rebuild.
     // It is counted and NAMED, so a run that leans on it says so rather than
-    // looking incremental.
+    // looking incremental. What counts is what changed since the PUBLISHED
+    // stylesheet: the revision that changed it may have been skipped.
     const outcome = cssState.apply({
       fileRules: ruleContributionsOf(active),
       designSystemRules: active.designSystemRules,
-      fallback: active.fallbackReason,
+      fallback:
+        requestedCssFallback ??
+        (publishedCss == null
+          ? active.fallbackReason
+          : configFallbackReason(publishedCss.config, cfg)),
     });
 
     const result = cssState.serialize();
@@ -3280,8 +3290,13 @@ export function createProjectSession(config, isolatedInputs) {
     count('css_order_maintenance_ms', result.orderNs / 1e6);
     count('css_final_serialize_ms', result.serializeNs / 1e6);
     count('css_bytes_written', Buffer.byteLength(result.css, 'utf8'));
-    count('css_generation_reused', result.css === cssStateLastCss ? 1 : 0);
-    cssStateLastCss = result.css;
+    count('css_generation_reused', result.css === previous?.css ? 1 : 0);
+    active.cssPublication = {
+      state: cssState,
+      key,
+      css: result.css,
+      config: cfg,
+    };
     return result.css;
   }
 
@@ -3705,6 +3720,11 @@ export function createProjectSession(config, isolatedInputs) {
       ? committed.generationId
       : state.generationId + (generationReused ? 0 : 1);
     active.published = true;
+    if (active.cssPublication != null) {
+      publishedCss = active.cssPublication;
+      publishedCss.state.commit();
+      requestedCssFallback = null;
+    }
     state.published = {
       revisionId: active.revisionId,
       generationId: state.generationId,
@@ -5539,7 +5559,8 @@ export function createProjectSession(config, isolatedInputs) {
      * state to report.
      */
     cssState() {
-      if (cssState == null) return null;
+      if (publishedCss == null) return null;
+      const cssState = publishedCss.state;
       return {
         stats: cssState.stats(),
         ownership: cssState.ownership(),
@@ -5719,9 +5740,8 @@ export function createProjectSession(config, isolatedInputs) {
         roots: [],
         engineOptions: {},
       };
-      cssState = null;
-      cssStateKey = null;
-      cssStateLastCss = null;
+      publishedCss = null;
+      requestedCssFallback = null;
       tally.clear();
     },
   };
