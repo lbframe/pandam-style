@@ -109,6 +109,59 @@ describe('stable project SDK lifecycle', () => {
     }
   });
 
+  test('repeated validation preserves the current candidate and duplicate commit publishes once', async () => {
+    const fixture = openProject('valid');
+    const project = fixture.openPublicSession();
+    try {
+      const { revision } = await project.initialize();
+      const superseded = await project.preparePublication(revision);
+      const ticket = await project.preparePublication(revision);
+      expect(superseded.candidateDigest).toBe(ticket.candidateDigest);
+      await expect(project.commitPrepared(superseded)).rejects.toThrow(/stale/);
+
+      const validations = await Promise.all(
+        Array.from({ length: 32 }, () => project.validate(revision)),
+      );
+      expect(validations).toHaveLength(32);
+      for (const validation of validations) {
+        expect(validation).toMatchObject({ ok: true, revision });
+      }
+      expect(await project.current()).toEqual({ revision, generation: null });
+      expect(fs.existsSync(path.join(fixture.outDir, 'manifest.json'))).toBe(
+        false,
+      );
+
+      const [first, duplicate] = await Promise.allSettled([
+        project.commitPrepared(ticket),
+        project.commitPrepared(ticket),
+      ]);
+      expect(first).toMatchObject({
+        status: 'fulfilled',
+        value: { generationId: 1, artifactRevision: revision },
+      });
+      expect(duplicate).toMatchObject({
+        status: 'rejected',
+        reason: {
+          diagnostics: [
+            expect.objectContaining({ context: { reason: 'ticket-stale' } }),
+          ],
+        },
+      });
+      expect(await project.current()).toMatchObject({
+        revision,
+        generation: {
+          generationId: 1,
+          artifactRevision: revision,
+          artifactDigest: first.value.artifactDigest,
+        },
+      });
+      expect(await project.abortPrepared(ticket)).toBe(false);
+    } finally {
+      await project.close();
+      fs.rmSync(fixture.project, { recursive: true, force: true });
+    }
+  });
+
   test('separate project sessions keep identities and artifacts isolated', async () => {
     const leftFixture = openProject('valid');
     const rightFixture = openProject('valid');
@@ -287,11 +340,15 @@ describe('stable project SDK lifecycle', () => {
       expect(committed.revision).toEqual(leftValid.revision);
       await expect(leftHost.commitPrepared(prepared)).rejects.toThrow(/stale/);
 
-      const invalidated = await leftHost.preparePublication(leftValid.revision);
-      await left.validate(leftValid.revision);
-      await expect(leftHost.commitPrepared(invalidated)).rejects.toThrow(
+      const beforeAudit = await rightHost.preparePublication(
+        rightValid.revision,
+      );
+      await right.requestFullAudit(rightValid.revision);
+      expect((await right.validate(rightValid.revision)).ok).toBe(true);
+      await expect(rightHost.commitPrepared(beforeAudit)).rejects.toThrow(
         /stale/,
       );
+      expect((await right.current()).generation).toBeNull();
 
       const aborted = await leftHost.preparePublication(leftValid.revision);
       expect(await leftHost.abortPrepared(aborted)).toBe(true);

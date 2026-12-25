@@ -214,6 +214,9 @@ function runJoinedStep(step, { groups, summaries, outDir, runId, runAttempt }) {
     path.join(outDir, `${step}.log`),
     `${stdout ?? ''}${stderr ?? ''}${error ? `${error.stack}\n` : ''}`,
   );
+  // The job shows what the script says of a lane that decides no verdict.
+  for (const line of (stdout ?? '').split('\n'))
+    if (line.startsWith('::warning ')) console.log(line);
   // No exit code (a signal, a launch error) is a failure, not a pass.
   const code = status ?? 1;
   return [step, code === 0 ? 'passed' : 'failed', String(code), ''];

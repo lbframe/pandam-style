@@ -447,6 +447,15 @@ function strictInputs(rev, generationId, root) {
   const candidateId = '00000000-0000-4000-8000-000000000001';
   const proposal = { rev, proposalId: 'qualification', proposalDigest: digest };
   const plan = { planId: 'qualification', planDigest: digest, scope: [] };
+  const extension = {
+    intent: 'qualification',
+    missingConcept: 'qualification',
+    affectedUsages: ['semantic/Shared.jsx'],
+    alternatives: ['qualification'],
+    gapType: 'missing-vocabulary',
+    proposal: { target: { token: 'colors.sample' }, summary: 'qualification' },
+    expectedVerification: ['qualification'],
+  };
   return {
     'protocol.operations': { page: { offset: 0, limit: 1 } },
     'session.status': {},
@@ -484,13 +493,12 @@ function strictInputs(rev, generationId, root) {
     },
     'repair.propose': { rev, diagnostics: [] },
     'repair.apply': { ...proposal, scope: [] },
+    'extend.request': { rev, request: extension },
     'extend.propose': {
       rev,
-      request: {
-        kind: 'token',
-        name: 'colors.sample',
-        rationale: 'qualification',
-      },
+      request: extension,
+      requestDigest: digest,
+      unresolvedReason: null,
     },
     'extend.apply': proposal,
     'session.open': { config: 'next.config.mjs', mode: 'standalone' },
@@ -722,7 +730,11 @@ async function qualifyRegistry(
       } else if (entry.status === 'planned') {
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'planned', name);
-      } else if (entry.requires.grant === 'materialize-audit') {
+      } else if (
+        ['materialize-audit', 'extend-design-system'].includes(
+          entry.requires.grant,
+        )
+      ) {
         assert.equal(reply.outcome, 'denied-access', name);
         assert.equal(reply.failure.reason, 'missing-grant', name);
       } else {
@@ -757,6 +769,10 @@ async function qualifyRegistry(
             [input.entity.address],
           );
         if (name === 'context') verifyContext(input, reply);
+        if (name === 'extend.request') {
+          assert.match(reply.result.requestDigest, /^[a-f0-9]{64}$/, name);
+          assert.deepEqual(reply.result.decision, { status: 'ready' }, name);
+        }
         if (name === 'impact') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           await verifyImpact(root, reply);
