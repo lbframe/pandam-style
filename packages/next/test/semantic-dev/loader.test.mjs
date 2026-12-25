@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -809,6 +810,253 @@ test('UNIT early IPC error retains bootstrap dependencies and the same loader re
   assert.equal(repaired.dependencies.has(f.item.file('unit-extra.js')), true);
   earlyDependencies(repaired, f.options);
 });
+
+/** Waits for a file state. The limit is a test failure guard. */
+async function observed(predicate, description) {
+  const deadline = Date.now() + 10000;
+  while (Date.now() < deadline) {
+    const value = predicate();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Unobserved: ${description}`);
+}
+
+const writable = (file, bytes) => {
+  fs.chmodSync(file, 0o600);
+  fs.writeFileSync(file, bytes);
+};
+// Each damage returns the restoration of the exact published storage.
+const damages = {
+  'changed CSS bytes'({ stylesCSS }) {
+    const bytes = fs.readFileSync(stylesCSS);
+    writable(stylesCSS, 'damaged');
+    return () => fs.writeFileSync(stylesCSS, bytes);
+  },
+  'absent design module'({ designJS }) {
+    const bytes = fs.readFileSync(designJS);
+    fs.rmSync(designJS);
+    return () => fs.writeFileSync(designJS, bytes);
+  },
+  'changed descriptor'({ descriptorFile }) {
+    const bytes = fs.readFileSync(descriptorFile);
+    writable(descriptorFile, '{}');
+    return () => fs.writeFileSync(descriptorFile, bytes);
+  },
+  'foreign member'({ directory }) {
+    const file = path.join(directory, 'foreign.txt');
+    fs.writeFileSync(file, 'foreign');
+    return () => fs.rmSync(file);
+  },
+  'absent snapshot directory'({ directory }) {
+    fs.renameSync(directory, directory + '-away');
+    return () => fs.renameSync(directory + '-away', directory);
+  },
+  'recreated snapshot directory'({ directory }) {
+    const members = fs
+      .readdirSync(directory)
+      .map((file) => path.join(directory, file))
+      .map((file) => [file, fs.readFileSync(file)]);
+    fs.rmSync(directory, { recursive: true });
+    return () => {
+      fs.mkdirSync(directory);
+      for (const [file, bytes] of members) fs.writeFileSync(file, bytes);
+    };
+  },
+};
+for (const [damage, apply] of Object.entries(damages))
+  test(`a refused evaluation declares a file that the restoration alone changes: ${damage}`, async (t) => {
+    const subject = await realFixture(t);
+    const healthy = await subject.run();
+    assert.ifError(healthy.error);
+    const { owner } = subject;
+    const before = fs.readFileSync(owner.statusFile, 'utf8');
+    for (let round = 1; round <= 2; round++) {
+      const restore = apply(current(owner));
+      for (let call = 0; call < 3; call++) {
+        const refused = await subject.run();
+        assert.equal(refused.error?.code, 'PMS_TRANSPORT_CORRUPT');
+        assert(refused.dependencies.has(owner.statusFile));
+      }
+      await observed(
+        () => status(owner).state === 'transport-error',
+        'refusal in the declared status file',
+      );
+      restore();
+      // No loader call and no source edit from here to the recovered status.
+      const recovered = await observed(
+        () => status(owner).state === 'ready' && status(owner),
+        'recovery without a request',
+      );
+      // A host that compares content must not take it for the former file.
+      assert.equal(recovered.transportRecoveries, round);
+      assert.notEqual(fs.readFileSync(owner.statusFile, 'utf8'), before);
+      const repaired = await subject.run();
+      assert.ifError(repaired.error);
+      assert.equal(repaired.code, healthy.code);
+      assert.deepEqual(repaired.dependencies, healthy.dependencies);
+      assert.deepEqual(repaired.contexts, healthy.contexts);
+    }
+  });
+
+test('damage after the refresh verification is refused and recovers without a request', async (t) => {
+  const subject = await realFixture(t);
+  const { owner } = subject;
+  const { descriptorFile, stylesCSS } = current(owner);
+  const bytes = fs.readFileSync(stylesCSS);
+  const readFile = fsPromises.readFile;
+  let verifications = 0;
+  t.after(() => {
+    fsPromises.readFile = readFile;
+  });
+  fsPromises.readFile = (file, ...rest) => {
+    // The second verification of one transform follows its `ready` status.
+    if (file === descriptorFile && ++verifications === 2)
+      writable(stylesCSS, 'damaged');
+    return readFile(file, ...rest);
+  };
+  const refused = await subject.run();
+  fsPromises.readFile = readFile;
+  assert.equal(verifications >= 2, true);
+  assert.equal(refused.error?.code, 'PMS_TRANSPORT_CORRUPT');
+  fs.writeFileSync(stylesCSS, bytes);
+  await observed(
+    () =>
+      status(owner).state === 'ready' &&
+      status(owner).transportRecoveries === 1,
+    'recovery of a refusal that followed a ready status',
+  );
+});
+
+/** Records the watchers that the coordinator opens on the session storage. */
+function storageWatchers(t, owner, beforeOpen = () => {}) {
+  const session = path.dirname(current(owner).directory);
+  const watch = fs.watch;
+  const open = new Set();
+  t.after(() => {
+    fs.watch = watch;
+  });
+  fs.watch = (directory, ...rest) => {
+    if (directory !== session && path.dirname(directory) !== session)
+      return watch(directory, ...rest);
+    beforeOpen(directory);
+    const handle = watch(directory, ...rest);
+    const close = handle.close;
+    open.add(directory);
+    handle.close = () => {
+      open.delete(directory);
+      return close.call(handle);
+    };
+    return handle;
+  };
+  return { session, open };
+}
+
+test('the storage is observed only while a refusal stands, for each refused snapshot', async (t) => {
+  const subject = await realFixture(t);
+  const { owner, item } = subject;
+  const { session, open } = storageWatchers(t, owner);
+  for (const token of ['ink', 'accent']) {
+    fs.writeFileSync(item.file('semantic/page.js'), source(token));
+    assert.ifError((await subject.run()).error);
+    assert.deepEqual([...open], []);
+    const { directory, stylesCSS } = current(owner);
+    const bytes = fs.readFileSync(stylesCSS);
+    writable(stylesCSS, 'damaged');
+    assert.equal((await subject.run()).error?.code, 'PMS_TRANSPORT_CORRUPT');
+    assert.deepEqual([...open].sort(), [session, directory].sort());
+    fs.writeFileSync(stylesCSS, bytes);
+    await observed(() => status(owner).state === 'ready', 'recovery');
+    assert.deepEqual([...open], []);
+  }
+});
+
+test('a restoration that precedes the storage watchers still recovers', async (t) => {
+  const subject = await realFixture(t);
+  const { owner } = subject;
+  const { stylesCSS } = current(owner);
+  const bytes = fs.readFileSync(stylesCSS);
+  let restored = 0;
+  storageWatchers(t, owner, () => {
+    if (restored++ === 0) fs.writeFileSync(stylesCSS, bytes);
+  });
+  writable(stylesCSS, 'damaged');
+  assert.equal((await subject.run()).error?.code, 'PMS_TRANSPORT_CORRUPT');
+  assert(restored > 0);
+  await observed(
+    () =>
+      status(owner).state === 'ready' &&
+      status(owner).transportRecoveries === 1,
+    'recovery without a storage event',
+  );
+});
+
+test('a standing refusal and a healthy transport are both quiet', async (t) => {
+  const subject = await realFixture(t);
+  const { owner } = subject;
+  const quiet = async () => {
+    const count = owner.events.length;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    return owner.events.length === count;
+  };
+  assert.ifError((await subject.run()).error);
+  const before = fs.statSync(owner.statusFile);
+  for (let call = 0; call < 3; call++)
+    assert.ifError((await subject.run()).error);
+  assert.equal(fs.statSync(owner.statusFile).ino, before.ino);
+  // A healthy member that is touched starts no work: no refusal stands.
+  const { stylesCSS } = current(owner);
+  const bytes = fs.readFileSync(stylesCSS);
+  assert(await quiet());
+  writable(stylesCSS, bytes);
+  assert(await quiet());
+  writable(stylesCSS, 'damaged');
+  assert.equal((await subject.run()).error?.code, 'PMS_TRANSPORT_CORRUPT');
+  await owner.synchronize().catch(() => {});
+  assert(await quiet());
+  // Other wrong bytes are observed, and still refused.
+  fs.writeFileSync(stylesCSS, 'other damage');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(status(owner).state, 'transport-error');
+  assert.equal((await subject.run()).error?.code, 'PMS_TRANSPORT_CORRUPT');
+  // The recovery ends the observation.
+  fs.writeFileSync(stylesCSS, bytes);
+  await observed(() => status(owner).state === 'ready', 'recovery');
+  assert(await quiet());
+  writable(stylesCSS, bytes);
+  assert(await quiet());
+});
+
+test(
+  'an unwritable transport directory recovers without a request',
+  { skip: process.getuid?.() === 0 && 'root ignores directory modes' },
+  async (t) => {
+    const subject = await realFixture(t);
+    const { owner, item } = subject;
+    const session = path.dirname(current(owner).directory);
+    fs.chmodSync(session, 0o500);
+    t.after(() => fs.existsSync(session) && fs.chmodSync(session, 0o700));
+    fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
+    assert(await subject.run().then(({ error }) => error));
+    await observed(
+      () => status(owner).state === 'transport-error',
+      'refused exposure',
+    );
+    // Let every source revision settle: none of them may cause the recovery.
+    let count;
+    do {
+      count = owner.events.length;
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    } while (owner.events.length !== count);
+    assert.equal(status(owner).state, 'transport-error');
+    fs.chmodSync(session, 0o700);
+    await observed(
+      () => status(owner).state === 'ready',
+      'exposure without a request',
+    );
+    assert.ifError((await subject.run()).error);
+  },
+);
 
 test('loader source contains transport only and cannot construct a compiler or parse private compiler syntax', () => {
   const text = fs.readFileSync(loaderFile, 'utf8');

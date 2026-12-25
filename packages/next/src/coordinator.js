@@ -194,6 +194,10 @@ export async function createCoordinator(
   let currentRecord = null;
   let completedProduction = false;
   let statusText = null;
+  let transportDirectory = null;
+  let transportRefused = false;
+  let transportRecoveries = 0;
+  let refusalWatch = null;
   let definitionDigest;
   const definitionPath =
     typeof options.definition === 'string'
@@ -256,6 +260,11 @@ export async function createCoordinator(
     }
   }
   async function status(state, error = null) {
+    if (state === 'ready' && transportRefused) {
+      transportRefused = false;
+      transportRecoveries += 1;
+      closeRefusalWatch();
+    }
     const value = {
       schemaVersion: 1,
       projectId: project.projectId,
@@ -269,6 +278,11 @@ export async function createCoordinator(
         definitionPath == null
           ? null
           : { file: definitionPath, digest: definitionDigest },
+      // Every loader evaluation declares this file. A recovered transport has
+      // the revision it had before the refusal, so without this count the file
+      // would return to its former bytes, and a host that compares content
+      // could keep the refused evaluation.
+      transportRecoveries,
       error: error == null ? null : errorDetails(error),
     };
     const text = JSON.stringify(value);
@@ -295,6 +309,71 @@ export async function createCoordinator(
       scheduled = false;
       await refresh();
     }).catch(() => {});
+  }
+  function closeRefusalWatch() {
+    refusalWatch?.session?.close();
+    refusalWatch?.snapshot?.close();
+    refusalWatch = null;
+  }
+  // The restoration of a published member is not a source revision, so no other
+  // watcher reports it. Observe the storage only while a refusal stands. An
+  // event authorizes nothing: it asks for one more complete verification.
+  function transportRefusal(error) {
+    transportRefused = true;
+    if (
+      command !== 'dev' ||
+      closing ||
+      closed ||
+      (refusalWatch != null && refusalWatch.directory === transportDirectory) ||
+      // Only a new owner releases exhausted retention, and an error before the
+      // canonical commit does not concern the storage of the transport.
+      error.code === 'PMS_TRANSPORT_RETENTION_LIMIT' ||
+      error.diagnostics?.[0]?.context?.reason === 'retention-limit' ||
+      !same(receipt?.associationRevision, revision)
+    )
+      return;
+    closeRefusalWatch();
+    const watch = {
+      directory: transportDirectory,
+      session: null,
+      snapshot: null,
+    };
+    refusalWatch = watch;
+    const observe = (directory, listener) => {
+      try {
+        const handle = fs.watch(directory, { persistent: false }, listener);
+        handle.on('error', () => handle.close());
+        return handle;
+      } catch {
+        // An absent snapshot directory is reported by its parent when it
+        // returns.
+        return null;
+      }
+    };
+    const observeSnapshot = () => {
+      watch.snapshot?.close();
+      watch.snapshot =
+        transportDirectory == null
+          ? null
+          : observe(transportDirectory, schedule);
+    };
+    // The coordinator writes its own event log and temporary snapshots here.
+    // Only the refused snapshot and the directory itself concern a recovery.
+    watch.session = observe(transport.sessionDir, (_eventType, filename) => {
+      if (refusalWatch !== watch) return;
+      const name = filename == null ? null : String(filename);
+      if (
+        name === path.basename(transport.sessionDir) ||
+        (transportDirectory != null &&
+          name === path.basename(transportDirectory))
+      ) {
+        observeSnapshot();
+        schedule();
+      }
+    });
+    observeSnapshot();
+    // The storage can have recovered before the watchers were established.
+    schedule();
   }
   function acceptedRevision(result) {
     revision = result.revision;
@@ -409,6 +488,7 @@ export async function createCoordinator(
     let owned = false;
     try {
       const descriptor = await transport.materialize(pin.snapshot);
+      transportDirectory = descriptor.directory;
       emit('transport-complete', { descriptor });
       await transport.offer(descriptor);
       const record = { pin, descriptor };
@@ -533,6 +613,7 @@ export async function createCoordinator(
         error !== definitionError
       ) {
         emit('transport-failed', { receipt, error: errorDetails(error) });
+        transportRefusal(error);
         await status('transport-error', error);
       }
       throw error;
@@ -641,6 +722,7 @@ export async function createCoordinator(
     for (const cleanup of [
       () => watcher?.close(),
       () => definitionWatcher?.close(),
+      closeRefusalWatch,
       () => transport?.close(),
       () => project?.close(),
     ]) {
@@ -957,7 +1039,13 @@ export async function createCoordinator(
           // notification. Public Service mutation makes any old ticket stale.
           observations.set(relative, artifact.sourceDigest);
         }
-        await transport.verify(record.descriptor);
+        try {
+          await transport.verify(record.descriptor);
+        } catch (error) {
+          // The member changed after `refresh` verified it.
+          if (record === currentRecord) transportRefusal(error);
+          throw error;
+        }
         emit('module-transformed', {
           file: relative,
           sourceDigest: request.sourceDigest,
@@ -1099,6 +1187,7 @@ export async function createCoordinator(
         }
         await cleanup(() => watcher.close());
         await cleanup(() => definitionWatcher?.close());
+        await cleanup(closeRefusalWatch);
         await cleanup(() => tail);
         await cleanup(async () => {
           if (ticket != null) {
