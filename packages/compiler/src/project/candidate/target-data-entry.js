@@ -9,10 +9,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { buildDesignSystem } from '../../design-system/registry/build-system.js';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints.js';
+import { entityRecordsOf } from '../../design-system/semantics/projections.js';
 import { compileFile } from '../../frontend/babel/compile-file.js';
+import { projectDiagnostics } from '../../protocol/diagnostics-result-v1.js';
 import { verifyTargetProjection } from '../../targets/resolve.js';
 import { createProjectSession } from '../session/index.js';
-import { isLogicalPath } from './base.js';
+import { isLogicalPath, logicalPath } from './base.js';
 import { logicalCandidateDiagnostics } from './diagnostics.js';
 import {
   CandidateInputError,
@@ -21,8 +23,25 @@ import {
   hashCandidateBytes,
 } from './identity.js';
 
+// Exercise the lazy dependencies of both passes without reading any project
+// source. Other lazy loader routes still fail closed at replay.
+export function declare() {
+  const file = path.resolve('pandamstyle-candidate-declaration.tsx');
+  compileFile(
+    'const n: number = 1; export const view = <span>{n}</span>;',
+    file,
+    null,
+    {},
+    path.dirname(file),
+    { targets: {} },
+  );
+}
+
 // Private qualification entry for module-level and cold project tests.
-export function qualify({ base, captured, file, source, mode }, readSource) {
+export function qualify(
+  { base, captured, file, source, mode, includeOutputs },
+  readSource,
+) {
   const config = decodeCandidateData(base.config);
   const { rootDir, targets, engineOptions } = config;
   if (
@@ -78,15 +97,53 @@ export function qualify({ base, captured, file, source, mode }, readSource) {
     );
     try {
       project.applyChanges({ initial: true });
-      const { ok, diagnostics } = project.validate();
+      const { ok } = project.validate();
+      const artifacts = includeOutputs
+        ? (project._canonicalArtifactsForCurrentRevision()?.files ?? []).map(
+            ({ kind, content }) => ({
+              kind,
+              bytes: Buffer.byteLength(content),
+              sha256: hashCandidateBytes(content),
+            }),
+          )
+        : [];
+      const modules = includeOutputs
+        ? project
+            .fileStates()
+            .flatMap(({ file: absolute }) => {
+              const artifact = project._artifactFor(absolute);
+              if (artifact == null) return [];
+              const name = logicalPath(rootDir, absolute);
+              if (name == null) throw new CandidateInputError('outside-root');
+              return [
+                {
+                  path: name,
+                  codeSha256: hashCandidateBytes(artifact.code),
+                  mapSha256:
+                    artifact.sourceMap == null
+                      ? null
+                      : hashCandidateBytes(JSON.stringify(artifact.sourceMap)),
+                },
+              ];
+            })
+            .sort((left, right) => left.path.localeCompare(right.path, 'en'))
+        : [];
       return {
         ok,
         diagnostics: logicalCandidateDiagnostics(
-          diagnostics,
+          projectDiagnostics(project.agentResult().diagnostics, null, {
+            rootDir,
+            repairDomain: (query) => project._repairDomain(query),
+            entities: () =>
+              entityRecordsOf(project._currentDesignSystemSnapshot()),
+            sourceDigestOf: (name) =>
+              project._consumerSourceDigest(path.resolve(rootDir, name)),
+          }),
           rootDir,
           fs.realpathSync.native(rootDir),
           base.babelTargets.failure?.lookupPaths,
         ),
+        ...(includeOutputs ? { artifacts, modules } : {}),
       };
     } finally {
       project.close();

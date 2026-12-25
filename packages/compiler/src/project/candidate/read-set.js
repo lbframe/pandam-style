@@ -134,6 +134,10 @@ export function createCandidateReadSet(base, io) {
   const facts = new Map();
   const listings = new Map();
   const texts = new Map();
+  function checkFactLimit() {
+    if (facts.size + listings.size >= 20_000)
+      throw new CandidateInputError('snapshot-limit');
+  }
   const insideOutput = (real) =>
     logicalPath(outDir, path.resolve(rootDir, real)) !== null;
   const diskSource = (name) =>
@@ -144,6 +148,7 @@ export function createCandidateReadSet(base, io) {
   };
   const observe = (name) => {
     if (!facts.has(name)) {
+      checkFactLimit();
       const fact = disk.observe(name);
       if (diskSource(name) && (fact.kind !== 'file' || insideOutput(fact.real)))
         diverged(name);
@@ -186,6 +191,7 @@ export function createCandidateReadSet(base, io) {
           : entries[entry];
       if (observed !== kind) diverged(witness);
     }
+    checkFactLimit();
     listings.set(name, entries);
     return entries;
   }

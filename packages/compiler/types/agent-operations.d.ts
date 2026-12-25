@@ -5,6 +5,181 @@
 /** A list record: a v1 diagnostic, candidate, affected entry or description, never reshaped. */
 export type AgentRecord = { readonly [key: string]: unknown };
 
+/** `candidate.create` (implemented, AG-07.1). */
+export type CandidateCreateInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly changes: ReadonlyArray<
+    | {
+        readonly kind: 'create';
+        readonly path: string;
+        readonly text: string;
+      }
+    | {
+        readonly kind: 'delete';
+        readonly path: string;
+        readonly expectedSha256: string;
+      }
+    | {
+        readonly kind: 'edit';
+        readonly path: string;
+        readonly expectedSha256: string;
+        readonly edits: ReadonlyArray<{
+          readonly start: number;
+          readonly end: number;
+          readonly text: string;
+        }>;
+      }
+  >;
+};
+export type CandidateCreateOutput = {
+  readonly receipt: {
+    readonly candidateId: string;
+    readonly state: 'created' | 'checking' | 'checked' | 'failed' | 'stale';
+    readonly base: {
+      readonly revision: {
+        readonly projectId: string;
+        readonly sessionId: string;
+        readonly revisionId: number;
+      };
+      readonly designSystem: {
+        readonly systemId: string;
+        readonly registryDigest: string | null;
+      };
+      readonly baseDigest: string | null;
+    };
+    readonly changeHash: string;
+    readonly inputDigest: string | null;
+    readonly compilerDigest: string;
+    readonly evidenceDigest: string | null;
+    readonly payloadDigest: string | null;
+  };
+  readonly limits: {
+    readonly capacity: number;
+    readonly concurrency: number;
+    readonly timeoutMs: number;
+    readonly heapMb: number;
+    readonly snapshotBytes: number;
+    readonly resultBytes: number;
+    readonly idleMs: number;
+  };
+};
+
+/** `candidate.check` (implemented, AG-07.1). */
+export type CandidateCheckInput = {
+  readonly candidateId: string;
+  readonly changeHash: string;
+};
+export type CandidateCheckOutput = {
+  readonly receipt: {
+    readonly candidateId: string;
+    readonly state: 'created' | 'checking' | 'checked' | 'failed' | 'stale';
+    readonly base: {
+      readonly revision: {
+        readonly projectId: string;
+        readonly sessionId: string;
+        readonly revisionId: number;
+      };
+      readonly designSystem: {
+        readonly systemId: string;
+        readonly registryDigest: string | null;
+      };
+      readonly baseDigest: string | null;
+    };
+    readonly changeHash: string;
+    readonly inputDigest: string | null;
+    readonly compilerDigest: string;
+    readonly evidenceDigest: string | null;
+    readonly payloadDigest: string | null;
+  };
+  readonly failure: string | null;
+  readonly verdict: {
+    readonly ok: boolean;
+    readonly complete: boolean;
+  } | null;
+  readonly counts: {
+    readonly diagnostics: number;
+    readonly modules: number;
+    readonly artifacts: number;
+    readonly unconsumedChanges: number;
+    readonly undeclared: number;
+    readonly outsideRoot: number;
+  };
+  readonly records?: readonly AgentRecord[];
+};
+
+/** `candidate.read` (implemented, AG-07.1). */
+export type CandidateReadInput = {
+  readonly candidateId: string;
+  readonly part:
+    | 'summary'
+    | 'diagnostics'
+    | 'modules'
+    | 'artifact'
+    | 'unconsumedChanges'
+    | 'undeclared';
+  readonly page?: {
+    readonly offset: number;
+    readonly limit: number;
+  };
+};
+export type CandidateReadOutput = {
+  readonly receipt: {
+    readonly candidateId: string;
+    readonly state: 'created' | 'checking' | 'checked' | 'failed' | 'stale';
+    readonly base: {
+      readonly revision: {
+        readonly projectId: string;
+        readonly sessionId: string;
+        readonly revisionId: number;
+      };
+      readonly designSystem: {
+        readonly systemId: string;
+        readonly registryDigest: string | null;
+      };
+      readonly baseDigest: string | null;
+    };
+    readonly changeHash: string;
+    readonly inputDigest: string | null;
+    readonly compilerDigest: string;
+    readonly evidenceDigest: string | null;
+    readonly payloadDigest: string | null;
+  };
+  readonly failure: string | null;
+  readonly verdict: {
+    readonly ok: boolean;
+    readonly complete: boolean;
+  } | null;
+  readonly counts: {
+    readonly diagnostics: number;
+    readonly modules: number;
+    readonly artifacts: number;
+    readonly unconsumedChanges: number;
+    readonly undeclared: number;
+    readonly outsideRoot: number;
+  };
+  readonly records?: readonly AgentRecord[];
+};
+
+/** `candidate.cancel` (implemented, AG-07.1). */
+export type CandidateCancelInput = {
+  readonly candidateId: string;
+};
+export type CandidateCancelOutput = {
+  readonly state: 'created' | 'checking' | 'checked' | 'failed' | 'stale';
+};
+
+/** `candidate.discard` (implemented, AG-07.1). */
+export type CandidateDiscardInput = {
+  readonly candidateId: string;
+};
+export type CandidateDiscardOutput = {
+  readonly discarded: true;
+};
+
 /** `protocol.operations` (implemented, AG-01.1). */
 export type ProtocolOperationsInput = {
   readonly protocolVersions?: readonly number[];
@@ -54,6 +229,7 @@ export type ProtocolOperationsOutput = {
       | 'materialize-audit'
       | 'load-config'
       | 'manage-session'
+      | 'simulate'
     >;
     readonly effects: ReadonlyArray<
       | 'reads-registry'
@@ -68,6 +244,7 @@ export type ProtocolOperationsOutput = {
       | 'writes-sources'
       | 'executes-config'
       | 'reads-owner-descriptors'
+      | 'candidate-state'
     >;
     readonly outcomes: ReadonlyArray<
       | 'success'
@@ -79,6 +256,7 @@ export type ProtocolOperationsOutput = {
       | 'cancelled'
       | 'internal-error'
       | 'owner-required'
+      | 'limit-exceeded'
     >;
     readonly stages: ReadonlyArray<'request' | 'bootstrap' | 'execution'>;
     readonly retry: ReadonlyArray<'never' | 'after-refresh' | 'same-request'>;
@@ -91,6 +269,7 @@ export type ProtocolOperationsOutput = {
     | 'materialize-audit'
     | 'load-config'
     | 'manage-session'
+    | 'simulate'
   > | null;
   readonly page: {
     readonly kind: 'pandamstyle-agent-page';
@@ -273,6 +452,16 @@ export type ProtocolOperationsOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -546,6 +735,16 @@ export type CheckOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -764,6 +963,16 @@ export type DiagnosticsCandidatesOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -988,6 +1197,16 @@ export type DiagnosticsCompareOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1201,6 +1420,16 @@ export type DiagnosticsAffectedOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1775,6 +2004,16 @@ export type QueryOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2061,6 +2300,16 @@ export type QueryUsagesOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2314,6 +2563,16 @@ export type DescribeOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2610,6 +2869,16 @@ export type ContextOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2964,6 +3233,16 @@ export type ImpactOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -3168,6 +3447,16 @@ export type RepairProposeOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -3403,6 +3692,16 @@ export type ExtendProposeOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -3494,6 +3793,7 @@ export type SessionAttachOutput = {
     | 'materialize-audit'
     | 'load-config'
     | 'manage-session'
+    | 'simulate'
   >;
   readonly previousSessionId: string | null;
 };
@@ -3857,6 +4157,16 @@ export type AuditComputeOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -4088,6 +4398,16 @@ export type InstallPlanOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -4305,6 +4625,16 @@ export type MigrationPlanOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -4525,6 +4855,16 @@ export type MeasurementCollectOutput = {
                 | 'of-selected'
                 | 'neighbours';
             };
+          }
+        | {
+            readonly kind: 'candidate-record';
+            readonly part:
+              | 'diagnostics'
+              | 'modules'
+              | 'artifact'
+              | 'unconsumedChanges'
+              | 'undeclared';
+            readonly index: number;
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -4536,6 +4876,11 @@ export type MeasurementCollectOutput = {
 
 /** The input type of every operation, by name. */
 export interface OperationInputs {
+  readonly 'candidate.create': CandidateCreateInput;
+  readonly 'candidate.check': CandidateCheckInput;
+  readonly 'candidate.read': CandidateReadInput;
+  readonly 'candidate.cancel': CandidateCancelInput;
+  readonly 'candidate.discard': CandidateDiscardInput;
   readonly 'protocol.operations': ProtocolOperationsInput;
   readonly 'session.status': SessionStatusInput;
   readonly check: CheckInput;
@@ -4571,6 +4916,11 @@ export interface OperationInputs {
 
 /** The result type of every implemented operation, by name. */
 export interface OperationResults {
+  readonly 'candidate.create': CandidateCreateOutput;
+  readonly 'candidate.check': CandidateCheckOutput;
+  readonly 'candidate.read': CandidateReadOutput;
+  readonly 'candidate.cancel': CandidateCancelOutput;
+  readonly 'candidate.discard': CandidateDiscardOutput;
   readonly 'protocol.operations': ProtocolOperationsOutput;
   readonly 'session.status': SessionStatusOutput;
   readonly check: CheckOutput;
@@ -4609,6 +4959,11 @@ export type AgentEnvelopeFrame = {
   readonly protocol: 'pandamstyle-agent';
   readonly protocolVersion: 1;
   readonly operation?:
+    | 'candidate.create'
+    | 'candidate.check'
+    | 'candidate.read'
+    | 'candidate.cancel'
+    | 'candidate.discard'
     | 'protocol.operations'
     | 'session.status'
     | 'check'
@@ -4650,7 +5005,8 @@ export type AgentEnvelopeFrame = {
     | 'stale-revision'
     | 'cancelled'
     | 'internal-error'
-    | 'owner-required';
+    | 'owner-required'
+    | 'limit-exceeded';
   readonly identities: {
     readonly projectId?: string;
     readonly sessionId?: string;
@@ -4694,6 +5050,24 @@ export type AgentEnvelopeFrame = {
     readonly retry: 'never' | 'after-refresh' | 'same-request';
   } | null;
   readonly references: ReadonlyArray<
+    | {
+        readonly operation: 'candidate.read';
+        readonly view: 'compact' | 'detail';
+        readonly input: {
+          readonly candidateId: string;
+          readonly part:
+            | 'summary'
+            | 'diagnostics'
+            | 'modules'
+            | 'artifact'
+            | 'unconsumedChanges'
+            | 'undeclared';
+          readonly page?: {
+            readonly offset: number;
+            readonly limit: number;
+          };
+        };
+      }
     | {
         readonly operation: 'check';
         readonly view: 'compact' | 'detail';
@@ -5418,6 +5792,16 @@ export type AgentEnvelopeFrame = {
               | 'of-selected'
               | 'neighbours';
           };
+        }
+      | {
+          readonly kind: 'candidate-record';
+          readonly part:
+            | 'diagnostics'
+            | 'modules'
+            | 'artifact'
+            | 'unconsumedChanges'
+            | 'undeclared';
+          readonly index: number;
         };
     readonly code?: string;
     readonly severity?: 'error' | 'warning' | 'info';
