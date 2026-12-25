@@ -261,10 +261,28 @@ function compileOneOf(schema, position, path) {
   if (!Array.isArray(schema.oneOf) || schema.oneOf.length < 2)
     fail(path, 'oneOf needs at least two branches');
   const discriminator = oneOfDiscriminator(schema);
-  if (discriminator == null)
-    fail(path, 'oneOf branches need a shared required const property');
+  if (discriminator == null && !hasDisjointShapes(schema.oneOf))
+    fail(
+      path,
+      'oneOf branches need a shared required const property or distinct closed shapes',
+    );
   for (const [index, branch] of schema.oneOf.entries())
     compileSchema(branch, position, [...path, `oneOf${index}`], 'oneOf');
+}
+
+function hasDisjointShapes(branches) {
+  const shapes = new Set();
+  for (const { type, additionalProperties, properties, required } of branches) {
+    if (
+      type !== 'object' ||
+      additionalProperties !== false ||
+      properties == null ||
+      required?.length !== Object.keys(properties).length
+    )
+      return false;
+    shapes.add(JSON.stringify([...required].sort()));
+  }
+  return shapes.size === branches.length;
 }
 
 /** The property every branch requires as a distinct `const`. */
@@ -305,13 +323,24 @@ export function validateSchema(schema, value, path = []) {
   if (schema.oneOf != null) {
     const discriminator = oneOfDiscriminator(schema);
     if (typeOfValue(value) !== 'object') return { path, keyword: 'type' };
-    const branch = schema.oneOf.find(
-      (candidate) =>
-        Object.hasOwn(value, discriminator) &&
-        candidate.properties[discriminator].const === value[discriminator],
-    );
+    const branch =
+      discriminator == null
+        ? schema.oneOf.find(
+            ({ required }) =>
+              required.length === Object.keys(value).length &&
+              required.every((key) => Object.hasOwn(value, key)),
+          )
+        : schema.oneOf.find(
+            (candidate) =>
+              Object.hasOwn(value, discriminator) &&
+              candidate.properties[discriminator].const ===
+                value[discriminator],
+          );
     if (branch == null)
-      return { path: [...path, discriminator], keyword: 'oneOf' };
+      return {
+        path: discriminator == null ? path : [...path, discriminator],
+        keyword: 'oneOf',
+      };
     return validateSchema(branch, value, path);
   }
   if ('const' in schema)

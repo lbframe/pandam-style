@@ -137,6 +137,44 @@ export interface EntityMetadata {
   };
 }
 
+/** Address of a canonical consumer record. Component targets are relations. */
+export type DiscoveryEntityAddress =
+  | { readonly system: true }
+  | Exclude<EntityAddress, { readonly component: object }>;
+
+export interface DiscoveryIdentity {
+  readonly schemaVersion: 1;
+  readonly digest: string;
+}
+
+export interface ConsumerSemanticEntry {
+  readonly entity: DiscoveryEntityAddress;
+  readonly visibility: 'public';
+  readonly origin: {
+    readonly entity: 'definition' | 'compiler';
+    readonly meta: 'definition';
+  };
+  readonly meta?: EntityMetadata;
+}
+
+export interface ConsumerSemanticRecord
+  extends ConsumerSemanticEntry,
+    DiscoveryIdentity {
+  readonly kind: 'pandamstyle-entity';
+  readonly enforced: Readonly<Record<string, unknown>>;
+}
+
+/** Optional `semantics` member of the generated manifest file. */
+export interface ConsumerSemanticsManifest {
+  readonly schemaVersion: 1;
+  readonly audience: 'consumer';
+  readonly discoveryDigest: string;
+  readonly componentTargets: 'declared-unverified';
+  readonly entities: readonly (ConsumerSemanticEntry & {
+    readonly meta: EntityMetadata;
+  })[];
+}
+
 /** A recipe's metadata, with its slots, axes and values. */
 export interface RecipeMetadata extends EntityMetadata {
   readonly slots?: Readonly<Record<string, EntityMetadata>>;
@@ -275,6 +313,47 @@ export interface DiagnosticSource {
   readonly label: string | null;
 }
 
+export interface DiagnosticIdentity {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly site: string;
+  readonly group: string | null;
+  readonly anchor: 'structural' | 'position';
+  readonly scope: Readonly<{ kind: 'file'; file: string }>;
+  readonly sourceDigest: string | null;
+}
+
+export interface DiagnosticDomain {
+  readonly domain: Readonly<{
+    kind: 'from-diagnostic';
+    index: number;
+    list: 'fix' | 'expected';
+  }>;
+  readonly kind:
+    | 'value'
+    | 'condition'
+    | 'pattern'
+    | 'pattern-parameter'
+    | 'pattern-value'
+    | 'recipe'
+    | 'variant-axis'
+    | 'variant-value'
+    | 'token';
+  readonly scope: 'consumer-visible';
+  readonly complete: boolean;
+  readonly total: number;
+  readonly truncated: boolean;
+}
+
+export interface DiagnosticFix {
+  readonly kind: string;
+  readonly applicability: 'valid-choice' | 'placeholder' | 'not-applicable';
+  readonly target: Readonly<Record<string, unknown>>;
+  readonly candidates?: DiagnosticDomain;
+  readonly prerequisites: readonly string[];
+  readonly unavailable: string | null;
+}
+
 export interface Diagnostic {
   readonly schemaVersion: 1;
   readonly code: string;
@@ -291,6 +370,17 @@ export interface Diagnostic {
   readonly candidatesTruncated: boolean;
   readonly candidatesQuery: Readonly<Record<string, unknown>>;
   readonly repair: Readonly<Record<string, unknown>>;
+  readonly identity?: DiagnosticIdentity | null;
+  readonly cause?: Readonly<{
+    class: string | null;
+    confidence: 'established' | 'ambiguous' | 'unknown';
+    alternatives: readonly string[];
+    reason: string;
+    exhaustive: boolean;
+  }>;
+  readonly fixes?: readonly DiagnosticFix[];
+  readonly next?: readonly Readonly<{ step: string }>[];
+  readonly relations?: readonly never[];
   readonly autofix: null;
   readonly affectedRegion: Readonly<Record<string, unknown>>;
   readonly coverage: Readonly<Record<string, unknown>>;

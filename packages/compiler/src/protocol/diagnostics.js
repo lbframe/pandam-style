@@ -54,6 +54,8 @@ export function diagnostic({
   location = null,
   rule = null,
   context = {},
+  anchorPath,
+  validatedValues,
 }) {
   // An explicit `location` wins over a `source` object.
   const normalizedSource = normalizeLocation(source);
@@ -74,6 +76,8 @@ export function diagnostic({
     location: normalizedLocation,
     rule,
     context,
+    ...(anchorPath == null ? {} : { anchorPath }),
+    ...(validatedValues == null ? {} : { validatedValues }),
     autofix: null,
   };
 }

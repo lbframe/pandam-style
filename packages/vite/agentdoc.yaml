@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: bf9647e3d8baf88bf317929fa135a52019d4e9b762a1a3c974efb079f78afde2
+        sha256: 84e8b8d3815c958b783592fbe302292e19f06645db78fd4370bbc23f1e20b329
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -90,21 +90,35 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: f7f3a602116a8395161493e764f200579710f67944958c8187bffa1afc77125d
+        sha256: 3709621548c8cb90ff5d0db46fdddb517b34908d4ef265f3c709e67bc53f2403
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: 3a4a5cbfbdddea8d0e2051d1574255652bbd763ec335b3dc3615910e325dddad
+        sha256: f93561fea56924f5328ea7bf2cd9ac1f75c0d826e693281a351bb120d1a14a02
+    - id: compiler-api-vite-owner-bridge
+      key: requirement.compiler-api-vite-owner-bridge
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: vite-owner-bridge
+        sha256: 1bddda33e8543416b27d47b73422b16d4eca87d967a0b27f9f4d47baec387843
+    - id: compiler-api-dev-owner-watcher-traces
+      key: requirement.compiler-api-dev-owner-watcher-traces
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: dev-owner-watcher-traces
+        sha256: ad27cb9f61d5d05b7fe9da36b3d587f08214b608aa4b279969fb8d9801ee5184
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: bfa325eacdaa669a5a3e544127a320e1f766606b9e54e8d0d31961f5069d7b5a
+        sha256: b63541df2af2a0a46b2ec0b74d25fd585ebf9d7609d6fd3bc8fc62eea3afcaba
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented
@@ -115,6 +129,7 @@ spec:
   context:
     docs:
       - docs/agent-install.md
+      - docs/architecture/ag-02.2-plugin-owners.md
       - docs/architecture/adr/0010-host-adapter-isolation.md
       - packages/vite/ATTRIBUTIONS.md
       - docs/architecture/phase-4-engine-absorption-map.md
