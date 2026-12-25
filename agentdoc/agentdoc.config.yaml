@@ -1492,7 +1492,7 @@ reviewedOverrides:
       - path: packages/next/src/agent-options.js
         sha256: bddee629c26e270ae47cb5221680aebd88023f86636715dec63cf9baaf110451
       - path: packages/next/src/coordinator.js
-        sha256: a4583c72e3c588e0343682a97bdecb3e4af0d9acfc714d65388332f791392774
+        sha256: 0d6c0867a8797e773ff0e92fe918f02b80cda79b4b23c8fa77d5c85e2989ff32
       - path: packages/next/src/supervisor.js
         sha256: 929cd5d2689bcbedd148e9a23d986e0d1611d971e84780d99d8aea8b53c9d444
   - fact: requirement-satisfaction
