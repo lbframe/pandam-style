@@ -59,9 +59,17 @@ const REFERENCE_TEST = [
   '--test-reporter=tap',
   'tools/agent/operation-reference.test.mjs',
 ];
-// The named tests behind the reference row. Renaming one needs an edit here.
+// Every test and subtest behind the reference row, in the order of the report: a
+// parent comes after its subtests. A removed or added one needs an edit here.
 const REFERENCE_TESTS = [
   'the reference matches the local registry detail for every implemented operation',
+  'rejects a missing operation',
+  'rejects an extra operation',
+  'rejects a schema limit',
+  'rejects an error reason',
+  'rejects a request limit',
+  'rejects a compact view limit',
+  'rejects a detail view limit',
   'regeneration is byte-stable and check rejects missing or altered references without writing',
 ];
 const JEST = [
@@ -428,10 +436,19 @@ function checkoutIdentity() {
   return { commit, tree };
 }
 
-function run([program, ...args], { capture = false } = {}) {
+/**
+ * Runs one command of the matrix. The caller's Node options stay out of it: they
+ * can filter tests, and a filtered test is not reported.
+ */
+export function run([program, ...args], { capture = false } = {}) {
+  const {
+    NODE_OPTIONS: _options,
+    NODE_TEST_CONTEXT: _context,
+    ...env
+  } = process.env;
   return execFileSync(program === 'node' ? process.execPath : program, args, {
     cwd: REPO,
-    env: { ...process.env, PMS_UPDATE_AGENT_TYPES: '0' },
+    env: { ...env, PMS_UPDATE_AGENT_TYPES: '0' },
     stdio: ['ignore', capture ? 'pipe' : 2, 2],
     encoding: 'utf8',
   });
@@ -478,8 +495,9 @@ export function referenceTestResult(tap) {
     assert.equal(count(name), 0, `reference tests ${name}`);
   const passed = count('pass');
   assert.equal(passed, count('tests'), 'reference tests did not all pass');
-  // Results of subtests are indented: their parent stands for them.
-  const names = [...tap.matchAll(/^(?:not )?ok \d+ - (.*)$/gm)].map(
+  // Subtests are indented. One that a filter removes leaves no trace but its
+  // absence, while its parent still passes.
+  const names = [...tap.matchAll(/^ *(?:not )?ok \d+ - (.*)$/gm)].map(
     ([, name]) => name,
   );
   assert.deepEqual(
@@ -487,7 +505,14 @@ export function referenceTestResult(tap) {
     REFERENCE_TESTS,
     'missing or unexpected reference test',
   );
+  assert.equal(passed, names.length, 'reference tests counted twice');
   return { names, passed };
+}
+
+/** Runs both checks of the distributed reference now, and reads their result. */
+export function checkReference(execute = run) {
+  execute(REFERENCE_CHECK);
+  return referenceTestResult(execute(REFERENCE_TEST, { capture: true }));
 }
 
 /** The archive digests of the packages, packed again from this checkout. */
@@ -529,10 +554,7 @@ function checkConformance(outputDir, identity) {
     read(INVENTORY),
     packArchives(),
   );
-  run(REFERENCE_CHECK);
-  const referenceTests = referenceTestResult(
-    run(REFERENCE_TEST, { capture: true }),
-  );
+  const referenceTests = checkReference();
   const suites = suiteBlocks(JSON.parse(run(JEST, { capture: true })));
   const { REGISTRY, describeOperations } = createRequire(import.meta.url)(
     join(REPO, '.pms-test-support/compiler-inspection.cjs'),

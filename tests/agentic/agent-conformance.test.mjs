@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import {
   checkMatrix,
   checkPlan,
+  checkReference,
   exitCodeOf,
   freshReport,
   onOneCheckout,
@@ -31,6 +32,7 @@ import {
   proofRows,
   qualification,
   referenceTestResult,
+  run,
   suiteBlocks,
   verifyPackedEvidence,
 } from '../../tools/pms/agent-conformance.mjs';
@@ -53,6 +55,13 @@ for (const { suite, describes } of LOCAL_CHECKS)
 
 const REFERENCE_NAMES = [
   'the reference matches the local registry detail for every implemented operation',
+  'rejects a missing operation',
+  'rejects an extra operation',
+  'rejects a schema limit',
+  'rejects an error reason',
+  'rejects a request limit',
+  'rejects a compact view limit',
+  'rejects a detail view limit',
   'regeneration is byte-stable and check rejects missing or altered references without writing',
 ];
 const referenceTests = { names: REFERENCE_NAMES, passed: 9 };
@@ -342,58 +351,86 @@ test('counts only complete, passed runs of the expected suites', () => {
 test('counts the reference tests that ran, not the exit code of their command', () => {
   // Real runs of `node --test` that all exit zero.
   const directory = mkdtempSync(join(tmpdir(), 'reference-tap-'));
+  const file = join(directory, 'reference.test.mjs');
+  const quoted = REFERENCE_NAMES.map((name) => JSON.stringify(name));
+  const first = quoted[0];
+  const second = quoted.at(-1);
+  const inner = quoted.slice(1, -1);
+  const pass = '() => {}';
+  const suite = ({
+    before = `test(${first}, ${pass});`,
+    subtests = inner.map((name) => `await t.test(${name}, ${pass});`),
+    parent = 'test',
+  } = {}) =>
+    `import test from 'node:test';\n${before}\n` +
+    `${parent}(${second}, async (t) => {\n${subtests.join('\n')}\n});\n`;
+  const command = ['node', '--test', '--test-reporter=tap'];
   const tap = (source, ...flags) => {
-    const file = join(directory, 'reference.test.mjs');
-    writeFileSync(file, `import test from 'node:test';\n${source}`);
-    const { NODE_TEST_CONTEXT: _context, ...env } = process.env;
-    return execFileSync(
-      process.execPath,
-      ['--test', '--test-reporter=tap', ...flags, file],
-      { encoding: 'utf8', env },
-    );
+    writeFileSync(file, source);
+    return run([...command, ...flags, file], { capture: true });
   };
-  const [first, second] = REFERENCE_NAMES.map((name) => JSON.stringify(name));
+  const complete = { names: REFERENCE_NAMES, passed: 9 };
+  const absent = /missing or unexpected reference test/;
+  const passing = inner.map((name) => `await t.test(${name}, ${pass});`);
   try {
-    const nested = "async (t) => { await t.test('inner', () => {}); }";
-    const complete = `test(${first}, () => {});\ntest(${second}, ${nested});\n`;
-    assert.deepEqual(referenceTestResult(tap(complete)), {
-      names: REFERENCE_NAMES,
-      passed: 3,
-    });
+    assert.deepEqual(referenceTestResult(tap(suite())), complete);
     for (const [source, message, ...flags] of [
       [
-        `test.skip(${first}, () => {});\ntest.skip(${second}, () => {});\n`,
+        suite({ before: `test.skip(${first}, ${pass});`, parent: 'test.skip' }),
         /skipped/,
       ],
       [
-        `test(${first}, () => {});\ntest(${second}, async (t) => { await t.test('inner', { skip: true }, () => {}); });\n`,
+        suite({
+          subtests: passing.with(
+            2,
+            `await t.test(${inner[2]}, { skip: true }, ${pass});`,
+          ),
+        }),
         /skipped/,
       ],
-      [
-        `test(${first}, () => {});\ntest.todo(${second}, () => { throw new Error('x'); });\n`,
-        /todo/,
-      ],
-      [`test(${first}, () => {});\n`, /missing or unexpected reference test/],
-      [
-        `test('other', () => {});\ntest(${second}, () => {});\n`,
-        /missing or unexpected reference test/,
-      ],
-      ['', /missing or unexpected reference test/],
-      [
-        complete,
-        /missing or unexpected|skipped/,
-        '--test-name-pattern=no such test',
-      ],
+      [suite({ parent: 'test.todo' }), /todo/],
+      [suite({ before: '' }), absent],
+      [suite({ before: `test('other', ${pass});` }), absent],
+      [suite({ subtests: passing.slice(1) }), absent],
+      [suite({ subtests: [...passing, passing[0]] }), absent],
+      ["import 'node:test';", absent],
+      [suite(), absent, '--test-name-pattern=no such test'],
+      [suite(), absent, '--test-skip-pattern=/^rejects/'],
+      [suite(), absent, '--test-skip-pattern=/^rejects a schema limit/'],
     ]) {
       assert.throws(() => referenceTestResult(tap(source, ...flags)), message);
     }
     assert.throws(() => referenceTestResult(''), /report no "fail" count/);
+
+    // The same filter, given to the matrix by its environment, has no effect.
+    const { NODE_OPTIONS } = process.env;
+    process.env.NODE_OPTIONS = '--test-skip-pattern=/^rejects/';
+    try {
+      assert.deepEqual(referenceTestResult(tap(suite())), complete);
+    } finally {
+      if (NODE_OPTIONS === undefined) delete process.env.NODE_OPTIONS;
+      else process.env.NODE_OPTIONS = NODE_OPTIONS;
+    }
+
+    // The result comes from the two commands, run now.
+    const output = tap(suite());
+    const commands = [];
+    const execute = (args) => {
+      commands.push(args.join(' '));
+      return output;
+    };
+    assert.deepEqual(checkReference(execute), complete);
+    assert.deepEqual(commands, [
+      'node tools/agent/build-operation-reference.mjs --check',
+      'node --test --test-reporter=tap tools/agent/operation-reference.test.mjs',
+    ]);
+    assert.throws(() => checkReference(() => ''), /report no "fail" count/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
-  for (const absent of [undefined, { names: [], passed: 0 }]) {
+  for (const missing of [undefined, { names: [], passed: 0 }]) {
     assert.throws(
-      () => proofRows(suites, absent, [], [], plan),
+      () => proofRows(suites, missing, [], [], plan),
       /the reference tests did not run/,
     );
   }
