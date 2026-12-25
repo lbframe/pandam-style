@@ -2943,7 +2943,9 @@ reviewedOverrides:
     reviewWhen: "When the canonical verifier, delegated integrity implementation or cited section changes; re-review delegation, totals and failure paths before repinning."
     evidence:
       - path: verify-pms.sh
-        sha256: f25be80761cfe4caa5691300162e4d935dc058cb3e8d0e20abc9980c9f2ab8de
+        sha256: 6f125532880095d8bba9e775890932be20f6dd5f8b9a851fb6b4bd4b4909689b
+      - path: tools/pms/run-summary.js
+        sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
         sha256: 88c91eacd927b0457e46ed9f5774ba7e040b6e1cf1e05065a38d7a6f3b553849
       - path: tools/pms/step-contracts.js

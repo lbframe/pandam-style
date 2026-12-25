@@ -47,8 +47,8 @@ The semantic oracle and the Next and Rsbuild qualifications launch a system
 browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
 
 - `PMS_CHROMIUM` names the browser executable. It defaults to
-  `/opt/google/chrome/chrome`. The `pandamstyle` CI job sets it to the browser
-  it installs; see [CI browser](#ci-browser).
+  `/opt/google/chrome/chrome`. The `pandamstyle-*` CI jobs set it to the
+  browser they install; see [CI browser](#ci-browser).
 - `PMS_NEXT_CHROMIUM` overrides it for the Next qualification only, for
   example with a profile-storage wrapper.
 - The tooling reads the browser identity from `<executable> --version` and
@@ -80,18 +80,18 @@ browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
 
 ### CI browser
 
-The CI runners have no browser. The `pandamstyle` job installs one with the
-scripts in [`pms/ci-browser/`](pms/ci-browser/):
+The CI jobs do not use the runner's own browser. Each `pandamstyle-*` job
+installs a pinned one with the scripts in [`pms/ci-browser/`](pms/ci-browser/):
 
 - The browser is Chrome for Testing, at the `version` of
   [`pms/ci-browser.json`](pms/ci-browser.json), from Google's archive
   (`chrome-for-testing-public`). [`fetch.sh`](pms/ci-browser/fetch.sh) accepts
   the archive only if it matches the SHA-256 committed in
   [`chrome-linux64.zip.sha256`](pms/ci-browser/chrome-linux64.zip.sha256). The
-  job caches the archive; a cached archive is verified like a downloaded one.
+  jobs cache the archive; a cached archive is verified like a downloaded one.
   The cache key is exact, so a corrupt entry is evicted by bumping the key in
   the workflow.
-- The runner user cannot install packages, so
+- To not depend on what the runner has installed,
   [`build-image.sh`](pms/ci-browser/build-image.sh) builds a local image from
   the [`Dockerfile`](pms/ci-browser/Dockerfile): a digest-pinned Ubuntu 24.04
   base, the browser at `/opt/pms-ci-browser/chrome-linux64/chrome`, and the
@@ -121,6 +121,36 @@ scripts in [`pms/ci-browser/`](pms/ci-browser/):
 To change the CI browser, update `version` in `pms/ci-browser.json` and the
 archive checksum together. Update `product` only if the new binary's
 `--version` output names another product.
+
+## Verification in CI
+
+CI splits `verify-pms.sh` into groups of steps that run in parallel, one job
+per group. [`pms/step-groups.js`](pms/step-groups.js) is the only list of steps
+per group: a job named `pandamstyle-<group>` reads its `PMS_ONLY_STEPS` there.
+Every group also runs `install` and `build`. A group run is incomplete by
+itself.
+
+The `pandamstyle` job gives the only verdict.
+[`pms/join-groups.js`](pms/join-groups.js) joins the uploaded evidence into one
+step table, and [`pms/run-summary.js`](pms/run-summary.js) judges it with the
+code that writes the summary of a local run. The job passes only if:
+
+- every step of [`pms/step-contracts.js`](pms/step-contracts.js) ran in the
+  group that owes it, and in no other, and is verified;
+- `install` and `build` passed in every group;
+- all groups report the same commit, tree, lockfile digest and toolchain;
+- each group has exactly one evidence upload, from this run and this attempt;
+- every group job ended in `success`.
+
+Because evidence from an earlier attempt is refused, use "Re-run all jobs"
+after a failure. "Re-run failed jobs" cannot pass.
+
+For draft and fork pull requests, the group jobs and the `pandamstyle` job are
+all skipped. The `pandamstyle` job keeps that guard next to `always()`: there is
+no evidence to judge.
+
+A step added to the contracts must be added to one group;
+`pms/__tests__/join-groups-test.js` fails otherwise.
 
 Run the full required qualification from the repository root with
 `./verify-pms.sh`. Package publication is handled only after the later release
