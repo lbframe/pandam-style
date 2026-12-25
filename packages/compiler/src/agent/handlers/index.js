@@ -15,6 +15,7 @@ import {
 } from './audit.js';
 import { check } from './check.js';
 import { candidateOperation } from './candidate.js';
+import { cssCapabilities } from './css-capabilities.js';
 import { describe } from './describe.js';
 import { auditPlan, discover } from './discover.js';
 import { extensionPropose, extensionRequest } from './extension.js';
@@ -47,6 +48,7 @@ export const HANDLERS = Object.freeze({
   'candidate.read': candidateOperation('read'),
   'candidate.cancel': candidateOperation('cancel'),
   'candidate.discard': candidateOperation('discard'),
+  'css.capabilities': cssCapabilities,
   describe,
   query,
   'query.usages': queryUsages,

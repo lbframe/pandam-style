@@ -299,9 +299,65 @@ does not publish. In both modes the build report records each profile as
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
 [browser targets](../architecture/ce-01.1-browser-targets.md).
 
+### Property policy and CSS capabilities
+
+`describe` with an address `{ property: "<authoring key>" }` returns the
+effective policy of an admitted property: admitted values, token categories and
+numeric range. `origin.entity` is `definition` for a declared override and
+`compiler` for a default, whose record also has the canonical `css` spelling.
+A default is not a declared entity: its `entityIndex` is at or above
+`entitiesTotal`, and `query` and `impact` do not list it.
+
+`check` keeps three answers apart for a refused property or token:
+
+- `compiler-capability`: the property is outside the compiler profile. The fix is
+  `requires-compiler-capability`.
+- `composition`: the source uses a refused form, such as a composite property, or
+  a property that needs a runtime.
+- `project-vocabulary`: the property admits token categories and none has a public
+  token. The fix is `empty-domain` and the next step `request-extension`. A token
+  on a property that admits no category is not such a gap.
+
+A system resource used as a property leads to discovery.
+
+`css.capabilities({ rev, feature?, page? })` is a consult operation on the
+current, validated revision. It pages the browser-target facts of all the CSS
+that the revision emits, also when these facts made the validation fail.
+`feature` selects the rows of one exact key, such as
+`property:user-select/prefix-alias` or the `context.feature` of a target
+diagnostic. Offset continuations keep the selector, and `records.read` uses the
+`css-capability` address.
+
+- `evaluation: "not-evaluated"`: validation stopped before target evaluation.
+- `evaluation: "not-observed"`: evaluation ran and no row has the selected key.
+- `evaluation: "evaluated"`: read the state, reason and basis of each engine.
+
+`limitations` always holds `definition-origin-not-reported`: a row says that the
+revision emits a feature, never which definition does or whether consumers can
+see that definition. The rows are the table that `check` diagnoses and that the
+build report counts, with the same `factsDigest`; `targetRequirements` in
+`manifest.json` lists the required rows of the design system. These answers stay
+the same when a definition changes from private to public, so no comparison
+between them tells its visibility. The published stylesheet is outside that
+statement: it holds the rules of private definitions, unnamed, and a class that
+neither the generated module nor a page carries can be attributed to them.
+`resolutionDigest` identifies the resolved target profiles and pinned data,
+`compatDataVersion` the bundled BCD release, and `enforcement` separates
+declared targets from the advisory default.
+
+A `native` property says nothing about each of its keywords or forms.
+`transformed-with-proof` requires the emitted pair and a qualified entry of the
+transform table. `equivalent-fallback` can record reviewed platform
+inapplicability. An optional enhancement permits degradation while its engines
+stay `incompatible` or `unknown`; its author note is not served. `owners` counts
+owners by role: use diagnostics, `query.usages` or `impact` for locations. These
+facts attest no publication, host CSS, rendering or interaction. See
+[browser targets](../architecture/ce-01.1-browser-targets.md) and
+[the transformation stage](../architecture/ce-01.2-transformation-stage.md).
+
 ### Impact
 
-`impact({ rev, entity, page? })` is a consult operation on the current,
+`impact({ rev, entity, scope?, page? })` is a consult operation on the current,
 validated Project Service revision. It uses the same public address or index
 as `describe`. Its envelope carries the project, session, revision,
 design-system ID and public discovery digest. `entityIndex`, `entityDigest`
@@ -309,7 +365,8 @@ and `origin` identify the `describe` record in that same snapshot. The digest
 identifies the public projection. The revision is required even if that
 projection stays identical after an authored value changes.
 
-The `usage-sites` page reports compiler-resolved token calls, recipe calls,
+`scope: "direct-compiler-sites"` is the default. Its `usage-sites` page
+reports compiler-resolved token calls, recipe calls,
 theme accesses and pattern calls. Each dependency on the selected shared entity
 has a project-relative `file`, a SHA-256 `sourceDigest` of the exact UTF-8 text
 used by the compiler, and a half-open `region: { start, end }` in UTF-16 code
@@ -372,6 +429,43 @@ declaration and composition use graphs, bundler reachability, runtime
 selection, browser capability and application outcome. A consumer of the
 facts must keep source and revision identities when attaching separate CSS,
 rendered DOM or behavior evidence.
+
+#### Shared-definition scope
+
+With `scope: "shared-definition"`, the `shared-definition-impact` page adds the
+public definitions that a change of the entity can reach, then their usage
+sites. It follows token aliases, the base values and remaps that a theme
+resolves in its own context, named theme inheritance, and the token references
+accepted in every compiled branch of a recipe. A token that a theme, or a theme
+it extends, resolves to a reached token is reached too, with its recipes and
+sites: they take the new value under that theme. Aliases of such a token keep
+its base value and are not reached through it.
+
+A definition record is `{ kind: "definition", via, from }`. `via` is the reached
+definition, `from` the public definition that it reads on one path from the
+queried entity. A usage record is `{ kind: "usage-site", via }` with the source
+fields above. Each identity is `{ entityIndex, entityDigest }`, as in `describe`
+for the same revision. Definition records come first and exist even when no
+module uses the definition. One source region can appear for several
+definitions. Continuations keep the scope and the revision, and `records.read`
+uses the `impact-record` address.
+
+This scope is never `complete`. Every answer lists the dependencies that the
+graph does not follow, whether or not the project has one:
+
+- `conditions-not-followed` and `property-domains-not-followed`: definitions
+  that use a condition or a property domain;
+- `css-cascade-not-followed`: a base variable read under a theme that does not
+  override it;
+- `local-composition-not-followed`: uses of a local `create()` result;
+- `bundler-not-followed` and `runtime-selection-not-followed`: modules that the
+  bundle keeps, and the variant or theme that the application selects;
+- `non-consumer-definitions-not-followed`: a path that crosses a definition
+  outside the consumer projection stops there.
+
+The coverage limitations above apply to every kind that the graph reaches. An
+absent record is therefore never proof that a change has no effect. A definition
+outside the consumer projection changes no record, count or limitation.
 
 ## Generated artifacts
 

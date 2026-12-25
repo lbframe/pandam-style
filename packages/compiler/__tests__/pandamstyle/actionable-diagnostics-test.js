@@ -46,6 +46,70 @@ function candidateReference(response) {
   );
 }
 
+test.each([
+  [
+    'backdropFilter',
+    'canonical-property',
+    'compiler-capability',
+    'established',
+    'property-outside-compiler-profile',
+    'requires-compiler-capability',
+    'report',
+  ],
+  [
+    'srOnly',
+    'system-resource',
+    null,
+    'unknown',
+    'system-resource-required',
+    'unknown',
+    'discover',
+  ],
+  [
+    'behavior',
+    'incompatible-runtime-requirement',
+    'composition',
+    'established',
+    'incompatible-runtime-requirement',
+    'unknown',
+    'report',
+  ],
+])(
+  'classifies and routes unsupported %s from its disposition',
+  async (
+    property,
+    disposition,
+    kind,
+    confidence,
+    reason,
+    unavailable,
+    step,
+  ) => {
+    const project = await openAgentProject();
+    try {
+      const response = await checkSource(
+        project,
+        header + `export const s = create({ box: { ${property}: 'none' } });`,
+      );
+      expect(response.outcome).toBe('constraint-violation');
+      expect(response.result.document.diagnostics).toMatchObject([
+        {
+          code: 'PMS_UNSUPPORTED_PROPERTY',
+          rule: 'supported-properties.not-admitted',
+          context: { property, disposition },
+          cause: { class: kind, confidence, reason },
+          fixes: [{ applicability: 'not-applicable', unavailable }],
+          repair: { applicable: false, reason: unavailable },
+          candidates: [],
+          next: [{ step }],
+        },
+      ]);
+    } finally {
+      await project.close();
+    }
+  },
+);
+
 test('a structural declaration exposes values as discovery, and token-only advice stays token-shaped', async () => {
   const project = await openAgentProject();
   try {
