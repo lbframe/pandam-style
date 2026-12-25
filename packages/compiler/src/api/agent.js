@@ -1,0 +1,12 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { startOwnerBridge as startBridge } from '../agent/bridge/server.js';
+
+export function startOwnerBridge({ session, host, grants, watchRoots } = {}) {
+  return startBridge({ session, host, grants, watchRoots });
+}

@@ -142,6 +142,8 @@ test('the queued snapshot binds source, metadata, value, visibility and removal 
       {},
     );
     expect(ordinary.value).not.toHaveProperty('compilationFingerprint');
+    expect(ordinary.value).not.toHaveProperty('registryDigest');
+    expect(hidden.identities.designSystem.registryDigest).toBeNull();
     const absentWire = await requestContext(removed);
     expect(privateWire.result).toEqual(absentWire.result);
     for (const [wire, snapshot] of [
@@ -152,6 +154,7 @@ test('the queued snapshot binds source, metadata, value, visibility and removal 
       expect(JSON.stringify(wire)).not.toContain(
         snapshot.value.compilationFingerprint,
       );
+      expect(JSON.stringify(wire)).not.toContain(snapshot.value.registryDigest);
       expect(JSON.stringify(wire)).not.toContain(tokenId);
     }
   } finally {
@@ -159,7 +162,7 @@ test('the queued snapshot binds source, metadata, value, visibility and removal 
   }
 });
 
-test('identity keys independently include the discovery version, digest and compilation fingerprint', async () => {
+test('identity keys independently include the revision, registry, discovery and compilation fingerprint', async () => {
   const project = await openAgentProject();
   try {
     const snapshot = await readSnapshot(project, await project.revision());
@@ -178,16 +181,18 @@ test('identity keys independently include the discovery version, digest and comp
           .key,
       ).not.toBe(base);
     }
+    const revision = { ...identities.revision, revisionId: 'different' };
     expect(
-      contextIdentityOf({
-        identities,
-        value: { compilationFingerprint: 'different-fingerprint' },
-      }).key,
+      contextIdentityOf({ identities: { ...identities, revision }, value }).key,
     ).not.toBe(base);
-    expect(
-      contextIdentityOf({ identities, value: { compilationFingerprint: null } })
-        .key,
-    ).toBeNull();
+    for (const field of ['registryDigest', 'compilationFingerprint']) {
+      expect(value[field]).toEqual(expect.stringMatching(/^[a-f0-9]+$/));
+      const keyWith = (digest) =>
+        contextIdentityOf({ identities, value: { ...value, [field]: digest } })
+          .key;
+      expect(keyWith('different-digest')).not.toBe(base);
+      expect(keyWith(null)).toBeNull();
+    }
   } finally {
     await project.close();
   }

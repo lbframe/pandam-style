@@ -70,7 +70,7 @@ export const CONTEXT_REFERENCE = contextInput(
   CONTEXT_REFERENCE_ENTITY,
   oneOf(FILE_INDEX, FILE_NONE),
 );
-export const CONTEXT_VERSION = 2;
+export const CONTEXT_VERSION = 3;
 
 const counts = {
   total: int(0),
@@ -100,6 +100,18 @@ export const CONTEXT_SUMMARY = obj({
       taken: int(0, 8),
     }),
   }),
+  usage: oneOf(
+    obj({ state: constant('not-requested') }),
+    obj({
+      state: constant('unavailable'),
+      reason: constant('usage-unavailable'),
+    }),
+    obj({
+      state: constant('observed'),
+      files: int(0, 64),
+      observed: int(0, 64),
+    }),
+  ),
   essential: obj({
     state: enumOf(['complete', 'split']),
     ...counts,
@@ -112,6 +124,14 @@ export const CONTEXT_SUMMARY = obj({
         oneOf(
           obj({ state: constant('listed'), ...counts }),
           obj({ state: constant('not-requested') }),
+          ...(section === 'convention'
+            ? [
+                obj({
+                  state: constant('unavailable'),
+                  reason: constant('usage-unavailable'),
+                }),
+              ]
+            : []),
         ),
       ]),
     ),

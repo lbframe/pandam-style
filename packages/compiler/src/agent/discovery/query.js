@@ -112,7 +112,7 @@ function relationTo(row, target, table) {
   );
 }
 
-function testFilters(candidate, table, filter, resolved, excluded) {
+function testFilters(candidate, table, filter, resolved, excluded, observed) {
   const { row, compatibility, rank } = candidate;
   const {
     kind,
@@ -193,6 +193,13 @@ function testFilters(candidate, table, filter, resolved, excluded) {
       { deprecated },
     );
   }
+  if (observed !== undefined) {
+    check('usage', 'usage', observed.state === filter.usage.state, 'observed', {
+      files: observed.files,
+    });
+    if (rank.class === 0 && observed.state === 'unknown')
+      excluded.usageUnknown++;
+  }
   return keep ? why : null;
 }
 
@@ -218,7 +225,7 @@ function candidateOf(row, terms, hits, compatibility, suggestion) {
   };
 }
 
-function matchRecord(candidate, filterReasons) {
+function matchRecord(candidate, filterReasons, observed) {
   const { row, rank, hits, suggestion, compatibility } = candidate;
   const [replacement] = row.edges.get('replacement') ?? [];
   return {
@@ -235,6 +242,7 @@ function matchRecord(candidate, filterReasons) {
         ? {}
         : { replacement: { entityIndex: replacement } }),
     },
+    ...(observed === undefined ? {} : { usage: { files: observed.files } }),
     rank,
     why: [
       ...hits,
@@ -247,7 +255,7 @@ function matchRecord(candidate, filterReasons) {
 /** Search a current consumer projection. The caller owns revision validation and packing. */
 export function queryVocabulary(
   projection,
-  { terms, filter = {}, offset, limit },
+  { terms, filter = {}, offset, limit, usage },
 ) {
   const table = tableOf(projection);
   const resolved = resolveFilters(table, projection.select, filter);
@@ -319,16 +327,26 @@ export function queryVocabulary(
   const accepted = [];
   const counts = { matches: 0, suggestions: 0 };
   for (const candidate of [...seedOrder, ...suggestions.values()]) {
-    const why = testFilters(candidate, table, filter, resolved, excluded);
+    const observed = usage?.forEntity(candidate.entityIndex);
+    const why = testFilters(
+      candidate,
+      table,
+      filter,
+      resolved,
+      excluded,
+      observed,
+    );
     if (why === null) continue;
     counts[candidate.suggestion === undefined ? 'matches' : 'suggestions']++;
-    accepted.push({ candidate, why });
+    accepted.push({ candidate, why, observed });
   }
   accepted.sort((a, b) => compareMatches(a.candidate, b.candidate));
   return {
     entries: accepted
       .slice(offset, offset + limit)
-      .map(({ candidate, why }) => matchRecord(candidate, why)),
+      .map(({ candidate, why, observed }) =>
+        matchRecord(candidate, why, observed),
+      ),
     total: accepted.length,
     summary: {
       lexicalVersion: LEXICAL_VERSION,
@@ -337,7 +355,7 @@ export function queryVocabulary(
       counts,
       excluded,
       resolution: resolved.resolution,
-      usage: { state: 'not-requested' },
+      usage: usage?.summary ?? { state: 'not-requested' },
     },
   };
 }

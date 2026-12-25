@@ -9,15 +9,19 @@ import { recordInfo } from '../../protocol/canonical-json.js';
 import { CONTEXT_VERSION } from './schema.js';
 
 // Only use a snapshot from the queued Project Service read withCompilation.
-// The compilation fingerprint may describe private inputs. Keep the key and
-// all decisions based on it inside the agent process.
+// The registry digest and compilation fingerprint may describe private inputs,
+// and public identities mask the registry digest. Keep both, the key and all
+// decisions based on them inside the agent process.
 export function contextIdentityOf({
   identities: { revision, designSystem, discovery },
-  value: { compilationFingerprint },
+  value: { registryDigest, compilationFingerprint },
 }) {
   const { projectId, sessionId, revisionId } = revision;
   const key =
-    designSystem == null || discovery == null || compilationFingerprint == null
+    designSystem == null ||
+    discovery == null ||
+    registryDigest == null ||
+    compilationFingerprint == null
       ? null
       : recordInfo([
           CONTEXT_VERSION,
@@ -25,7 +29,7 @@ export function contextIdentityOf({
           sessionId,
           revisionId,
           designSystem.systemId,
-          designSystem.registryDigest,
+          registryDigest,
           discovery.schemaVersion,
           discovery.digest,
           compilationFingerprint,

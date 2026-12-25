@@ -232,7 +232,7 @@ function startChildOwner(project, runtimeDir, mode = 'bridge') {
       if (end >= 0)
         resolve({ child, exited, ...JSON.parse(text.slice(0, end)) });
     });
-    child.once('exit', (code) => {
+    child.once('close', (code) => {
       if (text.indexOf('\n') < 0)
         reject(new Error(`child owner exited ${code}: ${stderr}`));
     });
@@ -264,7 +264,7 @@ function importGraphs(entries) {
 import path from 'node:path';
 import { rollup } from 'rollup';
 import json from '@rollup/plugin-json';
-const [compiler, ...entries] = process.argv.slice(1);
+const [compiler, ...entries] = process.argv.slice(2);
 const src = path.join(compiler, 'src') + path.sep;
 const rel = (id) => path.relative(compiler, id);
 const out = {};
@@ -299,8 +299,13 @@ process.stdout.write(JSON.stringify(out));`;
   return JSON.parse(
     require('child_process').execFileSync(
       process.execPath,
-      ['--input-type=module', '-e', script, COMPILER, ...entries],
-      { cwd: COMPILER, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+      ['--input-type=module', '-', COMPILER, ...entries],
+      {
+        input: script,
+        cwd: COMPILER,
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+      },
     ),
   );
 }

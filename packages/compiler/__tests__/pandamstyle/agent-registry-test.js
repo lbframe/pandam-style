@@ -23,10 +23,7 @@ const { execFileSync } = require('child_process');
 const { compiler, openAgentProject } = require('./agent-helpers');
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
-const GENERATED = path.resolve(
-  __dirname,
-  '../../src/agent/generated/operations.d.ts',
-);
+const GENERATED = path.resolve(__dirname, '../../types/agent-operations.d.ts');
 
 const {
   createRegistry,
@@ -76,6 +73,7 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
       'install.plan',
       'install.apply',
       'audit.read',
+      'audit.read.evidence',
       'audit.compute',
       'audit.materialize',
       'migration.plan',

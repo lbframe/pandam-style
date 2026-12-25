@@ -130,6 +130,8 @@ import {
   BUILD_REPORT_KIND,
   BUILD_REPORT_SCHEMA_VERSION,
   COVERAGE_REPORT_FILE,
+  COVERAGE_REPORT_KIND,
+  COVERAGE_REPORT_SCHEMA_VERSION,
   DEFAULT_AFFECTED_ENTRY_LIMIT,
   auditBlock,
   buildAgentResult,
@@ -148,7 +150,10 @@ import {
   relativeToCwd,
   walkFiles,
 } from './fresh';
-import { compileFile } from '../../frontend/babel/compile-file';
+import {
+  compileFile,
+  resolveBabelTargets,
+} from '../../frontend/babel/compile-file';
 import { cssSourceMap } from '../../artifacts/css/source-map';
 import {
   clearModuleCache,
@@ -409,7 +414,7 @@ const publishesDelta = (variant) => variant !== 'session_full_publish';
 const usesIncrementalCss = (variant) =>
   variant === 'session_incremental_publish_css';
 
-export function createProjectSession(config) {
+export function createProjectSession(config, isolatedInputs) {
   const graphContext = createModuleGraphContext();
   let cssMapCache = null;
   function sourceMapForCss(css) {
@@ -718,7 +723,11 @@ export function createProjectSession(config) {
 
     const targetResolution =
       previous == null
-        ? phase('targets_resolve_ms', () => resolveTargets(cfg.targets))
+        ? phase(
+            'targets_resolve_ms',
+            () =>
+              isolatedInputs?.targetResolution ?? resolveTargets(cfg.targets),
+          )
         : state.targetResolution;
     const designSystem = phase('boundary_ms', () =>
       buildDesignSystem(
@@ -995,6 +1004,7 @@ export function createProjectSession(config) {
   }
 
   function readProjectSource(file) {
+    if (isolatedInputs != null) return isolatedInputs.readSource(file);
     if (!state.config.rootDirBoundary) {
       try {
         return fs.readFileSync(file, 'utf8');
@@ -2149,6 +2159,7 @@ export function createProjectSession(config) {
     tally.clear();
     const active = {
       revisionId: ++state.revisionId,
+      babelTargets: isolatedInputs?.babelTargets ?? resolveBabelTargets(),
       scan: new Map(),
       dirty: new Set(),
       invalid: new Set(),
@@ -2680,6 +2691,10 @@ export function createProjectSession(config) {
         analyseCoveredFiles(closure, active),
       );
       active.analysisCoverage = analysis.coverage;
+      active.usageCoverage = {
+        covered: analysis.coveredFiles,
+        clean: analysis.outputs.map(({ file }) => file),
+      };
       active.coverageStage = 'analysed';
       if (analysis.failures.length > 0) throw new PmsError(analysis.failures);
       if (!analysis.consistency.ok) {
@@ -2944,6 +2959,7 @@ export function createProjectSession(config) {
             state.designSystem,
             cfg.engineOptions,
             cfg.rootDir,
+            active.babelTargets,
           );
         } catch (err) {
           if (err != null && Array.isArray(err.diagnostics)) {
@@ -4146,6 +4162,18 @@ export function createProjectSession(config) {
           sha256: canonical.sha256,
         };
 
+  function publicAuditMeta(active) {
+    if (active == null || active.validated !== true || active.ok !== true)
+      return null;
+    return {
+      documentKind: COVERAGE_REPORT_KIND,
+      schemaVersion: COVERAGE_REPORT_SCHEMA_VERSION,
+      generationId: active.published ? state.generationId : null,
+      bytes: null,
+      sha256: null,
+    };
+  }
+
   /**
    * The audit list of a revision (AG-01.2 §3.3): its own analysis entries,
    * then an `unknown` record for every covered file without one, in analysis
@@ -4445,18 +4473,18 @@ export function createProjectSession(config) {
     }
   }
 
-  /**
-   * Verifies one audit location against the canonical document (AG-01.2
-   * §3.4). It opens only a regular file of the canonical size, never follows a
-   * link, never blocks, and never parses or returns the content.
-   */
-  function readAuditAnchored(dirName, name, canonical) {
-    const result = (status, reason, bytes = null) => ({
+  function auditArtifactResult(status, reason, bytes = null, sha256 = null) {
+    return {
       status,
       reason,
       bytes,
-      sha256: status === 'fresh' ? canonical.sha256 : null,
-    });
+      sha256,
+    };
+  }
+
+  /** Resolve one of the two names under the pinned parent without opening it. */
+  function inspectAuditAnchored(dirName, name, regularFile) {
+    const result = auditArtifactResult;
     const P = auditAnchor();
     if (P == null) return result('unreadable', 'anchoring-unavailable');
     const C = fs.constants;
@@ -4484,6 +4512,17 @@ export function createProjectSession(config) {
         return result('unreadable', 'read-failed');
       }
       if (!entry.isFile()) return result('unreadable', 'not-regular-file');
+      return regularFile(O, at, entry);
+    } finally {
+      if (O != null) fs.closeSync(O);
+    }
+  }
+
+  /** Exact host verification (AG-01.2 §3.4), including size-gated file I/O. */
+  function readAuditAnchored(dirName, name, canonical) {
+    const result = auditArtifactResult;
+    const C = fs.constants;
+    return inspectAuditAnchored(dirName, name, (O, at, entry) => {
       const bytes = entry.size;
       if (canonical == null) return result('stale', 'revision-invalid', bytes);
       if (bytes !== canonical.bytes)
@@ -4492,7 +4531,7 @@ export function createProjectSession(config) {
       try {
         auditStep('read-open', at);
         F = fs.openSync(
-          anchoredPath(O, name),
+          anchoredPath(O, at.final),
           C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK,
         );
       } catch (error) {
@@ -4527,7 +4566,7 @@ export function createProjectSession(config) {
         const after = fs.fstatSync(F);
         let named = null;
         try {
-          named = fs.lstatSync(anchoredPath(O, name));
+          named = fs.lstatSync(anchoredPath(O, at.final));
         } catch (error) {
           if (!MISSING_ENTRY.has(error?.code)) throw error;
         }
@@ -4543,16 +4582,31 @@ export function createProjectSession(config) {
         )
           return result('stale', 'content-differs', bytes);
         return sha256(data.subarray(0, bytes)) === canonical.sha256
-          ? result('fresh', null, bytes)
+          ? result('fresh', null, bytes, canonical.sha256)
           : result('stale', 'content-differs', bytes);
       } catch {
         return result('unreadable', 'read-failed', bytes);
       } finally {
         fs.closeSync(F);
       }
-    } finally {
-      if (O != null) fs.closeSync(O);
-    }
+    });
+  }
+
+  function auditLocationsOf(active, inspect) {
+    const names = auditNames();
+    const fileName = auditFileName(active.revisionId);
+    return [
+      {
+        location: 'generation',
+        path: path.join(names.parent, names.out, COVERAGE_REPORT_FILE),
+        ...inspect(names.out, COVERAGE_REPORT_FILE),
+      },
+      {
+        location: 'audit-directory',
+        path: path.join(names.parent, names.audit, fileName),
+        ...inspect(names.audit, fileName),
+      },
+    ];
   }
 
   // ----------------------------------------------------------------- API ----
@@ -4891,6 +4945,47 @@ export function createProjectSession(config) {
       );
     },
 
+    _candidateInputs() {
+      const {
+        rootDir,
+        rootDirBoundary,
+        roots,
+        outDir,
+        designSystemFile,
+        useCSSLayers,
+        engineOptions,
+        targets,
+      } = state.config;
+      return {
+        config: {
+          rootDir,
+          rootDirBoundary,
+          roots,
+          outDir,
+          designSystemFile,
+          useCSSLayers,
+          engineOptions,
+          targets,
+        },
+        definition: state.config.definition,
+        definitionVersion: state.designSystem.version,
+        targetsDigest: state.targetResolution.record.digest,
+        targetResolution: state.targetResolution,
+        babelTargets: state.active.babelTargets,
+        sourceHashes: (function* () {
+          for (const [file, entry] of state.fileStates) {
+            if (
+              entry.sourceHash != null &&
+              !isWithinProjectRoot(outDir, file)
+            ) {
+              yield [file, entry.sourceHash];
+            }
+          }
+        })(),
+        hostSourceOverlays: state.hostSourceOverlays,
+      };
+    },
+
     /**
      * One page of the current revision's affected list, recomputed (AG-01.1).
      *
@@ -4944,10 +5039,24 @@ export function createProjectSession(config) {
         total,
         entries,
         summary: summary ? coverageSummary(list.known) : null,
-        canonical: canonical
-          ? canonicalAuditMeta(canonicalAuditOf(active))
-          : null,
+        canonical: canonical ? publicAuditMeta(active) : null,
       };
+    },
+
+    /** Read only units confirmed by the active revision's analysis. */
+    _usageFacts() {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const { covered, clean } = active.usageCoverage;
+      const cleanKeys = new Set(clean);
+      return covered
+        .filter((file) => file !== state.generatedModulePath)
+        .map((file) => ({
+          file,
+          units: cleanKeys.has(file)
+            ? state.fileStates.get(file).semanticUnits
+            : null,
+        }));
     },
 
     /**
@@ -4957,22 +5066,27 @@ export function createProjectSession(config) {
     _auditArtifacts() {
       const active = state.active;
       const canonical = canonicalAuditOf(active);
-      const names = auditNames();
-      const fileName = auditFileName(active.revisionId);
       return {
         canonical: canonicalAuditMeta(canonical),
-        artifacts: [
-          {
-            location: 'generation',
-            path: path.join(names.parent, names.out, COVERAGE_REPORT_FILE),
-            ...readAuditAnchored(names.out, COVERAGE_REPORT_FILE, canonical),
-          },
-          {
-            location: 'audit-directory',
-            path: path.join(names.parent, names.audit, fileName),
-            ...readAuditAnchored(names.audit, fileName, canonical),
-          },
-        ],
+        artifacts: auditLocationsOf(active, (dir, name) =>
+          readAuditAnchored(dir, name, canonical),
+        ),
+      };
+    },
+
+    /** Consult the two public locations without inspecting a report's bytes. */
+    _auditReadEvidence() {
+      const active = state.active;
+      const canonical = publicAuditMeta(active);
+      const regularFile = () =>
+        canonical == null
+          ? auditArtifactResult('stale', 'revision-invalid')
+          : auditArtifactResult('indeterminate', 'private-evidence');
+      return {
+        canonical,
+        artifacts: auditLocationsOf(active, (dir, name) =>
+          inspectAuditAnchored(dir, name, regularFile),
+        ),
       };
     },
 
@@ -5045,6 +5159,21 @@ export function createProjectSession(config) {
     _repairDomain(query = {}) {
       const snapshot = state.designSystem?.snapshot;
       return snapshot == null ? null : repairDomainOf(snapshot, query);
+    },
+
+    _consumerSourceDigest(file) {
+      const entry = state.fileStates.get(file);
+      return entry?.role === 'page' ? entry.sourceHash : null;
+    },
+
+    _consumerComparisonCoverage() {
+      const { active } = state;
+      const analysed = new Set(
+        (active?.analysisCoverage ?? [])
+          .filter((entry) => entry.analysed === true && entry.role === 'page')
+          .map((entry) => path.resolve(entry.file)),
+      );
+      return { analysed, removed: active?.removedFiles ?? new Set() };
     },
 
     _artifactFor(file) {

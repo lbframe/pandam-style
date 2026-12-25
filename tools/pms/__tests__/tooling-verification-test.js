@@ -80,18 +80,15 @@ fs.writeFileSync(output, JSON.stringify({ pass: true, findings: [] }) + '\\n');
     `const fs = require('fs');
 const path = require('path');
 const root = path.resolve(__dirname, '../..');
-if (fs.readFileSync(path.join(root, 'mode'), 'utf8') !== 'qualification-missing') {
+const mode = fs.readFileSync(path.join(root, 'mode'), 'utf8');
+if (mode !== 'qualification-missing') {
   const output = process.argv[2];
   fs.mkdirSync(output, { recursive: true });
-  const names = fs.readFileSync(path.join(root, 'mode'), 'utf8') === 'qualification-without-vite'
-    ? ['@pandamstyle/core', '@pandamstyle/compiler']
-    : fs.readFileSync(path.join(root, 'mode'), 'utf8') === 'qualification-without-rsbuild'
-      ? ['@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/next']
-      : fs.readFileSync(path.join(root, 'mode'), 'utf8') === 'qualification-without-next'
-        ? ['@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/rsbuild']
-        : ['@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/next', '@pandamstyle/rsbuild'];
+  const missing = mode.startsWith('qualification-without-') ? '@pandamstyle/' + mode.slice('qualification-without-'.length) : null;
+  const names = ['@pandamstyle/agent', '@pandamstyle/core', '@pandamstyle/compiler', '@pandamstyle/vite', '@pandamstyle/next', '@pandamstyle/rsbuild']
+    .filter(name => name !== missing);
   const packages = Object.fromEntries(names.map(name => [name, { tarballContents: 'passed', reproducibility: { contentDigestsStable: true } }]));
-  fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ pass: true, packages, externalConsumer: { vite: { pass: true }, next: { pass: true }, rsbuild: { pass: true }, checkpoint: { pass: true }, typeScript: { viteOptions: 'passed', rsbuildOptions: 'passed', nextOptions: 'passed' } } }) + '\\n');
+  fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ pass: true, packages, externalConsumer: { cli: { minimumNodeAgentCli: 'passed' }, vite: { pass: true }, next: { pass: true }, rsbuild: { pass: true }, checkpoint: { pass: true }, typeScript: { viteOptions: 'passed', rsbuildOptions: 'passed', nextOptions: 'passed' } } }) + '\\n');
 }
 `,
   );
@@ -350,6 +347,12 @@ test('the real verifier rejects package qualification that omits Vite', () => {
   expect(summary.failedSteps).toContain('package-qualification');
 });
 
+test('the real verifier rejects package qualification that omits the agent', () => {
+  const { status, summary } = run('qualification-without-agent');
+  expect(status).not.toBe(0);
+  expect(summary.failedSteps).toEqual(['package-qualification']);
+});
+
 test('the real verifier rejects a blocked Next backend', () => {
   const { status, summary } = run('next-blocked');
   expect(status).not.toBe(0);
@@ -513,12 +516,14 @@ test('root workspace closure records only real PandamStyle packages', () => {
     workspaces: [
       'packages/core',
       'packages/compiler',
+      'packages/agent',
       'packages/vite',
       'packages/next',
       'packages/rsbuild',
     ],
     workspacePackages: [
       { path: 'packages/compiler', name: '@pandamstyle/compiler' },
+      { path: 'packages/agent', name: '@pandamstyle/agent' },
       { path: 'packages/core', name: '@pandamstyle/core' },
       { path: 'packages/vite', name: '@pandamstyle/vite' },
       { path: 'packages/next', name: '@pandamstyle/next' },
@@ -526,6 +531,37 @@ test('root workspace closure records only real PandamStyle packages', () => {
     ],
   });
   expect(workspace.scripts).not.toContain('release');
+});
+
+test('root workspace closure rejects an additional first-party workspace', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-workspace-test-'));
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'),
+    );
+    for (const workspace of manifest.workspaces) {
+      fs.mkdirSync(path.join(root, workspace), { recursive: true });
+      fs.copyFileSync(
+        path.join(ROOT, workspace, 'package.json'),
+        path.join(root, workspace, 'package.json'),
+      );
+    }
+    const extra = 'packages/unclassified';
+    fs.mkdirSync(path.join(root, extra), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, extra, 'package.json'),
+      JSON.stringify({ name: '@pandamstyle/unclassified' }),
+    );
+    manifest.workspaces.push(extra);
+    fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(manifest));
+    const findings = [];
+    inspectRootWorkspace(root, findings);
+    expect(findings.map(({ code }) => code)).toEqual([
+      'ROOT_WORKSPACE_SET_INVALID',
+    ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('installed closure records absent optional peers without failing the graph', () => {
