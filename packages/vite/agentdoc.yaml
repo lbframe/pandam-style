@@ -118,7 +118,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: bfa325eacdaa669a5a3e544127a320e1f766606b9e54e8d0d31961f5069d7b5a
+        sha256: b63541df2af2a0a46b2ec0b74d25fd585ebf9d7609d6fd3bc8fc62eea3afcaba
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented
