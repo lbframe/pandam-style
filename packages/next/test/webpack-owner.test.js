@@ -183,15 +183,17 @@ function wrapAgentEntry(project, file) {
   fs.writeFileSync(state, source.replace(entry, `'./${file}'`));
 }
 
-async function openHttpConnection(port) {
+async function openHttpConnection(
+  port,
+  request = 'GET / HTTP/1.1\r\nHost: localhost\r\n',
+) {
   const socket = net.createConnection(port, '127.0.0.1');
   socket.on('error', () => {});
   await new Promise((resolve, reject) => {
     socket.once('connect', resolve);
     socket.once('error', reject);
   });
-  // Keep the accepted HTTP connection open without finishing the request.
-  socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n');
+  socket.write(request);
   return socket;
 }
 
@@ -224,7 +226,10 @@ async function launch(project, mode, options = {}) {
         PATH: process.env.PATH,
         TMPDIR: process.env.TMPDIR,
         NEXT_TELEMETRY_DISABLED: '1',
-        NEXT_EXIT_TIMEOUT_MS: String(options.exitTimeout ?? 1000),
+        ...(options.exitTimeout !== null && {
+          NEXT_EXIT_TIMEOUT_MS: String(options.exitTimeout ?? 1000),
+        }),
+        ...(options.observeDevStop && { PMS_FIXTURE_DEV_SIGNALS: '1' }),
         NODE_OPTIONS: `--require=${path.join(fixture, 'preload.cjs')}`,
         XDG_RUNTIME_DIR: project.runtime,
         PMS_FIXTURE_EVENTS: eventsFile,
@@ -236,6 +241,12 @@ async function launch(project, mode, options = {}) {
   );
   let log = '';
   let exit;
+  let cliExit;
+  if (options.observeDevStop) {
+    child.once('exit', (code, signal) => {
+      cliExit = { at: process.hrtime.bigint().toString(), code, signal };
+    });
+  }
   child.stdout.on('data', (data) => {
     log += data;
   });
@@ -274,6 +285,7 @@ async function launch(project, mode, options = {}) {
   return {
     child,
     exited,
+    cliExit: () => cliExit,
     events,
     wait,
     until,
@@ -1628,3 +1640,183 @@ qualification('direct Next webpack owner', () => {
     }
   });
 });
+
+const devStopQualification =
+  process.env.PMS_NEXT_WEBPACK_TEST_DEV_SIGNALS === '1'
+    ? qualification
+    : describe.skip;
+
+devStopQualification(
+  'T3.8(a,e) deterministic direct Next webpack dev stops',
+  () => {
+    const repetitions = 10;
+    const raisedTimeout = 5000;
+    const upgradePath = '/_next/webpack-hmr';
+    const upgradeRequest = [
+      `GET ${upgradePath} HTTP/1.1`,
+      'Host: localhost',
+      'Connection: Upgrade',
+      'Upgrade: websocket',
+      'Sec-WebSocket-Version: 13',
+      'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+      '',
+      '',
+    ].join('\r\n');
+
+    beforeAll(() => {
+      expect(require(path.join(installed, 'next/package.json')).version).toBe(
+        '16.3.8',
+      );
+    });
+
+    async function sample({ signal, exitTimeout }, disabled) {
+      const project = prepare();
+      let host;
+      let socket;
+      try {
+        host = await launch(project, 'dev', {
+          observeDevStop: true,
+          exitTimeout,
+          env: disabled ? { PMS_FIXTURE_AGENT: 'false' } : {},
+        });
+        await host.ready();
+        const {
+          pid: cli,
+          child: server,
+          exitTimeout: timer,
+        } = await host.wait('server-fork');
+        expect(cli).toBe(host.child.pid);
+        expect(server).not.toBe(cli);
+        expect(timer).toBe(exitTimeout === null ? null : String(exitTimeout));
+        expect(await host.wait('initialized')).toMatchObject({
+          pid: server,
+          leaseHeld: true,
+        });
+        expect((await host.wait('committed')).pid).toBe(server);
+        expect(
+          entries(project.runtimeDir)
+            .map((file) => path.extname(file))
+            .sort(),
+        ).toEqual(disabled ? [] : ['.json', '.key', '.sock']);
+
+        if (exitTimeout === null) {
+          socket = await openHttpConnection(host.port, upgradeRequest);
+          socket.resume();
+          const fromClient = (event) => event.remotePort === socket.localPort;
+          expect((await host.wait('http-accepted', fromClient)).pid).toBe(
+            server,
+          );
+          expect(await host.wait('http-upgrade', fromClient)).toMatchObject({
+            pid: server,
+            url: upgradePath,
+          });
+          expect(socket.readyState).toBe('open');
+          expect(socket.bytesRead).toBe(0);
+        }
+
+        const sentAt = process.hrtime.bigint();
+        expect(host.child.kill(signal)).toBe(true);
+        const cliStatus = await host.exited;
+        const events = host.events();
+        const forks = events.filter((event) => event.type === 'server-fork');
+        const exits = events.filter((event) => event.type === 'server-exit');
+        expect(forks).toHaveLength(1);
+        expect(exits).toHaveLength(1);
+        const [serverExit] = exits;
+        expect(serverExit).toMatchObject({ pid: cli, child: server });
+        expect(host.cliExit()).toMatchObject(cliStatus);
+        expect(
+          events.filter((event) => event.type === 'http-accepted'),
+        ).toHaveLength(socket ? 1 : 0);
+        expect(
+          events.filter((event) =>
+            ['signal-dispatched', 'signal-withdrew'].includes(event.type),
+          ),
+        ).toEqual([]);
+
+        const serverEnd = BigInt(serverExit.at);
+        const cliEnd = BigInt(host.cliExit().at);
+        expect(serverEnd).toBeGreaterThanOrEqual(sentAt);
+        expect(cliEnd).toBeGreaterThanOrEqual(serverEnd);
+        return {
+          server: { code: serverExit.code, signal: serverExit.signal },
+          cli: cliStatus,
+          serverMs: Number(serverEnd - sentAt) / 1e6,
+          cliMs: Number(cliEnd - sentAt) / 1e6,
+        };
+      } finally {
+        socket?.destroy();
+        try {
+          await host?.cleanup();
+        } finally {
+          fs.rmSync(project.tmp, { force: true, recursive: true });
+        }
+      }
+    }
+
+    function compareDurations(disabled, enabled, endpoint) {
+      const ordered = (samples) =>
+        samples.map((run) => run[endpoint]).sort((a, b) => a - b);
+      const reference = ordered(disabled);
+      const candidate = ordered(enabled);
+      const middle = repetitions / 2;
+      const median = (series) => (series[middle - 1] + series[middle]) / 2;
+      return {
+        disabledMedian: median(reference),
+        enabledMedian: median(candidate),
+        difference: Math.abs(median(reference) - median(candidate)),
+        tolerance: Math.max(1, reference.at(-2) - reference[1]),
+      };
+    }
+
+    test.each([
+      { signal: 'SIGINT', code: 130, exitTimeout: null },
+      { signal: 'SIGTERM', code: 143, exitTimeout: null },
+      { signal: 'SIGINT', code: 130, exitTimeout: raisedTimeout },
+      { signal: 'SIGTERM', code: 143, exitTimeout: raisedTimeout },
+    ])(
+      '$signal, NEXT_EXIT_TIMEOUT_MS=$exitTimeout',
+      async (cell) => {
+        const disabled = [];
+        const enabled = [];
+        for (let pair = 0; pair < repetitions; pair += 1) {
+          disabled.push(await sample(cell, true));
+          enabled.push(await sample(cell, false));
+        }
+
+        const server = compareDurations(disabled, enabled, 'serverMs');
+        const cli = compareDurations(disabled, enabled, 'cliMs');
+        process.stdout.write(
+          `T3.8 ${JSON.stringify({ ...cell, disabled, enabled, server, cli })}\n`,
+        );
+
+        const open = cell.exitTimeout === null;
+        const expected = open
+          ? { code: null, signal: 'SIGKILL' }
+          : { code: cell.code, signal: null };
+        const baseline = disabled.map((run) => run.server);
+        if (
+          open &&
+          baseline.some(
+            ({ code, signal }) => code !== null || signal !== 'SIGKILL',
+          )
+        ) {
+          throw new Error(
+            `T3.8(e) open connection condition not reproduced for ${cell.signal}: ${JSON.stringify(baseline)}`,
+          );
+        }
+        expect(baseline).toEqual(Array(repetitions).fill(expected));
+        expect(enabled.map((run) => run.server)).toEqual(
+          Array(repetitions).fill(expected),
+        );
+        for (const [index, run] of enabled.entries()) {
+          expect(run.cli).toEqual(disabled[index].cli);
+          expect(run.cli).toEqual({ code: 0, signal: null });
+        }
+        expect(server.difference).toBeLessThan(server.tolerance);
+        expect(cli.difference).toBeLessThan(cli.tolerance);
+      },
+      300000,
+    );
+  },
+);

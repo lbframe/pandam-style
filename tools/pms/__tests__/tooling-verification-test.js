@@ -54,6 +54,7 @@ beforeAll(() => {
   for (const name of [
     'test-counts.js',
     'step-contracts.js',
+    'run-summary.js',
     'run-tooling-tests.js',
     'module-imports.js',
   ]) {
