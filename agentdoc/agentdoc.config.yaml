@@ -141,7 +141,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
         sha256: 6e89883b93fba899c530e89c7ba36ad7f7b5002c43f3e817167da9bea30dddc3
       - path: packages/compiler/src/project/candidate/base.js
-        sha256: 21ffd8c31a36d041564861a98e5b11bf81e87fa87f7e219ca34d4a44dbeb619b
+        sha256: 53eda3afccf4532f450d0e1e0b8d71e1e9f7965a262b98afeab26faa64801971
       - path: packages/compiler/src/project/candidate/compiler-identity.js
         sha256: f6526fcd87165ddf5346b972874fbd7681f9125dfb9bda0575663ca867918379
       - path: packages/compiler/src/project/candidate/identity.js
@@ -149,7 +149,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/read-set.js
         sha256: fe592ad8bab17aa35ff35ccf88c4b866bd0c8777791ce22e8077c22edcf7bc4b
       - path: packages/compiler/__tests__/pandamstyle/project-candidate-test.js
-        sha256: 1dde6f5d2fcc5cd4d9c0718136d45f80b580f44fc8782153878c59b44e91bb05
+        sha256: ec1a5701616ccbbf66fd20926f174092623d45a94a590c66e2a5beac9980175c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.constraints-publication-and-integrations
@@ -515,17 +515,17 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/repair-edits-test.js
         sha256: 0000b289e3cdeed8e4975d9e66252124061d87ca462a90476dd73027ba92fa4d
       - path: packages/compiler/src/agent/repair/source-journal.js
-        sha256: 120d68c4265b5317105ce93972bd0f2a0e9ca3051d22799f4e98a711d9c2aaea
+        sha256: 461a0ef6f85c526172c51a4738f93cf5c4792548c700626bfd0b39b23fafded0
       - path: packages/compiler/src/agent/repair/source-write-adapter.js
         sha256: 9698cdb2eeb813790d5e064b5f437d8a1f9d0420a561efd98ecb4c050d049746
       - path: packages/compiler/__tests__/pandamstyle/source-journal-test.js
-        sha256: f795a01b3947aab79fa815e7c666c8935252b8b3b7338012a06eb62438386915
+        sha256: e069b5df1e59ca9d6b79295f5ba1739637ee31971c41b7a14192d4fc7392b218
       - path: packages/compiler/src/agent/binding.js
-        sha256: a255b2309d89ceab1815c20f5886a1ce3ab0c2e270f6c9714cdb7218c287d5fd
+        sha256: aec18d5ee6da82db508bd680f9e6b7a72068141d3e81aaea7e202cf926d8d666
       - path: packages/compiler/src/agent/repair/apply.js
-        sha256: e789a65be76170cdda25f09713790af09fa7e8145bfd7ddc3c84bc13534891f4
+        sha256: fc10802dd6c2500b137d4ff5eab0b66a3fd503a721d117c67e57a325cc3f12b8
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-test.js
-        sha256: 506d800d4cba69a95198177d8c2c6e5fc0240a0ffb7f65b20cb4c52b5d96844a
+        sha256: ec240b1753006dbcfd2363db435662ec43ac0816d574790cc1b84b56c6f4f392
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
@@ -1278,7 +1278,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: f0003c7f4e2f9ffa6e52dbd230e530606686381318a1e2659e67c09119d26254
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: d7dc2af1c6ff1f2ff8161ac6c45541a89d0face1a44c76e0577cd4f87c10e414
+        sha256: 16af9e799252ddf51533580f10ee2dc9dc11cc3e0f0d866e9444b561e41d8677
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
@@ -2490,7 +2490,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/bridge/server.js
         sha256: 7bf4f6138d06f64a918f740f200c29995ba656d7ea789ef99dce0ffa8a6db62c
       - path: packages/compiler/src/agent/binding.js
-        sha256: a255b2309d89ceab1815c20f5886a1ce3ab0c2e270f6c9714cdb7218c287d5fd
+        sha256: aec18d5ee6da82db508bd680f9e6b7a72068141d3e81aaea7e202cf926d8d666
       - path: packages/compiler/src/api/project.js
         sha256: b4bdbd1c372c02d348401b82791c37c4fcd0aa09a047dc3266d1309bf671231a
       - path: packages/compiler/src/agent/handlers/candidate.js
