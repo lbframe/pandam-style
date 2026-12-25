@@ -1266,7 +1266,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: f0003c7f4e2f9ffa6e52dbd230e530606686381318a1e2659e67c09119d26254
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 0f95fd1f8d025dab792f749a389bdd31312b8c5d7bc6a0d7fa08e78a48b59a02
+        sha256: d7dc2af1c6ff1f2ff8161ac6c45541a89d0face1a44c76e0577cd4f87c10e414
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
