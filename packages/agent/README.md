@@ -17,8 +17,8 @@ The file is about 800 KB. Do not load it whole. Ask the installed compiler for
 the record of one operation:
 
 ```sh
-pandamstyle-agent protocol.operations --view detail --owner none \
-  --input '{"names":["impact"]}'
+npx --no-install pandamstyle-agent protocol.operations --view detail \
+  --owner none --input '{"names":["impact"]}'
 ```
 
 Or select one record of the file by its `name`:
