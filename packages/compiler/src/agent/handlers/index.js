@@ -17,6 +17,7 @@ import { check } from './check.js';
 import { candidateOperation } from './candidate.js';
 import { describe } from './describe.js';
 import { discover } from './discover.js';
+import { impact } from './impact.js';
 import {
   diagnosticsAffected,
   diagnosticsCandidates,
@@ -49,6 +50,7 @@ export const HANDLERS = Object.freeze({
   query,
   'query.usages': queryUsages,
   context,
+  impact,
   'diagnostics.candidates': diagnosticsCandidates,
   'diagnostics.compare': diagnosticsCompare,
   'diagnostics.affected': diagnosticsAffected,

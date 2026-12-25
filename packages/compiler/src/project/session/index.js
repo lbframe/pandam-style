@@ -720,6 +720,7 @@ export function createProjectSession(config, isolatedInputs) {
       `${stableJson(designSystemBindingMarker(info.marker))}|` +
       `${(info.exports ?? []).join(',')}|` +
       `${stableJson(info.exportsOfRelay ?? null)}|` +
+      `${stableJson(info.unknownExports ?? null)}|` +
       `${stableJson(info.issues ?? [])}`
     );
   }
@@ -3033,6 +3034,8 @@ export function createProjectSession(config, isolatedInputs) {
           code: result.code,
           sourceMap: result.sourceMap,
           ruleOrigins: result.metadata.pandamstyleRuleOrigins ?? [],
+          semanticUseSites: result.metadata.pandamstyleSemanticUseSites,
+          unresolvedKinds: result.metadata.pandamstyleUnresolvedKinds ?? [],
           // The CONTENT identity of this file's published output, taken here -
           // once, when the file is compiled, which is O(changed) work - rather
           // than at publication time, which would be O(project size). The
@@ -5235,6 +5238,80 @@ export function createProjectSession(config, isolatedInputs) {
           .map((entry) => path.resolve(entry.file)),
       );
       return { analysed, removed: active?.removedFiles ?? new Set() };
+    },
+
+    _semanticUsagePage(unit, consumerUnits, { offset, limit }) {
+      const { active } = state;
+      const { stage, known, unknown } = auditListOf(active);
+      const entries = [];
+      const limitations = [];
+      let total = 0;
+      if (unit == null) limitations.push('untracked-entity-kind');
+      if (stage !== 'analysed') limitations.push('analysis-not-run');
+      if (stage === 'closure-partial' || active.scanError != null)
+        limitations.push('closure-incomplete');
+      if (stage === 'analysed' && unknown.length > 0)
+        limitations.push('files-not-analysed');
+
+      const kind = unit?.slice(0, unit.indexOf(':'));
+      let unresolved = false;
+      let unmapped = false;
+      let failed = known.some((entry) => entry.failed);
+      const clean = stage === 'analysed' ? active.usageCoverage.clean : [];
+      for (const absolute of clean) {
+        const owner = state.fileStates.get(absolute);
+        // As in `query.usages`, a reference outside the consumer projection
+        // has the same externally visible state as a failed analysis.
+        if (
+          owner?.semanticUnits.some(
+            (used) =>
+              /^(?:token|recipe|theme|pattern):/.test(used) &&
+              !consumerUnits.has(used),
+          )
+        ) {
+          failed = true;
+          continue;
+        }
+        // Any entity of this kind may be the one behind such a reference.
+        if (owner?.contribution?.unresolvedKinds.includes(kind))
+          unresolved = true;
+        if (unit == null || !owner?.semanticUnits.includes(unit)) continue;
+        const file = path.relative(state.config.rootDir, absolute);
+        const sites = owner.contribution?.semanticUseSites?.get(unit);
+        if (
+          owner.sourceHash == null ||
+          sites == null ||
+          path.isAbsolute(file) ||
+          file.split(path.sep)[0] === '..' ||
+          file.includes('\\')
+        ) {
+          unmapped = true;
+          continue;
+        }
+        const first = Math.max(offset - total, 0);
+        const count = limit - entries.length;
+        if (first < sites.size && count > 0) {
+          const ordered = [...sites.values()].sort((a, b) => a.start - b.start);
+          for (const region of ordered.slice(first, first + count)) {
+            entries.push({
+              file: file.split(path.sep).join('/'),
+              sourceDigest: owner.sourceHash,
+              region: { ...region },
+            });
+          }
+        }
+        total += sites.size;
+      }
+      if (failed) limitations.push('failed-files');
+      if (unmapped) limitations.push('unmapped-sites');
+      if (unresolved) limitations.push('unresolved-references');
+      const completeness =
+        unit == null || stage !== 'analysed'
+          ? 'unknown'
+          : limitations.length > 0
+            ? 'partial'
+            : 'complete';
+      return { entries, total, completeness, limitations };
     },
 
     _artifactFor(file) {

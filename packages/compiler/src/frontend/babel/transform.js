@@ -677,7 +677,7 @@ function transformPatternCall(callPath, ctx, ds) {
   if (args.length !== 0 && !checkPatternInputs(args[0], ctx)) return;
   const parameters = args.length === 0 ? {} : evaluateValue(args[0], ctx);
   if (parameters === FAIL) return;
-  addSemanticUnit(ctx, `pattern:${patternId}`);
+  addSemanticUnit(ctx, `pattern:${patternId}`, callPath);
   addSemanticUnit(ctx, 'runtime-identity');
   addSemanticUnit(ctx, 'conditions');
   // Pattern declarations pass through the same property policy.
@@ -822,7 +822,7 @@ function transformRecipeCall(callPath, ctx, ds) {
     return;
   }
 
-  addSemanticUnit(ctx, `recipe:${recipeId}`);
+  addSemanticUnit(ctx, `recipe:${recipeId}`, callPath);
   addSemanticUnit(ctx, 'runtime-identity');
 
   const args = callPath.get('arguments');
@@ -948,7 +948,7 @@ function transformThemeAccess(memberPath, ctx, ds) {
     );
     return true;
   }
-  addSemanticUnit(ctx, `theme:${themeName}`);
+  addSemanticUnit(ctx, `theme:${themeName}`, memberPath);
   addSemanticUnit(ctx, 'runtime-identity');
   memberPath.replaceWith(
     literalOf(toThemeRef(themeName, theme, ds.registry.systemId, ds.themes)),
@@ -1041,7 +1041,7 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
     );
     return;
   }
-  addSemanticUnit(ctx, `token:${tokenId}`);
+  addSemanticUnit(ctx, `token:${tokenId}`, callPath);
   addSemanticUnit(ctx, 'runtime-identity');
   callPath.replaceWith(t.stringLiteral(varRef));
   ctx.used = true;
