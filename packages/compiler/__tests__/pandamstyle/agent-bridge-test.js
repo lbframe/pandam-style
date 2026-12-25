@@ -74,6 +74,18 @@ qualifiedCandidateTest(
           outcome: 'success',
           result: { verdict: { complete: true, ok: true } },
         });
+        const artifacts = await remote.dispatch('candidate.read', {
+          candidateId,
+          part: 'artifact',
+        });
+        expect(artifacts.outcome).toBe('success');
+        expect(artifacts.result.records).toHaveLength(5);
+        for (const record of artifacts.result.records)
+          expect(record).toEqual({
+            kind: expect.any(String),
+            bytes: null,
+            sha256: null,
+          });
         expect(
           await remote.dispatch('candidate.discard', { candidateId }),
         ).toMatchObject({

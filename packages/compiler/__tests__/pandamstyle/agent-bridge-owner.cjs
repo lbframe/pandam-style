@@ -19,6 +19,37 @@ const fs = require('fs');
 const net = require('net');
 const { pathToFileURL } = require('url');
 
+const [project, runtimeDir, bridgeMode = 'bridge', gatedWorker] =
+  process.argv.slice(2);
+if (gatedWorker != null) {
+  const workers = require('node:worker_threads');
+  workers.Worker = class extends workers.Worker {
+    constructor(entry, options) {
+      const check = options.workerData.probe?.mode === 'project';
+      const channel = check ? new workers.MessageChannel() : null;
+      if (channel != null) {
+        options.workerData.testArrival = channel.port2;
+        options.transferList = [channel.port2];
+      }
+      super(
+        check || options.workerData.declare === true ? gatedWorker : entry,
+        options,
+      );
+      if (channel != null) {
+        channel.port1.once('message', (task) => process.send({ task }));
+        this.once('message', ({ ok, reason, detail }) => {
+          if (!ok) process.send({ reason, detail });
+        });
+        this.once('error', (error) => process.send({ error: error.message }));
+        this.once('exit', () => {
+          channel.port1.close();
+          process.send({ threadId: this.threadId });
+        });
+      }
+    }
+  };
+}
+
 const compiler = require(
   path.resolve(
     __dirname,
@@ -29,7 +60,6 @@ const compiler = require(
 const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 
 (async () => {
-  const [project, runtimeDir, bridgeMode = 'bridge'] = process.argv.slice(2);
   const config = require(path.join(project, 'pandamstyle.config.js'));
   const session = compiler.createPublicProjectSession({
     projectId: project,
@@ -67,8 +97,15 @@ const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
   }
   const bridge =
     bridgeMode === 'bridge' || bridgeMode.startsWith('exit-after-')
-      ? await compiler.startOwnerBridge({ session, host: 'test', runtimeDir })
+      ? await compiler.startOwnerBridge({
+          session,
+          host: 'test',
+          runtimeDir,
+          ...(gatedWorker == null ? {} : { grants: ['consult', 'simulate'] }),
+        })
       : { started: false, reason: 'not-requested' };
+  if (gatedWorker != null)
+    await session.validate((await session.current()).revision);
   process.on('SIGTERM', async () => {
     await bridge.close?.();
     await session.close();
