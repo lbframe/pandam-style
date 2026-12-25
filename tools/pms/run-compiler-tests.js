@@ -48,6 +48,7 @@ const IN_BAND_SUITES = [
   'agent-package-test.js',
   'agent-result-test.js',
   'agent-standalone-test.js',
+  'candidate-operations-test.js',
   'candidate-worker-jobs-test.js',
   'phase-6-design-system-test.js',
 ].map((name) => `${SUITES}/pandamstyle/${name}`);
