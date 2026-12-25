@@ -7,8 +7,12 @@
 
 // Private oracle/test access. This module is bundled to a CJS file by the
 // compiler build, outside the published package and its export map.
+export { compareRepair } from '../../packages/compiler/src/project/candidate/target-data-entry.js';
 export { prepareDiagnosticRepairProposals } from '../../packages/compiler/src/agent/repair/diagnostic-proposals.js';
-export { checkedRepairSource } from '../../packages/compiler/src/agent/binding.js';
+export {
+  checkedRepairSource,
+  retainCheckedRepair,
+} from '../../packages/compiler/src/agent/binding.js';
 export {
   prepareRepairProposal,
   simulateRepairProposal,

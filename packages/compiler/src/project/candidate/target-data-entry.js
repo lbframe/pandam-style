@@ -41,7 +41,8 @@ export function declare() {
   );
 }
 
-function compareRepair(project, legacy, base, baseline, rootDir) {
+// Exported for module-level tests of the coverage proof.
+export function compareRepair(project, legacy, base, baseline, rootDir) {
   const identity = project._designSystemIdentity();
   const available =
     identity?.current === true &&

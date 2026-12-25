@@ -74,9 +74,14 @@ export function createRepairAttempts() {
             : 'first-attempt';
       const attempt = { site, cause, inputs, failed: false };
       attempts.set(key, attempt);
+      let settled = false;
       return {
         continuity,
+        // Only the first call settles the reservation, so the owner can
+        // release on every exit without erasing a recorded failure.
         finish(state) {
+          if (settled) return attempt.failed;
+          settled = true;
           attempt.failed = state === 'persisting' || state === 'superseded';
           if (!attempt.failed) attempts.delete(key);
           return attempt.failed;

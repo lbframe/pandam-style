@@ -1013,7 +1013,7 @@ qualifiedTest(
         status: 'refused',
         outcome: 'constraint-violation',
         reason: 'candidate-invalid',
-        next: [{ step: 'inspect-candidate-result' }],
+        next: [{ step: 'choose-candidate' }],
         simulation: {
           verdict: { complete: true, ok: false },
           counts: { diagnostics: expect.any(Number) },

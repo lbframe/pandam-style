@@ -226,6 +226,16 @@ export function createCandidateManager(jobs, limits) {
 
   function settle(record, run, outcome, current) {
     if (run.settled != null) return run.settled;
+    try {
+      return settleRun(record, run, outcome, current);
+    } finally {
+      // An exit without attested evidence, a fault included, must not leave
+      // the repair reserved. A recorded failure is already settled.
+      run.attempt?.finish?.();
+    }
+  }
+
+  function settleRun(record, run, outcome, current) {
     const stop =
       closed || record.scope.revoked()
         ? 'session-closed'
@@ -235,7 +245,6 @@ export function createCandidateManager(jobs, limits) {
     record.run = null;
     if (stop === 'session-closed' || run.discard) remove(record);
     if (stop != null) {
-      run.attempt?.finish?.();
       if (stop !== 'session-closed' && !run.discard) {
         record.failure = stop === 'base-revision-advanced' ? stop : null;
         transition(record, record.failure == null ? 'created' : 'stale');
@@ -257,12 +266,10 @@ export function createCandidateManager(jobs, limits) {
     )
       reason = 'compiler-identity-mismatch';
     if (reason === 'check-concurrency') {
-      run.attempt?.finish?.();
       transition(record, 'created');
       return (run.settled = failed(reason));
     }
     if (reason === 'base-diverged') {
-      run.attempt?.finish?.();
       record.failure = reason;
       transition(record, 'stale');
       return (run.settled = result(record));
