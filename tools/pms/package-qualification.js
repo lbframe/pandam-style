@@ -758,6 +758,58 @@ function assertInstalledArchives(consumerDir, packages, graph) {
   };
 }
 
+// What each installed command answers when it runs without arguments.
+const BARE_COMMANDS = {
+  'pms-build': { status: 2, output: /^usage: pms-build / },
+  'pandamstyle-agent': { status: 20, output: /"outcome":"invalid-input"/ },
+  'pandamstyle-next': { status: 1, output: /^PMS_UNSUPPORTED_FEATURE: / },
+};
+
+/** Imports every installed module export and starts every installed command. */
+function assertEntryPointsRun(consumerDir, manifests) {
+  const evidence = {};
+  for (const [name, { exports, bin }] of Object.entries(manifests)) {
+    const modules = Object.keys(exports)
+      .filter((subpath) => !subpath.endsWith('.json'))
+      .map((subpath) => `${name}${subpath.slice(1)}`);
+    for (const specifier of modules) {
+      const loaded = invoke(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `if (Object.keys(await import(${JSON.stringify(specifier)})).length === 0) throw new Error('no export');`,
+        ],
+        { cwd: consumerDir },
+      );
+      assert.equal(
+        loaded.status,
+        0,
+        `${specifier} does not load from the installed archive:\n${loaded.stderr}`,
+      );
+    }
+    const commands = Object.keys(bin ?? {});
+    for (const command of commands) {
+      const expected = BARE_COMMANDS[command];
+      assert(
+        expected,
+        `no expected answer for the command ${command}: add it to BARE_COMMANDS in tools/pms/package-qualification.js`,
+      );
+      const { status, stdout, stderr } = invoke(
+        path.join(consumerDir, 'node_modules/.bin', command),
+        [],
+        { cwd: consumerDir },
+      );
+      assert(
+        status === expected.status && expected.output.test(stdout || stderr),
+        `installed command ${command} does not run (exit ${status}):\n${stderr || stdout}`,
+      );
+    }
+    evidence[name] = { modules, commands };
+  }
+  return evidence;
+}
+
 function resolveInstalledPackage(parentDir, name) {
   let current = parentDir;
   while (true) {
@@ -3096,6 +3148,7 @@ async function qualifyCandidateArchives(
     archiveContents: { status: 'not-run' },
     coreRuntimeImports: { status: 'not-run' },
     installedClosure: { status: 'not-run' },
+    entryPoints: { status: 'not-run' },
   };
   report.notRun = [
     'SDK, CLI and MCP behavior',
@@ -3155,8 +3208,8 @@ async function qualifyCandidateArchives(
       packages[core].first.packageDir,
     ),
   }));
-  await check('installedClosure', () =>
-    withPackageSourcesUnavailable(scratchRoot, () => {
+  await withPackageSourcesUnavailable(scratchRoot, async () => {
+    await check('installedClosure', () => {
       writeJson(path.join(consumerDir, 'package.json'), {
         name: 'pandamstyle-candidate-consumer',
         private: true,
@@ -3179,8 +3232,16 @@ async function qualifyCandidateArchives(
         path.join(output, 'package-lock.json'),
       );
       return { ...evidence, dependencyGraph: graph };
-    }),
-  );
+    });
+    await check('entryPoints', () =>
+      assertEntryPointsRun(
+        consumerDir,
+        Object.fromEntries(
+          names.map((name) => [name, packages[name].first.manifest]),
+        ),
+      ),
+    );
+  });
 }
 
 async function main() {
@@ -3404,6 +3465,7 @@ async function main() {
 }
 
 module.exports = {
+  assertEntryPointsRun,
   assertInstalledArchives,
   assertNoRepositoryLeak,
   assertTarballContents,

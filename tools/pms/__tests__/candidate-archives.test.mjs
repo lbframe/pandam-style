@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import qualification from '../package-qualification.js';
 
 const {
+  assertEntryPointsRun,
   assertInstalledArchives,
   auditCandidatePackage,
   inspectBrowserArtifact,
@@ -78,6 +79,31 @@ test('rejects a packed version outside the release set', (t) => {
   });
   assert.throws(() => auditCandidatePackage(core, pack()), /0\.1\.0-alpha\.1/);
 });
+
+test('rejects an archive of another package', (t) => {
+  const { directory, pack } = fixture(t, 'core');
+  rewriteManifest(directory, (manifest) => {
+    manifest.name = '@pandamstyle/core-next';
+  });
+  assert.throws(pack, /metadata identifies a different package/);
+});
+
+for (const field of [
+  'dependencies',
+  'peerDependencies',
+  'optionalDependencies',
+]) {
+  test(`rejects a core archive with ${field}`, (t) => {
+    const { directory, pack } = fixture(t, 'core');
+    rewriteManifest(directory, (manifest) => {
+      manifest[field] = { tooling: '1.0.0' };
+    });
+    assert.throws(
+      () => auditCandidatePackage(core, pack()),
+      /tooling: '1\.0\.0'/,
+    );
+  });
+}
 
 test('rejects a non-exact internal dependency in an actual archive', (t) => {
   const { directory, pack } = fixture(t, 'agent');
@@ -174,6 +200,21 @@ test('binds a clean offline installation to the exact tarball and rejects mismat
   fs.writeFileSync(lockPath, JSON.stringify(lock));
   assert.throws(verify, /lockfile integrity differs from the archive/);
   fs.writeFileSync(lockPath, originalLock);
+  const versioned = JSON.parse(originalLock);
+  versioned.packages[`node_modules/${core}`].version = '0.1.0-alpha.2';
+  fs.writeFileSync(lockPath, JSON.stringify(versioned));
+  assert.throws(verify, /lockfile version differs from the archive/);
+  fs.writeFileSync(lockPath, originalLock);
+
+  const archiveBytes = fs.readFileSync(packed.archive);
+  fs.appendFileSync(packed.archive, 'replaced');
+  assert.throws(verify, /archive differs from npm pack integrity/);
+  const { integrity } = packed.entry;
+  packed.entry.integrity = `sha512-${createHash('sha512').update(fs.readFileSync(packed.archive)).digest('base64')}`;
+  assert.throws(verify, /archive changed during qualification/);
+  packed.entry.integrity = integrity;
+  fs.writeFileSync(packed.archive, archiveBytes);
+  assert.doesNotThrow(verify);
 
   const shadowed = {
     name: core,
@@ -188,4 +229,80 @@ test('binds a clean offline installation to the exact tarball and rejects mismat
     '\n// changed installation\n',
   );
   assert.throws(verify, /installed files differ from the archive/);
+});
+
+test('refuses an installed entry point that does not run', async (t) => {
+  const name = '@pandamstyle/compiler';
+  const exports = {
+    '.': { import: './index.mjs' },
+    './agent': { import: './agent.mjs' },
+    './package.json': './package.json',
+  };
+  const install = (t, files = {}) => {
+    const consumerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-entry-'));
+    t.after(() => fs.rmSync(consumerDir, { force: true, recursive: true }));
+    const root = path.join(consumerDir, 'node_modules', name);
+    const bin = path.join(consumerDir, 'node_modules/.bin');
+    fs.mkdirSync(root, { recursive: true });
+    fs.mkdirSync(bin);
+    for (const [file, source] of Object.entries({
+      'package.json': JSON.stringify({ name, type: 'module', exports }),
+      'index.mjs': 'export const compile = 1;',
+      'agent.mjs': 'export const startOwnerBridge = 1;',
+      'cli.mjs': `#!${process.execPath}
+process.stderr.write('usage: pms-build --config <file>\\n');
+process.exitCode = 2;`,
+      ...files,
+    }))
+      fs.writeFileSync(path.join(root, file), source, { mode: 0o755 });
+    fs.symlinkSync(path.join(root, 'cli.mjs'), path.join(bin, 'pms-build'));
+    return consumerDir;
+  };
+  const run = (t, files, bin = { 'pms-build': './cli.mjs' }) =>
+    assertEntryPointsRun(install(t, files), { [name]: { exports, bin } });
+
+  assert.deepEqual(run(t), {
+    [name]: { modules: [name, `${name}/agent`], commands: ['pms-build'] },
+  });
+  for (const [description, files, bin, error] of [
+    [
+      'a subpath that throws',
+      { 'agent.mjs': "throw new Error('broken');" },
+      undefined,
+      /compiler\/agent does not load from the installed archive/,
+    ],
+    [
+      'a subpath with an absent import',
+      { 'agent.mjs': "export * from './absent.mjs';" },
+      undefined,
+      /compiler\/agent does not load from the installed archive/,
+    ],
+    [
+      'a module without exports',
+      { 'index.mjs': 'export {};' },
+      undefined,
+      /compiler does not load from the installed archive/,
+    ],
+    [
+      'a command that throws',
+      { 'cli.mjs': `#!${process.execPath}\nthrow new Error('broken');` },
+      undefined,
+      /installed command pms-build does not run \(exit 1\)/,
+    ],
+    [
+      'a command that does nothing',
+      { 'cli.mjs': `#!${process.execPath}\nprocess.exitCode = 2;` },
+      undefined,
+      /installed command pms-build does not run \(exit 2\)/,
+    ],
+    [
+      'a command without an expected answer',
+      {},
+      { 'pms-other': './cli.mjs' },
+      /add it to BARE_COMMANDS in tools\/pms\/package-qualification\.js/,
+    ],
+  ])
+    await t.test(description, (t) =>
+      assert.throws(() => run(t, files, bin), error),
+    );
 });
