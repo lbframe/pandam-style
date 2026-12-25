@@ -56,6 +56,8 @@ async function checkRequest({ input, beforeStart, hooks }, operation) {
     { operation, target, parent: parentOf(target) },
     beforeStart,
   );
+  // Every input is in the request or in the envelope, so the digest is no
+  // fingerprint of a private value (#318, #331).
   const requestDigest = recordInfo([
     'pandamstyle-extension-request-v1',
     identities.revision,

@@ -47,8 +47,8 @@ request and digest under the host-issued `extend-design-system` capability.
 It must supply a reason to leave a ready request unresolved, or pass
 `unresolvedReason: null` to propose it. The compiler rechecks the request in
 the current snapshot and keeps requests with unresolved findings in that state.
-The receipt binds the request content to the revision, registry and discovery
-identities. Request text, metadata and receipt digests confer no authority.
+The receipt binds the request content to the revision, design-system and
+discovery identities of the envelope. Request text, metadata and receipt digests confer no authority.
 The digest links content across calls. It carries no proof of a prior invocation
 and there is no server-side request history. After a revision change, repeat
 `extend.request` with the new context.

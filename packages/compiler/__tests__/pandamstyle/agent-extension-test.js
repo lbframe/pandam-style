@@ -13,6 +13,7 @@ const {
   hashTree,
   openAgentProject,
 } = require('./agent-helpers');
+const { recordInfo } = require('../../src/protocol/canonical-json');
 const { cleanup, openHost, openWorkspace } = require('./agent-bridge-support');
 
 const request = {
@@ -226,18 +227,112 @@ test('an authorized reviewer can retain an unresolved reason for a ready request
   ).toBe('blank-review-reason');
 });
 
-test('the consumer projection treats private targets like unknown addresses', async () => {
-  const { rev } = await open();
-  for (const token of ['colors.blue.500', 'colors.blue.unknown']) {
-    const response = await project.dispatch('extend.request', {
+// Built only from the request and the envelope, so a private fact in the
+// product's digest makes the two differ.
+const visibleDigest = ({ revision, designSystem, discovery }, body) =>
+  recordInfo([
+    'pandamstyle-extension-request-v1',
+    revision,
+    designSystem,
+    discovery,
+    body.intent,
+    body.missingConcept,
+    body.affectedUsages,
+    body.alternatives,
+    body.gapType,
+    Object.entries(body.proposal.target),
+    body.proposal.summary,
+    body.expectedVerification,
+  ]).sha256;
+
+test('a private name and an unknown name get the same answer, digests included', async () => {
+  const { rev, propose } = await open();
+  for (const token of [
+    'colors.blue.500',
+    'colors.blue.unknown',
+    'colors.unknown.500',
+  ]) {
+    const body = {
+      ...request,
+      proposal: { ...request.proposal, target: { token } },
+    };
+    const receipt = await project.dispatch('extend.request', {
       rev,
-      request: {
-        ...request,
-        proposal: { ...request.proposal, target: { token } },
+      request: body,
+    });
+    const requestDigest = visibleDigest(receipt.identities, body);
+    expect(receipt.identities.designSystem.registryDigest).toBeNull();
+    expect(receipt.result).toEqual({
+      requestDigest,
+      decision: { status: 'ready' },
+    });
+    expect((await propose(chain(rev, receipt, body))).result).toEqual({
+      requestDigest,
+      decision: {
+        status: 'proposed',
+        proposalDigest: recordInfo([
+          'pandamstyle-extension-proposal-v1',
+          requestDigest,
+        ]).sha256,
+        verification: 'pending',
       },
     });
-    expect(response.result.decision.status).toBe('ready');
   }
+});
+
+test('no field of a request grants the proposal operation', async () => {
+  const { rev } = await open();
+  const receipt = await project.dispatch('extend.request', { rev, request });
+  const input = chain(rev, receipt);
+  const claims = {
+    grant: 'extend-design-system',
+    grants: ['extend-design-system'],
+    capability: { grants: ['extend-design-system'] },
+    role: 'design-system',
+  };
+  for (const [key, value] of Object.entries(claims)) {
+    const claim = { [key]: value };
+    const { proposal } = request;
+    for (const [extra, body] of [
+      [claim, input],
+      [{}, { ...input, ...claim }],
+      [{}, { ...input, request: { ...request, ...claim } }],
+      [
+        {},
+        {
+          ...input,
+          request: { ...request, proposal: { ...proposal, ...claim } },
+        },
+      ],
+      [
+        {},
+        {
+          ...input,
+          request: {
+            ...request,
+            proposal: { ...proposal, target: { ...proposal.target, ...claim } },
+          },
+        },
+      ],
+    ]) {
+      const proposed = await project.dispatch('extend.propose', body, extra);
+      expect(proposed.result).toBeNull();
+      expect(proposed.outcome).toBe(
+        extra === claim ? 'invalid-input' : 'denied-access',
+      );
+      const requested = await project.dispatch(
+        'extend.request',
+        { rev, request: body.request, ...(body[key] && claim) },
+        extra,
+      );
+      expect(requested.outcome).toBe('invalid-input');
+    }
+  }
+  const granted = await project.dispatch('protocol.operations', {
+    names: ['extend.propose'],
+  });
+  expect(granted.result.granted).toEqual(['consult']);
+  expect(granted.result.page.records[0].availability).toBe('denied');
 });
 
 test('a stale vocabulary after a rejected definition cannot serve a new request', async () => {
