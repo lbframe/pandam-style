@@ -67,10 +67,19 @@ function readJson(text) {
 export const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 
-function ownerModes(operation) {
+function acceptedOwners(operation) {
   if (WORKSPACE_OPERATIONS.includes(operation))
     return operation === 'session.open' ? ['none', 'standalone'] : ['none'];
   return OPERATION_BINDINGS[operation] === 'none' ? ['none', 'attach'] : OWNERS;
+}
+
+/** The owner modes of a command and the options that depend on its name. */
+function ownerModes(operation) {
+  return {
+    modes: acceptedOwners(operation),
+    checkable: AUDIT_STEPS.includes(operation),
+    workspaceGrant: operation === 'install.apply' ? INSTALL_GRANT : null,
+  };
 }
 
 export function parseInvocation(args) {
@@ -104,25 +113,19 @@ export function parseInvocation(args) {
     seen.add(token.name);
   }
   const [operation] = positionals;
-  const modes = ownerModes(operation);
+  const { modes, checkable, workspaceGrant } = ownerModes(operation);
   const owner = values.owner ?? (modes === OWNERS ? 'attach' : 'none');
   if (!modes.includes(owner)) return optionFailure('schema-enum', 'owner');
   if (
     values.check &&
-    (!AUDIT_STEPS.includes(operation) ||
-      (values.owner !== 'attach' && values.owner !== 'standalone'))
+    (!checkable || (values.owner !== 'attach' && values.owner !== 'standalone'))
   )
     return optionFailure('schema-enum', 'check');
   if (values.view != null && !VIEWS.includes(values.view))
     return optionFailure('schema-enum', 'view');
   if (values.rev != null && values.rev !== 'session')
     return optionFailure('schema-enum', 'rev');
-  const allowedGrant =
-    owner === 'standalone'
-      ? AUDIT_GRANT
-      : operation === 'install.apply'
-        ? INSTALL_GRANT
-        : null;
+  const allowedGrant = owner === 'standalone' ? AUDIT_GRANT : workspaceGrant;
   if (values.grant?.some((grant) => grant !== allowedGrant))
     return optionFailure('schema-enum', 'grant');
   if (values.project === '')
@@ -157,10 +160,16 @@ export function parseInvocation(args) {
     return optionFailure('schema-type', 'session-input');
 
   const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };
+  const checkFrame = {
+    operation: 'check',
+    protocolVersion: AGENT_PROTOCOL_VERSION,
+  };
   for (const key of ['requestId', 'view', 'maxResponseBytes']) {
-    const value = values[FRAME_SOURCES[key]];
-    if (value != null)
-      frame[key] = key === 'maxResponseBytes' ? Number(value) : value;
+    const text = values[FRAME_SOURCES[key]];
+    if (text == null) continue;
+    const value = key === 'maxResponseBytes' ? Number(text) : text;
+    frame[key] = value;
+    checkFrame[key] = value;
   }
   return {
     projectDir: path.resolve(values.project ?? '.'),
@@ -169,7 +178,7 @@ export function parseInvocation(args) {
       (operation === 'session.open' || step === 'session.open'),
     materialize: values.grant?.includes(AUDIT_GRANT) === true,
     install: values.grant?.includes(INSTALL_GRANT) === true,
-    check: values.check === true,
+    check: values.check === true ? checkFrame : null,
     frame,
     step,
     sessionInput:

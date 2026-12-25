@@ -33,7 +33,7 @@ function runStage(args, invocation, io) {
   return new Promise((resolve) => {
     let timer;
     let signalRequests = 0;
-    const maxSignalRequests = invocation.check ? 2 : 1;
+    const maxSignalRequests = invocation.check == null ? 1 : 2;
     let answered = false;
     let settled = false;
     const finish = () => {
