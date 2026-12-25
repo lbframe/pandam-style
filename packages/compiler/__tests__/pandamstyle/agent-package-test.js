@@ -903,6 +903,7 @@ testOnLinux(
         'bin/pandamstyle-agent.js',
         'lib/transport-fallback.js',
         'package.json',
+        'reference/operations.json',
         'src/cli.js',
         'src/invocation.js',
         'src/run.js',
@@ -917,6 +918,13 @@ testOnLinux(
         '-C',
         tooling,
       ]);
+      expect(
+        fs.readFileSync(path.join(tooling, 'reference/operations.json')),
+      ).toEqual(
+        fs.readFileSync(
+          path.join(REPO, 'packages/agent/reference/operations.json'),
+        ),
+      );
       assertAgentTransport(transportSources(tooling));
       fs.mkdirSync(path.join(modules, '.bin'));
       fs.symlinkSync(
