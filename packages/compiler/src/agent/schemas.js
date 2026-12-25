@@ -181,6 +181,7 @@ export const ENTITY_SELECTOR = oneOf(
 export const CONTEXT_SECTIONS = Object.freeze([
   'contract',
   'capability',
+  'import',
   'verification',
   'guidance',
   'example',
@@ -190,6 +191,7 @@ export const CONTEXT_VIAS = Object.freeze([
   'entity-input',
   'parent',
   'always',
+  'file-input',
   'file-usage',
   'objective',
   'of-selected',
@@ -315,6 +317,7 @@ export const RECORD_ADDRESS = oneOf(
       obj({ entity: int(0) }),
       obj({ step: int(0) }),
       obj({ entity: int(0), example: int(0) }),
+      obj({ file: int(0) }),
       obj({ file: int(0), entity: int(0) }),
     ),
     selection: obj({
@@ -328,7 +331,20 @@ export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);
 
 export const WITHHELD = obj(
   {
-    address: RECORD_ADDRESS,
+    address: oneOf(
+      ...RECORD_ADDRESS.oneOf,
+      obj({
+        kind: constant('candidate-record'),
+        part: enumOf([
+          'diagnostics',
+          'modules',
+          'artifact',
+          'unconsumedChanges',
+          'undeclared',
+        ]),
+        index: int(0),
+      }),
+    ),
     code: str(BOUNDS.code),
     severity: enumOf(SEVERITIES),
     bytes: int(0),

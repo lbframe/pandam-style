@@ -203,6 +203,143 @@ test('publication retains its attestation while the consultation omits artifact 
   }
 });
 
+// Candidate workers replay the compiler graph of one qualified runtime.
+const candidateTest = process.version === 'v22.22.0' ? test : test.skip;
+
+async function simulate(tokenValue, input) {
+  const session = sharedFixture.openPublicSession({
+    projectId: 'diagnostic-privacy',
+  });
+  try {
+    const binding = await compiler.createAgentBinding({
+      session,
+      initialize: true,
+    });
+    const capability = binding.mintCapability({
+      grants: ['consult', 'simulate'],
+    });
+    const dispatch = (name, data) =>
+      binding.dispatch(request(name, data, { view: 'detail' }), { capability });
+    const definition = evaluateDefinitionText(
+      sharedFixture.sharedDefinitionPath,
+    );
+    if (tokenValue != null) {
+      definition.tokens.spacing.privacyProbe = {
+        value: tokenValue,
+        visibility: 'private',
+      };
+      definition.recipes.privacyProbe = {
+        visibility: 'private',
+        slots: ['secretSlot'],
+        base: { secretSlot: { display: 'block' } },
+      };
+    }
+    await session.applyChanges({
+      ...emptyMutation((await session.current()).revision),
+      definition,
+    });
+    const rev = (await session.current()).revision;
+    expect((await session.validate(rev)).ok).toBe(true);
+    const text = header + input;
+    const created = await dispatch('candidate.create', {
+      rev,
+      changes: [{ kind: 'create', path: file, text }],
+    });
+    expect(created.outcome).toBe('success');
+    const { candidateId, changeHash } = created.result.receipt;
+    const check = await dispatch('candidate.check', {
+      candidateId,
+      changeHash,
+    });
+    const parts = {};
+    for (const part of ['summary', 'diagnostics', 'modules', 'artifact']) {
+      parts[part] = await dispatch('candidate.read', { candidateId, part });
+      expect(parts[part].outcome).toBe('success');
+    }
+    const candidate = { created, check, parts };
+    // The owner's own answer for the same source.
+    fs.writeFileSync(sharedFixture.src(file), text);
+    await session.applyChanges(emptyMutation(rev));
+    const applied = await dispatch('check', {
+      rev: (await session.current()).revision,
+    });
+    return { candidate, owner: applied.result.document.diagnostics };
+  } finally {
+    await session.close();
+    fs.rmSync(sharedFixture.src(file), { force: true });
+  }
+}
+
+candidateTest.each([
+  ["export const s = create({ box: { padding: token('spacing.md') } });", 0],
+  [
+    "export const s = create({ box: { padding: token('spacing.privacyProbe') } });",
+    1,
+  ],
+  ['export const s = recipes.privacyProbe().secretSlot;', 1],
+])(
+  'whole candidate responses are independent of private declarations for %s',
+  async (source, diagnostics) => {
+    const { candidate: first } = await simulate('4px', source);
+    const { candidate: control } = await simulate('4px', source);
+    const { candidate: other } = await simulate('7px', source);
+    const { candidate: absent } = await simulate(null, source);
+    expect(first.check.result.counts).toMatchObject({
+      diagnostics,
+      artifacts: diagnostics === 0 ? 5 : 0,
+    });
+    expect(first.check.result.receipt.payloadDigest).toMatch(/^[a-f0-9]{64}$/);
+    for (const candidate of [control, other, absent])
+      expect(JSON.stringify(candidate)).toBe(JSON.stringify(first));
+    if (diagnostics === 0)
+      expect(JSON.stringify(first)).not.toMatch(/privacyProbe|secretSlot/);
+  },
+  60_000,
+);
+
+candidateTest.each([
+  "export const s = create({ box: { padding: token('spacing.privacyProbe') } });",
+  "export const s = create({ box: { color: token('spacing.md') } });",
+  "export const s = create({ box: { display: 'bad' } });",
+  "export const s = create({ box: { padding: { _nope: token('spacing.md') } } });",
+  'export const s = recipes.privacyProbe().secretSlot;',
+])(
+  'candidate diagnostics are the owner projection without revision handles for %s',
+  async (source) => {
+    const { candidate, owner } = await simulate('7px', source);
+    const { records } = candidate.parts.diagnostics.result;
+    expect(records).toHaveLength(1);
+    const withoutReference = (list) => {
+      if (list == null) return list;
+      const { domain, ...rest } = list;
+      expect(domain.kind).toBe('from-diagnostic');
+      return rest;
+    };
+    expect(records).toEqual(
+      owner.map(({ candidatesQuery, ...record }) => {
+        expect(candidatesQuery.method).toBe('diagnostics.candidates');
+        const domain = withoutReference(record.expected.domain);
+        const repairDomain = withoutReference(record.repair.expected.domain);
+        return {
+          ...record,
+          revision: null,
+          expected: { ...record.expected, domain },
+          repair: {
+            ...record.repair,
+            expected: { ...record.repair.expected, domain: repairDomain },
+          },
+          fixes: record.fixes.map((fix) =>
+            fix.candidates == null
+              ? fix
+              : { ...fix, candidates: withoutReference(fix.candidates) },
+          ),
+        };
+      }),
+    );
+  },
+  60_000,
+);
+
 test('N4: whole audit consultation envelopes agree over fixed files across accepted revisions and reopening', async () => {
   const fixture = openProject('valid');
   const auditDir = auditDirOf(fixture);

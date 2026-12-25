@@ -215,7 +215,7 @@ qualifiedTest(
       expect(candidate.probeResult).toEqual({
         ok: false,
         diagnostics: logicalCandidateDiagnostics(
-          canonicalProject.diagnostics,
+          canonicalProject.agentResult.diagnostics,
           project.fixture.project,
           fs.realpathSync.native(project.fixture.project),
         ),
