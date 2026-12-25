@@ -96,6 +96,20 @@ export const LANES = Object.freeze({
   '26.10.0': { required: false },
 });
 
+/**
+ * Why a lane is no attempt at its suite, or null when it is one. A lane whose
+ * rows failed ran: an experimental lane may do that. A lane whose runtime did
+ * not start, or that ran no row, says nothing about its Node version.
+ */
+export function laneNotRun({ node, runtimeNode, matrix, error }) {
+  const cause = error?.message ? `: ${error.message}` : '';
+  if (runtimeNode !== `v${node}`)
+    return `the runtime of the Node ${node} lane did not start${cause}`;
+  if (!matrix?.rows?.some((row) => ['PASS', 'FAIL'].includes(row?.status)))
+    return `the suite of the Node ${node} lane did not start, no row ran${cause}`;
+  return null;
+}
+
 export const sha256 = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
 
@@ -1860,7 +1874,11 @@ export class DevLane {
       ['--version'],
       'selected-runtime',
     );
-    assert.equal(version.code, 0);
+    assert.equal(
+      version.code,
+      0,
+      `${this.runtime} --version exited ${version.code}: ${version.text.trim()}`,
+    );
     this.run.report.runtimeNode = version.text.trim();
     this.run.report.orchestratorNode = process.version;
     await this.run.write(
@@ -5805,6 +5823,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       lane = new DevLane(run, runtime);
       secondary = new DevLane(oracle, runtime);
       await lane.initialize();
+      laneReport.runtimeNode = run.report.runtimeNode;
       await secondary.initialize();
       assert.equal(run.report.runtimeNode, 'v' + node);
       run.report.packedPackages = report.packages;
@@ -5907,7 +5926,11 @@ export async function main(arguments_ = process.argv.slice(2)) {
       await save();
     }
   }
-  // An experimental lane is recorded: it ran, and it decides no verdict.
+  // The failed rows of an experimental lane are recorded and decide no verdict.
+  // A lane that did not run fails its part, required or not.
+  report.notRun = [...report.lanes, ...report.experimentalCompatibility.lanes]
+    .map(laneNotRun)
+    .filter(Boolean);
   const requiredLanes = report.required ? 1 : 0;
   report.matrix = {
     pass:
@@ -5929,6 +5952,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
     })),
   };
   report.pass =
+    report.notRun.length === 0 &&
     report.matrix.pass &&
     report.strictProduction.pass &&
     report.lanes.every((lane) => lane.pass);
@@ -5947,6 +5971,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
       pass: report.pass,
       report: path.join(output, 'report.json'),
       rows: report.matrix.totalRows,
+      notRun: report.notRun,
     }) + '\n',
   );
   process.exitCode = report.pass ? 0 : 1;

@@ -118,7 +118,8 @@ installs a pinned one with the scripts in [`pms/ci-browser/`](pms/ci-browser/):
   [`build-image.sh`](pms/ci-browser/build-image.sh) builds a local image from
   the [`Dockerfile`](pms/ci-browser/Dockerfile): a digest-pinned Ubuntu 24.04
   base, the browser at `/opt/pms-ci-browser/chrome-linux64/chrome`, and the
-  packages the archive's own `deb.deps` file lists. The packages come from the
+  packages the archive's own `deb.deps` file lists, with the ones the
+  qualification scripts and the Node binaries need. The packages come from the
   Ubuntu archive and are not pinned.
 - The workflow steps that launch the browser start their shell through
   [`run.sh`](pms/ci-browser/run.sh), which runs it in that image as the runner
@@ -175,7 +176,12 @@ separate CI groups or one after the other in a local run:
 - `next-turbopack-node22`: the Turbopack lane on Node 22.22.0;
 - `next-turbopack-node24`: the Turbopack lane on Node 24.21.0;
 - `next-turbopack-node26`: the experimental lane on Node 26.10.0. It must run
-  and be recorded; its result never decides the verdict.
+  and be recorded; its failed rows never decide the verdict. The final job shows
+  them as a warning, and `next-qualification/report.json` lists them under
+  `turbopack.experimental`.
+
+A lane whose runtime does not start, or that runs no row, is not a result: its
+part fails, for the experimental lane too, and the join refuses it.
 
 Each part packs the delivered packages, installs them in its own external app
 and writes its own report. The `next-qualification` step runs

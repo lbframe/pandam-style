@@ -309,7 +309,7 @@ reviewedOverrides:
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 153ef3d24b4449e144f20fc505eab1b75c60e31a94712be439ed1c84733a069c
+        sha256: 2b81c78fd2c11aa752a61bb34665712896850be0806c292b44bea8c83c63b293
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
@@ -1669,7 +1669,7 @@ reviewedOverrides:
       - path: tools/pms/owner-runtime-watch.mjs
         sha256: ca9a6e608cfc2de17a4acaef679bfb6856454eb35cae37b0e74a6bd6e03d5603
       - path: tools/pms/owner-lifecycle.mjs
-        sha256: 69537808a8d31f715060ef017f47b1323c60d0d97cf6c8f59eeba1785d58e5cc
+        sha256: 3b765b8afeebfc6a1b3b3dc885342a296eebe3cab1853c000f8a098d29cd45ac
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
@@ -1690,7 +1690,7 @@ reviewedOverrides:
     reviewWhen: "When the definition marker, host process fixture or ownership witnesses change."
     evidence:
       - path: tools/pms/owner-lifecycle.mjs
-        sha256: 69537808a8d31f715060ef017f47b1323c60d0d97cf6c8f59eeba1785d58e5cc
+        sha256: 3b765b8afeebfc6a1b3b3dc885342a296eebe3cab1853c000f8a098d29cd45ac
       - path: tools/pms/owner-recovery-child.mjs
         sha256: f3b220c9a6cb9f3dc947fee8355ba42b7bcc6ef8cfed4eda0047b9b07a5348cc
   - fact: requirement-satisfaction
@@ -2646,7 +2646,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: 15691bd31f66f11dca8b12e5149f8b395dceee0ba826e6a9fdfaab940545875d
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: e5a1776157cb1206f1c8f1e2533411b9a8b3e4f100554cd35571c171fef6a13d
+        sha256: 5a8d96c0b79495e3d3432f5083776805a84c3ac3366f38450c7e5248580e874d
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: e8b94368a9041fa0ef936dc6ff643ae5ffb69db6f6f0b8c2ba7f98c81953eedf
       - path: packages/vite/test/owner-build-child.mjs
@@ -2659,7 +2659,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, output lease ownership, build or dev rollback or the process fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: e5a1776157cb1206f1c8f1e2533411b9a8b3e4f100554cd35571c171fef6a13d
+        sha256: 5a8d96c0b79495e3d3432f5083776805a84c3ac3366f38450c7e5248580e874d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -2668,7 +2668,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: e5a1776157cb1206f1c8f1e2533411b9a8b3e4f100554cd35571c171fef6a13d
+        sha256: 5a8d96c0b79495e3d3432f5083776805a84c3ac3366f38450c7e5248580e874d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -2677,7 +2677,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: e5a1776157cb1206f1c8f1e2533411b9a8b3e4f100554cd35571c171fef6a13d
+        sha256: 5a8d96c0b79495e3d3432f5083776805a84c3ac3366f38450c7e5248580e874d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types
@@ -3051,7 +3051,7 @@ reviewedOverrides:
     reviewWhen: "When the canonical verifier, delegated integrity implementation or cited section changes; re-review delegation, totals and failure paths before repinning."
     evidence:
       - path: verify-pms.sh
-        sha256: e80e99cc9ed22a068d058e8b0f7bda44d21ce7b5a9dc80231394a84d2a305402
+        sha256: 8ecfad888716df1f915a3d222162df3081ca7668f4d7ef17958fdc0c86b801bf
       - path: tools/pms/run-summary.js
         sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
