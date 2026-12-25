@@ -164,12 +164,15 @@ The selected page diagnostics below carry additive `cause`, `fixes`, `next`,
 `identity` and `relations` fields. The contract is selected by code and rule.
 Consumers can use `fixes` when present and treat a record without that field as
 a legacy diagnostic. `relations` is empty pending producer evidence for a causal
-edge. A structural identity names a bound import or module-scope recipe axis.
+edge. A structural identity names a bound import, a module-scope recipe axis,
+or a unique condition key in a module-scope `create()` or pattern initializer.
 Changing an import request changes its ID and preserves its site when the
 declared bindings stay the same. Changing a bound recipe axis changes the site.
-A position identity is evidence only for the same file text. A null identity
-carries no continuity claim. Compare within the owning project and consume the
-current record's fixes on every revision.
+A position identity is evidence only for the same file text. Unknown conditions
+in property maps, underscore blocks and pattern parameters include the public
+diagnostic subject in a position site, distinguishing entries at the same
+source location. A null identity carries no continuity claim. Compare within
+the owning project and consume the current record's fixes on every revision.
 
 `diagnostics.compare` accepts a caller-supplied baseline and returns one record
 per entry, in baseline order. Pass the original revision as `baseline.origin`.
@@ -182,18 +185,21 @@ design system, and unavailable evidence. A caller can page the
 comparison by resending the baseline with `page.offset` set to the returned
 `page.nextOffset`. The response never repeats the baseline entries.
 
-Consumer lookups give private and absent tokens the same diagnostic. Recipe
-provenance uses slots from public recipes only. Agent consultations use a null
-registry digest, and the `check` document uses a null artifact digest. Audit
-consultations expose availability, coverage and freshness status with null
-byte counts and digests. The materialization receipt retains its attestation
-under its own grant. Generated files and the CLI build report have their own
-publication contracts and still carry their artifact identities.
+Consumer lookups give private and absent tokens the same diagnostic, including
+`PMS_UNKNOWN_TOKEN` with rule `registry.tokens` for a residual `token()` call.
+Without a property, its `expected.domain` lists public tokens for discovery
+and its `use-declared-token` fix has placeholder applicability. Recipe
+provenance uses slots from public recipes only. For a current design system,
+agent consultations carry the revision's public `identities.discovery` and
+use a null registry digest. The agent's `check` document uses a null artifact
+digest. Audit consultations expose availability and coverage with null byte
+counts and digests. The materialization receipt retains its attestation under
+its own grant. Generated files and the CLI build report retain their artifact
+identities and are governed by host filesystem permissions.
 
-Unknown tokens and token-category mismatches in consumer files carry a
-placeholder repair and a discovery list of public tokens selected by the
-property's allowed categories. Use the same `expected` selector to page that
-list.
+A consumer token diagnostic that names a property carries a placeholder repair.
+Its discovery list uses the public tokens from the property's allowed
+categories. Use the `expected` selector to page either discovery list.
 
 For these consumer records a `placeholder` describes an edit whose content
 requires validation. Discovery is reported through `expected.domain`, with
@@ -204,6 +210,75 @@ can page both lists using `diagnostics.candidates` with
 revision. The legacy selector without `list` still selects a token category. The
 first fix supplies the compatibility `repair` and substitution prefix.
 Validation at a site grants no source-edit capability, and `autofix` stays null.
+
+For token discovery, the inline prefix takes the first entries by token name,
+up to 8 in compact and 32 in detail. `diagnostics.candidates` pages the full
+domain from offset 0. Without a property, it visits categories in lexical order.
+With a property, it visits the allowed categories in the property's domain order.
+Within each category, tokens follow declaration order. Condition fix domains
+use declaration order in both projections, with the same inline limits.
+
+The closed style-channel rule exposes `remove-the-channel` as a placeholder
+in both `imports` and `coverage`. Its target identifies the stylesheet request
+and loading form or the rejected JSX attribute. Attribute sites and stylesheet
+loads without bindings use position identities. An unverified JSX spread also
+uses a position identity. Its cause is ambiguous between composition and
+compiler capability. It offers the `spread-proven-props` placeholder without
+claiming a causal relation to another diagnostic.
+
+An unknown condition in a property map, underscore block or responsive pattern
+parameter carries the consumer file, role and local coverage. A unique authored
+key can yield a `condition` fix domain. Its candidates come from the public
+snapshot and must pass the applicable style or pattern checks and the target
+evaluation of the site's resulting CSS. For a responsive pattern parameter,
+the proof uses the substituted entry and its emitted condition branch. A
+neighboring error can remain after a valid substitution. A candidate may not
+overwrite an existing key or another declaration for the same CSS property
+under the same condition definition. For `create()`, the compiler compares
+property maps, underscore blocks and literal blocks beginning with `:`, `@`
+or `[` within the edited namespace. It treats arrays and token references as
+declaration values when identifying property maps. Different properties and
+namespaces can share a condition. For patterns, the comparison applies within
+the edited responsive parameter. An unresolved edit site gets a public
+discovery domain and a placeholder.
+An empty substitution domain makes the repair unavailable. An empty public
+vocabulary supports requesting an extension. Each `valid-choice` offers
+`choose-candidate` followed by `edit-source`. Unknown theme accesses using
+the same code guide theme discovery without contributing condition candidates.
+
+Pattern diagnostics use the `patterns.constrained-domain` rule and a closed
+`context.problem`. The producer emits public pattern and parameter names when
+known, otherwise null. Rejected names, scalar values and token contents are
+absent from the record. A named responsive condition appears only when the
+registry recognizes it. Position identities require the same file text.
+
+| Code | `context.problem` | `fixes[0].kind` | Discovery or edit |
+| --- | --- | --- | --- |
+| `PMS_UNKNOWN_PATTERN` | `unknown-pattern` | `use-declared-pattern` | Discover the compiler's public `pattern` IDs. The cause is ambiguous between composition and compiler capability. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `argument-count`, `spread-argument` | `use-static-pattern-arguments` | Phase `transform`. `expected.arguments` requires at most one static object and disallows spread. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `parameter-object` | `use-static-pattern-object` | Phase `patterns`. Supply the `static-object` in `expected.form`. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `unknown-parameter` | `use-declared-pattern-parameter` | Discover the pattern's public `pattern-parameter` names. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `parameter-value` | `use-pattern-parameter-domain` | Read the finite `pattern-value` domain. A verified literal substitution is a `valid-choice` in the fix domain. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `spacing-reference` | `use-spacing-token` | Discover public spacing tokens. The caller must choose the reference and establish its source binding. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `empty-condition-map` | `supply-pattern-parameter-value` | Supply a value or a nonempty named-condition map. |
+| `PMS_INVALID_PATTERN_PARAMETER` | `conflicting-base-entries` | `choose-pattern-base-entry` | Keep one intended base entry. |
+
+Parameter failures have an established composition cause. The author-side
+`patternStyles()` errors carry the same producer facts. Page discovery lists
+come from the revision's public snapshot. A missing pattern ID guides discovery
+because changing the pattern can change the layout contract. The spacing list
+does not validate a replacement token reference. An authored reference to a
+private or absent spacing token follows the same `PMS_UNKNOWN_TOKEN` path.
+
+For finite values, a unique direct literal at a resolvable key can yield
+`valid-choice`. The compiler lowers the whole edited call and checks the
+resulting CSS against the declared target policy. An occupied condition
+definition for the same responsive parameter blocks the offer. Indirect values
+and keys, conflicting declarations and a rejected target yield discovery with
+a placeholder. A separate diagnostic in the same file can survive a valid
+substitution. Dynamic inputs rejected by evaluation retain
+`PMS_NON_STATIC_VALUE`. The `fix` and `expected` selectors page the
+respective domains through the same revision-bound operation.
 
 Registry diagnostics in the `definition.tokens.*`, `definition.themes.*`,
 `definition.conditions.*` and `definition.recipes.*` families use the
@@ -243,6 +318,7 @@ incompatibility.
 | PMS_UNSUPPORTED_PROPERTY, PMS_UNSUPPORTED_PROPERTY_FORM                               | Supported property/longhand form; no arbitrary raw CSS escape. Since CE-02.1 the PMS_UNSUPPORTED_PROPERTY rule is `supported-properties.` followed by `unrecognized` (`context.admitted` lists the admitted properties), `not-admitted`, `alias`, `deprecated` or `platform-extension`, from the name's CE-00.1 disposition (`context.disposition`, `css`, `replacement`, `platform`). Recognition authorizes nothing: platform extensions are rejected under every target profile |
 | PMS_UNKNOWN_CONDITION                                                                 | Named declared condition; choose manifest condition                                                                                      |
 | PMS_INVALID_VARIANT_KEY, PMS_INVALID_VARIANT_VALUE                                    | Declared recipe axis/domain/defaults; choose generated selection                                                                         |
+| PMS_UNKNOWN_PATTERN, PMS_INVALID_PATTERN_PARAMETER                                   | Use the closed pattern problem and the revision's discovery or verified fix domain described above.                                       |
 | PMS_UNSUPPORTED_FEATURE, PMS_NON_STATIC_VALUE                                         | Capability/static expression required; retain false capability or replace unsupported expression                                         |
 | PMS_FORBIDDEN_IMPORT, PMS_FORBIDDEN_STYLE_CHANNEL, PMS_ROLE_VIOLATION                 | Import/channel/role boundary; remove forbidden source or correct author role; do not weaken closed policy                                |
 | PMS_UNVERIFIED_JSX_SPREAD, PMS_UNVERIFIED_PROPS_SOURCE, PMS_UNVERIFIED_PROVENANCE     | Identity proof required; repair not automatically applicable when provenance cannot be demonstrated                                      |
@@ -277,9 +353,48 @@ Coverage reports and build reports are separate, versioned documents; a
 reference to one does not imply that it has been materialized. No background
 work is implied by a result reference.
 
+`audit.read.evidence` returns the two anchored locations of a validated current
+revision. It reports public filesystem facts, `stale / revision-invalid` for
+a regular file on an invalid revision, and `indeterminate / private-evidence`
+where comparing a regular file requires private bytes. `audit.read` returns a
+global `unsupported-capability` with `PMS_OPERATION_UNSUPPORTED`, reason
+`private-evidence`, retry `never` and a null result if either location is
+indeterminate. Both consultation operations stop before byte comparison.
+Discover the additive operation on the current owner and stop if unavailable,
+including `invalid-input / unknown-operation` on targeted discovery. See
+[AG-06.1 N4](ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
+
 Additive optional context/extensions/new codes are allowed in v1. Consumers
 ignore unknown optional fields but reject unsupported document/schema versions.
 Removing mandatory fields or changing coordinate, `ok`, revision, or candidate
 semantics requires a new schema. Consumers must use structured fields rather
 than infer authority from message text, and compiler changes are checked against
 independent authored fixtures.
+
+### Agent envelope codes
+
+The SDK and machine CLI return the `pandamstyle-agent` v1 envelope. Read
+`outcome` and `failure.reason` to handle a failed operation, and use
+`failure.stage` and `failure.retry` for its stage and retry hint. The agent
+layer reports the codes below in `diagnostics[].code`, with `phase: "agent"`
+and `rule` formed from `agent.` and the outcome. A reason can vary within a
+code. The table gives representative reasons.
+
+| Code | Outcome | Meaning and example reasons |
+| --- | --- | --- |
+| `PMS_INVALID_REQUEST` | `invalid-input` | The request fails schema or limit checks, for example `schema-type` or `schema-enum`. A standalone open that cannot find its configuration or definition reports `config-not-found` at `bootstrap`. |
+| `PMS_UNKNOWN_OPERATION` | `invalid-input` | The registry handling the request has no entry for the name (`unknown-operation`). |
+| `PMS_OPERATION_UNSUPPORTED` | `unsupported-capability` | The requested operation or capability is unavailable, for example a registered operation with reason `planned` or a refusal with reason `protocol-version`. |
+| `PMS_ACCESS_DENIED` | `denied-access` | The agent layer refuses access, for example `missing-grant` when the caller lacks the grant required by the operation. |
+| `PMS_CANCELLED` | `cancelled` | Cancellation takes effect before the operation starts (`before-start`) or during `candidate.check` (`cancelled`). The envelope carries `retry: "same-request"`. |
+| `PMS_INTERNAL` | `internal-error` | The agent layer reports a fault, for example `unclassified` for an unexpected failure. The original exception message is omitted. |
+| `PMS_OWNER_REQUIRED` | `owner-required` | No owner can serve the live operation in the current binding, for example `owner-absent` or `owner-closed`. The envelope carries `retry: "after-refresh"`. |
+| `PMS_LIMIT_EXCEEDED` | `limit-exceeded` | The candidate operation reached a server limit. The envelope carries `retry: "same-request"` for `candidate-capacity` and `check-concurrency`, and `retry: "never"` for `time-limit`, `memory-limit`, `snapshot-limit` and `result-limit`. |
+| `PMS_CANDIDATE_REJECTED` | `constraint-violation` | The candidate failed validation (`candidate-invalid`) or the compiler could not check it completely (`candidate-incomplete`). The envelope carries `retry: "never"`. |
+| `PMS_CONFIG_LOAD` | `constraint-violation` | Standalone configuration loading fails at `bootstrap` with `config-threw`, `config-not-object` or `config-invalid`. |
+
+The [compiler diagnostic families](#stable-code-families-and-repairs) describe
+compiler and runtime rules. Compiler diagnostics carried in an agent envelope
+keep their original codes. For example, when a definition fails validation
+during bootstrap, `check` can report `PMS_INVALID_DEFINITION` in
+`result.document.diagnostics`.

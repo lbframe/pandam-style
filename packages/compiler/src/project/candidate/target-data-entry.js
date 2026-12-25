@@ -12,7 +12,10 @@ import { buildDesignSystem } from '../../design-system/registry/build-system.js'
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints.js';
 import { entityRecordsOf } from '../../design-system/semantics/projections.js';
 import { compileFile } from '../../frontend/babel/compile-file.js';
-import { buildDiagnosticsResult } from '../../protocol/diagnostics-result-v1.js';
+import {
+  buildDiagnosticsResult,
+  projectDiagnostics,
+} from '../../protocol/diagnostics-result-v1.js';
 import { verifyTargetProjection } from '../../targets/resolve.js';
 import { createProjectSession } from '../session/index.js';
 import { isLogicalPath, logicalPath } from './base.js';
@@ -71,7 +74,6 @@ function compareRepair(project, legacy, base, baseline, rootDir) {
 export function qualify(
   { base, captured, file, source, mode, includeOutputs, repairBaseline },
   readSource,
-  resultBytes = Infinity,
 ) {
   const config = decodeCandidateData(base.config);
   const { rootDir, targets, engineOptions } = config;
@@ -128,19 +130,17 @@ export function qualify(
     );
     try {
       project.applyChanges({ initial: true });
-      const { ok, diagnostics, agentResult } = project.validate();
-      const files = includeOutputs
-        ? (project._canonicalArtifactsForCurrentRevision()?.files ?? [])
+      const { ok } = project.validate();
+      const agentResult = project.agentResult();
+      const artifacts = includeOutputs
+        ? (project._canonicalArtifactsForCurrentRevision()?.files ?? []).map(
+            ({ kind, content }) => ({
+              kind,
+              bytes: Buffer.byteLength(content),
+              sha256: hashCandidateBytes(content),
+            }),
+          )
         : [];
-      const artifacts = files.map(({ kind, content }) => ({
-        kind,
-        bytes: Buffer.byteLength(content),
-        sha256: hashCandidateBytes(content),
-      }));
-      const encodedBytes = artifacts.reduce(
-        (size, artifact) => size + 4 * Math.ceil(artifact.bytes / 3),
-        0,
-      );
       const modules = includeOutputs
         ? project
             .fileStates()
@@ -176,24 +176,19 @@ export function qualify(
               ),
             }),
         diagnostics: logicalCandidateDiagnostics(
-          diagnostics,
+          projectDiagnostics(agentResult.diagnostics, null, {
+            rootDir,
+            repairDomain: (query) => project._repairDomain(query),
+            entities: () =>
+              entityRecordsOf(project._currentDesignSystemSnapshot()),
+            sourceDigestOf: (name) =>
+              project._consumerSourceDigest(path.resolve(rootDir, name)),
+          }),
           rootDir,
           fs.realpathSync.native(rootDir),
           base.babelTargets.failure?.lookupPaths,
         ),
-        ...(includeOutputs
-          ? {
-              artifacts,
-              modules,
-              ...(encodedBytes <= resultBytes
-                ? {
-                    artifactContents: files.map(({ content }) =>
-                      Buffer.from(content).toString('base64'),
-                    ),
-                  }
-                : {}),
-            }
-          : {}),
+        ...(includeOutputs ? { artifacts, modules } : {}),
       };
     } finally {
       project.close();

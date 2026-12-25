@@ -57,6 +57,10 @@ const REQUEST_FRAME = obj(
   ['protocolVersion', 'operation'],
 );
 
+export const REQUEST_FRAME_FIELDS = Object.freeze(
+  Object.keys(REQUEST_FRAME.properties),
+);
+
 const VOCABULARIES = Object.freeze({
   grants: [...GRANTS],
   effects: [...EFFECT_KINDS],
@@ -65,7 +69,7 @@ const VOCABULARIES = Object.freeze({
   retry: [...RETRY_HINTS],
 });
 
-function requestError(reason, context = {}) {
+export function requestError(reason, context = {}) {
   return new AgentError({
     outcome: 'invalid-input',
     code: AgentCodes.INVALID_REQUEST,

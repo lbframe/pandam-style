@@ -19,13 +19,30 @@ import { REGISTRY } from './registry.js';
 import { stringBytes } from './schema.js';
 import { BOUNDS } from './schemas.js';
 
-const repairOwners = new WeakMap();
+const sourceAuthorities = new WeakMap();
+
+export function sourceMutationDenial(binding, session, capability) {
+  const authority = sourceAuthorities.get(binding);
+  if (authority == null || authority.session !== session)
+    return 'foreign-binding';
+  // Dispatch can still report a bootstrap failure using its binding key.
+  // That key confers no authority for a private source mutation.
+  if (authority.bootstrapFailed) return 'revoked';
+  return capabilityDenial(capability, authority.key, 'mutate-sources');
+}
+
+// The owner's candidate table keeps one scope for each binding.
+export function candidateScopeOf(binding) {
+  return sourceAuthorities.get(binding)?.candidateScope;
+}
 
 // For the private apply consumer. Resolve synchronously inside its owner
 // step, and observe dependencies afresh while its storage lease is held.
 export function checkedRepairSource(session, binding) {
-  const owner = repairOwners.get(binding);
-  return owner != null && owner.session === session ? owner.source : null;
+  const authority = sourceAuthorities.get(binding);
+  return authority != null && authority.session === session
+    ? authority.repairSource
+    : null;
 }
 
 export async function retainCheckedRepair(
@@ -34,10 +51,10 @@ export async function retainCheckedRepair(
   check,
   options,
 ) {
-  const owner = repairOwners.get(binding);
-  if (owner == null)
+  const authority = sourceAuthorities.get(binding);
+  if (authority == null)
     return { status: 'unavailable', reason: 'foreign-binding' };
-  return owner.retain(candidateId, check, options);
+  return authority.retainRepair(candidateId, check, options);
 }
 
 /**
@@ -141,9 +158,12 @@ export async function createAgentBinding({
     paths: () => ({ rootDir: paths.rootDir, outDir: paths.outDir }),
     revoked: () => key.revoked(),
   });
-  repairOwners.set(binding, {
+  sourceAuthorities.set(binding, {
     session,
-    source: Object.freeze({
+    key,
+    candidateScope,
+    bootstrapFailed: bootstrap != null,
+    repairSource: Object.freeze({
       resolveCandidate: (id) =>
         hooks.candidateRetained(
           (manager, revision) =>
@@ -156,17 +176,27 @@ export async function createAgentBinding({
         return key.revoked() ? null : (current?.digest ?? null);
       },
     }),
-    async retain(id, check, { capability, signal }) {
+    async retainRepair(id, check, { capability, signal }) {
       function authorize() {
         const denial = capabilityDenial(capability, key, 'simulate');
         if (denial != null) throw new CandidateInputError(denial);
         if (signal?.aborted) throw new CandidateInputError('cancelled');
       }
       try {
-        const { value: step } = await hooks.candidateStart(authorize, (owner) =>
-          owner
-            .manager(candidateScope.createManager)
-            .startPromotion(id, candidateScope, check, owner.revision, signal),
+        const { value: step } = await hooks.candidateStart(
+          authorize,
+          (owner) => {
+            const manager = owner.manager(candidateScope, false);
+            if (manager == null)
+              throw new CandidateInputError('unknown-candidate');
+            return manager.startPromotion(
+              id,
+              candidateScope,
+              check,
+              owner.revision,
+              signal,
+            );
+          },
         );
         const identity = await step.pending;
         const { value } = await hooks.candidateStart(authorize, (owner) =>

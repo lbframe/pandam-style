@@ -64,6 +64,8 @@ function fixture() {
   );
   owner.revision = revision;
   owner.validatedRevision = revision;
+  // The fake Project Service below represents an initialized owner.
+  owner.state = 'committed';
   owner.project = {
     async current() {
       return { revision };
@@ -171,7 +173,7 @@ test('webpack commits a single generated set for repeated successful compilation
   const item = fixture();
   t.after(async () => {
     item.owner.compilers.clear();
-    item.owner.closed = true;
+    item.owner.state = 'closed';
     item.owner.watcher.close();
     await item.owner.project.close();
     fs.rmSync(item.root, { recursive: true, force: true });
@@ -216,7 +218,7 @@ test('webpack app-router nested layouts receive the generated PandamStyle styles
   const item = fixture();
   t.after(async () => {
     item.owner.compilers.clear();
-    item.owner.closed = true;
+    item.owner.state = 'closed';
     item.owner.watcher.close();
     await item.owner.project.close();
     fs.rmSync(item.root, { recursive: true, force: true });

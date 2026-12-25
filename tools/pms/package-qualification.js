@@ -24,6 +24,12 @@ const { builtinModules } = require('node:module');
 const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 const { qualifyProductionTree } = require('./optional-orphans.js');
+const {
+  hasOverlayMarker,
+  inventoryRows,
+  overlayFiles,
+  recordViteSurfaces,
+} = require('./packed-surface.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
@@ -49,14 +55,45 @@ const EXPECTED = {
       'lib/config.mjs',
       'lib/host.mjs',
       'lib/agent.mjs',
+      'lib/agent-client.mjs',
       'lib/cli.mjs',
+      'lib/candidate-compiler-load-worker.mjs',
+      'lib/candidate-target-data-entry.mjs',
+      'lib/compat-data.v1.json',
+      'lib/recognized-properties.v1.json',
       'bin/pms-build.js',
       'types/index.d.ts',
       'types/config.d.ts',
       'types/host.d.ts',
       'types/agent.d.ts',
+      'types/agent-client.d.ts',
+      'types/agent-operations.d.ts',
     ],
-    exports: ['.', './config', './host', './agent', './package.json'],
+    exports: [
+      '.',
+      './config',
+      './host',
+      './agent',
+      './agent/client',
+      './package.json',
+    ],
+  },
+  '@pandamstyle/agent': {
+    directory: path.join(REPO, 'packages/agent'),
+    slug: 'agent',
+    allowedFiles:
+      /^(?:package\.json|README\.md|LICENSE|bin\/pandamstyle-agent\.js|lib\/transport-fallback\.js|src\/(?:cli|invocation|run|stage)\.js|reference\/operations\.json)$/,
+    requiredFiles: [
+      'README.md',
+      'bin/pandamstyle-agent.js',
+      'lib/transport-fallback.js',
+      'src/cli.js',
+      'src/invocation.js',
+      'src/run.js',
+      'src/stage.js',
+      'reference/operations.json',
+    ],
+    exports: ['./package.json'],
   },
   '@pandamstyle/vite': {
     directory: path.join(REPO, 'packages/vite'),
@@ -70,13 +107,14 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/next'),
     slug: 'next',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|cli|coordinator|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
       'src/index.js',
       'src/state.js',
       'src/react-compiler-contract.js',
       'src/adapter.js',
+      'src/agent-options.js',
       'src/loader.cjs',
       'src/cli.js',
       'src/coordinator.js',
@@ -118,7 +156,7 @@ const TOOL_VERSIONS = {
 };
 const DONOR_RE = /^@(stylexjs|pandacss)\//;
 const BUNDLE_FORBIDDEN_RE =
-  /@pandamstyle\/(?:compiler|vite|next|rsbuild)|@babel\/|@stylexjs\/|@pandacss\//;
+  /@pandamstyle\/(?:agent|compiler|vite|next|rsbuild)|@babel\/|@stylexjs\/|@pandacss\//;
 
 function sha256(bytes) {
   return crypto.createHash('sha256').update(bytes).digest('hex');
@@ -147,6 +185,7 @@ function invoke(command, args, options = {}) {
     env: safeEnv(options.env),
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
+    timeout: options.timeout,
     windowsHide: true,
   });
   const durationMs = Number((performance.now() - started).toFixed(3));
@@ -351,6 +390,7 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
   const allowedPandamStyle = {
     '@pandamstyle/core': [],
     '@pandamstyle/compiler': ['@pandamstyle/core'],
+    '@pandamstyle/agent': ['@pandamstyle/compiler'],
     '@pandamstyle/vite': ['@pandamstyle/compiler'],
     '@pandamstyle/next': ['@pandamstyle/compiler'],
     '@pandamstyle/rsbuild': ['@pandamstyle/compiler'],
@@ -378,6 +418,8 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
   }
   if (name === '@pandamstyle/core') {
     assert.deepEqual(dependencies, {});
+    assert.deepEqual(peerDependencies, {});
+    assert.deepEqual(optionalDependencies, {});
     assert.equal(manifest.sideEffects, false);
     assert.equal(manifest.engines?.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
     assert.equal(manifest.exports['.'].import, './src/index.js');
@@ -390,10 +432,28 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
     assert.equal(manifest.exports['./host'].import, './lib/host.mjs');
     assert.equal(manifest.exports['./agent'].import, './lib/agent.mjs');
     assert.equal(manifest.exports['./agent'].types, './types/agent.d.ts');
+    assert.equal(
+      manifest.exports['./agent/client'].import,
+      './lib/agent-client.mjs',
+    );
+    assert.equal(
+      manifest.exports['./agent/client'].types,
+      './types/agent-client.d.ts',
+    );
     assert.equal(manifest.bin?.['pms-build'], './bin/pms-build.js');
     assert(!Object.hasOwn(dependencies, '@pandamstyle/vite'));
     assert(!Object.hasOwn(dependencies, '@pandamstyle/next'));
     assert(!Object.hasOwn(dependencies, '@pandamstyle/rsbuild'));
+  } else if (name === '@pandamstyle/agent') {
+    assert.equal(manifest.engines?.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
+    assert.deepEqual(dependencies, {
+      '@pandamstyle/compiler': PACKAGE_VERSION,
+    });
+    assert.deepEqual(peerDependencies, {});
+    assert.deepEqual(optionalDependencies, {});
+    assert.deepEqual(manifest.bin, {
+      'pandamstyle-agent': './bin/pandamstyle-agent.js',
+    });
   } else if (name === '@pandamstyle/vite' || name === '@pandamstyle/rsbuild') {
     assert.equal(manifest.engines?.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
     assert.equal(manifest.sideEffects, false);
@@ -485,7 +545,7 @@ function assertTarballContents(name, inventory) {
   }
   for (const file of [
     'LICENSE',
-    'ATTRIBUTIONS.md',
+    ...(name === '@pandamstyle/agent' ? [] : ['ATTRIBUTIONS.md']),
     ...descriptor.requiredFiles,
   ])
     assert(
@@ -585,8 +645,7 @@ function resolveInstalledPackage(parentDir, name) {
   }
 }
 
-function installedDependencyGraph(consumerDir) {
-  const roots = Object.keys(EXPECTED);
+function installedDependencyGraph(consumerDir, roots) {
   const visited = new Map();
   const queue = roots.map((name) => ({
     name,
@@ -814,6 +873,9 @@ import type {
 } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
 import type { ArtifactResult, HostBridge } from '@pandamstyle/compiler/host';
+import type { CheckOutput as OwnerCheckOutput } from '@pandamstyle/compiler/agent';
+import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
+import type { CheckOutput } from '@pandamstyle/compiler/agent/client';
 import type { GeneratedArtifactSet } from '@pandamstyle/compiler';
 import { pandamstyle } from '@pandamstyle/vite';
 import type { PandamStyleOptions } from '@pandamstyle/vite';
@@ -868,6 +930,10 @@ const config: ProjectConfig = {
   acceptedSnapshotRetention: { maxSnapshots: 2, maxBytes: 1048576, maxPins: 4 },
 };
 declare const session: ProjectSession;
+export const adoptCheck = (output: OwnerCheckOutput): CheckOutput => output;
+const workspace = createWorkspaceBinding({ projectDir: '/external-consumer' });
+const status = workspace.dispatch({ protocolVersion: AGENT_PROTOCOL_VERSION, operation: 'session.status' });
+void status;
 const revision: RevisionIdentity = { projectId: 'p', sessionId: 's', revisionId: 1 };
 const mutation: MutationTransaction = {
   baseRevision: revision,
@@ -1348,8 +1414,12 @@ function assertBrowserSafety(consumerDir, unpackedPackages) {
   return { pass: true, inspected };
 }
 
-function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
-  const packages = installedDependencyGraph(consumerDir);
+function assertNoRepositoryLeak(
+  consumerDir,
+  repositoryRoot,
+  roots = Object.keys(EXPECTED),
+) {
+  const packages = installedDependencyGraph(consumerDir, roots);
   assert.deepEqual(
     packages.missing,
     [],
@@ -1386,7 +1456,7 @@ function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
     [],
     'installed production graph contains local/workspace dependency specs',
   );
-  for (const name of Object.keys(EXPECTED)) {
+  for (const name of roots) {
     const installed = resolveInstalledPackage(consumerDir, name);
     assert(installed, `${name} is not installed`);
     assert(
@@ -1403,10 +1473,7 @@ function assertNoRepositoryLeak(consumerDir, repositoryRoot) {
     workspaceFileReferences: workspaceSpecs,
     repositoryPathLeakage: leakedPaths,
     installedPandamStyleRealpaths: Object.fromEntries(
-      Object.keys(EXPECTED).map((name) => [
-        name,
-        resolveInstalledPackage(consumerDir, name),
-      ]),
+      roots.map((name) => [name, resolveInstalledPackage(consumerDir, name)]),
     ),
   };
 }
@@ -1575,6 +1642,45 @@ function runCliMatrix(consumerDir, minimumNodePath) {
     0,
     `Node 22 minimum CLI build failed:\n${minimumNode.stderr || minimumNode.stdout}`,
   );
+  const agentBin = path.join(
+    consumerDir,
+    'node_modules/.bin/pandamstyle-agent',
+  );
+  const agentRuntime = fs.mkdtempSync(
+    path.join(path.dirname(consumerDir), 'agent-runtime-'),
+  );
+  // The standalone workspace probes the Linux owner bridge before opening.
+  const agentOperation =
+    process.platform === 'linux' ? 'check' : 'protocol.operations';
+  const agentArgs =
+    agentOperation === 'check'
+      ? [
+          '--owner',
+          'standalone',
+          '--rev',
+          'session',
+          '--session-input',
+          JSON.stringify({
+            config: 'pandamstyle.config.mjs',
+            mode: 'standalone',
+          }),
+        ]
+      : ['--input', '{"names":["check"]}'];
+  const check = requireSuccess(
+    minimumNodePath,
+    [agentBin, agentOperation, ...agentArgs],
+    { cwd: consumerDir, env: { XDG_RUNTIME_DIR: agentRuntime } },
+  );
+  assert.equal(check.stderr, '');
+  assert.match(check.stdout, /^[^\n]+\n$/);
+  const agentEnvelope = JSON.parse(check.stdout);
+  assert.equal(agentEnvelope.operation, agentOperation);
+  assert.equal(agentEnvelope.outcome, 'success');
+  if (agentOperation === 'check')
+    assert.deepEqual(
+      agentEnvelope.result.document.revision,
+      agentEnvelope.identities.revision,
+    );
   return {
     binary: 'node_modules/.bin/pms-build',
     successfulBuild: 'passed',
@@ -1589,6 +1695,7 @@ function runCliMatrix(consumerDir, minimumNodePath) {
     invalidConfigExitCode: invalidConfig.status,
     cleanOutputAndRecovery: 'passed',
     minimumNodeCli: 'passed',
+    minimumNodeAgentCli: 'passed',
     canonicalFiles: canonicalNames,
     canonicalDigests: firstArtifacts,
   };
@@ -2078,7 +2185,12 @@ function licenseAndProvenanceReport(packages) {
   };
 }
 
-function runVitePackageChecks(consumerDir, packages, commandLog) {
+function runVitePackageChecks(
+  consumerDir,
+  packages,
+  commandLog,
+  packedSurface = false,
+) {
   const source = fs.readFileSync(
     path.join(packages['@pandamstyle/vite'].first.packageDir, 'src/index.js'),
     'utf8',
@@ -2087,15 +2199,16 @@ function runVitePackageChecks(consumerDir, packages, commandLog) {
   const compilerImports = imports.filter((item) =>
     item.startsWith('@pandamstyle/compiler'),
   );
+  const publicCompilerImports = [
+    '@pandamstyle/compiler',
+    '@pandamstyle/compiler/agent',
+    '@pandamstyle/compiler/host',
+  ];
   const privateCompilerImports = compilerImports.filter(
-    (item) =>
-      !['@pandamstyle/compiler', '@pandamstyle/compiler/host'].includes(item),
+    (item) => !publicCompilerImports.includes(item),
   );
   assert.deepEqual(privateCompilerImports, []);
-  assert.deepEqual([...new Set(compilerImports)].sort(), [
-    '@pandamstyle/compiler',
-    '@pandamstyle/compiler/host',
-  ]);
+  assert.deepEqual([...new Set(compilerImports)].sort(), publicCompilerImports);
   const upstream = readJson(
     path.join(consumerDir, 'node_modules/vite/package.json'),
   );
@@ -2118,10 +2231,16 @@ function runVitePackageChecks(consumerDir, packages, commandLog) {
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import * as agent from '@pandamstyle/compiler/agent';
 import * as adapter from '@pandamstyle/vite';
 import definition from './design-system.mjs';
 assert.deepEqual(Object.keys(adapter).sort(), ['default', 'pandamstyle']);
 assert.equal(adapter.default, adapter.pandamstyle);
+assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
+assert.equal(typeof agent.startOwnerBridge, 'function');
+for (const specifier of ['@pandamstyle/compiler/lib/agent.mjs', '@pandamstyle/compiler/agent/internal']) {
+  await assert.rejects(import(specifier), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
+}
 const root = path.join(process.cwd(), 'vite-app');
 const options = { definition, roots: ['./src'], outDir: './generated', designSystemFile: 'design.js' };
 const plugin = adapter.pandamstyle(options);
@@ -2129,9 +2248,10 @@ assert.equal(typeof plugin, 'object');
 await assert.rejects(import('@pandamstyle/vite/src/index.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
 const require = createRequire(import.meta.url);
 const realpath = fs.realpathSync(path.dirname(require.resolve('@pandamstyle/vite/package.json')));
+let client;
 {
   const { createServer, build } = await import('vite');
-  const config = { root, configFile: false, logLevel: 'silent', plugins: [adapter.pandamstyle(options)], server: { port: 0, host: '127.0.0.1' }, build: { outDir: './dist' } };
+  const config = { root, configFile: false, logLevel: 'silent', plugins: [plugin], server: { port: 0, host: '127.0.0.1' }, build: { outDir: './dist' } };
   const server = await createServer(config);
   try {
     await server.listen();
@@ -2142,32 +2262,58 @@ const realpath = fs.realpathSync(path.dirname(require.resolve('@pandamstyle/vite
     assert.equal(response.status, 200);
     await response.text();
     await server.waitForRequestsIdle();
+    if (process.argv.includes('--packed-surface')) {
+      const id = plugin.resolveId('virtual:pandamstyle/client');
+      assert(id, 'Vite client did not resolve');
+      const source = await plugin.load(id);
+      assert(typeof source === 'string' && source.length > 0, 'Vite client source is missing');
+      // Run the delivered module with only the DOM and Vite HMR calls it needs.
+      const harness = [
+        'const handlers = new Map();',
+        'const link = { href: "" };',
+        'let accepted = false;',
+        'let selector;',
+        'const document = { querySelector(value) { selector = value; return link; } };',
+        'import.meta.hot = { accept() { accepted = true; }, on(event, handler) { handlers.set(event, handler); } };',
+      ].join('\n');
+      const exercise = [
+        'const beforeHref = link.href;',
+        'handlers.get("pandamstyle:css-update")?.({ revision: { sessionId: "ag-13.3", revisionId: 7 } });',
+        'export default { accepted, selector, beforeHref, afterHref: link.href, listeners: [...handlers.keys()] };',
+      ].join('\n');
+      const moduleUrl = 'data:text/javascript;base64,' + Buffer.from([harness, source, exercise].join('\n')).toString('base64');
+      client = { source, ...(await import(moduleUrl)).default };
+    }
   } finally { await server.close(); }
   await build({ ...config, plugins: [adapter.pandamstyle(options)] });
   for (const file of ['design.js', 'design.d.ts', 'manifest.json', 'styles.css', 'artifacts.json']) assert(fs.existsSync(path.join(root, 'generated', file)));
-  console.log(JSON.stringify({ node: process.version, import: 'passed', construction: 'passed', realpath, privateSubpath: 'rejected', integrationSupported: true, dev: 'passed', transform: 'passed', production: 'passed', canonicalSet: 'passed' }));
+  console.log(JSON.stringify({ node: process.version, import: 'passed', agentImport: 'passed', privateCompilerSubpaths: 'rejected', construction: 'passed', realpath, privateSubpath: 'rejected', integrationSupported: true, dev: 'passed', transform: 'passed', production: 'passed', canonicalSet: 'passed', client }));
 }
 `,
   );
-  const runtimes = [
-    {
-      binary: path.join(consumerDir, 'node_modules/node/bin/node'),
-      expected: 'v22.12.0',
-    },
-    {
-      binary: path.join(consumerDir, 'node_modules/node24/bin/node'),
-      expected: 'v24.21.0',
-    },
-    { binary: process.execPath, expected: 'v22.22.0' },
-  ];
+  const runtimes = packedSurface
+    ? [{ binary: process.execPath, expected: process.version }]
+    : [
+        {
+          binary: path.join(consumerDir, 'node_modules/node/bin/node'),
+          expected: 'v22.12.0',
+        },
+        {
+          binary: path.join(consumerDir, 'node_modules/node24/bin/node'),
+          expected: 'v24.21.0',
+        },
+        { binary: process.execPath, expected: 'v22.22.0' },
+      ];
   const matrix = runtimes.map((runtime) => {
     assert.equal(
       requireSuccess(runtime.binary, ['--version']).stdout.trim(),
       runtime.expected,
     );
-    const result = requireSuccess(runtime.binary, [script], {
-      cwd: consumerDir,
-    });
+    const result = requireSuccess(
+      runtime.binary,
+      packedSurface ? [script, '--packed-surface'] : [script],
+      { cwd: consumerDir },
+    );
     commandLog.push({
       name: `external-vite-${runtime.expected}`,
       exitCode: 0,
@@ -2202,6 +2348,7 @@ function runRsbuildPackageChecks(consumerDir, packages, commandLog) {
   );
   assert.deepEqual([...new Set(compilerImports)].sort(), [
     '@pandamstyle/compiler',
+    '@pandamstyle/compiler/agent',
     '@pandamstyle/compiler/host',
   ]);
   assert(!/__internal|@rspack\/core\/|@rsbuild\/core\//.test(source));
@@ -2364,7 +2511,8 @@ function runNextPackageChecks(consumerDir, packages, commandLog) {
   const privateCompilerImports = imports.filter(
     (specifier) =>
       specifier.startsWith('@pandamstyle/compiler/') &&
-      specifier !== '@pandamstyle/compiler/host',
+      specifier !== '@pandamstyle/compiler/host' &&
+      specifier !== '@pandamstyle/compiler/agent',
   );
   assert.deepEqual(privateCompilerImports, []);
   assert(
@@ -2383,14 +2531,19 @@ assert.equal(typeof withPandamStyle(options), 'function');
 assert.throws(() => withPandamStyle({ ...options, backend: 'turbopack' }), error => error.code === 'PMS_UNSUPPORTED_FEATURE' && error.message.includes('TURBOPACK-DEV-SETTLEMENT'));
 assert.throws(() => withPandamStyle({ ...options, backend: undefined }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
 assert.throws(() => withPandamStyle({ ...options, publicationMode: 'semantic-dev' }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
-assert.equal(typeof withPandamStyle({ ...options, backend: 'turbopack', publicationMode: 'semantic-dev' }), 'function');
+const turbopack = { ...options, backend: 'turbopack', publicationMode: 'semantic-dev' };
+assert.equal(typeof withPandamStyle({ ...turbopack, agent: { grants: ['consult'] } }), 'function');
+assert.throws(() => withPandamStyle({ ...turbopack, agent: { grants: ['publish'] } }), error => error.code === 'PMS_UNSUPPORTED_FEATURE');
 const config = await withPandamStyle(options)(async () => ({ images: { unoptimized: true }, reactCompiler: false }))('phase-production-server', {});
 assert.equal(config.images.unoptimized, true);
 assert.equal(config.reactCompiler, false);
+assert.equal(typeof (await import('@pandamstyle/compiler/agent')).startOwnerBridge, 'function');
+await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 await import('@pandamstyle/next/loader');
 await import('@pandamstyle/next/adapter');
 assert.equal(typeof (await import('@pandamstyle/next/turbopack-loader')).default, 'function');
 await assert.rejects(import('@pandamstyle/next/src/state.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
+await assert.rejects(import('@pandamstyle/next/src/agent-options.js'), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');
 `,
   );
   const result = requireSuccess(process.execPath, [smoke], {
@@ -2447,7 +2600,7 @@ async function runExternalConsumer(
   commandLog.push({
     name: 'external-install-tarballs',
     command:
-      'npm install <core.tgz> <compiler.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
+      'npm install <core.tgz> <compiler.tgz> <agent.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
     exitCode: 0,
     durationMs: install.durationMs,
   });
@@ -2631,7 +2784,7 @@ async function runExternalConsumer(
     },
     install: {
       command:
-        'npm install <core.tgz> <compiler.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
+        'npm install <core.tgz> <compiler.tgz> <agent.tgz> <vite.tgz> <next.tgz> <rsbuild.tgz> vite@8.3.1 next@16.3.8 @rsbuild/core@2.2.11 @rspack/core@2.2.8 react@19.3.0 react-dom@19.3.0',
       status: 'passed',
       externalConsumer: consumerDir,
       packageJson: packageRoot,
@@ -2707,9 +2860,98 @@ async function withPackageSourcesUnavailable(scratchRoot, callback) {
   }
 }
 
+async function qualifyPackedSurface(report, scratchRoot, consumerDir) {
+  const inventoryPath = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
+  const inventoryBytes = fs.readFileSync(path.join(REPO, inventoryPath));
+  report.inventory = { path: inventoryPath, sha256: sha256(inventoryBytes) };
+  report.rows = inventoryRows(JSON.parse(inventoryBytes));
+
+  buildCompiler(report.commandLog);
+  const names = [
+    '@pandamstyle/core',
+    '@pandamstyle/compiler',
+    '@pandamstyle/vite',
+  ];
+  const packages = {};
+  for (const name of names) {
+    const first = packOne(
+      name,
+      path.join(scratchRoot, 'tarballs', EXPECTED[name].slug),
+      'first',
+      report.commandLog,
+    );
+    packages[name] = { first };
+    const evidence = {
+      archiveSha256: sha256(fs.readFileSync(first.archive)),
+      npmPack: first.packReport,
+    };
+    report.packages[name] = evidence;
+    assertTarballContents(name, first.inventory);
+    evidence.manifest = packageManifestAudit(
+      name,
+      first.manifest,
+      first.packageDir,
+    );
+  }
+  const viteName = '@pandamstyle/vite';
+  const packedOverlayFiles = overlayFiles(packages[viteName].first);
+  externalFixtureFiles(consumerDir);
+  const archives = names.map((name) => packages[name].first.archive);
+  const vite = await withPackageSourcesUnavailable(scratchRoot, () => {
+    const install = requireSuccess(
+      'npm',
+      ['install', '--ignore-scripts', '--no-audit', '--no-fund', ...archives],
+      { cwd: consumerDir },
+    );
+    report.commandLog.push({
+      name: 'external-install-packed-surface',
+      command:
+        'npm install --ignore-scripts --no-audit --no-fund <core.tgz> <compiler.tgz> <vite.tgz>',
+      exitCode: 0,
+      durationMs: install.durationMs,
+    });
+    const graph = assertNoRepositoryLeak(consumerDir, REPO, names);
+    for (const name of names) {
+      const { first } = packages[name];
+      assert.equal(
+        sha256(fs.readFileSync(first.archive)),
+        report.packages[name].archiveSha256,
+        `${name} archive changed during qualification`,
+      );
+      const installedFiles = fileInventory(
+        graph.installedPandamStyleRealpaths[name],
+      ).filter(({ path: file }) => !file.startsWith('node_modules/'));
+      assert.deepEqual(
+        installedFiles,
+        first.inventory,
+        `${name} installed files differ from the archive`,
+      );
+    }
+    report.installedDependencyGraph = graph;
+    return runVitePackageChecks(consumerDir, packages, report.commandLog, true);
+  });
+  const { client, ...runtime } = vite.matrix[0];
+  assert(client?.source, 'missing observation from the installed Vite client');
+  const { source, ...behavior } = client;
+  report.observations = {
+    viteClient: {
+      ...behavior,
+      runtime,
+      package: viteName,
+      archiveSha256: report.packages[viteName].archiveSha256,
+      clientSha256: sha256(source),
+      packedOverlayFiles,
+      clientOverlayMarker: hasOverlayMarker(source),
+    },
+  };
+  recordViteSurfaces(report.rows, report.observations.viteClient);
+}
+
 async function main() {
+  const packedSurface = process.argv[2] === '--packed-surface';
   const output = path.resolve(
-    process.argv[2] ??
+    process.argv[packedSurface ? 3 : 2] ??
+      (packedSurface ? 'out-pandamstyle/packed-surface' : undefined) ??
       process.env.PMS_PACKAGE_QUALIFICATION_OUT ??
       'evidence/phase-8-9-checkpoint/package-qualification',
   );
@@ -2729,7 +2971,9 @@ async function main() {
   fs.mkdirSync(tarballsRoot, { recursive: true });
   fs.mkdirSync(consumerDir, { recursive: true });
   const report = {
-    documentKind: 'pandamstyle-standalone-package-qualification-v1',
+    documentKind: packedSurface
+      ? 'pandamstyle-packed-surface-slice-v1'
+      : 'pandamstyle-standalone-package-qualification-v1',
     testedCommit,
     testedTree,
     startedAt: new Date().toISOString(),
@@ -2749,6 +2993,26 @@ async function main() {
           Number(process.versions.node.split('.')[1]) >= 12),
       `qualification tooling requires Node 22.12+, 24 or experimental 26 (found ${process.version})`,
     );
+    if (packedSurface) {
+      report.closure = 'open';
+      report.publication = 'blocked';
+      report.openInputs = [
+        'Remaining removals and replacements in #32',
+        'Complete inventory coverage, including unresolved decisions and migration',
+        'Final release-candidate tarballs and qualification against their exact hashes',
+      ];
+      report.workspaceDirty = Boolean(
+        requireSuccess('git', ['status', '--porcelain']).stdout.trim(),
+      );
+      await qualifyPackedSurface(report, scratchRoot, consumerDir);
+      report.status = 'passed';
+      report.completedAt = new Date().toISOString();
+      writeJson(reportPath, report);
+      process.stdout.write(
+        'packed surface slice: PASS (AG-13.3 closure open)\n',
+      );
+      return;
+    }
     buildCompiler(commandLog);
 
     const packages = {};
@@ -2886,7 +3150,16 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  process.stderr.write(`${error?.stack ?? error}\n`);
-  process.exitCode = 1;
-});
+module.exports = {
+  assertNoRepositoryLeak,
+  assertTarballContents,
+  packOne,
+  requireSuccess,
+};
+
+if (require.main === module) {
+  main().catch((error) => {
+    process.stderr.write(`${error?.stack ?? error}\n`);
+    process.exitCode = 1;
+  });
+}

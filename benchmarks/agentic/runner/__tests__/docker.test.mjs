@@ -286,6 +286,13 @@ function recordResources(ex) {
   return resources;
 }
 
+// Channel-audit samples run at 1 s, then at each multiple of the interval. A
+// sample that catches the CLI while it exits cannot read its descriptors and
+// makes the whole summary unknown, so an audited CLI ends halfway between two
+// samples, whatever the start-up latency of `docker exec` and the sidecar.
+const AUDIT_INTERVAL_MS = 4000;
+const AUDITED_CLI_MS = 2.5 * AUDIT_INTERVAL_MS;
+
 async function dockerAttempt({
   model,
   steps,
@@ -305,7 +312,7 @@ async function dockerAttempt({
     allow: config.network.allow,
     cliBinary: { claude: '/opt/cli/claude', codex: '/opt/cli/codex' },
     fixtureScenario: scenario,
-    auditIntervalMs: 2000,
+    auditIntervalMs: AUDIT_INTERVAL_MS,
   });
   const resources = recordResources(executor);
   const root = tmpDir('docker-runs');
@@ -359,12 +366,10 @@ test(
   async () => {
     const { out, record, resources } = await dockerAttempt({
       model: MODELS.sol,
-      // Alive across several channel-audit samples (at 1 s, then every
-      // 2 s), whatever the start-up latency of `docker exec` and the sidecar.
       steps: [
         ...codexStart(),
         { run: 'pwd && id -u' },
-        { sleep: 6000 },
+        { sleep: AUDITED_CLI_MS },
         codexMessage(goodDiscoveryResponse()),
         codexDone(),
       ],
@@ -657,7 +662,7 @@ test(
       model: MODELS.sol,
       steps: [
         ...codexStart(),
-        { holdStream: 6000 },
+        { holdStream: AUDITED_CLI_MS },
         codexMessage(goodDiscoveryResponse()),
         codexDone(),
       ],

@@ -83,9 +83,10 @@ test('capture is queued, rejects unvalidated and stale revisions, and preserves 
     );
     expect(onRevision).not.toHaveBeenCalled();
     expect(onError).not.toHaveBeenCalled();
-    expect((await project.session.commitPrepared(ticket)).revision).toEqual(
-      revision,
-    );
+    const receipt = await project.session.commitPrepared(ticket);
+    expect(receipt.revision).toEqual(revision);
+    expect(receipt.designSystem.registryDigest).toMatch(/^[a-f0-9]+$/);
+    expect(base.designSystem).toEqual(receipt.designSystem);
 
     const mutation = project.session.applyChanges({
       ...emptyMutation(revision),
@@ -104,6 +105,34 @@ test('capture is queued, rejects unvalidated and stale revisions, and preserves 
     expect(nextBase.discovery.digest).not.toBe(base.discovery.digest);
   } finally {
     watcher.close();
+    await project.close();
+  }
+});
+
+test('capture follows the current registry after an accepted private definition change', async () => {
+  const project = await openAgentProject();
+  try {
+    const revision = await project.revision();
+    const previousReceipt = await project.session.compile(revision);
+    const definition = project.definition();
+    definition.tokens.spacing.candidateProbe = {
+      value: '7px',
+      visibility: 'private',
+    };
+    const { revision: next } = await project.session.applyChanges({
+      ...emptyMutation(revision),
+      definition,
+    });
+    expect((await project.session.validate(next)).ok).toBe(true);
+
+    const base = await hooks(project).candidateBase(next);
+    const receipt = await project.session.compile(next);
+    expect(base.revision).toEqual(receipt.revision);
+    expect(receipt.designSystem.registryDigest).not.toBe(
+      previousReceipt.designSystem.registryDigest,
+    );
+    expect(base.designSystem).toEqual(receipt.designSystem);
+  } finally {
     await project.close();
   }
 });
@@ -337,6 +366,21 @@ describe('project reads and change preconditions', () => {
         edits: [{ start: 0, end: 5, text: '' }],
       }),
     ).toThrow('invalid-edits');
+    // Ranges may split a surrogate pair, but the resulting text may not.
+    const smile = '\u{1f600}';
+    const half = (text) => ({
+      path: file,
+      edits: [{ start: 0, end: 1, text }],
+    });
+    expect(applyCandidateEdits(smile, half(smile[0]))).toBe(smile);
+    expect(() => applyCandidateEdits(smile, half(''))).toThrow('invalid-edits');
+    expect(() =>
+      prepareCandidateChanges(base, [
+        { kind: 'create', path: added, text: smile[0] },
+      ]),
+    ).toThrow(
+      expect.objectContaining({ reason: 'invalid-changes', paths: [added] }),
+    );
     expect(() =>
       prepareCandidateChanges(base, [
         { kind: 'delete', path: file, expectedSha256: sha256('wrong') },

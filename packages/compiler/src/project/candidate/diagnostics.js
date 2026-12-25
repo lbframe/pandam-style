@@ -6,8 +6,9 @@
  */
 
 import path from 'node:path';
-import { protocolDiagnostic } from '../../protocol/diagnostics-result-v1.js';
 
+// Input records already went through `projectDiagnostics`. This removes what
+// binds them to a revision or to the project's location.
 export function logicalCandidateDiagnostics(
   diagnostics,
   rootDir,
@@ -53,8 +54,17 @@ export function logicalCandidateDiagnostics(
     return value;
   }
   return diagnostics.map((diagnostic) => {
-    const result = protocolDiagnostic(diagnostic, null, { rootDir });
+    const result = { ...rewrite(diagnostic), revision: null };
     delete result.candidatesQuery;
-    return rewrite(result);
+    // Session failures carry the worker's own counter even with revision: null.
+    delete result.context?.revisionId;
+    // A domain reference resolves against the owner's current revision.
+    for (const list of [
+      result.expected?.domain,
+      result.repair?.expected?.domain,
+      ...(result.fixes ?? []).map(({ candidates }) => candidates),
+    ])
+      if (list?.domain?.kind === 'from-diagnostic') delete list.domain;
+    return result;
   });
 }

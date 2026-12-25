@@ -69,7 +69,7 @@ export function prepareRepairProposal(base, input, baseline = null) {
   const record = Object.freeze({ status, ...proposal, proposalDigest });
   preparedProposals.set(record, {
     baseline,
-    baseDigest: digestCandidateData(base),
+    capturedBaseDigest: digestCandidateData(base),
   });
   return record;
 }
@@ -127,14 +127,13 @@ export async function simulateRepairProposal(
     return candidateRefusal(created, proposalDigest);
 
   const { candidateId, base, changeHash } = created.result.receipt;
-  const { baseline, baseDigest } = preparedProposals.get(proposal);
+  const { baseline, capturedBaseDigest } = preparedProposals.get(proposal);
   try {
+    // Receipts withhold the registry digest. The session-bound revision already
+    // identifies the design system whose digest the proposal holds.
     if (
       !sameRevisionIdentity(base.revision, proposal.revision) ||
       base.designSystem.systemId !== proposal.designSystem.systemId ||
-      base.designSystem.registryDigest !==
-        proposal.designSystem.registryDigest ||
-      base.baseDigest !== baseDigest ||
       changeHash !== proposal.changeHash
     ) {
       return refused('candidate-mismatch', 'refresh-diagnostics');
@@ -148,7 +147,7 @@ export async function simulateRepairProposal(
     const check = {
       baseline,
       proposal,
-      baseDigest,
+      capturedBaseDigest,
       comparison: null,
       attempt: null,
     };
@@ -214,6 +213,11 @@ export async function simulateRepairProposal(
             }),
     };
   } finally {
-    await dispatch('discard', { candidateId });
+    try {
+      await dispatch('discard', { candidateId });
+    } catch {
+      // The owner expires a retained candidate. A failed release must not
+      // replace the result or the exception that ended the simulation.
+    }
   }
 }

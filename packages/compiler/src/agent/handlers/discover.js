@@ -104,34 +104,46 @@ function ancestorsOf(dir) {
   return out;
 }
 
-/** The nearest installed manifest of each package, as Node would resolve it. */
+/** The nearest installed manifest, shared by discovery and standalone open. */
+function observePackageVersion(dirs, name) {
+  for (const [ancestor, dir] of dirs.entries()) {
+    const manifest = readJsonObject(
+      path.join(dir, 'node_modules', name, 'package.json'),
+      MANIFEST_READ_LIMIT,
+      { follow: true },
+    );
+    if (manifest.status === 'absent') continue;
+    const version = manifest.value?.version;
+    const observed =
+      manifest.status === 'observed' &&
+      manifest.value.name === name &&
+      typeof version === 'string' &&
+      version.length > 0 &&
+      stringBytes(version) <= DISCOVER_BOUNDS.version;
+    return {
+      name,
+      status: observed ? 'observed' : 'unreadable',
+      version: observed ? version : null,
+      ancestor,
+    };
+  }
+  return { name, status: 'absent', version: null, ancestor: null };
+}
+
+export function discoverCompilerVersion(projectDir) {
+  return observePackageVersion(
+    ancestorsOf(canonicalPath(projectDir)),
+    '@pandamstyle/compiler',
+  );
+}
+
 function versionsFact(project) {
   const dirs = ancestorsOf(project);
   return {
     label: 'observed',
-    packages: DISCOVER_PACKAGES.map((name) => {
-      for (const [ancestor, dir] of dirs.entries()) {
-        const manifest = readJsonObject(
-          path.join(dir, 'node_modules', name, 'package.json'),
-          MANIFEST_READ_LIMIT,
-          { follow: true },
-        );
-        if (manifest.status === 'absent') continue;
-        const version = manifest.value?.version;
-        const observed =
-          manifest.status === 'observed' &&
-          manifest.value.name === name &&
-          typeof version === 'string' &&
-          stringBytes(version) <= DISCOVER_BOUNDS.version;
-        return {
-          name,
-          status: observed ? 'observed' : 'unreadable',
-          version: observed ? version : null,
-          ancestor,
-        };
-      }
-      return { name, status: 'absent', version: null, ancestor: null };
-    }),
+    packages: DISCOVER_PACKAGES.map((name) =>
+      observePackageVersion(dirs, name),
+    ),
   };
 }
 

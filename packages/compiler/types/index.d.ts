@@ -331,6 +331,10 @@ export interface DiagnosticDomain {
   }>;
   readonly kind:
     | 'value'
+    | 'condition'
+    | 'pattern'
+    | 'pattern-parameter'
+    | 'pattern-value'
     | 'recipe'
     | 'variant-axis'
     | 'variant-value'

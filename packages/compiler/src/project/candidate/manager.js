@@ -20,7 +20,7 @@ import {
   captureTargetDataPackages,
   verifyTargetProjection,
 } from '../../targets/resolve.js';
-import { prepareCandidateChanges } from './base.js';
+import { digestCandidateBase, prepareCandidateChanges } from './base.js';
 import { COMPILER_GRAPH_NODE } from './compiler-graph.js';
 import {
   CandidateInputError,
@@ -102,17 +102,22 @@ export function createCandidateManager(jobs, limits) {
     }
   }
 
+  // The base covers private declarations. As in every agent response, a digest
+  // over them keeps its key and has no value; the record retains the exact one.
   function receipt(record) {
     return {
       candidateId: record.id,
       state: record.state,
       base: {
         revision: record.base.revision,
-        designSystem: record.base.designSystem,
-        baseDigest: record.baseDigest,
+        designSystem: {
+          systemId: record.base.designSystem.systemId,
+          registryDigest: null,
+        },
+        baseDigest: null,
       },
       changeHash: record.changeHash,
-      inputDigest: record.inputDigest,
+      inputDigest: null,
       compilerDigest: record.compilerDigest,
       evidenceDigest: record.evidenceDigest ?? null,
       payloadDigest: record.payloadDigest ?? null,
@@ -123,7 +128,6 @@ export function createCandidateManager(jobs, limits) {
     return {
       receipt: receipt(record),
       payload: record.payload ?? null,
-      artifactContents: record.artifactContents ?? null,
       ...(reason == null ? {} : { reason }),
     };
   }
@@ -202,8 +206,8 @@ export function createCandidateManager(jobs, limits) {
           return failed(
             outcome?.value?.reason ?? outcome?.reason ?? 'worker-crashed',
           );
-        const baseDigest = digestCandidateData(base);
         const compilerDigest = graph.graphDigest;
+        const baseDigest = digestCandidateBase(base, compilerDigest);
         const record = {
           id: randomUUID(),
           scope,
@@ -211,11 +215,7 @@ export function createCandidateManager(jobs, limits) {
           baseDigest,
           compilerDigest,
           ...prepared,
-          inputDigest: digestCandidateData([
-            baseDigest,
-            prepared.changeHash,
-            compilerDigest,
-          ]),
+          inputDigest: digestCandidateData([baseDigest, prepared.changeHash]),
         };
         table.set(record.id, record);
         transition(record, 'created');
@@ -281,7 +281,6 @@ export function createCandidateManager(jobs, limits) {
       };
     } else if (reason == null) {
       const { ok, diagnostics, modules, artifacts } = message.probeResult;
-      record.artifactContents = message.probeResult.artifactContents ?? null;
       const { evidenceDigest, unconsumedChanges } = message.projectEvidence;
       record.evidenceDigest = evidenceDigest;
       record.payload = {
@@ -290,7 +289,13 @@ export function createCandidateManager(jobs, limits) {
         unconsumedChanges,
         diagnostics,
         modules,
-        artifacts,
+        // Generated artifacts embed the registry digest, and their size
+        // depends on private declarations.
+        artifacts: artifacts.map(({ kind }) => ({
+          kind,
+          bytes: null,
+          sha256: null,
+        })),
       };
       // Like the payload, the worker's portable read evidence must live in
       // the owner realm before a consumer checks its typed digest.
@@ -301,11 +306,7 @@ export function createCandidateManager(jobs, limits) {
       canonicalSize(record.payload) > limits.resultBytes
     ) {
       reason = 'result-limit';
-      record.payload =
-        record.evidence =
-        record.evidenceDigest =
-        record.artifactContents =
-          null;
+      record.payload = record.evidence = record.evidenceDigest = null;
     }
     if (record.payload == null) {
       record.failure = reason;
@@ -518,7 +519,7 @@ export function createCandidateManager(jobs, limits) {
       reject('unknown-candidate');
     observe(record, current);
     if (record.state === 'stale') reject(record.failure);
-    const { proposal, baseDigest } = check;
+    const { proposal, capturedBaseDigest } = check;
     const { comparison, continuity } = record.repairProof;
     const ineligible = (reason) => ({
       pending: null,
@@ -540,8 +541,11 @@ export function createCandidateManager(jobs, limits) {
       comparison.revealedOrIntroduced.total !== 0
     )
       return ineligible('ambiguous-diagnostic-evidence');
+    // baseDigest covers only the declared identities. As in the apply consumer,
+    // compare the whole captured base.
+    const recordedBaseDigest = digestCandidateData(record.base);
     if (
-      baseDigest !== record.baseDigest ||
+      capturedBaseDigest !== recordedBaseDigest ||
       proposal.changeHash !== record.changeHash ||
       digestCandidateData(record.evidence) !== record.evidenceDigest
     )
@@ -570,7 +574,7 @@ export function createCandidateManager(jobs, limits) {
         if (identity.digest !== record.compilerDigest)
           reject('compiler-identity-mismatch');
         const base = capture(record.base.revision);
-        if (digestCandidateData(base) !== record.baseDigest)
+        if (digestCandidateData(base) !== recordedBaseDigest)
           reject('base-diverged');
         const { rootDir } = decodeCandidateData(base.config);
         const verified = verifyCandidateEvidence(rootDir, record.evidence, fs);
@@ -596,16 +600,13 @@ export function createCandidateManager(jobs, limits) {
               reason: 'ambiguous-candidate-evidence',
             };
           }
-          return {
-            status: 'retained',
-            candidateId: previous.id,
-            inputDigest: previous.inputDigest,
-          };
+          return { status: 'retained', candidateId: previous.id };
         }
         if (retained.size >= limits.capacity)
           reject('retained-candidate-capacity');
         const checked = deepFreeze({
           id: randomUUID(),
+          scope,
           state: 'checked',
           proposalDigest: proposal.proposalDigest,
           inputDigest: record.inputDigest,
@@ -617,18 +618,15 @@ export function createCandidateManager(jobs, limits) {
           evidence: record.evidence,
           evidenceDigest: record.evidenceDigest,
           payloadDigest: record.payloadDigest,
-          payload: { verdict: record.payload.verdict },
+          payload: record.payload,
         });
         retained.set(checked.id, {
           record: checked,
           scope,
           expires: Date.now() + limits.idleMs,
         });
-        return {
-          status: 'retained',
-          candidateId: checked.id,
-          inputDigest: checked.inputDigest,
-        };
+        // The input digest covers private declarations. It stays in the record.
+        return { status: 'retained', candidateId: checked.id };
       },
     };
   }

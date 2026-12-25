@@ -108,7 +108,9 @@ qualifiedTest(
       const success = await replay(probe);
       expect(success).toMatchObject({
         ok: true,
-        probeResult: canonicalModule(probe),
+        // The worker result is a structured clone, whose Maps belong to another
+        // realm than those of this file: Jest compares only like with like.
+        probeResult: structuredClone(canonicalModule(probe)),
       });
       expect(success.probeResult.ok).toBe(true);
       expect(success.probeResult.passes).toEqual(
@@ -215,7 +217,7 @@ qualifiedTest(
       expect(candidate.probeResult).toEqual({
         ok: false,
         diagnostics: logicalCandidateDiagnostics(
-          canonicalProject.diagnostics,
+          canonicalProject.agentResult.diagnostics,
           project.fixture.project,
           fs.realpathSync.native(project.fixture.project),
         ),
