@@ -657,7 +657,9 @@ export function moduleEdgesOf(file) {
  *
  * `importSources` is kept separately because it is a different question with a
  * different consumer: the Babel plugin asks "which of my import declarations
- * reach the design system", and only static import declarations are asked that.
+ * reach the design system". Literal `import()` and `require()` requests are asked
+ * the same: a module object they load can carry design-system bindings, so the
+ * importing file has to follow a relay behind them too.
  */
 function extractModuleFacts(ast) {
   const edges = [];
@@ -723,6 +725,7 @@ function extractModuleFacts(ast) {
     if (dynamic != null) {
       if (dynamic.source?.type === 'StringLiteral') {
         add(dynamic.source.value, dynamic.form, node);
+        importSources.push(dynamic.source.value);
       } else {
         // No static string: the module this will load is unknown, so it cannot
         // be analysed. Reported as a gap rather than dropped.
@@ -799,6 +802,9 @@ export function moduleSummaryOfFile(file) {
  *
  * Returns `{ marker, modulePath, exports, chain }` or `null`.
  * `chain` lists the files traversed so coverage can report them.
+ * `modulePath` is null when the walk found no design system but stopped at the
+ * depth budget. `unknownExports` lists what the module may export and the walk
+ * could not bind, with the design-system exports each may be.
  */
 /**
  * THE SESSION'S RELAY ANSWER STORE.
@@ -898,21 +904,43 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
     source.startsWith('.')
       ? probeRelativeFile(file, source, resolutionDependencies)
       : null;
-  const unknown = () => ({ bindings: new Map(), opaque: true });
+  // `unknown` lists the exports a module may have and this walk cannot bind:
+  // `exported` is the name, or null for any other name, and `from` the module
+  // it would come from, or null when that module is outside the project.
+  const unknown = (from) => ({
+    bindings: new Map(),
+    opaque: true,
+    unknown: [{ exported: null, from }],
+  });
+  // What each finished walk of a module concluded. A module the walk reached
+  // without reading, beyond the depth budget, has no entry.
+  const conclusions = new Map();
+  let truncated = false;
+  const conclude = (file, result) => {
+    if (!conclusions.has(file)) conclusions.set(file, []);
+    conclusions.get(file).push(result);
+    return result;
+  };
   const identity = (b) =>
     b == null
       ? null
       : `${b.kind === 'namespace' ? '*' : b.imported}\u0000${b.modulePath}`;
   function walk(file, depth) {
     // Cyclic and truncated export sets cannot safely select a star winner.
-    if (file == null || active.has(file) || depth > budget) return unknown();
+    if (file == null || active.has(file)) return unknown(file);
+    if (depth > budget) {
+      truncated = true;
+      return unknown(file);
+    }
     active.add(file);
     consulted?.add(file);
     readModules.add(file);
     const parsed = parseModuleFile(file);
     if (parsed.ast == null || parsed.ast.errors?.length > 0) {
       active.delete(file);
-      return unknown();
+      // Coverage reports a source that does not parse; data forwards nothing.
+      conclude(file, { bindings: new Map(), unknown: [] });
+      return unknown(file);
     }
     const marker = extractMarker(parsed.ast);
     const authenticatedMarker =
@@ -934,11 +962,13 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
         artifactMismatches.set(file, { modulePath: file, marker });
       }
       active.delete(file);
-      return { bindings, opaque: false };
+      return conclude(file, { bindings, opaque: false, unknown: [] });
     }
     const targets = new Map();
     const stars = new Map();
     let opaque = false;
+    const unbound = [];
+    const starTargets = [];
     const specs = collectReexports(parsed.ast);
     const explicit = new Set(bindings.keys());
     for (const s of specs) if (s.kind !== 'star') explicit.add(s.exported);
@@ -951,6 +981,7 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
       }
       if (s.kind === 'star') {
         opaque ||= target.opaque;
+        starTargets.push(target);
         for (const [name, b] of target.bindings) {
           if (name === 'default' || explicit.has(name)) continue;
           if (stars.has(name) && identity(stars.get(name)) !== identity(b)) {
@@ -972,11 +1003,20 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
                 members: [...target.bindings]
                   .filter(([, member]) => member != null)
                   .map(([exported, member]) => ({ exported, ...member })),
+                ...(target.unknown.length > 0 && { unknown: target.unknown }),
                 chain: [target.modulePath],
               }
             : target.bindings.get(s.imported);
         // Missing exports erase the provisional own-name identity as well.
         bindings.delete(s.exported);
+        // An ambiguous name is bound to null: it is known not to be exported.
+        if (!target.bindings.has(s.imported)) {
+          const named = target.unknown.filter((u) => u.exported === s.imported);
+          for (const { from } of named.length > 0
+            ? named
+            : target.unknown.filter((u) => u.exported == null))
+            unbound.push({ exported: s.exported, from });
+        }
         if (b != null)
           bindings.set(s.exported, {
             ...b,
@@ -998,9 +1038,70 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
     } else if (specs.some((s) => s.kind === 'star')) {
       issues.push({ module: file, reason: 'incomplete-star-export-set' });
     }
+    for (const target of starTargets) {
+      // One incomplete star withholds the names of every star of the module.
+      if (opaque) unbound.push({ exported: null, from: target.modulePath });
+      else
+        unbound.push(
+          ...target.unknown.filter(
+            (u) => u.exported !== 'default' && !explicit.has(u.exported),
+          ),
+        );
+    }
     active.delete(file);
-    return { bindings, opaque };
+    return conclude(file, {
+      bindings,
+      opaque,
+      unknown: unbound.filter((u) => !bindings.has(u.exported)),
+    });
   }
+  /**
+   * The design-system exports these modules may forward, or null when the walk
+   * stopped before reading one, so that it may forward any of them.
+   */
+  function reachableExports(from) {
+    const names = new Set();
+    const seen = new Set();
+    const pending = [...from];
+    const collect = (b) => {
+      if (b?.designSystem) names.add(b.imported);
+      for (const member of b?.members ?? []) collect(member);
+      for (const u of b?.unknown ?? []) pending.push(u.from);
+    };
+    while (pending.length > 0) {
+      const module = pending.pop();
+      if (module == null || seen.has(module)) continue;
+      seen.add(module);
+      const results = conclusions.get(module);
+      if (results == null) return null;
+      for (const result of results) {
+        for (const b of result.bindings.values()) collect(b);
+        for (const u of result.unknown) pending.push(u.from);
+      }
+    }
+    return [...names].sort();
+  }
+  function unknownExportsOf(entries) {
+    const origins = new Map();
+    for (const { exported, from } of entries) {
+      if (!origins.has(exported)) origins.set(exported, new Set());
+      origins.get(exported).add(from);
+    }
+    return [...origins]
+      .map(([exported, from]) => ({
+        exported,
+        designExports: reachableExports(from),
+      }))
+      .filter((u) => u.exported != null || u.designExports?.length !== 0);
+  }
+  const publicBinding = (b) =>
+    b.kind !== 'namespace'
+      ? b
+      : {
+          ...b,
+          members: b.members.map(publicBinding),
+          ...(b.unknown && { unknown: unknownExportsOf(b.unknown) }),
+        };
   // First-hop resolution is owned by the consumer's resolution digest/index.
   // Shared relay answers start at that hop; their downstream candidates are
   // dependencies, but consumer-specific first-hop candidates are not shared.
@@ -1017,9 +1118,22 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
       consulted: [...readModules],
       resolutionDependencies: [...resolutionDependencies],
       issues,
+      unknownExports: unknownExportsOf([{ exported: null, from: file }]),
     };
   }
-  if (systems.size === 0) return null;
+  const exportsOfRelay = [...result.bindings]
+    .filter(([, b]) => b != null)
+    .map(([exported, b]) => ({ exported, ...publicBinding(b) }));
+  if (systems.size === 0) {
+    // A walk that stopped early does not prove the absence of a design system.
+    if (!truncated) return null;
+    return {
+      modulePath: null,
+      exportsOfRelay,
+      unknownExports: unknownExportsOf(result.unknown),
+      issues,
+    };
+  }
   // The current compiler compiles one generated system per project. Do not
   // assign a single system's policy to a barrel containing multiple systems.
   if (systems.size > 1)
@@ -1029,12 +1143,10 @@ function walkToDesignSystem(fromFile, request, config = {}, consulted = null) {
     ...system,
     modulePath,
     relayPath: file === modulePath ? null : file,
-    exportsOfRelay:
-      systems.size === 1
-        ? [...result.bindings]
-            .filter(([, b]) => b != null)
-            .map(([exported, b]) => ({ exported, ...b }))
-        : [],
+    exportsOfRelay: systems.size === 1 ? exportsOfRelay : [],
+    unknownExports: unknownExportsOf(
+      systems.size === 1 ? result.unknown : [{ exported: null, from: file }],
+    ),
     chain: [...readModules],
     consulted: [...readModules],
     resolutionDependencies: [...resolutionDependencies],

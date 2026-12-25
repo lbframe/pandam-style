@@ -478,7 +478,10 @@ function strictInputs(rev, generationId, root) {
       },
       budget: { bytes: 4096 },
     },
-    impact: { rev, entities: ['colors.ink'] },
+    impact: {
+      rev,
+      entity: { kind: 'address', address: { token: 'spacing.sm' } },
+    },
     'repair.propose': { rev, diagnostics: [] },
     'repair.apply': { ...proposal, scope: [] },
     'extend.propose': {
@@ -576,6 +579,30 @@ async function verifyUsageEntity(call, input, reply) {
   };
 }
 
+async function verifyImpact(root, reply) {
+  const { page, scope, origin, completeness, limitations } = reply.result;
+  assert.equal(scope, 'direct-compiler-sites');
+  assert.equal(origin, 'definition');
+  assert.equal(page.list, 'usage-sites');
+  assert.equal(page.total, 1);
+  assert.deepEqual(page.withheld, []);
+  const file = 'semantic/Shared.jsx';
+  const source = await fs.readFile(path.join(root, file), 'utf8');
+  const text = "token('spacing.sm')";
+  const start = source.indexOf(text);
+  assert.deepEqual(page.records, [
+    {
+      file,
+      sourceDigest: sha256(source),
+      region: { start, end: start + text.length },
+    },
+  ]);
+  // The client imports `Dynamic.jsx` dynamically, and that module re-exports the
+  // design system. The compiler does not resolve that reference and must say so.
+  assert.equal(completeness, 'partial');
+  assert.deepEqual(limitations, ['unresolved-references']);
+}
+
 async function qualifyRegistry(
   root,
   runtimeDir,
@@ -671,6 +698,10 @@ async function qualifyRegistry(
             [input.entity.address],
           );
         if (name === 'context') verifyContext(input, reply);
+        if (name === 'impact') {
+          usageEntity = await verifyUsageEntity(call, input, reply);
+          await verifyImpact(root, reply);
+        }
         if (name === 'query.usages') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           const { support, state, page } = reply.result;
@@ -698,7 +729,7 @@ async function qualifyRegistry(
           summary: reply.result.summary,
           entity: reply.result.page.records[0].body.entity,
         }),
-        ...(name === 'query.usages' && {
+        ...((name === 'query.usages' || name === 'impact') && {
           revision: reply.identities.revision,
           entity: usageEntity,
           result: reply.result,
