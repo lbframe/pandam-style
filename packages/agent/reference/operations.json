@@ -13,8 +13,8 @@
     "compact": {
       "maxResponseBytes": 262144,
       "recordCeiling": 8192,
-      "floor": 101967,
-      "frameMax": 93775,
+      "floor": 106431,
+      "frameMax": 98239,
       "pageLimit": 20,
       "candidatesPerDiagnostic": 8,
       "affectedEntries": 16
@@ -22,8 +22,8 @@
     "detail": {
       "maxResponseBytes": 2097152,
       "recordCeiling": 65536,
-      "floor": 216655,
-      "frameMax": 151119,
+      "floor": 221119,
+      "frameMax": 155583,
       "pageLimit": 256,
       "candidatesPerDiagnostic": 32,
       "affectedEntries": 64
@@ -19228,6 +19228,444 @@
           "identities",
           "granted",
           "previousSessionId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "audit.plan",
+      "status": "implemented",
+      "owner": "AG-11.1 #30",
+      "summary": "Observes candidate configuration files and unverified advertised owners without connecting or loading config. Empty findings prove no absence. Lists the coverage audit operations with their registry contracts, and reports unconfigured and unsupported selections. Dispatches none of them.",
+      "requires": {
+        "grant": "consult",
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "reads-owner-descriptors"
+        },
+        {
+          "kind": "reads-registry"
+        },
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "binding"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "discovery": {
+            "type": "object",
+            "properties": {
+              "config-files": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "const": "observed"
+                  },
+                  "interpreted": {
+                    "const": false
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "maxLength": 22
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "pandamstyle",
+                            "vite",
+                            "rsbuild",
+                            "next"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "observed",
+                            "not-regular",
+                            "too-large",
+                            "unreadable"
+                          ]
+                        },
+                        "bytes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "sha256": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "sha256"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "role",
+                        "status",
+                        "bytes",
+                        "sha256"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 24
+                  },
+                  "absenceProvesNoConfig": {
+                    "const": false
+                  }
+                },
+                "required": [
+                  "label",
+                  "interpreted",
+                  "files",
+                  "absenceProvesNoConfig"
+                ],
+                "additionalProperties": false
+              },
+              "owners": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "const": "advertised"
+                  },
+                  "verified": {
+                    "const": false
+                  },
+                  "absenceProvesNoWriter": {
+                    "const": false
+                  },
+                  "runtimeDir": {
+                    "type": "string",
+                    "enum": [
+                      "usable",
+                      "absent",
+                      "unusable",
+                      "unsupported"
+                    ]
+                  },
+                  "entries": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "rootDepth": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 4096
+                        },
+                        "outDir": {
+                          "type": "string",
+                          "maxLength": 4096
+                        },
+                        "host": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "maxLength": 24
+                        }
+                      },
+                      "required": [
+                        "rootDepth",
+                        "outDir",
+                        "host",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 4
+                  },
+                  "total": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "truncated": {
+                    "type": "boolean"
+                  },
+                  "invalid": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "label",
+                  "verified",
+                  "absenceProvesNoWriter",
+                  "runtimeDir",
+                  "entries",
+                  "total",
+                  "truncated",
+                  "invalid"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "config-files",
+              "owners"
+            ],
+            "additionalProperties": false
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "operation": {
+                  "type": "string",
+                  "enum": [
+                    "audit.read",
+                    "audit.read.evidence",
+                    "audit.compute",
+                    "audit.materialize"
+                  ]
+                },
+                "selection": {
+                  "type": "string",
+                  "enum": [
+                    "selected",
+                    "unconfigured"
+                  ]
+                },
+                "grant": {
+                  "type": "string",
+                  "enum": [
+                    "consult",
+                    "publish",
+                    "mutate-sources",
+                    "extend-design-system",
+                    "materialize-audit",
+                    "load-config",
+                    "manage-session",
+                    "simulate"
+                  ]
+                },
+                "effects": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "reads-registry",
+                          "reads-sources",
+                          "reads-generated",
+                          "computes",
+                          "session-state",
+                          "session-lifecycle",
+                          "schedules",
+                          "writes-generated",
+                          "writes-audit",
+                          "writes-sources",
+                          "executes-config",
+                          "reads-owner-descriptors",
+                          "candidate-state"
+                        ]
+                      },
+                      "detail": {
+                        "type": "string",
+                        "enum": [
+                          "creates-candidate",
+                          "runs-candidate-worker",
+                          "records-candidate-result",
+                          "stops-candidate-worker",
+                          "discards-candidate",
+                          "records-validation-verdict",
+                          "binds-client",
+                          "revokes-publication-tickets",
+                          "advances-revision",
+                          "stages-audit",
+                          "opens-session",
+                          "acquires-output-lease",
+                          "closes-session",
+                          "releases-output-lease"
+                        ]
+                      },
+                      "grant": {
+                        "type": "string",
+                        "enum": [
+                          "consult",
+                          "publish",
+                          "mutate-sources",
+                          "extend-design-system",
+                          "materialize-audit",
+                          "load-config",
+                          "manage-session",
+                          "simulate"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 13
+                },
+                "preconditions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "session-initialized",
+                      "revision-validated",
+                      "design-system-current",
+                      "revision-valid",
+                      "output-lease-held"
+                    ]
+                  },
+                  "maxItems": 5
+                }
+              },
+              "required": [
+                "operation",
+                "selection",
+                "grant",
+                "effects",
+                "preconditions"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 4
+          },
+          "unsupportedSteps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "discovery",
+          "steps",
+          "unsupportedSteps"
         ],
         "additionalProperties": false
       }
