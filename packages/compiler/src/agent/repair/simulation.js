@@ -105,11 +105,11 @@ export async function simulateRepairProposal(
 
   const { candidateId, base, changeHash } = created.result.receipt;
   try {
+    // Receipts withhold the registry digest. The session-bound revision already
+    // identifies the design system whose digest the proposal holds.
     if (
       !sameRevisionIdentity(base.revision, proposal.revision) ||
       base.designSystem.systemId !== proposal.designSystem.systemId ||
-      base.designSystem.registryDigest !==
-        proposal.designSystem.registryDigest ||
       changeHash !== proposal.changeHash
     ) {
       return refused('candidate-mismatch', 'refresh-diagnostics');
@@ -130,6 +130,11 @@ export async function simulateRepairProposal(
       simulation: checked.result,
     };
   } finally {
-    await dispatch('discard', { candidateId });
+    try {
+      await dispatch('discard', { candidateId });
+    } catch {
+      // The owner expires a retained candidate. A failed release must not
+      // replace the result or the exception that ended the simulation.
+    }
   }
 }

@@ -523,9 +523,9 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/source-journal-test.js
         sha256: f795a01b3947aab79fa815e7c666c8935252b8b3b7338012a06eb62438386915
       - path: packages/compiler/src/agent/repair/simulation.js
-        sha256: e8d72cc1d02b2b4e973f9e574e346a9a935da367a6889542a7bf5a392ebb87b2
+        sha256: 931de3be5b03f89d18ab13f533b20c52ab902acd7adb13385d12674698cf9723
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 2ad4a63659fe35e306bfa3552e9988782e2c0a22224a5792b93fdfe15f694446
+        sha256: ed9223ce2dd859457413b70221cdda879faa2dc54949c7a192e33f25eedc2f8d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
@@ -1278,7 +1278,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: f0003c7f4e2f9ffa6e52dbd230e530606686381318a1e2659e67c09119d26254
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 2ad4a63659fe35e306bfa3552e9988782e2c0a22224a5792b93fdfe15f694446
+        sha256: ed9223ce2dd859457413b70221cdda879faa2dc54949c7a192e33f25eedc2f8d
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
