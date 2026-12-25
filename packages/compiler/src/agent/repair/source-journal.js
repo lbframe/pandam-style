@@ -8,7 +8,10 @@
 import * as fs from 'node:fs';
 import { writeJsonAtomic } from '../../artifacts/publication/transaction.js';
 import { isLogicalPath } from '../../project/candidate/base.js';
-import { hashCandidateBytes } from '../../project/candidate/identity.js';
+import {
+  CandidateInputError,
+  hashCandidateBytes,
+} from '../../project/candidate/identity.js';
 import { requireSourceWriteAccess } from './source-write-adapter.js';
 
 const VERSION = 1;
@@ -63,7 +66,8 @@ function prepareRequest({ sequence, requestDigest, changes }) {
   let bytes = 0;
   for (const change of changes) {
     const { path, expectedSha256, content } = change ?? {};
-    if (typeof content !== 'string') {
+    // Encoding replaces a lone surrogate, and the digest would hide it.
+    if (typeof content !== 'string' || !content.isWellFormed()) {
       throw new Error('pandamstyle: source transaction requires UTF-8 edits');
     }
     bytes += Buffer.byteLength(content);
@@ -87,6 +91,19 @@ function prepareRequest({ sequence, requestDigest, changes }) {
     throw new Error('pandamstyle: duplicate source transaction path');
   }
   return { sequence, requestDigest, entries, contents };
+}
+
+// The coordinator has checked the sequence and the digest already. What is left
+// is a change set that the journal cannot hold: its limits, or no effect.
+function prepareCheckedRequest(request) {
+  try {
+    return prepareRequest(request);
+  } catch {
+    throw new CandidateInputError(
+      'unsupported-source-edit',
+      request.changes.map(({ path }) => path),
+    );
+  }
 }
 
 function isState(record, scope) {
@@ -254,7 +271,7 @@ export function createSourceJournal(adapter) {
 
       const { entries, contents } =
         legacy ??
-        prepareRequest({
+        prepareCheckedRequest({
           sequence,
           requestDigest,
           changes: await prepare(observe),
@@ -306,6 +323,9 @@ export function createSourceJournal(adapter) {
     },
     // Both callbacks are private. Preflight sees the same store as the writes,
     // under the same lease. Receipt replay needs authority but no live candidate.
+    // Authority is last checked before the first write. A capability revoked
+    // after that does not stop the remaining files: stopping there would leave a
+    // partial change that no one checked. It refuses every later request.
     async runChecked(request, prepare, authorize) {
       if (typeof prepare !== 'function' || typeof authorize !== 'function') {
         throw new TypeError(

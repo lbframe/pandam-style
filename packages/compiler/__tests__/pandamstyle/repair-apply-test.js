@@ -40,10 +40,14 @@ let candidate, readCompilerDigest, request, resolveCandidate, before, revision;
 
 const read = (file) => fs.readFileSync(project.fixture.src(file), 'utf8');
 const write = (file, text) => fs.writeFileSync(project.fixture.src(file), text);
-const apply = (overrides = {}, binding = project.binding) =>
+const apply = (
+  overrides = {},
+  binding = project.binding,
+  session = project.session,
+) =>
   compiler.applyCheckedCandidate(
     {
-      session: project.session,
+      session,
       binding,
       adapter,
       resolveCandidate,
@@ -52,37 +56,33 @@ const apply = (overrides = {}, binding = project.binding) =>
     { ...request, ...overrides },
   );
 
-beforeEach(async () => {
-  project = await openAgentProject();
+const edited = (...edits) => ({
+  kind: 'edit',
+  path: page,
+  expectedSha256: hash(before),
+  edits,
+});
+
+// Only the retained-record boundary is a fixture. The base, read evidence,
+// capability, storage lease, and journal all come from real implementations.
+async function retain(changes) {
   revision = await project.revision();
   expect((await project.session.validate(revision)).ok).toBe(true);
   const hooks = project.session[compiler.AGENT_SESSION_HOOKS];
   const base = await hooks.candidateBase(revision);
-  before = read(page);
-  const prepared = prepareCandidateChanges(base, [
-    {
-      kind: 'edit',
-      path: page,
-      expectedSha256: base.sources[page],
-      edits: [{ start: before.length, end: before.length, text: append }],
-    },
-  ]);
+  const prepared = prepareCandidateChanges(base, changes);
   const reads = createCandidateReadSet(base, fs);
-  reads.preconditions(prepared.changes);
+  for (const change of prepared.changes) reads.observe(change.path);
   reads.list('src');
-  // Only the retained-record boundary is a fixture. The base, read evidence,
-  // capability, storage lease, and journal all come from real implementations.
-  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-repair-apply-'));
-  journal = path.join(scratch, 'journal.json');
-  const dependency = path.join(scratch, 'dependency.js');
-  fs.writeFileSync(dependency, 'exports.version = 1;\n');
-  readCompilerDigest = jest.fn(() => hash(fs.readFileSync(dependency)));
   const compilerDigest = readCompilerDigest();
   const baseDigest = digestCandidateBase(base, compilerDigest);
+  const payload = { verdict: { complete: true, ok: true } };
   candidate = {
     id: 'checked-candidate',
+    scope: compiler.candidateScopeOf(project.binding),
     state: 'checked',
-    payload: { verdict: { complete: true, ok: true } },
+    payload,
+    payloadDigest: digest(payload),
     base,
     baseDigest,
     ...prepared,
@@ -91,13 +91,23 @@ beforeEach(async () => {
     inputDigest: digest([baseDigest, prepared.changeHash]),
   };
   readCompilerDigest.mockClear();
-  resolveCandidate = jest.fn(() => candidate);
   request = {
     sequence: 1,
     candidateId: candidate.id,
     inputDigest: candidate.inputDigest,
     capability: project.binding.mintCapability({ grants: ['mutate-sources'] }),
   };
+}
+
+async function open(options) {
+  project = await openAgentProject('valid', options);
+  before = read(page);
+  scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-repair-apply-'));
+  journal = path.join(scratch, 'journal.json');
+  const dependency = path.join(scratch, 'dependency.js');
+  fs.writeFileSync(dependency, 'exports.version = 1;\n');
+  readCompilerDigest = jest.fn(() => hash(fs.readFileSync(dependency)));
+  resolveCandidate = jest.fn(() => candidate);
   readDigest = jest.fn((file) =>
     hash(fs.readFileSync(project.fixture.src(file))),
   );
@@ -109,12 +119,24 @@ beforeEach(async () => {
     readDigest,
     replaceSource,
   });
-});
+  await retain([
+    edited({ start: before.length, end: before.length, text: append }),
+  ]);
+}
 
-afterEach(async () => {
+async function close() {
   await project?.close();
   if (scratch != null) fs.rmSync(scratch, { recursive: true, force: true });
-});
+  project = scratch = null;
+}
+
+async function reopen(prepare) {
+  await close();
+  await open({ prepare });
+}
+
+beforeEach(() => open());
+afterEach(close);
 
 async function refuse(reason, overrides) {
   await expect(apply(overrides)).rejects.toMatchObject({ reason });
@@ -135,6 +157,12 @@ test.each([
     'candidate-invalid',
   ],
   [{ evidenceDigest: 'wrong' }, 'candidate-mismatch'],
+  // The retained verdict must be the one the owner digested when it settled.
+  [
+    { payloadDigest: digest({ verdict: { complete: true, ok: false } }) },
+    'candidate-mismatch',
+  ],
+  [{ scope: {} }, 'unknown-candidate'],
   [{ changes: [] }, 'invalid-changes'],
 ])(
   'refuses retained record override %j without mutation',
@@ -153,8 +181,174 @@ test('requires a capability issued for this binding and session', async () => {
   });
   await refuse('unknown-capability', { capability: { ...request.capability } });
   await refuse('missing-grant', { capability: project.capability });
+  // Authority comes first: a caller without it learns nothing about its input.
+  await refuse('missing-grant', {
+    capability: project.capability,
+    candidateId: '',
+  });
   expect(resolveCandidate).not.toHaveBeenCalled();
 });
+
+test('a binding cannot authorize a write through another session', async () => {
+  const other = await openAgentProject();
+  try {
+    await expect(
+      apply({}, project.binding, other.session),
+    ).rejects.toMatchObject({ reason: 'foreign-binding' });
+    expect(resolveCandidate).not.toHaveBeenCalled();
+    expect(replaceSource).not.toHaveBeenCalled();
+    expect(fs.existsSync(journal)).toBe(false);
+  } finally {
+    await other.close();
+  }
+});
+
+const smile = '\u{1f600}';
+const [high, low] = [smile[0], smile[1]];
+const withSmile = (fixture) =>
+  fs.appendFileSync(fixture.src(page), `// ${smile}\n`);
+
+test.each([
+  ['a lone high half', (at) => [{ start: at, end: at, text: high }]],
+  ['a lone low half', (at) => [{ start: at, end: at, text: low }]],
+  [
+    'a pair in the wrong order',
+    (at) => [{ start: at, end: at, text: low + high }],
+  ],
+  ['a deleted high half', (at) => [{ start: at, end: at + 1, text: '' }]],
+  ['a deleted low half', (at) => [{ start: at + 1, end: at + 2, text: '' }]],
+  ['text inside a pair', (at) => [{ start: at + 1, end: at + 1, text: 'x' }]],
+])(
+  'refuses %s, which UTF-8 cannot represent, before the journal starts',
+  async (_label, edits) => {
+    await reopen(withSmile);
+    await retain([edited(...edits(before.indexOf(smile)))]);
+    await refuse('invalid-edits');
+  },
+);
+
+test('writes the exact bytes of edits that only together form a pair', async () => {
+  await reopen(withSmile);
+  const at = before.indexOf(smile);
+  await retain([
+    edited(
+      { start: at + 1, end: at + 2, text: '\ude01' },
+      { start: at + 2, end: at + 2, text: high },
+      { start: at + 2, end: at + 2, text: low },
+    ),
+  ]);
+  await expect(apply()).resolves.toMatchObject({ status: 'applied' });
+  const after = before.replace(smile, `\u{1f601}${smile}`);
+  expect(fs.readFileSync(project.fixture.src(page))).toEqual(
+    Buffer.from(after),
+  );
+  expect(JSON.parse(fs.readFileSync(journal, 'utf8')).entries[0].after).toBe(
+    hash(fs.readFileSync(project.fixture.src(page))),
+  );
+});
+
+test('refuses a source whose bytes are not UTF-8', async () => {
+  await reopen((fixture) =>
+    fs.appendFileSync(fixture.src(page), Buffer.from([0x2f, 0x2f, 0xff, 0x0a])),
+  );
+  const bytes = fs.readFileSync(project.fixture.src(page));
+  await refuse('base-diverged');
+  expect(fs.readFileSync(project.fixture.src(page))).toEqual(bytes);
+});
+
+test('refuses to write a host overlay over the text on disk', async () => {
+  const text = `${before}// unsaved\n`;
+  await project.session.applyChanges({
+    ...emptyMutation(revision),
+    mode: 'verified-explicit',
+    changed: [page],
+    sourceOverlays: [{ file: page, source: text }],
+  });
+  await retain([
+    {
+      ...edited({ start: 0, end: 0, text: append }),
+      expectedSha256: hash(text),
+    },
+  ]);
+  expect(candidate.base.hostSourceOverlays).toEqual({ [page]: text });
+  await refuse('unsupported-source-edit');
+});
+
+test.each([
+  ['create', () => ({ kind: 'create', path: 'src/new.js', text: append })],
+  [
+    'delete',
+    () => ({ kind: 'delete', path: page, expectedSha256: hash(before) }),
+  ],
+])('refuses a checked %s', async (_kind, change) => {
+  await retain([change()]);
+  await refuse('unsupported-source-edit');
+  expect(readDigest).not.toHaveBeenCalled();
+  expect(fs.existsSync(project.fixture.src('src/new.js'))).toBe(false);
+});
+
+test('states why a checked change set does not fit the journal', async () => {
+  await retain([edited({ start: 0, end: 0, text: '' })]);
+  await refuse('unsupported-source-edit');
+  const names = Array.from({ length: 33 }, (_, i) => `src/many-${i}.js`);
+  await reopen((fixture) => {
+    for (const name of names) fs.writeFileSync(fixture.src(name), userEdit);
+  });
+  await retain(
+    names.map((name) => ({
+      kind: 'edit',
+      path: name,
+      expectedSha256: hash(userEdit),
+      edits: [{ start: 0, end: 0, text: append }],
+    })),
+  );
+  await refuse('unsupported-source-edit');
+});
+
+test('a capability revoked after the first write does not split the change', async () => {
+  const other = read(otherSource);
+  await retain([
+    edited({ start: before.length, end: before.length, text: append }),
+    {
+      kind: 'edit',
+      path: otherSource,
+      expectedSha256: hash(other),
+      edits: [{ start: other.length, end: other.length, text: append }],
+    },
+  ]);
+  replaceSource.mockImplementationOnce((file, content) => {
+    write(file, content);
+    project.binding.dispose();
+  });
+  await expect(apply()).resolves.toMatchObject({
+    status: 'applied',
+    completed: [otherSource, page],
+  });
+  expect(read(page)).toBe(before + append);
+  expect(read(otherSource)).toBe(other + append);
+  // The revocation holds for every later request, the replay included.
+  await expect(apply()).rejects.toMatchObject({ reason: 'revoked' });
+});
+
+test.each([
+  ['unchecked', (record) => delete record.checkedCandidate, 'request-mismatch'],
+  ['unknown', (record) => (record.checkedCandidate = false), null],
+])(
+  'does not replay the receipt of an %s kind of record',
+  async (_kind, alter, status) => {
+    await expect(apply()).resolves.toMatchObject({ status: 'applied' });
+    replaceSource.mockClear();
+    const record = JSON.parse(fs.readFileSync(journal, 'utf8'));
+    alter(record);
+    fs.writeFileSync(journal, JSON.stringify(record));
+    if (status == null)
+      await expect(apply()).rejects.toThrow(
+        'invalid source transaction journal',
+      );
+    else await expect(apply()).resolves.toEqual({ status });
+    expect(replaceSource).not.toHaveBeenCalled();
+  },
+);
 
 test('a binding with a bootstrap failure cannot authorize a private write', async () => {
   const failedBinding = await compiler.createAgentBinding({
@@ -254,14 +448,34 @@ qualifiedTest(
       changeHash,
     });
     expect(receipt.state).toBe('checked');
-    const { compilerDigest, evidenceDigest } = receipt;
+    const { compilerDigest, evidenceDigest, payloadDigest } = receipt;
+    const pages = {};
+    for (const part of ['modules', 'artifact']) {
+      const { records, counts } = await send('candidate.read', {
+        candidateId,
+        part,
+      });
+      expect(records).toHaveLength(
+        counts[part === 'artifact' ? 'artifacts' : part],
+      );
+      pages[part] = records;
+    }
     // The manager keeps its record private. Rebuild it from what the owner
     // and the worker reported, without the fixture's own evidence.
     const baseDigest = digestCandidateBase(candidate.base, compilerDigest);
     candidate = {
       id: candidateId,
+      scope: candidate.scope,
       state: receipt.state,
-      payload: { verdict },
+      payload: {
+        verdict,
+        incomplete: { undeclared: [], outsideRoot: 0 },
+        unconsumedChanges: [],
+        diagnostics: [],
+        modules: pages.modules,
+        artifacts: pages.artifact,
+      },
+      payloadDigest,
       base: candidate.base,
       baseDigest,
       changes,

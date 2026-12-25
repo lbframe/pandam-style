@@ -15,13 +15,12 @@ import {
   CandidateInputError,
   decodeCandidateData,
   digestCandidateData,
-  hashCandidateBytes,
 } from '../../project/candidate/identity.js';
 import {
   createCandidateReadSet,
   verifyCandidateEvidence,
 } from '../../project/candidate/read-set.js';
-import { sourceMutationDenial } from '../binding.js';
+import { candidateScopeOf, sourceMutationDenial } from '../binding.js';
 import { createSourceJournal } from './source-journal.js';
 
 /**
@@ -36,6 +35,9 @@ import { createSourceJournal } from './source-journal.js';
  * resolution). Those inputs must be immutable during apply or covered by the
  * same lease as source mutations. Both readers are read-only and run inside
  * the owner step and the storage lease.
+ *
+ * Known limit: no deadline covers the adapter or the readers. One that never
+ * settles keeps the owner queue and the storage lease blocked.
  */
 export async function applyCheckedCandidate(
   { session, binding, adapter, resolveCandidate, readCompilerDigest },
@@ -67,7 +69,11 @@ export async function applyCheckedCandidate(
       { sequence, requestDigest },
       async (readDigest) => {
         const candidate = resolveCandidate(candidateId);
-        if (candidate == null || candidate.id !== candidateId)
+        if (
+          candidate == null ||
+          candidate.id !== candidateId ||
+          candidate.scope !== candidateScopeOf(binding)
+        )
           throw new CandidateInputError('unknown-candidate');
         const { base, baseDigest, compilerDigest, evidence, evidenceDigest } =
           candidate;
@@ -86,7 +92,8 @@ export async function applyCheckedCandidate(
           !/^[a-f0-9]{64}$/.test(compilerDigest) ||
           inputDigest !== candidate.inputDigest ||
           digestCandidateBase(base, compilerDigest) !== baseDigest ||
-          digestCandidateData(evidence) !== evidenceDigest
+          digestCandidateData(evidence) !== evidenceDigest ||
+          digestCandidateData(candidate.payload) !== candidate.payloadDigest
         ) {
           throw new CandidateInputError('candidate-mismatch');
         }
@@ -137,14 +144,11 @@ export async function applyCheckedCandidate(
         const reads = createCandidateReadSet(current, fs);
         const replacements = reads.preconditions(prepared.changes);
         return prepared.changes.map(({ path, expectedSha256 }) => {
-          // A replacement may not write through an alias or lose bytes when
-          // decoding the checked UTF-8 preimage.
-          if (
-            reads.observe(path).real !== path ||
-            hashCandidateBytes(reads.readSource(path)) !== expectedSha256
-          ) {
+          // A replacement may not write through an alias. The preimage needs no
+          // check of its encoding: the owner digests decoded text and the read
+          // set digests bytes, so a source that is not UTF-8 has diverged.
+          if (reads.observe(path).real !== path)
             throw new CandidateInputError('unsupported-source-edit', [path]);
-          }
           return { path, expectedSha256, content: replacements[path] };
         });
       },

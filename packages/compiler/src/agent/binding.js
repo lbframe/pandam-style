@@ -31,6 +31,11 @@ export function sourceMutationDenial(binding, session, capability) {
   return capabilityDenial(capability, authority.key, 'mutate-sources');
 }
 
+// The owner's candidate table keeps one scope for each binding.
+export function candidateScopeOf(binding) {
+  return sourceAuthorities.get(binding)?.candidateScope;
+}
+
 /**
  * AG-01.1 host binding: the only way to mint a capability on a session, and
  * its entry point to the agent protocol (D4). Its dispatch path is the shared
@@ -135,6 +140,7 @@ export async function createAgentBinding({
   sourceAuthorities.set(binding, {
     session,
     key,
+    candidateScope,
     bootstrapFailed: bootstrap != null,
   });
   return binding;
