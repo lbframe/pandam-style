@@ -132,7 +132,7 @@ function artifactDigestOf(records = {}) {
 }
 
 /** Written-and-renamed, so a reader never sees a half-written control file. */
-function writeJsonAtomic(target, value) {
+export function writeJsonAtomic(target, value) {
   const tmp = `${target}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
   fs.renameSync(tmp, target);
