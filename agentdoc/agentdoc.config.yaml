@@ -580,11 +580,11 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/manager.js
         sha256: f687ebbae557ab040fb1fb774f4f599edb11ddb31763d2268c84ae89e7045197
       - path: packages/compiler/src/project/candidate/target-data-entry.js
-        sha256: 2b70d59af9bd025e62b71c84d89caafbfd59ef2ea1df9304c45384f29d0c52a4
+        sha256: dab435c1c79de6c8afeb58977f89aa88ec740800e1ec51ffeebe4e320073d095
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
         sha256: 40849775bd02b155327208b989e97ff10a27e42dab3d63eacc097ccb67d7e26c
       - path: packages/compiler/__tests__/pandamstyle/verified-repairs-test.js
-        sha256: 45cc90aad81e4936f1d05df87c2bad8fa39a3b116d6ab5ff1919acb2224d7c3e
+        sha256: 01f5ace16590db8085e88d24b0e5d145efb7789990b5a6e3ee07ea98c68935fe
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair
@@ -1335,7 +1335,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/compile-file.js
         sha256: e2258cc4d0d7a2704204368bc2476ee2783da2cd04800d16a836ab09e4cc0f70
       - path: packages/compiler/src/project/candidate/target-data-entry.js
-        sha256: 2b70d59af9bd025e62b71c84d89caafbfd59ef2ea1df9304c45384f29d0c52a4
+        sha256: dab435c1c79de6c8afeb58977f89aa88ec740800e1ec51ffeebe4e320073d095
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
         sha256: 40849775bd02b155327208b989e97ff10a27e42dab3d63eacc097ccb67d7e26c
       - path: packages/compiler/src/project/candidate/compiler-graph.js

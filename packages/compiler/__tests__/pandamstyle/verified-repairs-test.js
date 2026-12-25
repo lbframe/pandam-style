@@ -288,15 +288,11 @@ test('only an analysed page of an accepted revision proves a resolved target', a
     } = {}) =>
       compiler.compareRepair(
         {
-          _designSystemIdentity: () => ({
-            current: true,
-            ...base.designSystem,
-            ...identity,
-          }),
           _consumerSourceDigest: (file) => (file === absolute ? digest : null),
           _consumerComparisonCoverage: () => ({ analysed: new Set(analysed) }),
           _repairDomain: () => null,
-          _currentDesignSystemSnapshot: () => null,
+          _currentDesignSystemSnapshot: () =>
+            identity && { identity: { ...base.designSystem, ...identity } },
         },
         { ok, diagnostics },
         base,
@@ -316,7 +312,7 @@ test('only an analysed page of an accepted revision proves a resolved target', a
         'revision-not-accepted',
         { diagnostics: [{ code: 'PMS_COVERAGE_GAP', message: 'gap' }] },
       ],
-      ['design-system-unavailable', { identity: { current: false } }],
+      ['design-system-unavailable', { identity: null }],
       ['design-system-unavailable', { identity: { systemId: 'other' } }],
       ['design-system-unavailable', { identity: { registryDigest: 'other' } }],
     ])

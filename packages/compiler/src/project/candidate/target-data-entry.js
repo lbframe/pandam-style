@@ -43,9 +43,11 @@ export function declare() {
 
 // Exported for module-level tests of the coverage proof.
 export function compareRepair(project, legacy, base, baseline, rootDir) {
-  const identity = project._designSystemIdentity();
+  // Null unless the current revision built its own design system.
+  const snapshot = project._currentDesignSystemSnapshot();
+  const identity = snapshot?.identity;
   const available =
-    identity?.current === true &&
+    identity != null &&
     identity.systemId === base.designSystem.systemId &&
     identity.registryDigest === base.designSystem.registryDigest;
   const document = buildDiagnosticsResult({
@@ -57,9 +59,7 @@ export function compareRepair(project, legacy, base, baseline, rootDir) {
     sourceDigestOf: (file) =>
       project._consumerSourceDigest(path.resolve(rootDir, file)),
     repairDomain: (query) => project._repairDomain(query),
-    entities: available
-      ? () => entityRecordsOf(project._currentDesignSystemSnapshot())
-      : undefined,
+    entities: available ? () => entityRecordsOf(snapshot) : undefined,
   });
   const { analysed } = project._consumerComparisonCoverage();
   return compareRepairDiagnostics(baseline, document, (file) => {
