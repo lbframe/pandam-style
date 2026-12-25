@@ -4673,8 +4673,25 @@ export default function Page() { return <main><Lazy /></main>; }
       assert.equal(loader.error.code, 'PMS_TRANSPORT_CORRUPT');
       const canonical = await captureCanonical(run);
       assert.equal(canonical.identity, current.canonical.identity);
+      // Turbopack itself must evaluate the loader while the member is damaged.
+      // Every evaluation, one of a compilation that was already running
+      // included, has ended when a whole request adds no coordinator event.
+      const evaluation = await until(async () => {
+        const before = (await lane.events()).at(-1).sequence;
+        const response = await fetch(lane.origin, {
+          signal: AbortSignal.timeout(3000),
+        });
+        const text = await response.text();
+        const after = (await lane.events()).at(-1).sequence;
+        return response.status === 500 &&
+          text.includes('PMS_TRANSPORT_CORRUPT') &&
+          after === before
+          ? { status: response.status, sequence: after }
+          : false;
+      }, 'settled Turbopack evaluation refused by the damaged member');
       corrupt = {
         loader,
+        evaluation,
         canonical,
         file: cssFile,
         originalSha256: sha256(exactCSS),
@@ -4684,6 +4701,9 @@ export default function Page() { return <main><Lazy /></main>; }
       await fs.writeFile(cssFile, exactCSS);
       await fs.chmod(cssFile, 0o444);
     }
+    // The restoration alone recovers the page: no loader call of this row and
+    // no source edit comes before this observation.
+    await lane.browser.reloadHealthy();
     const repairedLoader = await lane.load('semantic/Server.jsx');
     assert.equal(repairedLoader.ok, true);
     await lane.browser.reloadHealthy();
