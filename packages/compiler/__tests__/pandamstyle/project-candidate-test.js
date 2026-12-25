@@ -360,6 +360,21 @@ describe('project reads and change preconditions', () => {
         edits: [{ start: 0, end: 5, text: '' }],
       }),
     ).toThrow('invalid-edits');
+    // Ranges may split a surrogate pair, but the resulting text may not.
+    const smile = '\u{1f600}';
+    const half = (text) => ({
+      path: file,
+      edits: [{ start: 0, end: 1, text }],
+    });
+    expect(applyCandidateEdits(smile, half(smile[0]))).toBe(smile);
+    expect(() => applyCandidateEdits(smile, half(''))).toThrow('invalid-edits');
+    expect(() =>
+      prepareCandidateChanges(base, [
+        { kind: 'create', path: added, text: smile[0] },
+      ]),
+    ).toThrow(
+      expect.objectContaining({ reason: 'invalid-changes', paths: [added] }),
+    );
     expect(() =>
       prepareCandidateChanges(base, [
         { kind: 'delete', path: file, expectedSha256: sha256('wrong') },
