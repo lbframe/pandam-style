@@ -280,7 +280,7 @@ reviewedOverrides:
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 4f232a5d706baca70750246ce23de6f097dc69c377aa105c78c016e60dcae3ba
+        sha256: 153ef3d24b4449e144f20fc505eab1b75c60e31a94712be439ed1c84733a069c
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
@@ -1507,7 +1507,7 @@ reviewedOverrides:
       - path: packages/next/src/agent-options.js
         sha256: bddee629c26e270ae47cb5221680aebd88023f86636715dec63cf9baaf110451
       - path: packages/next/src/coordinator.js
-        sha256: 6359be7af94fd6db8437c942593761f81d2cbb6b9b9d47f4618477029ddcfc56
+        sha256: 0d6c0867a8797e773ff0e92fe918f02b80cda79b4b23c8fa77d5c85e2989ff32
       - path: packages/next/src/supervisor.js
         sha256: 929cd5d2689bcbedd148e9a23d986e0d1611d971e84780d99d8aea8b53c9d444
   - fact: requirement-satisfaction
