@@ -10,6 +10,24 @@ import { rejectRequest } from '../handlers/pages.js';
 const fileIndex = (index) => ({ kind: 'file-index', index });
 const none = () => ({ kind: 'none' });
 
+export function contextImportOf(projection, usage, index) {
+  const file = projection.files?.[index];
+  const fact = projection.imports?.get(file);
+  if (fact === undefined) return undefined;
+  const { sourceDigest, edges, module } = fact;
+  if (edges === undefined || !usage?.isObserved(file))
+    return { file, sourceDigest, designSystem: { state: 'unknown' } };
+  return {
+    file,
+    sourceDigest,
+    designSystem:
+      module === null
+        ? { state: 'not-imported' }
+        : { state: 'imported', module },
+    edges,
+  };
+}
+
 function classify(entries, select, indexOf) {
   const resolved = [];
   const unresolved = [];

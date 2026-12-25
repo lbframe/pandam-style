@@ -24,9 +24,19 @@ Do not import package-private files or infer an export from an internal source
 module. The consumer authoring API is the host-generated design-system module,
 not direct calls to internal compiler functions.
 
-On Linux, `startOwnerBridge({ session, host, grants, watchRoots })` advertises
-an initialized session from the compiler SDK. The default grant is `consult`.
+On Linux, `startOwnerBridge({ session, host, grants, candidateLimits, watchRoots })`
+advertises an initialized session from the compiler SDK. The default grant is
+`consult`.
 Pass absolute host watch roots to keep bridge files out of watched trees.
+To enable candidate operations, include `simulate` in the host's grant list.
+The host can set `candidateLimits` to override shared owner budgets. The owner
+validates the values against its ceilings and fills omitted keys from its
+defaults. The first binding to use `candidate.create` selects the budgets while
+bindings using that manager remain active. When the last such binding closes,
+the owner clears candidate handles and waits for its workers to exit. A bridge
+started again on the same session then uses the new limits and retains the
+session revision. See the
+[candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
 connections can still use the session until the bridge closes. If startup was
@@ -34,6 +44,13 @@ withdrawn before acquiring a listener, the promise can resolve with reason
 `withdrawn`. If it resolves with `started: true`, await the result's `close()`
 before closing the session, even after withdrawal. Close attempts every bridge
 release step before reporting a cleanup failure.
+
+## Agent CLI exit status
+
+The `pandamstyle-agent` executable in `@pandamstyle/agent` returns status 30
+for a written `limit-exceeded` envelope. Its `failure.reason` and
+`failure.retry` describe the limit and retry conditions. See the
+[exit status table](../architecture/ag-02.5-sdk-cli.md#54-exit-status).
 
 ## Host option types
 
@@ -222,6 +239,22 @@ revision workflow includes initialization, changes, validation, compilation,
 generated artifacts, diagnostics, audit and lifecycle methods. Consult
 `packages/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
+
+On a validated revision, `context` version 4 includes `import` items at
+`contract` and `examples` for covered files named by the task. Regions use
+file-level evidence. An item carries the source SHA-256 and the compiler's
+project-root-relative module name when the file imports the generated design
+system. A file observed without such an import reports `not-imported`. Both
+observed states include coverage graph edge counts. A file outside consumer
+observation reports `unknown` with its source digest. Import items share the
+context budgets and revision-bound continuation and `records.read` references.
+
+The `import` and `convention` sections report `not-requested` when the level
+excludes them. At a level that includes the section, a task without file or
+region inputs returns `unavailable` with reason `no-file-input`. If analysis
+cannot run for supplied selectors, the reason is `usage-unavailable`. With
+analysis available, selectors that all miss yield a `listed` section with
+zero items.
 
 The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile
