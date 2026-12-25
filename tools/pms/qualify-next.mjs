@@ -23,7 +23,7 @@ import pageReadiness from './page-readiness.js';
 import testCounts from './test-counts.js';
 
 const { createNextBrowserProfile } = nextBrowserProfile;
-const { parseJestCounts } = testCounts;
+const { countSkippedUnder, parseJestCounts } = testCounts;
 const { nextBrowserExecutable, qualifyBrowser } = browserTooling;
 const { gotoQualified, readComputedStyles, trackDocumentResponses } =
   pageReadiness;
@@ -197,7 +197,13 @@ async function main() {
       const counts = parseJestCounts(ownerQualification.text);
       report.webpackOwner = { counts, ms: ownerQualification.ms };
       assert(counts?.testsPassed > 0);
-      assert.equal(counts.testsPassed, counts.testsTotal);
+      // Only the opt-in T3.8 study may be skipped: it needs its own setting.
+      report.webpackOwner.optInSkipped = countSkippedUnder(
+        ownerQualification.text,
+        'T3.8(',
+      );
+      assert.equal(counts.testsSkipped, report.webpackOwner.optInSkipped);
+      assert.equal(counts.testsPassed + counts.testsSkipped, counts.testsTotal);
       report.pass = true;
       return;
     }
@@ -575,7 +581,9 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
     const { default: puppeteer } = await import(
       pathToFileURL(resolve.resolve('puppeteer-core')).href
     );
-    const browserProfile = await createNextBrowserProfile(output, runId);
+    // The profile has its own id: in CI, the run identity is not a UUID.
+    const browserProfile = await createNextBrowserProfile(output);
+    report.browserProfile.runId = browserProfile.runId;
     report.browserProfile.userDataDir = browserProfile.userDataDir;
     report.browserProfile.launchAttempted = true;
     report.browserProfile.browserProcess.status = 'launching';

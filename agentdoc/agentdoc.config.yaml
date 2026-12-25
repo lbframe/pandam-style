@@ -274,7 +274,7 @@ reviewedOverrides:
       - path: tools/pms/step-contracts.js
         sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
       - path: tools/pms/qualify-next.mjs
-        sha256: f5491c78fa00fed195bc99124935c4a49a2ff2d98d202ef80978a332ddd11ca7
+        sha256: 4459e695b187f4346a54f66c493ae2c497e7e86b13041bc5c38338b370bcd793
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
@@ -2970,7 +2970,7 @@ reviewedOverrides:
       - path: tools/pms/run-summary.js
         sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
-        sha256: 88c91eacd927b0457e46ed9f5774ba7e040b6e1cf1e05065a38d7a6f3b553849
+        sha256: ca8faee63a8edfa579037d907fd650dcffd7b4f2a246615f19febcb01051a85e
       - path: tools/pms/step-contracts.js
         sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
       - path: tools/semantic-oracle/run.js
