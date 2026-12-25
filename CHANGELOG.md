@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Compiler (AG-08.1, #26): `extend.request` checks a structured request for a
+  missing design-system word under `consult`. `extend.propose` checks it again
+  under the host-issued `extend-design-system` grant and returns a decision.
+  Neither applies or publishes anything.
+- Compiler (AG-10.1, #29): validating an unchanged valid revision again keeps
+  its prepared publication ticket. An invalid or failed validation still
+  revokes it.
+- Compiler (AG-11.1, #30): `audit.plan` lists the coverage audit steps with
+  their grant, effects and preconditions. The smallest accepted
+  `maxResponseBytes` follows the largest answer of the registry and rises with
+  it; a refusal returns the current floor.
+- Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
+  overlay in the page. Agents and qualification tools that read diagnostics
+  should consume the structured `pandamstyle:diagnostics` event during Vite
+  development. SDK callers that catch a `PmsError` can read its `diagnostics`
+  field. Revision-bound CSS updates still use `pandamstyle:css-update`.
 - Compiler (AG-03.2, #13) projects public metadata into the manifest file,
   the type-only `PmsSemantics` export and the revision-bound agent `describe`
   operation. Discovery has a separate content digest. CSS and embedded
