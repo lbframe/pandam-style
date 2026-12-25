@@ -226,7 +226,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: cc51b99337aacd84cb0c74ffe543d0503cfdce53cdef66dec095194995e6b160
+        sha256: d5b85d542b0e09ff9ae8124a092bf26bd2688568d8a531e40b6f075a053735ea
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
         sha256: e830865f88d40f313b45cd8184c1119a0a5143921a84db8f8b942ecf8262e969
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
@@ -249,18 +249,18 @@ reviewedOverrides:
     reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: cc51b99337aacd84cb0c74ffe543d0503cfdce53cdef66dec095194995e6b160
+        sha256: d5b85d542b0e09ff9ae8124a092bf26bd2688568d8a531e40b6f075a053735ea
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
-        sha256: 64ca73da25a02fa6394846f70dd72f48ef13fd5038e04d897bc70e3c103c8def
+        sha256: f57c4d5b7e5054ac9a438a97b1b6ad381550eaf33144c383a2e492089ac12ad8
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery-recorder.mjs
         sha256: b1f65f91b292fedb2bd58c55aa4f15df82eabbc8805a9ca16685a87bc9bba7d9
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Pins cover package boundaries, donor closure, browser/runtime packaging and oracle integrity. Packed Next checks webpack ownership and Turbopack ownership and publication in separate dev and strict processes. The held strict build denies candidate operations under consult and preserves canonical state. Tests leave temporary routes before removal, bind HTTP 200 to the main document loader and URL, and verify computed CSS and the accepted snapshot's opacity rule in an enabled same-origin chunk. Error recovery preserves canonical and revision identity."
+    reason: "Pins cover package boundaries, donor closure, browser/runtime packaging and oracle integrity. Packed Next checks webpack and Turbopack ownership and publication in separate dev and strict processes. The held strict build denies candidate operations under consult. T09 separates late admission after commit from stale rejection and requires watcher, loader, SSR and browser evidence for R3. Tests leave temporary routes before removal, bind HTTP 200 to the main document URL, and verify computed CSS and the accepted opacity rule in a same-origin chunk. Error recovery keeps identities."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -278,7 +278,9 @@ reviewedOverrides:
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: b830d9f4bdd08a864586b08858a1cecc33fcf65bac38485d445cefcf8602ccc7
+        sha256: 0ad72afb1c555040c17c2a1cce2bf9700b753817eab52cf8ee8e322898aedcbc
+      - path: tools/pms/__tests__/next-prepared-race-test.js
+        sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
         sha256: 1c6d0baeda642c06875b646b60a39140ce9ce355f3f7ed765297e3b174bfa394
   - fact: requirement-satisfaction
@@ -289,7 +291,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: .github/workflows/agentdoc.yml
-        sha256: d43b47ceb4e7a2871d3cea5ecca991bf213a072c08e5484671f1ce1fbc3cfc56
+        sha256: bcb03484e375dc4114157f1b6c6afd4ffc8d4cdf68ed78de3e275b444604ffec
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.product-vocabulary-authority
@@ -2428,7 +2430,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent-client.js
         sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: cc51b99337aacd84cb0c74ffe543d0503cfdce53cdef66dec095194995e6b160
+        sha256: d5b85d542b0e09ff9ae8124a092bf26bd2688568d8a531e40b6f075a053735ea
       - path: packages/compiler/src/protocol/envelope.js
         sha256: 291eeb7a9d5ecfb87e6518a4169d9a9a6f4688466053b5ba30f527693c8356b4
       - path: packages/compiler/rollup.config.mjs
@@ -2465,7 +2467,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: c1d9308a69e7e5c8a32f439ea6d2883ce02c50c54aca026d7c9187ca5aadc63a
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: cc51b99337aacd84cb0c74ffe543d0503cfdce53cdef66dec095194995e6b160
+        sha256: d5b85d542b0e09ff9ae8124a092bf26bd2688568d8a531e40b6f075a053735ea
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.compiler-api-agent-cli-exit-status
