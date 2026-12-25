@@ -3,6 +3,32 @@
   "protocol": "pandamstyle-agent",
   "protocolVersion": 1,
   "stringLengthUnit": "json-utf8-bytes",
+  "limits": {
+    "request": {
+      "maxRequestBytes": 65536,
+      "maxDepth": 16,
+      "maxStringBytes": 4096,
+      "maxArrayItems": 512
+    },
+    "compact": {
+      "maxResponseBytes": 262144,
+      "recordCeiling": 8192,
+      "floor": 101967,
+      "frameMax": 93775,
+      "pageLimit": 20,
+      "candidatesPerDiagnostic": 8,
+      "affectedEntries": 16
+    },
+    "detail": {
+      "maxResponseBytes": 2097152,
+      "recordCeiling": 65536,
+      "floor": 216655,
+      "frameMax": 151119,
+      "pageLimit": 256,
+      "candidatesPerDiagnostic": 32,
+      "affectedEntries": 64
+    }
+  },
   "operations": [
     {
       "name": "candidate.create",

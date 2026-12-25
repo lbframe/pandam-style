@@ -21,6 +21,7 @@ import {
   REFERENCE,
   syncOperationReference,
 } from './build-operation-reference.mjs';
+import { DIVERGENCES } from './operation-divergences.mjs';
 
 test('the reference matches the local registry detail for every implemented operation', async () => {
   const bytes = await readFile(REFERENCE);
@@ -49,10 +50,9 @@ test('the reference matches the local registry detail for every implemented oper
       const [{ availability: _availability, ...record }] =
         response.result.page.records;
       assert.deepEqual(operation, record, operation.name);
-      assert.equal(
-        reference.stringLengthUnit,
-        response.result.limits.stringLengthUnit,
-      );
+      const { stringLengthUnit, ...limits } = response.result.limits;
+      assert.equal(reference.stringLengthUnit, stringLengthUnit);
+      assert.deepEqual(reference.limits, limits);
     }
   } finally {
     await binding.dispose();
@@ -81,5 +81,14 @@ test('regeneration is byte-stable and check rejects missing or altered reference
     await writeFile(destination, bytes);
     await assert.rejects(check, /out of sync/);
     assert.equal(await readFile(destination, 'utf8'), bytes);
+  }
+
+  for (const [name, diverge] of Object.entries(DIVERGENCES)) {
+    await t.test(`rejects ${name}`, async () => {
+      const altered = JSON.parse(first);
+      diverge(altered);
+      await writeFile(destination, JSON.stringify(altered, null, 2) + '\n');
+      await assert.rejects(check, /out of sync/);
+    });
   }
 });

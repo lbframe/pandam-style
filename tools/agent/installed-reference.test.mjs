@@ -13,6 +13,7 @@ import {
   checkInstalledReference,
   withInstalledAgent,
 } from './check-installed-reference.mjs';
+import { DIVERGENCES } from './operation-divergences.mjs';
 
 test('qualifies the installed reference, discovery and capability-bound example', async (t) => {
   await withInstalledAgent(async (cwd) => {
@@ -56,6 +57,22 @@ test('qualifies the installed reference, discovery and capability-bound example'
             /differs from discovery schemas/,
           );
           assert.equal(await readFile(reference, 'utf8'), changed);
+        } finally {
+          await writeFile(reference, original);
+        }
+      });
+    }
+
+    for (const [name, diverge] of Object.entries(DIVERGENCES)) {
+      await t.test(`rejects ${name}`, async () => {
+        const altered = JSON.parse(original);
+        diverge(altered);
+        await writeFile(reference, JSON.stringify(altered, null, 2) + '\n');
+        try {
+          assert.throws(
+            () => checkInstalledReference(cwd),
+            /differs from discovery schemas/,
+          );
         } finally {
           await writeFile(reference, original);
         }

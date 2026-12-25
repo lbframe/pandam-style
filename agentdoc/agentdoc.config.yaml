@@ -289,7 +289,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "Contributor verification source includes a clean-install agent reference check. The installed probe compares SDK and CLI discovery with the packaged schemas and compiles a revision validated under the consult grant. These pins corroborate configured checks, not their execution."
+    reason: "Contributor verification source includes a clean-install agent reference check. The installed probe compares SDK and CLI discovery with the packaged operations, schemas, errors and limits, and compiles a revision validated under the consult grant. Agent identities withhold the registry digest that the publication receipt carries. These pins corroborate configured checks, not their execution."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -299,7 +299,7 @@ reviewedOverrides:
       - path: tools/agent/installed-reference-probe.mjs
         sha256: 04e0aaa725c8f83875485d543a610f6522faea9488f7385c9bcdb367635206b8
       - path: tools/agent/installed-reference.test.mjs
-        sha256: 746719fb5e36e0a2a12957c2e2b86037802d432e703828b305e92eafa30f4fc7
+        sha256: e2754be08b0c08461076ceb27e65fe8aac955ae8048c37f5688e9b138caf61d1
   - fact: requirement-satisfaction
     subject: component:pandamstyle/automation
     key: requirement.constraints-documentation-integrity

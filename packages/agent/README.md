@@ -11,7 +11,8 @@ Read [reference/operations.json](reference/operations.json) for the local
 compiler's implemented operations, including their input and output schemas,
 required grants, preconditions, effects and failure outcomes. Select the
 operation by its `name`. The reference identifies the compiler and protocol
-versions and records the compiler's string length unit.
+versions and records the compiler's string length unit, request limits and
+response limits for each view.
 
 Use `protocol.operations` on your active binding to discover current
 availability. The compiler checks capabilities and revision identities on

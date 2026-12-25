@@ -13,7 +13,8 @@ export async function collectOperationReference(dispatch, compilerVersion) {
     if (response.outcome !== 'success' || response.withheld.length !== 0)
       throw new Error('The local operation catalog is incomplete.');
 
-    const { protocol, protocolVersion, limits, page } = response.result;
+    const { protocol, protocolVersion, page } = response.result;
+    const { stringLengthUnit, ...limits } = response.result.limits;
     const { truncated, nextOffset, offset, limit, total } = response.page;
     if (offset !== records.length)
       throw new Error('The local operation catalog skipped records.');
@@ -25,7 +26,8 @@ export async function collectOperationReference(dispatch, compilerVersion) {
         compilerVersion,
         protocol,
         protocolVersion,
-        stringLengthUnit: limits.stringLengthUnit,
+        stringLengthUnit,
+        limits,
         operations: records
           .filter(({ status }) => status === 'implemented')
           .map(({ availability: _availability, ...operation }) => operation),
