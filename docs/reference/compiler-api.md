@@ -45,14 +45,173 @@ only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
 
+Direct Next webpack development and production expose the host's compiler
+session to local agents with the `consult` grant by default. Set `agent: false`
+to disable attachment, or set
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow coverage audit
+writes. The host keeps control of stylesheet publication. After a successful
+production build, the owner closes and the canonical artifacts remain available.
+
 The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
-(the default) or `agent: false`. In either mode, agents attach over the
-authenticated bridge to the supervisor's Project Service session. Strict
-publication requires Next's public completion and successful exit.
+(the default) or `agent: false` to disable attachment. With attachment enabled,
+agents use the authenticated bridge to the supervisor's Project Service session.
+Strict publication requires Next's public completion and successful exit.
 
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.
+
+## Vite owner bridge
+
+The Vite plugin registers its Project Service with the local owner bridge
+during development and production builds. It defaults to `consult`.
+Set `agent: false` to skip registration or use
+`agent: { grants: ['consult', 'materialize-audit'] }` to allow audit writes.
+Vite excludes the compiler's audit directory from its watcher.
+
+The owner appears after the host commits its session. Preview holds no owner,
+and middleware mode waits for a request after server startup. A normally
+completed build removes the owner.
+
+On Linux, Vite and Rsbuild dev and production fixtures observe one evaluation
+of a module imported by the design-system definition per host process. Both
+variants enable the bridge. One attaches and checks the host's revision, and
+the other completes without a client.
+
+An overlapping Vite or Rsbuild process for the same output receives
+`output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read
+this result from the Rspack compilation failure. In Vite middleware mode, read
+it from the first request that needs the session. The incumbent remains
+attachable at its original revision. The rejected process can create and serve
+a fresh attached session after the incumbent finishes and frees the output.
+See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
+
+On Linux with Vite 8.3.1 and its default `ssr` environment, a close that
+reaches the plugin during bridge startup makes the HTTP `listen()` call
+reject with `PMS_SESSION_CLOSED` from the commit after the bridge closes.
+The HTML hook that was already awaiting this startup receives the same error
+object. With Rsbuild 2.2.11 in build watch mode, when `onCloseBuild` reaches
+the plugin during bridge startup in the first `watchRun`, the PandamStyle
+commit tap delivers `PMS_SESSION_CLOSED` in its first structured diagnostic
+and Rspack's `failed` hook receives that error object. Both hosts hold the
+output lease through bridge closure. When the host close promise resolves,
+the lease is free and a fresh attach reports `owner-absent`.
+See the [executed close-during-start evidence](../architecture/ag-02.2-plugin-owners.md#executed-close-during-start-evidence).
+
+The host can continue without an owner if registration is refused. In that
+case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
+`started: false` and a machine-readable reason. A bridge close fault uses
+`closed: false` and `reason: 'bridge-close-fault'`.
+
+The [Vite dev fixture](../../packages/vite/test/agent-owner.test.mjs) verifies
+that a bridge path under an external `envDir` or `publicDir` is refused with
+`runtime-dir-overlap` before the bridge directory is created. It verifies
+the same refusal and `owner-absent` after an `envDir` restart. On Linux with
+Vite 8.3.1, the [watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-vite-dev-evidence-for-t62-and-t63)
+observe a `.env` change restart on the server that publishes the control
+entries. Before that change, the control entries under `envDir` leave the
+observed trace equal to the `agent: false` baseline. Under `publicDir`, the
+control watches the runtime parent before starting the bridge and observes
+`add` for each published entry.
+
+For the Vite and Rsbuild development servers on Linux, a fresh
+`session.attach` reports `owner-absent` after a clean server close and
+`owner-unreachable` after `SIGKILL` leaves the registration files behind.
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-dev.test.mjs) T3.3 fixtures first
+attach and verify the host revision. In both cases the previous attachment
+reports `owner-closed` on `session.status` and the output lease is released.
+
+For production builds on Linux with the default output directory, read
+completion from the Vite or Rsbuild build result. Clean completion and clean
+rejection both leave `session.attach` reporting `owner-absent`. After a killed
+build, a surviving descriptor appears in `discover.owners` as unverified
+advertising, and a fresh attach reports `owner-unreachable`. Use
+`discover.artifacts` for generation and publisher provenance. An unchanged
+build can reuse the previous publisher's generation, and a build that rejects
+after publication can be the publisher. Read the generated design module and
+`styles.css` to verify member readability.
+
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, a non-watch `build()` call gives
+the caller a pending promise during bridge startup. The
+[executed T4.14 build fixtures](../architecture/ag-02.2-plugin-owners.md#executed-non-watch-build-evidence)
+observe no close handle at that boundary. Normal completion releases the bridge
+and output lease. Rsbuild exposes `result.close()` after the build fulfills.
+
+The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
+[Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
+exercise the six cases in [AG-02.2 §4.7]
+and verify that a missing or mode-`000` stylesheet leaves the discovery
+metadata intact while the member read fails. The permissions control runs
+under a non-root UID.
+
+`discover.artifacts` reads the default `.pandamstyle/` output and its state
+record. A build with `outDir: 'generated'` leaves that observation at
+`unknown` with reason `requires-config` if the default state is absent. If a
+default build published earlier, discovery still reports that earlier
+generation and publisher. Read members at the configured path to verify the
+custom output. Both production fixtures exercise this behavior in T3.2.
+The T3.1 and T3.2 fixtures also load the generated module to check the entry's
+bindings and parse the stylesheet to check the expected display declaration
+on the fixture's CSS rule.
+
+[AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
+
+On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
+observes the same `SIGINT` termination with `agent: false` and with an attached
+owner. A fresh `session.attach` reports `owner-unreachable` for the entries
+left by the signaled owner. A replacement owner registers and cleans up on
+normal close. The fixture stops any remaining CLI process and awaits its exit
+before removing its temporary directory, including after a failed assertion.
+
+## Dev owner watcher traces
+
+On Linux with Vite 8.3.1 and Rsbuild 2.2.11, the T6.1 development fixtures
+use a runtime directory outside the project's watched roots. The trace
+matches an `agent: false` reference through the host commit and as a separate
+Project Service adds and removes its bridge entries in the same directory.
+The host retains its revision through these phases, and no watcher observation
+names a runtime path. Vite observes an added file under the project root.
+Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
+`removed` against the project root. It observes an added public file and an
+HMR reload, and compiles again after a source edit. Both Rsbuild variants check
+closure of the adapter's native watchers and of Chokidar. The default
+`consult` checks use the 200 ms observation windows described in the
+[executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
+
+With an explicit `materialize-audit` grant, both hosts pass the same
+comparison during an audit write for `roots: ['src']` and `roots: ['.']`.
+The file on disk matches the receipt for the host revision and generation.
+The traces contain no audit or runtime directory paths. In Rsbuild, both
+Watchpack and the adapter's native source watcher exclude compiler output,
+audit, staging, backup, publication state files and their `.tmp` files.
+Same-prefix source paths remain watchable.
+See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-audit-materialization).
+
+## Rsbuild dev watchFiles placement
+
+On Linux with Rsbuild 2.2.11, `dev.watchFiles` protects the CWD-relative
+directory in `reload-page` mode, the static directory prefix of a
+project-relative `reload-page` glob, and the directory itself or the file's
+parent for `reload-server` paths. With the bridge runtime parent inside one
+of these protected trees, the host logs `runtime-dir-overlap`, leaves the
+parent empty and compiles successfully. A fresh `session.attach` reports
+`owner-absent`.
+
+The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
+that the refusal matches an `agent: false` reference before adding a witness
+file or editing the already watched file. During that interval the fixture
+checks the declared tree for persistent and transient changes using native
+Linux watches, directory entries and inode metadata. The watch set includes
+the root, the runtime parent and any pre-existing witness. When the test omits
+only the protected root from the real bridge call, attachment succeeds. A
+directory watcher observes the descriptor, key and socket. For the glob and
+the single file, the witness triggers its configured effect and the bridge
+entries leave the trace unchanged. The fixture observes real HMR `full-reload`
+sends and receipts for `reload-page` and actual `onRestart` hook calls for
+`reload-server` in the JS API. The CLI restart and agent reconnection are
+covered by T4.11. See the
+[executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
 
 ## Compiler Project Service
 
@@ -80,7 +239,7 @@ renders a human-readable line. See [agent-repair](../agent-repair.md) for the
 local repair loop.
 
 Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
-`PMS_INVALID_TOKEN_CATEGORY`, `PMS_TOKEN_NOT_PUBLIC`, `PMS_FORBIDDEN_VALUE`,
+`PMS_INVALID_TOKEN_CATEGORY`, `PMS_FORBIDDEN_VALUE`,
 `PMS_UNSUPPORTED_PROPERTY`, `PMS_UNSUPPORTED_PROPERTY_FORM`,
 `PMS_UNKNOWN_CONDITION`, `PMS_INVALID_VARIANT_KEY`,
 `PMS_INVALID_VARIANT_VALUE`, `PMS_INVALID_RECIPE_SLOT`,
@@ -89,6 +248,10 @@ Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
 `PMS_COVERAGE_GAP`, `PMS_ABI_MISMATCH` and `PMS_INVALID_PROPERTY_DOMAIN` (a
 refused `propertyDomains` entry, phase `registry`). This list is not
 exhaustive.
+
+Consumer lookups report `PMS_UNKNOWN_TOKEN` for both private and undeclared
+token names. The protocol can offer discovery of the public token domain for
+the property.
 
 Browser targets (CE-01.1) add phase `targets` codes: `PMS_INVALID_TARGET_CONFIG`,
 `PMS_INCOMPATIBLE_TARGET_ENGINE`, `PMS_TARGET_CAPABILITY_INCOMPATIBLE`,

@@ -18,6 +18,7 @@
  */
 
 import { compileStyles } from '../../engine/lowering/styles';
+import { count } from '../../observability/metrics';
 import { createPatternIR } from '../patterns/compile';
 import { mintTokenRef } from '../tokens/ref';
 import { defineOwn, isPlain, ownValue } from './schema';
@@ -51,6 +52,7 @@ export function checkExamples({
 }) {
   const compile = (style, visibility) => {
     const system = visibility === 'private';
+    count('metadata_example_style_compilations');
     compileStyles({
       registry,
       varsByToken,
@@ -66,6 +68,7 @@ export function checkExamples({
     const examples = ownValue(entity.own, 'examples');
     if (examples === undefined) continue;
     examples.forEach((example, i) => {
+      count('metadata_example_validations');
       const field = ['examples', i];
       try {
         runExample(entity, example, compile, registry, recipes);

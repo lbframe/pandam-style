@@ -18,6 +18,7 @@ import net from 'node:net';
 import { createRequire, isBuiltin } from 'node:module';
 import { writeSemanticDevPerformance } from './next-semantic-dev-performance.mjs';
 import nextBrowserProfile from './next-browser-profile.js';
+import { verifyAgentReport } from './next-agent-report.js';
 import browserTooling from './browser.js';
 import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
 import pageReadiness from './page-readiness.js';
@@ -165,6 +166,21 @@ async function main() {
       'external-install',
     );
     assert.equal(installed.code, 0, installed.text);
+    if (process.platform === 'linux') {
+      const ownerQualification = await run(
+        repo,
+        process.execPath,
+        [
+          path.join(repo, 'node_modules/jest/bin/jest.js'),
+          '--runInBand',
+          '--runTestsByPath',
+          'packages/next/test/webpack-owner.test.js',
+        ],
+        'webpack-owner',
+        { PMS_NEXT_WEBPACK_TEST_NODE_MODULES: path.join(app, 'node_modules') },
+      );
+      assert.equal(ownerQualification.code, 0, ownerQualification.text);
+    }
     for (const slug of ['core', 'compiler', 'vite', 'next']) {
       const installedPath = await fs.realpath(
         path.join(app, 'node_modules/@pandamstyle', slug),
@@ -519,6 +535,15 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
       assert.equal(lane.pass, true);
       assert.equal(lane.matrix.pass, true);
       assert.equal(lane.strictProduction.pass, true);
+      await verifyAgentReport(
+        lane.turbopackAgent,
+        path.join(
+          semanticOutput,
+          'node' + lane.node.split('.')[0],
+          'turbopack-agent',
+        ),
+        lane,
+      );
       assert.deepEqual(
         lane.matrix.rows.map((row) => row.id),
         Array.from(

@@ -5,7 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { createHash } from 'node:crypto';
+import { recordInfo } from './canonical-json.js';
+export { canonicalJson, recordInfo } from './canonical-json.js';
 import { Codes, diagnostic } from './diagnostics.js';
 import { protocolDiagnostic } from './diagnostics-result-v1.js';
 
@@ -326,27 +327,6 @@ export function failureOf(classified) {
 }
 
 /**
- * The canonical serialization of a record: JSON with every non-ASCII character
- * escaped. Byte and character offsets coincide, so a chunk never splits a
- * character, and parsing it gives the record back.
- */
-export function canonicalJson(value) {
-  return JSON.stringify(value).replace(
-    /[\u007f-\uffff]/g,
-    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
-
-export function recordInfo(value) {
-  const text = canonicalJson(value);
-  return {
-    text,
-    bytes: text.length,
-    sha256: createHash('sha256').update(text).digest('hex'),
-  };
-}
-
-/**
  * Packs a contiguous prefix of `records` (starting at `offset`) under the
  * record ceiling and the byte budget. A page stops before a withheld record;
  * when the first record is withheld, the page holds none and one `withheld`
@@ -408,6 +388,7 @@ function presentIdentities(identities) {
     'sessionId',
     'revision',
     'designSystem',
+    'discovery',
     'lastValidDesignSystem',
   ]) {
     if (identities[key] != null) out[key] = identities[key];

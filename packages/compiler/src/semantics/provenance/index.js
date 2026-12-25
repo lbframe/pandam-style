@@ -222,8 +222,8 @@ export function provenanceOf(nodePath, ctx, seen = new Set()) {
     if (access != null) {
       const recipeId =
         access.length === 2 ? access[1] : access.slice(1).join('.');
-      const slots =
-        ctx.options?.designSystem?.registry.recipes[recipeId]?.slots;
+      const recipe = ctx.options?.designSystem?.registry.recipes[recipeId];
+      const slots = recipe?.visibility === 'public' ? recipe.slots : undefined;
       if (slots !== undefined)
         return admitted(Provenance.RECIPE_SLOTS, { recipe: recipeId, slots });
       return admitted(Provenance.RECIPE_SELECTION, {

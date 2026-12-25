@@ -205,6 +205,21 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/metadata-ingress-test.js',
         'packages/compiler/__tests__/pandamstyle/metadata-privacy-test.js',
         'packages/compiler/__tests__/pandamstyle/metadata-roundtrip-test.js',
+        // AG-03.2 semantic projections and invalidation.
+        'packages/compiler/__tests__/pandamstyle/definition-fingerprints-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-invalidation-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
+        // AG-06.1 actionable diagnostics.
+        'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js',
+        'packages/compiler/__tests__/pandamstyle/definition-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-target-data-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
+        'packages/compiler/__tests__/pandamstyle/project-candidate-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
         'packages/compiler/__tests__/pandamstyle/source-map-test.js',
         // CE-01.1 browser targets.
@@ -251,6 +266,12 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
         // AG-02.5 machine CLI process contract.
         'packages/compiler/__tests__/pandamstyle/agent-cli-test.js',
+        // AG-04.1 consumer vocabulary discovery.
+        'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-usage-test.js',
+        // AG-05.1 task context.
+        'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
       ].sort(),
     );
   });

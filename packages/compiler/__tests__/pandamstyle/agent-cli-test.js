@@ -27,6 +27,7 @@ const BIN = path.resolve(__dirname, '../../../agent/bin/pandamstyle-agent.js');
 const MCP_DISCOVERY = pathToFileURL(
   path.resolve(__dirname, '../../../agent/mcp/discovery.js'),
 ).href;
+const AGENT = path.resolve(path.dirname(BIN), '..');
 const sessionInput = JSON.stringify({
   config: 'pandamstyle.config.js',
   mode: 'standalone',
@@ -35,6 +36,16 @@ const tick = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 jest.setTimeout(120000);
 afterEach(cleanup);
+
+function copyCli(root, directories) {
+  for (const dir of directories)
+    fs.cpSync(path.join(AGENT, dir), path.join(root, dir), { recursive: true });
+  fs.copyFileSync(
+    path.join(AGENT, 'package.json'),
+    path.join(root, 'package.json'),
+  );
+  return path.join(root, 'bin/pandamstyle-agent.js');
+}
 
 function createCli(project, runtime = makeRuntimeDir()) {
   const env = {
@@ -180,14 +191,21 @@ test('pre-session refusals, read-only discovery, explicit attach and bounded std
   const runtime = makeRuntimeDir();
   const start = createCli(project, runtime);
   const cases = [
-    [[], 20, undefined, 'schema-required'],
+    [[], 20, undefined, 'schema-required', ['argv', 'operation']],
     [
       ['discover', '--unexpected', 'probe'],
       20,
       undefined,
       'schema-additional-properties',
+      ['argv'],
     ],
-    [['discover', '--owner', 'standalone'], 20, undefined, 'schema-enum'],
+    [
+      ['discover', '--owner', 'standalone'],
+      20,
+      undefined,
+      'schema-enum',
+      ['argv', 'owner'],
+    ],
     [
       ['protocol.operations', '--owner', 'standalone'],
       20,
@@ -207,14 +225,27 @@ test('pre-session refusals, read-only discovery, explicit attach and bounded std
     [['publish', '--owner', 'standalone'], 22, 'publish', 'planned'],
     [['unknown', '--owner', 'standalone'], 20, undefined, 'unknown-operation'],
   ];
-  for (const [args, code, operation, reason] of cases)
-    answer(await start(args).done, code, operation, reason);
+  for (const [args, code, operation, reason, fields] of cases) {
+    const result = await start(args).done;
+    answer(result, code, operation, reason);
+    if (fields != null)
+      expect(result.output).toBe(
+        JSON.stringify(
+          compiler.agentClientSdk.invalidTransportRequest(reason, fields),
+        ) + '\n',
+      );
+  }
   const oversized = ' '.repeat(compiler.REGISTRY.request.maxRequestBytes + 1);
-  answer(
-    await start(['discover', '--input', '-'], { input: oversized }).done,
-    20,
-    undefined,
-    'request-too-large',
+  const result = await start(['discover', '--input', '-'], { input: oversized })
+    .done;
+  answer(result, 20, undefined, 'request-too-large');
+  expect(result.output).toBe(
+    JSON.stringify(
+      compiler.agentClientSdk.invalidTransportRequest('request-too-large', [
+        'argv',
+        'input',
+      ]),
+    ) + '\n',
   );
   expect(fs.existsSync(runtime)).toBe(false);
   expect(leaseNames(path.join(project, 'generated'))).toBe(0);
@@ -226,11 +257,17 @@ test('packed protocol mapping has SDK parity for the operations sent to the owne
   const sdk = openWorkspace(host);
   const attached = await sdk.attach();
   const rev = attached.identities.revision;
+  expect((await host.session.validate(rev)).ok).toBe(true);
+  await host.session.requestFullAudit(rev);
+  await host.session.compile(rev);
   const view = 'detail';
   const requestId = 'same-revision';
   const maxResponseBytes = compiler.REGISTRY.views.detail.floor + 500;
   for (const [operation, input, status, reason] of [
     ['check', { rev }, 0, undefined],
+    ['protocol.operations', { names: ['audit.read.evidence'] }, 0, undefined],
+    ['audit.read.evidence', { rev }, 0, undefined],
+    ['audit.read', { rev }, 22, 'private-evidence'],
     [
       'check',
       { rev: { ...rev, revisionId: rev.revisionId + 1 } },
@@ -247,6 +284,8 @@ test('packed protocol mapping has SDK parity for the operations sent to the owne
     const processResult = await start(
       [
         operation,
+        '--owner',
+        'attach',
         '--input',
         '-',
         '--view',
@@ -311,22 +350,46 @@ test('standalone contains both descriptors, reports child exit and releases its 
   fs.writeFileSync(noisy, "throw new Error('synthetic-stream-marker');");
   answer(await start(args).done, 21, 'session.open', 'config-threw');
   fs.writeFileSync(noisy, 'process.exit(0);');
-  answer(await start(args).done, 26, undefined, 'unclassified', 'stage-failed');
+  const failed = await start(args).done;
+  answer(failed, 26, undefined, 'unclassified', 'stage-failed');
+  expect(failed.output).toBe(
+    JSON.stringify(compiler.agentClientSdk.internalTransportError()) + '\n',
+  );
   expect(leaseNames(outDir)).toBe(0);
 });
 
-test('fallback bytes match SDK and a failed stdout write exits 28', async () => {
+test('supervisor failures before a response use the exact SDK envelope', async () => {
   const { project } = openProject('valid');
   const start = createCli(project);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-broken-cli-'));
   onCleanup(() => fs.rmSync(root, { force: true, recursive: true }));
-  const bin = path.join(root, 'missing-sdk.mjs');
-  fs.copyFileSync(BIN, bin);
-  const failed = await start(['discover'], { bin }).done;
-  answer(failed, 26, undefined, 'unclassified', 'sdk-load-failed');
-  expect(failed.output).toBe(
-    JSON.stringify(compiler.agentClientSdk.internalTransportError()) + '\n',
-  );
+  const bin = copyCli(root, ['bin', 'lib']);
+  const src = path.join(root, 'src');
+  fs.mkdirSync(src);
+  const expected =
+    JSON.stringify(compiler.agentClientSdk.internalTransportError()) + '\n';
+  for (const [source, event] of [
+    ["import '@pandamstyle/compiler/agent/client';", 'sdk-load-failed'],
+    [
+      "export function execute() { throw new Error('marker'); }",
+      'internal-error',
+    ],
+    ['export function execute() {}', 'internal-error'],
+    [
+      "export function execute(_args, io) { io.envelope('invalid'); }",
+      'internal-error',
+    ],
+  ]) {
+    fs.writeFileSync(path.join(src, 'cli.js'), source);
+    const failed = await start(['discover'], { bin }).done;
+    answer(failed, 26, undefined, 'unclassified', event);
+    expect(failed.output).toBe(expected);
+  }
+});
+
+test('a failed stdout write exits 28', async () => {
+  const { project } = openProject('valid');
+  const start = createCli(project);
   const fd = fs.openSync('/dev/full', 'w');
   try {
     const result = await start(
@@ -374,15 +437,7 @@ test('an outcome from a newer SDK is passed through with status 29', async () =>
   const { project } = openProject('valid');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-future-agent-'));
   onCleanup(() => fs.rmSync(root, { force: true, recursive: true }));
-  const packageDir = path.resolve(path.dirname(BIN), '..');
-  for (const dir of ['bin', 'src'])
-    fs.cpSync(path.join(packageDir, dir), path.join(root, dir), {
-      recursive: true,
-    });
-  fs.copyFileSync(
-    path.join(packageDir, 'package.json'),
-    path.join(root, 'package.json'),
-  );
+  const bin = copyCli(root, ['bin', 'lib', 'src']);
   const compilerDir = path.join(root, 'node_modules/@pandamstyle/compiler');
   fs.mkdirSync(compilerDir, { recursive: true });
   fs.writeFileSync(
@@ -407,6 +462,7 @@ test('an outcome from a newer SDK is passed through with status 29', async () =>
     export const WORKSPACE_OPERATIONS = ['discover'], PLANNED_OPERATIONS = [];
     export function invalidTransportRequest() { throw new Error('unexpected refusal'); }
     export function internalTransportError() { throw new Error('unexpected failure'); }
+    export function readBoundedStdin() { throw new Error('unexpected stdin read'); }
     export function createWorkspaceBinding() {
       return { mintCapability() {}, async dispose() {}, async dispatch() {
         return ${JSON.stringify(future)};
@@ -415,9 +471,7 @@ test('an outcome from a newer SDK is passed through with status 29', async () =>
   `,
   );
   const start = createCli(project);
-  const result = await start(['discover'], {
-    bin: path.join(root, 'bin/pandamstyle-agent.js'),
-  }).done;
+  const result = await start(['discover'], { bin }).done;
   expect(result).toEqual({
     output: JSON.stringify(future) + '\n',
     status: 29,

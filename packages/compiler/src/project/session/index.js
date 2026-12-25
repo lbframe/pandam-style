@@ -97,6 +97,10 @@ import {
 } from '../mutations/transaction';
 import { createFilesystemWatcher } from '../../hosts/watcher/index';
 import { buildDesignSystem } from '../../design-system/registry/build-system';
+import {
+  renderSemanticsDeclarations,
+  semanticsManifestOf,
+} from '../../design-system/semantics/projections';
 import { resolveTargets } from '../../targets/resolve';
 import {
   evaluateProjectTargets,
@@ -104,11 +108,11 @@ import {
 } from '../../targets/project';
 import { createTargetAccumulator } from '../../targets/evaluate';
 import { PATTERN_CATALOG } from '../../design-system/patterns/compile';
-import { isTokenRef, tokenRefPath } from '../../design-system/tokens/ref';
+import { definitionFingerprints } from '../../design-system/semantics/fingerprints';
 import { generateDesignSystemModule } from '../../artifacts/javascript/design-module';
 import {
   designDeclarationCacheKey,
-  generateDesignSystemDeclarations,
+  generateEnforcedDeclarations,
 } from '../../artifacts/types/design-declarations';
 import { toRecipeSpec, toThemeRef } from '../../artifacts/javascript/refs';
 import {
@@ -126,6 +130,8 @@ import {
   BUILD_REPORT_KIND,
   BUILD_REPORT_SCHEMA_VERSION,
   COVERAGE_REPORT_FILE,
+  COVERAGE_REPORT_KIND,
+  COVERAGE_REPORT_SCHEMA_VERSION,
   DEFAULT_AFFECTED_ENTRY_LIMIT,
   auditBlock,
   buildAgentResult,
@@ -144,7 +150,10 @@ import {
   relativeToCwd,
   walkFiles,
 } from './fresh';
-import { compileFile } from '../../frontend/babel/compile-file';
+import {
+  compileFile,
+  resolveBabelTargets,
+} from '../../frontend/babel/compile-file';
 import { cssSourceMap } from '../../artifacts/css/source-map';
 import {
   clearModuleCache,
@@ -287,38 +296,6 @@ function digestOf(value) {
   return sha256(stableJson(value));
 }
 
-/**
- * The CONTENT identity of a design-system definition.
- *
- * Object identity would be the wrong question, and not only for the caller that
- * hands back an equal object: a build tool reloads its configuration module on
- * every revision, so the same definition arrives as a NEW object every time.
- * Keying a full fallback on identity would therefore invalidate the entire
- * project on every revision and make the session a very expensive no-op.
- *
- * Functions are serialized by their source, because a definition expresses a
- * token reference through a helper (`t("spacing.md")`) and two calls to the
- * same helper with different arguments are different designs while two equal
- * calls are the same design. A definition that cannot be serialized at all
- * returns null, and the caller falls back to identity rather than pretending
- * two unserializable objects are equal.
- */
-function definitionDigest(definition) {
-  try {
-    return sha256(
-      JSON.stringify(definition, (key, value) =>
-        isTokenRef(value)
-          ? `token-ref:${tokenRefPath(value)}`
-          : typeof value === 'function'
-            ? `fn:${Function.prototype.toString.call(value)}`
-            : value,
-      ) ?? 'undefined',
-    );
-  } catch {
-    return null;
-  }
-}
-
 function normalizeConfig(input) {
   return {
     definition: input.definition,
@@ -437,7 +414,7 @@ const publishesDelta = (variant) => variant !== 'session_full_publish';
 const usesIncrementalCss = (variant) =>
   variant === 'session_incremental_publish_css';
 
-export function createProjectSession(config) {
+export function createProjectSession(config, isolatedInputs) {
   const graphContext = createModuleGraphContext();
   let cssMapCache = null;
   function sourceMapForCss(css) {
@@ -547,8 +524,9 @@ export function createProjectSession(config) {
     dirtyInputMode: DEFAULT_DIRTY_INPUT_MODE,
     lastMutation: null,
     auditDue: false,
-    definitionDigest: null,
     designDeclarationsKey: null,
+    enforcedDeclarationsSource: null,
+    semanticsDeclarations: null,
     // AG-01.1 freshness (I9). `designSystem` keeps the last SUCCESSFUL build,
     // and these say whether that build is the current revision's: false from
     // the start of a rebuild until it completes, and the revision that ran it.
@@ -728,60 +706,97 @@ export function createProjectSession(config) {
 
   // ------------------------------------------------------------ design ------
 
-  function rebuildDesignSystem() {
+  function rebuildDesignSystem(
+    fingerprints = definitionFingerprints(state.config.definition),
+    previous = null,
+  ) {
     const cfg = state.config;
     const outDirAbs = path.resolve(cfg.outDir);
     const generatedModulePath = path.join(outDirAbs, cfg.designSystemFile);
     // Keep the generation counter for reports and output ownership. A
     // definition edit does not by itself change helper binding views; file
     // output dependencies are represented by semantic units below.
-    state.dsv.designSystemEpoch += 1;
+    if (previous == null) state.dsv.designSystemEpoch += 1;
     // Any throw below leaves the last good build in place but NOT current, so
     // it is never reported, served or published for this revision.
     state.designSystemCurrent = false;
 
-    const targetResolution = phase('targets_resolve_ms', () =>
-      resolveTargets(cfg.targets),
-    );
+    const targetResolution =
+      previous == null
+        ? phase(
+            'targets_resolve_ms',
+            () =>
+              isolatedInputs?.targetResolution ?? resolveTargets(cfg.targets),
+          )
+        : state.targetResolution;
     const designSystem = phase('boundary_ms', () =>
       buildDesignSystem(
         cfg.definition,
         { ...cfg.engineOptions },
-        { targets: targetResolution.record },
+        {
+          targets: targetResolution.record,
+          previous,
+          inputs: fingerprints.inputs,
+        },
       ),
     );
     state.targetResolution = targetResolution;
     state.targetAccumulator ??= createTargetAccumulator();
-    const designSystemSource = phase('ds_module_codegen_ms', () =>
-      generateDesignSystemModule({ designSystem }),
-    );
+    const designSystemSource =
+      previous == null
+        ? phase('ds_module_codegen_ms', () =>
+            generateDesignSystemModule({ designSystem }),
+          )
+        : state.designSystemSource;
     const declarationsFile = designDeclarationFile(cfg.designSystemFile);
-    const declarationsKey = designDeclarationCacheKey(designSystem.snapshot);
-    let declarationsSource = state.designDeclarationsSource;
+    const declarationsKey =
+      previous == null
+        ? designDeclarationCacheKey(designSystem.snapshot)
+        : state.designDeclarationsKey;
+    let declarationsSource = state.enforcedDeclarationsSource;
     if (
       declarationsSource == null ||
       state.designDeclarationsKey !== declarationsKey
     ) {
       declarationsSource = phase('ds_types_codegen_ms', () =>
-        generateDesignSystemDeclarations(designSystem.snapshot),
+        generateEnforcedDeclarations(designSystem.snapshot),
       );
       state.designDeclarationsKey = declarationsKey;
+      state.enforcedDeclarationsSource = declarationsSource;
       bump('generated_types_regenerated');
     } else {
       bump('generated_types_reused');
     }
+    const semantics = semanticsManifestOf(designSystem.snapshot);
+    if (semantics == null) {
+      state.semanticsDeclarations = null;
+    } else if (
+      state.semanticsDeclarations?.digest !== semantics.discoveryDigest
+    ) {
+      state.semanticsDeclarations = {
+        digest: semantics.discoveryDigest,
+        source: renderSemanticsDeclarations(semantics),
+      };
+      bump('semantics_types_regenerated');
+    } else {
+      bump('semantics_types_reused');
+    }
 
-    const semanticState = designSystemSemanticStateOf(designSystem);
-    const changedSemanticUnits = changedMapKeys(
-      state.dsv.semanticUnitFingerprints,
-      semanticState.semanticUnits,
-    );
-    const changedFileInputs = changedMapKeys(
-      state.dsv.fileInputFingerprints,
-      semanticState.fileInputs,
-    );
-    state.dsv.semanticUnitFingerprints = semanticState.semanticUnits;
-    state.dsv.fileInputFingerprints = semanticState.fileInputs;
+    let changedSemanticUnits = new Set();
+    let changedFileInputs = new Set();
+    if (previous == null) {
+      const semanticState = designSystemSemanticStateOf(designSystem);
+      changedSemanticUnits = changedMapKeys(
+        state.dsv.semanticUnitFingerprints,
+        semanticState.semanticUnits,
+      );
+      changedFileInputs = changedMapKeys(
+        state.dsv.fileInputFingerprints,
+        semanticState.fileInputs,
+      );
+      state.dsv.semanticUnitFingerprints = semanticState.semanticUnits;
+      state.dsv.fileInputFingerprints = semanticState.fileInputs;
+    }
     if (changedSemanticUnits.size > 0)
       bump('semantic_entities_changed', changedSemanticUnits.size);
     if (changedFileInputs.size > 0)
@@ -795,12 +810,17 @@ export function createProjectSession(config) {
     // must NOT be on disk yet: that is the whole of the transactional
     // publication guarantee. The overlay serves it, exactly as the full build
     // does. See module-graph.js and generation.js.
-    state.designSystem = designSystem;
+    state.designSystem = {
+      ...designSystem,
+      version: fingerprints.version,
+      compilation: fingerprints.compilation,
+    };
     state.designSystemSource = designSystemSource;
     state.designDeclarationsFile = declarationsFile;
-    state.designDeclarationsSource = declarationsSource;
+    state.designDeclarationsSource =
+      declarationsSource + (state.semanticsDeclarations?.source ?? '');
     state.generatedModulePath = generatedModulePath;
-    refreshModuleOverlay();
+    if (previous == null) refreshModuleOverlay();
     state.designSystemRevisionId = state.active?.revisionId ?? state.revisionId;
     state.designSystemCurrent = true;
     return { changedSemanticUnits, changedFileInputs };
@@ -984,6 +1004,7 @@ export function createProjectSession(config) {
   }
 
   function readProjectSource(file) {
+    if (isolatedInputs != null) return isolatedInputs.readSource(file);
     if (!state.config.rootDirBoundary) {
       try {
         return fs.readFileSync(file, 'utf8');
@@ -2138,6 +2159,7 @@ export function createProjectSession(config) {
     tally.clear();
     const active = {
       revisionId: ++state.revisionId,
+      babelTargets: isolatedInputs?.babelTargets ?? resolveBabelTargets(),
       scan: new Map(),
       dirty: new Set(),
       invalid: new Set(),
@@ -2228,7 +2250,6 @@ export function createProjectSession(config) {
     // ---- global fallback decision, before anything is read ---------------
     let nextConfig = previousConfig;
     let fallbackReason = null;
-    let definitionChanged = false;
     if (changes.config != null) {
       const merged = normalizeConfig({ ...previousConfig, ...changes.config });
       for (const key of SEMANTIC_CONFIG_KEYS) {
@@ -2247,12 +2268,10 @@ export function createProjectSession(config) {
     if (changes.definition != null) {
       nextConfig = { ...nextConfig, definition: changes.definition };
     }
-    const nextDefinitionDigest = definitionDigest(nextConfig.definition);
-    definitionChanged =
-      changes.definition != null &&
-      (nextDefinitionDigest == null
-        ? changes.definition !== previousConfig.definition
-        : nextDefinitionDigest !== state.definitionDigest);
+    const fingerprints = definitionFingerprints(nextConfig.definition);
+    const definitionChanged =
+      fingerprints.version == null ||
+      fingerprints.version !== state.designSystem?.version;
     if (typeof changes.fullFallback === 'string') {
       // An input the session cannot observe - a lockfile, a package resolution
       // context, a policy resolved from outside the config. The caller says so
@@ -2264,7 +2283,6 @@ export function createProjectSession(config) {
       bump('full_fallback');
     }
     state.config = nextConfig;
-    state.definitionDigest = nextDefinitionDigest;
     state.lastFallbackReason = fallbackReason;
     active.fallbackReason = fallbackReason;
     active.designSystemDefinitionChanged = definitionChanged;
@@ -2280,7 +2298,14 @@ export function createProjectSession(config) {
         fallbackReason != null ||
         definitionChanged
       ) {
-        const rebuilt = rebuildDesignSystem();
+        const previous =
+          state.designSystemCurrent &&
+          fallbackReason == null &&
+          fingerprints.compilation != null &&
+          fingerprints.compilation === state.designSystem?.compilation
+            ? state.designSystem
+            : null;
+        const rebuilt = rebuildDesignSystem(fingerprints, previous);
         if ((definitionChanged || retryFailedBuild) && fallbackReason == null) {
           invalidateSemanticConsumers(rebuilt.changedFileInputs);
         }
@@ -2666,6 +2691,10 @@ export function createProjectSession(config) {
         analyseCoveredFiles(closure, active),
       );
       active.analysisCoverage = analysis.coverage;
+      active.usageCoverage = {
+        covered: analysis.coveredFiles,
+        clean: analysis.outputs.map(({ file }) => file),
+      };
       active.coverageStage = 'analysed';
       if (analysis.failures.length > 0) throw new PmsError(analysis.failures);
       if (!analysis.consistency.ok) {
@@ -2930,6 +2959,7 @@ export function createProjectSession(config) {
             state.designSystem,
             cfg.engineOptions,
             cfg.rootDir,
+            active.babelTargets,
           );
         } catch (err) {
           if (err != null && Array.isArray(err.diagnostics)) {
@@ -4132,6 +4162,18 @@ export function createProjectSession(config) {
           sha256: canonical.sha256,
         };
 
+  function publicAuditMeta(active) {
+    if (active == null || active.validated !== true || active.ok !== true)
+      return null;
+    return {
+      documentKind: COVERAGE_REPORT_KIND,
+      schemaVersion: COVERAGE_REPORT_SCHEMA_VERSION,
+      generationId: active.published ? state.generationId : null,
+      bytes: null,
+      sha256: null,
+    };
+  }
+
   /**
    * The audit list of a revision (AG-01.2 §3.3): its own analysis entries,
    * then an `unknown` record for every covered file without one, in analysis
@@ -4431,18 +4473,18 @@ export function createProjectSession(config) {
     }
   }
 
-  /**
-   * Verifies one audit location against the canonical document (AG-01.2
-   * §3.4). It opens only a regular file of the canonical size, never follows a
-   * link, never blocks, and never parses or returns the content.
-   */
-  function readAuditAnchored(dirName, name, canonical) {
-    const result = (status, reason, bytes = null) => ({
+  function auditArtifactResult(status, reason, bytes = null, sha256 = null) {
+    return {
       status,
       reason,
       bytes,
-      sha256: status === 'fresh' ? canonical.sha256 : null,
-    });
+      sha256,
+    };
+  }
+
+  /** Resolve one of the two names under the pinned parent without opening it. */
+  function inspectAuditAnchored(dirName, name, regularFile) {
+    const result = auditArtifactResult;
     const P = auditAnchor();
     if (P == null) return result('unreadable', 'anchoring-unavailable');
     const C = fs.constants;
@@ -4470,6 +4512,17 @@ export function createProjectSession(config) {
         return result('unreadable', 'read-failed');
       }
       if (!entry.isFile()) return result('unreadable', 'not-regular-file');
+      return regularFile(O, at, entry);
+    } finally {
+      if (O != null) fs.closeSync(O);
+    }
+  }
+
+  /** Exact host verification (AG-01.2 §3.4), including size-gated file I/O. */
+  function readAuditAnchored(dirName, name, canonical) {
+    const result = auditArtifactResult;
+    const C = fs.constants;
+    return inspectAuditAnchored(dirName, name, (O, at, entry) => {
       const bytes = entry.size;
       if (canonical == null) return result('stale', 'revision-invalid', bytes);
       if (bytes !== canonical.bytes)
@@ -4478,7 +4531,7 @@ export function createProjectSession(config) {
       try {
         auditStep('read-open', at);
         F = fs.openSync(
-          anchoredPath(O, name),
+          anchoredPath(O, at.final),
           C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK,
         );
       } catch (error) {
@@ -4513,7 +4566,7 @@ export function createProjectSession(config) {
         const after = fs.fstatSync(F);
         let named = null;
         try {
-          named = fs.lstatSync(anchoredPath(O, name));
+          named = fs.lstatSync(anchoredPath(O, at.final));
         } catch (error) {
           if (!MISSING_ENTRY.has(error?.code)) throw error;
         }
@@ -4529,16 +4582,31 @@ export function createProjectSession(config) {
         )
           return result('stale', 'content-differs', bytes);
         return sha256(data.subarray(0, bytes)) === canonical.sha256
-          ? result('fresh', null, bytes)
+          ? result('fresh', null, bytes, canonical.sha256)
           : result('stale', 'content-differs', bytes);
       } catch {
         return result('unreadable', 'read-failed', bytes);
       } finally {
         fs.closeSync(F);
       }
-    } finally {
-      if (O != null) fs.closeSync(O);
-    }
+    });
+  }
+
+  function auditLocationsOf(active, inspect) {
+    const names = auditNames();
+    const fileName = auditFileName(active.revisionId);
+    return [
+      {
+        location: 'generation',
+        path: path.join(names.parent, names.out, COVERAGE_REPORT_FILE),
+        ...inspect(names.out, COVERAGE_REPORT_FILE),
+      },
+      {
+        location: 'audit-directory',
+        path: path.join(names.parent, names.audit, fileName),
+        ...inspect(names.audit, fileName),
+      },
+    ];
   }
 
   // ----------------------------------------------------------------- API ----
@@ -4853,6 +4921,67 @@ export function createProjectSession(config) {
           });
     },
 
+    _currentDesignSystemSnapshot() {
+      return state.designSystemCurrent ? state.designSystem.snapshot : null;
+    },
+
+    /** Covered page paths from the current revision's closure, before analysis. */
+    _contextPageFiles() {
+      if (
+        state.active == null ||
+        state.active.coverageStage === 'none' ||
+        state.covered == null
+      )
+        return [];
+      const { rootDir } = state.config;
+      return [...state.covered.covered.keys()].filter(
+        (file) =>
+          file !== state.generatedModulePath &&
+          isWithinProjectRoot(rootDir, file),
+      );
+    },
+
+    _candidateInputs() {
+      const {
+        rootDir,
+        rootDirBoundary,
+        roots,
+        outDir,
+        designSystemFile,
+        useCSSLayers,
+        engineOptions,
+        targets,
+      } = state.config;
+      return {
+        config: {
+          rootDir,
+          rootDirBoundary,
+          roots,
+          outDir,
+          designSystemFile,
+          useCSSLayers,
+          engineOptions,
+          targets,
+        },
+        definition: state.config.definition,
+        definitionVersion: state.designSystem.version,
+        targetsDigest: state.targetResolution.record.digest,
+        targetResolution: state.targetResolution,
+        babelTargets: state.active.babelTargets,
+        sourceHashes: (function* () {
+          for (const [file, entry] of state.fileStates) {
+            if (
+              entry.sourceHash != null &&
+              !isWithinProjectRoot(outDir, file)
+            ) {
+              yield [file, entry.sourceHash];
+            }
+          }
+        })(),
+        hostSourceOverlays: state.hostSourceOverlays,
+      };
+    },
+
     /**
      * One page of the current revision's affected list, recomputed (AG-01.1).
      *
@@ -4906,10 +5035,24 @@ export function createProjectSession(config) {
         total,
         entries,
         summary: summary ? coverageSummary(list.known) : null,
-        canonical: canonical
-          ? canonicalAuditMeta(canonicalAuditOf(active))
-          : null,
+        canonical: canonical ? publicAuditMeta(active) : null,
       };
+    },
+
+    /** Read only units confirmed by the active revision's analysis. */
+    _usageFacts() {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const { covered, clean } = active.usageCoverage;
+      const cleanKeys = new Set(clean);
+      return covered
+        .filter((file) => file !== state.generatedModulePath)
+        .map((file) => ({
+          file,
+          units: cleanKeys.has(file)
+            ? state.fileStates.get(file).semanticUnits
+            : null,
+        }));
     },
 
     /**
@@ -4919,22 +5062,27 @@ export function createProjectSession(config) {
     _auditArtifacts() {
       const active = state.active;
       const canonical = canonicalAuditOf(active);
-      const names = auditNames();
-      const fileName = auditFileName(active.revisionId);
       return {
         canonical: canonicalAuditMeta(canonical),
-        artifacts: [
-          {
-            location: 'generation',
-            path: path.join(names.parent, names.out, COVERAGE_REPORT_FILE),
-            ...readAuditAnchored(names.out, COVERAGE_REPORT_FILE, canonical),
-          },
-          {
-            location: 'audit-directory',
-            path: path.join(names.parent, names.audit, fileName),
-            ...readAuditAnchored(names.audit, fileName, canonical),
-          },
-        ],
+        artifacts: auditLocationsOf(active, (dir, name) =>
+          readAuditAnchored(dir, name, canonical),
+        ),
+      };
+    },
+
+    /** Consult the two public locations without inspecting a report's bytes. */
+    _auditReadEvidence() {
+      const active = state.active;
+      const canonical = publicAuditMeta(active);
+      const regularFile = () =>
+        canonical == null
+          ? auditArtifactResult('stale', 'revision-invalid')
+          : auditArtifactResult('indeterminate', 'private-evidence');
+      return {
+        canonical,
+        artifacts: auditLocationsOf(active, (dir, name) =>
+          inspectAuditAnchored(dir, name, regularFile),
+        ),
       };
     },
 
@@ -5007,6 +5155,21 @@ export function createProjectSession(config) {
     _repairDomain(query = {}) {
       const snapshot = state.designSystem?.snapshot;
       return snapshot == null ? null : repairDomainOf(snapshot, query);
+    },
+
+    _consumerSourceDigest(file) {
+      const entry = state.fileStates.get(file);
+      return entry?.role === 'page' ? entry.sourceHash : null;
+    },
+
+    _consumerComparisonCoverage() {
+      const { active } = state;
+      const analysed = new Set(
+        (active?.analysisCoverage ?? [])
+          .filter((entry) => entry.analysed === true && entry.role === 'page')
+          .map((entry) => path.resolve(entry.file)),
+      );
+      return { analysed, removed: active?.removedFiles ?? new Set() };
     },
 
     _artifactFor(file) {
@@ -5498,6 +5661,8 @@ export function createProjectSession(config) {
       state.designSystem = null;
       state.designSystemSource = null;
       state.designDeclarationsSource = null;
+      state.enforcedDeclarationsSource = null;
+      state.semanticsDeclarations = null;
       state.designDeclarationsFile = null;
       state.generatedModulePath = null;
       state.coverageGraph = createCoverageGraph();
