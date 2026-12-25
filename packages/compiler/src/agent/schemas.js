@@ -33,11 +33,16 @@ export const BOUNDS = Object.freeze({
 
 export const RECORD_LISTS = Object.freeze([
   'diagnostics',
+  'diagnostic-comparison',
   'candidates',
   'affected',
   'bootstrap',
   'operations',
   'audit-entries',
+  'entities',
+  'matches',
+  'usages',
+  'context',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -83,7 +88,7 @@ export const REVISION_OUTPUT = obj({
 
 export const DESIGN_SYSTEM_OUTPUT = obj({
   systemId: str(BOUNDS.systemId),
-  registryDigest: { type: 'string', format: 'hex-digest' },
+  registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
 });
 
 /**
@@ -97,9 +102,13 @@ export const IDENTITIES_OUTPUT = obj(
     sessionId: { type: 'string', format: 'uuid' },
     revision: REVISION_OUTPUT,
     designSystem: DESIGN_SYSTEM_OUTPUT,
+    discovery: obj({
+      schemaVersion: constant(1),
+      digest: { type: 'string', format: 'hex-digest' },
+    }),
     lastValidDesignSystem: obj({
       systemId: str(BOUNDS.systemId),
-      registryDigest: { type: 'string', format: 'hex-digest' },
+      registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
       derivedFromRevision: REVISION_OUTPUT,
     }),
   },
@@ -125,20 +134,163 @@ export const CHUNK_PAGE_INPUT = obj({
  * enumeration of public token categories, so every category, whatever its
  * length, is reachable whether or not a diagnostic names it.
  */
+const CATEGORY_INDEX = obj({
+  kind: constant('category-index'),
+  index: int(0),
+});
+const CATEGORY_NAME = obj({
+  kind: constant('category'),
+  category: str(BOUNDS.category, { minLength: 1 }),
+});
 export const CANDIDATE_DOMAIN = oneOf(
+  CATEGORY_INDEX,
+  CATEGORY_NAME,
+  obj(
+    {
+      kind: constant('from-diagnostic'),
+      index: int(0),
+      list: enumOf(['expected', 'fix']),
+      fix: constant(0),
+    },
+    ['kind', 'index'],
+  ),
+);
+
+const addressPart = str(256, { minLength: 1 });
+const ENTITY_INDEX = obj({ kind: constant('index'), index: int(0) });
+export const ENTITY_SELECTOR = oneOf(
+  ENTITY_INDEX,
   obj({
-    kind: constant('category-index'),
-    index: int(0),
-  }),
-  obj({
-    kind: constant('category'),
-    category: str(BOUNDS.category, { minLength: 1 }),
-  }),
-  obj({
-    kind: constant('from-diagnostic'),
-    index: int(0),
+    kind: constant('address'),
+    address: oneOf(
+      obj({ system: constant(true) }),
+      obj({ token: addressPart }),
+      obj({ recipe: addressPart }),
+      obj({ recipe: addressPart, slot: addressPart }),
+      obj({ recipe: addressPart, variant: addressPart }),
+      obj({ recipe: addressPart, variant: addressPart, value: addressPart }),
+      obj({ theme: addressPart }),
+      obj({ condition: addressPart }),
+      obj({ pattern: addressPart }),
+      obj({ property: addressPart }),
+    ),
   }),
 );
+
+export const CONTEXT_SECTIONS = Object.freeze([
+  'contract',
+  'capability',
+  'import',
+  'verification',
+  'guidance',
+  'example',
+  'convention',
+]);
+export const CONTEXT_VIAS = Object.freeze([
+  'entity-input',
+  'parent',
+  'always',
+  'file-input',
+  'file-usage',
+  'objective',
+  'of-selected',
+  'neighbours',
+]);
+export const CONTEXT_LEVELS = Object.freeze([
+  'summary',
+  'contract',
+  'examples',
+]);
+const NONE = obj({ kind: constant('none') });
+export const CONTEXT_REFERENCE_ENTITY = oneOf(ENTITY_INDEX, NONE);
+export const CONTEXT_ENTITY = oneOf(...ENTITY_SELECTOR.oneOf, NONE);
+
+export const QUERY_SELECTORS = {
+  text: str(256, { minLength: 1 }),
+  filter: obj(
+    {
+      kinds: arr(
+        enumOf([
+          'token',
+          'recipe',
+          'slot',
+          'variant',
+          'value',
+          'condition',
+          'theme',
+          'pattern',
+        ]),
+        8,
+      ),
+      category: oneOf(CATEGORY_INDEX, CATEGORY_NAME),
+      property: obj(
+        {
+          key: str(128, { minLength: 1 }),
+          show: enumOf(['compatible', 'all']),
+        },
+        ['key'],
+      ),
+      role: str(64, { minLength: 1 }),
+      relatedTo: ENTITY_SELECTOR,
+      component: obj(
+        { module: addressPart, export: str(128, { minLength: 1 }) },
+        ['module'],
+      ),
+      deprecation: enumOf(['include', 'exclude', 'only']),
+      usage: obj(
+        {
+          state: enumOf(['used', 'unused']),
+          file: str(4096, { minLength: 1 }),
+        },
+        ['state'],
+      ),
+    },
+    [],
+  ),
+};
+
+const RESOLUTION = enumOf(['known', 'unknown']);
+export const USAGE_COVERAGE = obj({ files: int(0), observed: int(0) });
+export const USAGE_STATE = enumOf(['used', 'unused', 'unknown']);
+export const QUERY_SUMMARY = obj({
+  lexicalVersion: int(1),
+  terms: arr(QUERY_SELECTORS.text, 16),
+  unmatchedTerms: arr(int(0, 15), 16),
+  counts: obj({ matches: int(0), suggestions: int(0) }),
+  excluded: obj({
+    kind: int(0),
+    category: int(0),
+    incompatible: int(0),
+    notApplicable: int(0),
+    role: int(0),
+    relation: int(0),
+    component: int(0),
+    deprecated: int(0),
+    usage: int(0),
+    usageUnknown: int(0),
+  }),
+  resolution: obj(
+    {
+      category: RESOLUTION,
+      property: RESOLUTION,
+      role: RESOLUTION,
+      relatedTo: RESOLUTION,
+      component: RESOLUTION,
+    },
+    [],
+  ),
+  usage: oneOf(
+    obj({ state: constant('not-requested') }),
+    obj(
+      {
+        state: constant('observed'),
+        coverage: USAGE_COVERAGE,
+        file: enumOf(['observed', 'not-observed', 'unknown']),
+      },
+      ['state', 'coverage'],
+    ),
+  ),
+});
 
 export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('diagnostic'), index: int(0) }),
@@ -150,13 +302,47 @@ export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('affected'), index: int(0) }),
   obj({ kind: constant('bootstrap'), index: int(0) }),
   obj({ kind: constant('audit-entry'), index: int(0) }),
+  obj({ kind: constant('entity'), index: int(0) }),
+  obj({ kind: constant('usage'), entity: int(0), index: int(0) }),
+  obj({ kind: constant('match'), ...QUERY_SELECTORS, index: int(0) }, [
+    'kind',
+    'index',
+  ]),
+  obj({
+    kind: constant('context-item'),
+    section: enumOf(CONTEXT_SECTIONS),
+    subject: oneOf(
+      obj({ entity: int(0) }),
+      obj({ step: int(0) }),
+      obj({ entity: int(0), example: int(0) }),
+      obj({ file: int(0) }),
+      obj({ file: int(0), entity: int(0) }),
+    ),
+    selection: obj({
+      class: enumOf(['essential', 'supporting']),
+      via: enumOf(CONTEXT_VIAS),
+    }),
+  }),
 );
 
 export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);
 
 export const WITHHELD = obj(
   {
-    address: RECORD_ADDRESS,
+    address: oneOf(
+      ...RECORD_ADDRESS.oneOf,
+      obj({
+        kind: constant('candidate-record'),
+        part: enumOf([
+          'diagnostics',
+          'modules',
+          'artifact',
+          'unconsumedChanges',
+          'undeclared',
+        ]),
+        index: int(0),
+      }),
+    ),
     code: str(BOUNDS.code),
     severity: enumOf(SEVERITIES),
     bytes: int(0),
@@ -273,14 +459,26 @@ export const AUDIT_ARTIFACT_REASONS = Object.freeze([
 
 const SHA256 = Object.freeze({ type: 'string', format: 'sha256' });
 
-/** The document `audit.materialize` would write now, by size and digest. */
+const CANONICAL_AUDIT_FIELDS = {
+  documentKind: constant('pandamstyle-coverage-report'),
+  schemaVersion: constant(1),
+  generationId: nullable(int(1)),
+};
+
+/** Historical schema of the document `audit.materialize` would write now. */
 export const CANONICAL_AUDIT = nullable(
   obj({
-    documentKind: constant('pandamstyle-coverage-report'),
-    schemaVersion: constant(1),
-    generationId: nullable(int(1)),
-    bytes: int(0),
-    sha256: SHA256,
+    ...CANONICAL_AUDIT_FIELDS,
+    bytes: nullable(int(0)),
+    sha256: nullable(SHA256),
+  }),
+);
+
+export const CANONICAL_AUDIT_EVIDENCE = nullable(
+  obj({
+    ...CANONICAL_AUDIT_FIELDS,
+    bytes: constant(null),
+    sha256: constant(null),
   }),
 );
 
@@ -314,14 +512,42 @@ export const AUDIT_OUTPUT = obj({
   canonical: CANONICAL_AUDIT,
 });
 
-export const AUDIT_ARTIFACT = obj({
+const AUDIT_LOCATION_FIELDS = {
   location: enumOf(['generation', 'audit-directory']),
   path: str(BOUNDS.auditPath),
+};
+
+export const AUDIT_ARTIFACT = obj({
+  ...AUDIT_LOCATION_FIELDS,
   status: enumOf(AUDIT_ARTIFACT_STATUSES),
   reason: nullable(enumOf(AUDIT_ARTIFACT_REASONS)),
   bytes: nullable(int(0)),
   sha256: nullable(SHA256),
 });
+
+const auditEvidence = (status, reason) =>
+  obj({
+    ...AUDIT_LOCATION_FIELDS,
+    status: constant(status),
+    reason,
+    bytes: constant(null),
+    sha256: constant(null),
+  });
+
+export const AUDIT_ARTIFACT_EVIDENCE = oneOf(
+  auditEvidence('indeterminate', constant('private-evidence')),
+  auditEvidence('missing', constant(null)),
+  auditEvidence('stale', constant('revision-invalid')),
+  auditEvidence(
+    'unreadable',
+    enumOf([
+      'not-regular-file',
+      'directory-not-directory',
+      'read-failed',
+      'anchoring-unavailable',
+    ]),
+  ),
+);
 
 /**
  * The receipt of `audit.materialize` (AG-01.2 §3.5): evidence, never

@@ -91,7 +91,12 @@ async function compileExample(dispatch) {
       );
       const published = await session.compile(revision);
       assert.deepEqual(published.revision, revision);
-      assert.deepEqual(published.designSystem, checked.identities.designSystem);
+      // Agent responses withhold the registry digest; the publication has it.
+      assert.match(published.designSystem.registryDigest, /^[0-9a-f]+$/);
+      assert.deepEqual(checked.identities.designSystem, {
+        ...published.designSystem,
+        registryDigest: null,
+      });
       const css = await readFile(resolve(projectDir, 'generated/styles.css'));
       assert(css.length > 0, 'The example must emit static CSS');
     } finally {

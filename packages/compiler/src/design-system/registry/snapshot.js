@@ -16,6 +16,7 @@
 
 import { PATTERN_CATALOG, PATTERN_IDS } from '../patterns/compile';
 import { propertyDomainsOf, propertyManifestOf } from '../policy/domains';
+import { semanticsManifestOf } from '../semantics/projections';
 
 const ABI_VERSION = 1;
 const COMPILER_CONTRACT_VERSION = 'pms-0.1';
@@ -331,7 +332,9 @@ export function createCanonicalDesignSystemSnapshot({
  */
 export function manifestDocumentOf(snapshot) {
   const base = snapshot.tooling.manifest;
-  if (snapshot.targets == null) return base;
+  const semantics = semanticsManifestOf(snapshot);
+  if (snapshot.targets == null)
+    return semantics == null ? base : { ...base, semantics };
   const record = snapshot.targets;
   return {
     ...base,
@@ -359,6 +362,7 @@ export function manifestDocumentOf(snapshot) {
         .filter((feature) => feature.required)
         .map((feature) => feature.feature),
     },
+    ...(semantics == null ? {} : { semantics }),
   };
 }
 

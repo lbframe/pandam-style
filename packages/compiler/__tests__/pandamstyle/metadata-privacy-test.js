@@ -85,14 +85,37 @@ describe('AC3: private entities and their metadata stay out of consumer outputs'
     expect(author).toContain('"visibility":"private"');
   });
 
-  test('the five generated artifacts and the manifest carry no metadata at all', async () => {
-    const { files, ok } = await sessionResult(privateFixture());
+  test('only the manifest file and the semantics declaration carry public metadata', async () => {
+    const definition = privateFixture();
+    const { files, ok } = await sessionResult(definition);
     expect(ok).toBe(true);
     const text = Object.values(files).join('\n');
-    expect(text).not.toContain(SENTINEL);
-    expect(text).not.toContain('The token entity, described.');
-    for (const name of ['zzsecret', 'hiddenPanel'])
+    for (const name of [SENTINEL, 'colors.ink', 'zzsecret', 'hiddenPanel'])
       expect(text).not.toContain(name);
+
+    const tokenMeta = definition.tokens.colors.paper.meta;
+    const recipeMeta = definition.recipes.button.meta;
+    expect(JSON.parse(files.manifest).semantics.entities).toEqual([
+      expect.objectContaining({
+        entity: { recipe: 'button' },
+        visibility: 'public',
+        meta: recipeMeta,
+      }),
+      expect.objectContaining({
+        entity: { token: 'colors.paper' },
+        visibility: 'public',
+        meta: tokenMeta,
+      }),
+    ]);
+    const [enforced, block] = files.declarations.split(
+      '\nexport type PmsSemantics = ',
+    );
+    for (const { description } of [tokenMeta, recipeMeta]) {
+      expect(block).toContain(description);
+      expect(enforced).not.toContain(description);
+      for (const kind of ['css', 'design-module', 'artifact-metadata'])
+        expect(files[kind]).not.toContain(description);
+    }
   });
 
   test('public metadata cannot reference or exemplify a private entity; private metadata may reference public', () => {
