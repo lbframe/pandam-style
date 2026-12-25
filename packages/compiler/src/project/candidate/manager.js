@@ -26,6 +26,7 @@ import {
   CandidateInputError,
   decodeCandidateData,
   digestCandidateData,
+  hashCandidateBytes,
 } from './identity.js';
 import { verifyCandidateEvidence } from './read-set.js';
 
@@ -290,12 +291,20 @@ export function createCandidateManager(jobs, limits) {
       const { ok, diagnostics, modules, artifacts } = message.probeResult;
       const { evidenceDigest, unconsumedChanges } = message.projectEvidence;
       record.evidenceDigest = evidenceDigest;
+      // Never served: the exact digests that the payload withholds.
+      record.modulesDigest = hashCandidateBytes(plainJson(modules));
       record.payload = {
         verdict: { ok, complete: unconsumedChanges.length === 0 },
         incomplete: { undeclared: [], outsideRoot: 0 },
         unconsumedChanges,
         diagnostics,
-        modules,
+        // The compiled code and its map can hold the value of a private token
+        // that a theme gives to a public one.
+        modules: modules.map(({ path }) => ({
+          path,
+          codeSha256: null,
+          mapSha256: null,
+        })),
         // Generated artifacts embed the registry digest, and their size
         // depends on private declarations.
         artifacts: artifacts.map(({ kind }) => ({
@@ -599,7 +608,8 @@ export function createCandidateManager(jobs, limits) {
         if (previous != null) {
           if (
             previous.evidenceDigest !== record.evidenceDigest ||
-            previous.payloadDigest !== record.payloadDigest
+            previous.payloadDigest !== record.payloadDigest ||
+            previous.modulesDigest !== record.modulesDigest
           ) {
             retained.delete(previous.id);
             return {
@@ -625,6 +635,7 @@ export function createCandidateManager(jobs, limits) {
           evidence: record.evidence,
           evidenceDigest: record.evidenceDigest,
           payloadDigest: record.payloadDigest,
+          modulesDigest: record.modulesDigest,
           payload: record.payload,
         });
         retained.set(checked.id, {

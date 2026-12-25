@@ -1569,6 +1569,7 @@ async function candidateTranscript(edit) {
       registryDigest: base.designSystem.registryDigest,
       definitionVersion: base.definitionVersion,
       artifacts: workerMessages[0].probeResult.artifacts,
+      modules: workerMessages[0].probeResult.modules,
     };
   } finally {
     await project.close();
@@ -1622,12 +1623,40 @@ qualifiedTest(
       ).toBe(true);
     expect(second.transcript).toBe(first.transcript);
     expect(written).toEqual([]);
-    for (const { transcript, artifacts, ...digests } of [first, second])
+    for (const { transcript, artifacts, modules: _modules, ...digests } of [
+      first,
+      second,
+    ])
       for (const value of [
         ...Object.values(digests),
         ...artifacts.map(({ sha256: digest }) => digest),
       ])
         expect(transcript).not.toContain(value);
+  },
+);
+
+qualifiedTest(
+  'candidate responses do not follow the private value of a public theme token',
+  async () => {
+    // The dark theme gives this private token to `colors.surface.primary`.
+    const transcriptOf = (value) =>
+      candidateTranscript((definition) => {
+        const { gray } = definition.tokens.colors;
+        expect(gray['800'].visibility).toBe('private');
+        gray['800'] = { ...gray['800'], value };
+      });
+    const first = await transcriptOf('#1e293b');
+    const second = await transcriptOf('#1e293c');
+    // The compiled code follows the value, so a digest of it would confirm a
+    // guess.
+    const digests = ({ modules }) =>
+      modules.map(({ codeSha256 }) => codeSha256);
+    expect(digests(second)).not.toEqual(digests(first));
+    expect(second.transcript).toBe(first.transcript);
+    for (const { transcript, modules } of [first, second])
+      for (const { codeSha256, mapSha256 } of modules)
+        for (const digest of [codeSha256, mapSha256].filter(Boolean))
+          expect(transcript).not.toContain(digest);
   },
 );
 
@@ -2004,7 +2033,8 @@ qualifiedTest(
         expect.arrayContaining([
           expect.objectContaining({
             path: page,
-            codeSha256: expect.any(String),
+            codeSha256: null,
+            mapSha256: null,
           }),
         ]),
       );

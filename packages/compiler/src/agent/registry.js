@@ -604,7 +604,7 @@ const CANDIDATE_OPERATIONS = [
       summary: {
         check:
           'Runs the canonical compiler in the sealed candidate worker and records a revision-bound verdict.',
-        read: 'Reads a candidate receipt and pages its retained diagnostics, module digests or artifact kinds. Digests over private declarations are null.',
+        read: 'Reads a candidate receipt and pages its retained diagnostics, module paths or artifact kinds. Digests over private declarations are null.',
         cancel: 'Stops an in-flight candidate check and waits for worker exit.',
         discard: 'Stops and forgets a candidate and its retained result.',
       }[action],
