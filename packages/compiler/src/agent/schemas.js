@@ -572,6 +572,15 @@ export const AUDIT_RECEIPT = obj({
   entryCount: int(0),
 });
 
+/** The coverage audit operations `audit.plan` lists, in workflow order. */
+export const AUDIT_STEPS = Object.freeze([
+  'audit.read',
+  'audit.read.evidence',
+  'audit.compute',
+  'audit.materialize',
+]);
+export const AUDIT_PLAN_MAX_SELECTIONS = 8;
+
 // ----------------------------------------------------- AG-02.1 discover ----
 
 /** The facts `discover` can be asked for (AG-02.1 §3.11). */
