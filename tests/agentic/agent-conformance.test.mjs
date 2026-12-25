@@ -354,7 +354,7 @@ test('counts the reference tests that ran, not the exit code of their command', 
   };
   const [first, second] = REFERENCE_NAMES.map((name) => JSON.stringify(name));
   try {
-    const nested = 'async (t) => { await t.test(\'inner\', () => {}); }';
+    const nested = "async (t) => { await t.test('inner', () => {}); }";
     const complete = `test(${first}, () => {});\ntest(${second}, ${nested});\n`;
     assert.deepEqual(referenceTestResult(tap(complete)), {
       names: REFERENCE_NAMES,
