@@ -13,6 +13,11 @@ const vm = require('vm');
 const babel = require('@babel/core');
 const { emptyMutation, openAgentProject } = require('./agent-helpers');
 const { openDiscoveryFixture } = require('./discovery-fixture');
+const {
+  registerServiceOwnedGeneratedArtifact,
+  resolveDesignSystemModule,
+  setModuleOverlay,
+} = require('../../src/project/graph/resolution');
 
 const GENERATED = '../generated/design.pandamstyle';
 const FROM = `from '${GENERATED}';`;
@@ -23,6 +28,16 @@ const ENTITIES = {
   theme: { theme: 'dark' },
   pattern: { pattern: 'stack' },
 };
+const VENDOR = "export * from 'vendor-x';";
+const RELAY = `export * ${FROM}`;
+/** r0 forwards r1, and so on up to the last file, which holds `last`. */
+const chain = (length, last, forward = '*') =>
+  Object.fromEntries(
+    Array.from({ length: length + 1 }, (_, i) => [
+      `r${i}.js`,
+      i === length ? last : `export ${forward} from './r${i + 1}';`,
+    ]),
+  );
 const button = {
   base: {},
   variants: { size: { md: {} } },
@@ -259,6 +274,168 @@ export const a = (n) => ds.recipes[n]({});`,
       },
     ));
 
+  // A relay whose exports the compiler cannot all bind.
+  const viaPackage = { 'relay.js': `${RELAY} ${VENDOR}` };
+  const readNamespace = `import * as r from './relay';
+export const a = r.recipes.button({});`;
+  test.each([
+    ['a package star', ALL, viaPackage, readNamespace],
+    [
+      'a package star, read for a theme',
+      ALL,
+      viaPackage,
+      "import * as r from './relay'; export const a = [r.themes.dark];",
+    ],
+    [
+      'a package star, through an alias',
+      ALL,
+      viaPackage,
+      `import * as r from './relay';
+const all = r; export const a = all.recipes.button({});`,
+    ],
+    [
+      'a package star, through import()',
+      ALL,
+      viaPackage,
+      "export const a = () => import('./relay');",
+    ],
+    [
+      'a package star, through require()',
+      ALL,
+      viaPackage,
+      "export const a = () => require('./relay').recipes.button({});",
+    ],
+    [
+      'a package star beside a relay of one helper',
+      ['recipe'],
+      {
+        'one.js': `export { recipes, create } ${FROM}`,
+        'relay.js': `export * from './one'; ${VENDOR}`,
+      },
+      readNamespace,
+    ],
+    [
+      'a package star behind a named namespace',
+      ALL,
+      {
+        'inner.js': `${RELAY} ${VENDOR}`,
+        'relay.js': "export * as ds from './inner';",
+      },
+      `import { ds } from './relay';
+export const a = ds.recipes.button({});`,
+    ],
+    [
+      'a package star behind a named re-export',
+      ALL,
+      {
+        'inner.js': `${RELAY} ${VENDOR}`,
+        'middle.js': "export { recipes } from './inner';",
+        'relay.js': "export * from './middle';",
+      },
+      readNamespace,
+    ],
+    [
+      'a cycle',
+      ALL,
+      {
+        'relay.js': `${RELAY} export * from './b';`,
+        'b.js': "export * from './relay';",
+      },
+      readNamespace,
+    ],
+    [
+      'a cycle, entered from its other end',
+      ALL,
+      {
+        'b.js': `${RELAY} export * from './relay';`,
+        'relay.js': "export * from './b';",
+      },
+      readNamespace,
+    ],
+    [
+      'the depth budget, for a named import',
+      ALL,
+      chain(17, RELAY),
+      `import { recipes } from './r0';
+export const a = recipes.button({});`,
+    ],
+    [
+      'the depth budget, for a namespace',
+      ALL,
+      chain(17, RELAY),
+      `import * as r from './r0';
+export const a = r.recipes.button({});`,
+    ],
+    [
+      'the depth budget, for import()',
+      ALL,
+      chain(17, RELAY),
+      "export const a = () => import('./r0');",
+    ],
+    [
+      'the depth budget of named re-exports',
+      ALL,
+      chain(17, RELAY, '{ recipes }'),
+      `import { recipes } from './r0';
+export const a = recipes.button({});`,
+    ],
+    [
+      'a copy of a generated module, through import()',
+      ALL,
+      {
+        'copy.js': 'export const __pandamstyle = {};',
+        'relay.js': `${RELAY} export * from './copy';`,
+      },
+      "export const a = () => import('./relay');",
+    ],
+  ])('a relay with an unknown export set: %s', (_name, kinds, relays, source) =>
+    withProject({ ...relays, 'page.js': source }, async (project, rev) => {
+      expect(await limitedKinds(project, rev)).toEqual(kinds);
+    }),
+  );
+
+  const readManifest = 'export const a = manifest.recipes.button.axes.size;';
+  test.each([
+    ['a named import', {}, `import { manifest } ${FROM} ${readManifest}`],
+    [
+      'a namespace member',
+      {},
+      `import * as ds ${FROM}
+export const a = ds.manifest.recipes.button.axes.size;`,
+    ],
+    [
+      'a destructured named import',
+      {},
+      `import { manifest } ${FROM}
+const { recipes: { button } } = manifest; export const a = button;`,
+    ],
+    [
+      'a destructured namespace member',
+      {},
+      `import * as ds ${FROM}
+const { recipes: { button } } = ds.manifest; export const a = button;`,
+    ],
+    [
+      'a renamed forwarded import',
+      { 'relay.js': `export { manifest as facts } ${FROM}` },
+      "import { facts } from './relay'; export const a = facts.themes;",
+    ],
+    [
+      'a forwarded namespace member',
+      { 'relay.js': `export { manifest as facts } ${FROM}` },
+      "import * as r from './relay'; export const a = r.facts.themes;",
+    ],
+    [
+      'import() of a relay of the manifest only',
+      { 'relay.js': `export { manifest } ${FROM}` },
+      "export const a = () => import('./relay');",
+    ],
+  ])('the manifest read through %s', (_name, relays, source) =>
+    withProject({ ...relays, 'page.js': source }, async (project, rev) => {
+      expect(await limitedKinds(project, rev)).toEqual(ALL);
+    }),
+  );
+
   test('a resolved site stays listed beside the limitation', () => {
     const page = `import { recipes } ${FROM}
 export const a = recipes.button({});
@@ -298,7 +475,7 @@ export const c = tk('spacing.sm'); export const d = ds.patterns.stack({});`,
     [
       'names of a namespace outside the helpers',
       `import * as ds ${FROM}
-export const a = ds.manifest; export const b = [ds.create, ds.props];`,
+export const a = ds.__pandamstyle; export const b = [ds.create, ds.props];`,
     ],
     [
       'references erased with the types',
@@ -320,7 +497,14 @@ export const a = (recipes, n) => recipes[n];`,
     ],
     [
       'a forwarding declaration',
-      `export { recipes, themes, token, patterns } ${FROM}`,
+      `export { recipes, themes, token, patterns, manifest } ${FROM}`,
+    ],
+    [
+      'a manifest that is unused, shadowed or erased with the types',
+      `import { manifest } ${FROM}
+import type { manifest as facts } ${FROM}
+export type A = typeof manifest; export type B = typeof facts;
+export const a = (manifest) => manifest.recipes;`,
     ],
   ])('%s', (_name, source) =>
     withProject(
@@ -332,52 +516,210 @@ export const a = (recipes, n) => recipes[n];`,
   );
 });
 
-test('deleting a destructured recipe validates and breaks the application, and impact warns first', async () => {
-  const page = `import { recipes } ${FROM}
-import { Box } from 'vendor-ui';
-const { button } = recipes;
-export const App = () => <Box styles={button({ size: 'md' })} />;`;
-  await withProject({ 'page.jsx': page }, async (project, rev) => {
-    const render = async (revision) => {
-      const { files } = await project.session.readGeneratedArtifacts(revision);
-      const modules = {
-        '@pandamstyle/core': require('../../../core/src/index'),
-        'react/jsx-runtime': { jsx: (type, props) => ({ type, props }) },
-        'vendor-ui': { Box: 'box' },
-      };
-      const run = (code) => {
-        const exports = {};
-        vm.runInNewContext(
-          babel.transformSync(code, {
-            babelrc: false,
-            configFile: false,
-            plugins: ['@babel/plugin-transform-modules-commonjs'],
-          }).code,
-          { exports, require: (request) => modules[request] },
-        );
-        return exports;
-      };
-      modules[GENERATED] = run(
-        files.find(({ kind }) => kind === 'design-module').content,
-      );
-      const { javascript } = await project.session.readArtifact(
-        revision,
-        'src/page.jsx',
-      );
-      return run(javascript).App();
-    };
-    expect(await impactOf(project, rev, ENTITIES.recipe)).toMatchObject({
-      completeness: 'partial',
-      limitations: ['unresolved-references'],
-      page: { total: 0, records: [] },
-    });
-    expect((await render(rev)).type).toBe('box');
-
-    const { recipes: _removed, ...rest } = definition();
-    const next = await revise(project, rev, {}, { definition: rest });
-    await expect(render(next)).rejects.toThrow('button is not a function');
-  });
+describe('relays and modules that hide no design system stay complete', () => {
+  const read = `import * as r from './relay';
+export const a = [r.recipes, r.Icon]; export const b = () => import('./relay');`;
+  test.each([
+    ['a package barrel', { 'relay.js': VENDOR }, read],
+    [
+      'a cycle of ordinary modules',
+      {
+        'relay.js': "export * from './b'; export const x = 1;",
+        'b.js': "export * from './relay';",
+      },
+      read,
+    ],
+    [
+      'package imports',
+      {},
+      `import * as v from 'vendor-x'; import { recipes } from 'vendor-x';
+export const a = [v.recipes, recipes]; export const b = () => import('vendor-x');`,
+    ],
+    [
+      'data modules',
+      { 'data.json': '{ "a": 1 }', 'icon.svg': '<svg/>' },
+      `import * as d from './data.json'; import i from './icon.svg';
+export const a = [d, i]; export const b = () => import('./data.json');`,
+    ],
+    [
+      'the known names of a relay with a package star',
+      {
+        'relay.js': `export { recipes } ${FROM} ${VENDOR} export const own = 1;`,
+      },
+      `import * as r from './relay';
+export const a = r.recipes.button({}); export const b = [r.own, r.Icon];`,
+    ],
+    [
+      'a known name of a relay that forwards unknown ones',
+      { 'relay.js': `${RELAY} ${VENDOR} export const own = 1;` },
+      "import * as r from './relay'; export const a = r.own;",
+    ],
+    [
+      'a known name of a relay beyond the depth budget',
+      {
+        ...chain(17, RELAY),
+        'top.js': "export * from './r0'; export const own = 1;",
+      },
+      "import { own } from './top'; export const a = own;",
+    ],
+    [
+      'a complete relay with a package name beside the helpers',
+      {
+        'icons.js': VENDOR,
+        'relay.js': `${RELAY} export { Icon } from './icons'; export const own = 1;`,
+      },
+      `import * as r from './relay';
+export const a = r.recipes.button({}); export const b = [r.own, r.Icon];`,
+    ],
+    [
+      'a chain within the depth budget',
+      chain(16, RELAY),
+      `import { recipes } from './r1'; import * as r from './r2';
+export const a = recipes.button({}); export const b = r.recipes.button({});`,
+    ],
+    [
+      'an ambiguous star, which exports no such name',
+      {
+        'other.js': 'export const recipes = {};',
+        'relay.js': `${RELAY} export * from './other';`,
+      },
+      "import * as r from './relay'; export const a = [r.recipes];",
+    ],
+  ])('%s', (_name, files, source) =>
+    withProject({ ...files, 'page.js': source }, async (project, rev) => {
+      expect(await limitedKinds(project, rev)).toEqual([]);
+    }),
+  );
 });
+
+test('a relay of two design systems has an unknown export set', () => {
+  // A session owns one generated module, so only the resolver can see two.
+  const system = 'export const __pandamstyle = {}; export const';
+  const modules = {
+    '/two/a.js': `${system} recipes = {};`,
+    '/two/b.js': `${system} themes = {};`,
+    '/two/relay.js':
+      "export { recipes } from './a.js'; export * from './b.js';",
+  };
+  setModuleOverlay(new Map(Object.entries(modules)));
+  try {
+    for (const file of ['/two/a.js', '/two/b.js'])
+      registerServiceOwnedGeneratedArtifact(file, modules[file]);
+    const resolved = resolveDesignSystemModule('/two/page.js', './relay.js');
+    expect(resolved.exportsOfRelay).toEqual([]);
+    expect(resolved.unknownExports).toEqual([
+      {
+        exported: null,
+        designExports: ['__pandamstyle', 'recipes', 'themes'],
+      },
+    ]);
+  } finally {
+    setModuleOverlay(null);
+  }
+});
+
+test.each([
+  [
+    'a destructured recipe',
+    'button is not a function',
+    {},
+    `import { recipes } ${FROM}
+const { button } = recipes;`,
+  ],
+  [
+    'a recipe behind a relay with a package star',
+    'button is not a function',
+    { 'relay.js': `${RELAY} ${VENDOR}` },
+    `import * as r from './relay';
+const button = (input) => r.recipes.button(input);`,
+  ],
+  [
+    'a recipe behind a cycle of relays',
+    'button is not a function',
+    {
+      'relay.js': `${RELAY} export * from './b';`,
+      'b.js': "export * from './relay';",
+    },
+    `import * as r from './relay';
+const button = (input) => r.recipes.button(input);`,
+  ],
+  [
+    'a recipe behind a chain of relays beyond the depth budget',
+    'button is not a function',
+    chain(17, RELAY),
+    `import { recipes } from './r0';
+const button = (input) => recipes.button(input);`,
+  ],
+  [
+    'a recipe read from the manifest',
+    "reading 'axes'",
+    {},
+    `import { manifest } ${FROM}
+const button = () => manifest.recipes.button.axes.size;`,
+  ],
+])(
+  'deleting %s validates and breaks the application, and impact warns first',
+  async (_name, message, relays, use) => {
+    const page = `import { Box } from 'vendor-ui';
+${use}
+export const App = () => <Box styles={button({ size: 'md' })} />;`;
+    await withProject({ ...relays, 'page.jsx': page }, async (project, rev) => {
+      const render = async (revision) => {
+        const { files } =
+          await project.session.readGeneratedArtifacts(revision);
+        const modules = {
+          '@pandamstyle/core': require('../../../core/src/index'),
+          'react/jsx-runtime': { jsx: (type, props) => ({ type, props }) },
+          'vendor-ui': { Box: 'box' },
+          'vendor-x': { Icon: 'icon' },
+        };
+        const run = (code, exports = {}) => {
+          vm.runInNewContext(
+            babel.transformSync(code, {
+              babelrc: false,
+              configFile: false,
+              plugins: ['@babel/plugin-transform-modules-commonjs'],
+            }).code,
+            { exports, require: (request) => modules[request] },
+          );
+          return exports;
+        };
+        modules[GENERATED] = run(
+          files.find(({ kind }) => kind === 'design-module').content,
+        );
+        const load = async (file) =>
+          (await project.session.readArtifact(revision, `src/${file}`))
+            .javascript;
+        for (const file of Object.keys(relays)) {
+          const code = await load(file);
+          const exports = {};
+          let loaded = false;
+          // As in a module graph, a cycle sees the exports made so far.
+          Object.defineProperty(modules, `./${path.basename(file, '.js')}`, {
+            get() {
+              if (!loaded) {
+                loaded = true;
+                run(code, exports);
+              }
+              return exports;
+            },
+          });
+        }
+        return run(await load('page.jsx')).App();
+      };
+      expect(await impactOf(project, rev, ENTITIES.recipe)).toMatchObject({
+        completeness: 'partial',
+        limitations: ['unresolved-references'],
+        page: { total: 0, records: [] },
+      });
+      expect((await render(rev)).type).toBe('box');
+
+      const { recipes: _removed, ...rest } = definition();
+      const next = await revise(project, rev, {}, { definition: rest });
+      await expect(render(next)).rejects.toThrow(message);
+    });
+  },
+);
 
 describe('the limitation belongs to the current bytes of a file', () => {
   const resolved = `import { recipes } ${FROM}
@@ -386,6 +728,10 @@ export const a = recipes.button({});`;
 export const a = Object.values(recipes);`;
   const quiet = 'export const a = 1;';
   const viaRelay = "export const a = () => import('./relay.js');";
+  const viaNamespace = `import * as r from './relay';
+export const a = r.recipes.button({});`;
+  const viaDepth = `import { recipes } from './r0';
+export const a = recipes.button({});`;
   const relay = (names) => `export { ${names} } ${FROM}`;
 
   test('incremental answers equal cold ones across changes, reverts and removals', async () => {
@@ -403,6 +749,36 @@ export const a = Object.values(recipes);`;
         // Only the relay changes. The file that loads it follows.
         [{ 'relay.js': relay('create, themes') }, ['theme']],
         [{ 'relay.js': relay('create') }, []],
+        // A relay loses its complete export set and gets it back, by a package
+        // star, a cycle and the depth budget. No consumer changes.
+        [{ 'lazy.js': null, 'use.js': viaNamespace, 'relay.js': RELAY }, []],
+        [{ 'relay.js': `${RELAY} ${VENDOR}` }, ALL],
+        [{ 'relay.js': RELAY }, []],
+        // The relay stays incomplete. What it may forward changes behind it.
+        [
+          {
+            'relay.js': `export * from './one'; ${VENDOR}`,
+            'one.js': relay('recipes'),
+          },
+          ['recipe'],
+        ],
+        [{ 'one.js': relay('recipes, themes') }, ['recipe', 'theme']],
+        [{ 'one.js': relay('recipes') }, ['recipe']],
+        [{ 'relay.js': `${RELAY} export * from './b';`, 'b.js': quiet }, []],
+        [{ 'b.js': "export * from './relay';" }, ALL],
+        [{ 'b.js': quiet }, []],
+        [
+          {
+            // r15 is the last relay the walk can follow to its target.
+            ...chain(15, RELAY),
+            'relay.js': RELAY,
+            'use.js': null,
+            'deep.js': viaDepth,
+          },
+          [],
+        ],
+        [{ 'r15.js': "export * from './r16';", 'r16.js': RELAY }, ALL],
+        [{ 'r8.js': RELAY }, []],
       ];
       for (const [edit, kinds] of steps) {
         for (const [file, content] of Object.entries(edit)) {
@@ -459,6 +835,20 @@ test.each([
   ['a value', 'export const a = [recipes.hidden];', true, UNRESOLVED],
   ['a call', 'export const a = recipes.hidden({});', false, FAILED],
   [
+    'an incomplete relay',
+    `import * as r from './relay';
+export const a = r.recipes.hidden;`,
+    true,
+    UNRESOLVED,
+  ],
+  [
+    'the manifest',
+    `import { manifest } ${FROM}
+export const a = manifest.recipes.hidden;`,
+    true,
+    UNRESOLVED,
+  ],
+  [
     'a withheld file',
     `export const a = Object.keys(recipes);
 export const s = create({
@@ -479,6 +869,7 @@ export const s = create({
       }
       const project = await openDiscoveryFixture(shape, {
         'page.js': `import { create, recipes, token } ${FROM}\n${use}`,
+        'relay.js': `${RELAY} ${VENDOR}`,
         'clean.js': `import { recipes } ${FROM}
 export const a = recipes.button({});`,
       });

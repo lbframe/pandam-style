@@ -38,12 +38,15 @@ export const REQUIRED_HELPERS = [
   'patterns',
 ];
 
-// The entity kind each helper gives access to. `create` and `props` name none.
-const ENTITY_KIND_OF_HELPER = new Map([
-  ['token', 'token'],
-  ['recipes', 'recipe'],
-  ['themes', 'theme'],
-  ['patterns', 'pattern'],
+// The entity kinds each design-system export gives access to. `create` and
+// `props` name none. The compiler resolves no read of the manifest.
+const ENTITY_KINDS = ['token', 'recipe', 'theme', 'pattern'];
+const ENTITY_KINDS_OF_EXPORT = new Map([
+  ['token', ['token']],
+  ['recipes', ['recipe']],
+  ['themes', ['theme']],
+  ['patterns', ['pattern']],
+  ['manifest', ENTITY_KINDS],
 ]);
 
 const FORBIDDEN_IMPORT_PATTERNS = [
@@ -127,6 +130,9 @@ export function createUsageContext({
     // Binding -> { exportName } for a named import of the design system, or
     // { namespace: true } for `import * as ds`.
     helperBindings: new Map(),
+    // Binding -> entity kinds, for an import that is no helper but may still
+    // give access to entities.
+    unresolvedBindings: new Map(),
     pmsModule: null,
     pmsModulePath: null,
     diags: [],
@@ -214,17 +220,41 @@ function importAnchor(stmt) {
   return bindings.length === 0 ? null : ['import', ...bindings];
 }
 
+/**
+ * For a namespace, `members` holds the helpers. `otherKinds` holds the entity
+ * kinds behind every other known name, and `unknownKinds` those behind any name
+ * the relay may forward unseen.
+ */
 function helperOf(binding, namespaceChain = []) {
   if (binding?.kind === 'namespace') {
     const members = new Map();
+    const otherKinds = new Map();
+    const unknownKinds = new Set();
     for (const member of binding.members ?? []) {
       const helper = helperOf(member, [
         ...namespaceChain,
         ...(binding.chain ?? []),
       ]);
       if (helper != null) members.set(member.exported, helper);
+      else
+        otherKinds.set(
+          member.exported,
+          member.designSystem ? kindsOfExport(member.imported) : [],
+        );
     }
-    return members.size === 0 ? null : { namespace: true, members };
+    for (const { exported, designExports } of binding.unknown ?? []) {
+      const kinds = designExports?.flatMap(kindsOfExport) ?? ENTITY_KINDS;
+      if (exported == null) for (const kind of kinds) unknownKinds.add(kind);
+      else
+        otherKinds.set(exported, [
+          ...(otherKinds.get(exported) ?? []),
+          ...kinds,
+        ]);
+    }
+    const helper = { namespace: true, members, otherKinds, unknownKinds };
+    return members.size === 0 && entityKindsOf(helper).length === 0
+      ? null
+      : helper;
   }
   return binding?.designSystem === true &&
     REQUIRED_HELPERS.includes(binding.imported)
@@ -236,6 +266,15 @@ function helperOf(binding, namespaceChain = []) {
         },
       }
     : null;
+}
+
+/** The module object of a resolved request, as a forwarded namespace. */
+function namespaceOf(resolved) {
+  return {
+    kind: 'namespace',
+    members: [...relayExportMap(resolved).values()],
+    unknown: resolved?.unknownExports,
+  };
 }
 
 /** Reads the program imports and classifies every source. */
@@ -280,8 +319,12 @@ export function readStaticModuleFacts(programPath, ctx) {
       continue;
     }
     if (resolved != null) {
-      ctx.pmsModule = resolved;
-      ctx.pmsModulePath = resolved.modulePath;
+      const reached = resolved.modulePath != null;
+      if (reached) {
+        ctx.pmsModule = resolved;
+        ctx.pmsModulePath = resolved.modulePath;
+      }
+      const forwarded = namespaceOf(resolved);
       const relay = relayExportMap(resolved);
       for (const spec of stmt.node.specifiers) {
         if (spec.importKind === 'type' || spec.importKind === 'typeof')
@@ -292,13 +335,18 @@ export function readStaticModuleFacts(programPath, ctx) {
             : importedNameOf(spec);
         const descriptor =
           spec.type === 'ImportNamespaceSpecifier'
-            ? { kind: 'namespace', members: [...relay.values()] }
+            ? forwarded
             : relay.get(exported);
         const helper = helperOf(descriptor);
         const binding = stmt.scope?.getBinding(spec.local.name) ?? null;
         if (binding != null && helper != null)
           ctx.helperBindings.set(binding, helper);
-        if (descriptor == null && exported != null) {
+        else if (binding != null && exported != null)
+          ctx.unresolvedBindings.set(
+            binding,
+            kindsOfOtherName(helperOf(forwarded), exported),
+          );
+        if (reached && descriptor == null && exported != null) {
           pushDiag(
             ctx,
             diagnostic({
@@ -321,7 +369,7 @@ export function readStaticModuleFacts(programPath, ctx) {
           );
         }
       }
-      continue;
+      if (reached) continue;
     }
 
     // 2. Engine entries and style channels forbidden in the closed profile.
@@ -484,10 +532,7 @@ function checkDynamicLiteral(nodePath, request, form, ctx) {
   const resolved = resolveDesignSystemModule(ctx.filename, request, {
     maxDepth: ctx.options.maxRelayDepth,
   });
-  const helper = helperOf({
-    kind: 'namespace',
-    members: [...relayExportMap(resolved).values()],
-  });
+  const helper = helperOf(namespaceOf(resolved));
   for (const kind of entityKindsOf(helper)) ctx.unresolvedKinds.add(kind);
 
   // The same closed-profile rules as a static import apply to a literal
@@ -615,7 +660,7 @@ export function resolvePmsAccess(nodePath, ctx, seenAliases = new Set()) {
     }
     const reference = nodePath.node;
     if (helper.namespace === true)
-      return { exportPath: [], binding, members: helper.members, reference };
+      return { exportPath: [], binding, namespace: helper, reference };
     return { exportPath: [helper.exportName], binding, reference };
   }
   if (
@@ -640,10 +685,10 @@ export function resolvePmsAccess(nodePath, ctx, seenAliases = new Set()) {
     if (prop == null) return null;
     const { reference } = objectAccess;
     if (objectAccess.exportPath.length === 0) {
-      const helper = objectAccess.members?.get(prop);
+      const helper = objectAccess.namespace?.members.get(prop);
       if (helper == null) return null;
       return helper.namespace
-        ? { exportPath: [], members: helper.members, reference }
+        ? { exportPath: [], namespace: helper, reference }
         : { exportPath: [helper.exportName], reference };
     }
     return { exportPath: [...objectAccess.exportPath, prop], reference };
@@ -651,13 +696,26 @@ export function resolvePmsAccess(nodePath, ctx, seenAliases = new Set()) {
   return null;
 }
 
-/** Entity kinds reachable from a helper, or from every member of a namespace. */
+function kindsOfExport(name) {
+  return ENTITY_KINDS_OF_EXPORT.get(name) ?? [];
+}
+
+/** Entity kinds reachable from a helper, or from every name of a namespace. */
 function entityKindsOf(helper) {
   if (helper == null) return [];
-  if (helper.members != null)
-    return [...helper.members.values()].flatMap(entityKindsOf);
-  const kind = ENTITY_KIND_OF_HELPER.get(helper.exportName);
-  return kind == null ? [] : [kind];
+  if (helper.members == null) return kindsOfExport(helper.exportName);
+  return [
+    ...[...helper.members.values()].flatMap(entityKindsOf),
+    ...[...helper.otherKinds.values()].flat(),
+    ...helper.unknownKinds,
+  ];
+}
+
+/** Entity kinds behind one name of a namespace that is no helper. */
+function kindsOfOtherName(namespace, name) {
+  return (
+    namespace?.otherKinds.get(name) ?? [...(namespace?.unknownKinds ?? [])]
+  );
 }
 
 /** `typeof recipes.button` in a type and `export type` are erased. */
@@ -687,10 +745,9 @@ export function collectDesignReferences(ctx) {
         let top = ref;
         for (;;) {
           if (access != null)
-            kinds = entityKindsOf({
-              exportName: access.exportPath[0],
-              members: access.members,
-            });
+            kinds = entityKindsOf(
+              access.namespace ?? { exportName: access.exportPath[0] },
+            );
           const next = resolvePmsAccess(top.parentPath, ctx);
           if (next == null || next.reference !== ref.node) break;
           access = next;
@@ -698,13 +755,16 @@ export function collectDesignReferences(ctx) {
         }
         const parent = top.parentPath;
         if (
-          access?.members != null &&
+          access?.namespace != null &&
           (parent.isMemberExpression() ||
             parent.isOptionalMemberExpression()) &&
           staticPropertyName(parent) != null
         ) {
           // A static name outside the helpers, such as `ds.manifest`.
-          kinds = [];
+          kinds = kindsOfOtherName(
+            access.namespace,
+            staticPropertyName(parent),
+          );
         }
         let uses = null;
         if (parent.isVariableDeclarator() && parent.node.init === top.node) {
@@ -715,9 +775,14 @@ export function collectDesignReferences(ctx) {
         }
         return { node: ref.node, kinds, uses };
       });
-  return [...ctx.helperBindings].flatMap(([binding, helper]) =>
-    referencesOf(binding, entityKindsOf(helper)),
-  );
+  return [
+    ...[...ctx.helperBindings].flatMap(([binding, helper]) =>
+      referencesOf(binding, entityKindsOf(helper)),
+    ),
+    ...[...ctx.unresolvedBindings].flatMap(([binding, kinds]) =>
+      referencesOf(binding, kinds),
+    ),
+  ];
 }
 
 /**

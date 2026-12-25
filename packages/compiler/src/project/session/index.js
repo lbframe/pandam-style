@@ -700,6 +700,7 @@ export function createProjectSession(config, isolatedInputs) {
       `${stableJson(designSystemBindingMarker(info.marker))}|` +
       `${(info.exports ?? []).join(',')}|` +
       `${stableJson(info.exportsOfRelay ?? null)}|` +
+      `${stableJson(info.unknownExports ?? null)}|` +
       `${stableJson(info.issues ?? [])}`
     );
   }
