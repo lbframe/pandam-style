@@ -327,3 +327,271 @@ linuxTest('SDK preserves a config created during publication', async () => {
     false,
   );
 });
+
+async function readyInstall() {
+  const project = fixture();
+  const { workspace, dispatch } = openWorkspace(project);
+  const capability = workspace.mintCapability({ grants: ['mutate-sources'] });
+  const plan = (await dispatch('install.plan', PLAN)).result.plan;
+  expect(plan.state).toBe('ready');
+  const apply = (input = applyInput(plan), options = {}) =>
+    dispatch('install.apply', input, {}, { capability, ...options });
+  const file = (name) => path.join(project.project, name);
+  return { ...project, dispatch, plan, apply, file };
+}
+
+linuxTest(
+  'apply without its grant, digest or exact scope opens no file for writing',
+  async () => {
+    const { project, dispatch, plan, apply, file } = await readyInstall();
+    const input = applyInput(plan);
+    const before = hashTree(project);
+    const open = jest.spyOn(fs, 'openSync');
+    try {
+      const refusals = [
+        [await dispatch('install.apply', input), 'missing-grant'],
+        [await apply({ ...input, planDigest: 'a'.repeat(64) }), 'plan-stale'],
+        [
+          await apply({ ...input, planId: crypto.randomUUID() }),
+          'out-of-scope',
+        ],
+      ];
+      for (const scope of [
+        [],
+        [TARGET],
+        [plan.stagingFile],
+        [TARGET, TARGET],
+        [plan.stagingFile, 'package.json'],
+        [...input.scope, 'package.json'],
+        [...input.scope, TARGET],
+      ])
+        refusals.push([await apply({ ...input, scope }), 'out-of-scope']);
+      for (const [reply, reason] of refusals)
+        expect(reply.failure).toMatchObject({ reason });
+      const writes = open.mock.calls.filter(
+        ([, flags]) =>
+          typeof flags !== 'number' ||
+          (flags & (fs.constants.O_WRONLY | fs.constants.O_CREAT)) !== 0,
+      );
+      expect(writes).toEqual([]);
+    } finally {
+      open.mockRestore();
+    }
+    expect(hashTree(project)).toEqual(before);
+    expect(fs.existsSync(file(plan.stagingFile))).toBe(false);
+    expect((await apply()).result.state).toBe('applied');
+  },
+);
+
+linuxTest(
+  'plan and apply follow no symbolic link among the installation inputs',
+  async () => {
+    for (const [name, refusal] of [
+      ['package.json', 'build-script-unconfigured'],
+      ['package-lock.json', 'lockfile-unconfigured'],
+      [DEFINITION, 'definition-unconfigured'],
+      ['src/pandamstyle', 'source-root-unconfigured'],
+      ['src', 'source-root-unconfigured'],
+    ]) {
+      const { project, dispatch, plan, apply, file } = await readyInstall();
+      const outside = path.join(path.dirname(project), 'outside');
+      fs.renameSync(file(name), outside);
+      fs.symlinkSync(outside, file(name));
+      expect((await dispatch('install.plan', PLAN)).result.plan).toEqual({
+        state: 'unconfigured',
+        reason: refusal,
+      });
+      expect((await apply()).failure).toMatchObject({ reason: 'plan-stale' });
+      expect(fs.existsSync(file(TARGET))).toBe(false);
+      expect(fs.existsSync(file(plan.stagingFile))).toBe(false);
+    }
+  },
+);
+
+linuxTest(
+  'apply writes through no link at its two paths and keeps a moved project untouched',
+  async () => {
+    for (const occupied of ['target', 'staging']) {
+      const { project, dispatch, plan, apply, file } = await readyInstall();
+      const outside = path.join(path.dirname(project), 'outside.mjs');
+      const name = occupied === 'target' ? TARGET : plan.stagingFile;
+      fs.symlinkSync(outside, file(name));
+      expect((await apply()).failure).toMatchObject({
+        reason: occupied === 'target' ? 'plan-stale' : 'staging-occupied',
+      });
+      expect(fs.existsSync(outside)).toBe(false);
+      expect(fs.readlinkSync(file(name))).toBe(outside);
+      if (occupied === 'target')
+        expect((await dispatch('install.plan', PLAN)).failure).toMatchObject({
+          reason: 'existing-host-config',
+        });
+    }
+
+    // The directory changes its name while the staging file is written, and a
+    // link to another directory takes its place.
+    const { project, plan, apply } = await readyInstall();
+    const moved = project + '-moved';
+    const outside = project + '-outside';
+    fs.mkdirSync(outside);
+    const sync = fs.fsyncSync;
+    const race = jest.spyOn(fs, 'fsyncSync').mockImplementationOnce((fd) => {
+      sync(fd);
+      fs.renameSync(project, moved);
+      fs.symlinkSync(outside, project);
+    });
+    try {
+      expect((await apply()).failure).toMatchObject({ reason: 'plan-stale' });
+      expect(race).toHaveBeenCalledTimes(1);
+    } finally {
+      race.mockRestore();
+    }
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(fs.existsSync(path.join(moved, TARGET))).toBe(false);
+    expect(fs.existsSync(path.join(moved, plan.stagingFile))).toBe(false);
+  },
+);
+
+linuxTest(
+  'apply leaves no staging file after an error, a cancellation or a changed input',
+  async () => {
+    const failing = () => {
+      throw Object.assign(new Error('injected'), { code: 'EIO' });
+    };
+    for (const [method, act, outcome, reason] of [
+      ['fstatSync', failing, 'internal-error', 'install-io-failed'],
+      ['fsyncSync', failing, 'internal-error', 'install-io-failed'],
+      ['linkSync', failing, 'internal-error', 'install-io-failed'],
+      ['fsyncSync', 'abort', 'cancelled', 'before-start'],
+      ['fsyncSync', 'edit', 'stale-revision', 'plan-stale'],
+    ]) {
+      const { project, plan, apply, file } = await readyInstall();
+      const controller = new AbortController();
+      const before = hashTree(project);
+      const original = fs[method];
+      const spy = jest.spyOn(fs, method).mockImplementation((...args) => {
+        // Only the calls made while the staging file exists are of interest.
+        if (!fs.existsSync(file(plan.stagingFile))) return original(...args);
+        if (act === 'abort') controller.abort();
+        else if (act === 'edit') fs.appendFileSync(file(DEFINITION), '\n');
+        else return act();
+        return original(...args);
+      });
+      let reply;
+      try {
+        reply = await apply(undefined, { signal: controller.signal });
+      } finally {
+        spy.mockRestore();
+      }
+      expect(reply).toMatchObject({ outcome, failure: { reason } });
+      expect(fs.existsSync(file(plan.stagingFile))).toBe(false);
+      expect(fs.existsSync(file(TARGET))).toBe(false);
+      if (act !== 'edit') expect(hashTree(project)).toEqual(before);
+    }
+  },
+);
+
+linuxTest(
+  'a process killed at any point leaves no partial config and a new plan completes',
+  () => {
+    // Kills the CLI before or after one call on the staging file.
+    const preload = `
+      const fs = require('node:fs');
+      const [method, when] = process.env.PMS_TEST_KILL.split(':');
+      const original = fs[method];
+      fs[method] = (...args) => {
+        const hit = method === 'fsyncSync' || String(args[0]).endsWith('.tmp');
+        if (hit && when === 'before') process.kill(process.pid, 'SIGKILL');
+        const result = original(...args);
+        if (hit) process.kill(process.pid, 'SIGKILL');
+        return result;
+      };`;
+    for (const [point, target, staging] of [
+      ['openSync:before', false, false],
+      ['openSync:after', false, true],
+      ['fsyncSync:after', false, true],
+      ['linkSync:before', false, true],
+      ['linkSync:after', true, true],
+      ['unlinkSync:after', true, false],
+    ]) {
+      const { project, env } = fixture();
+      const script = path.join(path.dirname(project), 'kill.cjs');
+      fs.writeFileSync(script, preload);
+      const cli = (operation, input, extra = {}) =>
+        spawnSync(
+          process.execPath,
+          [
+            ...(extra.PMS_TEST_KILL ? ['--require', script] : []),
+            BIN,
+            operation,
+            '--project',
+            project,
+            '--input',
+            JSON.stringify(input),
+            ...(operation === 'install.apply'
+              ? ['--grant', 'mutate-sources']
+              : []),
+          ],
+          { env: { ...env, ...extra }, encoding: 'utf8', timeout: 20000 },
+        );
+      const planned = () =>
+        JSON.parse(cli('install.plan', PLAN).stdout).result.plan;
+      const file = (name) => path.join(project, name);
+      const plan = planned();
+      const input = applyInput(plan);
+      const killed = cli('install.apply', input, { PMS_TEST_KILL: point });
+      expect([point, killed.signal, killed.stdout]).toEqual([
+        point,
+        'SIGKILL',
+        '',
+      ]);
+      expect([
+        point,
+        fs.existsSync(file(TARGET)),
+        fs.existsSync(file(plan.stagingFile)),
+      ]).toEqual([point, target, staging]);
+
+      if (target) {
+        // The published bytes are complete. The same request reports them and
+        // removes the second name of that file.
+        const repeated = JSON.parse(cli('install.apply', input).stdout);
+        expect(repeated.result).toMatchObject({
+          state: 'already-integrated',
+          receipt: { written: [], sha256: hashTree(project)[TARGET] },
+        });
+        expect(fs.existsSync(file(plan.stagingFile))).toBe(false);
+      } else {
+        const next = planned();
+        expect(next.state).toBe('ready');
+        const applied = JSON.parse(
+          cli('install.apply', applyInput(next)).stdout,
+        );
+        expect(applied.result.state).toBe('applied');
+        // Its author cannot be proven, so a file left before the publication
+        // stays for inspection.
+        expect(fs.existsSync(file(plan.stagingFile))).toBe(staging);
+        expect(applied.result.receipt.sha256).toBe(hashTree(project)[TARGET]);
+      }
+    }
+  },
+);
+
+linuxTest(
+  'a repeated apply reports the bytes on disk and removes only their second name',
+  async () => {
+    const { project, plan, apply, write, file } = await readyInstall();
+    const applied = (await apply()).result;
+    expect(applied.state).toBe('applied');
+    expect(applied.receipt.sha256).toBe(hashTree(project)[TARGET]);
+    fs.linkSync(file(TARGET), file(plan.stagingFile));
+    expect((await apply()).result).toEqual({
+      state: 'already-integrated',
+      receipt: { ...applied.receipt, written: [] },
+    });
+    expect(fs.existsSync(file(plan.stagingFile))).toBe(false);
+    write(plan.stagingFile, fs.readFileSync(file(TARGET)));
+    const inode = fs.statSync(file(TARGET)).ino;
+    expect((await apply()).result.state).toBe('already-integrated');
+    expect(fs.existsSync(file(plan.stagingFile))).toBe(true);
+    expect(fs.statSync(file(TARGET)).ino).toBe(inode);
+  },
+);

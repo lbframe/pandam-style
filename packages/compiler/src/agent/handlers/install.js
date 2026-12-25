@@ -204,7 +204,8 @@ function inProject(workspace, operation) {
   }
 }
 
-export function installPlan({ input, workspace }) {
+export function installPlan({ input, workspace, beforeStart }) {
+  beforeStart?.();
   if (input.host !== 'vite' || input.mode !== 'build')
     throw notSupported('host-unqualified');
   return inProject(workspace, (project) => {
@@ -240,9 +241,27 @@ function matches(plan, input) {
   );
 }
 
+// Both names of the published file. A process that stopped after the link left
+// them behind, and the target keeps every byte when the staging name goes.
+function removePublishedStaging(target, temporary) {
+  const published = statIfPresent(target);
+  const left = statIfPresent(temporary);
+  if (
+    published != null &&
+    left?.dev === published.dev &&
+    left.ino === published.ino
+  )
+    fs.unlinkSync(temporary);
+}
+
 export function installApply({ input, workspace, beforeStart }) {
   const staging = stagingPath(input.planId);
-  if (!input.scope.includes(TARGET) || !input.scope.includes(staging))
+  // The scope is the reviewed one: these two paths, without another path.
+  if (
+    input.scope.length !== 2 ||
+    !input.scope.includes(TARGET) ||
+    !input.scope.includes(staging)
+  )
     throw failure(
       'constraint-violation',
       AgentCodes.ACCESS_DENIED,
@@ -264,11 +283,15 @@ export function installApply({ input, workspace, beforeStart }) {
           },
         },
       });
-      if (plan.state === 'integrated') return receipt([]);
-
+      const target = path.join(directory, TARGET);
+      const temporary = path.join(directory, staging);
       beforeStart?.();
       if (!holds()) throw stale();
-      const temporary = path.join(directory, staging);
+      if (plan.state === 'integrated') {
+        removePublishedStaging(target, temporary);
+        return receipt([]);
+      }
+
       let fd;
       try {
         fd = fs.openSync(
@@ -285,12 +308,15 @@ export function installApply({ input, workspace, beforeStart }) {
           );
         throw error;
       }
-      const stat = fs.fstatSync(fd, { bigint: true });
+      let stat = null;
       const ownsTemporary = () => {
         const current = statIfPresent(temporary);
-        return current?.dev === stat.dev && current.ino === stat.ino;
+        return (
+          stat != null && current?.dev === stat.dev && current.ino === stat.ino
+        );
       };
       try {
+        stat = fs.fstatSync(fd, { bigint: true });
         fs.writeFileSync(fd, CONFIG);
         fs.fsyncSync(fd);
         const current = inspectCurrent();
@@ -301,7 +327,7 @@ export function installApply({ input, workspace, beforeStart }) {
         try {
           // A no-replace link publishes the complete file, even if a different
           // process creates the destination after the last inspection.
-          fs.linkSync(temporary, path.join(directory, TARGET));
+          fs.linkSync(temporary, target);
         } catch (error) {
           if (error?.code === 'EEXIST') throw stale();
           throw error;
@@ -309,7 +335,8 @@ export function installApply({ input, workspace, beforeStart }) {
         return receipt([TARGET]);
       } finally {
         try {
-          if (ownsTemporary()) fs.unlinkSync(temporary);
+          // Without its identity, the exclusive open is what names the file.
+          if (stat == null || ownsTemporary()) fs.unlinkSync(temporary);
         } finally {
           fs.closeSync(fd);
         }

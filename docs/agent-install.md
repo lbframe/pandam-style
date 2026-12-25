@@ -237,7 +237,9 @@ combinations and existing Vite configs that would need composition return
 match of the proposed config and has no planned writes.
 
 After inspecting the plan, invoke `install.apply` with its `planId`,
-`planDigest`, and both exact project-relative paths in `scope`. The workspace
+`planDigest`, and a `scope` of exactly two project-relative paths, the planned
+write and the staging file. A missing or an additional path is refused with
+`out-of-scope`. The workspace
 requires explicit `mutate-sources` authority. With the CLI, run these as
 separate commands and supply the reviewed apply input as JSON on stdin.
 
@@ -251,17 +253,38 @@ without replacing an existing file. The receipt gives the written path,
 content SHA-256, and plan digest. A stale plan, missing scope, or occupied
 staging path requires inspection. On interruption, plan again to observe
 current state. An explicitly repeated, still-current request whose final bytes
-already match returns `already-integrated` with an empty write receipt. A
-forced process termination can leave the plan's staging file. A fresh plan
-uses a different staging path and leaves the old file available for inspection.
+already match returns `already-integrated` with an empty write receipt.
+
+The config is a new file, so this write uses neither the source journal nor
+the exclusive source writer lease of the compiler. Its guarantees are:
+
+- **Forced termination.** `vite.config.mjs` is either absent or complete. A
+  process killed before publication can leave the plan's staging file. Nothing
+  proves who wrote that file, so it stays for inspection, the same plan answers
+  `staging-occupied`, and a fresh plan uses another staging path. A process
+  killed right after publication can leave the staging path as a second name of
+  the config. Repeating the same request removes that name. No journal records
+  the interruption. Neither this write nor the journal promises durability
+  after a power loss.
+- **Second writer.** Two applies can run together. One publishes. The other
+  answers `stale-revision`, `staging-occupied` or `already-integrated`, and
+  replaces nothing. There is no busy answer.
+- **Changes during the call.** Apply repeats the inspection after writing the
+  staging file. A change that another program makes to `package.json`, the
+  lockfile or the definition, or a config it creates under another name,
+  between that inspection and the publication is not detected. The journal
+  excludes this only because its host declares every writer. Stop other writers
+  of the project first, and plan again afterwards to confirm `integrated`.
+- **Live owner.** Apply does not look for a live Project Service owner and does
+  not advance its revision. Restart the host to load the new config.
 
 Dependency provisioning and build execution require separate authorization.
 Run the reported build script only after authorizing execution of the project's
 config. The Vite adapter then uses the existing Project Service to validate
 the definition and publish artifacts. The install receipt records a config
 write. Build output and compiler artifacts provide separate evidence. The
-workspace SDK, CLI and MCP discovery share the registry schema. MCP call
-transport remains follow-up work.
+workspace SDK, CLI and MCP discovery share the registry schema. No MCP server
+or call transport exists yet.
 
 ## Stop conditions
 
