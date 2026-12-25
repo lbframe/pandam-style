@@ -1244,7 +1244,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-decision
     value: implemented
-    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Under the server-granted simulate capability the candidate worker replays the explicit compiler graph, verifies the owner's targets and rechecks observed reads before the candidate verdict. Canonical artifacts stay in memory and their bytes can be read under the same capability within the result and response budgets."
+    reason: "Source review finds one public project-session entry, exact revision preconditions, exclusive publisher leases, validation before publication, staged commit/abort and rollback/recovery paths. Under the server-granted simulate capability the candidate worker replays the explicit compiler graph, verifies the owner's targets and rechecks observed reads before the candidate verdict. Artifacts stay in memory and no operation serves their bytes."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/api/project.js
@@ -1266,7 +1266,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: f0003c7f4e2f9ffa6e52dbd230e530606686381318a1e2659e67c09119d26254
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 3a79b1452ac75b7b26495bcb5b1ae245e4f9b2dc4f2e247542f08926cedd9b97
+        sha256: 0f95fd1f8d025dab792f749a389bdd31312b8c5d7bc6a0d7fa08e78a48b59a02
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
@@ -1291,7 +1291,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: 35cf2a14d7df473a66bc6890ad8297080b9d501e244e3bf1e25f0634fb7cb499
+        sha256: a86435a0e8d8e03116f92feaad9843f89c5b54261382063f51ce76e4bca134da
       - path: packages/compiler/src/project/candidate/worker-jobs.js
         sha256: 44c0efd2033cfbc4c6c85e4d56c8201213acec78f537b30a9027112305bf5e3f
       - path: packages/compiler/src/project/candidate/evidence-worker.js
@@ -1299,7 +1299,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/seal-worker-fs.js
         sha256: 74f6d44c6c1a9c870851026275d39c14d8fcfbbf2ed6302b73df26d2d60a2b62
       - path: packages/compiler/src/project/candidate/compiler-load-worker.js
-        sha256: 101e2539566b82e25efe7ec230d1d030fa7ab2425db06b9b677bcfe4eda7c74d
+        sha256: 1d2b95b192960dec69df37988883df5c01fe44e4b4fa9566a69928bfd88cea4c
       - path: packages/compiler/src/project/candidate/loader-hooks.js
         sha256: 131a6b60593bf316eea0b386f1ac23676fa9357f3c67a69b651483aa4a28508c
   - fact: requirement-satisfaction
@@ -1387,7 +1387,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0008-consequences-and-acceptance-evidence
     value: implemented
-    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. The paging replay records revision-bound diagnostic access in both views."
+    reason: "Source review finds the v1 envelope builder, explicit nulls, bounded candidate/affected lists, structured repairs, stable code constants and revision/completeness/generation fields. SDK and core error types define the exported shapes. The paging replay records revision-bound diagnostic access in both views. The candidate determinism suite binds portable payloads to their typed digest and compares the withheld exact values."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -1404,6 +1404,8 @@ reviewedOverrides:
         sha256: 9a759df9029169ab894b5597a11ba92b9236dce9cce63fb3ad301004a73387fa
       - path: packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js
         sha256: a6a5f3b9b629a98caa0c4972bfcf28b7756ad83173c1df1f9313f1e9c28ac2a7
+      - path: packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js
+        sha256: 666300a7ed8fd811dca21b63ba047a9952bcf9ed55321c9197ec96ffa1aa86ba
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
@@ -2465,7 +2467,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: 41242e60eac4088baefcaa0541722f5bb693cc8d42c263afe23fef63b3d533d0
       - path: packages/compiler/src/agent/handlers/candidate.js
-        sha256: 6433e60cce5c7f01223835ded193c157424a702bb57a1371dab214dfb0167ff1
+        sha256: c1d9308a69e7e5c8a32f439ea6d2883ce02c50c54aca026d7c9187ca5aadc63a
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
         sha256: d5b85d542b0e09ff9ae8124a092bf26bd2688568d8a531e40b6f075a053735ea
   - fact: requirement-satisfaction
