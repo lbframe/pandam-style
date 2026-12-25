@@ -284,7 +284,8 @@ export type ProtocolOperationsOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -332,6 +333,11 @@ export type ProtocolOperationsOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -572,7 +578,8 @@ export type CheckOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -620,6 +627,11 @@ export type CheckOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -805,7 +817,8 @@ export type DiagnosticsCandidatesOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -853,6 +866,11 @@ export type DiagnosticsCandidatesOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -1044,7 +1062,8 @@ export type DiagnosticsCompareOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1092,6 +1111,11 @@ export type DiagnosticsCompareOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -1272,7 +1296,8 @@ export type DiagnosticsAffectedOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1320,6 +1345,11 @@ export type DiagnosticsAffectedOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -1514,6 +1544,11 @@ export type RecordsReadInput = {
     | {
         readonly kind: 'usage';
         readonly entity: number;
+        readonly index: number;
+      }
+    | {
+        readonly kind: 'usage-site';
+        readonly entityIndex: number;
         readonly index: number;
       }
     | {
@@ -1866,7 +1901,8 @@ export type QueryOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1914,6 +1950,11 @@ export type QueryOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -2167,7 +2208,8 @@ export type QueryUsagesOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2215,6 +2257,11 @@ export type QueryUsagesOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -2435,7 +2482,8 @@ export type DescribeOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2483,6 +2531,11 @@ export type DescribeOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -2746,7 +2799,8 @@ export type ContextOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2794,6 +2848,11 @@ export type ContextOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -3105,14 +3164,56 @@ export type ContextOutput = {
   };
 };
 
-/** `impact` (planned, AG-09.1 #27). */
+/** `impact` (implemented, AG-09.1 #27). */
 export type ImpactInput = {
   readonly rev: {
     readonly projectId: string;
     readonly sessionId: string;
     readonly revisionId: number;
   };
-  readonly entities: readonly string[];
+  readonly entity:
+    | {
+        readonly kind: 'index';
+        readonly index: number;
+      }
+    | {
+        readonly kind: 'address';
+        readonly address:
+          | {
+              readonly system: true;
+            }
+          | {
+              readonly token: string;
+            }
+          | {
+              readonly recipe: string;
+            }
+          | {
+              readonly recipe: string;
+              readonly slot: string;
+            }
+          | {
+              readonly recipe: string;
+              readonly variant: string;
+            }
+          | {
+              readonly recipe: string;
+              readonly variant: string;
+              readonly value: string;
+            }
+          | {
+              readonly theme: string;
+            }
+          | {
+              readonly condition: string;
+            }
+          | {
+              readonly pattern: string;
+            }
+          | {
+              readonly property: string;
+            };
+      };
   readonly page?: {
     readonly offset: number;
     readonly limit: number;
@@ -3132,7 +3233,8 @@ export type ImpactOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -3180,6 +3282,11 @@ export type ImpactOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -3322,6 +3429,20 @@ export type ImpactOutput = {
       readonly sha256: string;
     }>;
   };
+  readonly entityIndex: number;
+  readonly entityDigest: string;
+  readonly origin: 'definition' | 'compiler';
+  readonly scope: 'direct-compiler-sites';
+  readonly completeness: 'complete' | 'partial' | 'unknown';
+  readonly limitations: ReadonlyArray<
+    | 'untracked-entity-kind'
+    | 'analysis-not-run'
+    | 'closure-incomplete'
+    | 'files-not-analysed'
+    | 'failed-files'
+    | 'unmapped-sites'
+    | 'unresolved-references'
+  >;
 };
 
 /** `repair.propose` (planned, AG-07.2 #24). */
@@ -3351,7 +3472,8 @@ export type RepairProposeOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -3399,6 +3521,11 @@ export type RepairProposeOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -3601,7 +3728,8 @@ export type ExtendProposeOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -3649,6 +3777,11 @@ export type ExtendProposeOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -4071,7 +4204,8 @@ export type AuditComputeOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -4119,6 +4253,11 @@ export type AuditComputeOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -4317,7 +4456,8 @@ export type InstallPlanOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -4365,6 +4505,11 @@ export type InstallPlanOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -4549,7 +4694,8 @@ export type MigrationPlanOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -4597,6 +4743,11 @@ export type MigrationPlanOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -4784,7 +4935,8 @@ export type MeasurementCollectOutput = {
       | 'entities'
       | 'matches'
       | 'usages'
-      | 'context';
+      | 'context'
+      | 'usage-sites';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -4832,6 +4984,11 @@ export type MeasurementCollectOutput = {
         | {
             readonly kind: 'usage';
             readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage-site';
+            readonly entityIndex: number;
             readonly index: number;
           }
         | {
@@ -5035,6 +5192,7 @@ export interface OperationResults {
   readonly 'query.usages': QueryUsagesOutput;
   readonly describe: DescribeOutput;
   readonly context: ContextOutput;
+  readonly impact: ImpactOutput;
   readonly 'session.open': SessionOpenOutput;
   readonly 'session.attach': SessionAttachOutput;
   readonly 'audit.read': AuditReadOutput;
@@ -5461,6 +5619,64 @@ export type AgentEnvelopeFrame = {
         };
       }
     | {
+        readonly operation: 'impact';
+        readonly view: 'compact' | 'detail';
+        readonly input: {
+          readonly rev: {
+            readonly projectId: string;
+            readonly sessionId: string;
+            readonly revisionId: number;
+          };
+          readonly entity:
+            | {
+                readonly kind: 'index';
+                readonly index: number;
+              }
+            | {
+                readonly kind: 'address';
+                readonly address:
+                  | {
+                      readonly system: true;
+                    }
+                  | {
+                      readonly token: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                      readonly slot: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                      readonly variant: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                      readonly variant: string;
+                      readonly value: string;
+                    }
+                  | {
+                      readonly theme: string;
+                    }
+                  | {
+                      readonly condition: string;
+                    }
+                  | {
+                      readonly pattern: string;
+                    }
+                  | {
+                      readonly property: string;
+                    };
+              };
+          readonly page?: {
+            readonly offset: number;
+            readonly limit: number;
+          };
+        };
+      }
+    | {
         readonly operation: 'audit.compute';
         readonly view: 'compact' | 'detail';
         readonly input: {
@@ -5572,6 +5788,11 @@ export type AgentEnvelopeFrame = {
             | {
                 readonly kind: 'usage';
                 readonly entity: number;
+                readonly index: number;
+              }
+            | {
+                readonly kind: 'usage-site';
+                readonly entityIndex: number;
                 readonly index: number;
               }
             | {
@@ -5779,6 +6000,11 @@ export type AgentEnvelopeFrame = {
       | {
           readonly kind: 'usage';
           readonly entity: number;
+          readonly index: number;
+        }
+      | {
+          readonly kind: 'usage-site';
+          readonly entityIndex: number;
           readonly index: number;
         }
       | {

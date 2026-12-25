@@ -52,6 +52,7 @@ async function openDiscoveryFixture(definition, sources) {
     });
     const capability = binding.mintCapability({ grants: ['consult'] });
     return {
+      rootDir,
       write,
       session,
       close,
