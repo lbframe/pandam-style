@@ -524,6 +524,12 @@ export function createProjectSession(config, isolatedInputs) {
     dirtyInputMode: DEFAULT_DIRTY_INPUT_MODE,
     lastMutation: null,
     auditDue: false,
+    // True from the moment a revision is opened until its inputs are absorbed:
+    // hashed, in the coverage graph and in the design-system views. A declared
+    // mutation set describes ONE step, and the next one does not repeat it, so
+    // a revision that is superseded or refused before that point would take its
+    // edits with it. The next revision then re-derives them from the disk.
+    inputsPending: false,
     designDeclarationsKey: null,
     enforcedDeclarationsSource: null,
     semanticsDeclarations: null,
@@ -2231,6 +2237,8 @@ export function createProjectSession(config, isolatedInputs) {
       throw new Error('pandamstyle: the project session is closed.');
     }
     const active = beginRevision();
+    active.inheritsPendingInputs = state.inputsPending;
+    state.inputsPending = true;
     const previousConfig = state.config;
     let sourceOverlayChanged = false;
     const hostMutation = changes.mutation ?? null;
@@ -2389,11 +2397,13 @@ export function createProjectSession(config, isolatedInputs) {
     for (const file of state.fileStates.keys()) known.add(file);
 
     const declared = changes.mutation;
-    // Three independent reasons to stop trusting the declared set, and all three
+    // Four independent reasons to stop trusting the declared set, and all four
     // land in the same place: re-derive everything and say so.
     const forcedFullDiscovery =
       declared != null &&
-      (declared.forceFullDiscovery === true || state.auditDue === true);
+      (declared.forceFullDiscovery === true ||
+        state.auditDue === true ||
+        active.inheritsPendingInputs);
     const trustDeclared =
       declared != null &&
       declared.mode !== 'full-discovery' &&
@@ -2479,6 +2489,13 @@ export function createProjectSession(config, isolatedInputs) {
       state.auditDue = false;
       bump('full_discovery_fallback');
       active.fullDiscoveryReason = 'mutation-set-audit-interval';
+    } else if (
+      declared != null &&
+      declared.mode !== 'full-discovery' &&
+      active.inheritsPendingInputs
+    ) {
+      bump('full_discovery_fallback');
+      active.fullDiscoveryReason = 'superseded-inputs';
     }
     active.dirtyInputMode = 'full-discovery';
     active.rootDelta = null;
@@ -2645,6 +2662,7 @@ export function createProjectSession(config, isolatedInputs) {
         if (fileState.contribution == null) active.invalid.add(file);
       }
       refreshDesignSystemViews(closure.covered, store);
+      state.inputsPending = false;
 
       if (closure.unresolved.length > 0) {
         throw new PmsError(
