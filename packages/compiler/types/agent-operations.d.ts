@@ -125,13 +125,6 @@ export type CandidateReadInput = {
     readonly offset: number;
     readonly limit: number;
   };
-  readonly artifact?: {
-    readonly index: number;
-    readonly page: {
-      readonly offset: number;
-      readonly limit: number;
-    };
-  };
 };
 export type CandidateReadOutput = {
   readonly receipt: {
@@ -169,16 +162,6 @@ export type CandidateReadOutput = {
     readonly outsideRoot: number;
   };
   readonly records?: readonly AgentRecord[];
-  readonly artifactChunk?: {
-    readonly encoding: 'base64';
-    readonly chunk: string;
-    readonly offset: number;
-    readonly returned: number;
-    readonly nextOffset: number | null;
-    readonly encodedBytes: number;
-    readonly bytes: number;
-    readonly sha256: string;
-  };
 };
 
 /** `candidate.cancel` (implemented, AG-07.1). */
@@ -5184,13 +5167,6 @@ export type AgentEnvelopeFrame = {
           readonly page?: {
             readonly offset: number;
             readonly limit: number;
-          };
-          readonly artifact?: {
-            readonly index: number;
-            readonly page: {
-              readonly offset: number;
-              readonly limit: number;
-            };
           };
         };
       }

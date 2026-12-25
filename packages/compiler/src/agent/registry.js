@@ -483,8 +483,6 @@ const candidateFailure = [
     'invalid-change-path',
     'invalid-edits',
     'no-result',
-    'artifact-bytes-unavailable',
-    'invalid-artifact-selector',
     'index-out-of-range',
   ]),
   contract('stale-revision', Codes.STALE_REVISION, [
@@ -551,22 +549,6 @@ const candidateStatus = obj(
   },
   ['receipt', 'failure', 'verdict', 'counts'],
 );
-const candidateReadStatus = obj(
-  {
-    ...candidateStatus.properties,
-    artifactChunk: obj({
-      encoding: constant('base64'),
-      chunk: { type: 'string', format: 'chunk' },
-      offset: int(0),
-      returned: int(0),
-      nextOffset: nullable(int(0)),
-      encodedBytes: int(0),
-      bytes: int(0),
-      sha256: { type: 'string', format: 'sha256' },
-    }),
-  },
-  candidateStatus.required,
-);
 const candidateEffect = (detail) => ({ kind: 'candidate-state', detail });
 const CANDIDATE_OPERATIONS = [
   sessionEntry({
@@ -614,7 +596,7 @@ const CANDIDATE_OPERATIONS = [
       summary: {
         check:
           'Runs the canonical compiler in the sealed candidate worker and records a revision-bound verdict.',
-        read: 'Reads a candidate receipt, pages diagnostics or digests, or slices a retained artifact by index. Offsets count base64 characters. Join chunks before decoding and verify the decoded byte count and digest.',
+        read: 'Reads a candidate receipt and pages its retained diagnostics, module digests or artifact kinds. Digests over private declarations are null.',
         cancel: 'Stops an in-flight candidate check and waits for worker exit.',
         discard: 'Stops and forgets a candidate and its retained result.',
       }[action],
@@ -647,7 +629,6 @@ const CANDIDATE_OPERATIONS = [
               'undeclared',
             ]),
             page: PAGE_INPUT,
-            artifact: obj({ index: int(0), page: CHUNK_PAGE_INPUT }),
           },
           ['candidateId', 'part'],
         ),
@@ -656,7 +637,7 @@ const CANDIDATE_OPERATIONS = [
       }[action],
       output: {
         check: candidateStatus,
-        read: candidateReadStatus,
+        read: candidateStatus,
         cancel: obj({ state: candidateState }),
         discard: obj({ discarded: constant(true) }),
       }[action],
