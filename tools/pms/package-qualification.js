@@ -245,7 +245,7 @@ function fileInventory(root) {
   });
 }
 
-const CODE_FILE_RE = /\.(?:mjs|js|cjs|jsx|ts|tsx)$/;
+const CODE_FILE_RE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
 function importsOf(source, closedRuntime = false) {
   const found = [];
@@ -273,6 +273,12 @@ function importsOf(source, closedRuntime = false) {
       const target = node.source ?? node.arguments[0];
       if (target?.type === 'StringLiteral') found.push(target.value);
       else assert(!closedRuntime, 'core has a nonliteral dynamic import');
+    } else if (node.type === 'TSExternalModuleReference') {
+      // import name = require('module')
+      found.push(node.expression.value);
+    } else if (node.type === 'TSImportType') {
+      // import('module').Name
+      found.push((node.argument.literal ?? node.argument).value);
     } else if (node.type === 'Identifier' && node.name === 'require') {
       assert(!closedRuntime, 'core has a CommonJS require reference');
     }

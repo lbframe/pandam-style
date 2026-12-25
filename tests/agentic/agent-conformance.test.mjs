@@ -10,6 +10,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -44,6 +45,10 @@ import {
   PLAN,
   WORKFLOWS,
 } from '../../tools/pms/agent-conformance-requirements.mjs';
+import {
+  cleanCheckoutIdentity,
+  isolatedEnvironment,
+} from '../../tools/pms/checkout-identity.mjs';
 import { expected, fixture } from './packed-surface-fixture.mjs';
 
 const plan = readFileSync(new URL(`../../${PLAN}`, import.meta.url));
@@ -291,6 +296,83 @@ test('judges one clean checkout from start to end', () => {
   }
 });
 
+test('identifies its own clean checkout, whatever the caller sets for Git', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pms-identity-'));
+  const git = (directory, ...args) =>
+    execFileSync(
+      'git',
+      ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
+      { cwd: directory, encoding: 'utf8', env: isolatedEnvironment() },
+    ).trim();
+  const checkout = (name) => {
+    const directory = join(root, name);
+    mkdirSync(directory);
+    git(directory, 'init', '--quiet');
+    writeFileSync(join(directory, 'file'), name);
+    git(directory, 'add', '.');
+    git(directory, 'commit', '--quiet', '--no-gpg-sign', '-m', name);
+    return directory;
+  };
+  const refused = (directory) =>
+    assert.throws(
+      () => cleanCheckoutIdentity(directory, 'not clean'),
+      /not clean/,
+    );
+  const saved = { ...process.env };
+  try {
+    const own = checkout('own');
+    const other = checkout('other');
+    const identity = cleanCheckoutIdentity(own, 'not clean');
+    assert.deepEqual(identity, {
+      commit: git(own, 'rev-parse', 'HEAD'),
+      tree: git(own, 'rev-parse', 'HEAD^{tree}'),
+    });
+    process.env.GIT_DIR = join(other, '.git');
+    process.env.GIT_WORK_TREE = other;
+    assert.deepEqual(cleanCheckoutIdentity(own, 'not clean'), identity);
+    assert.equal(
+      run(['node', '-p', 'Object.keys(process.env).join()'], { capture: true })
+        .split(',')
+        .some((name) => name.startsWith('GIT_')),
+      false,
+    );
+    writeFileSync(join(own, 'file'), 'changed');
+    refused(own);
+    for (const [hide, show] of [
+      ['--assume-unchanged', '--no-assume-unchanged'],
+      ['--skip-worktree', '--no-skip-worktree'],
+    ]) {
+      git(own, 'update-index', hide, 'file');
+      assert.equal(git(own, 'status', '--porcelain'), '');
+      refused(own);
+      git(own, 'update-index', show, 'file');
+    }
+  } finally {
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE'])
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('checks its arguments when it is started through a symbolic link', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pms-link-'));
+  try {
+    symlinkSync(REPO, join(root, 'repo'));
+    for (const script of ['agent-conformance', 'packed-surface-conformance']) {
+      const { status, stderr } = spawnSync(
+        process.execPath,
+        [join(root, 'repo/tools/pms', `${script}.mjs`)],
+        { encoding: 'utf8', env: isolatedEnvironment() },
+      );
+      assert.equal(status, 1);
+      assert(stderr.includes(`usage: ${script}.mjs`));
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('counts only complete, passed runs of the expected suites', () => {
   const result = (change = () => {}) => {
     const value = {
@@ -330,6 +412,10 @@ test('counts only complete, passed runs of the expected suites', () => {
     [
       (value) => (value.testResults[0].assertionResults[0].status = 'failed'),
       /-test\.js: /,
+    ],
+    [
+      (value) => (value.testResults[0].assertionResults[0].failing = true),
+      /expected to fail: /,
     ],
   ]) {
     assert.throws(() => suiteBlocks(result(change)), message);

@@ -270,7 +270,12 @@ test('the command judges the report against its own clean checkout', () => {
   try {
     const checkout = join(root, 'checkout');
     const script = 'tools/pms/packed-surface-conformance.mjs';
-    for (const file of [script, 'tools/pms/packed-surface.js', inventoryPath]) {
+    for (const file of [
+      script,
+      'tools/pms/checkout-identity.mjs',
+      'tools/pms/packed-surface.js',
+      inventoryPath,
+    ]) {
       mkdirSync(dirname(join(checkout, file)), { recursive: true });
       copyFileSync(
         fileURLToPath(new URL(`../../${file}`, import.meta.url)),

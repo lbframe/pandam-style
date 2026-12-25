@@ -13,6 +13,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -35,6 +36,10 @@ import {
   INVENTORY,
   PACKAGE_NAMES,
 } from './packed-surface-conformance.mjs';
+import {
+  cleanCheckoutIdentity,
+  isolatedEnvironment,
+} from './checkout-identity.mjs';
 import packaging from './package-qualification.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
@@ -424,31 +429,18 @@ export function freshReport(outputDir, produce) {
   return readFileSync(join(outputDir, 'report.json'));
 }
 
-function checkoutIdentity() {
-  const git = (...args) =>
-    execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim();
-  assert.equal(
-    git('status', '--porcelain', '--untracked-files=all'),
-    '',
-    'conformance requires a clean checkout',
-  );
-  const [commit, tree] = git('rev-parse', 'HEAD', 'HEAD^{tree}').split('\n');
-  return { commit, tree };
-}
+const checkoutIdentity = () =>
+  cleanCheckoutIdentity(REPO, 'conformance requires a clean checkout');
 
 /**
- * Runs one command of the matrix. The caller's Node options stay out of it: they
- * can filter tests, and a filtered test is not reported.
+ * Runs one command of the matrix. The caller's Node options and Git variables
+ * stay out of it: a filtered test is not reported, and another repository is
+ * not this checkout.
  */
 export function run([program, ...args], { capture = false } = {}) {
-  const {
-    NODE_OPTIONS: _options,
-    NODE_TEST_CONTEXT: _context,
-    ...env
-  } = process.env;
   return execFileSync(program === 'node' ? process.execPath : program, args, {
     cwd: REPO,
-    env: { ...env, PMS_UPDATE_AGENT_TYPES: '0' },
+    env: { ...isolatedEnvironment(), PMS_UPDATE_AGENT_TYPES: '0' },
     stdio: ['ignore', capture ? 'pipe' : 2, 2],
     encoding: 'utf8',
   });
@@ -473,6 +465,8 @@ export function suiteBlocks(result) {
       const blocks = {};
       for (const test of assertionResults) {
         assert.equal(test.status, 'passed', `${name}: ${test.fullName}`);
+        // Jest gives `passed` to a `test.failing` whose body throws.
+        assert(!test.failing, `expected to fail: ${name}: ${test.fullName}`);
         const [block = ''] = test.ancestorTitles;
         blocks[block] = (blocks[block] ?? 0) + 1;
       }
@@ -598,7 +592,10 @@ function checkConformance(outputDir, identity) {
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   const [path, flag, ...extra] = process.argv.slice(2);
   assert(
     path &&

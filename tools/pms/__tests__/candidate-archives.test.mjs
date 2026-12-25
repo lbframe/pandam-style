@@ -116,6 +116,35 @@ test('rejects a non-exact internal dependency in an actual archive', (t) => {
   );
 });
 
+test('rejects an internal dependency of another kind and bundled dependencies', async (t) => {
+  for (const [name, change, error] of [
+    [
+      'peer dependency',
+      (manifest) => {
+        manifest.peerDependencies = {
+          '@pandamstyle/compiler': manifest.version,
+        };
+      },
+      /must declare @pandamstyle\/compiler in dependencies/,
+    ],
+    ...['bundleDependencies', 'bundledDependencies'].map((field) => [
+      field,
+      (manifest) => {
+        manifest[field] = ['@pandamstyle/compiler'];
+      },
+      /must not bundle dependencies/,
+    ]),
+  ])
+    await t.test(name, (t) => {
+      const packed = fixture(t, 'agent').pack();
+      const file = path.join(packed.packageDir, 'package.json');
+      auditCandidatePackage(agent, packed);
+      change(packed.manifest);
+      fs.writeFileSync(file, JSON.stringify(packed.manifest));
+      assert.throws(() => auditCandidatePackage(agent, packed), error);
+    });
+});
+
 test('rejects missing agent resources and invalid packed executables', async (t) => {
   await t.test('missing operation reference', (t) => {
     const { directory, pack } = fixture(t, 'agent');
@@ -136,21 +165,41 @@ test('rejects missing agent resources and invalid packed executables', async (t)
       /unexpected Node shebang/,
     );
   });
+  await t.test('bin without its mode', (t) => {
+    const packed = fixture(t, 'agent').pack();
+    fs.chmodSync(
+      path.join(packed.packageDir, 'bin/pandamstyle-agent.js'),
+      0o644,
+    );
+    assert.throws(
+      () => auditCandidatePackage(agent, packed),
+      /bin is not executable/,
+    );
+  });
 });
 
 test('core runtime must use only internal module references', async (t) => {
-  for (const [source, error] of [
+  for (const [source, error, file] of [
     ["import '@pandamstyle/agent';", /forbidden runtime imports/],
     ["export * from 'node:fs';", /forbidden runtime imports/],
     ["export * from './missing.js';", /forbidden runtime imports/],
     ["require('tooling');", /CommonJS require reference/],
     ['import(specifier);', /nonliteral dynamic import/],
-  ]) {
-    await t.test(source, (t) => {
-      const { directory, pack } = fixture(t, 'core');
-      fs.appendFileSync(path.join(directory, 'src/index.js'), `\n${source}\n`);
-      const packed = pack();
+    ["import tool = require('tooling');", /forbidden runtime imports/, 'x.ts'],
+    ["import tool = require('./no.js');", /forbidden runtime imports/, 'x.cts'],
+    ["export type A = import('tooling').A;", /forbidden runtime/, 'x.d.ts'],
+    ["export type A = typeof import('tooling');", /forbidden runtime/, 'x.ts'],
+    ["import 'tooling';", /forbidden runtime imports/, 'x.mts'],
+    ["import 'tooling';", /forbidden runtime imports/, 'x.d.cts'],
+  ].map(([source, error, file = 'index.js']) => [source, error, file])) {
+    await t.test(`${file}: ${source}`, (t) => {
+      const packed = fixture(t, 'core').pack();
       auditCandidatePackage(core, packed);
+      inspectBrowserArtifact('core-tarball', packed.packageDir);
+      fs.appendFileSync(
+        path.join(packed.packageDir, 'src', file),
+        `\n${source}\n`,
+      );
       assert.throws(
         () => inspectBrowserArtifact('core-tarball', packed.packageDir),
         error,
