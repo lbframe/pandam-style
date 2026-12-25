@@ -213,6 +213,16 @@ chunk for the accepted snapshot's `styles.css`. The check uses the chunk
 pathname and verifies that the sheet and its rule apply under their CSS
 conditions. Incidental cross-origin sheets are ignored.
 
+## Packaged operation reference
+
+`packages/agent/reference/operations.json` is generated from the built workspace
+compiler's `protocol.operations` detail records. After a registry or schema
+change, run `yarn build` then `node tools/agent/build-operation-reference.mjs`
+from the repository root. CI runs the generator with `--check` and requires byte
+identity. `node --test tools/agent/*.test.mjs` also packs and installs the
+packages outside the repository and compares the installed reference with the
+installed compiler.
+
 ## Next Turbopack agent qualification
 
 The Next qualification includes separate agent rows for Turbopack

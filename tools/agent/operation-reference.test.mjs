@@ -70,8 +70,9 @@ test('regeneration is byte-stable and check rejects missing or altered reference
   await syncOperationReference(destination, { check: false });
   const first = await readFile(destination);
   await syncOperationReference(destination, { check: false });
-  assert.deepEqual(await readFile(destination), first);
-  assert.deepEqual(first, await readFile(REFERENCE));
+  // A structural difference of two files this large takes gigabytes to print.
+  assert(first.equals(await readFile(destination)), 'regeneration differs');
+  assert(first.equals(await readFile(REFERENCE)), 'the reference is stale');
   await check();
 
   for (const key of ['input', 'output']) {
