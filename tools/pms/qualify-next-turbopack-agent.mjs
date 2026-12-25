@@ -482,6 +482,7 @@ function strictInputs(rev, generationId, root) {
       rev,
       entity: { kind: 'address', address: { token: 'spacing.sm' } },
     },
+    'css.capabilities': { rev, feature: 'property:padding' },
     'repair.propose': { rev, diagnostics: [] },
     'repair.apply': { ...proposal, scope: [] },
     'extend.propose': {
@@ -603,6 +604,19 @@ async function verifyImpact(root, reply) {
   assert.deepEqual(limitations, ['unresolved-references']);
 }
 
+function verifyCssCapabilities(input, reply) {
+  const { page, evaluation, limitations } = reply.result;
+  assert.equal(evaluation, 'evaluated');
+  assert.deepEqual(limitations, ['non-consumer-definitions-not-reported']);
+  assert.equal(page.list, 'css-capabilities');
+  assert.equal(page.total, 1);
+  assert.deepEqual(page.withheld, []);
+  const [row] = page.records;
+  assert.equal(row.feature, input.feature);
+  assert.ok(row.profiles.length > 0);
+  for (const { state } of row.profiles) assert.equal(state, 'native');
+}
+
 async function qualifyRegistry(
   root,
   runtimeDir,
@@ -702,6 +716,7 @@ async function qualifyRegistry(
           usageEntity = await verifyUsageEntity(call, input, reply);
           await verifyImpact(root, reply);
         }
+        if (name === 'css.capabilities') verifyCssCapabilities(input, reply);
         if (name === 'query.usages') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           const { support, state, page } = reply.result;
