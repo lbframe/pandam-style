@@ -535,7 +535,7 @@ function strictInputs(rev, generationId, root) {
     'audit.compute': { rev },
     'audit.materialize': { rev, expectedGenerationId: generationId },
     'install.plan': { host: 'next-turbopack', mode: 'build' },
-    'install.apply': plan,
+    'install.apply': { ...plan, planId: candidateId },
     'migration.plan': {
       fromVersion: '0.1.0-alpha.1',
       toVersion: '0.1.0',

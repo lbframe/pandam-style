@@ -20,6 +20,7 @@ import { describe } from './describe.js';
 import { auditPlan, discover } from './discover.js';
 import { extensionPropose, extensionRequest } from './extension.js';
 import { impact } from './impact.js';
+import { installApply, installPlan } from './install.js';
 import {
   diagnosticsAffected,
   diagnosticsCandidates,
@@ -65,4 +66,6 @@ export const HANDLERS = Object.freeze({
   'audit.materialize': auditMaterialize,
   'extend.request': extensionRequest,
   'extend.propose': extensionPropose,
+  'install.plan': installPlan,
+  'install.apply': installApply,
 });

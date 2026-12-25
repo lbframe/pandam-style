@@ -25053,6 +25053,467 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "install.plan",
+      "status": "implemented",
+      "owner": "AG-11.1 #30",
+      "summary": "Inspects a project configured for the qualified Vite build and plans creation of its missing host config. Returns installation input identity, planned writes and the declared build script, or an explicit configuration gap. Loads no modules and writes nothing.",
+      "requires": {
+        "grant": "consult",
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "binding",
+            "host-unqualified",
+            "existing-host-config",
+            "anchoring-unavailable"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "install-io-failed"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "enum": [
+              "vite",
+              "rsbuild",
+              "next-webpack",
+              "next-turbopack"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "dev",
+              "build"
+            ]
+          }
+        },
+        "required": [
+          "host",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "ready"
+                  },
+                  "planId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "planDigest": {
+                    "type": "string",
+                    "format": "sha256"
+                  },
+                  "plannedWrites": {
+                    "type": "array",
+                    "items": {
+                      "const": "vite.config.mjs"
+                    },
+                    "maxItems": 1
+                  },
+                  "stagingFile": {
+                    "type": "string",
+                    "format": "project-relative-path"
+                  },
+                  "buildScript": {
+                    "const": "build"
+                  }
+                },
+                "required": [
+                  "state",
+                  "planId",
+                  "planDigest",
+                  "plannedWrites",
+                  "stagingFile",
+                  "buildScript"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "integrated"
+                  },
+                  "planId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "planDigest": {
+                    "type": "string",
+                    "format": "sha256"
+                  },
+                  "plannedWrites": {
+                    "type": "array",
+                    "items": {
+                      "const": "vite.config.mjs"
+                    },
+                    "maxItems": 0
+                  },
+                  "stagingFile": {
+                    "const": null
+                  },
+                  "buildScript": {
+                    "const": "build"
+                  }
+                },
+                "required": [
+                  "state",
+                  "planId",
+                  "planDigest",
+                  "plannedWrites",
+                  "stagingFile",
+                  "buildScript"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "unconfigured"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "build-script-unconfigured",
+                      "lockfile-unconfigured",
+                      "dependencies-unconfigured",
+                      "definition-unconfigured",
+                      "source-root-unconfigured"
+                    ]
+                  }
+                },
+                "required": [
+                  "state",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "install.apply",
+      "status": "implemented",
+      "owner": "AG-11.1 #30",
+      "summary": "Rechecks the installation inputs, then creates the missing Vite configuration inside the declared scope without replacing an existing file. Returns a receipt distinct from build verification.",
+      "requires": {
+        "grant": "mutate-sources",
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "computes"
+        },
+        {
+          "kind": "writes-sources"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "plan-stale"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "out-of-scope",
+            "staging-occupied"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "binding",
+            "anchoring-unavailable"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "install-io-failed"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": false,
+        "policy": "never"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planDigest": {
+            "type": "string",
+            "format": "sha256"
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "project-relative-path"
+            },
+            "maxItems": 512
+          }
+        },
+        "required": [
+          "planId",
+          "planDigest",
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "already-integrated"
+            ]
+          },
+          "receipt": {
+            "type": "object",
+            "properties": {
+              "written": {
+                "type": "array",
+                "items": {
+                  "const": "vite.config.mjs"
+                },
+                "maxItems": 1
+              },
+              "sha256": {
+                "type": "string",
+                "format": "sha256"
+              },
+              "planDigest": {
+                "type": "string",
+                "format": "sha256"
+              }
+            },
+            "required": [
+              "written",
+              "sha256",
+              "planDigest"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "state",
+          "receipt"
+        ],
+        "additionalProperties": false
+      }
     }
   ]
 }

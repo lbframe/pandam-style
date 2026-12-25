@@ -65,15 +65,45 @@ reviewedOverrides:
     key: requirement.compiler-coverage-audit-plan
     value: implemented
     contractRef: packages/compiler/src/agent/registry.js
-    reason: "The canonical registry declares a workspace planner and separate revision-bound audit operations with their own effects and required grants. CLI routing keeps the planner local to the workspace, and the unpackaged MCP discovery module projects its schema from that registry."
-    reviewWhen: "When the audit planner, workspace routing, audit operations or normative workflow changes."
+    reason: "The registry declares a workspace planner and separate revision-bound audit operations with their own effects and required grants. The SDK prepares a frozen audit request using check, and the CLI requires explicit owner selection for that preparation. The selected operation enforces its own grants and preconditions. CLI routing keeps the planner local to the workspace, and the unpackaged MCP discovery module projects its schema from the registry."
+    reviewWhen: "When the audit planner, SDK preparation, workspace routing, audit operations or normative workflow changes."
     evidence:
       - path: packages/compiler/src/agent/registry.js
-        sha256: 93746d06ff94d92226cbbdc810797a0c2e84e5ab831ac413d347a11c96033f36
+        sha256: 988d8765c598b6894199a316804deb0ea5cfa25e1a1b76de44cd82afb0a2ce94
       - path: packages/agent/src/invocation.js
-        sha256: 944de7adfb698d5254b2d70e6aa85830a175533aad447c64fe979eedb432b4b7
+        sha256: f1a50f7e690857dedbbf0a577a3f05007499136f5ac5ca448cce1ce71e264545
+      - path: packages/agent/src/cli.js
+        sha256: e0773dd1c44d73878da7d0b51d4d93797f27d31be0560a4d7a576c5980abb170
+      - path: packages/agent/src/run.js
+        sha256: 4f4926956a79062183882b603e66e36747fd8513b5efb87949fcb993d42b62cb
       - path: packages/agent/mcp/discovery.js
         sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.install-vite-workflow
+    value: implemented
+    contractRef: packages/compiler/src/agent/handlers/install.js
+    reason: "The workspace handlers statically discover prerequisites, recheck the plan digest and require a scope of exactly the two reviewed paths before writing. A no-replace link publishes the complete config, and a repeated request removes only a second name of that file. The CLI mints the mutation grant for an explicit workspace apply, and MCP projects installation operation schemas from the registry."
+    reviewWhen: "When installation prerequisites, digest inputs, filesystem effects, transport authority, or the normative workflow change."
+    evidence:
+      - path: packages/compiler/src/agent/handlers/install.js
+        sha256: a6dc3f31a1abf6d300efb1a4668ec259e15d1b59d9e002b555c8b08ed0208e5e
+      - path: packages/agent/src/invocation.js
+        sha256: f1a50f7e690857dedbbf0a577a3f05007499136f5ac5ca448cce1ce71e264545
+      - path: packages/agent/src/run.js
+        sha256: 4f4926956a79062183882b603e66e36747fd8513b5efb87949fcb993d42b62cb
+      - path: packages/agent/mcp/discovery.js
+        sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.migration-batch-preflight
+    value: implemented
+    contractRef: packages/compiler/src/agent/migration/batch.js
+    reason: "The private batch planner binds declared replacements and excluded gaps to source, revision and vocabulary identities, and refuses a base without its registry digest. Apply preflight checks the source grant and paths before reading the owner base of the planned revision."
+    reviewWhen: "When migration batch admission, identity, handoff, or publication status changes."
+    evidence:
+      - path: packages/compiler/src/agent/migration/batch.js
+        sha256: 9750e59eb24d8fdea6e3cd9d8910cb7b6f1dc1f34a6b0b5953727e9fa7615b06
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.constraints-semantic-authority
@@ -242,7 +272,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: c28c7756422151ce2679a4e528a6ba9dc4030ea677aa040272f9ca8343a9f66a
+        sha256: c88658e3d7cdb5e0589967b8327a7bfa336eb71eb79e835992500b9bf39ccfca
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
         sha256: e830865f88d40f313b45cd8184c1119a0a5143921a84db8f8b942ecf8262e969
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
@@ -265,7 +295,7 @@ reviewedOverrides:
     reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: c28c7756422151ce2679a4e528a6ba9dc4030ea677aa040272f9ca8343a9f66a
+        sha256: c88658e3d7cdb5e0589967b8327a7bfa336eb71eb79e835992500b9bf39ccfca
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
@@ -313,7 +343,7 @@ reviewedOverrides:
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: 4d1e59a74e75b166efed0bbbea62472987158dd19dcdd8e0f4165611ea53f8ed
+        sha256: c3ed369c49a90388d81dcfb46433ebb607f20eb17c4a5d6771f9550086821b7e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
@@ -609,7 +639,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/extension.js
         sha256: 3d2f0efe4d40c6e559971231b7acee18eeb479a0c9769cb07250c80a8c4bd7f1
       - path: packages/compiler/src/agent/registry.js
-        sha256: 93746d06ff94d92226cbbdc810797a0c2e84e5ab831ac413d347a11c96033f36
+        sha256: 988d8765c598b6894199a316804deb0ea5cfa25e1a1b76de44cd82afb0a2ce94
       - path: packages/compiler/src/agent/schemas.js
         sha256: 6ff5108f2e68fd75ea78639e50109a388b935ef938e94cdd23c9f0817f97f70b
       - path: packages/compiler/src/api/project.js
@@ -859,7 +889,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.adr0001-decision
     value: implemented
-    reason: "The compiler manifest and public entry/type source expose the documented package boundary. These files establish current exported names and declared dependencies; no tarball, typecheck or runtime import workload was executed."
+    reason: "The compiler manifest and public entry/type source expose the documented package boundary. This source evidence identifies current exported names and declared dependencies."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
@@ -1840,13 +1870,13 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/audit.js
         sha256: 722e942aceb359ca81a1225069567a294ed7cd9784fa82169a399f6791df83c0
       - path: packages/compiler/src/agent/registry.js
-        sha256: 93746d06ff94d92226cbbdc810797a0c2e84e5ab831ac413d347a11c96033f36
+        sha256: 988d8765c598b6894199a316804deb0ea5cfa25e1a1b76de44cd82afb0a2ce94
       - path: packages/compiler/src/agent/schemas.js
         sha256: 6ff5108f2e68fd75ea78639e50109a388b935ef938e94cdd23c9f0817f97f70b
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-test.js
         sha256: 378bdd0b57cf9344627ad90fd387f521f98bda1cfd8c087b28fffb4d1659621b
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js
-        sha256: d475a39093f2073540585e78cd1ec7d2032f697fe965c43c0c40ff2ea34efb52
+        sha256: c6d97c52f5569d2cad8eed99ac1f2855b556f29c34852d9ec42ef37debae3dd1
       - path: packages/compiler/src/protocol/envelope.js
         sha256: 291eeb7a9d5ecfb87e6518a4169d9a9a6f4688466053b5ba30f527693c8356b4
   - fact: requirement-satisfaction
@@ -2541,17 +2571,17 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
     value: implemented
-    reason: "The compiler manifest and public entry/type source expose the documented package boundary. The agent client declares the bounded descriptor 0 reader on its existing subpath. Rollup builds the client with the shared outcome vocabulary and generates the CLI fallback from its envelope. The compiler package includes the candidate loader worker and target data entry for internal use alongside the agent bundle. Neither has a public package export. Rollup also emits copies for the test harness. The packed suite checks the closed client export list, reader type and owner boundary."
+    reason: "The compiler manifest and public entry/type source expose the documented package boundary. The agent client declares the bounded descriptor 0 reader and the audit step preparation on its existing subpath. Rollup builds the client with the shared outcome vocabulary and generates the CLI fallback from its envelope. The compiler package includes the candidate loader worker and target data entry for internal use. Neither has a public package export. Rollup also emits copies for the test harness. The packed suite checks the closed client export list, reader type and owner boundary."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/types/agent-client.d.ts
-        sha256: 6c9b7be69602b57e0b457025085d67a612efa69983743086cf1e7af88cbd22f1
+        sha256: 959f62a986a45fbae26617dacfa257682d04beddf187e251b1d68cfed53ee88f
       - path: packages/compiler/src/api/agent-client.js
-        sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
+        sha256: 0776f80bde5f7ca6e39a040974d90e9988986c999f3e57deb0e73e55b9b38556
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: c28c7756422151ce2679a4e528a6ba9dc4030ea677aa040272f9ca8343a9f66a
+        sha256: c88658e3d7cdb5e0589967b8327a7bfa336eb71eb79e835992500b9bf39ccfca
       - path: packages/compiler/src/protocol/envelope.js
         sha256: 291eeb7a9d5ecfb87e6518a4169d9a9a6f4688466053b5ba30f527693c8356b4
       - path: packages/compiler/rollup.config.mjs
@@ -2588,7 +2618,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a476752ef3f4bd1495ada782ce68ce9836006593e5c91b9e9a065515e259a2e4
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: c28c7756422151ce2679a4e528a6ba9dc4030ea677aa040272f9ca8343a9f66a
+        sha256: c88658e3d7cdb5e0589967b8327a7bfa336eb71eb79e835992500b9bf39ccfca
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.compiler-api-agent-cli-exit-status
@@ -2597,7 +2627,7 @@ reviewedOverrides:
     reviewWhen: "When the exit table, supervisor or cited normative section changes."
     evidence:
       - path: packages/agent/src/cli.js
-        sha256: a91cc1036cdba4f516403feb03cef06df6b7ed9d51610fd078aadf2e8f946e20
+        sha256: e0773dd1c44d73878da7d0b51d4d93797f27d31be0560a4d7a576c5980abb170
       - path: packages/agent/bin/pandamstyle-agent.js
         sha256: c82db4df3936fff3064c3d410d9916195f9b61cf38f64107666d48aada385fc7
   - fact: requirement-satisfaction
@@ -2857,7 +2887,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/targets-project-test.js
         sha256: fc4921a55784bea7a1594962f35d6e381c9dbb17e751abbf1c324f14f722f350
       - path: packages/compiler/src/agent/registry.js
-        sha256: 93746d06ff94d92226cbbdc810797a0c2e84e5ab831ac413d347a11c96033f36
+        sha256: 988d8765c598b6894199a316804deb0ea5cfa25e1a1b76de44cd82afb0a2ce94
       - path: packages/compiler/src/agent/handlers/impact.js
         sha256: 5a70905f43b036ecd635deca3ebfd30852a8cb3cff8a195c22ec73575d5e31dd
       - path: packages/compiler/src/frontend/babel/transform.js

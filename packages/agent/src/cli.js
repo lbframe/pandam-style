@@ -32,7 +32,8 @@ function runStage(args, invocation, io) {
   io.onStage(stage);
   return new Promise((resolve) => {
     let timer;
-    let asked = false;
+    let signalRequests = 0;
+    const maxSignalRequests = invocation.check == null ? 1 : 2;
     let answered = false;
     let settled = false;
     const finish = () => {
@@ -49,8 +50,12 @@ function runStage(args, invocation, io) {
       });
     stage.on('message', (message) => {
       if (settled) return;
-      if (message?.kind === 'signal' && !asked) {
-        asked = true;
+      if (
+        message?.kind === 'signal' &&
+        !answered &&
+        signalRequests < maxSignalRequests
+      ) {
+        signalRequests += 1;
         send({ kind: 'signal-state', aborted: io.signal().aborted });
       } else if (message?.kind === 'envelope' && !answered) {
         answered = io.envelope(message.line);
