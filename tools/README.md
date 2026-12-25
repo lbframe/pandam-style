@@ -54,34 +54,54 @@ input or observation is missing, the overlay is present, or CSS HMR no longer
 applies the revision. AG-13.3 remains open and publication remains blocked until
 the remaining AG-13.2 work and qualification of the final tarballs.
 
-The AG-12.1 packed Vite check in the `static` CI job generates a fresh
-installation report and runs
-`node tools/pms/packed-surface-conformance.mjs <output-dir>/report.json`
-from a clean checkout. It checks the report against the current commit, tree
-and inventory, then recomputes the two Vite verdicts from the recorded
-observations. CI retains the installation report and the versioned conformance
-result together, in an artifact the `pandamstyle` verdict job does not collect.
-The final tarball row uses `external-evidence-unavailable`
-while the two locally observed rows use `passed`.
+The overlay check looks for the names and the listener of the removed overlay;
+it does not detect an overlay under other names.
 
-The same job runs
-`node tools/pms/agent-conformance.mjs <output-dir>/report.json` and adds
-`proof-matrix.json` to the artifact. The matrix check rebuilds the compiler in
-the clean checkout, checks the distributed operation reference against the
-compiler registry, and runs the existing registry, protocol, freshness and
-audit suites. It records the commit, tree, frozen plan digest, registry and
-reference digests, and raw packed report digest. It reuses the packed report
-validator for the two Vite observations.
+`node tools/pms/packed-surface-conformance.mjs <output-dir>/report.json` judges
+such a report from a clean checkout. It checks the report against the current
+commit, tree and inventory, then recomputes the two Vite verdicts from the
+recorded observations. The archive and client digests are those the producer
+declared. The final tarball row uses `external-evidence-unavailable` while the
+two locally observed rows use `passed`.
 
-Each passing line names the behavior and evidence it covers. The matrix includes
-all frozen plan lots, implemented and planned registry operations, workflows and
-host modes. Passing the local check yields a report even when qualification is
-`blocked`. The outstanding rows name the evidence required from #29, #31 and #33,
-the final tarballs, CSP and runtime, provider evaluations, and independent
-review. Add `--require-complete` to exit nonzero while any required row is open.
-Run the check with the same Linux prerequisites as the static job and a short,
-unique `TMPDIR` such as `$(mktemp -d /var/tmp/pm.XXXXXXXX)` for the audit
-fixture's Unix socket.
+## Agent conformance proof matrix
+
+`node tools/pms/agent-conformance.mjs <empty-output-dir>` builds the AG-12.1
+matrix from a clean checkout. It runs all its evidence itself and accepts no
+earlier report: the output directory must be empty.
+
+1. It runs the packed surface qualification, which builds the compiler, and
+   validates the report as above. It also packs core, compiler and Vite again and
+   compares the archive digests.
+2. It checks the distributed operation reference against the compiler registry.
+3. It runs the registry, protocol, freshness and audit suites. A skipped test, a
+   missing suite or a named block of tests that did not run is an error.
+4. It writes `proof-matrix.json` beside `report.json`, with the commit, tree, plan
+   digest, registry and reference digests, and packed report digest.
+
+The rows come from three places:
+
+- The pinned plan gives every bullet (`requirement:*`) and the exit criteria of
+  each lot. The lots, workflows and host modes in
+  [`agent-conformance-requirements.mjs`](pms/agent-conformance-requirements.mjs)
+  must match the terms of the plan, each exactly once.
+- The compiler registry gives every `operation:*` row. Adding an operation needs
+  no edit here; the message for an outdated distributed reference names the
+  command that regenerates it. An implemented operation is `proof-required`.
+- The requirements file names the local checks and the evidence still expected
+  from #29, #31, #33, the final tarballs, CSP and runtime, provider evaluations
+  and independent review.
+
+Only the local checks, the reference and the two Vite rows can be `passed`. The
+command exits zero when its checks pass, even if the matrix is `blocked`. Add
+`--require-complete` to exit nonzero while any row is open. `publication` is
+always `blocked`: the matrix never allows a release.
+
+The `static` CI job runs both commands. It keeps the report, the conformance
+result and the matrix together, in an artifact the `pandamstyle` verdict job does
+not collect. To run the matrix locally, use a user other than root and a short
+`TMPDIR` such as `$(mktemp -d /var/tmp/pm.XXXXXXXX)`: the audit suite creates a
+Unix socket and unreadable files.
 
 ## Local release-candidate archives
 
@@ -98,13 +118,17 @@ The command installs those tarballs in an external fixture with workspace
 package sources unavailable and lifecycle scripts disabled. It checks the
 installed dependency paths, npm lockfile integrity and installed files against
 the archives. The report links the install result to the archive and lockfile
-digests and the output retains the lockfile. A failed stage exits nonzero and
+digests and the output retains the lockfile. It then imports every installed
+module export and starts every installed command without arguments, and requires
+the expected answer. A failed stage exits nonzero and
 leaves later stages marked `not-run`. SDK, CLI, MCP, host modes, static CSS,
 CSP, consumer migrations and final release qualification require their own
 evidence. Publication remains blocked.
 
 Run the archive mutation fixtures with
-`node --test tools/pms/__tests__/candidate-archives.test.mjs`.
+`node --test tools/pms/__tests__/candidate-archives.test.mjs`. They pack built files, so
+run `yarn build` first. The `static` CI job runs these fixtures, not the command
+above.
 
 ## Qualification browser
 

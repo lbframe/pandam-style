@@ -570,7 +570,7 @@ describe('the workflow runs the declared groups', () => {
     }
   });
 
-  test('the static job runs the packed Vite check once and can fail on it', () => {
+  test('the static job runs the packed Vite check and the proof matrix once and can fail on it', () => {
     const job = jobs.get('static');
     const [, step] = job.split(
       '      - name: agent conformance (packed Vite)\n',
@@ -580,14 +580,23 @@ describe('the workflow runs the declared groups', () => {
         '        if: ${{ !cancelled() }}',
         '        id: packed-vite',
         '        run: |',
-        '          node --test tests/agentic/packed-surface-conformance.test.mjs',
+        '          # The audit fixture creates a pathname Unix socket below TMPDIR.',
+        '          scratch=$(mktemp -d /var/tmp/pm.XXXXXXXX)',
+        '          trap \'rm -rf -- "$scratch"\' EXIT',
+        '          export TMPDIR="$scratch"',
+        '          node --test tests/agentic/*.test.mjs',
         '          proof_dir=$(mktemp -d "$RUNNER_TEMP/pms-packed-vite.XXXXXXXX")',
-        '          node tools/pms/package-qualification.js --packed-surface "$proof_dir"',
+        '          # Runs the packed surface qualification itself, in this directory.',
+        '          node tools/pms/agent-conformance.mjs "$proof_dir"',
+        '          # These fixtures pack files that the qualification above has built.',
+        '          node --test tools/pms/__tests__/candidate-archives.test.mjs',
         '          node tools/pms/packed-surface-conformance.mjs "$proof_dir/report.json" > "$proof_dir/conformance.json"',
         '          echo "proof-dir=$proof_dir" >> "$GITHUB_OUTPUT"',
       ].join('\n'),
     );
-    expect(workflow.split('--packed-surface')).toHaveLength(2);
+    // The matrix command runs the packed surface qualification itself.
+    expect(workflow.split('agent-conformance.mjs')).toHaveLength(2);
+    expect(workflow).not.toContain('--packed-surface');
     expect(job).toContain(`    if: >-\n      ${guard}\n`);
     expect(job).not.toContain('continue-on-error');
   });

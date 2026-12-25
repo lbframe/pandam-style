@@ -10,8 +10,16 @@ export const PLAN = 'docs/architecture/agentic-optimizations-plan.md';
 export const PLAN_SHA256 =
   '25128f625a68b42d94371ab434aa67f97fa19e82992beeb41e9f667bfca8a41d';
 
-// Each lot's exit criteria stay open until the complete proof is reviewed.
-// The rows below them identify narrower checks and the missing delivery evidence.
+/**
+ * What the matrix adds to the plan and to the compiler registry. The registry
+ * gives every operation row and the plan every requirement row, so neither is
+ * listed here. LOTS, WORKFLOWS and HOST_MODES name what the plan enumerates in
+ * prose; `agent-conformance.mjs` refuses a list that misses, doubles or adds a
+ * term of the plan.
+ *
+ * Each lot's exit criteria stay open until the complete proof is reviewed. The
+ * rows below them identify narrower checks and the missing delivery evidence.
+ */
 export const LOTS = [
   [
     'AG-00',
@@ -38,68 +46,94 @@ export const LOTS = [
   ['AG-13', 'Disposition of every distributed surface, including migration.'],
 ];
 
+// `describes` names the blocks of the suite that check the scope. Each must have
+// run and passed: the other tests of the suite do not prove the row.
 export const LOCAL_CHECKS = [
   {
     id: 'AG-01-registry',
     scope:
       'Registry rules and closed schemas, generated declarations, and protocol.operations detail parity.',
     suite: 'agent-registry-test.js',
+    describes: [
+      'AG-01.1 registry load-time rules (AC1, I12)',
+      'AG-01.1 every registered entry (table, AC1)',
+      'AG-01.1 schema subset (D2)',
+      'AG-01.1 schema-generation parity',
+    ],
   },
   {
     id: 'AG-01-protocol',
     scope:
       'Exercised compiler envelope outcomes including stale-revision refusal, JSON round-trip, host grant denial and non-echo of malformed input.',
     suite: 'agent-protocol-test.js',
+    describes: [
+      'AG-01.1 malformed input (T7)',
+      'AG-01.1 capabilities (AC3, T1, T2)',
+      'AG-01.1 outcomes (§3.6)',
+      'AG-01.1 one meaning across entry points (AC5)',
+      'AG-01.1 declared error contracts (fault-injection matrix, AC1)',
+    ],
   },
   {
     id: 'AG-01-consult-effects',
     scope:
       'Compiler host consultations in compact and detail views preserve source, output and tickets and do not load config.',
     suite: 'agent-protocol-test.js',
+    describes: ['AG-01.1 consultations have no effect (AC4, I3, F1)'],
   },
   {
     id: 'AG-01-audit-effects',
     scope:
       'Fixture audit read, compute and materialize effects, including revision-bound receipts and refusal without writes.',
     suite: 'agent-audit-test.js',
+    describes: [
+      'AC1: read and compute preserve the revision, validation, tickets, outputs and publication intent',
+      'AC3: materialization requires mutation authority and produces a traceable receipt',
+    ],
   },
   {
     id: 'AG-01-revision',
     scope:
       'Compiler check identities across valid, invalid and rebuilt revisions.',
     suite: 'agent-freshness-test.js',
+    describes: [
+      'AG-01.1 identities are never invented (AC2, I4)',
+      'AG-01.1 design-system freshness (I9)',
+    ],
   },
 ];
 
+// [workflow, ...the plan's terms for it, in AG-00 and AG-11].
 export const WORKFLOWS = [
-  'discovery',
-  'composition-usage',
-  'composition-states',
-  'composition-themes',
-  'composition-slots',
-  'composition-variants',
-  'repair',
-  'installation',
-  'audit',
-  'migration',
-  'extension',
-  'measurement',
-  'recovery',
-  'concurrent-work',
+  ['discovery', 'découverte'],
+  ['composition-usage', 'composition', 'usage'],
+  ['composition-states', 'états'],
+  ['composition-themes', 'thèmes'],
+  ['composition-slots', 'slots'],
+  ['composition-variants', 'variants'],
+  ['repair', 'réparation'],
+  ['installation', 'installation'],
+  ['audit', 'audit'],
+  ['migration', 'migration'],
+  ['extension', 'changement de design system', 'extension'],
+  ['measurement', 'mesure'],
+  ['recovery', 'reprise'],
+  ['concurrent-work', 'concurrence'],
 ];
 
-// The ten cells include both in-process owner modes and both workspace modes.
+// [mode, the plan's cell for it in AG-02]. The ten cells include both
+// in-process owner modes and both workspace modes.
 export const HOST_MODES = [
-  'vite-development',
-  'vite-production',
-  'rsbuild-development',
-  'rsbuild-production',
-  'next-webpack-development',
-  'next-webpack-production',
-  'next-turbopack-semantic-dev',
-  'next-turbopack-strict',
-  'standalone',
-  'ownerless',
+  ['vite-development', 'Vite, développement'],
+  ['vite-production', 'Vite, production'],
+  ['rsbuild-development', 'Rsbuild, développement'],
+  ['rsbuild-production', 'Rsbuild, production'],
+  ['next-webpack-development', 'Next webpack, développement'],
+  ['next-webpack-production', 'Next webpack, production'],
+  ['next-turbopack-semantic-dev', 'Next Turbopack, développement semantic-dev'],
+  ['next-turbopack-strict', 'Next Turbopack, production strict'],
+  ['standalone', 'mode autonome'],
+  ['ownerless', 'Sans propriétaire'],
 ];
 
 export const EXTERNAL_EVIDENCE = [

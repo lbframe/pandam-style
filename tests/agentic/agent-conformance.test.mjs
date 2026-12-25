@@ -6,24 +6,49 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  checkMatrix,
   checkPlan,
+  exitCodeOf,
+  freshReport,
+  onOneCheckout,
   operationRows,
+  planRequirements,
   proofRows,
   qualification,
+  suiteBlocks,
   verifyPackedEvidence,
 } from '../../tools/pms/agent-conformance.mjs';
-import { LOTS, PLAN } from '../../tools/pms/agent-conformance-requirements.mjs';
+import {
+  EXTERNAL_EVIDENCE,
+  HOST_MODES,
+  LOCAL_CHECKS,
+  LOTS,
+  PLAN,
+  WORKFLOWS,
+} from '../../tools/pms/agent-conformance-requirements.mjs';
+import { expected, fixture } from './packed-surface-fixture.mjs';
 
 const plan = readFileSync(new URL(`../../${PLAN}`, import.meta.url));
-const suites = {
-  'agent-audit-test.js': 10,
-  'agent-freshness-test.js': 10,
-  'agent-protocol-test.js': 10,
-  'agent-registry-test.js': 10,
-};
+const REPO = fileURLToPath(new URL('../../', import.meta.url));
+const SUITE_DIR = 'packages/compiler/__tests__/pandamstyle';
+const suites = {};
+for (const { suite, describes } of LOCAL_CHECKS)
+  for (const block of describes) (suites[suite] ??= {})[block] = 10;
 
 test('requires every frozen plan lot exactly once and rejects a changed plan', () => {
   assert.equal(checkPlan(plan).path, PLAN);
@@ -32,11 +57,60 @@ test('requires every frozen plan lot exactly once and rejects a changed plan', (
     [...LOTS, LOTS[0]],
     [...LOTS, ['AG-14']],
   ]) {
-    assert.throws(() => checkPlan(plan, lots), /unknown plan lot/);
+    assert.throws(() => checkPlan(plan, { lots }), /unknown plan lot/);
+  }
+  for (const [key, list, message] of [
+    ['workflows', WORKFLOWS, /unknown plan workflow: edit tools\/pms\//],
+    ['hostModes', HOST_MODES, /unknown plan host mode: edit tools\/pms\//],
+  ]) {
+    list.forEach((entry, index) =>
+      assert.throws(
+        () => checkPlan(plan, { [key]: list.toSpliced(index, 1) }),
+        message,
+        entry[0],
+      ),
+    );
+    for (const changed of [
+      [...list, list[0]],
+      [...list, ['other', 'autre']],
+    ]) {
+      assert.throws(() => checkPlan(plan, { [key]: changed }), message);
+    }
   }
   assert.throws(
     () => checkPlan(Buffer.concat([plan, Buffer.from('\n')])),
-    /reviewed plan changed/,
+    /reviewed plan changed: reconcile the rows, then repin tools\/pms\/agent-conformance-requirements\.mjs/,
+  );
+});
+
+test('takes every bullet and exit criterion of the plan as a requirement', () => {
+  const text = plan.toString('utf8');
+  const { exitCriteria, requirements } = planRequirements(plan);
+  assert.equal(requirements.length, 24);
+  assert.equal(
+    requirements.length,
+    text.match(/^(?:- |Critères de passage )/gm).length,
+  );
+  assert.equal(
+    Object.keys(exitCriteria).length,
+    text.match(/^Critères de sortie : /gm).length,
+  );
+  assert.equal(
+    exitCriteria['AG-08'],
+    'tests de séparation des capacités, validation des extensions et boucle demande/proposition/publication/delta exploitable.',
+  );
+  assert.match(
+    requirements.at(-1).requiredEvidence,
+    /changements de définition, dépendances modifiées et .* périmés\.$/,
+  );
+  assert.throws(
+    () =>
+      planRequirements(Buffer.from(text + '\n## Autre section\n\n- règle ;\n')),
+    /plan section without a requirement prefix: Autre section/,
+  );
+  assert.throws(
+    () => planRequirements(Buffer.from(text + '\n## AG-14 — Autre lot\n')),
+    /plan lot without exit criteria: AG-14/,
   );
 });
 
@@ -97,28 +171,238 @@ test('represents implemented and planned contracts without awarding behavioral p
 });
 
 test('packed evidence is revalidated against both checkout identities, before merging rows', () => {
-  const commit = 'a'.repeat(40);
-  const tree = 'b'.repeat(40);
-  const report = {
-    documentKind: 'pandamstyle-packed-surface-slice-v1',
-    status: 'passed',
-    testedCommit: commit,
-    testedTree: tree,
-    workspaceDirty: false,
-    closure: 'open',
-    publication: 'blocked',
-  };
-  const verify = (identity) =>
-    verifyPackedEvidence(JSON.stringify(report), identity, Buffer.from('{}'));
+  const { inventoryBytes, ...identity } = expected;
+  const report = fixture();
+  const archives = Object.fromEntries(
+    Object.entries(fixture().packages).map(([name, { archiveSha256 }]) => [
+      name,
+      archiveSha256,
+    ]),
+  );
+  const verify = (changes = {}, value = report) =>
+    verifyPackedEvidence(
+      JSON.stringify(value),
+      { ...identity, ...changes },
+      inventoryBytes,
+      archives,
+    );
+  assert.deepEqual(
+    verify().rows.map(({ id, lot, status }) => [id, lot, status]),
+    [
+      ['HOST-vite-client-css', 'AG-13', 'passed'],
+      ['HOST-vite-overlay', 'AG-13', 'passed'],
+      ['AG-13-final-tarballs', 'AG-13', 'external-evidence-unavailable'],
+    ],
+  );
   assert.throws(
-    () => verify({ commit: 'c'.repeat(40), tree }),
+    () => verify({ commit: 'c'.repeat(40) }),
     /stale tested commit/,
   );
+  assert.throws(() => verify({ tree: 'c'.repeat(40) }), /stale tested tree/);
+  const { inventory: _, ...partial } = report;
+  assert.throws(() => verify({}, partial), /missing inventory identity/);
+  const edited = structuredClone(report);
+  edited.packages['@pandamstyle/vite'].archiveSha256 = '9'.repeat(64);
+  edited.observations.viteClient.archiveSha256 = '9'.repeat(64);
   assert.throws(
-    () => verify({ commit, tree: 'c'.repeat(40) }),
-    /stale tested tree/,
+    () => verify({}, edited),
+    /reported archives differ from the packages of this checkout/,
   );
-  assert.throws(() => verify({ commit, tree }), /missing inventory identity/);
+});
+
+test('takes the packed report only from a producer it runs in an empty directory', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pms-fresh-'));
+  const file = join(directory, 'report.json');
+  try {
+    assert.throws(() => freshReport(directory, () => {}), /ENOENT/);
+    assert.throws(
+      () =>
+        freshReport(directory, () => {
+          throw new Error('producer failed');
+        }),
+      /producer failed/,
+    );
+    assert(!existsSync(file));
+    assert.equal(
+      freshReport(directory, (target) =>
+        writeFileSync(join(target, 'report.json'), 'new'),
+      ).toString(),
+      'new',
+    );
+    assert.throws(
+      () => freshReport(directory, () => {}),
+      /an earlier report is not evidence/,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('judges one clean checkout from start to end', () => {
+  const identities =
+    (...list) =>
+    () =>
+      list.shift();
+  const first = { commit: 'a', tree: 'b' };
+  assert.equal(
+    onOneCheckout(identities(first, { ...first }), ({ tree }) => tree),
+    'b',
+  );
+  for (const change of [{ commit: 'c' }, { tree: 'c' }]) {
+    assert.throws(
+      () => onOneCheckout(identities(first, { ...first, ...change }), () => 1),
+      /checkout changed during conformance/,
+    );
+  }
+
+  const root = mkdtempSync(join(tmpdir(), 'pms-dirty-'));
+  try {
+    cpSync(join(REPO, 'tools/pms'), join(root, 'tools/pms'), {
+      recursive: true,
+    });
+    symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'));
+    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [join(root, 'tools/pms/agent-conformance.mjs'), join(root, 'out')],
+      { encoding: 'utf8' },
+    );
+    assert.equal(status, 1);
+    assert.match(stderr, /conformance requires a clean checkout/);
+    assert(!existsSync(join(root, 'out')));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('counts only complete, passed runs of the expected suites', () => {
+  const result = (change = () => {}) => {
+    const value = {
+      success: true,
+      numPendingTests: 0,
+      numTodoTests: 0,
+      testResults: Object.entries(suites).map(([suite, blocks]) => ({
+        name: join(REPO, SUITE_DIR, suite),
+        status: 'passed',
+        assertionResults: Object.keys(blocks).map((block) => ({
+          ancestorTitles: [block],
+          fullName: block,
+          status: 'passed',
+        })),
+      })),
+    };
+    change(value);
+    return value;
+  };
+  const counted = suiteBlocks(result());
+  assert.deepEqual(Object.keys(counted).sort(), Object.keys(suites).sort());
+  assert(
+    Object.values(counted)
+      .flatMap((blocks) => Object.values(blocks))
+      .every((count) => count === 1),
+  );
+  for (const [change, message] of [
+    [(value) => (value.success = false), /conformance suites failed/],
+    [(value) => (value.numPendingTests = 1), /conformance tests skipped/],
+    [(value) => (value.numTodoTests = 1), /conformance tests skipped/],
+    [(value) => value.testResults.pop(), /unexpected conformance suite/],
+    [
+      (value) => value.testResults.push(value.testResults[0]),
+      /unexpected conformance suite/,
+    ],
+    [(value) => (value.testResults[0].status = 'failed'), /-test\.js/],
+    [
+      (value) => (value.testResults[0].assertionResults[0].status = 'failed'),
+      /-test\.js: /,
+    ],
+  ]) {
+    assert.throws(() => suiteBlocks(result(change)), message);
+  }
+  for (const { id, suite, describes } of LOCAL_CHECKS) {
+    for (const block of describes) {
+      const missing = structuredClone(suites);
+      delete missing[suite][block];
+      assert.throws(
+        () => proofRows(missing, [], [], plan),
+        (error) =>
+          error.message.includes(`no passing tests: ${suite}, "${block}"`) &&
+          error.message.includes(id),
+      );
+    }
+  }
+});
+
+test('refuses a finished matrix that hides, doubles or awards a requirement', () => {
+  const contracts = [
+    { name: 'check', status: 'implemented', effects: [], errors: [] },
+    { name: 'publish', status: 'planned', effects: [], errors: [] },
+  ];
+  const operations = operationRows(
+    ['check', 'publish'],
+    contracts,
+    JSON.stringify({ operations: contracts.slice(0, 1) }),
+  );
+  const rows = () => proofRows(suites, [], structuredClone(operations), plan);
+  const check = (value, registry = contracts) =>
+    checkMatrix(value, plan, registry);
+  assert.equal(check(rows()).length, rows().length);
+
+  const open = rows().filter(({ status }) => status !== 'passed');
+  for (const { id } of open) {
+    const set = (change) =>
+      rows().map((row) => (row.id === id ? { ...row, ...change } : row));
+    assert.throws(
+      () => check(set({ status: 'passed', evidence: {} })),
+      /passed without its own proof|the matrix says passed/,
+      id,
+    );
+    assert.throws(
+      () => check(set({ evidence: {} })),
+      /open row shown with a proof/,
+      id,
+    );
+    assert.throws(
+      () => check(set({ status: 'done' })),
+      /unknown row status|the matrix says done/,
+      id,
+    );
+  }
+  for (const { id } of open.filter(({ id }) =>
+    /^(?:AG-\d\d$|requirement:|operation:)/.test(id),
+  )) {
+    assert.throws(
+      () => check(rows().filter((row) => row.id !== id)),
+      /matrix rows differ from the/,
+      id,
+    );
+  }
+  for (const { id } of rows()) {
+    assert.throws(
+      () => check([...rows(), rows().find((row) => row.id === id)]),
+      /duplicate proof row/,
+      id,
+    );
+  }
+  for (const id of ['AG-14', 'requirement:AG-13-6', 'operation:absent'])
+    assert.throws(
+      () => check([...rows(), { id, status: 'proof-required' }]),
+      /matrix rows differ from the/,
+    );
+  // The registry moves on: the row must follow it, and is still not a pass.
+  const implemented = contracts.map((entry) => ({
+    ...entry,
+    status: 'implemented',
+  }));
+  assert.throws(
+    () => check(rows(), implemented),
+    /the registry says publish is implemented, the matrix says planned/,
+  );
+  assert.throws(
+    () => check(rows(), contracts.slice(0, 1)),
+    /matrix rows differ from the compiler registry/,
+  );
+  const withoutEvidence = rows().map(({ evidence: _, ...row }) => row);
+  assert.throws(() => check(withoutEvidence), /passed without its own proof/);
 });
 
 test('reports only bounded passes and keeps all outstanding qualification required', () => {
@@ -127,8 +411,11 @@ test('reports only bounded passes and keeps all outstanding qualification requir
     { id: 'HOST-vite-client-css', status: 'passed' },
     { id: 'AG-13-final-tarballs', status: 'external-evidence-unavailable' },
   ];
-  const rows = proofRows(suites, packedRows, []);
-  assert.deepEqual(rows, proofRows(suites, structuredClone(packedRows), []));
+  const rows = proofRows(suites, packedRows, [], plan);
+  assert.deepEqual(
+    rows,
+    proofRows(suites, structuredClone(packedRows), [], plan),
+  );
   assert.deepEqual(
     rows.filter(({ status }) => status === 'passed').map(({ id }) => id),
     [
@@ -199,16 +486,38 @@ test('reports only bounded passes and keeps all outstanding qualification requir
     assert(result.blockers.includes(id), id);
   }
   assert.throws(
-    () => proofRows({}, packedRows, []),
+    () => proofRows({}, packedRows, [], plan),
     /incomplete conformance suites/,
   );
   assert.throws(
-    () => proofRows({ ...suites, 'agent-audit-test.js': 0 }, packedRows, []),
+    () =>
+      proofRows({ ...suites, 'agent-audit-test.js': {} }, packedRows, [], plan),
     /no passing tests/,
   );
-  assert.throws(
-    () => proofRows(suites, [...packedRows, packedRows[0]], []),
-    /duplicate proof row/,
+  assert.deepEqual(
+    EXTERNAL_EVIDENCE.map(({ id }) => id),
+    [
+      'AG-10.1-integrated-recovery',
+      'AG-11.2-distributed-workflows',
+      'AG-13.3-packed-closure',
+      'AG-02-transport-parity',
+      'AG-12-csp-runtime',
+      'AG-12-provider-evaluation',
+      'AG-12-final-review',
+      'AG-12-final-qualification',
+    ],
+  );
+  assert.equal(result.proven + result.open, rows.length);
+  assert.equal(result.publication, 'blocked');
+  assert.equal(exitCodeOf(result, true), 1);
+  assert.equal(exitCodeOf(result, false), 0);
+  const complete = qualification(rows.filter((row) => row.evidence));
+  assert.equal(complete.status, 'passed');
+  assert.equal(exitCodeOf(complete, true), 0);
+  assert.equal(
+    complete.publication,
+    'blocked',
+    'a complete matrix does not allow a publication',
   );
   assert.throws(() => qualification([]), /empty proof matrix/);
 });

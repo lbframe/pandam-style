@@ -15,13 +15,13 @@ import packedSurface from './packed-surface.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 export const INVENTORY = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
-const PACKAGE_NAMES = [
+export const PACKAGE_NAMES = [
   '@pandamstyle/core',
   '@pandamstyle/compiler',
   '@pandamstyle/vite',
 ];
 const VITE = '@pandamstyle/vite';
-const EXPECTED_PASSES = ['HOST-vite-client-css', 'HOST-vite-overlay'];
+export const EXPECTED_PASSES = ['HOST-vite-client-css', 'HOST-vite-overlay'];
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export function checkPackedSurfaceReport(
