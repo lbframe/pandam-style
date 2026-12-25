@@ -65,13 +65,13 @@ reviewedOverrides:
     key: requirement.compiler-coverage-audit-plan
     value: implemented
     contractRef: packages/compiler/src/agent/registry.js
-    reason: "The canonical registry declares a workspace planner and separate revision-bound audit operations with their own effects and required grants. CLI routing and MCP schema projection consume that registry."
+    reason: "The canonical registry declares a workspace planner and separate revision-bound audit operations with their own effects and required grants. CLI routing keeps the planner local to the workspace, and the unpackaged MCP discovery module projects its schema from that registry."
     reviewWhen: "When the audit planner, workspace routing, audit operations or normative workflow changes."
     evidence:
       - path: packages/compiler/src/agent/registry.js
-        sha256: 128392969bff1bc871c19a3e9ada8ef66dfcb5ac7fbefebca29a8e6ef7f0637d
+        sha256: 57de265405e27a5938b84ffcebfeaf718e1d2171125a7b945da0844424bab920
       - path: packages/agent/src/invocation.js
-        sha256: 683ff4335d3ab217fb104b1117ae7cf82e99e8cb21e328454d0c98c9525fcdd7
+        sha256: 944de7adfb698d5254b2d70e6aa85830a175533aad447c64fe979eedb432b4b7
       - path: packages/agent/mcp/discovery.js
         sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
   - fact: requirement-satisfaction
@@ -298,7 +298,7 @@ reviewedOverrides:
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
-        sha256: 326e9bdbfaa113c76e99f739689bf97ee699dee1446f5b951fd04e5301b3e522
+        sha256: d1db418edb418ff137a1531d79ec25d4888c5dcd68f6bf5a68d4c1f16a57b63f
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
@@ -1775,9 +1775,9 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/audit.js
         sha256: 722e942aceb359ca81a1225069567a294ed7cd9784fa82169a399f6791df83c0
       - path: packages/compiler/src/agent/registry.js
-        sha256: b6d03319ecd1fafd9a824c03f23792d1cb56ff1aad9cec47106ae7d61609e76d
+        sha256: 57de265405e27a5938b84ffcebfeaf718e1d2171125a7b945da0844424bab920
       - path: packages/compiler/src/agent/schemas.js
-        sha256: f50acad86e6167f5f95d6a7412b041511d5ae5a211914112c957512e9d9cab7e
+        sha256: 9db6ae6af1eccc4ca62b978c45e4c17fe2f3c3871e4207f2627e15abaf3b3baa
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-test.js
         sha256: 378bdd0b57cf9344627ad90fd387f521f98bda1cfd8c087b28fffb4d1659621b
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js
@@ -2480,7 +2480,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/types/agent-client.d.ts
-        sha256: 25517977a9e7144a9aec328a068a05ec0d70a65aea61e222aeedf6081cab0800
+        sha256: 6c9b7be69602b57e0b457025085d67a612efa69983743086cf1e7af88cbd22f1
       - path: packages/compiler/src/api/agent-client.js
         sha256: eb3563320a8947c93ea71ec2768dacf44391d1cd988ce6cab096abea54ea7534
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
@@ -2790,7 +2790,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/targets-project-test.js
         sha256: fc4921a55784bea7a1594962f35d6e381c9dbb17e751abbf1c324f14f722f350
       - path: packages/compiler/src/agent/registry.js
-        sha256: b6d03319ecd1fafd9a824c03f23792d1cb56ff1aad9cec47106ae7d61609e76d
+        sha256: 57de265405e27a5938b84ffcebfeaf718e1d2171125a7b945da0844424bab920
       - path: packages/compiler/src/agent/handlers/impact.js
         sha256: 5286ae7c81030033c3afa455f74f77ce1dd2e4c685f7ccc3cca8b6516c4373ea
       - path: packages/compiler/src/frontend/babel/transform.js

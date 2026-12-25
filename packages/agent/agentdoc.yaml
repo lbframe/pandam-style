@@ -13,7 +13,7 @@ spec:
       source:
         path: docs/architecture/ag-11.1-audit-plan.md
         section: plan-and-dispatch-a-coverage-audit
-        sha256: 64e284347faca7d44c9936da12dafa77c45ee18db7938df820bbfa88afc5bde1
+        sha256: 6f5075d42d14657c3cb225bf118b7f01a79e3c4335d0fd303915f83b3530f34e
     - id: compiler-api-agent-cli-exit-status
       key: requirement.compiler-api-agent-cli-exit-status
       value: implemented
