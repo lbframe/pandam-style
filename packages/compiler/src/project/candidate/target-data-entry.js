@@ -9,7 +9,9 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { buildDesignSystem } from '../../design-system/registry/build-system.js';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints.js';
+import { entityRecordsOf } from '../../design-system/semantics/projections.js';
 import { compileFile } from '../../frontend/babel/compile-file.js';
+import { projectDiagnostics } from '../../protocol/diagnostics-result-v1.js';
 import { verifyTargetProjection } from '../../targets/resolve.js';
 import { createProjectSession } from '../session/index.js';
 import { isLogicalPath, logicalPath } from './base.js';
@@ -95,7 +97,7 @@ export function qualify(
     );
     try {
       project.applyChanges({ initial: true });
-      const { ok, diagnostics } = project.validate();
+      const { ok } = project.validate();
       const artifacts = includeOutputs
         ? (project._canonicalArtifactsForCurrentRevision()?.files ?? []).map(
             ({ kind, content }) => ({
@@ -129,7 +131,14 @@ export function qualify(
       return {
         ok,
         diagnostics: logicalCandidateDiagnostics(
-          diagnostics,
+          projectDiagnostics(project.agentResult().diagnostics, null, {
+            rootDir,
+            repairDomain: (query) => project._repairDomain(query),
+            entities: () =>
+              entityRecordsOf(project._currentDesignSystemSnapshot()),
+            sourceDigestOf: (name) =>
+              project._consumerSourceDigest(path.resolve(rootDir, name)),
+          }),
           rootDir,
           fs.realpathSync.native(rootDir),
           base.babelTargets.failure?.lookupPaths,

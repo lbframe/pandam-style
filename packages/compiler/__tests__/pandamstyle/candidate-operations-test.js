@@ -54,9 +54,13 @@ async function create(dispatch, rev, changes) {
     result: {
       receipt: {
         state: 'created',
-        base: { revision: rev },
+        base: {
+          revision: rev,
+          designSystem: { registryDigest: null },
+          baseDigest: null,
+        },
         compilerDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
-        inputDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+        inputDigest: null,
       },
     },
   });
@@ -122,9 +126,7 @@ qualifiedTest(
         part: 'artifact',
       });
       expect(artifacts.result.records).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ kind: 'css', sha256: expect.any(String) }),
-        ]),
+        expect.arrayContaining([{ kind: 'css', bytes: null, sha256: null }]),
       );
       expect(await dispatch('check', good)).toMatchObject({
         failure: { reason: 'already-checked' },

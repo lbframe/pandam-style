@@ -177,6 +177,12 @@ export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
 node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
 ```
 
+The host descriptor keeps the registry digest. The probe expects a null
+registry digest in the public `consult` identity and the `check` document.
+While the strict build is held, `diagnostics.compare` compares the clean
+revision to its own empty baseline. The report records both revision
+identities and the empty comparison page.
+
 The aggregate check binds each saved agent report to the Node version,
 executable and consumer root recorded by the lane. It matches the dev session
 and both strict builds to their coordinator traces by command, supervisor,

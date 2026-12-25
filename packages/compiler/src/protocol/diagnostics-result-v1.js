@@ -64,25 +64,6 @@ function normalizeContext(value, rootDir, key = null) {
 
 function repairOf(diagnostic, expected) {
   const context = diagnostic?.context ?? {};
-  if (
-    ['PMS_UNKNOWN_PATTERN', 'PMS_INVALID_PATTERN_PARAMETER'].includes(
-      diagnostic?.code,
-    )
-  ) {
-    return {
-      kind:
-        diagnostic.code === 'PMS_UNKNOWN_PATTERN'
-          ? 'use-declared-pattern'
-          : 'use-pattern-parameter-domain',
-      applicable: true,
-      target: {
-        patternId: context.patternId ?? null,
-        parameter: context.parameter ?? null,
-      },
-      expected,
-      reason: null,
-    };
-  }
   if (diagnostic?.code === 'PMS_TOKEN_NOT_PUBLIC') {
     return {
       kind: 'replace-with-token',
@@ -101,7 +82,8 @@ function repairOf(diagnostic, expected) {
   const repairExpected = repair?.expected ?? expected;
   return {
     kind:
-      diagnostic?.code === 'PMS_FORBIDDEN_VALUE'
+      diagnostic?.code === 'PMS_FORBIDDEN_VALUE' &&
+      repair?.reason !== 'requires-design-system-role'
         ? diagnostic.rule === 'structural-domain'
           ? 'replace-with-value'
           : 'replace-with-token'
@@ -210,9 +192,17 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
       context.admitted ??
       null,
   };
+  const definitionRepair =
+    diagnostic?.phase === 'registry' &&
+    diagnostic.rule?.startsWith('definition.') &&
+    diagnostic.repair?.reason === 'requires-design-system-role';
+  if (definitionRepair) {
+    expected.visibility = null;
+    expected.static = null;
+  }
   // Vocabulary is supplied by the revision's canonical snapshot. Diagnostic
   // history provides observed facts and repair operations, never a catalog.
-  if (typeof options.repairDomain === 'function') {
+  if (!definitionRepair && typeof options.repairDomain === 'function') {
     const tokenCodes = [
       'PMS_UNKNOWN_TOKEN',
       'PMS_INVALID_TOKEN_CATEGORY',
@@ -270,7 +260,7 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     message: diagnostic?.message ?? '',
     source: source.source == null ? null : Object.freeze(source.source),
     location: source.source,
-    role: source.role,
+    role: definitionRepair ? 'design-system' : source.role,
     context,
     expected,
     ...candidates,
@@ -289,6 +279,31 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     },
     revision,
   };
+  if (definitionRepair) {
+    return {
+      ...record,
+      candidatesQuery: {},
+      cause: {
+        class: 'definition',
+        confidence: 'established',
+        alternatives: [],
+        reason: diagnostic.rule,
+        exhaustive: false,
+      },
+      fixes: [
+        {
+          kind: 'edit-design-system-definition',
+          applicability: 'not-applicable',
+          target: diagnostic.repair.target,
+          prerequisites: [],
+          unavailable: 'requires-design-system-role',
+        },
+      ],
+      next: [{ step: 'report' }],
+      identity: null,
+      relations: [],
+    };
+  }
   return (
     actionableDiagnostic(record, diagnostic, {
       ...options,
@@ -297,6 +312,25 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
         : 32,
     }) ?? record
   );
+}
+
+/**
+ * The one projection of a compiler diagnostic list for an agent. The owner's
+ * document and a candidate's payload both use it.
+ */
+export function projectDiagnostics(diagnostics, revision, options) {
+  const records = diagnostics.map((diagnostic, index) =>
+    protocolDiagnostic(diagnostic, revision, { ...options, index }),
+  );
+  const counts = new Map();
+  for (const { identity } of records) {
+    if (identity != null)
+      counts.set(identity.id, (counts.get(identity.id) ?? 0) + 1);
+  }
+  for (const record of records) {
+    if (counts.get(record.identity?.id) > 1) record.identity = null;
+  }
+  return records;
 }
 
 export function buildDiagnosticsResult({
@@ -314,25 +348,14 @@ export function buildDiagnosticsResult({
   sourceDigestOf,
   onDomain,
 }) {
-  const diagnostics = (legacy?.diagnostics ?? []).map((diagnostic, index) =>
-    protocolDiagnostic(diagnostic, revision, {
-      candidateLimit,
-      rootDir,
-      repairDomain,
-      index,
-      entities,
-      sourceDigestOf,
-      onDomain,
-    }),
-  );
-  const counts = new Map();
-  for (const { identity } of diagnostics) {
-    if (identity != null)
-      counts.set(identity.id, (counts.get(identity.id) ?? 0) + 1);
-  }
-  for (const record of diagnostics) {
-    if (counts.get(record.identity?.id) > 1) record.identity = null;
-  }
+  const diagnostics = projectDiagnostics(legacy?.diagnostics ?? [], revision, {
+    candidateLimit,
+    rootDir,
+    repairDomain,
+    entities,
+    sourceDigestOf,
+    onDomain,
+  });
   const mode = legacy?.mutation?.mode ?? 'full-discovery';
   const fullDiscovery = legacy?.incremental?.fullDiscovery === true;
   const discovery = fullDiscovery
