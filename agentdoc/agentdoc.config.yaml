@@ -565,7 +565,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/binding.js
         sha256: 1b64111e1fe3dee70930a097b7445d521f35fa0aa065d1d281815a4f980f3546
       - path: packages/compiler/src/agent/repair/apply.js
-        sha256: 4d8570a1e7dffd5b278d7b6bac4e0a6c4977c4ed1fe5b4adb5c7ddd7f3229a4a
+        sha256: 531fabb9f21c5359784370db269372c153ad68866c71d8133f85bb67ae71fc3e
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-test.js
         sha256: 5c17517c194639a6c3126b2578df55681ec0cb22ac7813be9f503dbc8ecf9054
       - path: packages/compiler/src/agent/repair/simulation.js

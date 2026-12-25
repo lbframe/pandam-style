@@ -34,10 +34,10 @@ export async function applyRetainedRepair(
   { session, binding, adapter },
   request,
 ) {
-  const source = checkedRepairSource(session, binding);
-  if (source == null) throw new CandidateInputError('foreign-binding');
+  // A session or binding without a source has no authority either, and
+  // applyCheckedCandidate refuses it before it uses these readers.
   return applyCheckedCandidate(
-    { session, binding, adapter, ...source },
+    { session, binding, adapter, ...checkedRepairSource(session, binding) },
     request,
   );
 }
