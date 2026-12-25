@@ -52,6 +52,7 @@ export const OUTCOMES = Object.freeze([
   'internal-error',
   // AG-02.1 §3.12: no owner can serve this live operation now.
   'owner-required',
+  'limit-exceeded',
 ]);
 
 export const STAGES = Object.freeze(['request', 'bootstrap', 'execution']);
@@ -70,6 +71,8 @@ export const AgentCodes = Object.freeze({
   CANCELLED: 'PMS_CANCELLED',
   INTERNAL: 'PMS_INTERNAL',
   OWNER_REQUIRED: 'PMS_OWNER_REQUIRED',
+  LIMIT_EXCEEDED: 'PMS_LIMIT_EXCEEDED',
+  CANDIDATE_REJECTED: 'PMS_CANDIDATE_REJECTED',
   // AG-02.1 §3.10: the standalone configuration could not be loaded.
   CONFIG_LOAD: 'PMS_CONFIG_LOAD',
 });
@@ -109,6 +112,7 @@ const RETRY_OF_OUTCOME = Object.freeze({
   cancelled: 'same-request',
   'internal-error': 'never',
   'owner-required': 'after-refresh',
+  'limit-exceeded': 'never',
 });
 
 const COMPILER_FAULT_CODES = new Set([
@@ -162,7 +166,11 @@ const AGENT_ERROR_MESSAGES = Object.freeze({
     'The operation, view, protocol version or feature is not available.',
   [AgentCodes.ACCESS_DENIED]:
     'The presented capability does not authorize this operation.',
-  [AgentCodes.CANCELLED]: 'The request was cancelled before it started.',
+  [AgentCodes.CANCELLED]: 'The request was cancelled.',
+  [AgentCodes.LIMIT_EXCEEDED]:
+    'The candidate operation exceeded a server limit.',
+  [AgentCodes.CANDIDATE_REJECTED]:
+    'The candidate compiler rejected the proposed changes.',
   [AgentCodes.INTERNAL]: 'Internal compiler error.',
   [AgentCodes.OWNER_REQUIRED]:
     'No owner of this project can serve the operation now; attach to its owner or start one.',
@@ -322,7 +330,14 @@ export function failureOf(classified) {
     reason: classified.reason,
     precondition: classified.precondition ?? null,
     capability: classified.capability ?? null,
-    retry: own(RETRY_OF_OUTCOME, classified.outcome),
+    retry:
+      classified.reason === 'candidate-capacity' ||
+      classified.reason === 'check-concurrency'
+        ? 'same-request'
+        : classified.reason === 'candidate-invalid' ||
+            classified.reason === 'candidate-incomplete'
+          ? 'never'
+          : own(RETRY_OF_OUTCOME, classified.outcome),
   };
 }
 

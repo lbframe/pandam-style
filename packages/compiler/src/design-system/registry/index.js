@@ -22,10 +22,14 @@ import {
 } from '../policy/domains';
 import { createHash } from 'crypto';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
-import { validateRecipeDefinition } from '../recipes/validate';
+import {
+  recipeVisibility,
+  validateRecipeDefinition,
+} from '../recipes/validate';
 import { PATTERN_IDS } from '../patterns/compile';
 import { buildSemantics } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
+import { definitionDiagnostic, definitionReferences } from './diagnostics';
 
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -49,19 +53,28 @@ export function registryDigest(registryPayload) {
   return createHash('sha256').update(json).digest('hex').slice(0, 16);
 }
 
-function flattenTokens(category, node, prefix, out, diagnostics, source) {
+function flattenTokens(
+  category,
+  node,
+  prefix,
+  out,
+  diagnostics,
+  duplicates,
+  entity = null,
+) {
+  const report = (code, rule, message) =>
+    diagnostics.push(
+      definitionDiagnostic({ code, rule, message, field: 'tokens', entity }),
+    );
   for (const key of Object.keys(node)) {
     // AG-03.1: a `meta` key in a token group is never a path segment; it is
     // reported as `metadata.unsupported-position` (semantics/build.js).
     if (key === 'meta') continue;
     if (key === '') {
-      diagnostics.push(
-        diagnostic({
-          code: Codes.UNKNOWN_TOKEN,
-          phase: 'registry',
-          message: `Segment de chemin de token vide dans ${category}.`,
-          source,
-        }),
+      report(
+        Codes.UNKNOWN_TOKEN,
+        'definition.tokens.empty-segment',
+        'A token path contains an empty segment.',
       );
       continue;
     }
@@ -76,14 +89,11 @@ function flattenTokens(category, node, prefix, out, diagnostics, source) {
     ) {
       const tokenId = `${category}.${path}`;
       if (out[tokenId] != null) {
-        diagnostics.push(
-          diagnostic({
-            code: Codes.DUPLICATE_TOKEN,
-            phase: 'registry',
-            message: `Duplicate token identifier: ${tokenId}.`,
-            source,
-            context: { tokenId },
-          }),
+        duplicates.add(tokenId);
+        report(
+          Codes.DUPLICATE_TOKEN,
+          'definition.tokens.duplicate',
+          'Several declarations use the same token address.',
         );
         continue;
       }
@@ -96,16 +106,20 @@ function flattenTokens(category, node, prefix, out, diagnostics, source) {
         ref: typeof entry.ref === 'string' ? entry.ref : null,
       };
     } else if (entry !== null && typeof entry === 'object') {
-      flattenTokens(category, entry, path, out, diagnostics, source);
+      flattenTokens(
+        category,
+        entry,
+        path,
+        out,
+        diagnostics,
+        duplicates,
+        entity,
+      );
     } else {
-      diagnostics.push(
-        diagnostic({
-          code: Codes.FORBIDDEN_VALUE,
-          phase: 'registry',
-          message: `Invalid token definition at ${category}.${path}.`,
-          source,
-          context: { tokenId: `${category}.${path}` },
-        }),
+      report(
+        Codes.FORBIDDEN_VALUE,
+        'definition.tokens.shape',
+        'A token declaration must contain a supported value or reference.',
       );
     }
   }
@@ -146,6 +160,7 @@ export function buildRegistry(definition, metadataInputs) {
     recipes = {},
   } = definition;
   const tokensOut = {};
+  const duplicateTokenIds = new Set();
 
   for (const category of Object.keys(tokens)) {
     if (category === 'meta') continue; // AG-03.1: unsupported position
@@ -155,10 +170,28 @@ export function buildRegistry(definition, metadataInputs) {
       '',
       tokensOut,
       diagnostics,
-      definition.__source ?? 'design-system',
+      duplicateTokenIds,
     );
   }
 
+  const tokenReference = definitionReferences(
+    'token',
+    tokensOut,
+    (entry) => entry.visibility,
+    duplicateTokenIds,
+  );
+  const failToken = (code, rule, message, tokenId, facts = {}) => {
+    throw new PmsError([
+      definitionDiagnostic({
+        code,
+        rule,
+        message,
+        field: 'ref',
+        entity: tokenReference(tokenId),
+        ...facts,
+      }),
+    ]);
+  };
   // Reference and cycle resolution (ARC-08). No silent fallback.
   const resolved = {};
   const visiting = [];
@@ -166,56 +199,49 @@ export function buildRegistry(definition, metadataInputs) {
     if (resolved[tokenId]) return resolved[tokenId];
     const t = tokensOut[tokenId];
     if (t == null) {
-      throw new PmsError([
-        diagnostic({
-          code: Codes.UNKNOWN_TOKEN,
-          phase: 'registry',
-          message: `Unknown token reference: ${tokenId}.`,
-          context: { tokenId, visiting: [...visiting] },
-        }),
-      ]);
+      failToken(
+        Codes.UNKNOWN_TOKEN,
+        'definition.tokens.reference',
+        'A token references an undeclared token.',
+        tokenId,
+        { reference: null },
+      );
     }
     if (visiting.includes(tokenId)) {
-      throw new PmsError([
-        diagnostic({
-          code: Codes.TOKEN_CYCLE,
-          phase: 'registry',
-          message: `Token reference cycle: ${[
-            ...visiting.slice(visiting.indexOf(tokenId)),
-            tokenId,
-          ].join(' -> ')}.`,
-          context: { cycle: [...visiting, tokenId] },
-        }),
-      ]);
+      failToken(
+        Codes.TOKEN_CYCLE,
+        'definition.tokens.cycle',
+        'Token references form a cycle.',
+        tokenId,
+        {
+          cycle: {
+            names: [...visiting.slice(visiting.indexOf(tokenId)), tokenId],
+            referenceOf: tokenReference,
+          },
+        },
+      );
     }
     visiting.push(tokenId);
     let value = t.value;
     if (t.ref != null) {
-      const target = tokensOut[t.ref];
+      const target = Object.hasOwn(tokensOut, t.ref) ? tokensOut[t.ref] : null;
       if (target == null) {
-        throw new PmsError([
-          diagnostic({
-            code: Codes.UNKNOWN_TOKEN,
-            phase: 'registry',
-            message: `Token ${tokenId} references ${t.ref}, which is absent from the registry.`,
-            context: { tokenId, missingRef: t.ref },
-          }),
-        ]);
+        failToken(
+          Codes.UNKNOWN_TOKEN,
+          'definition.tokens.reference',
+          'A token references an undeclared token.',
+          tokenId,
+          { reference: null },
+        );
       }
       if (target.category !== t.category) {
-        throw new PmsError([
-          diagnostic({
-            code: Codes.INVALID_TOKEN_CATEGORY,
-            phase: 'registry',
-            message: `Token ${tokenId} (${t.category}) references ${t.ref} (${target.category}).`,
-            context: {
-              tokenId,
-              ref: t.ref,
-              expected: t.category,
-              actual: target.category,
-            },
-          }),
-        ]);
+        failToken(
+          Codes.INVALID_TOKEN_CATEGORY,
+          'definition.tokens.category',
+          'A token references a different token category.',
+          tokenId,
+          { reference: tokenReference(t.ref) },
+        );
       }
       value = resolveToken(t.ref);
     }
@@ -233,19 +259,17 @@ export function buildRegistry(definition, metadataInputs) {
   const themeNames = Object.keys(themes).sort(lexicalCompare);
   const themeParents = {};
   const themeOverrides = {};
-  const themeSource = (themeName) =>
-    definition.__source == null
-      ? `themes.${themeName}`
-      : `${definition.__source}#themes.${themeName}`;
-  const failTheme = (code, themeName, message, context = {}) => {
+  const renderTheme = definitionReferences('theme', themes, () => 'public');
+  const themeReference = (name) => (name === 'base' ? null : renderTheme(name));
+  const failTheme = (code, themeName, rule, field, message, facts = {}) => {
     throw new PmsError([
-      diagnostic({
+      definitionDiagnostic({
         code,
-        phase: 'registry',
+        rule,
         message,
-        source: themeSource(themeName),
-        rule: 'theme.validation',
-        context: { themeName, ...context },
+        field,
+        entity: themeReference(themeName),
+        ...facts,
       }),
     ]);
   };
@@ -261,8 +285,9 @@ export function buildRegistry(definition, metadataInputs) {
       failTheme(
         Codes.INVALID_THEME,
         themeName,
-        `Theme ${themeName} must be an object and "base" is reserved.`,
-        { reservedName: themeName === 'base' },
+        'definition.themes.shape',
+        'themes',
+        'A theme must be an object and "base" is reserved.',
       );
     }
     const parent =
@@ -271,8 +296,9 @@ export function buildRegistry(definition, metadataInputs) {
       failTheme(
         Codes.INVALID_THEME,
         themeName,
-        `Theme ${themeName} must extend "base" or another named theme.`,
-        { parent },
+        'definition.themes.parent-type',
+        'extends',
+        'A theme must extend "base" or another named theme.',
       );
     }
     themeParents[themeName] = parent;
@@ -286,11 +312,13 @@ export function buildRegistry(definition, metadataInputs) {
       failTheme(
         Codes.INVALID_THEME,
         themeName,
-        `Theme ${themeName}.tokens must be an object of token overrides.`,
-        { field: 'tokens' },
+        'definition.themes.overrides-shape',
+        'tokens',
+        'Theme token overrides must form an object.',
       );
     }
     const flat = {};
+    const duplicates = new Set();
     for (const category of Object.keys(overrides)) {
       if (category === 'meta') continue; // AG-03.1: unsupported position
       flattenTokens(
@@ -299,7 +327,8 @@ export function buildRegistry(definition, metadataInputs) {
         '',
         flat,
         diagnostics,
-        themeSource(themeName),
+        duplicates,
+        themeReference(themeName),
       );
     }
     themeOverrides[themeName] = flat;
@@ -309,31 +338,37 @@ export function buildRegistry(definition, metadataInputs) {
         failTheme(
           Codes.UNKNOWN_TOKEN,
           themeName,
-          `The ${themeName}/${tokenId} override matches no token.`,
-          { tokenId },
+          'definition.themes.unknown-override',
+          'tokens',
+          'A theme override matches no declared token.',
+          { token: null },
         );
       }
       const override = flat[tokenId];
       if (override.ref != null) {
-        const target = tokensOut[override.ref];
+        const target = Object.hasOwn(tokensOut, override.ref)
+          ? tokensOut[override.ref]
+          : null;
         if (target == null) {
           failTheme(
             Codes.UNKNOWN_TOKEN,
             themeName,
-            `The ${themeName}/${tokenId} override references ${override.ref}, which is absent.`,
-            { tokenId, missingRef: override.ref },
+            'definition.themes.reference',
+            'tokens',
+            'A theme override references an undeclared token.',
+            { token: tokenReference(tokenId), reference: null },
           );
         }
         if (target.category !== base.category) {
           failTheme(
             Codes.INVALID_TOKEN_CATEGORY,
             themeName,
-            `The ${themeName}/${tokenId} override references ${override.ref} from a different token category.`,
+            'definition.themes.category',
+            'tokens',
+            'A theme override references a different token category.',
             {
-              tokenId,
-              ref: override.ref,
-              expected: base.category,
-              actual: target.category,
+              token: tokenReference(tokenId),
+              reference: tokenReference(override.ref),
             },
           );
         }
@@ -352,8 +387,10 @@ export function buildRegistry(definition, metadataInputs) {
       failTheme(
         Codes.THEME_CYCLE,
         themeName,
-        `Theme inheritance cycle: ${cycle.join(' -> ')}.`,
-        { cycle },
+        'definition.themes.inheritance-cycle',
+        'extends',
+        'Theme inheritance forms a cycle.',
+        { cycle: { names: cycle, referenceOf: themeReference } },
       );
     }
     themeVisit.set(themeName, 'visiting');
@@ -363,8 +400,10 @@ export function buildRegistry(definition, metadataInputs) {
         failTheme(
           Codes.UNKNOWN_THEME,
           themeName,
-          `Theme ${themeName} extends unknown theme ${parent}.`,
-          { parent, admitted: ['base', ...themeNames] },
+          'definition.themes.unknown-parent',
+          'extends',
+          'A theme extends an undeclared theme.',
+          { reference: null },
         );
       }
       visitTheme(parent, [...stack, themeName]);
@@ -394,19 +433,23 @@ export function buildRegistry(definition, metadataInputs) {
     return resolved[tokenId];
   };
   const resolveThemeToken = (themeName, tokenId, visiting = []) => {
-    const marker = `${themeName}/${tokenId}`;
-    if (visiting.includes(marker)) {
-      const cycle = [...visiting.slice(visiting.indexOf(marker)), marker];
+    if (visiting.includes(tokenId)) {
+      const cycle = [...visiting.slice(visiting.indexOf(tokenId)), tokenId];
       failTheme(
         Codes.THEME_TOKEN_CYCLE,
         themeName,
-        `Theme token reference cycle: ${cycle.join(' -> ')}.`,
-        { tokenId, cycle },
+        'definition.themes.token-cycle',
+        'tokens',
+        'Theme token references form a cycle.',
+        {
+          token: tokenReference(tokenId),
+          cycle: { names: cycle, referenceOf: tokenReference },
+        },
       );
     }
     return resolveThemeOverride(themeName, themeName, tokenId, [
       ...visiting,
-      marker,
+      tokenId,
     ]);
   };
 
@@ -452,16 +495,22 @@ export function buildRegistry(definition, metadataInputs) {
   // Conditions: name -> canonical definition, P0 subset (D-14).
   const conds = {};
   const conditionOrder = [];
+  const conditionReference = definitionReferences(
+    'condition',
+    conditions,
+    () => 'public',
+  );
   for (const name of Object.keys(conditions)) {
     const c = conditions[name];
     const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
     if (typeof def !== 'string' || def === '') {
       diagnostics.push(
-        diagnostic({
+        definitionDiagnostic({
           code: Codes.UNKNOWN_CONDITION,
-          phase: 'registry',
-          message: `Condition ${name} has no definition.`,
-          context: { condition: name },
+          rule: 'definition.conditions.shape',
+          message: 'A condition requires a selector or at-rule.',
+          field: 'conditions',
+          entity: conditionReference(name),
         }),
       );
       continue;
@@ -481,8 +530,17 @@ export function buildRegistry(definition, metadataInputs) {
 
   // Recipes: base + axes + defaults; axisOrder = declaration order (ARC-10).
   const recs = {};
+  const recipeReference = definitionReferences(
+    'recipe',
+    recipes,
+    recipeVisibility,
+  );
   for (const recipeId of Object.keys(recipes)) {
-    recs[recipeId] = validateRecipeDefinition(recipeId, recipes[recipeId]);
+    recs[recipeId] = validateRecipeDefinition(
+      recipeId,
+      recipes[recipeId],
+      recipeReference,
+    );
   }
 
   // CE-01.1: optional progressive enhancements, declared by the

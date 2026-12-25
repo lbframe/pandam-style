@@ -13,6 +13,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import inspection from '../../.pms-test-support/compiler-inspection.cjs';
+import { recordAgentCell } from './next-agent-report.js';
 import {
   MatrixRun,
   assertOneOwner,
@@ -114,6 +115,14 @@ async function discoveryFromManifest(descriptor) {
   };
 }
 
+function consultDesignSystem(descriptor) {
+  // The host retains the registry digest. Only the public identity crosses
+  // the consult boundary, both at attachment and after an edit.
+  const { systemId, registryDigest } = descriptor.designSystem;
+  assert.match(registryDigest, /^[0-9a-f]{16}$/);
+  return { systemId, registryDigest: null };
+}
+
 async function observeOwner(root, runtimeDir, handle, call) {
   const options = await readJSON(
     path.join(root, 'observed-loader-options.json'),
@@ -139,7 +148,7 @@ async function observeOwner(root, runtimeDir, handle, call) {
     projectId: options.projectId,
     sessionId: options.sessionId,
     revision: descriptor.associationRevision,
-    designSystem: descriptor.designSystem,
+    designSystem: consultDesignSystem(descriptor),
     discovery: await discoveryFromManifest(descriptor),
   };
   assert.deepEqual(reply.identities, identities);
@@ -294,7 +303,7 @@ async function qualifyDev(run, runtime, cli, runtimeHome) {
     assert.deepEqual(current.identities, {
       ...owner.identities,
       revision: descriptor.associationRevision,
-      designSystem: descriptor.designSystem,
+      designSystem: consultDesignSystem(descriptor),
       discovery: await discoveryFromManifest(descriptor),
     });
 
@@ -328,17 +337,22 @@ async function qualifyDev(run, runtime, cli, runtimeHome) {
       path.join(run.output, 'dev-events.json'),
       JSON.stringify(events),
     );
-    return {
-      id: 'T1.1',
-      mode: 'semantic-dev',
-      pass: true,
-      identities: current.identities,
-      initialIdentities: owner.identities,
-      supervisorPid: handle.child.pid,
-      generationId: current.result.generationId,
-      serverExit: server,
-      nextExit: next,
-    };
+    return recordAgentCell(
+      handle.observation,
+      {
+        id: 'T1.1',
+        mode: 'semantic-dev',
+        status: 'PASS',
+        pass: true,
+        identities: current.identities,
+        initialIdentities: owner.identities,
+        supervisorPid: handle.child.pid,
+        generationId: current.result.generationId,
+        serverExit: server,
+        nextExit: next,
+      },
+      events,
+    );
   } finally {
     await run.stop(handle);
     await client.close();
@@ -430,6 +444,7 @@ async function assertPublished(root, before, descriptor, receipt) {
 function strictInputs(rev, generationId, root) {
   const domain = { kind: 'category', category: 'colors' };
   const digest = '0'.repeat(64);
+  const candidateId = '00000000-0000-4000-8000-000000000001';
   const proposal = { rev, proposalId: 'qualification', proposalDigest: digest };
   const plan = { planId: 'qualification', planDigest: digest, scope: [] };
   return {
@@ -438,6 +453,7 @@ function strictInputs(rev, generationId, root) {
     check: { rev },
     'diagnostics.candidates': { rev, domain },
     'diagnostics.affected': { rev },
+    'diagnostics.compare': { rev, baseline: { origin: rev, entries: [] } },
     'records.read': {
       rev,
       address: { kind: 'candidate', index: 0, domain },
@@ -489,7 +505,18 @@ function strictInputs(rev, generationId, root) {
       removed: [],
       renamed: [],
     },
+    'candidate.create': {
+      rev,
+      changes: [
+        { kind: 'create', path: 'semantic/Candidate.jsx', text: 'export {};' },
+      ],
+    },
+    'candidate.check': { candidateId, changeHash: digest },
+    'candidate.read': { candidateId, part: 'summary' },
+    'candidate.cancel': { candidateId },
+    'candidate.discard': { candidateId },
     'audit.read': { rev },
+    'audit.read.evidence': { rev },
     'audit.compute': { rev },
     'audit.materialize': { rev, expectedGenerationId: generationId },
     'install.plan': { host: 'next-turbopack', mode: 'build' },
@@ -557,11 +584,16 @@ async function qualifyRegistry(
   call,
   assertHeld,
 ) {
-  // The registry has consult plus six additional grants at this revision.
-  assert.equal(
-    inspection.GRANTS.filter((grant) => grant !== 'consult').length,
-    6,
-  );
+  assert.deepEqual([...inspection.GRANTS].sort(), [
+    'consult',
+    'extend-design-system',
+    'load-config',
+    'manage-session',
+    'materialize-audit',
+    'mutate-sources',
+    'publish',
+    'simulate',
+  ]);
   const inputs = strictInputs(
     owner.identities.revision,
     initial.result.generationId,
@@ -590,7 +622,15 @@ async function qualifyRegistry(
         ? (await wire.request(request)).envelope
         : await call(request);
       assert(reply, name);
-      if (workspaceOnly.has(name)) {
+      if (name.startsWith('candidate.')) {
+        assert(!workspaceOnly.has(name), name);
+        assert.equal(entry.status, 'implemented', name);
+        assert.equal(entry.requires.binding, 'session', name);
+        assert.equal(entry.requires.grant, 'simulate', name);
+        assert.equal(reply.outcome, 'denied-access', name);
+        assert.equal(reply.failure.reason, 'missing-grant', name);
+        assert.equal(reply.failure.capability, 'grant:simulate', name);
+      } else if (workspaceOnly.has(name)) {
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'binding', name);
       } else if (entry.status === 'planned') {
@@ -609,6 +649,22 @@ async function qualifyRegistry(
           assert.deepEqual(reply.identities, owner.identities, name);
         if (name === 'protocol.operations')
           assert.deepEqual(reply.result.granted, ['consult']);
+        if (name === 'check')
+          assert.deepEqual(
+            reply.result.document.designSystem,
+            owner.identities.designSystem,
+            name,
+          );
+        if (name === 'diagnostics.compare') {
+          // Compare the clean build with itself while publication is held.
+          assert.deepEqual(reply.result.from, input.baseline.origin, name);
+          assert.deepEqual(reply.result.to, owner.identities.revision, name);
+          const { list, total, records, withheld } = reply.result.page;
+          assert.equal(list, 'diagnostic-comparison', name);
+          assert.equal(total, 0, name);
+          assert.deepEqual(records, [], name);
+          assert.deepEqual(withheld, [], name);
+        }
         if (name === 'describe')
           assert.deepEqual(
             reply.result.page.records.map(({ entity }) => entity),
@@ -633,6 +689,10 @@ async function qualifyRegistry(
         operation: name,
         outcome: reply.outcome,
         reason: reply.failure?.reason,
+        ...(reply.outcome === 'denied-access' && {
+          capability: reply.failure.capability,
+        }),
+        ...(name === 'diagnostics.compare' && { result: reply.result }),
         ...(name === 'context' && {
           revision: reply.identities.revision,
           summary: reply.result.summary,
@@ -689,6 +749,11 @@ function loopingClient(root, runtimeDir, identities) {
           return;
         assert.equal(reply.outcome, 'success');
         assert.deepEqual(reply.identities, identities);
+        if (key === 'check')
+          assert.deepEqual(
+            reply.result.document.designSystem,
+            identities.designSystem,
+          );
         counts[key]++;
       }
       ready.resolve();
@@ -875,13 +940,17 @@ async function qualifyStrict(
         peakHeapUsedBytes: Math.max(...samples.map(({ heapUsed }) => heapUsed)),
       };
     }
-    return {
-      supervisorPid: handle.child.pid,
-      identities: owner.identities,
-      heldGenerationId: initial.result.generationId,
-      published,
-      registry,
-    };
+    return recordAgentCell(
+      handle.observation,
+      {
+        supervisorPid: handle.child.pid,
+        identities: owner.identities,
+        heldGenerationId: initial.result.generationId,
+        published,
+        registry,
+      },
+      events,
+    );
   } finally {
     await run.stop(handle);
     await Promise.all([client.close(), ...clients.map((load) => load.stop())]);
@@ -960,10 +1029,12 @@ export async function qualifyTurbopackAgent(
   try {
     const dev = await fixture('dev');
     const fixtureCli = (run) => path.join(run.root, path.relative(root, cli));
-    report.rows[0] = {
-      ...(await qualifyDev(dev, runtime, fixtureCli(dev), runtimeHome)),
-      status: 'PASS',
-    };
+    report.rows[0] = await qualifyDev(
+      dev,
+      runtime,
+      fixtureCli(dev),
+      runtimeHome,
+    );
     dev.report.pass = true;
     await dev.save();
     await fs.rm(dev.root, { recursive: true, force: true });

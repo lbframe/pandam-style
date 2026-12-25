@@ -9,9 +9,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   agentdoc:
-    runs-on: [self-hosted, lbframe-ci]
+    runs-on: ubuntu-24.04
     # Draft PRs are verified locally; CI runs once they are ready for review.
-    # Fork PRs never run on the self-hosted runners (this repository is public).
+    # PRs from forks do not run these jobs (this repository is public).
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft &&

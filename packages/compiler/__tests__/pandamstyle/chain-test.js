@@ -52,7 +52,11 @@ describe('pandamstyle: registre', () => {
     } catch (e) {
       expect(e).toBeInstanceOf(PmsError);
       expect(e.diagnostics[0].code).toBe('PMS_UNKNOWN_TOKEN');
-      expect(e.diagnostics[0].context.missingRef).toBe('colors.absent');
+      expect(e.diagnostics[0].context).toEqual({
+        field: 'ref',
+        entity: { token: 'colors.a' },
+        reference: null,
+      });
     }
   });
 
@@ -71,7 +75,9 @@ describe('pandamstyle: registre', () => {
       throw new Error('should have failed');
     } catch (e) {
       expect(e.diagnostics[0].code).toBe('PMS_TOKEN_CYCLE');
-      expect(e.diagnostics[0].context.cycle).toContain('colors.a');
+      expect(e.diagnostics[0].context.cycle).toContainEqual({
+        token: 'colors.a',
+      });
     }
   });
 });
@@ -149,13 +155,13 @@ describe('pandamstyle: rejets de politique (sans TypeScript)', () => {
     }
   });
 
-  test('token privé côté consommateur -> PMS_TOKEN_NOT_PUBLIC', () => {
+  test('token privé côté consommateur -> PMS_UNKNOWN_TOKEN', () => {
     const ds = build();
     try {
       ds.create({ page: { color: token('colors.blue.500') } });
       throw new Error('should have failed');
     } catch (e) {
-      expect(e.diagnostics[0].code).toBe('PMS_TOKEN_NOT_PUBLIC');
+      expect(e.diagnostics[0].code).toBe('PMS_UNKNOWN_TOKEN');
     }
   });
 
