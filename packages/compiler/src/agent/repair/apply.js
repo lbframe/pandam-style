@@ -7,7 +7,10 @@
 
 import fs from 'node:fs';
 import { AGENT_SESSION_HOOKS } from '../../api/project.js';
-import { prepareCandidateChanges } from '../../project/candidate/base.js';
+import {
+  digestCandidateBase,
+  prepareCandidateChanges,
+} from '../../project/candidate/base.js';
 import {
   CandidateInputError,
   decodeCandidateData,
@@ -24,7 +27,8 @@ import { createSourceJournal } from './source-journal.js';
 /**
  * Private consumer of the Project Service's checked record. resolveCandidate
  * reads the owner's retained record for this binding, never a request payload
- * or a portable receipt. No caller on this stack produces such a record.
+ * or a portable receipt. The candidate manager owns such records but exposes
+ * none of them, so no caller on this stack can supply one yet.
  *
  * The host qualifies the adapter for the owner's disk store, where replacing
  * one path must preserve the contents of other paths. Its dependency reader
@@ -81,23 +85,21 @@ export async function applyCheckedCandidate(
           typeof compilerDigest !== 'string' ||
           !/^[a-f0-9]{64}$/.test(compilerDigest) ||
           inputDigest !== candidate.inputDigest ||
-          digestCandidateData(base) !== baseDigest ||
+          digestCandidateBase(base, compilerDigest) !== baseDigest ||
           digestCandidateData(evidence) !== evidenceDigest
         ) {
           throw new CandidateInputError('candidate-mismatch');
         }
 
         const current = captureBase(base.revision);
-        if (digestCandidateData(current) !== baseDigest)
+        // baseDigest covers only the declared identities. Compare the whole
+        // captured base so that no other field can differ from the check.
+        if (digestCandidateData(current) !== digestCandidateData(base))
           throw new CandidateInputError('base-diverged');
         const prepared = prepareCandidateChanges(current, candidate.changes);
         if (
           prepared.changeHash !== candidate.changeHash ||
-          digestCandidateData([
-            baseDigest,
-            prepared.changeHash,
-            compilerDigest,
-          ]) !== inputDigest
+          digestCandidateData([baseDigest, prepared.changeHash]) !== inputDigest
         ) {
           throw new CandidateInputError('candidate-mismatch');
         }

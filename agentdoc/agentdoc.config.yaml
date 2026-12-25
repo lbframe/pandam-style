@@ -499,7 +499,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "The v1 envelope carries bounded lists, structured repairs and revisions. The private edit builder checks parser sites against captured digests and accepts only compiler-attested choices or equivalents. The private apply consumer runs under host writer exclusion. It checks the retained verdict, owner base, source digests, read set, compiler identity and capability before the journal starts. Tests cover refusal, contention, partial recovery and replay with a retained-record fixture. Access to retained records, promotion, host qualification and any public apply operation remain planned."
+    reason: "The v1 envelope carries bounded lists, structured repairs and revisions. The private edit builder checks parser sites against captured digests and accepts only compiler-attested choices or equivalents. The private apply consumer runs under host writer exclusion. It checks the retained verdict, owner base, source digests, read set, compiler identity and capability before the journal starts. Tests cover refusal, contention, partial recovery, replay and evidence from a real candidate worker. Access to retained records, promotion, host qualification and any public apply operation remain planned."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -523,9 +523,9 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/binding.js
         sha256: a255b2309d89ceab1815c20f5886a1ce3ab0c2e270f6c9714cdb7218c287d5fd
       - path: packages/compiler/src/agent/repair/apply.js
-        sha256: 13a587ce94129823c8e341b73d362216e552128b836880343452458db82d5894
+        sha256: e789a65be76170cdda25f09713790af09fa7e8145bfd7ddc3c84bc13534891f4
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-test.js
-        sha256: 6f463d1c070d5a6a0467b31c4c02a9fb81abbec603e0c36c768160bfa1309444
+        sha256: 506d800d4cba69a95198177d8c2c6e5fc0240a0ffb7f65b20cb4c52b5d96844a
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-common-categories-and-local-repair

@@ -8,19 +8,27 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { prepareCandidateChanges } from '../../src/project/candidate/base.js';
+import { Worker } from 'node:worker_threads';
+import {
+  digestCandidateBase,
+  prepareCandidateChanges,
+} from '../../src/project/candidate/base.js';
 import {
   digestCandidateData as digest,
   hashCandidateBytes as hash,
 } from '../../src/project/candidate/identity.js';
 import { createCandidateReadSet } from '../../src/project/candidate/read-set.js';
+import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import {
   compiler,
   emptyMutation,
   hashTree,
   openAgentProject,
+  request as agentRequest,
 } from './agent-helpers.js';
 
+// The candidate worker qualifies one Node version (compiler-graph.js).
+const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
 const page = 'src/page.js';
 const otherSource = 'src/only-recipe.js';
 const unrelated = 'personal.txt';
@@ -69,8 +77,8 @@ beforeEach(async () => {
   const dependency = path.join(scratch, 'dependency.js');
   fs.writeFileSync(dependency, 'exports.version = 1;\n');
   readCompilerDigest = jest.fn(() => hash(fs.readFileSync(dependency)));
-  const baseDigest = digest(base);
   const compilerDigest = readCompilerDigest();
+  const baseDigest = digestCandidateBase(base, compilerDigest);
   candidate = {
     id: 'checked-candidate',
     state: 'checked',
@@ -80,7 +88,7 @@ beforeEach(async () => {
     ...prepared,
     compilerDigest,
     ...reads.evidence(),
-    inputDigest: digest([baseDigest, prepared.changeHash, compilerDigest]),
+    inputDigest: digest([baseDigest, prepared.changeHash]),
   };
   readCompilerDigest.mockClear();
   resolveCandidate = jest.fn(() => candidate);
@@ -182,9 +190,96 @@ test('refuses a divergent base identity at the same owner revision', async () =>
     ...candidate.base,
     definitionVersion: hash('other definition'),
   };
-  candidate.baseDigest = digest(candidate.base);
+  candidate.baseDigest = digestCandidateBase(
+    candidate.base,
+    candidate.compilerDigest,
+  );
   await refuse('base-diverged');
 });
+
+test('refuses a base that differs outside its declared digest', async () => {
+  candidate.base = {
+    ...candidate.base,
+    discovery: { ...candidate.base.discovery, digest: hash('other') },
+  };
+  expect(digestCandidateBase(candidate.base, candidate.compilerDigest)).toBe(
+    candidate.baseDigest,
+  );
+  await refuse('base-diverged');
+});
+
+test('a refusal leaves an earlier receipt and the sources unchanged', async () => {
+  await expect(apply()).resolves.toMatchObject({ status: 'applied' });
+  replaceSource.mockClear();
+  const receipt = fs.readFileSync(journal, 'utf8');
+  const sources = hashTree(project.fixture.src('src'));
+  // The checked preimage is stale now that its own edit is on disk.
+  await expect(apply({ sequence: 2 })).rejects.toMatchObject({
+    reason: 'base-diverged',
+    paths: [page],
+  });
+  expect(replaceSource).not.toHaveBeenCalled();
+  expect(fs.readFileSync(journal, 'utf8')).toBe(receipt);
+  expect(hashTree(project.fixture.src('src'))).toEqual(sources);
+});
+
+qualifiedTest(
+  'accepts the identities and evidence of a candidate checked by the worker',
+  async () => {
+    let checked;
+    class ObservedWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project')
+          this.once('message', (message) => (checked = message));
+      }
+    }
+    await project.session[compiler.AGENT_SESSION_HOOKS].ownCandidateWorkerJobs(
+      () => createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+    );
+    const capability = project.binding.mintCapability({ grants: ['simulate'] });
+    const send = async (operation, input) => {
+      const response = await project.binding.dispatch(
+        agentRequest(operation, input),
+        { capability },
+      );
+      expect(response.outcome).toBe('success');
+      return response.result;
+    };
+    const { changes } = candidate;
+    const created = await send('candidate.create', { rev: revision, changes });
+    const { candidateId, changeHash } = created.receipt;
+    const { receipt, verdict } = await send('candidate.check', {
+      candidateId,
+      changeHash,
+    });
+    expect(receipt.state).toBe('checked');
+    const { compilerDigest, evidenceDigest } = receipt;
+    // The manager keeps its record private. Rebuild it from what the owner
+    // and the worker reported, without the fixture's own evidence.
+    const baseDigest = digestCandidateBase(candidate.base, compilerDigest);
+    candidate = {
+      id: candidateId,
+      state: receipt.state,
+      payload: { verdict },
+      base: candidate.base,
+      baseDigest,
+      changes,
+      changeHash,
+      compilerDigest,
+      // Worker messages arrive in Node's own realm, outside Jest's sandbox.
+      evidence: JSON.parse(JSON.stringify(checked.projectEvidence.evidence)),
+      evidenceDigest,
+      inputDigest: digest([baseDigest, changeHash]),
+    };
+    readCompilerDigest.mockImplementation(() => checked.graphDigest);
+    await expect(
+      apply({ candidateId, inputDigest: candidate.inputDigest }),
+    ).resolves.toMatchObject({ status: 'applied', completed: [page] });
+    expect(read(page)).toBe(before + append);
+  },
+  60_000,
+);
 
 test('preserves a concurrent edit to another source from the checked base', async () => {
   await adapter.withExclusiveWrite(() => write(otherSource, userEdit));
@@ -204,6 +299,23 @@ test('refuses replacement edits that differ from the checked change hash', async
   ];
   await refuse('candidate-mismatch');
 });
+
+test('refuses a request bound to the input of another check', async () => {
+  await refuse('candidate-mismatch', { inputDigest: hash('another check') });
+});
+
+test.each(['stale', 'dropped'])(
+  'refuses a record that is %s during the asynchronous preflight',
+  async (change) => {
+    const { compilerDigest } = candidate;
+    readCompilerDigest.mockImplementation(async () => {
+      if (change === 'stale') candidate.state = 'stale';
+      else candidate = null;
+      return compilerDigest;
+    });
+    await refuse('unknown-candidate');
+  },
+);
 
 test('refuses a checked logical path that would write through an alias', async () => {
   const target = 'outside-source-roots.txt';
