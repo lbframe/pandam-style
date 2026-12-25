@@ -618,7 +618,7 @@ async function verifyImpact(root, reply) {
 function verifyCssCapabilities(input, reply) {
   const { page, evaluation, limitations } = reply.result;
   assert.equal(evaluation, 'evaluated');
-  assert.deepEqual(limitations, ['non-consumer-definitions-not-reported']);
+  assert.deepEqual(limitations, ['definition-origin-not-reported']);
   assert.equal(page.list, 'css-capabilities');
   assert.equal(page.total, 1);
   assert.deepEqual(page.withheld, []);

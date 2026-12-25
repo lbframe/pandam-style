@@ -638,7 +638,7 @@ export const shadowed = themes.shadowed;
           entityDigest: described.result.page.records[0].digest,
         };
       };
-      const [bridge, alias, unused, button, parent, inherited, selected] =
+      const [bridge, alias, unused, button, parent, inherited, zero, selected] =
         await Promise.all(
           [
             { token: 'spacing.bridge' },
@@ -647,6 +647,7 @@ export const shadowed = themes.shadowed;
             { recipe: 'button' },
             { theme: 'parent' },
             { theme: 'inherited' },
+            { token: 'spacing.zero' },
             { token: 'spacing.xl' },
           ].map(publicIdentity),
         );
@@ -661,12 +662,12 @@ export const shadowed = themes.shadowed;
           region: { start, end: start + snippet.length },
         };
       };
-      expect(records).toHaveLength(9);
+      expect(records).toHaveLength(10);
       expect(records).toEqual(
         expect.arrayContaining([
           { kind: 'definition', via: bridge, from: selected },
           { kind: 'definition', via: alias, from: bridge },
-          ...[unused, button, parent, inherited].map((via) => ({
+          ...[unused, button, parent, inherited, zero].map((via) => ({
             kind: 'definition',
             via,
             from: alias,
