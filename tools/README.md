@@ -70,6 +70,10 @@ two locally observed rows use `passed`.
 matrix from a clean checkout. It runs all its evidence itself and accepts no
 earlier report: the output directory must be empty.
 
+The checkout check refuses files that the commit does not hold, also when Git
+ignores them, except `lib` and `node_modules` of a package. It guards against
+mistakes. The reference run is the one of the CI, from a fresh checkout.
+
 1. It runs the packed surface qualification, which builds the compiler, and
    validates the report as above. It also packs core, compiler and Vite again and
    compares the archive digests.

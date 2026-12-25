@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 
 /**
  * The caller's environment without what redirects Git to another repository or
@@ -23,7 +24,15 @@ export function isolatedEnvironment(environment = process.env) {
   );
 }
 
-/** The commit and tree of a checkout, refused unless its files are that tree. */
+// Ignored files that a build or an installation writes. A package does not ship
+// them, except `lib`, which the qualification builds itself.
+const GENERATED_RE = /^packages\/[^/]+\/(?:lib|node_modules)\//;
+
+/**
+ * The commit and tree of a checkout, refused unless its files are that tree. The
+ * content of a `lib` left by an earlier build is not checked here: the reference
+ * run is the one of the CI, which starts from a fresh checkout.
+ */
 export function cleanCheckoutIdentity(directory, message) {
   const git = (...args) =>
     execFileSync('git', args, {
@@ -32,6 +41,15 @@ export function cleanCheckoutIdentity(directory, message) {
       env: isolatedEnvironment(),
       maxBuffer: 64 * 1024 * 1024,
     }).trim();
+  const files = (...args) =>
+    git('ls-files', ...args)
+      .split('\n')
+      .filter((line) => line !== '');
+  assert.equal(
+    realpathSync(git('rev-parse', '--show-toplevel')),
+    realpathSync(directory),
+    `${message}: it belongs to another repository`,
+  );
   assert.equal(
     git('status', '--porcelain', '--untracked-files=all'),
     '',
@@ -39,11 +57,22 @@ export function cleanCheckoutIdentity(directory, message) {
   );
   // `status` says nothing of a file marked assume-unchanged or skip-worktree.
   assert.deepEqual(
-    git('ls-files', '-v')
-      .split('\n')
-      .filter((line) => line !== '' && !line.startsWith('H ')),
+    files('-v').filter((line) => !line.startsWith('H ')),
     [],
     `${message}: Git does not compare these files`,
+  );
+  // It also hides what a private or global exclude file names, and what the
+  // tracked `.gitignore` names. A package could ship such a file.
+  const others = ['--others', '--exclude-per-directory=.gitignore'];
+  assert.deepEqual(
+    [
+      ...files(...others),
+      ...files(...others, '--ignored', '--', 'packages').filter(
+        (file) => !GENERATED_RE.test(file),
+      ),
+    ],
+    [],
+    `${message}: these files are not in the commit`,
   );
   const [commit, tree] = git('rev-parse', 'HEAD', 'HEAD^{tree}').split('\n');
   return { commit, tree };

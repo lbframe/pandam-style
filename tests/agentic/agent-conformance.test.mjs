@@ -347,6 +347,29 @@ test('identifies its own clean checkout, whatever the caller sets for Git', () =
       refused(own);
       git(own, 'update-index', show, 'file');
     }
+
+    writeFileSync(join(own, 'file'), 'own');
+    assert.deepEqual(cleanCheckoutIdentity(own, 'not clean'), identity);
+    mkdirSync(join(own, 'packages/core/src'), { recursive: true });
+    const local = join(own, 'packages/core/src/local.log');
+    writeFileSync(local, 'local');
+    refused(own);
+    writeFileSync(join(own, '.git/info/exclude'), '*.log\n');
+    assert.equal(git(own, 'status', '--porcelain'), '');
+    refused(own);
+    writeFileSync(join(own, '.gitignore'), '*.log\ncopy\nlib\n');
+    git(own, 'add', '.gitignore');
+    git(own, 'commit', '--quiet', '--no-gpg-sign', '-m', 'ignore');
+    refused(own);
+    rmSync(local);
+    mkdirSync(join(own, 'packages/core/lib'));
+    writeFileSync(join(own, 'packages/core/lib/built.js'), 'built');
+    cleanCheckoutIdentity(own, 'not clean');
+
+    // A copy without `.git`, in a folder that its parent repository ignores.
+    mkdirSync(join(own, 'copy'));
+    writeFileSync(join(own, 'copy/file'), 'changed');
+    refused(join(own, 'copy'));
   } finally {
     for (const name of ['GIT_DIR', 'GIT_WORK_TREE'])
       if (saved[name] === undefined) delete process.env[name];

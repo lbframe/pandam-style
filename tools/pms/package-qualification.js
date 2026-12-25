@@ -175,6 +175,9 @@ function inside(parent, child) {
 function safeEnv(overrides = {}) {
   const env = { ...process.env, ...overrides };
   delete env.NODE_PATH;
+  // The Git variables of the caller can name another repository.
+  for (const name of Object.keys(env))
+    if (/^GIT_/i.test(name)) delete env[name];
   return env;
 }
 
@@ -253,6 +256,14 @@ function importsOf(source, closedRuntime = false) {
     sourceType: 'unambiguous',
     plugins: ['jsx', 'typescript'],
   });
+  // `/// <reference types="module" />` and the AMD directives load modules.
+  assert(
+    !closedRuntime ||
+      !ast.comments.some(({ value }) =>
+        /^\/\s*<(?:reference|amd-)/.test(value),
+      ),
+    'core has a TypeScript reference directive',
+  );
   function visit(node) {
     if (Array.isArray(node)) {
       for (const item of node) visit(item);
@@ -279,6 +290,15 @@ function importsOf(source, closedRuntime = false) {
     } else if (node.type === 'TSImportType') {
       // import('module').Name
       found.push((node.argument.literal ?? node.argument).value);
+    } else if (
+      node.type === 'TSModuleDeclaration' &&
+      node.id.type === 'StringLiteral'
+    ) {
+      // declare module 'module' {}
+      found.push(node.id.value);
+    } else if (node.type?.startsWith('JSX')) {
+      // JSX imports the runtime that the consumer or a comment selects.
+      assert(!closedRuntime, 'core has JSX');
     } else if (node.type === 'Identifier' && node.name === 'require') {
       assert(!closedRuntime, 'core has a CommonJS require reference');
     }

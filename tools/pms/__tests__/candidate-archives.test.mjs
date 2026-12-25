@@ -189,6 +189,10 @@ test('core runtime must use only internal module references', async (t) => {
     ["import tool = require('./no.js');", /forbidden runtime imports/, 'x.cts'],
     ["export type A = import('tooling').A;", /forbidden runtime/, 'x.d.ts'],
     ["export type A = typeof import('tooling');", /forbidden runtime/, 'x.ts'],
+    ['/// <reference types="tooling" />', /reference directive/, 'types.ts'],
+    ['///<reference path="../../x.d.ts"/>', /reference directive/, 'x.d.ts'],
+    ["export {}; declare module 'tooling' {}", /forbidden runtime/, 'x.ts'],
+    ['/** @jsxImportSource tooling */ <a />;', /core has JSX/, 'x.tsx'],
     ["import 'tooling';", /forbidden runtime imports/, 'x.mts'],
     ["import 'tooling';", /forbidden runtime imports/, 'x.d.cts'],
   ].map(([source, error, file = 'index.js']) => [source, error, file])) {
