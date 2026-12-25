@@ -12,14 +12,22 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { buildSync } = require('esbuild');
+const { assertAgentTransport } = require('./agent-transport-source.cjs');
 
 const COMPILER = path.resolve(__dirname, '../..');
 const REPO = path.resolve(COMPILER, '../..');
 const FIXTURES = path.join(__dirname, 'fixtures');
 
+const DISCOVERY = `
+import path from 'node:path';
+import * as client from '@pandamstyle/compiler/agent/client';
+const { assertDiscoveryMatrix } = await import(process.argv[2]);
+await assertDiscoveryMatrix('node_modules/.bin/pandamstyle-agent', path.resolve('valid'), client);
+`;
+
 const CONSUMER = `
 import assert from 'node:assert/strict';
-import { execFile, spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -29,13 +37,16 @@ import * as agent from '@pandamstyle/compiler/agent';
 import * as client from '@pandamstyle/compiler/agent/client';
 import { EXIT_STATUS } from './node_modules/@pandamstyle/agent/src/cli.js';
 import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agent/src/invocation.js';
+const { assertCaptureControls, assertOutputParity, assertLateWrites, assertRegistryCommands, assertNoisyStandalone, assertSessionOpenModes } = await import(process.argv[2]);
+const { assertBoundedStdin, assertStageLaunches } = await import(process.argv[3]);
+const { assertReadOnlyDiscovery } = await import(process.argv[4]);
 
 assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
   'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'MAX_REQUEST_BYTES',
   'OPERATION_BINDINGS', 'OUTCOMES', 'PLANNED_OPERATIONS', 'REQUEST_FRAME_FIELDS',
   'WORKSPACE_OPERATIONS', 'createWorkspaceBinding', 'internalTransportError',
-  'invalidTransportRequest',
+  'invalidTransportRequest', 'readBoundedStdin',
 ]);
 assert.deepEqual(Object.keys(EXIT_STATUS).sort(), [...client.OUTCOMES].sort());
 assert.deepEqual(Object.keys(FRAME_SOURCES).sort(), [...client.REQUEST_FRAME_FIELDS, 'input'].sort());
@@ -49,6 +60,27 @@ await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'),
   { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 const rootDir = path.resolve('valid');
 const executable = 'node_modules/.bin/pandamstyle-agent';
+await assertReadOnlyDiscovery(executable, rootDir);
+await assertCaptureControls();
+const discovery = client.createWorkspaceBinding({ projectDir: rootDir });
+try {
+  const capability = discovery.mintCapability({ grants: ['consult'] });
+  await assertRegistryCommands(executable, rootDir, discovery, capability, EXIT_STATUS);
+  const input = { include: ['owners'] };
+  const discovered = await discovery.dispatch({
+    operation: 'discover', protocolVersion: 1, input,
+  }, { capability });
+  const args = ['discover', '--project', rootDir, '--input', JSON.stringify(input)];
+  const expected = { envelope: discovered, status: 0, operation: 'discover', outcome: 'success' };
+  await assertBoundedStdin(executable, rootDir, input, discovered, client);
+  await assertOutputParity(executable, args, expected);
+  await assertLateWrites(executable, args, expected);
+} finally {
+  await discovery.dispose();
+}
+assertStageLaunches(executable, rootDir, client);
+await assertNoisyStandalone(executable);
+await assertSessionOpenModes(executable, rootDir, false, client.invalidTransportRequest);
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
   await session.initialize();
@@ -70,6 +102,8 @@ try {
         operation: 'session.attach', protocolVersion: 1, input: { protocolVersions: [1] },
       }, { capability });
       assert.equal(attached.identities.sessionId, session.sessionId);
+      assert.deepEqual(attached.result.granted, ['consult']);
+      await assertSessionOpenModes(executable, rootDir, true, client.invalidTransportRequest);
       const revision = attached.identities.revision;
       const { stdout, stderr } = await promisify(execFile)(executable,
         ['check', '--project', rootDir, '--rev', 'session']);
@@ -78,6 +112,9 @@ try {
       }, { capability });
       assert.equal(stderr, '');
       assert.equal(stdout, JSON.stringify(checked) + '\\n');
+      await assertLateWrites(executable, ['check', '--project', rootDir, '--rev', 'session'], {
+        envelope: checked, status: 0, operation: 'check', outcome: 'success',
+      });
       await session.compile(revision);
     } finally {
       await workspace.dispose();
@@ -91,28 +128,25 @@ try {
   await session.close();
 }
 
-const refused = spawnSync(executable, ['discover', '--owner', 'standalone']);
-assert.ifError(refused.error);
-assert.equal(refused.status, 20);
-assert.equal(refused.signal, null);
-assert.deepEqual(refused.stderr, Buffer.alloc(0));
-assert.deepEqual(refused.stdout, Buffer.from(JSON.stringify(
-  client.invalidTransportRequest('schema-enum', ['argv', 'owner']),
-) + '\\n'));
+const refusedArgs = ['discover', '--owner', 'standalone'];
+const refused = {
+  envelope: client.invalidTransportRequest('schema-enum', ['argv', 'owner']),
+  status: 20, outcome: 'invalid-input', reason: 'schema-enum',
+};
+await assertOutputParity(executable, refusedArgs, refused);
+await assertLateWrites(executable, refusedArgs, refused);
 
 const compiler = 'node_modules/@pandamstyle/compiler';
-const expected = Buffer.from(JSON.stringify(client.internalTransportError()) + '\\n');
 fs.renameSync(compiler, 'compiler-unavailable');
 try {
-  const failed = spawnSync(executable, ['discover']);
-  assert.ifError(failed.error);
-  assert.equal(failed.status, 26);
-  assert.equal(failed.signal, null);
-  assert.deepEqual(failed.stdout, expected);
-  assert.deepEqual(failed.stderr, Buffer.from(JSON.stringify({
-    log: 'pandamstyle-agent', v: 1, event: 'sdk-load-failed',
-    errorClass: 'Error', code: null, frames: [], framesDropped: 0,
-  }) + '\\n'));
+  await assertOutputParity(executable, ['discover'], {
+    envelope: client.internalTransportError(), status: 26, outcome: 'internal-error',
+    reason: 'unclassified',
+    stderr: Buffer.from(JSON.stringify({
+      log: 'pandamstyle-agent', v: 1, event: 'sdk-load-failed',
+      errorClass: 'Error', code: null, frames: [], framesDropped: 0,
+    }) + '\\n'),
+  });
 } finally {
   fs.renameSync('compiler-unavailable', compiler);
 }
@@ -122,7 +156,7 @@ const TYPES = `
 import type { ProjectSession } from '@pandamstyle/compiler';
 import { startOwnerBridge } from '@pandamstyle/compiler/agent';
 import type { CheckOutput as OwnerCheckOutput } from '@pandamstyle/compiler/agent';
-import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding } from '@pandamstyle/compiler/agent/client';
+import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding, readBoundedStdin } from '@pandamstyle/compiler/agent/client';
 import type { CheckOutput } from '@pandamstyle/compiler/agent/client';
 
 export async function register(session: ProjectSession) {
@@ -158,9 +192,360 @@ createWorkspaceBinding({ projectDir: '/fixture', registry: {} });
 export type Result = CheckOutput;
 export const fromOwner = (output: OwnerCheckOutput): CheckOutput => output;
 export const fromClient = (output: CheckOutput): OwnerCheckOutput => output;
+export const readTransportInput: () => Promise<string | null> = readBoundedStdin;
+// @ts-expect-error The reader accepts neither a path nor a byte limit.
+export const invalidRead = () => readBoundedStdin('/fixture');
+// @ts-expect-error The owner entry does not expose the transport reader.
+export { readBoundedStdin as readFromOwner } from '@pandamstyle/compiler/agent';
 `;
 
 const testOnLinux = process.platform === 'linux' ? test : test.skip;
+
+function transportSources(root) {
+  return Object.fromEntries(
+    fs
+      .readdirSync(root, { recursive: true })
+      .filter(
+        (file) =>
+          !file.split(path.sep).includes('node_modules') &&
+          /\.[cm]?js$/.test(file),
+      )
+      .map((file) => [
+        file.split(path.sep).join('/'),
+        fs.readFileSync(path.join(root, file), 'utf8'),
+      ]),
+  );
+}
+
+test('the agent transport preserves the original positional command', () => {
+  const sources = transportSources(path.join(REPO, 'packages/agent'));
+  const bin = 'bin/pandamstyle-agent.js';
+  const launcher = 'src/cli.js';
+  const invocation = 'src/invocation.js';
+  const selection = 'const [operation] = positionals;';
+  function change(file, before, after) {
+    const changed = sources[file].replace(before, after);
+    expect(changed).not.toBe(sources[file]);
+    return () => assertAgentTransport({ ...sources, [file]: changed });
+  }
+
+  for (const direct of [
+    'const operation = positionals[0];',
+    'const operation = positionals.at(0);',
+    "const [operation = ''] = positionals;",
+    'const [requested] = positionals; const operation = requested;',
+  ])
+    expect(change(invocation, selection, direct)).not.toThrow();
+  expect(
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      'const original = [...args]; const invocation = parseInvocation(original.slice());',
+    ),
+  ).not.toThrow();
+  expect(
+    change(invocation, '      args,', '      args: [...args],'),
+  ).not.toThrow();
+  expect(
+    change(
+      launcher,
+      'parseInvocation(args)',
+      'parseInvocation(Array.from(args))',
+    ),
+  ).not.toThrow();
+  expect(
+    change(invocation, '      args,', '      args: Array.from(args),'),
+  ).not.toThrow();
+  expect(
+    change(
+      launcher,
+      'await runStage(args, invocation, io);',
+      'const parsed = invocation; await runStage(args, parsed, io);',
+    ),
+  ).not.toThrow();
+  const deferred = sources[launcher]
+    .replace('await runStage(args, invocation, io);', 'await start();')
+    .replace(
+      'const invocation = parseInvocation(args);',
+      'const start = () => runStage(args, invocation, io); const invocation = parseInvocation(args);',
+    );
+  expect(() =>
+    assertAgentTransport({ ...sources, [launcher]: deferred }),
+  ).not.toThrow();
+  expect(
+    change(launcher, 'const invocation =', 'var invocation ='),
+  ).not.toThrow();
+
+  const withStage = (declarations, handoff) => () =>
+    assertAgentTransport({
+      ...sources,
+      [launcher]: sources[launcher]
+        .replace('const invocation = parseInvocation(args);', declarations)
+        .replace('await runStage(args, invocation, io);', handoff),
+    });
+  expect(
+    withStage(
+      'var invocation = parseInvocation(args), parsed = invocation;',
+      'await runStage(args, parsed, io);',
+    ),
+  ).not.toThrow();
+  const helper = 'function start() { return runStage(args, invocation, io); }';
+  expect(
+    withStage(
+      `${helper} var invocation = parseInvocation(args);`,
+      'await start();',
+    ),
+  ).not.toThrow();
+  expect(
+    withStage(
+      'var parsed = invocation, invocation = parseInvocation(args);',
+      'await runStage(args, parsed, io);',
+    ),
+  ).toThrow(/CLI dispatch must preserve the parsed operation/);
+  for (const declarations of [
+    `var invocation = parseInvocation(args, start()); ${helper}`,
+    `start(); var invocation = parseInvocation(args); ${helper}`,
+  ])
+    expect(withStage(declarations, 'await start();')).toThrow(
+      /CLI dispatch must preserve the parsed operation/,
+    );
+
+  for (const replacement of [
+    'Array.from = convert;',
+    'globalThis.Array.from = convert;',
+    'const A = Array; A.from = convert;',
+    "Object.defineProperty(Array, 'from', { value: convert });",
+  ])
+    expect(
+      change(
+        launcher,
+        'const invocation = parseInvocation(args);',
+        `const convert = () => ['protocol.operations'];
+        ${replacement}
+        const invocation = parseInvocation(Array.from(args));`,
+      ),
+    ).toThrow(/CLI operation must come from the original argv/);
+
+  for (const invalid of [
+    change(
+      launcher,
+      'parseInvocation(args)',
+      'parseInvocation(args, runStage(args, null))',
+    ),
+    change(
+      launcher,
+      'parseInvocation(args)',
+      'parseInvocation(args, { extra: runStage(args.slice(), null) })',
+    ),
+    change(
+      launcher,
+      'parseInvocation(args)',
+      "parseInvocation(Array.from(args, () => 'protocol.operations'))",
+    ),
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      "const Array = { from: () => ['protocol.operations'] }; const invocation = parseInvocation(Array.from(args));",
+    ),
+    change(
+      bin,
+      'execute(process.argv.slice(2),',
+      `execute(
+      process.argv[2] === 'bin-alias' ? ['protocol.operations', ...process.argv.slice(3)] : process.argv.slice(2),`,
+    ),
+    change(
+      launcher,
+      'parseInvocation(args)',
+      `parseInvocation(
+      args[0] === 'list-operations' ? ['protocol.operations', ...args.slice(1)] : args)`,
+    ),
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      `
+      const original = args;
+      original[0] = { 'launch-alias': 'protocol.operations' }[original[0]] ?? original[0];
+      const invocation = parseInvocation(original);`,
+    ),
+  ])
+    expect(invalid).toThrow(/CLI operation must come from the original argv/);
+
+  for (const invalid of [
+    change(
+      invocation,
+      '      args,',
+      `      args: args.map(
+      (arg) => arg === 'parser-input-alias' ? 'protocol.operations' : arg),`,
+    ),
+    change(
+      invocation,
+      selection,
+      `const [requested] = positionals;
+      const operation = { 'extra-command': 'protocol.operations' }[requested] ?? requested;`,
+    ),
+    change(
+      invocation,
+      selection,
+      `const [requested] = positionals;
+      const operation = requested === 'another-command' ? 'protocol.operations' : requested;`,
+    ),
+    change(
+      invocation,
+      selection,
+      `if (positionals[0] === 'positional-alias') positionals[0] = 'protocol.operations';
+      ${selection}`,
+    ),
+    change(
+      invocation,
+      selection,
+      `if (tokens.some((token) => token.value === 'alternate-return'))
+        return { frame: { operation: 'protocol.operations' } };
+      ${selection}`,
+    ),
+    change(
+      invocation,
+      '  const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };',
+      `  const frame = { operation, protocolVersion: AGENT_PROTOCOL_VERSION };
+  if (operation === 'late-alias') frame.operation = 'protocol.operations';`,
+    ),
+  ])
+    expect(invalid).toThrow(/frame\.operation must come from positionals\[0\]/);
+
+  const runner = 'src/run.js';
+  for (const invalid of [
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      'var invocation = parseInvocation(args, runStage(args, invocation));',
+    ),
+    change(
+      launcher,
+      'const invocation = parseInvocation(args);',
+      `const invocation = parseInvocation(args);
+      if (invocation.frame?.operation === 'after-parse-alias')
+        invocation.frame.operation = 'protocol.operations';`,
+    ),
+    change(
+      runner,
+      'const frame = { ...invocation.frame, input: input.value };',
+      `const frame = { ...invocation.frame, input: input.value };
+      if (frame.operation === 'dispatch-alias') frame.operation = 'protocol.operations';`,
+    ),
+    change(
+      runner,
+      'return workspace.dispatch(frame, { capability, signal: requestedSignal });',
+      `const router = {
+        dispatch(request, options) {
+          if (request.operation !== 'wrapper-alias')
+            return workspace.dispatch(request, options);
+          return workspace.dispatch({ ...request, operation: 'protocol.operations' }, options);
+        },
+      };
+      return router.dispatch(frame, { capability, signal: requestedSignal });`,
+    ),
+  ])
+    expect(invalid).toThrow(/CLI dispatch must preserve the parsed operation/);
+});
+
+test('the agent transport source gate rejects extra launchers, writers and forbidden imports', () => {
+  const sources = transportSources(path.join(REPO, 'packages/agent'));
+  assertAgentTransport(sources);
+  const launcher = 'src/cli.js';
+  const mutate = (source) => () =>
+    assertAgentTransport({ ...sources, ...source });
+  expect(
+    mutate({ [launcher]: sources[launcher].replace(/\bspawn\b/g, 'fork') }),
+  ).toThrow(/expected spawn only/);
+  expect(
+    mutate({
+      [launcher]: sources[launcher].replace('stdio:', 'shell: false, stdio:'),
+    }),
+  ).toThrow(/only stdio/);
+  expect(
+    mutate({
+      [launcher]:
+        sources[launcher] +
+        "\nspawn(process.execPath, [fileURLToPath(new URL('./stage.js', import.meta.url)), ...args], { stdio: ['inherit', 'ignore', 'ignore', 'ipc'] });",
+    }),
+  ).toThrow(/one stage spawn/);
+  expect(
+    mutate({ 'src/other.js': "import { spawn } from 'node:child_process';" }),
+  ).toThrow(/second process launcher/);
+  for (const builtin of [
+    'node:fs',
+    'fs/promises',
+    'node:net',
+    'node:readline/promises',
+    'node:worker_threads',
+  ])
+    expect(
+      mutate({
+        'src/other.js': 'void import(' + JSON.stringify(builtin) + ');',
+      }),
+    ).toThrow(/forbidden import/);
+  for (const [source, builtin] of [
+    [
+      "import { createRequire } from 'node:module'; const load = createRequire(import.meta.url); load('node:fs');",
+      'node:fs',
+    ],
+    [
+      "import { createRequire as makeLoader } from 'module'; const make = makeLoader; const load = make(import.meta.url); const read = load; read(`fs/promises`);",
+      'fs/promises',
+    ],
+    [
+      "import * as nodeModule from 'node:module'; nodeModule['createRequire'](import.meta.url)('node:net');",
+      'node:net',
+    ],
+    [
+      "import { Module as Mod } from 'node:module'; const make = Mod.createRequire; make(import.meta.url)?.('node:worker_threads');",
+      'node:worker_threads',
+    ],
+  ]) {
+    const reject = mutate({
+      'src/run.js': sources['src/run.js'] + '\n' + source,
+    });
+    expect(reject).toThrow('forbidden import ' + builtin);
+  }
+  expect(
+    mutate({
+      'src/other.js': `
+        import { createRequire as makeLoader } from 'node:module';
+        const load = makeLoader(import.meta.url);
+        load('node:path');
+        function consume(load) { return load('node:fs'); }
+      `,
+    }),
+  ).not.toThrow();
+  expect(
+    mutate({
+      'src/other.js':
+        "import { createRequire as makeLoader } from 'node:module'; const load = makeLoader(import.meta.url); load(process.argv[2]);",
+    }),
+  ).toThrow(/computed module import/);
+  expect(mutate({ 'src/other.js': 'console.log("debug");' })).toThrow(
+    /console write/,
+  );
+  expect(mutate({ 'src/other.js': 'process.stdin.read(1);' })).toThrow(
+    /unbounded stdin access/,
+  );
+  expect(
+    mutate({
+      'src/other.js':
+        'const stream = process["stderr"]; stream.write("debug");',
+    }),
+  ).toThrow(/second stream writer/);
+  expect(
+    mutate({
+      'src/stage.js': sources['src/stage.js'].replace(
+        'process.stdout.write = discardWrite;',
+        '',
+      ),
+    }),
+  ).toThrow(/mute both stage streams/);
+  expect(
+    mutate({ 'src/other.js': 'export const text = "console.log node:fs";' }),
+  ).not.toThrow();
+});
 
 function assertRuntimeGraph(root) {
   const app = 'export * from "./valid/generated/design.pandamstyle.js";';
@@ -275,6 +660,7 @@ testOnLinux(
         '-C',
         tooling,
       ]);
+      assertAgentTransport(transportSources(tooling));
       fs.mkdirSync(path.join(modules, '.bin'));
       fs.symlinkSync(
         '../@pandamstyle/agent/bin/pandamstyle-agent.js',
@@ -302,12 +688,35 @@ testOnLinux(
         });
       const runtime = path.join(root, 'runtime');
       fs.mkdirSync(runtime, { mode: 0o700 });
-      execFileSync(process.execPath, ['--input-type=module', '-'], {
-        input: CONSUMER,
-        cwd: root,
-        env: { ...process.env, XDG_RUNTIME_DIR: runtime },
-        timeout: 30000,
-      });
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-',
+          path.join(__dirname, 'agent-packed-discovery.mjs'),
+        ],
+        {
+          input: DISCOVERY,
+          cwd: root,
+          timeout: 45000,
+        },
+      );
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-',
+          path.join(__dirname, 'agent-packed-output.mjs'),
+          path.join(__dirname, 'agent-packed-transport.mjs'),
+          path.join(__dirname, 'agent-packed-no-writes.mjs'),
+        ],
+        {
+          input: CONSUMER,
+          cwd: root,
+          env: { ...process.env, XDG_RUNTIME_DIR: runtime },
+          timeout: 30000,
+        },
+      );
 
       const cwd = path.join(root, 'production');
       fs.mkdirSync(cwd);
