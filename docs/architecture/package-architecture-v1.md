@@ -1,15 +1,17 @@
 # PandamStyle package architecture v1
 
-Alpha 1 consists of five packages with separate runtime, compiler, and host
-integration responsibilities.
+The release packages have separate runtime, compiler, host integration and agent
+tooling responsibilities. [ADR 0011](adr/0011-agent-tooling-package.md) records
+the agent tooling boundary.
 
-| Package | Responsibility | Runs in |
-| --- | --- | --- |
-| `@pandamstyle/core` | Runtime composition for generated style and theme references | Application runtime |
-| `@pandamstyle/compiler` | Definition loading, Project Service, compilation, diagnostics, generated types, and CLI | Node.js build process |
-| `@pandamstyle/vite` | Vite integration with the compiler service | Vite configuration/build process |
-| `@pandamstyle/next` | Next.js integration with explicit webpack or Turbopack modes | Next.js configuration/build process |
-| `@pandamstyle/rsbuild` | Rsbuild integration with the compiler service | Rsbuild configuration/build process |
+| Package                 | Responsibility                                                                          | Runs in                             |
+| ----------------------- | --------------------------------------------------------------------------------------- | ----------------------------------- |
+| `@pandamstyle/core`     | Runtime composition for generated style and theme references                            | Application runtime                 |
+| `@pandamstyle/compiler` | Definition loading, Project Service, compilation, diagnostics, generated types, and CLI | Node.js build process               |
+| `@pandamstyle/vite`     | Vite integration with the compiler service                                              | Vite configuration/build process    |
+| `@pandamstyle/next`     | Next.js integration with explicit webpack or Turbopack modes                            | Next.js configuration/build process |
+| `@pandamstyle/rsbuild`  | Rsbuild integration with the compiler service                                           | Rsbuild configuration/build process |
+| `@pandamstyle/agent`    | Machine-only agent CLI                                                                  | Node.js tooling process             |
 
 Exact host versions and qualified commands are recorded in the
 [installation contract](../agent-install.md). Package peer ranges describe

@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { prepareRepairEdits } from '../../src/agent/repair/edits.js';
 import {
@@ -12,6 +13,7 @@ import {
   captureCandidateBase,
 } from '../../src/project/candidate/base.js';
 import { hashCandidateBytes } from '../../src/project/candidate/identity.js';
+import { emptyMutation, openAgentProject } from './agent-helpers';
 
 const page = 'src/page.tsx';
 const rootDir = path.resolve('repair-test-fixture');
@@ -21,6 +23,7 @@ const sites = {
   'replace-with-value': 'declaration-value',
   'use-declared-variant-value': 'variant-value',
   'replace-condition': 'condition-key',
+  'use-declared-condition': 'condition-key',
   'use-declared-variant': 'variant-key',
   'use-declared-token': 'token-path',
   'use-declared-slot': 'slot-name',
@@ -305,6 +308,94 @@ test.each([
     );
   },
 );
+
+test('applies every valid choice of a compiler diagnostic at its authored key or value', async () => {
+  const project = await openAgentProject();
+  const file = 'src/repair.js';
+  const header =
+    "import { create, recipes } from '../generated/design.pandamstyle';\n";
+  const check = async (source) => {
+    fs.writeFileSync(project.fixture.src(file), source);
+    await project.session.applyChanges(emptyMutation(await project.revision()));
+    const rev = await project.revision();
+    const { result } = await project.dispatch('check', { rev });
+    return result.document;
+  };
+  try {
+    for (const [text, node, type] of [
+      [
+        "create({ box: { display: { base: 'block', hovr: 'flex' } } })",
+        'hovr',
+        'Identifier',
+      ],
+      [
+        "create({ box: { display: { base: 'block', '_hovr': 'flex' } } })",
+        "'_hovr'",
+        'StringLiteral',
+      ],
+      [
+        "create({ box: { _hovr: { display: 'flex' } } })",
+        '_hovr',
+        'Identifier',
+      ],
+      [
+        "create({ box: { '_hovr': { display: 'flex' } } })",
+        "'_hovr'",
+        'StringLiteral',
+      ],
+      ["recipes.button({ variant: 'bad' })", "'bad'", 'StringLiteral'],
+    ]) {
+      const source = `${header}export const style = ${text};\n`;
+      const { diagnostics } = await check(source);
+      expect(diagnostics).toHaveLength(1);
+      const [{ fixes, candidates, candidatesTotal, identity, revision, role }] =
+        diagnostics;
+      const [{ kind, applicability }] = fixes;
+      expect(applicability).toBe('valid-choice');
+      expect(candidates).toHaveLength(candidatesTotal);
+      expect(candidates.length).toBeGreaterThan(1);
+      const { base, range } = fixture(source, { file });
+      for (const { value } of candidates) {
+        const site = {
+          node: range(node, type),
+          file,
+          kind: sites[kind],
+          sourceDigest: identity.sourceDigest,
+          via: 'direct',
+        };
+        const result = prepareRepairEdits(
+          { ...base, revision },
+          {
+            file,
+            source,
+            role,
+            requests: [{ kind, applicability, value, revision, site }],
+          },
+        );
+        expect(result).toMatchObject({ status: 'prepared' });
+        expect(
+          await check(applyCandidateEdits(source, result.changes[0])),
+        ).toMatchObject({ ok: true, diagnosticsTotal: 0 });
+      }
+    }
+  } finally {
+    await project.close();
+  }
+});
+
+test.each([
+  ['a block value behind a binding', '{ _hovr: shared }', 'hover'],
+  ['an authored block key as the choice', '{ _hovr: { gap: 0 } }', '_hover'],
+  ['an occupied block', '{ _hovr: { gap: 0 }, _hover: { gap: 1 } }', 'hover'],
+])('refuses a condition block rename with %s', (_label, object, value) => {
+  const source = `const x = ${object};`;
+  const { range, request, prepare } = fixture(source);
+  for (const kind of ['use-declared-condition', 'replace-condition'])
+    expectRefused(
+      prepare([request(kind, range('_hovr', 'Identifier'), value)]),
+      'ambiguous-key',
+    );
+});
 
 test('rejects competing edits to one node and duplicate keys created by a batch', () => {
   const source = 'const x = { first: false, second: 2 };';

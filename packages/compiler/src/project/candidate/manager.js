@@ -17,7 +17,7 @@ import {
   captureTargetDataPackages,
   verifyTargetProjection,
 } from '../../targets/resolve.js';
-import { prepareCandidateChanges } from './base.js';
+import { digestCandidateBase, prepareCandidateChanges } from './base.js';
 import { COMPILER_GRAPH_NODE } from './compiler-graph.js';
 import {
   CandidateInputError,
@@ -94,17 +94,22 @@ export function createCandidateManager(jobs, limits) {
     }
   }
 
+  // The base covers private declarations. As in every agent response, a digest
+  // over them keeps its key and has no value; the record retains the exact one.
   function receipt(record) {
     return {
       candidateId: record.id,
       state: record.state,
       base: {
         revision: record.base.revision,
-        designSystem: record.base.designSystem,
-        baseDigest: record.baseDigest,
+        designSystem: {
+          systemId: record.base.designSystem.systemId,
+          registryDigest: null,
+        },
+        baseDigest: null,
       },
       changeHash: record.changeHash,
-      inputDigest: record.inputDigest,
+      inputDigest: null,
       compilerDigest: record.compilerDigest,
       evidenceDigest: record.evidenceDigest ?? null,
       payloadDigest: record.payloadDigest ?? null,
@@ -115,7 +120,6 @@ export function createCandidateManager(jobs, limits) {
     return {
       receipt: receipt(record),
       payload: record.payload ?? null,
-      artifactContents: record.artifactContents ?? null,
       ...(reason == null ? {} : { reason }),
     };
   }
@@ -194,8 +198,8 @@ export function createCandidateManager(jobs, limits) {
           return failed(
             outcome?.value?.reason ?? outcome?.reason ?? 'worker-crashed',
           );
-        const baseDigest = digestCandidateData(base);
         const compilerDigest = graph.graphDigest;
+        const baseDigest = digestCandidateBase(base, compilerDigest);
         const record = {
           id: randomUUID(),
           scope,
@@ -203,11 +207,7 @@ export function createCandidateManager(jobs, limits) {
           baseDigest,
           compilerDigest,
           ...prepared,
-          inputDigest: digestCandidateData([
-            baseDigest,
-            prepared.changeHash,
-            compilerDigest,
-          ]),
+          inputDigest: digestCandidateData([baseDigest, prepared.changeHash]),
         };
         table.set(record.id, record);
         transition(record, 'created');
@@ -270,7 +270,6 @@ export function createCandidateManager(jobs, limits) {
       };
     } else if (reason == null) {
       const { ok, diagnostics, modules, artifacts } = message.probeResult;
-      record.artifactContents = message.probeResult.artifactContents ?? null;
       const { evidenceDigest, unconsumedChanges } = message.projectEvidence;
       record.evidenceDigest = evidenceDigest;
       record.payload = {
@@ -279,7 +278,13 @@ export function createCandidateManager(jobs, limits) {
         unconsumedChanges,
         diagnostics,
         modules,
-        artifacts,
+        // Generated artifacts embed the registry digest, and their size
+        // depends on private declarations.
+        artifacts: artifacts.map(({ kind }) => ({
+          kind,
+          bytes: null,
+          sha256: null,
+        })),
       };
       record.evidence = message.projectEvidence.evidence;
     }
@@ -288,11 +293,7 @@ export function createCandidateManager(jobs, limits) {
       canonicalSize(record.payload) > limits.resultBytes
     ) {
       reason = 'result-limit';
-      record.payload =
-        record.evidence =
-        record.evidenceDigest =
-        record.artifactContents =
-          null;
+      record.payload = record.evidence = record.evidenceDigest = null;
     }
     if (record.payload == null) {
       record.failure = reason;

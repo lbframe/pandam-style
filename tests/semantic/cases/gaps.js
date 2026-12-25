@@ -169,13 +169,13 @@ add(
 add(
   'diagnostics.private-repair',
   'diagnostics',
-  'Private-token repair suggests only public vocabulary and a structured operation',
+  'An unavailable token suggests only public vocabulary and a structured operation',
   page("color:token('colors.ink')"),
-  no('PMS_TOKEN_NOT_PUBLIC', [
+  no('PMS_UNKNOWN_TOKEN', [
     c(
       'protocol/diagnostics/0/repair',
       {
-        kind: 'replace-with-token',
+        kind: 'use-declared-token',
         applicable: true,
         target: { property: 'color' },
         expected: { category: 'colors', visibility: 'public' },

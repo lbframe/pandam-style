@@ -15,16 +15,28 @@ import {
   STAGES,
 } from '../protocol/envelope.js';
 import { DENIAL_REASONS, GRANTS } from './capabilities.js';
+import {
+  CONTEXT_INPUT,
+  CONTEXT_REFERENCE,
+  CONTEXT_SUMMARY,
+} from './context/schema.js';
 import { HANDLERS } from './handlers/index.js';
 import { describeOperation } from './handlers/operations.js';
-import { own, ownIndex, recordInfo } from '../protocol/envelope.js';
+import {
+  canonicalJson,
+  own,
+  ownIndex,
+  recordInfo,
+} from '../protocol/envelope.js';
 import { compileSchema, maxJsonBytes } from './schema.js';
 import {
   AGENT_PAGE,
   AUDIT_ARTIFACT,
+  AUDIT_ARTIFACT_EVIDENCE,
   AUDIT_OUTPUT,
   AUDIT_RECEIPT,
   CANONICAL_AUDIT,
+  CANONICAL_AUDIT_EVIDENCE,
   arr,
   bool,
   BOUNDS,
@@ -42,11 +54,15 @@ import {
   obj,
   oneOf,
   PAGE_INPUT,
+  QUERY_SELECTORS,
+  QUERY_SUMMARY,
   RECORD,
   RECORD_ADDRESS,
   REVISION_INPUT,
   REVISION_OUTPUT,
   str,
+  USAGE_COVERAGE,
+  USAGE_STATE,
   V1_DOCUMENT,
   VIEWS,
   WITHHELD,
@@ -269,6 +285,18 @@ const DESIGN_SYSTEM_UNAVAILABLE = contract(
   ['precondition:design-system-current'],
 );
 
+const QUERY_INPUT_ERRORS = contract(
+  'invalid-input',
+  AgentCodes.INVALID_REQUEST,
+  ['too-many-terms', 'ill-formed-text', 'text-not-normalized', 'invalid-kinds'],
+);
+
+const USAGE_UNAVAILABLE = contract(
+  'constraint-violation',
+  Codes.INVALID_REVISION,
+  ['usage-unavailable'],
+);
+
 const SESSION_INITIALIZED = {
   id: 'session-initialized',
   outcome: 'invalid-input',
@@ -438,10 +466,10 @@ const candidateReceipt = obj({
   base: obj({
     revision: REVISION_OUTPUT,
     designSystem: DESIGN_SYSTEM_OUTPUT,
-    baseDigest: candidateDigest,
+    baseDigest: nullable(candidateDigest),
   }),
   changeHash: candidateDigest,
-  inputDigest: candidateDigest,
+  inputDigest: nullable(candidateDigest),
   compilerDigest: candidateDigest,
   evidenceDigest: nullable(candidateDigest),
   payloadDigest: nullable(candidateDigest),
@@ -455,8 +483,6 @@ const candidateFailure = [
     'invalid-change-path',
     'invalid-edits',
     'no-result',
-    'artifact-bytes-unavailable',
-    'invalid-artifact-selector',
     'index-out-of-range',
   ]),
   contract('stale-revision', Codes.STALE_REVISION, [
@@ -523,22 +549,6 @@ const candidateStatus = obj(
   },
   ['receipt', 'failure', 'verdict', 'counts'],
 );
-const candidateReadStatus = obj(
-  {
-    ...candidateStatus.properties,
-    artifactChunk: obj({
-      encoding: constant('base64'),
-      chunk: { type: 'string', format: 'chunk' },
-      offset: int(0),
-      returned: int(0),
-      nextOffset: nullable(int(0)),
-      encodedBytes: int(0),
-      bytes: int(0),
-      sha256: { type: 'string', format: 'sha256' },
-    }),
-  },
-  candidateStatus.required,
-);
 const candidateEffect = (detail) => ({ kind: 'candidate-state', detail });
 const CANDIDATE_OPERATIONS = [
   sessionEntry({
@@ -586,7 +596,7 @@ const CANDIDATE_OPERATIONS = [
       summary: {
         check:
           'Runs the canonical compiler in the sealed candidate worker and records a revision-bound verdict.',
-        read: 'Reads a candidate receipt, pages diagnostics or digests, or slices a retained artifact by index. Offsets count base64 characters. Join chunks before decoding and verify the decoded byte count and digest.',
+        read: 'Reads a candidate receipt and pages its retained diagnostics, module digests or artifact kinds. Digests over private declarations are null.',
         cancel: 'Stops an in-flight candidate check and waits for worker exit.',
         discard: 'Stops and forgets a candidate and its retained result.',
       }[action],
@@ -619,7 +629,6 @@ const CANDIDATE_OPERATIONS = [
               'undeclared',
             ]),
             page: PAGE_INPUT,
-            artifact: obj({ index: int(0), page: CHUNK_PAGE_INPUT }),
           },
           ['candidateId', 'part'],
         ),
@@ -628,7 +637,7 @@ const CANDIDATE_OPERATIONS = [
       }[action],
       output: {
         check: candidateStatus,
-        read: candidateReadStatus,
+        read: candidateStatus,
         cancel: obj({ state: candidateState }),
         discard: obj({ discarded: constant(true) }),
       }[action],
@@ -714,6 +723,12 @@ const ENTRIES = [
       contract('invalid-input', AgentCodes.UNKNOWN_OPERATION, [
         'unknown-operation',
       ]),
+      // Local registry reads are non-cancellable. An attached workspace
+      // instead forwards this request under the bridge's transport rules.
+      contract('cancelled', AgentCodes.CANCELLED, ['before-start']),
+      contract('denied-access', AgentCodes.ACCESS_DENIED, DENIAL_REASONS),
+      contract('owner-required', AgentCodes.OWNER_REQUIRED, ['owner-closed']),
+      contract('internal-error', AgentCodes.INTERNAL, ['owner-protocol-error']),
     ],
     retry: SAFE,
   }),
@@ -761,7 +776,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      "Pages the public candidate domain of one token category from the current revision's own design system. The category is selected by its index in the revision's category enumeration, by name, or from a diagnostic's expected category.",
+      "Pages a current diagnostic's substitution or discovery domain, or a token category selected by index, name or a diagnostic's expected category.",
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
@@ -789,6 +804,49 @@ const ENTRIES = [
     retry: SAFE,
   }),
   sessionEntry({
+    name: 'diagnostics.compare',
+    status: 'implemented',
+    owner: 'AG-06.1',
+    summary:
+      'Compares a caller baseline to the validated current revision using compiler evidence.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'computes' }],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        baseline: obj({
+          origin: REVISION_INPUT,
+          entries: arr(
+            obj({
+              id: { type: 'string', format: 'sha256' },
+              site: { type: 'string', format: 'sha256' },
+              code: str(96),
+              rule: str(128),
+              anchor: enumOf(['structural', 'position', 'private-entity']),
+              scope: obj({
+                kind: constant('file'),
+                file: str(1024, { minLength: 1 }),
+              }),
+              sourceDigest: nullable({ type: 'string', format: 'sha256' }),
+            }),
+            256,
+          ),
+        }),
+        page: PAGE_INPUT,
+      },
+      ['rev', 'baseline'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      from: REVISION_INPUT,
+      to: REVISION_OUTPUT,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
+    retry: SAFE,
+  }),
+  sessionEntry({
     name: 'diagnostics.affected',
     status: 'implemented',
     owner: 'AG-01.1',
@@ -808,7 +866,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      'Reads one record in byte chunks of its canonical serialization (JSON, non-ASCII escaped), addressed by integers at the current revision, or a bootstrap failure diagnostic (rev null).',
+      'Reads one compiler record in byte chunks of its canonical serialization (JSON, non-ASCII escaped). Use a record address at the current revision or a bootstrap diagnostic address with rev null.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     effects: [{ kind: 'computes' }],
     input: obj({
@@ -829,6 +887,8 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
+      QUERY_INPUT_ERRORS,
+      USAGE_UNAVAILABLE,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'index-out-of-range',
         'no-candidate-domain',
@@ -909,10 +969,10 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'query',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-04.1 #19',
     summary:
-      "Ranks the current revision's design-system entities against a short text, with an explanation per match.",
+      'Discovers consumer vocabulary at the current revision using exact filters and lexical terms, with compatibility, match reasons and declared suggestions.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
@@ -921,25 +981,53 @@ const ENTRIES = [
     input: obj(
       {
         rev: REVISION_INPUT,
-        text: str(256, { minLength: 1 }),
-        kinds: arr(
-          enumOf([
-            'token',
-            'recipe',
-            'slot',
-            'variant',
-            'pattern',
-            'condition',
-            'theme',
-          ]),
-          7,
-        ),
+        ...QUERY_SELECTORS,
         page: PAGE_INPUT,
       },
-      ['rev', 'text'],
+      ['rev'],
     ),
-    output: obj({ page: AGENT_PAGE }),
-    errors: [...REVISION_IDENTITY_ERRORS, DESIGN_SYSTEM_UNAVAILABLE],
+    output: obj({ page: AGENT_PAGE, summary: QUERY_SUMMARY }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      QUERY_INPUT_ERRORS,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'query.usages',
+    status: 'implemented',
+    owner: 'AG-04.1 #19',
+    summary:
+      'Pages the files observed using one consumer entity in the validated current revision, with the usage state and analysis coverage.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+      { id: 'revision-validated', outcome: 'invalid-input' },
+    ],
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj(
+      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      ['rev', 'entity'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      entityIndex: int(0),
+      support: enumOf(['file', 'unsupported']),
+      state: USAGE_STATE,
+      coverage: USAGE_COVERAGE,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      NOT_VALIDATED,
+      USAGE_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-entity']),
+    ],
     retry: SAFE,
   }),
   sessionEntry({
@@ -975,56 +1063,83 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'context',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-05.1 #20',
     summary:
-      'Assembles a byte-budgeted context for a task over files and entities, with references and an explicit omitted list.',
+      'Returns revision-bound consumer contracts for explicit entities, observed imports and file usage, and lexical objectives, with exact budgets and explicit essential coverage. Examples can include inferred conventions.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    effects: [
-      { kind: 'reads-registry' },
-      { kind: 'reads-sources' },
-      { kind: 'computes' },
+    preconditions: [
+      { id: 'design-system-current', outcome: 'constraint-violation' },
     ],
-    input: obj({
-      rev: REVISION_INPUT,
-      task: obj(
-        {
-          files: arr({ type: 'string', format: 'project-relative-path' }, 64),
-          entities: arr(str(1024), 64),
-        },
-        [],
-      ),
-      budgetBytes: int(1024, 2097152),
-    }),
-    output: obj({ page: AGENT_PAGE, omitted: int(0) }),
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: CONTEXT_INPUT,
+    reference: CONTEXT_REFERENCE,
+    output: obj({ page: AGENT_PAGE, summary: CONTEXT_SUMMARY }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
     errors: [
       ...REVISION_IDENTITY_ERRORS,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      NOT_VALIDATED,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
-        'budget-too-small',
+        'empty-task',
+        'index-out-of-range',
+        'invalid-region',
+        'too-many-terms',
+        'ill-formed-text',
+        'text-not-normalized',
       ]),
     ],
     retry: SAFE,
   }),
   sessionEntry({
     name: 'impact',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-09.1 #27',
     summary:
-      'Pages the usages and consequences of changing the named entities.',
+      'Pages direct compiler-resolved source sites for one shared entity, with revision-bound coverage limits.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [
       { kind: 'reads-registry' },
       { kind: 'reads-sources' },
       { kind: 'computes' },
     ],
     input: obj(
-      { rev: REVISION_INPUT, entities: arr(str(1024), 64), page: PAGE_INPUT },
-      ['rev', 'entities'],
+      { rev: REVISION_INPUT, entity: ENTITY_SELECTOR, page: PAGE_INPUT },
+      ['rev', 'entity'],
     ),
-    output: obj({ page: AGENT_PAGE }),
+    output: obj({
+      page: AGENT_PAGE,
+      entityIndex: int(0),
+      entityDigest: { type: 'string', format: 'sha256' },
+      origin: enumOf(['definition', 'compiler']),
+      scope: constant('direct-compiler-sites'),
+      completeness: enumOf(['complete', 'partial', 'unknown']),
+      limitations: arr(
+        enumOf([
+          'untracked-entity-kind',
+          'analysis-not-run',
+          'closure-incomplete',
+          'files-not-analysed',
+          'failed-files',
+          'unmapped-sites',
+          'unresolved-references',
+        ]),
+        7,
+      ),
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
     errors: [
       ...REVISION_IDENTITY_ERRORS,
-      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-entity']),
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-entity',
+        'index-out-of-range',
+      ]),
     ],
     retry: SAFE,
   }),
@@ -1181,6 +1296,7 @@ const ENTRIES = [
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
         'binding',
         'anchoring-unavailable',
+        'compiler-version-mismatch',
       ]),
       // The bootstrap of the session it creates (AG-01.1 §3.7).
       contract('constraint-violation', null, ['validation-errors']),
@@ -1325,7 +1441,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.2 #9',
     summary:
-      "Verifies both coverage audit locations of the validated current revision, in the generation and in the audit directory, against the canonical document by bytes: fresh, stale, missing or unreadable, with a reason. Never parses or returns a file's content.",
+      'Consults both coverage audit locations of the validated current revision. Refuses the whole result when either location requires private evidence. Use audit.read.evidence for a per-location result.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
     effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
@@ -1333,6 +1449,29 @@ const ENTRIES = [
     output: obj({
       canonical: CANONICAL_AUDIT,
       artifacts: arr(AUDIT_ARTIFACT, 2),
+    }),
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'private-evidence',
+      ]),
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.read.evidence',
+    status: 'implemented',
+    owner: 'AG-06.1 #22',
+    summary:
+      'Consults the two anchored coverage audit locations. Reports public filesystem facts and revision-invalid. When confirming freshness needs private evidence, the location is indeterminate.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT }),
+    output: obj({
+      canonical: CANONICAL_AUDIT_EVIDENCE,
+      artifacts: arr(AUDIT_ARTIFACT_EVIDENCE, 2),
     }),
     errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
     retry: SAFE,
@@ -1342,7 +1481,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.2 #9',
     summary:
-      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and the canonical document digest at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
+      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and public canonical metadata at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
     effects: [{ kind: 'computes' }],
@@ -1519,6 +1658,10 @@ const REFERENCE_TARGETS = [
   'candidate.read',
   'check',
   'describe',
+  'query',
+  'query.usages',
+  'context',
+  'impact',
   'audit.compute',
   'diagnostics.candidates',
   'diagnostics.affected',
@@ -1538,10 +1681,15 @@ const REFERENCE = oneOf(
     obj({
       operation: constant(name),
       view: enumOf(VIEWS),
-      input: ENTRIES.find((entry) => entry.name === name).input,
+      input: referenceInput(name),
     }),
   ),
 );
+
+function referenceInput(name) {
+  const { input, reference } = ENTRIES.find((entry) => entry.name === name);
+  return reference ?? input;
+}
 
 /**
  * The envelope as an output schema. Every frame component is bounded here;
@@ -1635,6 +1783,38 @@ const ENTRY_KEYS = [
   'retry',
 ];
 
+// Reference schemas may remove alternatives inside closed objects and arrays.
+// All other constraints must be identical to those of the target input.
+function referenceSubset(reference, input) {
+  if (input.oneOf !== undefined) {
+    return (reference.oneOf ?? [reference]).every((branch) =>
+      input.oneOf.some((candidate) => referenceSubset(branch, candidate)),
+    );
+  }
+  const { items, properties, ...bounds } = reference;
+  const {
+    items: inputItems,
+    properties: inputProperties,
+    ...inputBounds
+  } = input;
+  if (canonicalJson(bounds) !== canonicalJson(inputBounds)) return false;
+  if (
+    (items === undefined) !== (inputItems === undefined) ||
+    (items !== undefined && !referenceSubset(items, inputItems))
+  )
+    return false;
+  if (properties === undefined) return inputProperties === undefined;
+  return (
+    inputProperties !== undefined &&
+    Object.keys(properties).length === Object.keys(inputProperties).length &&
+    Object.entries(properties).every(
+      ([name, schema]) =>
+        Object.hasOwn(inputProperties, name) &&
+        referenceSubset(schema, inputProperties[name]),
+    )
+  );
+}
+
 /** `grant`: the one other grant a conditional effect needs (rule 3). */
 const EFFECT_KEYS = Object.freeze(['kind', 'detail', 'grant']);
 
@@ -1655,7 +1835,8 @@ function sameContract(declared, required) {
 function checkEntry(entry, handlers) {
   const name = typeof entry?.name === 'string' ? entry.name : '<unnamed>';
   for (const key of Object.keys(entry)) {
-    if (!ENTRY_KEYS.includes(key)) refuse(name, `field ${key} is closed`);
+    if (!ENTRY_KEYS.includes(key) && key !== 'reference')
+      refuse(name, `field ${key} is closed`);
   }
   for (const key of ENTRY_KEYS) {
     if (!(key in entry)) refuse(name, `field ${key} is required`);
@@ -1735,6 +1916,11 @@ function checkEntry(entry, handlers) {
   // revision where the operation needs one.
   compileSchema(entry.input, 'input', [name, 'input']);
   compileSchema(entry.output, 'output', [name, 'output']);
+  if (Object.hasOwn(entry, 'reference')) {
+    compileSchema(entry.reference, 'input', [name, 'reference']);
+    if (!referenceSubset(entry.reference, entry.input))
+      refuse(name, 'reference must be a subset of input');
+  }
   if (entry.input.type !== 'object') refuse(name, 'input must be an object');
   if (entry.output.type !== 'object') refuse(name, 'output must be an object');
   const inputFields = Object.keys(entry.input.properties ?? {});

@@ -11,6 +11,7 @@ import path from 'node:path';
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
 import { Worker } from 'node:worker_threads';
 import { setTimeout as delay } from 'node:timers/promises';
+import { token } from '../../src/design-system/tokens/ref.js';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { observe, sha256 } from './agent-audit-support.js';
 import {
@@ -62,9 +63,13 @@ async function create(dispatch, rev, changes) {
     result: {
       receipt: {
         state: 'created',
-        base: { revision: rev },
+        base: {
+          revision: rev,
+          designSystem: { registryDigest: null },
+          baseDigest: null,
+        },
         compilerDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
-        inputDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+        inputDigest: null,
       },
     },
   });
@@ -336,35 +341,228 @@ qualifiedTest(
 );
 
 qualifiedTest(
-  'a tight result budget keeps artifact digests readable when bytes are dropped',
+  'a cold check refuses a missing or retyped ancestor of an unimported base file',
   async () => {
-    const project = await openAgentProject();
-    const { dispatch } = await bind(project, { resultBytes: 16_384 });
-    const rev = await project.revision();
+    const source = 'src/r2-directory/unimported.js';
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        const file = fixture.src(source);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, 'export const witness = true;\n');
+      },
+    });
+    const directory = path.dirname(project.fixture.src(source));
+    const parked = path.join(project.fixture.project, 'parked-r2-directory');
+    const replies = [];
+    class ObservedWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project')
+          this.once('message', (message) => replies.push(message));
+      }
+    }
     try {
-      await project.session.validate(rev);
-      const candidate = await create(dispatch, rev, [sourceEdit(project)]);
-      expect(await dispatch('check', candidate)).toMatchObject({
+      await ownerHooks(project).ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+      );
+      const { dispatch } = await bind(project);
+      const rev = await project.revision();
+      expect(await project.session.validate(rev)).toMatchObject({ ok: true });
+      const edits = [sourceEdit(project)];
+      const intact = await create(dispatch, rev, edits);
+      expect(await dispatch('check', intact)).toMatchObject({
         outcome: 'success',
+        result: { verdict: { complete: true } },
       });
-      const selector = { candidateId: candidate.candidateId, part: 'artifact' };
-      const metadata = await dispatch('read', selector);
-      expect(metadata.result.records[0]).toMatchObject({
-        sha256: expect.any(String),
-        bytes: expect.any(Number),
-      });
-      expect(
-        await dispatch('read', {
-          ...selector,
-          artifact: { index: 0, page: { offset: 0, limit: 32 } },
-        }),
-      ).toMatchObject({
-        outcome: 'invalid-input',
-        failure: { reason: 'artifact-bytes-unavailable' },
-      });
+      expect(replies[0].projectEvidence.evidence.facts).toHaveProperty([
+        source,
+      ]);
+      for (const replacement of ['missing', 'file']) {
+        const candidate = await create(dispatch, rev, edits);
+        fs.renameSync(directory, parked);
+        try {
+          if (replacement === 'file') fs.writeFileSync(directory, '// decoy\n');
+          expect(await dispatch('check', candidate)).toMatchObject({
+            outcome: 'stale-revision',
+            failure: { reason: 'base-diverged' },
+            result: { receipt: { state: 'stale' }, verdict: null },
+          });
+          expect(replies.at(-1)).toMatchObject({
+            ok: false,
+            reason: 'base-diverged',
+            paths: [source],
+          });
+          expect(await project.revision()).toEqual(rev);
+        } finally {
+          if (fs.existsSync(directory)) fs.unlinkSync(directory);
+          fs.renameSync(parked, directory);
+        }
+      }
+      expect(replies).toHaveLength(3);
     } finally {
       await project.close();
     }
+  },
+);
+
+// Runs every candidate operation, with its refusals, on one definition.
+async function candidateTranscript(edit) {
+  const project = await openAgentProject();
+  const { session } = project;
+  const workerMessages = [];
+  class ObservedWorker extends Worker {
+    constructor(entry, options) {
+      super(entry, options);
+      if (options.workerData.probe?.mode === 'project')
+        this.once('message', (message) => workerMessages.push(message));
+    }
+  }
+  const responses = [];
+  try {
+    await ownerHooks(project).ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+    );
+    const { dispatch } = await bind(project, { capacity: 2 });
+    const definition = project.definition();
+    edit(definition);
+    const { revision } = await session.applyChanges({
+      ...emptyMutation(await project.revision()),
+      definition,
+    });
+    expect(await session.validate(revision)).toMatchObject({ ok: true });
+    const base = await ownerHooks(project).candidateBase(revision);
+    const send = async (action, input) => {
+      const response = await dispatch(action, input);
+      responses.push(response);
+      return response;
+    };
+    const start = async (text) => {
+      const created = await send('create', {
+        rev: revision,
+        changes: [sourceEdit(project, text)],
+      });
+      expect(created.outcome).toBe('success');
+      const { candidateId, changeHash } = created.result.receipt;
+      return { candidateId, changeHash };
+    };
+    const parts = async ({ candidateId }) => {
+      for (const part of [
+        'summary',
+        'diagnostics',
+        'modules',
+        'artifact',
+        'unconsumedChanges',
+        'undeclared',
+      ])
+        expect(await send('read', { candidateId, part })).toMatchObject({
+          outcome: 'success',
+        });
+    };
+    const valid = await start('spacing.md');
+    await send('read', { candidateId: valid.candidateId, part: 'artifact' });
+    await send('check', { ...valid, changeHash: '0'.repeat(64) });
+    expect(await send('check', valid)).toMatchObject({ outcome: 'success' });
+    await parts(valid);
+    await send('check', valid);
+    // A guessed private id gets the answer of an unknown one.
+    const guessed = await start('spacing.candidateProbe');
+    expect(await send('check', guessed)).toMatchObject({
+      failure: { reason: 'candidate-invalid' },
+    });
+    await parts(guessed);
+    await send('create', {
+      rev: revision,
+      changes: [sourceEdit(project, 'spacing.lg')],
+    });
+    await send('cancel', { candidateId: guessed.candidateId });
+    await send('discard', { candidateId: guessed.candidateId });
+    await send('read', { candidateId: guessed.candidateId, part: 'summary' });
+    const diverged = await start('spacing.lg');
+    const dependency = project.fixture.src('src/barrel.js');
+    const original = fs.readFileSync(dependency, 'utf8');
+    fs.writeFileSync(dependency, original + '\nexport const other = true;');
+    try {
+      expect(await send('check', diverged)).toMatchObject({
+        failure: { reason: 'base-diverged' },
+      });
+    } finally {
+      fs.writeFileSync(dependency, original);
+    }
+    // Name the per-run identities, and nothing else, by their position.
+    let transcript = JSON.stringify(responses, null, 1);
+    for (const [index, id] of [
+      revision.sessionId,
+      revision.projectId,
+      ...[valid, guessed, diverged].map(({ candidateId }) => candidateId),
+    ].entries())
+      transcript = transcript.replaceAll(
+        JSON.stringify(id),
+        JSON.stringify(`identity-${index}`),
+      );
+    return {
+      transcript,
+      registryDigest: base.designSystem.registryDigest,
+      definitionVersion: base.definitionVersion,
+      artifacts: workerMessages[0].probeResult.artifacts,
+    };
+  } finally {
+    await project.close();
+  }
+}
+
+qualifiedTest(
+  'candidate responses and logs do not depend on private declarations',
+  async () => {
+    const written = [];
+    const capture = (text) => {
+      written.push(String(text));
+      return true;
+    };
+    const spies = [
+      ...['log', 'info', 'warn', 'error', 'debug'].map((name) =>
+        jest.spyOn(console, name).mockImplementation(capture),
+      ),
+      ...[process.stdout, process.stderr].map((stream) =>
+        jest.spyOn(stream, 'write').mockImplementation(capture),
+      ),
+    ];
+    let first;
+    let second;
+    try {
+      first = await candidateTranscript(() => {});
+      second = await candidateTranscript((definition) => {
+        definition.tokens.spacing.candidateProbe = {
+          value: '7319px',
+          visibility: 'private',
+        };
+        definition.recipes.candidateProbe = {
+          base: { padding: token('spacing.candidateProbe') },
+          visibility: 'private',
+        };
+      });
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    // The exact values differ, so a served one would break the equality.
+    expect(second.registryDigest).not.toBe(first.registryDigest);
+    expect(second.definitionVersion).not.toBe(first.definitionVersion);
+    const kinds = ({ artifacts }) => artifacts.map(({ kind }) => kind);
+    expect(kinds(second)).toEqual(kinds(first));
+    for (const field of ['bytes', 'sha256'])
+      expect(
+        second.artifacts.some(
+          (artifact, index) =>
+            artifact[field] !== first.artifacts[index][field],
+        ),
+      ).toBe(true);
+    expect(second.transcript).toBe(first.transcript);
+    expect(written).toEqual([]);
+    for (const { transcript, artifacts, ...digests } of [first, second])
+      for (const value of [
+        ...Object.values(digests),
+        ...artifacts.map(({ sha256: digest }) => digest),
+      ])
+        expect(transcript).not.toContain(value);
   },
 );
 
@@ -548,10 +746,17 @@ qualifiedTest(
       const idleMs = 1000;
       const limits = { concurrency: 2, capacity: 2, idleMs };
       const workers = [];
+      const artifacts = [];
+      const exited = new Set();
       class ObservedWorker extends Worker {
-        constructor(...args) {
-          super(...args);
+        constructor(entry, options) {
+          super(entry, options);
           workers.push(this);
+          this.once('exit', () => exited.add(this));
+          if (options.workerData.probe?.mode === 'project')
+            this.once('message', (message) =>
+              artifacts.push(message.probeResult.artifacts),
+            );
         }
       }
       const loop = monitorEventLoopDelay({ resolution: 10 });
@@ -576,7 +781,10 @@ qualifiedTest(
         const declareStart = performance.now();
         const first = await create(dispatch, rev, [edit]);
         const coldCreateMs = performance.now() - declareStart;
+        expect(workers).toHaveLength(1);
+        expect(exited.has(workers[0])).toBe(true);
         const second = await create(dispatch, rev, [edit]);
+        expect(workers).toHaveLength(1);
         expect(
           await dispatch('create', { rev, changes: [edit] }),
         ).toMatchObject({
@@ -584,8 +792,13 @@ qualifiedTest(
         });
         loop.enable();
         const start = performance.now();
-        const firstCheck = dispatch('check', first);
-        const secondCheck = dispatch('check', second);
+        const check = (candidate, workerIndex) =>
+          dispatch('check', candidate).then((response) => {
+            expect(exited.has(workers[workerIndex])).toBe(true);
+            return response;
+          });
+        const firstCheck = check(first, 1);
+        const secondCheck = check(second, 2);
         const ownerStart = performance.now();
         expect(await project.revision()).toEqual(rev);
         const ownerReadMs = performance.now() - ownerStart;
@@ -601,12 +814,27 @@ qualifiedTest(
         expect(checked[0].result.receipt.payloadDigest).toBe(
           checked[1].result.receipt.payloadDigest,
         );
+        // The payload serves null for the artifacts. Compare the exact values
+        // that each worker sent to the owner.
+        expect(artifacts).toHaveLength(2);
+        expect(artifacts[0]).toHaveLength(5);
+        for (const artifact of artifacts[0])
+          expect(artifact).toEqual({
+            kind: expect.any(String),
+            bytes: expect.any(Number),
+            sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+          });
+        expect(artifacts[1]).toEqual(artifacts[0]);
+        expect(checked[0].result.receipt.compilerDigest).toBe(
+          checked[1].result.receipt.compilerDigest,
+        );
         await delay(idleMs + 100);
         for (const { candidateId } of [first, second])
           expect(
             await dispatch('read', { candidateId, part: 'summary' }),
           ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
         await create(dispatch, rev, [edit]);
+        expect(workers).toHaveLength(3);
         if (process.env.PMS_MEASURE_CANDIDATES === '1') {
           console.log(
             'candidate load',
@@ -689,48 +917,20 @@ qualifiedTest(
         part: 'artifact',
       });
       expect(artifacts.result.records).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ kind: 'css', sha256: expect.any(String) }),
-        ]),
+        expect.arrayContaining([{ kind: 'css', bytes: null, sha256: null }]),
       );
-      const index = artifacts.result.records.findIndex(
-        ({ kind }) => kind === 'css',
-      );
-      const expected = artifacts.result.records[index];
-      let input = {
-        candidateId: good.candidateId,
-        part: 'artifact',
-        artifact: { index, page: { offset: 0, limit: 251 } },
-      };
-      const chunks = [];
-      let offset = 0;
-      do {
-        const reply = await dispatch('read', input);
-        expect(reply.outcome).toBe('success');
-        const slice = reply.result.artifactChunk;
-        expect(slice).toMatchObject({
-          encoding: 'base64',
-          offset,
-          bytes: expected.bytes,
-          sha256: expected.sha256,
-        });
-        expect(slice.chunk.length).toBe(slice.returned);
-        expect(slice.returned).toBeGreaterThan(0);
-        chunks.push(slice.chunk);
-        offset += slice.returned;
-        expect(slice.nextOffset).toBe(
-          offset === slice.encodedBytes ? null : offset,
-        );
-        input = reply.references[0]?.input;
-      } while (input != null);
-      const decoded = Buffer.from(chunks.join(''), 'base64');
-      expect(decoded.length).toBe(expected.bytes);
-      expect(sha256(decoded)).toBe(expected.sha256);
+      // No selector reaches the artifact bytes.
+      expect(
+        await dispatch('read', {
+          candidateId: good.candidateId,
+          part: 'artifact',
+          artifact: { index: 0, page: { offset: 0, limit: 32 } },
+        }),
+      ).toMatchObject({ outcome: 'invalid-input', result: null });
       expect(
         await project.dispatch('candidate.read', {
           candidateId: good.candidateId,
           part: 'artifact',
-          artifact: { index, page: { offset: 0, limit: 251 } },
         }),
       ).toMatchObject({ outcome: 'denied-access' });
       expect(await dispatch('check', good)).toMatchObject({
@@ -823,7 +1023,6 @@ qualifiedTest(
         await dispatch('read', {
           candidateId: good.candidateId,
           part: 'artifact',
-          artifact: { index, page: { offset: 0, limit: 251 } },
         }),
       ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
       expect((await project.session.commitPrepared(ticket)).revision).toEqual(
@@ -907,17 +1106,13 @@ qualifiedTest(
   'server budgets and owner shutdown bound candidate jobs and retained handles',
   async () => {
     const project = await openAgentProject();
-    const { dispatch } = await bind(project, { capacity: 1 });
+    const { dispatch } = await bind(project, { capacity: 2 });
     const rev = await project.revision();
     try {
       await project.session.validate(rev);
-      const edit = sourceEdit(project);
-      const first = await create(dispatch, rev, [edit]);
-      expect(await dispatch('create', { rev, changes: [edit] })).toMatchObject({
-        outcome: 'limit-exceeded',
-        failure: { reason: 'candidate-capacity', retry: 'same-request' },
-      });
-      const outsider = await bind(project);
+      const changes = [sourceEdit(project)];
+      const first = await create(dispatch, rev, changes);
+      const outsider = await bind(project, { capacity: 4 });
       expect(
         await outsider.dispatch('read', {
           candidateId: first.candidateId,
@@ -926,6 +1121,13 @@ qualifiedTest(
       ).toMatchObject({
         failure: { reason: 'unknown-candidate' },
       });
+      await create(outsider.dispatch, rev, changes);
+      expect(await outsider.dispatch('create', { rev, changes })).toMatchObject(
+        {
+          outcome: 'limit-exceeded',
+          failure: { reason: 'candidate-capacity', retry: 'same-request' },
+        },
+      );
       await outsider.dispose();
       const pending = dispatch('check', first);
       expect(
@@ -948,14 +1150,18 @@ qualifiedTest(
 );
 
 qualifiedTest(
-  'a timed-out declaration releases the slot and creates no handle',
+  'rebinding applies the new worker timeout and timed-out declarations release their slot',
   async () => {
     const project = await openAgentProject();
-    const { dispatch } = await bind(project, { capacity: 1, timeoutMs: 1 });
     const rev = await project.revision();
     try {
       await project.session.validate(rev);
       const changes = [sourceEdit(project)];
+      const first = await bind(project);
+      await create(first.dispatch, rev, changes);
+      await first.dispose();
+
+      const { dispatch } = await bind(project, { capacity: 1, timeoutMs: 1 });
       for (let attempt = 0; attempt < 2; attempt++) {
         expect(await dispatch('create', { rev, changes })).toMatchObject({
           outcome: 'limit-exceeded',

@@ -86,11 +86,7 @@ try {
     const loaded = loadEntry(entry);
     if (capture != null && workerData.declare === true) loaded.declare();
     if (probe !== undefined)
-      probeResult = loaded.qualify(
-        probe,
-        project?.readSource,
-        workerData.resultBytes,
-      );
+      probeResult = loaded.qualify(probe, project?.readSource);
   } finally {
     // An optional dependency may have caught a hook failure.
     hooks.assertIdentity();
@@ -107,11 +103,8 @@ try {
     if (
       workerData.resultBytes != null &&
       canonicalSize(message) > workerData.resultBytes
-    ) {
-      delete probeResult?.artifactContents;
-      if (canonicalSize(message) > workerData.resultBytes)
-        throw new CandidateInputError('result-limit');
-    }
+    )
+      throw new CandidateInputError('result-limit');
     parentPort.postMessage(message);
   } else if (capture != null) {
     parentPort.postMessage({

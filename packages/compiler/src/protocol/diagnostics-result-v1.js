@@ -6,6 +6,7 @@
  */
 
 import path from 'node:path';
+import { actionableDiagnostic } from './diagnostic-contracts.js';
 
 export const DIAGNOSTICS_RESULT_KIND = 'pandamstyle-diagnostics-result';
 export const DIAGNOSTICS_RESULT_SCHEMA_VERSION = 1;
@@ -63,25 +64,6 @@ function normalizeContext(value, rootDir, key = null) {
 
 function repairOf(diagnostic, expected) {
   const context = diagnostic?.context ?? {};
-  if (
-    ['PMS_UNKNOWN_PATTERN', 'PMS_INVALID_PATTERN_PARAMETER'].includes(
-      diagnostic?.code,
-    )
-  ) {
-    return {
-      kind:
-        diagnostic.code === 'PMS_UNKNOWN_PATTERN'
-          ? 'use-declared-pattern'
-          : 'use-pattern-parameter-domain',
-      applicable: true,
-      target: {
-        patternId: context.patternId ?? null,
-        parameter: context.parameter ?? null,
-      },
-      expected,
-      reason: null,
-    };
-  }
   if (diagnostic?.code === 'PMS_TOKEN_NOT_PUBLIC') {
     return {
       kind: 'replace-with-token',
@@ -100,8 +82,11 @@ function repairOf(diagnostic, expected) {
   const repairExpected = repair?.expected ?? expected;
   return {
     kind:
-      diagnostic?.code === 'PMS_FORBIDDEN_VALUE'
-        ? 'replace-with-token'
+      diagnostic?.code === 'PMS_FORBIDDEN_VALUE' &&
+      repair?.reason !== 'requires-design-system-role'
+        ? diagnostic.rule === 'structural-domain'
+          ? 'replace-with-value'
+          : 'replace-with-token'
         : (repair?.kind ?? 'unknown'),
     applicable,
     target:
@@ -173,6 +158,13 @@ function propertyCategoryOf(property, repairDomain) {
 
 export function protocolDiagnostic(diagnostic, revision, options = {}) {
   const context = normalizeContext(diagnostic?.context ?? {}, options.rootDir);
+  if (
+    diagnostic?.code === 'PMS_INVALID_REVISION' &&
+    context.reason === 'design-system-unavailable' &&
+    context.lastValidDesignSystem != null
+  ) {
+    context.lastValidDesignSystem.registryDigest = null;
+  }
   const contextualCategory =
     typeof context.expected === 'string'
       ? context.expected
@@ -200,9 +192,17 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
       context.admitted ??
       null,
   };
+  const definitionRepair =
+    diagnostic?.phase === 'registry' &&
+    diagnostic.rule?.startsWith('definition.') &&
+    diagnostic.repair?.reason === 'requires-design-system-role';
+  if (definitionRepair) {
+    expected.visibility = null;
+    expected.static = null;
+  }
   // Vocabulary is supplied by the revision's canonical snapshot. Diagnostic
   // history provides observed facts and repair operations, never a catalog.
-  if (typeof options.repairDomain === 'function') {
+  if (!definitionRepair && typeof options.repairDomain === 'function') {
     const tokenCodes = [
       'PMS_UNKNOWN_TOKEN',
       'PMS_INVALID_TOKEN_CATEGORY',
@@ -251,7 +251,7 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
   const source = sourceOf(diagnostic, options.rootDir);
   const coverage = normalizeContext(diagnostic?.file ?? null, options.rootDir);
   const candidates = candidatesOf(diagnostic, revision, options.candidateLimit);
-  return {
+  const record = {
     schemaVersion: DIAGNOSTICS_RESULT_SCHEMA_VERSION,
     code: diagnostic?.code ?? null,
     severity: diagnostic?.severity ?? 'error',
@@ -260,7 +260,7 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     message: diagnostic?.message ?? '',
     source: source.source == null ? null : Object.freeze(source.source),
     location: source.source,
-    role: source.role,
+    role: definitionRepair ? 'design-system' : source.role,
     context,
     expected,
     ...candidates,
@@ -279,6 +279,58 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     },
     revision,
   };
+  if (definitionRepair) {
+    return {
+      ...record,
+      candidatesQuery: {},
+      cause: {
+        class: 'definition',
+        confidence: 'established',
+        alternatives: [],
+        reason: diagnostic.rule,
+        exhaustive: false,
+      },
+      fixes: [
+        {
+          kind: 'edit-design-system-definition',
+          applicability: 'not-applicable',
+          target: diagnostic.repair.target,
+          prerequisites: [],
+          unavailable: 'requires-design-system-role',
+        },
+      ],
+      next: [{ step: 'report' }],
+      identity: null,
+      relations: [],
+    };
+  }
+  return (
+    actionableDiagnostic(record, diagnostic, {
+      ...options,
+      limit: Number.isInteger(options.candidateLimit)
+        ? Math.max(0, options.candidateLimit)
+        : 32,
+    }) ?? record
+  );
+}
+
+/**
+ * The one projection of a compiler diagnostic list for an agent. The owner's
+ * document and a candidate's payload both use it.
+ */
+export function projectDiagnostics(diagnostics, revision, options) {
+  const records = diagnostics.map((diagnostic, index) =>
+    protocolDiagnostic(diagnostic, revision, { ...options, index }),
+  );
+  const counts = new Map();
+  for (const { identity } of records) {
+    if (identity != null)
+      counts.set(identity.id, (counts.get(identity.id) ?? 0) + 1);
+  }
+  for (const record of records) {
+    if (counts.get(record.identity?.id) > 1) record.identity = null;
+  }
+  return records;
 }
 
 export function buildDiagnosticsResult({
@@ -292,14 +344,18 @@ export function buildDiagnosticsResult({
   associationRevision = null,
   rootDir = null,
   repairDomain = null,
+  entities,
+  sourceDigestOf,
+  onDomain,
 }) {
-  const diagnostics = (legacy?.diagnostics ?? []).map((diagnostic) =>
-    protocolDiagnostic(diagnostic, revision, {
-      candidateLimit,
-      rootDir,
-      repairDomain,
-    }),
-  );
+  const diagnostics = projectDiagnostics(legacy?.diagnostics ?? [], revision, {
+    candidateLimit,
+    rootDir,
+    repairDomain,
+    entities,
+    sourceDigestOf,
+    onDomain,
+  });
   const mode = legacy?.mutation?.mode ?? 'full-discovery';
   const fullDiscovery = legacy?.incremental?.fullDiscovery === true;
   const discovery = fullDiscovery
@@ -330,7 +386,11 @@ export function buildDiagnosticsResult({
     ok: legacy?.ok === true,
     completeness: {
       status:
-        legacy == null ? 'unknown' : hasCoverageGap ? 'partial' : 'complete',
+        legacy == null
+          ? 'unknown'
+          : hasCoverageGap || designSystem?.systemId == null
+            ? 'partial'
+            : 'complete',
       scope: 'declared-project',
       discovery,
       evidence,

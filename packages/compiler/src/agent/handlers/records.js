@@ -6,7 +6,10 @@
  */
 
 import { recordInfo } from '../../protocol/envelope.js';
-import { continuation, packChunk, rejectRequest } from './pages.js';
+import { readContextItem } from '../context/handler.js';
+import { readMatch, readUsage } from '../discovery/handler.js';
+import { continuation, rejectRequest } from './pages.js';
+import { candidateReferences } from './lists.js';
 
 async function recordAt(ctx) {
   const { input, hooks, binding } = ctx;
@@ -24,6 +27,9 @@ async function recordAt(ctx) {
     };
   }
   if (input.rev == null) throw rejectRequest('missing-revision');
+  if (address.kind === 'match') return readMatch(ctx, address);
+  if (address.kind === 'usage') return readUsage(ctx, address);
+  if (address.kind === 'context-item') return readContextItem(ctx, address);
   if (address.kind === 'entity') {
     const { identities, value } = await hooks.entityRecord(
       input.rev,
@@ -32,6 +38,19 @@ async function recordAt(ctx) {
     );
     if (value == null) throw rejectRequest('index-out-of-range');
     return { identities, record: value };
+  }
+  if (address.kind === 'usage-site') {
+    const { identities, value } = await hooks.impact(
+      input.rev,
+      {
+        selector: { kind: 'index', index: address.entityIndex },
+        offset: address.index,
+        limit: 1,
+      },
+      ctx.beforeStart,
+    );
+    if (!value.entries?.length) throw rejectRequest('index-out-of-range');
+    return { identities, record: value.entries[0] };
   }
   if (address.kind === 'diagnostic') {
     const { identities, value } = await hooks.document(
@@ -109,22 +128,35 @@ function nextBootstrapRecord(ctx) {
 export async function recordsRead(ctx) {
   const { identities, record } = await recordAt(ctx);
   const info = recordInfo(record);
-  const chunk = packChunk(ctx, info.text, ctx.input.page);
+  const start = Math.min(ctx.input.page.offset, info.bytes);
+  const end = Math.min(start + ctx.input.page.limit, info.bytes);
+  let cost = 2;
+  let stop = start;
+  while (stop < end) {
+    const code = info.text.charCodeAt(stop);
+    const charCost = code === 34 || code === 92 ? 2 : 1;
+    if (cost + charCost > ctx.budget.remaining) break;
+    cost += charCost;
+    stop += 1;
+  }
+  ctx.budget.remaining -= cost;
+  const nextOffset = stop < info.bytes ? stop : null;
   return {
     identities,
     references:
-      chunk.nextOffset != null
-        ? [
-            continuation(
-              ctx,
-              'records.read',
-              chunk.nextOffset,
-              ctx.input.page.limit,
-            ),
-          ]
-        : nextBootstrapRecord(ctx),
+      nextOffset != null
+        ? [continuation(ctx, 'records.read', nextOffset, ctx.input.page.limit)]
+        : [
+            ...nextBootstrapRecord(ctx),
+            ...(ctx.input.address.kind === 'diagnostic'
+              ? candidateReferences(ctx, identities.revision, record)
+              : []),
+          ],
     result: {
-      ...chunk,
+      chunk: info.text.slice(start, stop),
+      offset: start,
+      returned: stop - start,
+      nextOffset,
       bytes: info.bytes,
       sha256: info.sha256,
     },
