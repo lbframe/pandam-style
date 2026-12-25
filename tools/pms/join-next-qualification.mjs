@@ -126,6 +126,11 @@ export async function joinNextQualification({
   assert.equal(webpack.scope, 'pandamstyle-next-external-qualification');
   assert.equal(webpack.pass, true);
   assert.equal(webpack.runId, runId, 'The webpack part is from another run');
+  // Two empty lists compare equal, so an unrecorded candidate would pass.
+  assert(
+    Object.keys(webpack.packages ?? {}).length > 0,
+    'The webpack part records no tested package',
+  );
   const owner = await readJSON(path.join(ownerDir, 'report.json'));
   assert.equal(owner.scope, 'pandamstyle-next-webpack-owner');
   assert.equal(owner.pass, true);
@@ -140,6 +145,10 @@ export async function joinNextQualification({
     'The webpack owner part tested other packages',
   );
   assert.deepEqual(owner.browser, webpack.browser);
+  assert(
+    owner.webpackOwner?.counts?.testsPassed > 0,
+    'The webpack owner part records no passed test',
+  );
   // CE-01.2 (AC3): the delivered CSS is declaration-equivalent to styles.css.
   assert(
     ['canonical', 'declaration-equivalent'].includes(

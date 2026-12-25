@@ -261,6 +261,27 @@ test.each(['owner', 'node22', 'node24', 'node26'])(
   },
 );
 
+test('parts that record no tested package are refused', () => {
+  for (const part of PARTS) edit(part, (report) => (report.packages = {}));
+  expectRejected(/records no tested package/);
+});
+
+test.each([
+  ['no counts', (report) => delete report.webpackOwner],
+  ['no passed test', (r) => (r.webpackOwner.counts.testsPassed = 0)],
+])('an owner part with %s is refused', (_, change) => {
+  edit('owner', change);
+  expectRejected(/records no passed test/);
+});
+
+test.each([
+  ['toolchain', (report) => (report.toolchain.next = '16.0.0')],
+  ['sources', (report) => (report.executedSourceSha256 = 'd'.repeat(64))],
+])('a lane that ran with other %s is refused', (_, change) => {
+  edit('node24', change);
+  expectRejected(/AssertionError.*\/node24$/m);
+});
+
 test.each(['owner', 'node22', 'node24', 'node26'])(
   'part %s that used another browser is refused',
   (part) => {

@@ -168,11 +168,11 @@ jobs:
     env:
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The same checkout as the group that runs the floor check.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The package and Next qualifications assert this exact host
           # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
@@ -222,11 +222,11 @@ jobs:
     env:
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The same checkout as the group that runs the floor check.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The package and Next qualifications assert this exact host
           # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
@@ -276,11 +276,11 @@ jobs:
     env:
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The same checkout as the group that runs the floor check.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The package and Next qualifications assert this exact host
           # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
@@ -330,11 +330,11 @@ jobs:
     env:
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The same checkout as the group that runs the floor check.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The package and Next qualifications assert this exact host
           # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
