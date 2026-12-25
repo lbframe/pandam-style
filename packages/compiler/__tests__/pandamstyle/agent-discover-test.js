@@ -13,7 +13,7 @@
 
 'use strict';
 
-const { execFileSync } = require('child_process');
+const childProcess = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
@@ -133,6 +133,12 @@ test('audit selection discovers before attaching, then reads and computes an inv
         effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
       },
       {
+        operation: 'audit.read.evidence',
+        selection: 'unconfigured',
+        grant: 'consult',
+        effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+      },
+      {
         operation: 'audit.compute',
         selection: 'selected',
         grant: 'consult',
@@ -147,10 +153,6 @@ test('audit selection discovers before attaching, then reads and computes an inv
     ],
     unsupportedSteps: [],
   });
-  for (const step of plan.result.steps) {
-    const entry = compiler.REGISTRY.byName[step.operation];
-    expect(step.preconditions).toEqual(entry.preconditions.map(({ id }) => id));
-  }
   expect(workspace.subject()).toBeNull();
   for (const connection of connections)
     expect(connection).not.toHaveBeenCalled();
@@ -183,6 +185,7 @@ test('audit selection discovers before attaching, then reads and computes an inv
   expect(writePlan.result.steps.map(({ selection }) => selection)).toEqual([
     'unconfigured',
     'unconfigured',
+    'unconfigured',
     'selected',
   ]);
   expect(writePlan.result.unsupportedSteps).toEqual([
@@ -196,6 +199,212 @@ test('audit selection discovers before attaching, then reads and computes an inv
   expect(failureOf(denied)).toEqual(['denied-access', 'missing-grant']);
   expect(hashTree(project)).toEqual(afterCheck);
   expect(marker.executed()).toEqual([0, 0]);
+});
+
+describe('AG-11.1 audit.plan', () => {
+  const AUDITS = [
+    'audit.read',
+    'audit.read.evidence',
+    'audit.compute',
+    'audit.materialize',
+  ];
+  const NOTHING_FOUND = {
+    'config-files': {
+      label: 'observed',
+      interpreted: false,
+      absenceProvesNoConfig: false,
+      files: [],
+    },
+    owners: NO_OWNERS,
+  };
+
+  test('it needs consult alone, runs nothing and writes nothing', async () => {
+    const { project } = openProject('valid');
+    const marker = writeMarkerConfig(project, makeMarkerDir());
+    const runtimeDir = makeRuntimeDir();
+    plantDescriptor(runtimeDir, {
+      rootDir: real(project),
+      outDir: path.join(real(project), 'generated'),
+      sessionId: '00000000-0000-4000-8000-000000000001',
+    });
+    const { workspace, dispatch } = openWorkspace({ project, runtimeDir });
+    const before = [hashTree(project), hashTree(runtimeDir)];
+    const calls = [
+      ...watchConnections(),
+      ...[
+        'exec',
+        'execFile',
+        'execFileSync',
+        'execSync',
+        'fork',
+        'spawn',
+        'spawnSync',
+      ].map((name) => jest.spyOn(childProcess, name)),
+    ];
+
+    const plan = await dispatch('audit.plan', {});
+    expect(plan.outcome).toBe('success');
+    expect(plan.result.discovery.owners.total).toBe(1);
+    for (const call of calls) expect(call).not.toHaveBeenCalled();
+    expect(workspace.subject()).toBeNull();
+    expect(leaseNames(path.join(real(project), 'generated'))).toBe(0);
+    expect(marker.executed()).toEqual([0, 0]);
+    expect([hashTree(project), hashTree(runtimeDir)]).toEqual(before);
+
+    const others = compiler.GRANTS.filter((grant) => grant !== 'consult');
+    const denied = await dispatch('audit.plan', {}, undefined, {
+      capability: workspace.mintCapability({ grants: others }),
+    });
+    expect(failureOf(denied)).toEqual(['denied-access', 'missing-grant']);
+    expect(denied.failure.capability).toBe('grant:consult');
+    expectDeclared(denied);
+  });
+
+  test('findings are a candidate and an unverified owner, and no finding proves an absence', async () => {
+    const { project } = openProject('valid');
+    const marker = writeMarkerConfig(project, makeMarkerDir());
+    const runtimeDir = makeRuntimeDir();
+    plantDescriptor(runtimeDir, {
+      rootDir: real(project),
+      outDir: path.join(real(project), 'generated'),
+      sessionId: '00000000-0000-4000-8000-000000000001',
+    });
+    const { dispatch } = openWorkspace({ project, runtimeDir });
+    const found = (await dispatch('audit.plan', {})).result.discovery;
+    expect(found['config-files']).toMatchObject({
+      label: 'observed',
+      interpreted: false,
+      absenceProvesNoConfig: false,
+      files: expect.arrayContaining([
+        expect.objectContaining({ path: marker.name, status: 'observed' }),
+      ]),
+    });
+    // The descriptor is a leftover: no owner answers behind it.
+    expect(found.owners).toMatchObject({
+      label: 'advertised',
+      verified: false,
+      absenceProvesNoWriter: false,
+      total: 1,
+    });
+
+    for (const name of ['pandamstyle.config.js', marker.name])
+      fs.renameSync(path.join(project, name), path.join(project, `my-${name}`));
+    const empty = openWorkspace({ project, runtimeDir: makeRuntimeDir() });
+    const plan = await empty.dispatch('audit.plan', {});
+    expect(plan.outcome).toBe('success');
+    expect(plan.result.discovery).toEqual(NOTHING_FOUND);
+  });
+
+  test('omitted, empty, duplicate, unknown and too many steps', async () => {
+    const { project } = openProject('valid');
+    const { dispatch } = openWorkspace({
+      project,
+      runtimeDir: makeRuntimeDir(),
+    });
+    const planned = async (input) => {
+      const { outcome, result } = await dispatch('audit.plan', input);
+      expect(outcome).toBe('success');
+      expect(result.steps.map(({ operation }) => operation)).toEqual(AUDITS);
+      return [
+        result.steps
+          .filter(({ selection }) => selection === 'selected')
+          .map(({ operation }) => operation),
+        result.unsupportedSteps,
+      ];
+    };
+    const defaults = ['audit.read', 'audit.compute'];
+    for (const [input, selected, unsupported] of [
+      [undefined, defaults, []],
+      [{}, defaults, []],
+      [{ steps: [] }, [], []],
+      [{ steps: [...AUDITS].reverse() }, AUDITS, []],
+      [{ steps: ['audit.compute', 'audit.compute'] }, ['audit.compute'], []],
+      // First-occurrence order, once each. Registered operations that are not
+      // coverage audits are no audit step either.
+      [
+        { steps: ['z', 'install.plan', 'audit.read', 'z', 'check', 'a'] },
+        ['audit.read'],
+        ['z', 'install.plan', 'check', 'a'],
+      ],
+      [
+        { steps: Array.from({ length: 8 }, (_, index) => `s${index}`) },
+        [],
+        ['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's7'],
+      ],
+    ])
+      expect(await planned(input)).toEqual([selected, unsupported]);
+
+    for (const [steps, reason] of [
+      // Nine duplicates of a known step: the bound applies to the request.
+      [Array(9).fill('audit.read'), 'schema-max-items'],
+      [[''], 'schema-min-length'],
+      [['s'.repeat(65)], 'schema-max-length'],
+      ['audit.read', 'schema-type'],
+    ]) {
+      const refused = await dispatch('audit.plan', { steps });
+      expect(failureOf(refused)).toEqual(['invalid-input', reason]);
+      expect(refused.result).toBeNull();
+      expectDeclared(refused);
+    }
+  });
+
+  test('each step carries the contract of the registry it is given', async () => {
+    const { project } = openProject('valid');
+    const { dispatch } = openWorkspace({
+      project,
+      runtimeDir: makeRuntimeDir(),
+    });
+    const contractsOf = (registry) =>
+      AUDITS.map((operation) => {
+        const { requires, effects, preconditions } = registry.byName[operation];
+        return {
+          operation,
+          grant: requires.grant,
+          effects,
+          preconditions: preconditions.map(({ id }) => id),
+        };
+      });
+    const contracts = ({ result }) =>
+      result.steps.map(({ selection: _selection, ...contract }) => contract);
+    expect(contracts(await dispatch('audit.plan', {}))).toEqual(
+      contractsOf(compiler.REGISTRY),
+    );
+
+    // Another registry, so a copy of today's values cannot pass.
+    const altered = {
+      byName: Object.fromEntries(
+        AUDITS.map((operation, index) => [
+          operation,
+          {
+            status: 'implemented',
+            requires: { grant: `grant-${index}` },
+            effects: [{ kind: `effect-${index}` }],
+            preconditions: [{ id: `precondition-${index}` }],
+          },
+        ]),
+      ),
+    };
+    const plan = (registry) =>
+      compiler.AGENT_HANDLERS['audit.plan']({
+        input: { steps: ['audit.read', 'audit.compute'] },
+        registry,
+        workspace: {
+          projectDir: project,
+          advertisedOwners: () => ({ handle: null, unusable: false }),
+        },
+      });
+    expect(contracts(await plan(altered))).toEqual(contractsOf(altered));
+
+    // An operation that is not implemented is no step: it is unsupported.
+    altered.byName['audit.compute'].status = 'planned';
+    const { result } = await plan(altered);
+    expect(result.steps.map(({ operation }) => operation)).toEqual([
+      'audit.read',
+      'audit.read.evidence',
+      'audit.materialize',
+    ]);
+    expect(result.unsupportedSteps).toEqual(['audit.compute']);
+  });
 });
 
 describe('AG-02.1 discover: facts are read, never executed (AC3)', () => {
@@ -302,7 +511,7 @@ describe('AG-02.1 discover: facts are read, never executed (AC3)', () => {
     for (const spy of connections) expect(spy).not.toHaveBeenCalled();
   });
 
-  test("in the tooling's own process, where a native import() would run: discover and a refused attach leave no mark", async () => {
+  test("in the tooling's own process, where a native import() would run: discover, audit.plan and a refused attach leave no mark", async () => {
     // Jest's module registry replaces the native `import()`: the test above
     // could not see a config executed that way. This process can.
     const fixture = openProject('valid');
@@ -321,6 +530,11 @@ describe('AG-02.1 discover: facts are read, never executed (AC3)', () => {
     expect(
       discovered.result['config-files'].files.map((file) => file.path),
     ).toContain(marker.name);
+    const plan = await tooling.dispatch('audit.plan', {}, consult);
+    expect(plan.outcome).toBe('success');
+    expect(plan.result.discovery['config-files'].files).toEqual(
+      discovered.result['config-files'].files,
+    );
     const absent = await tooling.dispatch(
       'session.attach',
       { protocolVersions: [1] },
@@ -414,7 +628,9 @@ describe('AG-02.1 discover: project files are data of unknown shape (T3)', () =>
       path.join(outside, 'elsewhere.js'),
       path.join(project, 'next.config.js'),
     );
-    execFileSync('mkfifo', [path.join(project, 'vite.config.mjs')]);
+    childProcess.execFileSync('mkfifo', [
+      path.join(project, 'vite.config.mjs'),
+    ]);
     fs.mkdirSync(path.join(project, 'rsbuild.config.ts'));
     fs.writeFileSync(
       path.join(project, 'pandamstyle.config.cjs'),

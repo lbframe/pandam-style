@@ -183,9 +183,20 @@ test('MCP discovery projects the local registry also described by the CLI', asyn
   expect(
     tools.find(({ name }) => name === 'check').annotations.readOnlyHint,
   ).toBe(true);
-  expect(
-    tools.find(({ name }) => name === 'audit.plan').annotations.readOnlyHint,
-  ).toBe(true);
+  const planTool = tools.find(({ name }) => name === 'audit.plan');
+  expect(planTool.annotations.readOnlyHint).toBe(true);
+  // The SDK, the CLI and MCP discovery describe one operation.
+  const described = await openWorkspace({
+    project,
+    runtimeDir: runtime,
+  }).dispatch(
+    'protocol.operations',
+    { names: ['audit.plan'] },
+    { view: 'detail' },
+  );
+  const [planRecord] = described.result.page.records;
+  expect(planRecord).toEqual(records.find(({ name }) => name === 'audit.plan'));
+  expect(planTool.inputSchema).toEqual(planRecord.input);
   expect(fs.existsSync(runtime)).toBe(false);
 });
 
@@ -204,6 +215,7 @@ test('CLI audit planning accepts an empty selection and matches the workspace SD
   expect(frame).toEqual(await dispatch('audit.plan', input));
   expect(frame.result.discovery['config-files'].files).toEqual([]);
   expect(frame.result.steps.map(({ selection }) => selection)).toEqual([
+    'unconfigured',
     'unconfigured',
     'unconfigured',
     'unconfigured',

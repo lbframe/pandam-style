@@ -203,7 +203,7 @@ describe('AG-02.1 session.open: no owner to standalone owner (AC3)', () => {
     }
   });
 
-  test('a host binding is the owner already: it serves neither session.open nor discover', async () => {
+  test('a host binding is the owner already: it serves no session.open, discover or audit.plan', async () => {
     const host = await openHost({ bridge: false });
     const binding = await compiler.createAgentBinding({
       session: host.session,
@@ -214,6 +214,7 @@ describe('AG-02.1 session.open: no owner to standalone owner (AC3)', () => {
     for (const [operation, input] of [
       ['session.open', { config: CONFIG, mode: 'standalone' }],
       ['discover', { include: ['owners'] }],
+      ['audit.plan', {}],
     ]) {
       const answer = await binding.dispatch(
         { protocolVersion: 1, operation, input },

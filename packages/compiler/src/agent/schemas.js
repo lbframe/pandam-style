@@ -572,8 +572,10 @@ export const AUDIT_RECEIPT = obj({
   entryCount: int(0),
 });
 
+/** The coverage audit operations `audit.plan` lists, in workflow order. */
 export const AUDIT_STEPS = Object.freeze([
   'audit.read',
+  'audit.read.evidence',
   'audit.compute',
   'audit.materialize',
 ]);

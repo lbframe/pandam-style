@@ -1445,7 +1445,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
-      'Observes configuration files and advertised owners without connecting or loading config. Selects existing audit operations and reports unconfigured and unsupported selections. Does not dispatch the selected operations.',
+      'Observes candidate configuration files and unverified advertised owners without connecting or loading config. Empty findings prove no absence. Lists the coverage audit operations with their registry contracts, and reports unconfigured and unsupported selections. Dispatches none of them.',
     requires: { grant: 'consult', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'reads-sources' },
@@ -1459,7 +1459,10 @@ const ENTRIES = [
     ),
     output: obj({
       discovery: obj({
-        'config-files': DISCOVER_OUTPUT.properties['config-files'],
+        'config-files': obj({
+          ...DISCOVER_OUTPUT.properties['config-files'].properties,
+          absenceProvesNoConfig: constant(false),
+        }),
         owners: DISCOVER_OUTPUT.properties.owners,
       }),
       steps: arr(

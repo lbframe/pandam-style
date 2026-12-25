@@ -4065,6 +4065,7 @@ export type AuditPlanOutput = {
         readonly bytes: number | null;
         readonly sha256: string | null;
       }>;
+      readonly absenceProvesNoConfig: false;
     };
     readonly owners: {
       readonly label: 'advertised';
@@ -4083,7 +4084,11 @@ export type AuditPlanOutput = {
     };
   };
   readonly steps: ReadonlyArray<{
-    readonly operation: 'audit.read' | 'audit.compute' | 'audit.materialize';
+    readonly operation:
+      | 'audit.read'
+      | 'audit.read.evidence'
+      | 'audit.compute'
+      | 'audit.materialize';
     readonly selection: 'selected' | 'unconfigured';
     readonly grant:
       | 'consult'
@@ -4092,7 +4097,8 @@ export type AuditPlanOutput = {
       | 'extend-design-system'
       | 'materialize-audit'
       | 'load-config'
-      | 'manage-session';
+      | 'manage-session'
+      | 'simulate';
     readonly effects: ReadonlyArray<{
       readonly kind:
         | 'reads-registry'
@@ -4106,8 +4112,14 @@ export type AuditPlanOutput = {
         | 'writes-audit'
         | 'writes-sources'
         | 'executes-config'
-        | 'reads-owner-descriptors';
+        | 'reads-owner-descriptors'
+        | 'candidate-state';
       readonly detail?:
+        | 'creates-candidate'
+        | 'runs-candidate-worker'
+        | 'records-candidate-result'
+        | 'stops-candidate-worker'
+        | 'discards-candidate'
         | 'records-validation-verdict'
         | 'binds-client'
         | 'revokes-publication-tickets'
@@ -4124,7 +4136,8 @@ export type AuditPlanOutput = {
         | 'extend-design-system'
         | 'materialize-audit'
         | 'load-config'
-        | 'manage-session';
+        | 'manage-session'
+        | 'simulate';
     }>;
     readonly preconditions: ReadonlyArray<
       | 'session-initialized'
