@@ -498,6 +498,7 @@ test.each([
   ['alias path', [{ ...REQUEST.changes[0], path: 'src/../b.jsx' }]],
   ['long path', [{ ...REQUEST.changes[0], path: 'é'.repeat(257) }]],
   ['no-op', [{ ...REQUEST.changes[0], content: BEFORE }]],
+  ['a lone surrogate', [{ ...REQUEST.changes[0], content: 'a\ud800b' }]],
   ['bad digest', [{ ...REQUEST.changes[0], expectedSha256: 'not-a-digest' }]],
 ])('rejects %s without I/O to the source store', async (_label, changes) => {
   await expect(open().run({ ...REQUEST, changes })).rejects.toThrow(
