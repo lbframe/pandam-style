@@ -33,6 +33,7 @@ export const BOUNDS = Object.freeze({
 
 export const RECORD_LISTS = Object.freeze([
   'diagnostics',
+  'diagnostic-comparison',
   'candidates',
   'affected',
   'bootstrap',
@@ -40,6 +41,8 @@ export const RECORD_LISTS = Object.freeze([
   'audit-entries',
   'entities',
   'matches',
+  'usages',
+  'context',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -85,7 +88,7 @@ export const REVISION_OUTPUT = obj({
 
 export const DESIGN_SYSTEM_OUTPUT = obj({
   systemId: str(BOUNDS.systemId),
-  registryDigest: { type: 'string', format: 'hex-digest' },
+  registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
 });
 
 /**
@@ -105,7 +108,7 @@ export const IDENTITIES_OUTPUT = obj(
     }),
     lastValidDesignSystem: obj({
       systemId: str(BOUNDS.systemId),
-      registryDigest: { type: 'string', format: 'hex-digest' },
+      registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
       derivedFromRevision: REVISION_OUTPUT,
     }),
   },
@@ -142,15 +145,21 @@ const CATEGORY_NAME = obj({
 export const CANDIDATE_DOMAIN = oneOf(
   CATEGORY_INDEX,
   CATEGORY_NAME,
-  obj({
-    kind: constant('from-diagnostic'),
-    index: int(0),
-  }),
+  obj(
+    {
+      kind: constant('from-diagnostic'),
+      index: int(0),
+      list: enumOf(['expected', 'fix']),
+      fix: constant(0),
+    },
+    ['kind', 'index'],
+  ),
 );
 
 const addressPart = str(256, { minLength: 1 });
+const ENTITY_INDEX = obj({ kind: constant('index'), index: int(0) });
 export const ENTITY_SELECTOR = oneOf(
-  obj({ kind: constant('index'), index: int(0) }),
+  ENTITY_INDEX,
   obj({
     kind: constant('address'),
     address: oneOf(
@@ -167,6 +176,32 @@ export const ENTITY_SELECTOR = oneOf(
     ),
   }),
 );
+
+export const CONTEXT_SECTIONS = Object.freeze([
+  'contract',
+  'capability',
+  'verification',
+  'guidance',
+  'example',
+  'convention',
+]);
+export const CONTEXT_VIAS = Object.freeze([
+  'entity-input',
+  'parent',
+  'always',
+  'file-usage',
+  'objective',
+  'of-selected',
+  'neighbours',
+]);
+export const CONTEXT_LEVELS = Object.freeze([
+  'summary',
+  'contract',
+  'examples',
+]);
+const NONE = obj({ kind: constant('none') });
+export const CONTEXT_REFERENCE_ENTITY = oneOf(ENTITY_INDEX, NONE);
+export const CONTEXT_ENTITY = oneOf(...ENTITY_SELECTOR.oneOf, NONE);
 
 export const QUERY_SELECTORS = {
   text: str(256, { minLength: 1 }),
@@ -200,12 +235,21 @@ export const QUERY_SELECTORS = {
         ['module'],
       ),
       deprecation: enumOf(['include', 'exclude', 'only']),
+      usage: obj(
+        {
+          state: enumOf(['used', 'unused']),
+          file: str(4096, { minLength: 1 }),
+        },
+        ['state'],
+      ),
     },
     [],
   ),
 };
 
 const RESOLUTION = enumOf(['known', 'unknown']);
+export const USAGE_COVERAGE = obj({ files: int(0), observed: int(0) });
+export const USAGE_STATE = enumOf(['used', 'unused', 'unknown']);
 export const QUERY_SUMMARY = obj({
   lexicalVersion: int(1),
   terms: arr(QUERY_SELECTORS.text, 16),
@@ -233,7 +277,17 @@ export const QUERY_SUMMARY = obj({
     },
     [],
   ),
-  usage: obj({ state: constant('not-requested') }),
+  usage: oneOf(
+    obj({ state: constant('not-requested') }),
+    obj(
+      {
+        state: constant('observed'),
+        coverage: USAGE_COVERAGE,
+        file: enumOf(['observed', 'not-observed', 'unknown']),
+      },
+      ['state', 'coverage'],
+    ),
+  ),
 });
 
 export const RECORD_ADDRESS = oneOf(
@@ -247,10 +301,25 @@ export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('bootstrap'), index: int(0) }),
   obj({ kind: constant('audit-entry'), index: int(0) }),
   obj({ kind: constant('entity'), index: int(0) }),
+  obj({ kind: constant('usage'), entity: int(0), index: int(0) }),
   obj({ kind: constant('match'), ...QUERY_SELECTORS, index: int(0) }, [
     'kind',
     'index',
   ]),
+  obj({
+    kind: constant('context-item'),
+    section: enumOf(CONTEXT_SECTIONS),
+    subject: oneOf(
+      obj({ entity: int(0) }),
+      obj({ step: int(0) }),
+      obj({ entity: int(0), example: int(0) }),
+      obj({ file: int(0), entity: int(0) }),
+    ),
+    selection: obj({
+      class: enumOf(['essential', 'supporting']),
+      via: enumOf(CONTEXT_VIAS),
+    }),
+  }),
 );
 
 export const SEVERITIES = Object.freeze(['error', 'warning', 'info']);
@@ -374,14 +443,26 @@ export const AUDIT_ARTIFACT_REASONS = Object.freeze([
 
 const SHA256 = Object.freeze({ type: 'string', format: 'sha256' });
 
-/** The document `audit.materialize` would write now, by size and digest. */
+const CANONICAL_AUDIT_FIELDS = {
+  documentKind: constant('pandamstyle-coverage-report'),
+  schemaVersion: constant(1),
+  generationId: nullable(int(1)),
+};
+
+/** Historical schema of the document `audit.materialize` would write now. */
 export const CANONICAL_AUDIT = nullable(
   obj({
-    documentKind: constant('pandamstyle-coverage-report'),
-    schemaVersion: constant(1),
-    generationId: nullable(int(1)),
-    bytes: int(0),
-    sha256: SHA256,
+    ...CANONICAL_AUDIT_FIELDS,
+    bytes: nullable(int(0)),
+    sha256: nullable(SHA256),
+  }),
+);
+
+export const CANONICAL_AUDIT_EVIDENCE = nullable(
+  obj({
+    ...CANONICAL_AUDIT_FIELDS,
+    bytes: constant(null),
+    sha256: constant(null),
   }),
 );
 
@@ -415,14 +496,42 @@ export const AUDIT_OUTPUT = obj({
   canonical: CANONICAL_AUDIT,
 });
 
-export const AUDIT_ARTIFACT = obj({
+const AUDIT_LOCATION_FIELDS = {
   location: enumOf(['generation', 'audit-directory']),
   path: str(BOUNDS.auditPath),
+};
+
+export const AUDIT_ARTIFACT = obj({
+  ...AUDIT_LOCATION_FIELDS,
   status: enumOf(AUDIT_ARTIFACT_STATUSES),
   reason: nullable(enumOf(AUDIT_ARTIFACT_REASONS)),
   bytes: nullable(int(0)),
   sha256: nullable(SHA256),
 });
+
+const auditEvidence = (status, reason) =>
+  obj({
+    ...AUDIT_LOCATION_FIELDS,
+    status: constant(status),
+    reason,
+    bytes: constant(null),
+    sha256: constant(null),
+  });
+
+export const AUDIT_ARTIFACT_EVIDENCE = oneOf(
+  auditEvidence('indeterminate', constant('private-evidence')),
+  auditEvidence('missing', constant(null)),
+  auditEvidence('stale', constant('revision-invalid')),
+  auditEvidence(
+    'unreadable',
+    enumOf([
+      'not-regular-file',
+      'directory-not-directory',
+      'read-failed',
+      'anchoring-unavailable',
+    ]),
+  ),
+);
 
 /**
  * The receipt of `audit.materialize` (AG-01.2 §3.5): evidence, never

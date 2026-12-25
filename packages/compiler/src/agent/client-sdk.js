@@ -31,6 +31,13 @@ export const OPERATION_BINDINGS = Object.freeze(
   ),
 );
 
+export const PLANNED_OPERATIONS = Object.freeze(
+  REGISTRY.entries
+    .filter(({ status }) => status === 'planned')
+    .map(({ name }) => name),
+);
+export const MAX_REQUEST_BYTES = REGISTRY.request.maxRequestBytes;
+
 const transport = createDispatchCore({
   staticIdentities: Object.freeze({}),
   kind: 'workspace',

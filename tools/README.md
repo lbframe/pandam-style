@@ -126,3 +126,82 @@ Run the full required qualification from the repository root with
 `./verify-pms.sh`. Package publication is handled only after the later release
 qualification phase; this repository currently keeps its root workspace
 private.
+
+## Next semantic-dev historical snapshot and fresh oracle
+
+The packed Next semantic-dev harness qualifies the T10 reference before editing.
+The installed Server loader must select the historical descriptor's immutable
+pair. Chrome must render the fixture's text, opacity, spacing and colors with
+that snapshot loaded in both the home tab and the tab that will go offline.
+The offline observation must retain the same document and computed values.
+
+The fresh T11 and T34 oracles choose a loopback port just before spawning the
+supervisor. The fixture accepts readiness after Next binds, a new matching
+supervisor session is ready and the origin returns HTTP 200. Only an exact
+pre-readiness Next bind collision on the requested port allows one fresh-port
+retry within the original startup deadline. The failed command and port stay
+in the report. Same-origin restart rows keep their established port.
+
+## Next semantic-dev route recovery
+
+Leave a temporary route in Chrome before deleting its source. Its Fast Refresh
+client can initiate a competing navigation to the removed route. T10 and T24
+discard the temporary document on `about:blank` before removal. T13 observes the
+home page before removing the added route and its semantic module.
+
+T10 verifies the historical route against the old accepted snapshot and checks
+the disconnected client separately. It then verifies the recovered home document
+before T11 writes the burst. T13 verifies home after watcher acceptance of the
+deletion. T24 checks the empty route, not-found route and error boundary, then
+verifies home and checks that the canonical files and semantic revision match
+their pre-removal state.
+
+Route snapshot evidence ties the HTTP 200 response for the expected URL to the
+fresh main document's Chrome loader ID. That document must show the expected
+computed styles and a matching opacity rule in the enabled same-origin Turbopack
+chunk for the accepted snapshot's `styles.css`. The check uses the chunk
+pathname and verifies that the sheet and its rule apply under their CSS
+conditions. Incidental cross-origin sheets are ignored.
+
+## Next Turbopack agent qualification
+
+The Next qualification includes separate agent rows for Turbopack
+`semantic-dev` and `strict` on Linux. Each row uses Next 16.3.8 and the packed
+adapter. For a focused replay, build the compiler and test support, then run
+the probe with an existing packed consumer installation and an evidence
+directory outside that consumer.
+
+```sh
+scratch=$(mktemp -d /var/tmp/pms-next-agent.XXXXXX)
+export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
+node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
+```
+
+The host descriptor keeps the registry digest. The probe expects a null
+registry digest in the public `consult` identity and the `check` document.
+While the strict build is held, `diagnostics.compare` compares the clean
+revision to its own empty baseline. The report records both revision
+identities and the empty comparison page.
+
+The aggregate check binds each saved agent report to the Node version,
+executable and consumer root recorded by the lane. It matches the dev session
+and both strict builds to their coordinator traces by command, supervisor,
+project, session and revision. Each strict trace must record public framework
+completion, successful build exit and publication in that order. The clean
+build starts without a generation. The unchanged rebuild must retain its
+generation, artifact revision, digest and members in the new session.
+The fixture's command journal records a SHA-256 digest of the command label,
+cell result and coordinator events before aggregation. This distinguishes the
+designated rebuild from the A/B trials even when a supervisor PID is reused.
+
+The report includes the held strict registry outcomes and four strict
+rebuild trials in idle, loaded, loaded, idle order. Each trial
+starts with a cold Next cache and an existing generation. The loaded trials
+run two authenticated clients that alternate `session.status` and `check`.
+The probe reports total and post-release wall time and sampled peak supervisor
+RSS and heap used. The four trials provide observations for the qualification
+runner's load and Node version. They define no performance threshold.
+
+The bridge checks use Linux procfs. The bridge-disabled coordinator lease test
+covers process exclusion and recovery after process death. It exercises the
+TCP fallback when run on macOS.

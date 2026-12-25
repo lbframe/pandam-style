@@ -96,13 +96,16 @@ export type ProtocolOperationsOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -126,6 +129,8 @@ export type ProtocolOperationsOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -143,6 +148,11 @@ export type ProtocolOperationsOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -221,8 +231,48 @@ export type ProtocolOperationsOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -319,13 +369,16 @@ export type CheckOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -349,6 +402,8 @@ export type CheckOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -366,6 +421,11 @@ export type CheckOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -444,8 +504,48 @@ export type CheckOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -474,6 +574,8 @@ export type DiagnosticsCandidatesInput = {
     | {
         readonly kind: 'from-diagnostic';
         readonly index: number;
+        readonly list?: 'expected' | 'fix';
+        readonly fix?: 0;
       };
   readonly page?: {
     readonly offset: number;
@@ -485,13 +587,16 @@ export type DiagnosticsCandidatesOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -515,6 +620,8 @@ export type DiagnosticsCandidatesOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -532,6 +639,11 @@ export type DiagnosticsCandidatesOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -610,8 +722,48 @@ export type DiagnosticsCandidatesOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -621,6 +773,238 @@ export type DiagnosticsCandidatesOutput = {
   };
   readonly categoriesTotal: number;
   readonly categoryIndex: number | null;
+};
+
+/** `diagnostics.compare` (implemented, AG-06.1). */
+export type DiagnosticsCompareInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly baseline: {
+    readonly origin: {
+      readonly projectId: string;
+      readonly sessionId: string;
+      readonly revisionId: number;
+    };
+    readonly entries: ReadonlyArray<{
+      readonly id: string;
+      readonly site: string;
+      readonly code: string;
+      readonly rule: string;
+      readonly anchor: 'structural' | 'position' | 'private-entity';
+      readonly scope: {
+        readonly kind: 'file';
+        readonly file: string;
+      };
+      readonly sourceDigest: string | null;
+    }>;
+  };
+  readonly page?: {
+    readonly offset: number;
+    readonly limit: number;
+  };
+};
+export type DiagnosticsCompareOutput = {
+  readonly page: {
+    readonly kind: 'pandamstyle-agent-page';
+    readonly list:
+      | 'diagnostics'
+      | 'diagnostic-comparison'
+      | 'candidates'
+      | 'affected'
+      | 'bootstrap'
+      | 'operations'
+      | 'audit-entries'
+      | 'entities'
+      | 'matches'
+      | 'usages'
+      | 'context';
+    readonly offset: number;
+    readonly records: readonly AgentRecord[];
+    readonly total: number;
+    readonly withheld: ReadonlyArray<{
+      readonly address:
+        | {
+            readonly kind: 'diagnostic';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'candidate';
+            readonly domain:
+              | {
+                  readonly kind: 'category-index';
+                  readonly index: number;
+                }
+              | {
+                  readonly kind: 'category';
+                  readonly category: string;
+                }
+              | {
+                  readonly kind: 'from-diagnostic';
+                  readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
+                };
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'affected';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'bootstrap';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'audit-entry';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'match';
+            readonly text?: string;
+            readonly filter?: {
+              readonly kinds?: ReadonlyArray<
+                | 'token'
+                | 'recipe'
+                | 'slot'
+                | 'variant'
+                | 'value'
+                | 'condition'
+                | 'theme'
+                | 'pattern'
+              >;
+              readonly category?:
+                | {
+                    readonly kind: 'category-index';
+                    readonly index: number;
+                  }
+                | {
+                    readonly kind: 'category';
+                    readonly category: string;
+                  };
+              readonly property?: {
+                readonly key: string;
+                readonly show?: 'compatible' | 'all';
+              };
+              readonly role?: string;
+              readonly relatedTo?:
+                | {
+                    readonly kind: 'index';
+                    readonly index: number;
+                  }
+                | {
+                    readonly kind: 'address';
+                    readonly address:
+                      | {
+                          readonly system: true;
+                        }
+                      | {
+                          readonly token: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                          readonly slot: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                          readonly variant: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                          readonly variant: string;
+                          readonly value: string;
+                        }
+                      | {
+                          readonly theme: string;
+                        }
+                      | {
+                          readonly condition: string;
+                        }
+                      | {
+                          readonly pattern: string;
+                        }
+                      | {
+                          readonly property: string;
+                        };
+                  };
+              readonly component?: {
+                readonly module: string;
+                readonly export?: string;
+              };
+              readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
+            };
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          };
+      readonly code?: string;
+      readonly severity?: 'error' | 'warning' | 'info';
+      readonly bytes: number;
+      readonly sha256: string;
+    }>;
+  };
+  readonly from: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly to: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
 };
 
 /** `diagnostics.affected` (implemented, AG-01.1). */
@@ -640,13 +1024,16 @@ export type DiagnosticsAffectedOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -670,6 +1057,8 @@ export type DiagnosticsAffectedOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -687,6 +1076,11 @@ export type DiagnosticsAffectedOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -765,8 +1159,48 @@ export type DiagnosticsAffectedOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -802,6 +1236,8 @@ export type RecordsReadInput = {
           | {
               readonly kind: 'from-diagnostic';
               readonly index: number;
+              readonly list?: 'expected' | 'fix';
+              readonly fix?: 0;
             };
         readonly index: number;
       }
@@ -819,6 +1255,11 @@ export type RecordsReadInput = {
       }
     | {
         readonly kind: 'entity';
+        readonly index: number;
+      }
+    | {
+        readonly kind: 'usage';
+        readonly entity: number;
         readonly index: number;
       }
     | {
@@ -897,8 +1338,48 @@ export type RecordsReadInput = {
             readonly export?: string;
           };
           readonly deprecation?: 'include' | 'exclude' | 'only';
+          readonly usage?: {
+            readonly state: 'used' | 'unused';
+            readonly file?: string;
+          };
         };
         readonly index: number;
+      }
+    | {
+        readonly kind: 'context-item';
+        readonly section:
+          | 'contract'
+          | 'capability'
+          | 'verification'
+          | 'guidance'
+          | 'example'
+          | 'convention';
+        readonly subject:
+          | {
+              readonly entity: number;
+            }
+          | {
+              readonly step: number;
+            }
+          | {
+              readonly entity: number;
+              readonly example: number;
+            }
+          | {
+              readonly file: number;
+              readonly entity: number;
+            };
+        readonly selection: {
+          readonly class: 'essential' | 'supporting';
+          readonly via:
+            | 'entity-input'
+            | 'parent'
+            | 'always'
+            | 'file-usage'
+            | 'objective'
+            | 'of-selected'
+            | 'neighbours';
+        };
       };
   readonly page: {
     readonly offset: number;
@@ -934,7 +1415,7 @@ export type PublishOutput = {
     };
     readonly designSystem: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     } | null;
   };
 };
@@ -1102,6 +1583,10 @@ export type QueryInput = {
       readonly export?: string;
     };
     readonly deprecation?: 'include' | 'exclude' | 'only';
+    readonly usage?: {
+      readonly state: 'used' | 'unused';
+      readonly file?: string;
+    };
   };
   readonly page?: {
     readonly offset: number;
@@ -1113,13 +1598,16 @@ export type QueryOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1143,6 +1631,8 @@ export type QueryOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1160,6 +1650,11 @@ export type QueryOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -1238,8 +1733,48 @@ export type QueryOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1274,9 +1809,271 @@ export type QueryOutput = {
       readonly relatedTo?: 'known' | 'unknown';
       readonly component?: 'known' | 'unknown';
     };
-    readonly usage: {
-      readonly state: 'not-requested';
-    };
+    readonly usage:
+      | {
+          readonly state: 'not-requested';
+        }
+      | {
+          readonly state: 'observed';
+          readonly coverage: {
+            readonly files: number;
+            readonly observed: number;
+          };
+          readonly file?: 'observed' | 'not-observed' | 'unknown';
+        };
+  };
+};
+
+/** `query.usages` (implemented, AG-04.1 #19). */
+export type QueryUsagesInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly entity:
+    | {
+        readonly kind: 'index';
+        readonly index: number;
+      }
+    | {
+        readonly kind: 'address';
+        readonly address:
+          | {
+              readonly system: true;
+            }
+          | {
+              readonly token: string;
+            }
+          | {
+              readonly recipe: string;
+            }
+          | {
+              readonly recipe: string;
+              readonly slot: string;
+            }
+          | {
+              readonly recipe: string;
+              readonly variant: string;
+            }
+          | {
+              readonly recipe: string;
+              readonly variant: string;
+              readonly value: string;
+            }
+          | {
+              readonly theme: string;
+            }
+          | {
+              readonly condition: string;
+            }
+          | {
+              readonly pattern: string;
+            }
+          | {
+              readonly property: string;
+            };
+      };
+  readonly page?: {
+    readonly offset: number;
+    readonly limit: number;
+  };
+};
+export type QueryUsagesOutput = {
+  readonly page: {
+    readonly kind: 'pandamstyle-agent-page';
+    readonly list:
+      | 'diagnostics'
+      | 'diagnostic-comparison'
+      | 'candidates'
+      | 'affected'
+      | 'bootstrap'
+      | 'operations'
+      | 'audit-entries'
+      | 'entities'
+      | 'matches'
+      | 'usages'
+      | 'context';
+    readonly offset: number;
+    readonly records: readonly AgentRecord[];
+    readonly total: number;
+    readonly withheld: ReadonlyArray<{
+      readonly address:
+        | {
+            readonly kind: 'diagnostic';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'candidate';
+            readonly domain:
+              | {
+                  readonly kind: 'category-index';
+                  readonly index: number;
+                }
+              | {
+                  readonly kind: 'category';
+                  readonly category: string;
+                }
+              | {
+                  readonly kind: 'from-diagnostic';
+                  readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
+                };
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'affected';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'bootstrap';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'audit-entry';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'match';
+            readonly text?: string;
+            readonly filter?: {
+              readonly kinds?: ReadonlyArray<
+                | 'token'
+                | 'recipe'
+                | 'slot'
+                | 'variant'
+                | 'value'
+                | 'condition'
+                | 'theme'
+                | 'pattern'
+              >;
+              readonly category?:
+                | {
+                    readonly kind: 'category-index';
+                    readonly index: number;
+                  }
+                | {
+                    readonly kind: 'category';
+                    readonly category: string;
+                  };
+              readonly property?: {
+                readonly key: string;
+                readonly show?: 'compatible' | 'all';
+              };
+              readonly role?: string;
+              readonly relatedTo?:
+                | {
+                    readonly kind: 'index';
+                    readonly index: number;
+                  }
+                | {
+                    readonly kind: 'address';
+                    readonly address:
+                      | {
+                          readonly system: true;
+                        }
+                      | {
+                          readonly token: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                          readonly slot: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                          readonly variant: string;
+                        }
+                      | {
+                          readonly recipe: string;
+                          readonly variant: string;
+                          readonly value: string;
+                        }
+                      | {
+                          readonly theme: string;
+                        }
+                      | {
+                          readonly condition: string;
+                        }
+                      | {
+                          readonly pattern: string;
+                        }
+                      | {
+                          readonly property: string;
+                        };
+                  };
+              readonly component?: {
+                readonly module: string;
+                readonly export?: string;
+              };
+              readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
+            };
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          };
+      readonly code?: string;
+      readonly severity?: 'error' | 'warning' | 'info';
+      readonly bytes: number;
+      readonly sha256: string;
+    }>;
+  };
+  readonly entityIndex: number;
+  readonly support: 'file' | 'unsupported';
+  readonly state: 'used' | 'unused' | 'unknown';
+  readonly coverage: {
+    readonly files: number;
+    readonly observed: number;
   };
 };
 
@@ -1340,13 +2137,16 @@ export type DescribeOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1370,6 +2170,8 @@ export type DescribeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1387,6 +2189,11 @@ export type DescribeOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -1465,8 +2272,48 @@ export type DescribeOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1478,7 +2325,7 @@ export type DescribeOutput = {
   readonly entitiesTotal: number;
 };
 
-/** `context` (planned, AG-05.1 #20). */
+/** `context` (implemented, AG-05.1 #20). */
 export type ContextInput = {
   readonly rev: {
     readonly projectId: string;
@@ -1486,23 +2333,116 @@ export type ContextInput = {
     readonly revisionId: number;
   };
   readonly task: {
-    readonly files?: readonly string[];
-    readonly entities?: readonly string[];
+    readonly files?: ReadonlyArray<
+      | {
+          readonly kind: 'file';
+          readonly file: string;
+        }
+      | {
+          readonly kind: 'file-index';
+          readonly index: number;
+        }
+      | {
+          readonly kind: 'none';
+        }
+    >;
+    readonly regions?: ReadonlyArray<{
+      readonly file:
+        | {
+            readonly kind: 'file';
+            readonly file: string;
+          }
+        | {
+            readonly kind: 'file-index';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'none';
+          };
+      readonly start: {
+        readonly line: number;
+      };
+      readonly end: {
+        readonly line: number;
+      };
+    }>;
+    readonly entities?: ReadonlyArray<
+      | {
+          readonly kind: 'index';
+          readonly index: number;
+        }
+      | {
+          readonly kind: 'address';
+          readonly address:
+            | {
+                readonly system: true;
+              }
+            | {
+                readonly token: string;
+              }
+            | {
+                readonly recipe: string;
+              }
+            | {
+                readonly recipe: string;
+                readonly slot: string;
+              }
+            | {
+                readonly recipe: string;
+                readonly variant: string;
+              }
+            | {
+                readonly recipe: string;
+                readonly variant: string;
+                readonly value: string;
+              }
+            | {
+                readonly theme: string;
+              }
+            | {
+                readonly condition: string;
+              }
+            | {
+                readonly pattern: string;
+              }
+            | {
+                readonly property: string;
+              };
+        }
+      | {
+          readonly kind: 'none';
+        }
+    >;
+    readonly objective?: {
+      readonly intent?: 'compose' | 'repair' | 'extend' | 'audit' | 'migrate';
+      readonly text?: string;
+    };
   };
-  readonly budgetBytes: number;
+  readonly level?: 'summary' | 'contract' | 'examples';
+  readonly budget: {
+    readonly bytes: number;
+    readonly items?: number;
+  };
+  readonly page?: {
+    readonly offset: number;
+    readonly limit: number;
+  };
 };
 export type ContextOutput = {
   readonly page: {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1526,6 +2466,8 @@ export type ContextOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1543,6 +2485,11 @@ export type ContextOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -1621,8 +2568,48 @@ export type ContextOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1630,7 +2617,156 @@ export type ContextOutput = {
       readonly sha256: string;
     }>;
   };
-  readonly omitted: number;
+  readonly summary: {
+    readonly contextVersion: 3;
+    readonly level: 'summary' | 'contract' | 'examples';
+    readonly inputs: {
+      readonly files: {
+        readonly given: number;
+        readonly resolved: number;
+        readonly unresolved: readonly number[];
+      };
+      readonly regions: {
+        readonly given: number;
+        readonly resolved: number;
+        readonly unresolved: readonly number[];
+        readonly grain: 'file';
+      };
+      readonly entities: {
+        readonly given: number;
+        readonly resolved: number;
+        readonly unresolved: readonly number[];
+      };
+      readonly objective: {
+        readonly terms: number;
+        readonly unmatchedTerms: readonly number[];
+        readonly matches: number;
+        readonly taken: number;
+      };
+    };
+    readonly usage:
+      | {
+          readonly state: 'not-requested';
+        }
+      | {
+          readonly state: 'unavailable';
+          readonly reason: 'usage-unavailable';
+        }
+      | {
+          readonly state: 'observed';
+          readonly files: number;
+          readonly observed: number;
+        };
+    readonly essential: {
+      readonly state: 'complete' | 'split';
+      readonly total: number;
+      readonly bytes: number;
+      readonly before: number;
+      readonly returned: number;
+      readonly withheld: number;
+      readonly after: number;
+      readonly largest: number;
+    };
+    readonly sections: {
+      readonly contract:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          };
+      readonly capability:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          };
+      readonly verification:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          };
+      readonly guidance:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          };
+      readonly example:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          };
+      readonly convention:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          }
+        | {
+            readonly state: 'unavailable';
+            readonly reason: 'usage-unavailable';
+          };
+    };
+    readonly budget: {
+      readonly unit: 'record-bytes';
+      readonly bytes: {
+        readonly requested: number;
+        readonly limit: number;
+        readonly used: number;
+      };
+      readonly items: {
+        readonly requested: number;
+        readonly limit: number;
+        readonly used: number;
+      };
+      readonly ceiling: number;
+    };
+    readonly next: 'none' | 'continue' | 'read-withheld';
+  };
 };
 
 /** `impact` (planned, AG-09.1 #27). */
@@ -1651,13 +2787,16 @@ export type ImpactOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1681,6 +2820,8 @@ export type ImpactOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1698,6 +2839,11 @@ export type ImpactOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -1776,8 +2922,48 @@ export type ImpactOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1805,13 +2991,16 @@ export type RepairProposeOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1835,6 +3024,8 @@ export type RepairProposeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -1852,6 +3043,11 @@ export type RepairProposeOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -1930,8 +3126,48 @@ export type RepairProposeOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -1990,13 +3226,16 @@ export type ExtendProposeOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2020,6 +3259,8 @@ export type ExtendProposeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -2037,6 +3278,11 @@ export type ExtendProposeOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -2115,8 +3361,48 @@ export type ExtendProposeOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2162,7 +3448,7 @@ export type SessionOpenOutput = {
     };
     readonly designSystem: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     } | null;
   };
 };
@@ -2184,7 +3470,7 @@ export type SessionAttachOutput = {
     };
     readonly designSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     };
     readonly discovery?: {
       readonly schemaVersion: 1;
@@ -2192,7 +3478,7 @@ export type SessionAttachOutput = {
     };
     readonly lastValidDesignSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
       readonly derivedFromRevision: {
         readonly projectId: string;
         readonly sessionId: string;
@@ -2257,8 +3543,8 @@ export type AuditReadOutput = {
     readonly documentKind: 'pandamstyle-coverage-report';
     readonly schemaVersion: 1;
     readonly generationId: number | null;
-    readonly bytes: number;
-    readonly sha256: string;
+    readonly bytes: number | null;
+    readonly sha256: string | null;
   } | null;
   readonly artifacts: ReadonlyArray<{
     readonly location: 'generation' | 'audit-directory';
@@ -2276,6 +3562,62 @@ export type AuditReadOutput = {
     readonly bytes: number | null;
     readonly sha256: string | null;
   }>;
+};
+
+/** `audit.read.evidence` (implemented, AG-06.1 #22). */
+export type AuditReadEvidenceInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+};
+export type AuditReadEvidenceOutput = {
+  readonly canonical: {
+    readonly documentKind: 'pandamstyle-coverage-report';
+    readonly schemaVersion: 1;
+    readonly generationId: number | null;
+    readonly bytes: null;
+    readonly sha256: null;
+  } | null;
+  readonly artifacts: ReadonlyArray<
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'indeterminate';
+        readonly reason: 'private-evidence';
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'missing';
+        readonly reason: null;
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'stale';
+        readonly reason: 'revision-invalid';
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+    | {
+        readonly location: 'generation' | 'audit-directory';
+        readonly path: string;
+        readonly status: 'unreadable';
+        readonly reason:
+          | 'not-regular-file'
+          | 'directory-not-directory'
+          | 'read-failed'
+          | 'anchoring-unavailable';
+        readonly bytes: null;
+        readonly sha256: null;
+      }
+  >;
 };
 
 /** `audit.compute` (implemented, AG-01.2 #9). */
@@ -2330,21 +3672,24 @@ export type AuditComputeOutput = {
       readonly documentKind: 'pandamstyle-coverage-report';
       readonly schemaVersion: 1;
       readonly generationId: number | null;
-      readonly bytes: number;
-      readonly sha256: string;
+      readonly bytes: number | null;
+      readonly sha256: string | null;
     } | null;
   };
   readonly page: {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2368,6 +3713,8 @@ export type AuditComputeOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -2385,6 +3732,11 @@ export type AuditComputeOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -2463,8 +3815,48 @@ export type AuditComputeOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2495,7 +3887,7 @@ export type AuditMaterializeOutput = {
   };
   readonly designSystem: {
     readonly systemId: string;
-    readonly registryDigest: string;
+    readonly registryDigest: string | null;
   };
   readonly generationId: number | null;
   readonly location: 'audit-directory';
@@ -2519,13 +3911,16 @@ export type InstallPlanOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2549,6 +3944,8 @@ export type InstallPlanOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -2566,6 +3963,11 @@ export type InstallPlanOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -2644,8 +4046,48 @@ export type InstallPlanOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2686,13 +4128,16 @@ export type MigrationPlanOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2716,6 +4161,8 @@ export type MigrationPlanOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -2733,6 +4180,11 @@ export type MigrationPlanOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -2811,8 +4263,48 @@ export type MigrationPlanOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2856,13 +4348,16 @@ export type MeasurementCollectOutput = {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
       | 'diagnostics'
+      | 'diagnostic-comparison'
       | 'candidates'
       | 'affected'
       | 'bootstrap'
       | 'operations'
       | 'audit-entries'
       | 'entities'
-      | 'matches';
+      | 'matches'
+      | 'usages'
+      | 'context';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2886,6 +4381,8 @@ export type MeasurementCollectOutput = {
               | {
                   readonly kind: 'from-diagnostic';
                   readonly index: number;
+                  readonly list?: 'expected' | 'fix';
+                  readonly fix?: 0;
                 };
             readonly index: number;
           }
@@ -2903,6 +4400,11 @@ export type MeasurementCollectOutput = {
           }
         | {
             readonly kind: 'entity';
+            readonly index: number;
+          }
+        | {
+            readonly kind: 'usage';
+            readonly entity: number;
             readonly index: number;
           }
         | {
@@ -2981,8 +4483,48 @@ export type MeasurementCollectOutput = {
                 readonly export?: string;
               };
               readonly deprecation?: 'include' | 'exclude' | 'only';
+              readonly usage?: {
+                readonly state: 'used' | 'unused';
+                readonly file?: string;
+              };
             };
             readonly index: number;
+          }
+        | {
+            readonly kind: 'context-item';
+            readonly section:
+              | 'contract'
+              | 'capability'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
           };
       readonly code?: string;
       readonly severity?: 'error' | 'warning' | 'info';
@@ -2998,11 +4540,13 @@ export interface OperationInputs {
   readonly 'session.status': SessionStatusInput;
   readonly check: CheckInput;
   readonly 'diagnostics.candidates': DiagnosticsCandidatesInput;
+  readonly 'diagnostics.compare': DiagnosticsCompareInput;
   readonly 'diagnostics.affected': DiagnosticsAffectedInput;
   readonly 'records.read': RecordsReadInput;
   readonly publish: PublishInput;
   readonly discover: DiscoverInput;
   readonly query: QueryInput;
+  readonly 'query.usages': QueryUsagesInput;
   readonly describe: DescribeInput;
   readonly context: ContextInput;
   readonly impact: ImpactInput;
@@ -3015,6 +4559,7 @@ export interface OperationInputs {
   readonly 'session.close': SessionCloseInput;
   readonly 'session.apply-changes': SessionApplyChangesInput;
   readonly 'audit.read': AuditReadInput;
+  readonly 'audit.read.evidence': AuditReadEvidenceInput;
   readonly 'audit.compute': AuditComputeInput;
   readonly 'audit.materialize': AuditMaterializeInput;
   readonly 'install.plan': InstallPlanInput;
@@ -3030,14 +4575,18 @@ export interface OperationResults {
   readonly 'session.status': SessionStatusOutput;
   readonly check: CheckOutput;
   readonly 'diagnostics.candidates': DiagnosticsCandidatesOutput;
+  readonly 'diagnostics.compare': DiagnosticsCompareOutput;
   readonly 'diagnostics.affected': DiagnosticsAffectedOutput;
   readonly 'records.read': RecordsReadOutput;
   readonly discover: DiscoverOutput;
   readonly query: QueryOutput;
+  readonly 'query.usages': QueryUsagesOutput;
   readonly describe: DescribeOutput;
+  readonly context: ContextOutput;
   readonly 'session.open': SessionOpenOutput;
   readonly 'session.attach': SessionAttachOutput;
   readonly 'audit.read': AuditReadOutput;
+  readonly 'audit.read.evidence': AuditReadEvidenceOutput;
   readonly 'audit.compute': AuditComputeOutput;
   readonly 'audit.materialize': AuditMaterializeOutput;
 }
@@ -3064,11 +4613,13 @@ export type AgentEnvelopeFrame = {
     | 'session.status'
     | 'check'
     | 'diagnostics.candidates'
+    | 'diagnostics.compare'
     | 'diagnostics.affected'
     | 'records.read'
     | 'publish'
     | 'discover'
     | 'query'
+    | 'query.usages'
     | 'describe'
     | 'context'
     | 'impact'
@@ -3081,6 +4632,7 @@ export type AgentEnvelopeFrame = {
     | 'session.close'
     | 'session.apply-changes'
     | 'audit.read'
+    | 'audit.read.evidence'
     | 'audit.compute'
     | 'audit.materialize'
     | 'install.plan'
@@ -3109,7 +4661,7 @@ export type AgentEnvelopeFrame = {
     };
     readonly designSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
     };
     readonly discovery?: {
       readonly schemaVersion: 1;
@@ -3117,7 +4669,7 @@ export type AgentEnvelopeFrame = {
     };
     readonly lastValidDesignSystem?: {
       readonly systemId: string;
-      readonly registryDigest: string;
+      readonly registryDigest: string | null;
       readonly derivedFromRevision: {
         readonly projectId: string;
         readonly sessionId: string;
@@ -3298,6 +4850,133 @@ export type AgentEnvelopeFrame = {
               readonly export?: string;
             };
             readonly deprecation?: 'include' | 'exclude' | 'only';
+            readonly usage?: {
+              readonly state: 'used' | 'unused';
+              readonly file?: string;
+            };
+          };
+          readonly page?: {
+            readonly offset: number;
+            readonly limit: number;
+          };
+        };
+      }
+    | {
+        readonly operation: 'query.usages';
+        readonly view: 'compact' | 'detail';
+        readonly input: {
+          readonly rev: {
+            readonly projectId: string;
+            readonly sessionId: string;
+            readonly revisionId: number;
+          };
+          readonly entity:
+            | {
+                readonly kind: 'index';
+                readonly index: number;
+              }
+            | {
+                readonly kind: 'address';
+                readonly address:
+                  | {
+                      readonly system: true;
+                    }
+                  | {
+                      readonly token: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                      readonly slot: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                      readonly variant: string;
+                    }
+                  | {
+                      readonly recipe: string;
+                      readonly variant: string;
+                      readonly value: string;
+                    }
+                  | {
+                      readonly theme: string;
+                    }
+                  | {
+                      readonly condition: string;
+                    }
+                  | {
+                      readonly pattern: string;
+                    }
+                  | {
+                      readonly property: string;
+                    };
+              };
+          readonly page?: {
+            readonly offset: number;
+            readonly limit: number;
+          };
+        };
+      }
+    | {
+        readonly operation: 'context';
+        readonly view: 'compact' | 'detail';
+        readonly input: {
+          readonly rev: {
+            readonly projectId: string;
+            readonly sessionId: string;
+            readonly revisionId: number;
+          };
+          readonly task: {
+            readonly files?: ReadonlyArray<
+              | {
+                  readonly kind: 'file-index';
+                  readonly index: number;
+                }
+              | {
+                  readonly kind: 'none';
+                }
+            >;
+            readonly regions?: ReadonlyArray<{
+              readonly file:
+                | {
+                    readonly kind: 'file-index';
+                    readonly index: number;
+                  }
+                | {
+                    readonly kind: 'none';
+                  };
+              readonly start: {
+                readonly line: number;
+              };
+              readonly end: {
+                readonly line: number;
+              };
+            }>;
+            readonly entities?: ReadonlyArray<
+              | {
+                  readonly kind: 'index';
+                  readonly index: number;
+                }
+              | {
+                  readonly kind: 'none';
+                }
+            >;
+            readonly objective?: {
+              readonly intent?:
+                | 'compose'
+                | 'repair'
+                | 'extend'
+                | 'audit'
+                | 'migrate';
+              readonly text?: string;
+            };
+          };
+          readonly level?: 'summary' | 'contract' | 'examples';
+          readonly budget: {
+            readonly bytes: number;
+            readonly items?: number;
           };
           readonly page?: {
             readonly offset: number;
@@ -3341,6 +5020,8 @@ export type AgentEnvelopeFrame = {
             | {
                 readonly kind: 'from-diagnostic';
                 readonly index: number;
+                readonly list?: 'expected' | 'fix';
+                readonly fix?: 0;
               };
           readonly page?: {
             readonly offset: number;
@@ -3391,6 +5072,8 @@ export type AgentEnvelopeFrame = {
                   | {
                       readonly kind: 'from-diagnostic';
                       readonly index: number;
+                      readonly list?: 'expected' | 'fix';
+                      readonly fix?: 0;
                     };
                 readonly index: number;
               }
@@ -3408,6 +5091,11 @@ export type AgentEnvelopeFrame = {
               }
             | {
                 readonly kind: 'entity';
+                readonly index: number;
+              }
+            | {
+                readonly kind: 'usage';
+                readonly entity: number;
                 readonly index: number;
               }
             | {
@@ -3486,8 +5174,48 @@ export type AgentEnvelopeFrame = {
                     readonly export?: string;
                   };
                   readonly deprecation?: 'include' | 'exclude' | 'only';
+                  readonly usage?: {
+                    readonly state: 'used' | 'unused';
+                    readonly file?: string;
+                  };
                 };
                 readonly index: number;
+              }
+            | {
+                readonly kind: 'context-item';
+                readonly section:
+                  | 'contract'
+                  | 'capability'
+                  | 'verification'
+                  | 'guidance'
+                  | 'example'
+                  | 'convention';
+                readonly subject:
+                  | {
+                      readonly entity: number;
+                    }
+                  | {
+                      readonly step: number;
+                    }
+                  | {
+                      readonly entity: number;
+                      readonly example: number;
+                    }
+                  | {
+                      readonly file: number;
+                      readonly entity: number;
+                    };
+                readonly selection: {
+                  readonly class: 'essential' | 'supporting';
+                  readonly via:
+                    | 'entity-input'
+                    | 'parent'
+                    | 'always'
+                    | 'file-usage'
+                    | 'objective'
+                    | 'of-selected'
+                    | 'neighbours';
+                };
               };
           readonly page: {
             readonly offset: number;
@@ -3546,6 +5274,8 @@ export type AgentEnvelopeFrame = {
             | {
                 readonly kind: 'from-diagnostic';
                 readonly index: number;
+                readonly list?: 'expected' | 'fix';
+                readonly fix?: 0;
               };
           readonly index: number;
         }
@@ -3563,6 +5293,11 @@ export type AgentEnvelopeFrame = {
         }
       | {
           readonly kind: 'entity';
+          readonly index: number;
+        }
+      | {
+          readonly kind: 'usage';
+          readonly entity: number;
           readonly index: number;
         }
       | {
@@ -3641,8 +5376,48 @@ export type AgentEnvelopeFrame = {
               readonly export?: string;
             };
             readonly deprecation?: 'include' | 'exclude' | 'only';
+            readonly usage?: {
+              readonly state: 'used' | 'unused';
+              readonly file?: string;
+            };
           };
           readonly index: number;
+        }
+      | {
+          readonly kind: 'context-item';
+          readonly section:
+            | 'contract'
+            | 'capability'
+            | 'verification'
+            | 'guidance'
+            | 'example'
+            | 'convention';
+          readonly subject:
+            | {
+                readonly entity: number;
+              }
+            | {
+                readonly step: number;
+              }
+            | {
+                readonly entity: number;
+                readonly example: number;
+              }
+            | {
+                readonly file: number;
+                readonly entity: number;
+              };
+          readonly selection: {
+            readonly class: 'essential' | 'supporting';
+            readonly via:
+              | 'entity-input'
+              | 'parent'
+              | 'always'
+              | 'file-usage'
+              | 'objective'
+              | 'of-selected'
+              | 'neighbours';
+          };
         };
     readonly code?: string;
     readonly severity?: 'error' | 'warning' | 'info';

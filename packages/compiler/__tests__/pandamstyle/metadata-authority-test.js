@@ -320,7 +320,7 @@ function metadataReads(file) {
 }
 
 describe('§5.4 structural test: metadata is read only by the semantics modules', () => {
-  test('only discovery reads the listed public projection metadata outside the semantics boundary', () => {
+  test('only discovery and context read the listed public projection metadata outside the semantics boundary', () => {
     const files = [
       ...sourceFiles(path.join(REPO, 'packages/compiler/src')),
       ...sourceFiles(path.join(REPO, 'packages/core/src')),
@@ -337,8 +337,15 @@ describe('§5.4 structural test: metadata is read only by the semantics modules'
       }
     }
     // Pin each read of a consumer projection. A new read anywhere, including
-    // in either of these modules, still fails the structural check.
+    // in these modules, still fails the structural check.
     expect(Object.fromEntries(reads)).toEqual({
+      'packages/compiler/src/agent/context/items.js': [
+        'const { meta, digest, enforced, entity } = record;',
+        "if (entityOnly && record.meta !== undefined && via === 'of-selected') {",
+        'const { examples, ...meta } = record.meta;',
+        'const example = record?.meta?.examples?.[exampleIndex];',
+        'const { meta } = records[entity];',
+      ],
       'packages/compiler/src/agent/discovery/index.js': [
         'const { entity, enforced, meta } = record;',
         'record: { entity, enforced, meta },',

@@ -67,8 +67,9 @@ source revision and publication identities, including the association to the
 checked revision. The internal producer supplies an exact check input digest
 and an environment digest with observed tool versions and, when applicable,
 browser product and version. A known mismatch makes evidence stale. Missing
-identities leave matching unverified. These primitives compare supplied
-observations and have no authority to discover or authenticate them.
+identities leave matching unverified, including a registry digest that consult
+results redact to null. These primitives compare supplied observations and have
+no authority to discover or authenticate them.
 
 Only a completed check with an explicit verdict and matching identities yields
 a measurement. A pass conflicts with a nonzero exit code. A completed failing

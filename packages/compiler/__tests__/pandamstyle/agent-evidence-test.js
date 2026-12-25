@@ -180,6 +180,39 @@ test.each(['inputDigest', 'generation', 'environment'])(
   },
 );
 
+test('a redacted registry digest cannot match, and known differences stay stale', () => {
+  // Consult results report the design system with a null registry digest.
+  const redacted = {
+    ...binding,
+    generation: {
+      ...binding.generation,
+      designSystem: { ...receipt.designSystem, registryDigest: null },
+    },
+  };
+  const evidence = createCheckEvidence(redacted, passed);
+  for (const [record, current] of [
+    [evidence, redacted],
+    [evidence, binding],
+    [createCheckEvidence(binding, passed), redacted],
+  ]) {
+    expect(assessCheckEvidence(record, current)).toEqual({
+      freshness: 'unverified',
+      mismatches: [],
+      measurement: null,
+    });
+  }
+  expect(
+    assessCheckEvidence(evidence, {
+      ...redacted,
+      generation: { ...redacted.generation, generationId: 2 },
+    }),
+  ).toEqual({
+    freshness: 'stale',
+    mismatches: ['generation'],
+    measurement: null,
+  });
+});
+
 test('an inconsistent generation association or ambiguous tool set cannot bind', () => {
   for (const current of [
     { ...binding, revision: makeRevisionIdentity(session, 2) },

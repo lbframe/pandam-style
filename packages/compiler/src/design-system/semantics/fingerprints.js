@@ -111,6 +111,11 @@ function encode(definition, omitMeta = null) {
   }
 }
 
+/** Hash the complete typed data without deriving compilation fingerprints. */
+export function digestTypedData(value) {
+  return encode(value)?.digest ?? null;
+}
+
 export function definitionFingerprints(definition) {
   const encoded = encode(definition);
   if (encoded == null) {

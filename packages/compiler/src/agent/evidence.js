@@ -138,7 +138,11 @@ function sameGeneration(left, right) {
     left.artifactDigest === right.artifactDigest &&
     sameRevisionIdentity(left.artifactRevision, right.artifactRevision) &&
     left.designSystem.systemId === right.designSystem.systemId &&
-    left.designSystem.registryDigest === right.designSystem.registryDigest
+    // Consult results redact this digest to null. That side is unknown, which
+    // is not a difference; the assessment below refuses to match on it.
+    (left.designSystem.registryDigest === right.designSystem.registryDigest ||
+      left.designSystem.registryDigest == null ||
+      right.designSystem.registryDigest == null)
   );
 }
 
@@ -163,7 +167,10 @@ export function assessCheckEvidence(evidence, currentInput) {
   }
   const { binding, report } = evidence;
   const mismatches = [];
-  let unknown = false;
+  let unknown = [binding, current].some(
+    ({ generation }) =>
+      generation != null && generation.designSystem.registryDigest == null,
+  );
   for (const [field, equal] of [
     ['kind', Object.is],
     ['revision', sameRevisionIdentity],
