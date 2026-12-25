@@ -56,6 +56,8 @@ export function logicalCandidateDiagnostics(
   return diagnostics.map((diagnostic) => {
     const result = { ...rewrite(diagnostic), revision: null };
     delete result.candidatesQuery;
+    // Session failures carry the worker's own counter even with revision: null.
+    delete result.context?.revisionId;
     // A domain reference resolves against the owner's current revision.
     for (const list of [
       result.expected?.domain,

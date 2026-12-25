@@ -24,12 +24,12 @@ jobs:
       (!github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository)
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The committed-record check reads the frozen CE-00.3 records and
           # their pinned inputs from Git history and tags.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.x'
       # Corepack provides the pinned yarn, whatever the runner has. Each
@@ -99,11 +99,11 @@ jobs:
       # local image; see "CI browser" in tools/README.md.
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The same checkout as the group that runs the floor check.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The package and Next qualifications assert this exact host
           # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
@@ -384,11 +384,11 @@ jobs:
     env:
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The same checkout as the group that runs the floor check.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The package and Next qualifications assert this exact host
           # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
@@ -438,12 +438,12 @@ jobs:
     env:
       PMS_CHROMIUM: /opt/pms-ci-browser/chrome-linux64/chrome
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The floor check materializes the frozen CE-00.3 workloads from
           # Git objects at their pinned commits.
           fetch-depth: 0
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # The package and Next qualifications assert this exact host
           # runtime beside their pinned 22.12.0 and 24.21.0 consumer lanes.
@@ -523,8 +523,8 @@ jobs:
       (!github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository))
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.22.0'
       - uses: actions/download-artifact@v8
@@ -551,8 +551,8 @@ jobs:
       (!github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository)
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22.x'
       # Corepack provides the pinned yarn, whatever the runner has. Each
