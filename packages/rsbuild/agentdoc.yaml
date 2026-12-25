@@ -97,14 +97,14 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: rsbuild-dev-watchfiles-placement
-        sha256: 6bc48a1b5cf7d6e8cb458e7df1df3b80b6f36fff187a85d0e365ff6eeca70981
+        sha256: 9caa7d7818567955df814f965ebc2980df8ecd72cc48fecbff8de3b347771831
     - id: compiler-api-dev-owner-watcher-traces
       key: requirement.compiler-api-dev-owner-watcher-traces
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: dev-owner-watcher-traces
-        sha256: ba08a15e2e25202d8e05b68ca54ee387935e7e1cab7722196277bbf7b0014ade
+        sha256: ad27cb9f61d5d05b7fe9da36b3d587f08214b608aa4b279969fb8d9801ee5184
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented

@@ -32,9 +32,11 @@ import { compileSchema, maxJsonBytes } from './schema.js';
 import {
   AGENT_PAGE,
   AUDIT_ARTIFACT,
+  AUDIT_ARTIFACT_EVIDENCE,
   AUDIT_OUTPUT,
   AUDIT_RECEIPT,
   CANONICAL_AUDIT,
+  CANONICAL_AUDIT_EVIDENCE,
   arr,
   bool,
   BOUNDS,
@@ -573,6 +575,49 @@ const ENTRIES = [
         'no-candidate-domain',
       ]),
     ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'diagnostics.compare',
+    status: 'implemented',
+    owner: 'AG-06.1',
+    summary:
+      'Compares a caller baseline to the validated current revision using compiler evidence.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'computes' }],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        baseline: obj({
+          origin: REVISION_INPUT,
+          entries: arr(
+            obj({
+              id: { type: 'string', format: 'sha256' },
+              site: { type: 'string', format: 'sha256' },
+              code: str(96),
+              rule: str(128),
+              anchor: enumOf(['structural', 'position', 'private-entity']),
+              scope: obj({
+                kind: constant('file'),
+                file: str(1024, { minLength: 1 }),
+              }),
+              sourceDigest: nullable({ type: 'string', format: 'sha256' }),
+            }),
+            256,
+          ),
+        }),
+        page: PAGE_INPUT,
+      },
+      ['rev', 'baseline'],
+    ),
+    output: obj({
+      page: AGENT_PAGE,
+      from: REVISION_INPUT,
+      to: REVISION_OUTPUT,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
     retry: SAFE,
   }),
   sessionEntry({
@@ -1141,7 +1186,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.2 #9',
     summary:
-      "Verifies both coverage audit locations of the validated current revision, in the generation and in the audit directory, against the canonical document by bytes: fresh, stale, missing or unreadable, with a reason. Never parses or returns a file's content.",
+      'Consults both coverage audit locations of the validated current revision. Refuses the whole result when either location requires private evidence. Use audit.read.evidence for a per-location result.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
     effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
@@ -1149,6 +1194,29 @@ const ENTRIES = [
     output: obj({
       canonical: CANONICAL_AUDIT,
       artifacts: arr(AUDIT_ARTIFACT, 2),
+    }),
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'private-evidence',
+      ]),
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.read.evidence',
+    status: 'implemented',
+    owner: 'AG-06.1 #22',
+    summary:
+      'Consults the two anchored coverage audit locations. Reports public filesystem facts and revision-invalid. When confirming freshness needs private evidence, the location is indeterminate.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT }),
+    output: obj({
+      canonical: CANONICAL_AUDIT_EVIDENCE,
+      artifacts: arr(AUDIT_ARTIFACT_EVIDENCE, 2),
     }),
     errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
     retry: SAFE,
@@ -1158,7 +1226,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.2 #9',
     summary:
-      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and the canonical document digest at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
+      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and public canonical metadata at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
     effects: [{ kind: 'computes' }],

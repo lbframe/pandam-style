@@ -1158,16 +1158,21 @@ test('import coverage follows usage observation, including private and incomplet
     entities: [address({ token: 'spacing.sm' })],
   };
   const snapshots = [];
-  for (const exists of [true, false]) {
+  for (const visibility of ['private', null, 'public']) {
+    const visible = visibility === 'public';
     const spacing = { sm: { value: '4px' } };
-    if (exists) spacing.shadowed = { value: '8px', visibility: 'private' };
+    if (visibility) spacing.shadowed = { value: '8px', visibility };
     const project = await openDiscoveryFixture(
       { systemId: 'context-import-privacy', tokens: { spacing } },
       { 'page.js': source },
     );
     try {
       const rev = await project.revision();
-      expect((await project.session.validate(rev)).ok).toBe(exists);
+      expect((await project.session.validate(rev)).ok).toBe(visible);
+      const checked = await project.dispatch('check', { rev });
+      expect(
+        checked.result.document.diagnostics.map(({ code }) => code),
+      ).toEqual(visible ? [] : ['PMS_UNKNOWN_TOKEN']);
       const input = { rev, task, budget, level: 'examples' };
       const response = assertPage(await project.dispatch('context', input));
       const imports = response.page.records.filter(
@@ -1177,13 +1182,21 @@ test('import coverage follows usage observation, including private and incomplet
         {
           file: 'src/page.js',
           sourceDigest: sha256(source),
-          designSystem: { state: 'unknown' },
+          ...(visible
+            ? {
+                designSystem: {
+                  state: 'imported',
+                  module: 'generated/design.pandamstyle.js',
+                },
+                edges: { total: 1, local: 1, unresolved: 0 },
+              }
+            : { designSystem: { state: 'unknown' } }),
         },
       ]);
       expect(response.summary.usage).toEqual({
         state: 'observed',
         files: 1,
-        observed: 0,
+        observed: Number(visible),
       });
       snapshots.push({ imports, summary: response.summary });
       project.write('page.js', `${source}\nimport './missing-local';`);
@@ -1235,6 +1248,58 @@ test('import coverage follows usage observation, including private and incomplet
     }
   }
   expect(snapshots[0]).toEqual(snapshots[1]);
+});
+
+test('a clean file whose overridden reference is outside the consumer view has an unknown import', async () => {
+  const source =
+    "import { create, token } from '../generated/design.pandamstyle.js'; export const s = create({ a: { ...{ paddingTop: token('spacing.shadowed') }, paddingTop: token('spacing.sm') } });";
+  const outcomes = [];
+  for (const visibility of ['private', null, 'public']) {
+    const spacing = { sm: { value: '4px' } };
+    if (visibility) spacing.shadowed = { value: '8px', visibility };
+    const project = await openDiscoveryFixture(
+      { systemId: 'context-import-overridden', tokens: { spacing } },
+      { 'page.js': source },
+    );
+    try {
+      const rev = await project.revision();
+      // The override discards the reference, so all three revisions compile.
+      expect((await project.session.validate(rev)).ok).toBe(true);
+      const { page, summary } = assertPage(
+        await project.dispatch('context', {
+          rev,
+          task: { files: [file('src/page.js')] },
+          budget,
+        }),
+      );
+      const [{ body }] = page.records.filter(
+        ({ section }) => section === 'import',
+      );
+      outcomes.push({ body, usage: summary.usage });
+    } finally {
+      await project.close();
+    }
+  }
+  const fact = { file: 'src/page.js', sourceDigest: sha256(source) };
+  const unknown = {
+    body: { ...fact, designSystem: { state: 'unknown' } },
+    usage: { state: 'observed', files: 1, observed: 0 },
+  };
+  expect(outcomes).toEqual([
+    unknown,
+    unknown,
+    {
+      body: {
+        ...fact,
+        designSystem: {
+          state: 'imported',
+          module: 'generated/design.pandamstyle.js',
+        },
+        edges: { total: 1, local: 1, unresolved: 0 },
+      },
+      usage: { state: 'observed', files: 1, observed: 1 },
+    },
+  ]);
 });
 
 test('both context views reconstruct a withheld import with exact per-page item budgets', async () => {
@@ -1341,7 +1406,7 @@ test('an unresolved import supplies no observations but retains covered file and
   }
 });
 
-test('file resolution is independent of whether a private hoisted reference compiles', async () => {
+test('file resolution is independent of the visibility of a hoisted token', async () => {
   const project = await openAgentProject('neg-private-token', {
     prepare(fixture) {
       fs.writeFileSync(
@@ -1364,20 +1429,19 @@ test('file resolution is independent of whether a private hoisted reference comp
       regions: [region(file('src/page.js'), 2, 3)],
     };
     const responses = [];
-    for (const present of [true, false]) {
+    for (const visibility of ['private', null, 'public']) {
       const rev = await setDefinition(project, (definition) => {
-        if (present)
+        if (visibility)
           definition.tokens.spacing.scopeGhost = {
             value: '12px',
-            visibility: 'private',
+            visibility,
           };
       });
       const checked = await project.dispatch('check', { rev });
-      expect(checked.result.document.ok).toBe(present);
-      if (!present)
-        expect(
-          checked.result.document.diagnostics.map(({ code }) => code),
-        ).toContain('PMS_UNKNOWN_TOKEN');
+      expect(checked.result.document.ok).toBe(visibility === 'public');
+      expect(
+        checked.result.document.diagnostics.map(({ code }) => code),
+      ).toEqual(visibility === 'public' ? [] : ['PMS_UNKNOWN_TOKEN']);
       const response = await project.dispatch('context', {
         rev,
         task,
@@ -1386,26 +1450,43 @@ test('file resolution is independent of whether a private hoisted reference comp
       });
       responses.push(assertPage(response));
     }
-    expect(responses[0]).toEqual(responses[1]);
-    expect(responses[0].summary.usage).toEqual({
+    const [hidden, absent, visible] = responses;
+    expect(hidden).toEqual(absent);
+    expect(JSON.stringify([hidden, absent])).not.toContain('scopeGhost');
+    expect(hidden.summary.inputs).toEqual(visible.summary.inputs);
+    expect(hidden.summary.inputs.files.resolved).toBe(1);
+    expect(hidden.summary.inputs.regions.resolved).toBe(1);
+    expect(hidden.summary.usage).toEqual({
       state: 'observed',
       files: 1,
       observed: 0,
     });
     expect(
-      responses[0].page.records.some(
+      hidden.page.records.some(
         ({ selection }) => selection.via === 'file-usage',
       ),
     ).toBe(false);
     expect(
-      responses[0].page.records.find(({ section }) => section === 'convention')
-        .body,
+      hidden.page.records.find(({ section }) => section === 'convention').body,
     ).toMatchObject({
       file: 'src/page.js',
       neighbours: { observed: 1, using: 1 },
       self: 'unknown',
     });
-    expect(JSON.stringify(responses)).not.toContain('scopeGhost');
+    expect(visible.summary.usage).toEqual({
+      state: 'observed',
+      files: 1,
+      observed: 1,
+    });
+    expect(visible.page.records).toContainEqual(
+      expect.objectContaining({
+        section: 'contract',
+        selection: expect.objectContaining({ via: 'file-usage' }),
+        body: expect.objectContaining({
+          entity: { token: 'spacing.scopeGhost' },
+        }),
+      }),
+    );
   } finally {
     await project.close();
   }

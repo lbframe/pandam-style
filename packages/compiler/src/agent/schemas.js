@@ -33,6 +33,7 @@ export const BOUNDS = Object.freeze({
 
 export const RECORD_LISTS = Object.freeze([
   'diagnostics',
+  'diagnostic-comparison',
   'candidates',
   'affected',
   'bootstrap',
@@ -87,7 +88,7 @@ export const REVISION_OUTPUT = obj({
 
 export const DESIGN_SYSTEM_OUTPUT = obj({
   systemId: str(BOUNDS.systemId),
-  registryDigest: { type: 'string', format: 'hex-digest' },
+  registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
 });
 
 /**
@@ -445,14 +446,26 @@ export const AUDIT_ARTIFACT_REASONS = Object.freeze([
 
 const SHA256 = Object.freeze({ type: 'string', format: 'sha256' });
 
-/** The document `audit.materialize` would write now, by size and digest. */
+const CANONICAL_AUDIT_FIELDS = {
+  documentKind: constant('pandamstyle-coverage-report'),
+  schemaVersion: constant(1),
+  generationId: nullable(int(1)),
+};
+
+/** Historical schema of the document `audit.materialize` would write now. */
 export const CANONICAL_AUDIT = nullable(
   obj({
-    documentKind: constant('pandamstyle-coverage-report'),
-    schemaVersion: constant(1),
-    generationId: nullable(int(1)),
-    bytes: int(0),
-    sha256: SHA256,
+    ...CANONICAL_AUDIT_FIELDS,
+    bytes: nullable(int(0)),
+    sha256: nullable(SHA256),
+  }),
+);
+
+export const CANONICAL_AUDIT_EVIDENCE = nullable(
+  obj({
+    ...CANONICAL_AUDIT_FIELDS,
+    bytes: constant(null),
+    sha256: constant(null),
   }),
 );
 
@@ -486,14 +499,42 @@ export const AUDIT_OUTPUT = obj({
   canonical: CANONICAL_AUDIT,
 });
 
-export const AUDIT_ARTIFACT = obj({
+const AUDIT_LOCATION_FIELDS = {
   location: enumOf(['generation', 'audit-directory']),
   path: str(BOUNDS.auditPath),
+};
+
+export const AUDIT_ARTIFACT = obj({
+  ...AUDIT_LOCATION_FIELDS,
   status: enumOf(AUDIT_ARTIFACT_STATUSES),
   reason: nullable(enumOf(AUDIT_ARTIFACT_REASONS)),
   bytes: nullable(int(0)),
   sha256: nullable(SHA256),
 });
+
+const auditEvidence = (status, reason) =>
+  obj({
+    ...AUDIT_LOCATION_FIELDS,
+    status: constant(status),
+    reason,
+    bytes: constant(null),
+    sha256: constant(null),
+  });
+
+export const AUDIT_ARTIFACT_EVIDENCE = oneOf(
+  auditEvidence('indeterminate', constant('private-evidence')),
+  auditEvidence('missing', constant(null)),
+  auditEvidence('stale', constant('revision-invalid')),
+  auditEvidence(
+    'unreadable',
+    enumOf([
+      'not-regular-file',
+      'directory-not-directory',
+      'read-failed',
+      'anchoring-unavailable',
+    ]),
+  ),
+);
 
 /**
  * The receipt of `audit.materialize` (AG-01.2 §3.5): evidence, never
