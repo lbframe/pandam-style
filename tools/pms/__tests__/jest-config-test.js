@@ -211,8 +211,14 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
         // AG-06.1 actionable diagnostics.
         'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js',
+        'packages/compiler/__tests__/pandamstyle/definition-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-operations-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-target-data-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
         'packages/compiler/__tests__/pandamstyle/project-candidate-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
@@ -261,12 +267,18 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
         // AG-02.5 machine CLI process contract.
         'packages/compiler/__tests__/pandamstyle/agent-cli-test.js',
+        // AG-09.2 internal application check evidence.
+        'packages/compiler/__tests__/pandamstyle/agent-evidence-test.js',
         // AG-04.1 consumer vocabulary discovery.
         'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-usage-test.js',
         // AG-05.1 task context.
         'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
+        // AG-05.2 private context retention.
+        'packages/compiler/__tests__/pandamstyle/agent-context-state-test.js',
+        // AG-07.2 bounded AST repair preparation.
+        'packages/compiler/__tests__/pandamstyle/repair-edits-test.js',
       ].sort(),
     );
   });
@@ -377,14 +389,15 @@ describe('host node:test suites are run by CI', () => {
     );
   });
 
-  test('the pandamstyle CI job runs verify-dx-runtime.mjs', () => {
+  test('a pandamstyle group job in CI runs verify-dx-runtime.mjs', () => {
     const workflow = fs.readFileSync(
       path.join(repo, '.github/workflows/tests.yml'),
       'utf8',
     );
-    const start = workflow.indexOf('\n  pandamstyle:\n');
-    const end = workflow.indexOf('\n  agentic-corpus:\n');
+    const start = workflow.indexOf('\n  pandamstyle-packages:\n');
+    const end = workflow.indexOf('\n  pandamstyle:\n');
     expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
     expect(workflow.slice(start, end)).toMatch(
       /\n\s+- run: node tools\/pms\/verify-dx-runtime\.mjs\n/,
     );

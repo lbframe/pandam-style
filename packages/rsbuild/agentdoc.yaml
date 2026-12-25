@@ -83,7 +83,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: f7f3a602116a8395161493e764f200579710f67944958c8187bffa1afc77125d
+        sha256: 3709621548c8cb90ff5d0db46fdddb517b34908d4ef265f3c709e67bc53f2403
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
@@ -91,13 +91,27 @@ spec:
         path: docs/reference/compiler-api.md
         section: host-option-types
         sha256: f93561fea56924f5328ea7bf2cd9ac1f75c0d826e693281a351bb120d1a14a02
+    - id: compiler-api-rsbuild-dev-watchfiles-placement
+      key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: rsbuild-dev-watchfiles-placement
+        sha256: 9caa7d7818567955df814f965ebc2980df8ecd72cc48fecbff8de3b347771831
+    - id: compiler-api-dev-owner-watcher-traces
+      key: requirement.compiler-api-dev-owner-watcher-traces
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: dev-owner-watcher-traces
+        sha256: ad27cb9f61d5d05b7fe9da36b3d587f08214b608aa4b279969fb8d9801ee5184
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: bfa325eacdaa669a5a3e544127a320e1f766606b9e54e8d0d31961f5069d7b5a
+        sha256: b63541df2af2a0a46b2ec0b74d25fd585ebf9d7609d6fd3bc8fc62eea3afcaba
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented
@@ -109,5 +123,6 @@ spec:
     docs:
       - packages/rsbuild/README.md
       - docs/agent-install.md
+      - docs/architecture/ag-02.2-plugin-owners.md
       - docs/architecture/adr/0010-host-adapter-isolation.md
       - packages/rsbuild/ATTRIBUTIONS.md

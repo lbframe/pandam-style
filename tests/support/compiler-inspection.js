@@ -18,6 +18,11 @@ export {
 } from '../../packages/compiler/src/project/session/fresh.js';
 export { compileFile } from '../../packages/compiler/src/frontend/babel/compile-file.js';
 export {
+  captureTargetDataPackages,
+  dataPackages,
+  verifyTargetProjection,
+} from '../../packages/compiler/src/targets/resolve.js';
+export {
   createPatternIR,
   patternEmissions,
   patternStyles,
@@ -256,6 +261,8 @@ export {
   AGENT_SESSION_HOOKS,
   discoveryInputOf,
 } from '../../packages/compiler/src/api/project.js';
+export { contextIdentityOf } from '../../packages/compiler/src/agent/context/identity.js';
+export { createContextStore } from '../../packages/compiler/src/agent/context/store.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

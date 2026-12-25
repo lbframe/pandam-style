@@ -111,6 +111,7 @@ for (const command of ['dev', 'build']) {
 
         const descriptor = current(owner);
         revision = descriptor.associationRevision;
+        assert.match(descriptor.designSystem.registryDigest, /^[0-9a-f]{16}$/);
         assert.equal(descriptor.accepted, command === 'dev');
         const manifest = descriptor.files.find(
           ({ kind }) => kind === 'manifest',
@@ -126,6 +127,21 @@ for (const command of ['dev', 'build']) {
           meta,
         );
         assert.match(semantics.discoveryDigest, /^[a-f0-9]{64}$/);
+        const publicIdentities = {
+          projectId: owner.projectId,
+          sessionId: owner.sessionId,
+          revision,
+          designSystem: {
+            systemId: descriptor.designSystem.systemId,
+            registryDigest: null,
+          },
+          discovery: {
+            schemaVersion: semantics.schemaVersion,
+            digest: semantics.discoveryDigest,
+          },
+        };
+        for (const reply of attaches)
+          assert.deepEqual(reply.identities, publicIdentities);
         const stateFile = item.file('.generated.pms-state.json');
         assert.equal(fs.existsSync(stateFile), command === 'dev');
 
@@ -151,16 +167,7 @@ for (const command of ['dev', 'build']) {
             clients.map(async (call) => {
               const status = await call('session.status', {});
               assert.equal(status.outcome, 'success');
-              assert.deepEqual(status.identities, {
-                projectId: owner.projectId,
-                sessionId: owner.sessionId,
-                revision,
-                designSystem: descriptor.designSystem,
-                discovery: {
-                  schemaVersion: semantics.schemaVersion,
-                  digest: semantics.discoveryDigest,
-                },
-              });
+              assert.deepEqual(status.identities, publicIdentities);
               assert.equal(
                 status.result.generationId,
                 descriptor.generationId ?? null,
@@ -168,6 +175,49 @@ for (const command of ['dev', 'build']) {
               const check = await call('check', { rev: revision });
               assert.equal(check.outcome, 'success');
               assert.deepEqual(check.identities, status.identities);
+              assert.equal(check.result.document.ok, true);
+              assert.deepEqual(check.result.document.revision, revision);
+              assert.deepEqual(
+                check.result.document.designSystem,
+                publicIdentities.designSystem,
+              );
+              const context = await call('context', {
+                rev: revision,
+                task: { files: [{ kind: 'file', file: 'semantic/page.js' }] },
+                budget: { bytes: 16384 },
+              });
+              assert.equal(context.outcome, 'success');
+              assert.deepEqual(context.identities, check.identities);
+              const { records } = context.result.page;
+              assert.equal(
+                context.result.summary.budget.items.used,
+                records.length,
+              );
+              assert.deepEqual(
+                records
+                  .filter(({ section }) => section === 'import')
+                  .map(({ body }) => body),
+                [
+                  {
+                    file: 'semantic/page.js',
+                    sourceDigest: hash(source()),
+                    designSystem: {
+                      state: 'imported',
+                      module: 'generated/design.js',
+                    },
+                    edges: { total: 1, local: 1, unresolved: 0 },
+                  },
+                ],
+              );
+              const usages = await call('query.usages', {
+                rev: revision,
+                entity: { kind: 'address', address: { token: 'colors.ink' } },
+              });
+              assert.equal(usages.outcome, 'success');
+              assert.deepEqual(usages.identities, context.identities);
+              assert.deepEqual(usages.result.page.records, [
+                { file: 'semantic/page.js' },
+              ]);
             }),
           );
         } finally {

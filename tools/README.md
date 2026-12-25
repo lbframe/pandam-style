@@ -47,8 +47,8 @@ The semantic oracle and the Next and Rsbuild qualifications launch a system
 browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
 
 - `PMS_CHROMIUM` names the browser executable. It defaults to
-  `/opt/google/chrome/chrome`. The `pandamstyle` CI job sets it to the browser
-  it installs; see [CI browser](#ci-browser).
+  `/opt/google/chrome/chrome`. The `pandamstyle-*` CI jobs set it to the
+  browser they install; see [CI browser](#ci-browser).
 - `PMS_NEXT_CHROMIUM` overrides it for the Next qualification only, for
   example with a profile-storage wrapper.
 - The tooling reads the browser identity from `<executable> --version` and
@@ -80,18 +80,18 @@ browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
 
 ### CI browser
 
-The CI runners have no browser. The `pandamstyle` job installs one with the
-scripts in [`pms/ci-browser/`](pms/ci-browser/):
+The CI jobs do not use the runner's own browser. Each `pandamstyle-*` job
+installs a pinned one with the scripts in [`pms/ci-browser/`](pms/ci-browser/):
 
 - The browser is Chrome for Testing, at the `version` of
   [`pms/ci-browser.json`](pms/ci-browser.json), from Google's archive
   (`chrome-for-testing-public`). [`fetch.sh`](pms/ci-browser/fetch.sh) accepts
   the archive only if it matches the SHA-256 committed in
   [`chrome-linux64.zip.sha256`](pms/ci-browser/chrome-linux64.zip.sha256). The
-  job caches the archive; a cached archive is verified like a downloaded one.
+  jobs cache the archive; a cached archive is verified like a downloaded one.
   The cache key is exact, so a corrupt entry is evicted by bumping the key in
   the workflow.
-- The runner user cannot install packages, so
+- To not depend on what the runner has installed,
   [`build-image.sh`](pms/ci-browser/build-image.sh) builds a local image from
   the [`Dockerfile`](pms/ci-browser/Dockerfile): a digest-pinned Ubuntu 24.04
   base, the browser at `/opt/pms-ci-browser/chrome-linux64/chrome`, and the
@@ -122,10 +122,60 @@ To change the CI browser, update `version` in `pms/ci-browser.json` and the
 archive checksum together. Update `product` only if the new binary's
 `--version` output names another product.
 
+## Verification in CI
+
+CI splits `verify-pms.sh` into groups of steps that run in parallel, one job
+per group. [`pms/step-groups.js`](pms/step-groups.js) is the only list of steps
+per group: a job named `pandamstyle-<group>` reads its `PMS_ONLY_STEPS` there.
+Every group also runs `install` and `build`. A group run is incomplete by
+itself.
+
+The `pandamstyle` job gives the only verdict.
+[`pms/join-groups.js`](pms/join-groups.js) joins the uploaded evidence into one
+step table, and [`pms/run-summary.js`](pms/run-summary.js) judges it with the
+code that writes the summary of a local run. The job passes only if:
+
+- every step of [`pms/step-contracts.js`](pms/step-contracts.js) ran in the
+  group that owes it, and in no other, and is verified;
+- `install` and `build` passed in every group;
+- all groups report the same commit, tree, lockfile digest and toolchain;
+- each group has exactly one evidence upload, from this run and this attempt;
+- every group job ended in `success`.
+
+Because evidence from an earlier attempt is refused, use "Re-run all jobs"
+after a failure. "Re-run failed jobs" cannot pass.
+
+For draft and fork pull requests, the group jobs and the `pandamstyle` job are
+all skipped. The `pandamstyle` job keeps that guard next to `always()`: there is
+no evidence to judge.
+
+A step added to the contracts must be added to one group;
+`pms/__tests__/join-groups-test.js` fails otherwise.
+
 Run the full required qualification from the repository root with
 `./verify-pms.sh`. Package publication is handled only after the later release
 qualification phase; this repository currently keeps its root workspace
 private.
+
+## Next semantic-dev prepared publication race
+
+T09 binds the observer's Server and imported external writes, including both
+digests, to the prepared R2 ticket and its coordinator session. If the matching
+R2 commit precedes the coordinator's admission of the external write, the
+harness records the missed race and verifies that the installed loader
+transforms the exact R3 source using the current immutable pair. For the next
+of at most 12 attempts it closes that coordinator, clears the fixture's Next
+cache and starts a fresh session and durable observer with the normal
+snapshot retention budget.
+
+Passing T09 requires an external input revision that supersedes R2 before
+the coordinator rejects the ticket with `PMS_STALE_REVISION`. It then waits
+for matching `watcher-journal` diagnostics before calling the loader. The
+current R3 transform, public SSR and Chrome must agree on the accepted
+snapshot. A later loader request for the original R2 bytes must also be
+rejected while the R3 snapshot stays current. Every attempt stays in the
+report. Exhausting the attempts or failing to produce any of the required
+evidence fails T09, even when the fixture can recover and run later rows.
 
 ## Next semantic-dev historical snapshot and fresh oracle
 
@@ -144,12 +194,24 @@ in the report. Same-origin restart rows keep their established port.
 
 ## Next semantic-dev route recovery
 
-T24 checks the empty route, not-found route and error boundary in Chrome. It
-leaves the observed error document before deleting its route so that Fast
-Refresh cannot race the intentional navigation home. Recovery requires the
-HTTP readiness check, a fresh browser document with status 200, computed
-styles from the exact accepted snapshot, and the same canonical files and
-semantic revision.
+Leave a temporary route in Chrome before deleting its source. Its Fast Refresh
+client can initiate a competing navigation to the removed route. T10 and T24
+discard the temporary document on `about:blank` before removal. T13 observes the
+home page before removing the added route and its semantic module.
+
+T10 verifies the historical route against the old accepted snapshot and checks
+the disconnected client separately. It then verifies the recovered home document
+before T11 writes the burst. T13 verifies home after watcher acceptance of the
+deletion. T24 checks the empty route, not-found route and error boundary, then
+verifies home and checks that the canonical files and semantic revision match
+their pre-removal state.
+
+Route snapshot evidence ties the HTTP 200 response for the expected URL to the
+fresh main document's Chrome loader ID. That document must show the expected
+computed styles and a matching opacity rule in the enabled same-origin Turbopack
+chunk for the accepted snapshot's `styles.css`. The check uses the chunk
+pathname and verifies that the sheet and its rule apply under their CSS
+conditions. Incidental cross-origin sheets are ignored.
 
 ## Next Turbopack agent qualification
 
@@ -165,8 +227,28 @@ export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
 node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
 ```
 
-The report contains separate mode results, the held strict registry outcomes,
-and four strict rebuild trials in idle, loaded, loaded, idle order. Each trial
+The host descriptor keeps the registry digest. The probe expects a null
+registry digest in the public `consult` identity and the `check` document.
+While the strict build is held, `diagnostics.compare` compares the clean
+revision to its own empty baseline. The report records both revision
+identities and the empty comparison page.
+
+The aggregate check binds each saved agent report to the Node version,
+executable and consumer root recorded by the lane. It matches the dev session
+and both strict builds to their coordinator traces by command, supervisor,
+project, session and revision. Each strict trace must record public framework
+completion, successful build exit and publication in that order. The clean
+build starts without a generation. The unchanged rebuild must retain its
+generation, artifact revision, digest and members in the new session.
+The fixture's command journal records a SHA-256 digest of the command label,
+cell result and coordinator events before aggregation. This distinguishes the
+designated rebuild from the A/B trials even when a supervisor PID is reused.
+
+The strict owner grants only `consult`. During the held build, each candidate
+operation must report the missing `simulate` grant and preserve canonical state.
+
+The report includes the held strict registry outcomes and four strict
+rebuild trials in idle, loaded, loaded, idle order. Each trial
 starts with a cold Next cache and an existing generation. The loaded trials
 run two authenticated clients that alternate `session.status` and `check`.
 The probe reports total and post-release wall time and sampled peak supervisor
