@@ -23,10 +23,7 @@ const { execFileSync } = require('child_process');
 const { compiler, openAgentProject } = require('./agent-helpers');
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
-const GENERATED = path.resolve(
-  __dirname,
-  '../../src/agent/generated/operations.d.ts',
-);
+const GENERATED = path.resolve(__dirname, '../../types/agent-operations.d.ts');
 
 const {
   createRegistry,
@@ -76,6 +73,7 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
       'install.plan',
       'install.apply',
       'audit.read',
+      'audit.read.evidence',
       'audit.compute',
       'audit.materialize',
       'migration.plan',
@@ -89,6 +87,24 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
         .map((entry) => entry.name)
         .sort(),
     ).toEqual(Object.keys(AGENT_HANDLERS).sort());
+  });
+
+  test('a continuation schema cannot introduce selectors or widen input bounds', () => {
+    for (const mutate of [
+      (reference) => {
+        reference.properties.task.properties.entities.maxItems++;
+      },
+      (reference) => {
+        reference.properties.task.properties.entities.items.oneOf[1].properties.kind.const =
+          'unknown-selector';
+      },
+    ]) {
+      expect(() =>
+        createRegistry(
+          entriesWith('context', ({ reference }) => mutate(reference)),
+        ),
+      ).toThrow('reference must be a subset of input');
+    }
   });
 
   // One mutation per rule of §3.2.3, applied to a planned and to an

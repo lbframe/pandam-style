@@ -88,6 +88,15 @@ const protocolError = () =>
     stage: 'execution',
   });
 
+const cancelledBeforeStart = () => ({
+  error: new AgentError({
+    outcome: 'cancelled',
+    code: AgentCodes.CANCELLED,
+    reason: 'before-start',
+    stage: 'execution',
+  }),
+});
+
 const unsupported = (reason, capability) =>
   new AgentError({
     outcome: 'unsupported-capability',
@@ -522,7 +531,7 @@ function createConnection({ socket, descriptor, ready, agreed }) {
     pending = null;
     current?.resolve({ error });
   };
-  const send = (request, view) =>
+  const send = (request, view, signal) =>
     new Promise((resolve) => {
       if (closed || socket.destroyed) {
         resolve({ error: ownerRequired('owner-closed') });
@@ -541,6 +550,10 @@ function createConnection({ socket, descriptor, ready, agreed }) {
         });
         return;
       }
+      if (signal?.aborted === true) {
+        resolve(cancelledBeforeStart());
+        return;
+      }
       seq += 1;
       pending = { seq, view, resolve };
       socket.write(frame);
@@ -553,8 +566,10 @@ function createConnection({ socket, descriptor, ready, agreed }) {
     limits,
     closed: () => closed || socket.destroyed,
     /** One request at a time; concurrent calls queue (§3.6). */
-    request(request, { view = 'compact' } = {}) {
-      const result = tail.then(() => send(request, view));
+    request(request, { view = 'compact', signal } = {}) {
+      if (signal?.aborted === true)
+        return Promise.resolve(cancelledBeforeStart());
+      const result = tail.then(() => send(request, view, signal));
       tail = result.then(
         () => undefined,
         () => undefined,

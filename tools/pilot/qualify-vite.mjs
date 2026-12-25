@@ -1480,28 +1480,53 @@ async function runCloseReopen(previousSessionId) {
 
 async function runServerRestart() {
   const { server, port, readyMs } = await startDevServer();
+  const configFile = path.join(appRoot, 'vite.config.js');
+  const originalConfig = await fs.readFile(configFile, 'utf8');
   try {
     const initialResponse = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(initialResponse.status, 200);
+    assert.equal(initialResponse.headers.get('x-pms-restart'), null);
     const sessionIdBefore = sessionIdFromHtml(await initialResponse.text());
     const initialTransform =
       await server.environments.client.transformRequest('/src/pages/App.jsx');
     assert.ok(initialTransform?.code.includes('__pmsProps'));
 
     globalThis.__PMS_VITE_CLOSE_SERVER_REASONS__ = [];
+    const originalHttpServer = server.httpServer;
+    // Drive the explicit restart below, without a second restart from the watcher.
+    await server.watcher.unwatch(configFile);
+    const editedConfig = originalConfig.replace(
+      'export default defineConfig({',
+      "export default defineConfig({\n  server: { headers: { 'X-PMS-Restart': 'updated' } },",
+    );
+    assert.notEqual(
+      editedConfig,
+      originalConfig,
+      'pilot config edit was not applied',
+    );
+    await fs.writeFile(configFile, editedConfig);
     const restartStarted = performance.now();
     await server.restart();
+    assert.ok(
+      server.httpServer !== originalHttpServer,
+      'Vite restart left the original HTTP server running',
+    );
+    const closeServerReasons = [
+      ...globalThis.__PMS_VITE_CLOSE_SERVER_REASONS__,
+    ];
+    assert.deepEqual(closeServerReasons, ['restart']);
     await waitFor(
       () => server.httpServer?.listening === true,
       'Vite server restart to listen again',
     );
     const restartedResponse = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(restartedResponse.status, 200);
+    assert.equal(restartedResponse.headers.get('x-pms-restart'), 'updated');
     const sessionIdAfter = sessionIdFromHtml(await restartedResponse.text());
-    assert.equal(
+    assert.notEqual(
       sessionIdAfter,
       sessionIdBefore,
-      'Vite server restart unexpectedly replaced the active Project Service session',
+      'A config-file restart must start a new Project Service session',
     );
     const transformed =
       await server.environments.client.transformRequest('/src/pages/App.jsx');
@@ -1514,15 +1539,24 @@ async function runServerRestart() {
       sessionIdAfter,
       coldDevServerReadyMs: readyMs,
       restartMs: performance.now() - restartStarted,
-      closeServerReasons: globalThis.__PMS_VITE_CLOSE_SERVER_REASONS__,
+      closeServerReasons,
+      reloadedConfigHeader: restartedResponse.headers.get('x-pms-restart'),
       cssDigest: digest(css),
       delivery: {
-        kinds: ['server_restart', 'existing_project_service_session_reused'],
+        kinds: [
+          'server_restart',
+          'config_reloaded',
+          'new_project_service_session',
+        ],
         statePreservingHmr: 'not_applicable',
       },
     });
   } finally {
-    await server.close();
+    try {
+      await server.close();
+    } finally {
+      await fs.writeFile(configFile, originalConfig);
+    }
   }
 }
 

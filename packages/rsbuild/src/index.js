@@ -15,6 +15,7 @@ import { createHostBridge } from '@pandamstyle/compiler/host';
 
 const NAME = 'pandamstyle-rsbuild';
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
+const WATCH_GLOB = /[*?{}[\]()!+|]/;
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const member = (set, kind) => set.files.find((file) => file.kind === kind);
 const sameRevision = (a, b) =>
@@ -123,40 +124,47 @@ function inside(root, file) {
   );
 }
 
-function ignoreGeneratedWatchPaths(config, root, generatedPaths) {
-  const existing = config.watchOptions?.ignored;
-  const generated = generatedPaths.map((entry) => {
-    const absolute = path.resolve(root, entry);
-    // A trailing star marks atomic-write temporary files, which do not exist
-    // yet and therefore cannot be canonicalized through the filesystem.
-    return absolute.endsWith('*') ? absolute : canonical(absolute);
-  });
-  const ignored = (entry) => {
-    const absolute = canonical(path.resolve(root, entry));
-    if (
-      generated.some((item) =>
-        item.endsWith('*')
-          ? absolute.startsWith(item.slice(0, -1))
-          : absolute === item || inside(item, absolute),
-      )
-    )
-      return true;
-    if (typeof existing === 'function') return existing(entry);
-    if (existing instanceof RegExp) {
-      existing.lastIndex = 0;
-      return existing.test(absolute.split(path.sep).join('/'));
-    }
-    return false;
-  };
+function generatedWatchPaths(output) {
+  const prefix = path.join(path.dirname(output), `.${path.basename(output)}`);
+  const state = `${prefix}.pms-state.json`;
+  const pending = `${prefix}.pms-state.pending.json`;
+  return [
+    output,
+    `${prefix}.pms-staging`,
+    `${prefix}.pms-backup`,
+    `${prefix}.pms-audit`,
+    state,
+    `${state}.tmp`,
+    pending,
+    `${pending}.tmp`,
+  ];
+}
 
+function ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated) {
+  const existing = config.watchOptions?.ignored;
   config.watchOptions ??= {};
   if (typeof existing === 'function' || existing instanceof RegExp) {
-    config.watchOptions.ignored = ignored;
+    config.watchOptions.ignored = (entry) => {
+      const absolute = path.resolve(root, entry);
+      const resolved = canonical(absolute);
+      if (isGenerated(absolute) || isGenerated(resolved)) return true;
+      if (typeof existing === 'function') return existing(entry);
+      existing.lastIndex = 0;
+      return existing.test(resolved.split(path.sep).join('/'));
+    };
     return;
   }
   const patterns =
     existing == null ? [] : Array.isArray(existing) ? existing : [existing];
-  config.watchOptions.ignored = [...patterns, ...generatedPaths];
+  // Watchpack interprets strings as globs. Keep caller globs intact and
+  // encode metacharacters in the compiler's literal filesystem paths.
+  const literals = generatedPaths.map((entry) =>
+    entry
+      .split(path.sep)
+      .join('/')
+      .replace(/[*?[\]{}]/g, (char) => `\\x${char.charCodeAt(0).toString(16)}`),
+  );
+  config.watchOptions.ignored = [...patterns, ...literals];
 }
 
 function fail(code, message, context = {}) {
@@ -175,6 +183,59 @@ function fail(code, message, context = {}) {
   ]);
 }
 
+function agentGrants(agent) {
+  if (agent === false) return null;
+  if (agent === undefined) return ['consult'];
+  const grants = agent?.grants;
+  if (
+    typeof agent !== 'object' ||
+    agent === null ||
+    Reflect.ownKeys(agent).some((key) => key !== 'grants') ||
+    !Array.isArray(grants) ||
+    !grants.includes('consult') ||
+    [...grants].some(
+      (grant) => grant !== 'consult' && grant !== 'materialize-audit',
+    )
+  ) {
+    throw fail(
+      Codes.UNSUPPORTED_FEATURE,
+      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit.',
+    );
+  }
+  return [...new Set(grants)];
+}
+
+function agentWatchRoots(api, root, definitionFile, distPaths) {
+  const { configFile, configFileDependencies } = api.context;
+  const { dev, server } = api.getNormalizedConfig();
+  const directories = [
+    ...distPaths,
+    ...server.publicDir.map(({ name }) => path.resolve(root, name)),
+    ...[definitionFile, configFile, ...configFileDependencies]
+      .filter(Boolean)
+      .map((file) => path.dirname(path.resolve(root, file))),
+  ];
+  // Rsbuild also puts loaded env files into dev.watchFiles as restart paths.
+  for (const { paths, options } of [dev.watchFiles ?? []].flat()) {
+    for (const entry of [paths].flat()) {
+      const glob = entry.search(WATCH_GLOB);
+      if (glob !== -1) {
+        const prefix = entry.slice(0, glob);
+        directories.push(
+          path.resolve(root, prefix.slice(0, prefix.lastIndexOf('/') + 1)),
+        );
+        continue;
+      }
+      const absolute = path.resolve(options?.cwd ?? process.cwd(), entry);
+      const directory = fs
+        .statSync(absolute, { throwIfNoEntry: false })
+        ?.isDirectory();
+      directories.push(directory ? absolute : path.dirname(absolute));
+    }
+  }
+  return directories;
+}
+
 /** One public Project Service; all other state is host transport/lifecycle. */
 export function pandamstyle(options = {}) {
   if (options.publicationMode === 'semantic-dev') {
@@ -190,6 +251,8 @@ export function pandamstyle(options = {}) {
     );
   }
   const input = { ...options };
+  const grants = agentGrants(input.agent);
+  delete input.agent;
   return {
     name: NAME,
     // Pre-loaders run right to left. Register after the framework so the
@@ -200,6 +263,9 @@ export function pandamstyle(options = {}) {
       const output = canonical(
         path.resolve(root, input.outDir ?? '.pandamstyle'),
       );
+      const generatedPaths = generatedWatchPaths(output);
+      const isGenerated = (file) =>
+        generatedPaths.some((entry) => inside(entry, file));
       const designFile = path.join(
         output,
         input.designSystemFile ?? 'design.pandamstyle.js',
@@ -223,9 +289,9 @@ export function pandamstyle(options = {}) {
         );
       }
       let definitionBytes = null;
-      async function loadDefinition() {
+      async function loadDefinition(bytes) {
         if (definitionFile === null) return input.definition;
-        const bytes = await fsp.readFile(definitionFile, 'utf8');
+        bytes ??= await fsp.readFile(definitionFile, 'utf8');
         const url = pathToFileURL(definitionFile);
         url.searchParams.set('pms', digest(bytes));
         const loaded = await import(url.href);
@@ -243,18 +309,21 @@ export function pandamstyle(options = {}) {
       }
       const projectInput = { ...input };
       delete projectInput.passthroughUncovered;
-      const project = createProjectSession({
-        ...projectInput,
-        rootDir: root,
-        definition,
-        outDir: output,
-        designSystemFile: path.basename(designFile),
-      });
-      const host = createHostBridge(project);
+      const createSession = (definition) =>
+        createProjectSession({
+          ...projectInput,
+          rootDir: root,
+          definition,
+          outDir: output,
+          designSystemFile: path.basename(designFile),
+        });
+      let project = createSession(definition);
+      let host = createHostBridge(project);
       let revision = null;
       let round = null;
       let lastSet = null;
       let compilers = [];
+      const distPaths = new Set();
       let devEnvironments = null;
       const watchers = [];
       const pendingFiles = new Set();
@@ -264,10 +333,18 @@ export function pandamstyle(options = {}) {
       const compilationRounds = new WeakMap();
       const compilationFiles = new WeakMap();
       const environmentRounds = new Map();
-      let closed = false;
+      let state = 'pending';
+      let commitPromise = null;
+      let ownerBridge = null;
+      let closeRequested = false;
+      const isClosing = () =>
+        closeRequested || state === 'closing' || state === 'closed';
+      const assertOpen = () => {
+        if (isClosing())
+          throw fail(Codes.SESSION_CLOSED, 'The Rsbuild project is closed.');
+      };
       let queue = Promise.resolve();
       let closePromise = null;
-      const virtuals = new Map();
       // These are exact loaded-input observations for settlement authentication,
       // not a coverage graph, semantic cache or reuse decision.
       const loadedInputs = new Map();
@@ -285,8 +362,7 @@ export function pandamstyle(options = {}) {
       };
       const enqueue = (operation) => {
         const result = queue.then(() => {
-          if (closed)
-            throw fail(Codes.SESSION_CLOSED, 'The Rsbuild project is closed.');
+          assertOpen();
           return operation();
         });
         queue = result.catch(() => {});
@@ -332,43 +408,127 @@ export function pandamstyle(options = {}) {
         if (round?.ticket) await host.abortPrepared(round.ticket);
         if (round) round.ticket = null;
       }
-      async function close() {
-        if (closePromise) return closePromise;
-        closed = true;
-        clearTimeout(watchTimer);
-        clearTimeout(reloadTimer);
-        for (const watcher of watchers) watcher.close();
-        closePromise = (async () => {
-          await queue;
+      function bridgeWarning(detail) {
+        api.logger.warn(
+          JSON.stringify({ pandamstyle: 'agent-bridge', ...detail }),
+        );
+      }
+      async function release() {
+        state = 'closing';
+        try {
           try {
+            await ownerBridge?.close();
+          } catch {
+            bridgeWarning({ closed: false, reason: 'bridge-close-fault' });
+          }
+        } finally {
+          ownerBridge = null;
+          clearTimeout(watchTimer);
+          clearTimeout(reloadTimer);
+          try {
+            for (const watcher of watchers.splice(0)) watcher.close();
+            await queue;
             await abort();
           } finally {
-            await project.close();
-            loadedInputs.clear();
-            devEnvironments = null;
-            observedFiles.clear();
-            watchedObservedFiles.clear();
-            sourceFileRootsByDirectory.clear();
-            sourceDirectoryWatchers.clear();
-            virtuals.clear();
-            emit('closed');
-            lastSet = null;
-            round = null;
+            try {
+              await project.close();
+            } finally {
+              state = 'closed';
+              loadedInputs.clear();
+              devEnvironments = null;
+              observedFiles.clear();
+              watchedObservedFiles.clear();
+              sourceFileRootsByDirectory.clear();
+              sourceDirectoryWatchers.clear();
+              emit('closed');
+              lastSet = null;
+              round = null;
+            }
+          }
+        }
+      }
+      function close() {
+        closeRequested = true;
+        return (closePromise ??= (async () => {
+          // A failed/interrupted commit releases its own resources. Waiting
+          // here keeps the lease alive until a bridge start in flight settles.
+          await commitPromise?.catch(() => {});
+          if (state !== 'closed') await release();
+        })());
+      }
+      async function startAgentBridge() {
+        if (!grants) return;
+        let result;
+        try {
+          const watchRoots = agentWatchRoots(
+            api,
+            root,
+            definitionFile,
+            distPaths,
+          );
+          const { startOwnerBridge } = await import(
+            '@pandamstyle/compiler/agent'
+          );
+          if (isClosing()) return;
+          result = await startOwnerBridge({
+            session: project,
+            host: 'rsbuild',
+            grants,
+            watchRoots,
+          });
+        } catch {
+          bridgeWarning({ started: false, reason: 'bridge-fault' });
+          return;
+        }
+        if (result.started) ownerBridge = result;
+        else bridgeWarning({ started: false, reason: result.reason });
+      }
+      async function commit() {
+        assertOpen();
+        if (commitPromise) return commitPromise;
+        state = 'committing';
+        commitPromise = (async () => {
+          try {
+            if (definitionFile) {
+              const bytes = await fsp.readFile(definitionFile, 'utf8');
+              assertOpen();
+              if (bytes !== definitionBytes) {
+                const currentDefinition = await loadDefinition(bytes);
+                assertOpen();
+                await project.close();
+                assertOpen();
+                project = createSession(currentDefinition);
+                host = createHostBridge(project);
+              }
+            }
+            revision = (await project.initialize()).revision;
+            assertOpen();
+            const validation = await project.validate(revision);
+            assertOpen();
+            if (validation.ok) {
+              lastSet = await host.readGeneratedArtifacts(revision);
+              assertOpen();
+            }
+            openWatchers();
+            await startAgentBridge();
+            assertOpen();
+            state = 'committed';
+          } catch (error) {
+            await release();
+            throw error;
           }
         })();
-        return closePromise;
-      }
-      try {
-        revision = (await project.initialize()).revision;
-        const validation = await project.validate(revision);
-        if (validation.ok)
-          lastSet = await host.readGeneratedArtifacts(revision);
-      } catch (error) {
-        await close();
-        throw error;
+        return commitPromise;
       }
 
       async function begin() {
+        await commitPromise;
+        assertOpen();
+        if (state !== 'committed')
+          throw fail(
+            Codes.UNSUPPORTED_FEATURE,
+            'The Rsbuild project has not started.',
+          );
         return enqueue(async () => {
           const started = performance.now();
           const current = await project.current();
@@ -613,7 +773,7 @@ export function pandamstyle(options = {}) {
               reloadTimer = setTimeout(() => {
                 void enqueue(async () => {
                   if (
-                    closed ||
+                    isClosing() ||
                     target !== round ||
                     pendingFiles.size ||
                     pendingDiscovery
@@ -633,7 +793,7 @@ export function pandamstyle(options = {}) {
                     hostMs: performance.now() - target.started,
                   });
                 }).catch((error) => {
-                  if (!closed)
+                  if (!isClosing())
                     emit('rejected', {
                       revision: target.revision,
                       reason: 'reload-transport',
@@ -676,27 +836,11 @@ export function pandamstyle(options = {}) {
           // bundle with error stubs that can destroy its reload client.
           config.optimization ??= {};
           config.optimization.emitOnErrors = false;
-          const outputBase = path.basename(output);
-          const parent = path.dirname(output);
-          const currentState = path.join(
-            parent,
-            `.${outputBase}.pms-state.json`,
-          );
-          const pendingState = path.join(
-            parent,
-            `.${outputBase}.pms-state.pending.json`,
-          );
-          ignoreGeneratedWatchPaths(config, root, [
-            output,
-            path.join(parent, `.${outputBase}.pms-staging`),
-            path.join(parent, `.${outputBase}.pms-backup`),
-            currentState,
-            `${currentState}.tmp-*`,
-            pendingState,
-            `${pendingState}.tmp-*`,
-          ]);
+          ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         }
         const destination = canonical(config.output.path);
+        distPaths.add(environment.distPath);
+        distPaths.add(destination);
         if (inside(output, destination) || inside(destination, output)) {
           await close();
           throw fail(
@@ -705,19 +849,15 @@ export function pandamstyle(options = {}) {
           );
         }
         // The compiler owns the content; the plugin owns in-memory delivery.
-        const modules = {
-          [designFile]: lastSet
-            ? member(lastSet, 'design-module').content
-            : 'export {};',
-          [cssFile]: lastSet ? member(lastSet, 'css').content : '',
-        };
+        const modules = { [designFile]: 'export {};', [cssFile]: '' };
         const virtual = new rspack.experiments.VirtualModulesPlugin(modules);
-        virtuals.set(environment.name, virtual);
         let transportedDesign = modules[designFile];
         let transportedCss = modules[cssFile];
         config.plugins ??= [];
         config.plugins.push(virtual, {
           apply(compiler) {
+            compiler.hooks.beforeRun.tapPromise(NAME, commit);
+            compiler.hooks.watchRun.tapPromise(NAME, commit);
             compiler.hooks.thisCompilation.tap(NAME, (compilation) => {
               compilationRounds.set(compilation, round);
               environmentRounds.set(environment.name, round);
@@ -784,17 +924,19 @@ export function pandamstyle(options = {}) {
       });
       api.onAfterCreateCompiler(({ compiler }) => {
         compilers = compiler.compilers ?? [compiler];
+      });
+      function openWatchers() {
         if (api.context.action === 'dev') {
           // File notifications are host evidence only. Advancing the service
           // here would race a prepared compilation; begin() alone applies it.
           const notify = (file) => {
-            if (closed) return;
+            if (isClosing() || isGenerated(file)) return;
             const owned = covered(file) || observedFiles.has(file);
             if (!owned && file !== definitionFile && !pendingDiscovery) return;
             if (owned) pendingFiles.add(file);
             clearTimeout(watchTimer);
             watchTimer = setTimeout(() => {
-              if (!closed)
+              if (!isClosing())
                 for (const item of compilers) item.watching?.invalidate();
             }, 50);
           };
@@ -825,7 +967,7 @@ export function pandamstyle(options = {}) {
                     notify(target);
                     return;
                   }
-                  if (!isLocal(target) || !SOURCE.test(target)) return;
+                  if (isGenerated(target) || !isLocal(target)) return;
                   if (event === 'rename') pendingDiscovery = true;
                   notify(target);
                 });
@@ -839,11 +981,14 @@ export function pandamstyle(options = {}) {
             // resources only. The Service still owns source discovery.
             const directories = new Map();
             const refreshDirectories = (base) => {
-              if (!fs.existsSync(base)) return;
+              if (isGenerated(base) || !fs.existsSync(base)) return;
               if (!directories.has(base)) {
                 const watcher = fs.watch(base, (event, file) => {
-                  if (!file || closed) return;
+                  if (!file || isClosing()) return;
                   const target = path.join(base, String(file));
+                  // Publication renames directories under the source root.
+                  // Filter before refresh can mark source discovery pending.
+                  if (isGenerated(target)) return;
                   if (event === 'rename') {
                     const wasDirectory = directories.has(target);
                     let isDirectory = false;
@@ -866,8 +1011,7 @@ export function pandamstyle(options = {}) {
                 withFileTypes: true,
               })) {
                 if (entry.isDirectory() && entry.name !== 'node_modules') {
-                  const child = path.join(base, entry.name);
-                  if (!inside(output, child)) refreshDirectories(child);
+                  refreshDirectories(path.join(base, entry.name));
                 }
               }
               for (const [watched, watcher] of directories) {
@@ -881,7 +1025,12 @@ export function pandamstyle(options = {}) {
             refreshDirectories(sourceRoot);
           };
           watchObservedFile = (file) => {
-            if (watchedObservedFiles.has(file) || !fs.existsSync(file)) return;
+            if (
+              isGenerated(file) ||
+              watchedObservedFiles.has(file) ||
+              !fs.existsSync(file)
+            )
+              return;
             watchedObservedFiles.add(file);
             watchers.push(
               fs.watch(path.dirname(file), (_event, name) => {
@@ -898,7 +1047,7 @@ export function pandamstyle(options = {}) {
               }),
             );
         }
-      });
+      }
       api.onBeforeBuild({ order: 'post', handler: begin });
       api.onBeforeDevCompile({ order: 'post', handler: begin });
       api.transform(

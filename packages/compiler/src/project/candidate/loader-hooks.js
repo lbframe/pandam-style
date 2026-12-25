@@ -10,7 +10,7 @@ import { CandidateInputError } from './identity.js';
 
 // Keep the bracket synchronous and limited to the default loader step. A
 // module's own top-level reads occur after this step and are not loader reads.
-export function installCandidateLoaderHooks(ledger) {
+export function installCandidateLoaderHooks(ledger, capture) {
   if (typeof module.registerHooks !== 'function')
     throw new CandidateInputError('loader-hooks-unavailable');
   let depth = 0;
@@ -39,17 +39,32 @@ export function installCandidateLoaderHooks(ledger) {
       try {
         result = step(next, request, context);
       } catch (error) {
-        bind(() =>
+        bind(() => {
           ledger.resolution(parentURL, kind, request, {
             failed: error.code ?? null,
-          }),
-        );
+          });
+          capture?.resolution(parentURL, kind, request, {
+            failure: {
+              name: error.name,
+              code: error.code ?? null,
+              message: error.message,
+            },
+          });
+        });
         throw error;
       }
       bind(() => {
         ledger.resolution(parentURL, kind, request, result.url);
         if (!result.url.startsWith('file:') && !result.url.startsWith('node:'))
           throw new CandidateInputError('provider-unsupported');
+        capture?.resolution(parentURL, kind, request, {
+          url: result.url,
+          format: result.format,
+          importAttributes:
+            result.importAttributes == null
+              ? undefined
+              : { ...result.importAttributes },
+        });
       });
       return result;
     },
@@ -66,6 +81,7 @@ export function installCandidateLoaderHooks(ledger) {
           if (result.source == null)
             throw new CandidateInputError('provider-unsupported');
           ledger.load(url, result.format, result.source);
+          capture?.load(url, result.source);
         });
       }
       return result;
