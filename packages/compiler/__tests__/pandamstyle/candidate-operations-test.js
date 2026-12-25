@@ -33,6 +33,8 @@ async function bind(project, candidateLimits) {
   });
   const capability = binding.mintCapability({ grants: ['simulate'] });
   return {
+    binding,
+    capability,
     dispose: () => binding.dispose(),
     dispatch: (action, input, options = {}) =>
       binding.dispatch(request(`candidate.${action}`, input), {
@@ -76,6 +78,544 @@ async function create(dispatch, rev, changes) {
 }
 
 const ownerHooks = (project) => project.session[compiler.AGENT_SESSION_HOOKS];
+
+async function repairProposal(
+  project,
+  revision,
+  value,
+  { literal = "'spacing.sm'", helperText = 'token', ...overrides } = {},
+) {
+  const source = fs.readFileSync(project.fixture.src(page), 'utf8');
+  const start = source.indexOf(literal);
+  const helper = source.indexOf(helperText);
+  const base = await ownerHooks(project).candidateBase(revision);
+  return compiler.prepareRepairProposal(base, {
+    file: page,
+    role: 'page',
+    source,
+    requests: [
+      {
+        kind: 'use-declared-token',
+        revision,
+        applicability: 'valid-choice',
+        value,
+        site: {
+          file: page,
+          kind: 'token-path',
+          sourceDigest: sha256(source),
+          via: 'direct',
+          node: { start, end: start + literal.length, type: 'StringLiteral' },
+          helper: {
+            start: helper,
+            end: helper + helperText.length,
+            type: 'ImportSpecifier',
+          },
+        },
+      },
+    ],
+    ...overrides,
+  });
+}
+
+qualifiedTest(
+  'repair simulation shares the candidate budget and verdict while preserving the published owner',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability, dispatch } = await bind(project, {
+      capacity: 1,
+    });
+    const revision = await project.revision();
+    let watcher;
+    try {
+      await project.session.validate(revision);
+      await project.session.compile(revision);
+      const ticket = await project.session.preparePublication(revision);
+      const before = await observe(project, revision);
+      const listener = jest.fn();
+      watcher = await project.session.watch({
+        debounceMs: 20,
+        onRevision: listener,
+        onError: listener,
+        onResync: listener,
+      });
+      const proposal = await repairProposal(project, revision, 'spacing.md');
+      expect(proposal).toMatchObject({
+        status: 'prepared',
+        revision,
+        decision: 'caller',
+        proposalDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+      });
+      const { proposalDigest } = proposal;
+      expect(await repairProposal(project, revision, 'spacing.md')).toEqual(
+        proposal,
+      );
+      expect(
+        (await repairProposal(project, revision, 'spacing.lg')).proposalDigest,
+      ).not.toBe(proposalDigest);
+      expect(
+        await repairProposal(project, revision, undefined, { role: 'system' }),
+      ).toMatchObject({ status: 'refused', reason: 'role-denied' });
+      expect(await repairProposal(project, revision, undefined)).toMatchObject({
+        status: 'refused',
+        reason: 'choice-required',
+        next: [{ step: 'choose-candidate' }],
+      });
+      const simulate = (
+        record = proposal,
+        digest = proposalDigest,
+        grant = capability,
+      ) =>
+        compiler.simulateRepairProposal(binding, record, digest, {
+          capability: grant,
+        });
+      expect(await simulate({ ...proposal })).toMatchObject({
+        status: 'refused',
+        reason: 'unknown-proposal',
+      });
+      expect(await simulate(proposal, '0'.repeat(64))).toMatchObject({
+        status: 'refused',
+        reason: 'proposal-mismatch',
+      });
+      expect(
+        await simulate(
+          proposal,
+          proposalDigest,
+          binding.mintCapability({ grants: ['consult'] }),
+        ),
+      ).toMatchObject({
+        status: 'refused',
+        outcome: 'denied-access',
+        reason: 'missing-grant',
+        next: [{ step: 'request-simulate-grant' }],
+      });
+
+      const candidate = await create(dispatch, revision, proposal.changes);
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        outcome: 'limit-exceeded',
+        reason: 'candidate-capacity',
+        next: [{ step: 'inspect-candidate-failure' }],
+      });
+      const checked = await dispatch('check', candidate);
+      expect(checked.outcome).toBe('success');
+      await dispatch('discard', { candidateId: candidate.candidateId });
+
+      const simulated = await simulate();
+      expect(simulated).toMatchObject({
+        status: 'simulated',
+        proposalDigest,
+        decision: 'caller',
+        effects: { visualIntent: 'unverified' },
+        simulation: {
+          verdict: { complete: true, ok: true },
+          receipt: {
+            base: {
+              revision,
+              designSystem: {
+                systemId: proposal.designSystem.systemId,
+                registryDigest: null,
+              },
+            },
+            changeHash: proposal.changeHash,
+            inputDigest: null,
+            evidenceDigest: checked.result.receipt.evidenceDigest,
+            payloadDigest: checked.result.receipt.payloadDigest,
+          },
+        },
+      });
+      expect(
+        await dispatch('read', {
+          candidateId: simulated.simulation.receipt.candidateId,
+          part: 'summary',
+        }),
+      ).toMatchObject({ failure: { reason: 'unknown-candidate' } });
+
+      // An AST-valid choice supplied by the private caller still has to pass
+      // the canonical worker; here the token exists in the wrong category.
+      const invalid = await repairProposal(project, revision, 'radii.lg');
+      expect(await simulate(invalid, invalid.proposalDigest)).toMatchObject({
+        status: 'refused',
+        outcome: 'constraint-violation',
+        reason: 'candidate-invalid',
+        next: [{ step: 'inspect-candidate-result' }],
+        simulation: {
+          verdict: { complete: true, ok: false },
+          counts: { diagnostics: expect.any(Number) },
+        },
+      });
+      await delay(80);
+      expect(listener).not.toHaveBeenCalled();
+      expect(await observe(project, revision)).toEqual(before);
+      expect((await project.session.commitPrepared(ticket)).revision).toEqual(
+        revision,
+      );
+    } finally {
+      watcher?.close();
+      await project.close();
+    }
+  },
+);
+
+function expectDeeplyFrozen(value) {
+  if (value === null || typeof value !== 'object') return;
+  expect(Object.isFrozen(value)).toBe(true);
+  Object.values(value).forEach(expectDeeplyFrozen);
+}
+
+// `intercept` holds a replacement for some candidate actions. Each one gets
+// the real call, so a test can fail or cancel around a real candidate.
+function observedBinding(binding, intercept = {}) {
+  const actions = [];
+  return {
+    actions,
+    dispatch(value, options) {
+      const action = value.operation.replace('candidate.', '');
+      actions.push(action);
+      const forward = () => binding.dispatch(value, options);
+      return intercept[action]?.(forward, value.input) ?? forward();
+    },
+  };
+}
+
+test('a repair proposal is immutable and binds the exact UTF-16 region of a source that is valid UTF-8', async () => {
+  const project = await openAgentProject('valid', {
+    prepare(fixture) {
+      const file = fixture.src(page);
+      fs.writeFileSync(
+        file,
+        `// é 漢 🐼 \uFFFD\r\n${fs.readFileSync(file, 'utf8')}`,
+      );
+    },
+  });
+  try {
+    const revision = await project.revision();
+    await project.session.validate(revision);
+    const source = fs.readFileSync(project.fixture.src(page), 'utf8');
+    const literal = "'spacing.sm'";
+    const start = source.indexOf(literal);
+    expect(Buffer.byteLength(source.slice(0, start))).toBeGreaterThan(start);
+
+    const proposal = await repairProposal(project, revision, 'spacing.md');
+    expect(proposal).toMatchObject({
+      status: 'prepared',
+      regions: [
+        {
+          file: page,
+          start,
+          end: start + literal.length,
+          sourceDigest: sha256(source),
+          regionDigest: sha256(literal),
+        },
+      ],
+    });
+    expectDeeplyFrozen(proposal);
+
+    // Hashing encodes the lone surrogate as U+FFFD, so the digest of the
+    // covered file cannot tell the two texts apart.
+    const lone = source.replace('\uFFFD', '\uD800');
+    expect(sha256(lone)).toBe(sha256(source));
+    expect(
+      await repairProposal(project, revision, 'spacing.md', { source: lone }),
+    ).toEqual({
+      status: 'refused',
+      reason: 'invalid-source-encoding',
+      next: [{ step: 'inspect-source' }],
+    });
+  } finally {
+    await project.close();
+  }
+});
+
+qualifiedTest(
+  'repair simulation refuses a proposal the compiler did not prepare before it creates a candidate',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability } = await bind(project);
+    try {
+      const revision = await project.revision();
+      await project.session.validate(revision);
+      const proposal = await repairProposal(project, revision, 'spacing.md');
+      const other = await repairProposal(project, revision, 'spacing.lg');
+      const refusedProposal = await repairProposal(
+        project,
+        revision,
+        undefined,
+      );
+      const observed = observedBinding(binding);
+      const simulate = (record, digest) =>
+        compiler.simulateRepairProposal(observed, record, digest, {
+          capability,
+        });
+      const { proposalDigest } = proposal;
+      for (const record of [
+        undefined,
+        null,
+        proposalDigest,
+        { ...proposal },
+        Object.freeze({ ...proposal, changes: other.changes }),
+        structuredClone(proposal),
+        Object.create(proposal),
+        refusedProposal,
+      ]) {
+        expect(await simulate(record, proposalDigest)).toEqual({
+          status: 'refused',
+          outcome: 'invalid-input',
+          reason: 'unknown-proposal',
+          next: [{ step: 'prepare-proposal' }],
+        });
+      }
+      for (const digest of [undefined, '', other.proposalDigest]) {
+        expect(await simulate(proposal, digest)).toEqual({
+          status: 'refused',
+          outcome: 'invalid-input',
+          reason: 'proposal-mismatch',
+          next: [{ step: 'prepare-proposal' }],
+        });
+      }
+      expect(observed.actions).toEqual([]);
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'repair simulation releases its candidate on every exit and keeps the original result when discard fails',
+  async () => {
+    const project = await openAgentProject();
+    // One slot: a candidate that was not discarded blocks the next simulation.
+    const { binding, capability, dispatch } = await bind(project, {
+      capacity: 1,
+    });
+    try {
+      const revision = await project.revision();
+      await project.session.validate(revision);
+      const proposal = await repairProposal(project, revision, 'spacing.md');
+      const invalid = await repairProposal(project, revision, 'radii.lg');
+      const lifecycle = ['create', 'check', 'discard'];
+      const run = (intercept, { record = proposal, signal } = {}) => {
+        const observed = observedBinding(binding, intercept);
+        return {
+          actions: observed.actions,
+          result: compiler.simulateRepairProposal(
+            observed,
+            record,
+            record.proposalDigest,
+            { capability, signal },
+          ),
+        };
+      };
+      const expectReleased = async () => {
+        const next = await create(dispatch, revision, proposal.changes);
+        await dispatch('discard', { candidateId: next.candidateId });
+      };
+
+      const success = run();
+      expect(await success.result).toMatchObject({ status: 'simulated' });
+      expect(success.actions).toEqual(lifecycle);
+      await expectReleased();
+
+      const rejected = run({}, { record: invalid });
+      expect(await rejected.result).toMatchObject({
+        status: 'refused',
+        reason: 'candidate-invalid',
+      });
+      expect(rejected.actions).toEqual(lifecycle);
+      await expectReleased();
+
+      const fault = new Error('check fault');
+      const check = () => Promise.reject(fault);
+      const thrown = run({ check });
+      await expect(thrown.result).rejects.toBe(fault);
+      expect(thrown.actions).toEqual(lifecycle);
+      await expectReleased();
+
+      const beforeCheck = new AbortController();
+      const between = run(
+        {
+          create: (forward) => forward().finally(() => beforeCheck.abort()),
+        },
+        { signal: beforeCheck.signal },
+      );
+      expect(await between.result).toMatchObject({
+        status: 'refused',
+        outcome: 'cancelled',
+        reason: 'before-start',
+        next: [{ step: 'inspect-candidate-failure' }],
+      });
+      expect(between.actions).toEqual(lifecycle);
+      await expectReleased();
+
+      const duringCheck = new AbortController();
+      const cancelled = run(
+        {
+          async check(forward, { candidateId }) {
+            const pending = forward();
+            expect(
+              await dispatch('read', { candidateId, part: 'summary' }),
+            ).toMatchObject({ result: { receipt: { state: 'checking' } } });
+            duringCheck.abort();
+            return pending;
+          },
+        },
+        { signal: duringCheck.signal },
+      );
+      expect(await cancelled.result).toMatchObject({
+        status: 'refused',
+        outcome: 'cancelled',
+        reason: 'cancelled',
+      });
+      expect(cancelled.actions).toEqual(lifecycle);
+      await expectReleased();
+
+      for (const change of [
+        (receipt) => (receipt.changeHash = invalid.changeHash),
+        (receipt) => (receipt.base.designSystem.systemId = 'other'),
+        (receipt) => (receipt.base.revision.revisionId += 1),
+      ]) {
+        const mismatched = run({
+          async create(forward) {
+            const response = structuredClone(await forward());
+            change(response.result.receipt);
+            return response;
+          },
+        });
+        expect(await mismatched.result).toMatchObject({
+          status: 'refused',
+          reason: 'candidate-mismatch',
+          next: [{ step: 'refresh-diagnostics' }],
+        });
+        expect(mismatched.actions).toEqual(['create', 'discard']);
+        await expectReleased();
+      }
+
+      // Each failure happens after the real discard, so the slot stays free.
+      const discardFailures = [
+        (forward) =>
+          forward().then(() => Promise.reject(new Error('discard fault'))),
+        (forward) => {
+          forward();
+          throw new Error('discard fault');
+        },
+        (forward) =>
+          forward().then((response) => ({
+            ...response,
+            outcome: 'internal-error',
+            result: null,
+          })),
+      ];
+      for (const discard of discardFailures) {
+        await expect(run({ discard }).result).resolves.toMatchObject({
+          status: 'simulated',
+        });
+        await expect(run({ check, discard }).result).rejects.toBe(fault);
+      }
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'an aliased token repair can pass in isolation while the diagnosed owner still fails',
+  async () => {
+    const project = await openAgentProject('valid', {
+      prepare(fixture) {
+        const file = fixture.src(page);
+        const source = fs.readFileSync(file, 'utf8');
+        fs.writeFileSync(
+          file,
+          source
+            .replace('create, token,', 'create, token as t,')
+            .replaceAll('token(', 't(')
+            .replace('spacing.sm', 'spacing.absent'),
+        );
+      },
+    });
+    const { binding, capability } = await bind(project);
+    const rev = await project.revision();
+    try {
+      expect(await project.session.validate(rev)).toMatchObject({ ok: false });
+      const before = await observe(project, rev);
+      const proposal = await repairProposal(project, rev, 'spacing.sm', {
+        literal: "'spacing.absent'",
+        helperText: 'token as t',
+      });
+      expect(proposal.status).toBe('prepared');
+      expect(
+        await compiler.simulateRepairProposal(
+          binding,
+          proposal,
+          proposal.proposalDigest,
+          { capability },
+        ),
+      ).toMatchObject({
+        status: 'simulated',
+        simulation: { verdict: { complete: true, ok: true } },
+      });
+      expect(await observe(project, rev)).toEqual(before);
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+qualifiedTest(
+  'repair simulation refuses a proposal when its revision advances during the real check',
+  async () => {
+    const project = await openAgentProject();
+    const { binding, capability } = await bind(project);
+    const rev = await project.revision();
+    let advance;
+    class AdvancingWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project') {
+          advance = project.session.applyChanges({
+            ...emptyMutation(rev),
+            definition: {
+              ...project.definition(),
+              meta: { description: 'Owner advanced during repair.' },
+            },
+          });
+        }
+      }
+    }
+    try {
+      await project.session.validate(rev);
+      await ownerHooks(project).ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: AdvancingWorker }),
+      );
+      const proposal = await repairProposal(project, rev, 'spacing.md');
+      const simulate = () =>
+        compiler.simulateRepairProposal(
+          binding,
+          proposal,
+          proposal.proposalDigest,
+          {
+            capability,
+          },
+        );
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        outcome: 'stale-revision',
+        reason: 'base-revision-advanced',
+        next: [{ step: 'refresh-diagnostics' }],
+        simulation: null,
+      });
+      expect((await advance).revision).not.toEqual(rev);
+      expect(await simulate()).toMatchObject({
+        status: 'refused',
+        outcome: 'stale-revision',
+        reason: 'revision-mismatch',
+        next: [{ step: 'refresh-diagnostics' }],
+        simulation: null,
+      });
+    } finally {
+      await project.close();
+    }
+  },
+);
 
 qualifiedTest(
   'a cold check refuses a missing or retyped ancestor of an unimported base file',
@@ -595,6 +1135,37 @@ qualifiedTest(
     }
   },
 );
+
+qualifiedTest('refuses changed text that UTF-8 cannot represent', async () => {
+  const project = await openAgentProject();
+  try {
+    const { dispatch } = await bind(project);
+    const rev = await project.revision();
+    expect(await project.session.validate(rev)).toMatchObject({ ok: true });
+    const text = '// \ud83d\n';
+    expect(
+      await dispatch('create', {
+        rev,
+        changes: [{ kind: 'create', path: 'src/new.js', text }],
+      }),
+    ).toMatchObject({
+      outcome: 'invalid-input',
+      failure: { reason: 'invalid-changes' },
+    });
+    // Only the check reads the base text, so only it knows the result.
+    const change = sourceEdit(project);
+    change.edits = [{ start: 0, end: 0, text }];
+    expect(
+      await dispatch('check', await create(dispatch, rev, [change])),
+    ).toMatchObject({
+      outcome: 'invalid-input',
+      failure: { reason: 'invalid-edits' },
+      result: { receipt: { state: 'failed' }, verdict: null },
+    });
+  } finally {
+    await project.close();
+  }
+});
 
 qualifiedTest(
   'success, compiler rejection and both forms of cancellation preserve the active revision and ticket',
