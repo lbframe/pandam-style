@@ -656,6 +656,14 @@ qualifiedTest(
       expect(artifacts.result.records).toEqual(
         expect.arrayContaining([{ kind: 'css', bytes: null, sha256: null }]),
       );
+      // No selector reaches the artifact bytes.
+      expect(
+        await dispatch('read', {
+          candidateId: good.candidateId,
+          part: 'artifact',
+          artifact: { index: 0, page: { offset: 0, limit: 32 } },
+        }),
+      ).toMatchObject({ outcome: 'invalid-input', result: null });
       expect(
         await project.dispatch('candidate.read', {
           candidateId: good.candidateId,
