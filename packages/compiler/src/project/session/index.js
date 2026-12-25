@@ -2746,11 +2746,10 @@ export function createProjectSession(config, isolatedInputs) {
       active.ruleCount = analysis.ruleCount;
       active.consistency = analysis.consistency;
       active.designSystemRuleCount = analysis.designSystemRuleCount;
-      // The three inputs the incremental CSS state consumes. They are properties
-      // of THIS revision and are recomputed with it.
+      // What the incremental CSS state consumes. It is the WHOLE contribution
+      // set of this revision and not what this revision recompiled: revisions
+      // that were validated and never published recompiled files too.
       active.designSystemRules = analysis.designSystemRules;
-      active.recompiledRules = analysis.recompiledRules;
-      active.liveRuleOwners = analysis.liveRuleOwners;
       active.coveredFiles = analysis.coveredFiles;
       active.ok = true;
     } catch (err) {
@@ -2853,15 +2852,6 @@ export function createProjectSession(config, isolatedInputs) {
     const failures = [];
     const outputs = [];
     const analysed = [];
-    // The two sets the incremental CSS state consumes: the files whose rule
-    // contribution this revision replaced, and the files that left. Everything
-    // else keeps the contribution it already had, which is what makes a CSS
-    // update a function of the changed set rather than of the project size.
-    // An EMPTY map means "no file was recompiled", which is the case
-    // incremental CSS exists for. `null` means "this caller did not supply a
-    // delta", which is a different statement entirely and the only one that
-    // forces a rebuild - so the two must not be the same value.
-    const recompiledRules = new Map();
 
     // The generated design-system module is the generator's own output, not a
     // page: it is staged as-is and never re-analysed. Relabelling it here,
@@ -3050,9 +3040,6 @@ export function createProjectSession(config, isolatedInputs) {
       const entryStart = timing ? perfNow() : 0;
       for (const rule of fileState.contribution.rules) allRules.push(rule);
       coverage.push(fileState.contribution.coverage);
-      if (fileState.compiledRevision === active.revisionId) {
-        recompiledRules.set(file, fileState.contribution.rules);
-      }
       analysed.push(file);
       outputs.push({
         file,
@@ -3088,18 +3075,6 @@ export function createProjectSession(config, isolatedInputs) {
       phase: 'cli',
     });
 
-    // Every file that currently owns a rule contribution. A file stops owning
-    // one by being deleted, by leaving the covered set, or by failing to compile
-    // - three different paths that all end in the same place here, and that a
-    // list of "files that were removed" would only catch one of.
-    const liveRuleOwners = new Set();
-    for (const file of coveredFileNames) {
-      if (file === designSystemPath) continue;
-      const fileState = state.fileStates.get(file);
-      if (fileState?.contribution == null) continue;
-      liveRuleOwners.add(file);
-    }
-
     return {
       allRules,
       // What the CSS aggregation actually consumed, for the report. Kept as a
@@ -3109,8 +3084,6 @@ export function createProjectSession(config, isolatedInputs) {
       ruleCount: allRules.length,
       designSystemRuleCount,
       designSystemRules: designSystemRulesForRevision,
-      recompiledRules,
-      liveRuleOwners,
       coveredFiles: coveredFileNames,
       coverage,
       failures,
@@ -3218,6 +3191,10 @@ export function createProjectSession(config, isolatedInputs) {
    * "which files own which rule, and in what order do they cascade" - is a
    * question about the project, not about a revision.
    *
+   * It is brought forward only here, when a revision is published. The state
+   * itself works out what changed since it was last brought forward, because the
+   * revisions in between were never published and left no trace in this one.
+   *
    * The full route is still the default and is still what the two publication
    * variants use: Phase A measured publication with CSS held constant, and
    * holding it constant is the only way that measurement means anything.
@@ -3245,8 +3222,6 @@ export function createProjectSession(config, isolatedInputs) {
     const outcome = cssState.apply({
       fileRules: ruleContributionsOf(active),
       designSystemRules: active.designSystemRules,
-      changedFiles: active.recompiledRules,
-      liveOwners: active.liveRuleOwners,
       fallback: active.fallbackReason,
     });
 
@@ -3277,7 +3252,7 @@ export function createProjectSession(config, isolatedInputs) {
     return Math.max(0, result.ruleCount - stats.rulesAdded);
   }
 
-  /** Every covered file's rule contribution, for a full CSS rebuild. */
+  /** Every covered file's current rule contribution. */
   function ruleContributionsOf(active) {
     const out = new Map();
     for (const file of active.coveredFiles) {
