@@ -68,7 +68,8 @@ version pair and a batch of up to 32 paths. It binds exact replacement bytes
 and their source preconditions to the candidate revision and design-system
 identity. A file with an unresolved declaration stays in its existing styling
 system. The apply preflight requires a host-issued `mutate-sources` grant and
-an explicit path scope before it requests the current candidate base.
+an explicit path scope before it requests the current candidate base. No
+operation, SDK call or CLI command reaches this preflight.
 
 `migration.plan` and `migration.apply` remain planned in the operation
 registry. Applying a batch requires the owner-side checked candidate,

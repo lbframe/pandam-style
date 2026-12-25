@@ -28,6 +28,7 @@ const {
   startDriver,
   writeMarkerConfig,
 } = require('./agent-standalone-support');
+const { emptyMutation } = require('./agent-helpers');
 const { openProject } = require('./session-helpers');
 const manifest = require('../../package.json');
 
@@ -208,6 +209,15 @@ test.each(['valid', 'neg-forbidden-value'])(
     const again = await dispatch(prepared.next);
     expect(again).toEqual(audit);
     expect(hashTree(host.project)).toEqual(before);
+
+    // The owner replaces the checked revision before the audit is dispatched.
+    await host.session.applyChanges(emptyMutation(rev));
+    const replaced = await dispatch(prepared.next);
+    expect(failureOf(replaced)).toEqual([
+      'stale-revision',
+      'revision-mismatch',
+    ]);
+    expect(replaced.result).toBeNull();
   },
 );
 

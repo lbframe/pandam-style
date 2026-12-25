@@ -78,7 +78,12 @@ export function prepareMigrationBatch(base, declaration, request) {
   }
   const allowed = scopeSet(scope);
   if (allowed == null) return refused('out-of-scope');
-  if (base?.revision == null || base.designSystem == null)
+  // An agent answer withholds the registry digest. Only the owner's candidate
+  // base has it, and a plan without it would accept any registry.
+  if (
+    base?.revision == null ||
+    typeof base.designSystem?.registryDigest !== 'string'
+  )
     return refused('candidate-base-unavailable');
 
   const { changes, gaps } = declaration;
@@ -156,8 +161,9 @@ export function prepareMigrationBatch(base, declaration, request) {
 
 /**
  * Private handoff to the checked source transaction. The owner resolves the
- * plan and supplies its binding key and the fresh base of an already open
- * session. The owner calls this inside the serialized journal preflight.
+ * plan and supplies its binding key and the reader of the fresh base of an
+ * already open session, which throws for a replaced revision. The owner calls
+ * this inside the serialized journal preflight.
  * A separate candidate check and the journal own validation and writes.
  */
 export function preflightMigrationApply(
@@ -172,7 +178,7 @@ export function preflightMigrationApply(
   if (allowed == null || plan.changes.some(({ path }) => !allowed.has(path)))
     return refused('out-of-scope');
 
-  const current = captureBase();
+  const current = captureBase(plan.revision);
   if (
     !sameRevisionIdentity(plan.revision, current?.revision) ||
     current.designSystem?.systemId !== plan.designSystem.systemId ||

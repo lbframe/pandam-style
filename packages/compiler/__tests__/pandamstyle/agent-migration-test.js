@@ -32,6 +32,7 @@ const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 let host;
 let declaration;
 let base;
+let hooks;
 let bindingKey;
 let consult;
 let mutate;
@@ -57,13 +58,12 @@ beforeEach(async () => {
     .toString('utf8')
     .replace("gap: '8px'", "gap: token('spacing.sm')");
   expect(sha256(content)).not.toBe(expectedSha256);
-  // The pending checked-candidate integration will supply these digests.
-  base = {
-    revision: identities.revision,
-    designSystem: identities.designSystem,
-    sources: { [page]: expectedSha256 },
-    hostSourceOverlays: {},
-  };
+  // The legacy value fails validation, and a failed revision is still a base.
+  const verdict = await host.session.validate(identities.revision);
+  expect(verdict.ok).toBe(false);
+  hooks = host.session[compiler.AGENT_SESSION_HOOKS];
+  base = await hooks.candidateBase(identities.revision);
+  expect(base.sources[page]).toBe(expectedSha256);
   declaration = {
     fromVersion: request.fromVersion,
     toVersion: request.toVersion,
@@ -153,10 +153,26 @@ test('rejects grants, stale plans and omitted paths before capturing owner state
     );
 
   expect(run(consult)).toEqual({ state: 'refused', reason: 'missing-grant' });
-  expect(run({ ...mutate })).toEqual({
+  expect(run(null)).toEqual({ state: 'refused', reason: 'no-capability' });
+  for (const forged of [
+    { ...mutate },
+    structuredClone(mutate),
+    Object.create(mutate),
+    new Proxy(mutate, {}),
+    { grants: ['mutate-sources'] },
+  ])
+    expect(run(forged)).toEqual({
+      state: 'refused',
+      reason: 'unknown-capability',
+    });
+  const foreign = mintCapability({ revoked: () => false }, ['mutate-sources']);
+  expect(run(foreign)).toEqual({
     state: 'refused',
-    reason: 'unknown-capability',
+    reason: 'foreign-binding',
   });
+  bindingKey.revoked = () => true;
+  expect(run(mutate)).toEqual({ state: 'refused', reason: 'revoked' });
+  bindingKey.revoked = () => false;
   expect(run(mutate, { ...input, planDigest: 'a'.repeat(64) })).toEqual({
     state: 'refused',
     reason: 'plan-stale',
@@ -258,5 +274,44 @@ test('refuses changed bytes, design-system identity and owner overlays on replay
   ]) {
     expect(apply(current)).toEqual({ state: 'refused', reason: 'plan-stale' });
   }
+  expect(hashTree(host.fixture.project)).toEqual(before);
+});
+
+test('a base whose registry digest is withheld yields no plan', async () => {
+  const { identities } = await host.dispatch('session.status', {});
+  // The digest an agent sees is withheld, so it names no registry.
+  expect(identities.designSystem.registryDigest).toBeNull();
+  expect(base.designSystem.registryDigest).toMatch(/^[0-9a-f]+$/);
+  expect(
+    prepareMigrationBatch(
+      { ...base, designSystem: identities.designSystem },
+      declaration,
+      request,
+    ),
+  ).toEqual({ state: 'refused', reason: 'candidate-base-unavailable' });
+});
+
+test('the preflight reads the base of its own revision in the owner step', async () => {
+  const plan = prepareMigrationBatch(base, declaration, request);
+  const input = { planDigest: plan.planDigest, scope: [page] };
+  const preflight = () =>
+    hooks.candidateApplyStep((captureBase) =>
+      preflightMigrationApply(
+        { bindingKey, capability: mutate, plan, captureBase },
+        input,
+      ),
+    );
+  const before = hashTree(host.fixture.project);
+  expect(await preflight()).toEqual({
+    state: 'checked-preconditions',
+    changes: plan.changes,
+  });
+  const next = await host.session.applyChanges({
+    ...emptyMutation(base.revision),
+    mode: 'verified-explicit',
+    changed: [page],
+  });
+  await host.session.validate(next.revision);
+  await expect(preflight()).rejects.toThrow('PMS_STALE_REVISION');
   expect(hashTree(host.fixture.project)).toEqual(before);
 });
