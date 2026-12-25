@@ -6,9 +6,20 @@
  */
 
 import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import packedSurface from '../../tools/pms/packed-surface.js';
 import { checkPackedSurfaceReport } from '../../tools/pms/packed-surface-conformance.mjs';
 
@@ -245,6 +256,60 @@ for (const [description, mutate, message] of [
     },
     /blocked/,
   ],
+  [
+    'closed AG-13.3',
+    (r) => {
+      r.closure = 'closed';
+    },
+    /'closed' !== 'open'/,
+  ],
+  [
+    'unexpected package',
+    (r) => {
+      r.packages['@pandamstyle/next'] = { archiveSha256 };
+    },
+    /missing or unexpected packed packages/,
+  ],
+  [
+    'unknown runtime',
+    (r) => {
+      r.toolchain.node = 'system';
+      r.commandLog.at(-1).name = 'external-vite-system';
+      r.observations.viteClient.runtime.node = 'system';
+    },
+    /missing Node runtime identity/,
+  ],
+  [
+    'incomplete install graph',
+    (r) => {
+      r.installedDependencyGraph.complete = false;
+    },
+    /missing external Vite install evidence/,
+  ],
+  ...['', ['/external']].map((path) => [
+    `install path ${JSON.stringify(path)}`,
+    (r) => {
+      r.installedDependencyGraph.installedPandamStyleRealpaths[vite] = path;
+      r.observations.viteClient.runtime.realpath = path;
+    },
+    /missing external Vite install evidence/,
+  ]),
+  ...['pandamstyle:css-update', ['pandamstyle:css-update', 1]].map(
+    (listeners) => [
+      `listeners ${JSON.stringify(listeners)}`,
+      (r) => {
+        r.observations.viteClient.listeners = listeners;
+      },
+      /invalid Vite listener evidence/,
+    ],
+  ),
+  ...surfaceIds.map((id) => [
+    `removed line ${id}`,
+    (r) => {
+      r.rows = r.rows.filter((row) => row.id !== id);
+    },
+    /rows disagree/,
+  ]),
 ]) {
   test(`rejects ${description}`, () => {
     const report = fixture();
@@ -252,3 +317,73 @@ for (const [description, mutate, message] of [
     assert.throws(() => checkPackedSurfaceReport(report, expected), message);
   });
 }
+
+test('rejects a third passed line, even when the observations support it', (t) => {
+  const { recordViteSurfaces } = packedSurface;
+  const pass = (rows) => {
+    rows.find(({ status }) => status === 'unverified').status = 'passed';
+  };
+  t.mock.method(packedSurface, 'recordViteSurfaces', (rows, observation) => {
+    recordViteSurfaces(rows, observation);
+    pass(rows);
+  });
+  const report = fixture();
+  pass(report.rows);
+  assert.throws(
+    () => checkPackedSurfaceReport(report, expected),
+    /unexpected Vite proof scope/,
+  );
+});
+
+test('the command judges the report against its own clean checkout', () => {
+  const root = mkdtempSync(join(tmpdir(), 'pms-conformance-'));
+  try {
+    const checkout = join(root, 'checkout');
+    const script = 'tools/pms/packed-surface-conformance.mjs';
+    for (const file of [script, 'tools/pms/packed-surface.js', inventoryPath]) {
+      mkdirSync(dirname(join(checkout, file)), { recursive: true });
+      copyFileSync(
+        fileURLToPath(new URL(`../../${file}`, import.meta.url)),
+        join(checkout, file),
+      );
+    }
+    const git = (...args) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args],
+        { cwd: checkout, encoding: 'utf8' },
+      ).trim();
+    git('init', '--quiet');
+    git('add', '.');
+    git('commit', '--quiet', '--no-gpg-sign', '-m', 'checkout');
+    const reportPath = join(root, 'report.json');
+    const bytes = JSON.stringify({
+      ...fixture(),
+      testedCommit: git('rev-parse', 'HEAD'),
+      testedTree: git('rev-parse', 'HEAD^{tree}'),
+    });
+    writeFileSync(reportPath, bytes);
+    const run = (...args) =>
+      spawnSync(process.execPath, [join(checkout, script), ...args], {
+        encoding: 'utf8',
+      });
+
+    const accepted = run(reportPath);
+    assert.equal(accepted.status, 0, accepted.stderr);
+    assert.equal(
+      JSON.parse(accepted.stdout).reportSha256,
+      createHash('sha256').update(bytes).digest('hex'),
+    );
+    const extra = run(reportPath, reportPath);
+    assert.equal(extra.status, 1);
+    assert.match(extra.stderr, /usage: packed-surface-conformance/);
+
+    writeFileSync(join(checkout, 'untracked'), '');
+    const dirty = run(reportPath);
+    assert.equal(dirty.status, 1);
+    assert.match(dirty.stderr, /validator requires a clean checkout/);
+    assert.equal(dirty.stdout, '');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
