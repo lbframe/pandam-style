@@ -69,7 +69,7 @@ reviewedOverrides:
     reviewWhen: "When the audit planner, workspace routing, audit operations or normative workflow changes."
     evidence:
       - path: packages/compiler/src/agent/registry.js
-        sha256: 82a5f0ea5635fb4be7a11cc3c007bfd05d7e84e3a55a46adb1a7878f9614efd8
+        sha256: 2fbaa9e8fdbcfe01be11e5b98c033011c9349b305f926a7fb839156313d8a66d
       - path: packages/agent/src/invocation.js
         sha256: 944de7adfb698d5254b2d70e6aa85830a175533aad447c64fe979eedb432b4b7
       - path: packages/agent/mcp/discovery.js
@@ -580,11 +580,11 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/extension.js
         sha256: 3d2f0efe4d40c6e559971231b7acee18eeb479a0c9769cb07250c80a8c4bd7f1
       - path: packages/compiler/src/agent/registry.js
-        sha256: 82a5f0ea5635fb4be7a11cc3c007bfd05d7e84e3a55a46adb1a7878f9614efd8
+        sha256: 2fbaa9e8fdbcfe01be11e5b98c033011c9349b305f926a7fb839156313d8a66d
       - path: packages/compiler/src/agent/schemas.js
-        sha256: 58c18f130dff33b6d675b4b4655111b504fe60e5a2f8f6545c3add542e2a0370
+        sha256: 6ff5108f2e68fd75ea78639e50109a388b935ef938e94cdd23c9f0817f97f70b
       - path: packages/compiler/src/api/project.js
-        sha256: bb3c357c9afc122724b7be58867c9bff8d26584a9198bf042b3371be73f1b5bc
+        sha256: 4d5d8429b4835c3b1590693f018091e8bbd789e157de0c311f2975d7f23652ac
       - path: packages/compiler/__tests__/pandamstyle/agent-extension-test.js
         sha256: 01b900dfc376eb3e897ed95b00939a0d5c02c3f03c630acc7f9765fa96cf45b8
   - fact: requirement-satisfaction
@@ -2855,7 +2855,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/session/index.js
         sha256: c95362f785a72b3ef0bf708d38e60db91ff6c3ddc411980da48d6762ed938fd5
       - path: packages/compiler/src/api/project.js
-        sha256: f3394f2e6530d80901849d3c1455a91ffe05da78375ead12ce14a6d0ab8ca979
+        sha256: 4d5d8429b4835c3b1590693f018091e8bbd789e157de0c311f2975d7f23652ac
       - path: packages/compiler/__tests__/pandamstyle/shared-definition-impact-test.js
         sha256: a8e07f22732403839579315f514ffb030385d2523f5b4b2f3c6b959ddedce303
   - fact: requirement-satisfaction
