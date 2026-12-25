@@ -198,6 +198,7 @@ export async function createCoordinator(
   let transportRefused = false;
   let transportRecoveries = 0;
   let refusalWatch = null;
+  let statusFailure = null;
   let definitionDigest;
   const definitionPath =
     typeof options.definition === 'string'
@@ -260,11 +261,8 @@ export async function createCoordinator(
     }
   }
   async function status(state, error = null) {
-    if (state === 'ready' && transportRefused) {
-      transportRefused = false;
-      transportRecoveries += 1;
-      closeRefusalWatch();
-    }
+    const recovered = state === 'ready' && transportRefused;
+    const recoveries = transportRecoveries + (recovered ? 1 : 0);
     const value = {
       schemaVersion: 1,
       projectId: project.projectId,
@@ -282,13 +280,24 @@ export async function createCoordinator(
       // the revision it had before the refusal, so without this count the file
       // would return to its former bytes, and a host that compares content
       // could keep the refused evaluation.
-      transportRecoveries,
+      transportRecoveries: recoveries,
       error: error == null ? null : errorDetails(error),
     };
     const text = JSON.stringify(value);
     if (text === statusText) return;
-    await atomicJSON(statusFile, value);
+    try {
+      await atomicJSON(statusFile, value);
+    } catch (failure) {
+      statusFailure = failure;
+      throw failure;
+    }
     statusText = text;
+    // The refusal ends only when the host can read that it has ended.
+    if (recovered) {
+      transportRefused = false;
+      transportRecoveries = recoveries;
+      closeRefusalWatch();
+    }
   }
   function enqueue(operation) {
     if (closing || closed)
@@ -311,6 +320,7 @@ export async function createCoordinator(
     }).catch(() => {});
   }
   function closeRefusalWatch() {
+    refusalWatch?.sessions?.close();
     refusalWatch?.session?.close();
     refusalWatch?.snapshot?.close();
     refusalWatch = null;
@@ -319,11 +329,17 @@ export async function createCoordinator(
   // watcher reports it. Observe the storage only while a refusal stands. An
   // event authorizes nothing: it asks for one more complete verification.
   function transportRefusal(error) {
+    // An evaluation can already hold this refusal, so it stands at once, even
+    // if the status that announces it cannot be written.
     transportRefused = true;
     if (
       command !== 'dev' ||
       closing ||
       closed ||
+      // The storage was verified and only its announcement failed. No storage
+      // event repairs that, and a new attempt here would repeat the failure.
+      error === statusFailure ||
+      transportDirectory == null ||
       (refusalWatch != null && refusalWatch.directory === transportDirectory) ||
       // Only a new owner releases exhausted retention, and an error before the
       // canonical commit does not concern the storage of the transport.
@@ -333,45 +349,82 @@ export async function createCoordinator(
     )
       return;
     closeRefusalWatch();
+    const { sessionDir } = transport;
     const watch = {
       directory: transportDirectory,
+      sessions: null,
       session: null,
       snapshot: null,
     };
     refusalWatch = watch;
+    // A lost observation starts no work: a watcher that fails each time would
+    // repeat it. The next request or source revision still verifies.
+    const lost = (directory, failure) =>
+      emit('transport-watch-error', {
+        directory,
+        error: errorDetails(failure),
+      });
     const observe = (directory, listener) => {
       try {
-        const handle = fs.watch(directory, { persistent: false }, listener);
-        handle.on('error', () => handle.close());
+        const handle = fs.watch(
+          directory,
+          { persistent: false },
+          (_eventType, filename) => {
+            if (refusalWatch === watch)
+              listener(filename == null ? null : String(filename));
+          },
+        );
+        handle.on('error', (failure) => {
+          handle.close();
+          if (refusalWatch === watch) lost(directory, failure);
+        });
         return handle;
-      } catch {
-        // An absent snapshot directory is reported by its parent when it
-        // returns.
+      } catch (failure) {
+        // An absent directory is reported by its parent when it returns.
+        if (failure.code !== 'ENOENT') lost(directory, failure);
         return null;
       }
     };
+    // The coordinator itself writes its event log and temporary snapshots in
+    // the session directory. An event without a name can be one of these
+    // writes, so it counts only if an observed directory is another one or has
+    // other access rights. Otherwise a refusal would answer its own log.
+    const identity = () =>
+      JSON.stringify(
+        [sessionDir, transportDirectory].map((directory) => {
+          try {
+            const { dev, ino, mode, uid, gid } = fs.statSync(directory);
+            return [dev, ino, mode, uid, gid];
+          } catch (failure) {
+            return failure.code;
+          }
+        }),
+      );
+    let observed = null;
+    const concerns = (name, directories) =>
+      name == null
+        ? identity() !== observed
+        : directories.some((directory) => name === path.basename(directory));
     const observeSnapshot = () => {
       watch.snapshot?.close();
-      watch.snapshot =
-        transportDirectory == null
-          ? null
-          : observe(transportDirectory, schedule);
+      watch.snapshot = observe(transportDirectory, schedule);
+      observed = identity();
     };
-    // The coordinator writes its own event log and temporary snapshots here.
-    // Only the refused snapshot and the directory itself concern a recovery.
-    watch.session = observe(transport.sessionDir, (_eventType, filename) => {
-      if (refusalWatch !== watch) return;
-      const name = filename == null ? null : String(filename);
-      if (
-        name === path.basename(transport.sessionDir) ||
-        (transportDirectory != null &&
-          name === path.basename(transportDirectory))
-      ) {
+    const observeSession = () => {
+      watch.session?.close();
+      watch.session = observe(sessionDir, (name) => {
+        if (!concerns(name, [sessionDir, transportDirectory])) return;
         observeSnapshot();
         schedule();
-      }
+      });
+      observeSnapshot();
+    };
+    watch.sessions = observe(path.dirname(sessionDir), (name) => {
+      if (!concerns(name, [sessionDir])) return;
+      observeSession();
+      schedule();
     });
-    observeSnapshot();
+    observeSession();
     // The storage can have recovered before the watchers were established.
     schedule();
   }
@@ -487,8 +540,12 @@ export async function createCoordinator(
     );
     let owned = false;
     try {
+      // Known before the first verification, which can already refuse it.
+      transportDirectory = path.join(
+        transport.sessionDir,
+        pin.snapshot.snapshotId,
+      );
       const descriptor = await transport.materialize(pin.snapshot);
-      transportDirectory = descriptor.directory;
       emit('transport-complete', { descriptor });
       await transport.offer(descriptor);
       const record = { pin, descriptor };

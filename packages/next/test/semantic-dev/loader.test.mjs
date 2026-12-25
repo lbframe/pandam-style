@@ -863,6 +863,27 @@ const damages = {
       for (const [file, bytes] of members) fs.writeFileSync(file, bytes);
     };
   },
+  'absent session directory'({ directory }) {
+    const session = path.dirname(directory);
+    fs.renameSync(session, session + '-away');
+    return () => fs.renameSync(session + '-away', session);
+  },
+  'recreated session directory'({ directory }) {
+    const members = fs
+      .readdirSync(directory)
+      .map((file) => path.join(directory, file))
+      .map((file) => [file, fs.readFileSync(file)]);
+    fs.rmSync(path.dirname(directory), { recursive: true });
+    // Each step is a separate observation of the level that has returned.
+    const step = () => new Promise((resolve) => setTimeout(resolve, 100));
+    return async () => {
+      fs.mkdirSync(path.dirname(directory));
+      await step();
+      fs.mkdirSync(directory);
+      await step();
+      for (const [file, bytes] of members) fs.writeFileSync(file, bytes);
+    };
+  },
 };
 for (const [damage, apply] of Object.entries(damages))
   test(`a refused evaluation declares a file that the restoration alone changes: ${damage}`, async (t) => {
@@ -882,7 +903,7 @@ for (const [damage, apply] of Object.entries(damages))
         () => status(owner).state === 'transport-error',
         'refusal in the declared status file',
       );
-      restore();
+      await restore();
       // No loader call and no source edit from here to the recovered status.
       const recovered = await observed(
         () => status(owner).state === 'ready' && status(owner),
@@ -929,37 +950,50 @@ test('damage after the refresh verification is refused and recovers without a re
 });
 
 /** Records the watchers that the coordinator opens on the session storage. */
-function storageWatchers(t, owner, beforeOpen = () => {}) {
+function storageWatchers(
+  t,
+  owner,
+  beforeOpen = () => {},
+  deliver = (listener) => listener,
+) {
   const session = path.dirname(current(owner).directory);
+  const sessions = path.dirname(session);
   const watch = fs.watch;
   const open = new Set();
+  // Every open handle, the one of the parent of the session included.
+  const handles = new Map();
   t.after(() => {
     fs.watch = watch;
   });
   fs.watch = (directory, ...rest) => {
-    if (directory !== session && path.dirname(directory) !== session)
+    const parent = directory === sessions;
+    if (!parent && directory !== session && path.dirname(directory) !== session)
       return watch(directory, ...rest);
-    beforeOpen(directory);
-    const handle = watch(directory, ...rest);
+    if (!parent) beforeOpen(directory);
+    const listener = rest.pop();
+    const handle = watch(directory, ...rest, deliver(listener));
     const close = handle.close;
-    open.add(directory);
+    if (!parent) open.add(directory);
+    handles.set(handle, directory);
     handle.close = () => {
-      open.delete(directory);
+      if (!parent) open.delete(directory);
+      handles.delete(handle);
       return close.call(handle);
     };
     return handle;
   };
-  return { session, open };
+  return { session, open, handles };
 }
 
 test('the storage is observed only while a refusal stands, for each refused snapshot', async (t) => {
   const subject = await realFixture(t);
   const { owner, item } = subject;
-  const { session, open } = storageWatchers(t, owner);
+  const { session, open, handles } = storageWatchers(t, owner);
   for (const token of ['ink', 'accent']) {
     fs.writeFileSync(item.file('semantic/page.js'), source(token));
     assert.ifError((await subject.run()).error);
     assert.deepEqual([...open], []);
+    assert.equal(handles.size, 0);
     const { directory, stylesCSS } = current(owner);
     const bytes = fs.readFileSync(stylesCSS);
     writable(stylesCSS, 'damaged');
@@ -967,7 +1001,10 @@ test('the storage is observed only while a refusal stands, for each refused snap
     assert.deepEqual([...open].sort(), [session, directory].sort());
     fs.writeFileSync(stylesCSS, bytes);
     await observed(() => status(owner).state === 'ready', 'recovery');
+    // The observation ends after the status write, in the same operation.
+    await owner.snapshotStats();
     assert.deepEqual([...open], []);
+    assert.equal(handles.size, 0);
   }
 });
 
@@ -1025,6 +1062,233 @@ test('a standing refusal and a healthy transport are both quiet', async (t) => {
   assert(await quiet());
   writable(stylesCSS, bytes);
   assert(await quiet());
+});
+
+/** Waits until the owner starts no work by itself; a loop never settles. */
+async function settled(owner, description) {
+  let sequence;
+  const deadline = Date.now() + 5000;
+  do {
+    if (Date.now() > deadline) throw new Error(`Never quiet: ${description}`);
+    sequence = owner.events.at(-1).sequence;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  } while (owner.events.at(-1).sequence !== sequence);
+  return sequence;
+}
+
+// Each obstacle makes every write of one published host file fail, and returns
+// its removal.
+const obstacles = {
+  'a directory at its path'(t, file) {
+    fs.rmSync(file, { force: true });
+    fs.mkdirSync(path.join(file, 'occupied'), { recursive: true });
+    return () => fs.rmSync(file, { recursive: true });
+  },
+  'a full disk'(t, file) {
+    const writeFile = fsPromises.writeFile;
+    const remove = () => {
+      fsPromises.writeFile = writeFile;
+    };
+    t.after(remove);
+    fsPromises.writeFile = async (target, ...rest) => {
+      if (String(target).startsWith(file + '.'))
+        throw Object.assign(new Error('ENOSPC: no space'), { code: 'ENOSPC' });
+      return writeFile(target, ...rest);
+    };
+    return remove;
+  },
+  'a read-only host directory'(t, file) {
+    const directory = path.dirname(file);
+    fs.chmodSync(directory, 0o500);
+    const remove = () =>
+      fs.existsSync(directory) && fs.chmodSync(directory, 0o700);
+    t.after(remove);
+    return remove;
+  },
+};
+const needsModes = (obstacle) =>
+  obstacle === 'a read-only host directory' &&
+  process.getuid?.() === 0 &&
+  'root ignores directory modes';
+
+for (const [obstacle, block] of Object.entries(obstacles))
+  for (const trigger of ['storage event', 'request'])
+    test(
+      `a recovery that cannot write its status stands, stays quiet and ends on a ${trigger}: ${obstacle}`,
+      { skip: needsModes(obstacle) },
+      async (t) => {
+        const subject = await realFixture(t);
+        const { owner } = subject;
+        assert.ifError((await subject.run()).error);
+        const { handles } = storageWatchers(t, owner);
+        const { stylesCSS } = current(owner);
+        const bytes = fs.readFileSync(stylesCSS);
+        writable(stylesCSS, 'damaged');
+        assert.equal(
+          (await subject.run()).error?.code,
+          'PMS_TRANSPORT_CORRUPT',
+        );
+        const before = await settled(owner, 'standing refusal');
+        const unblock = block(t, owner.statusFile);
+        fs.writeFileSync(stylesCSS, bytes);
+        await observed(
+          () =>
+            owner.events.some(
+              (event) =>
+                event.sequence > before &&
+                event.type === 'transport-failed' &&
+                event.error.code !== 'PMS_TRANSPORT_CORRUPT',
+            ),
+          'recovery whose status write fails',
+        );
+        const after = await settled(owner, 'failed status write');
+        // One restoration is a few filesystem events, each at most one attempt.
+        assert(after - before <= 8, `${after - before} events`);
+        // The refusal and its observation stand until the status is written.
+        assert.equal(handles.size, 3);
+        unblock();
+        if (trigger === 'request') assert.ifError((await subject.run()).error);
+        else writable(stylesCSS, bytes);
+        await observed(
+          () =>
+            fs.existsSync(owner.statusFile) && status(owner).state === 'ready',
+          'recovery after the write is possible again',
+        );
+        assert.equal(status(owner).transportRecoveries, 1);
+        await owner.snapshotStats();
+        assert.equal(handles.size, 0);
+        assert.ifError((await subject.run()).error);
+      },
+    );
+
+for (const target of ['statusFile', 'currentFile'])
+  for (const [obstacle, block] of Object.entries(obstacles))
+    test(
+      `a new snapshot whose ${target} cannot be written stays quiet and recovers on a request: ${obstacle}`,
+      { skip: needsModes(obstacle) },
+      async (t) => {
+        const subject = await realFixture(t);
+        const { owner, item } = subject;
+        assert.ifError((await subject.run()).error);
+        const { handles } = storageWatchers(t, owner);
+        const before = await settled(owner, 'healthy transport');
+        const unblock = block(t, owner[target]);
+        fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
+        assert((await subject.run()).error);
+        const after = await settled(owner, 'failed exposure');
+        assert(after - before <= 16, `${after - before} events`);
+        // A verified storage whose status failed is not a refused storage. A
+        // read-only host directory refuses the current descriptor before it.
+        if (
+          target === 'statusFile' &&
+          obstacle !== 'a read-only host directory'
+        )
+          assert.equal(handles.size, 0);
+        unblock();
+        assert.ifError((await subject.run()).error);
+        assert.equal(status(owner).state, 'ready');
+        assert.equal(handles.size, 0);
+      },
+    );
+
+test('a new snapshot damaged before its first verification recovers without a request', async (t) => {
+  const subject = await realFixture(t);
+  const { owner, item } = subject;
+  assert.ifError((await subject.run()).error);
+  const session = path.dirname(current(owner).directory);
+  const rename = fsPromises.rename;
+  let restore;
+  t.after(() => {
+    fsPromises.rename = rename;
+  });
+  fsPromises.rename = async (from, to) => {
+    await rename(from, to);
+    if (restore == null && path.dirname(to) === session) {
+      const file = path.join(to, 'styles.css');
+      const bytes = fs.readFileSync(file);
+      writable(file, 'damaged');
+      restore = () => fs.writeFileSync(file, bytes);
+    }
+  };
+  fs.writeFileSync(item.file('semantic/page.js'), source('accent'));
+  await observed(
+    () => restore != null && status(owner).state === 'transport-error',
+    'refusal of the first verification',
+  );
+  await settled(owner, 'refused new snapshot');
+  assert.equal(status(owner).error.code, 'PMS_TRANSPORT_CORRUPT');
+  restore();
+  await observed(
+    () => status(owner).state === 'ready',
+    'recovery without a request',
+  );
+  assert.ifError((await subject.run()).error);
+});
+
+for (const damage of [
+  'changed CSS bytes',
+  'recreated snapshot directory',
+  'absent session directory',
+  'recreated session directory',
+])
+  test(`storage events without a file name recover and stay quiet: ${damage}`, async (t) => {
+    const subject = await realFixture(t);
+    const { owner } = subject;
+    assert.ifError((await subject.run()).error);
+    let nameless = 0;
+    storageWatchers(t, owner, undefined, (listener) => (eventType) => {
+      nameless += 1;
+      listener(eventType, null);
+    });
+    const restore = damages[damage](current(owner));
+    assert.equal((await subject.run()).error?.code, 'PMS_TRANSPORT_CORRUPT');
+    // The refusal writes its own event log in the observed session directory.
+    await settled(owner, 'standing refusal without file names');
+    assert.equal(status(owner).state, 'transport-error');
+    await restore();
+    await observed(() => status(owner).state === 'ready', 'recovery');
+    assert(nameless > 0);
+  });
+
+test('a failed storage watcher is traced, starts no work and leaves recovery to a request', async (t) => {
+  const subject = await realFixture(t);
+  const { owner } = subject;
+  const { handles } = storageWatchers(t, owner);
+  const { stylesCSS } = current(owner);
+  const bytes = fs.readFileSync(stylesCSS);
+  writable(stylesCSS, 'damaged');
+  assert.equal((await subject.run()).error?.code, 'PMS_TRANSPORT_CORRUPT');
+  const before = await settled(owner, 'standing refusal');
+  assert.equal(handles.size, 3);
+  const directories = [...handles.values()];
+  for (const handle of [...handles.keys()])
+    handle.emit('error', Object.assign(new Error('lost'), { code: 'EPERM' }));
+  assert.equal(handles.size, 0);
+  const traced = owner.events.filter(
+    (event) => event.type === 'transport-watch-error',
+  );
+  assert.deepEqual(
+    traced.map((event) => [event.directory, event.error.code]),
+    directories.map((directory) => [directory, 'EPERM']),
+  );
+  assert.equal(await settled(owner, 'lost observation'), before + 3);
+  fs.writeFileSync(stylesCSS, bytes);
+  await settled(owner, 'unobserved restoration');
+  assert.equal(status(owner).state, 'transport-error');
+  assert.ifError((await subject.run()).error);
+  assert.equal(status(owner).state, 'ready');
+  assert.equal(status(owner).transportRecoveries, 1);
+});
+
+test('close ends the observation of a standing refusal', async (t) => {
+  const subject = await realFixture(t);
+  const { owner } = subject;
+  const { handles } = storageWatchers(t, owner);
+  writable(current(owner).stylesCSS, 'damaged');
+  assert.equal((await subject.run()).error?.code, 'PMS_TRANSPORT_CORRUPT');
+  assert.equal(handles.size, 3);
+  await owner.close();
+  assert.equal(handles.size, 0);
 });
 
 test(
