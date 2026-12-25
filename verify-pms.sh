@@ -459,12 +459,13 @@ if (!fs.existsSync(file)) process.exit(0);
 const report = JSON.parse(fs.readFileSync(file, 'utf8'));
 assert.equal(report.pass, true);
 assert.deepEqual(Object.keys(report.packages).sort(), [
-  '@pandamstyle/compiler', '@pandamstyle/core', '@pandamstyle/next', '@pandamstyle/rsbuild', '@pandamstyle/vite',
+  '@pandamstyle/agent', '@pandamstyle/compiler', '@pandamstyle/core', '@pandamstyle/next', '@pandamstyle/rsbuild', '@pandamstyle/vite',
 ]);
 for (const item of Object.values(report.packages)) {
   assert.equal(item.tarballContents, 'passed');
   assert.equal(item.reproducibility.contentDigestsStable, true);
 }
+assert.equal(report.externalConsumer.cli.minimumNodeAgentCli, 'passed');
 assert.equal(report.externalConsumer.vite.pass, true);
 assert.equal(report.externalConsumer.next.pass, true);
 assert.equal(report.externalConsumer.typeScript.viteOptions, 'passed');

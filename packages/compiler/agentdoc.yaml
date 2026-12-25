@@ -55,7 +55,7 @@ spec:
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: bf9647e3d8baf88bf317929fa135a52019d4e9b762a1a3c974efb079f78afde2
+        sha256: 84e8b8d3815c958b783592fbe302292e19f06645db78fd4370bbc23f1e20b329
     - id: agent-repair-read-the-diagnostic
       key: requirement.agent-repair-read-the-diagnostic
       value: implemented
@@ -69,7 +69,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: 4ab73cf4dbecd81401fa428b08651996f180951b7404133dedd195c32da2235f
+        sha256: 73911e852ce94912ee54ffb9978c41ec45532dc2be9a26424112c49f8a3fd246
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
@@ -237,21 +237,21 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: 96e2bcd86a8a93f539babac865635a75ebc51b3b7e543c216add9f122a4b0073
+        sha256: 631d2114a385dadb0988dc1819cb0589f6e44fb99a8a0a7981a2904d7ede2957
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 740638a575845a5ae9c85cf95d186124cda8a9e7b7e7ad84eebd628f7537cc89
+        sha256: 8cea2ebe336f3c0dff311c7fb64bdde2573d2b41218a62cff3a8f5294fd25b7f
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: audit-and-protocol-evolution
-        sha256: 2af92edfa6ec075c5fc56a11c6bcd239f8529a8c3e4068ef3dd2614c1c30cbda
+        sha256: 25a8cde3b68f3930551a07fa11fd5d05416ffb4a4cae9e5058867c719dec263a
     - id: generated-design-system-abi-v1-generated-artifacts
       key: requirement.generated-design-system-abi-v1-generated-artifacts
       value: implemented
@@ -398,7 +398,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 2306c7a13692269a6aac0764aea832471a6e786d592fa575c13c8209d97b66eb
+        sha256: f7f3a602116a8395161493e764f200579710f67944958c8187bffa1afc77125d
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: e8d68aa4b8e0f628b06b9b292e7532d9884881017f81a1edf0c9457355e0adf5
+        sha256: 85f52cf5ce10a0bbe2c4a91b342241d4bd932cdba9c660dc770780e62cff90c9
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented
@@ -454,7 +454,7 @@ spec:
       source:
         path: docs/reference/design-system.md
         section: validation-boundary
-        sha256: 8796fbc29d91516e3fd1c07a7d812b51dc5b89cf21554348412c82555ad7f318
+        sha256: 4d82a984d41038c7ef4bb0f75c67de6f7d0a684db1cd2015313c62d34c61a0b6
   context:
     docs:
       - docs/reference/compiler-api.md

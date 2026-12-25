@@ -21,6 +21,7 @@ import { buildDiagnosticsResult } from '../protocol/diagnostics-result-v1.js';
 import { compareDiagnostics } from '../protocol/diagnostic-contracts.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
+import { captureCandidateBase } from '../project/candidate/base.js';
 import { perfNow, recordDuration } from '../observability/metrics.js';
 import { ownDefinitionOf } from '../design-system/registry/ingress.js';
 import {
@@ -28,7 +29,10 @@ import {
   entityRecordsOf,
   selectEntity,
 } from '../design-system/semantics/projections.js';
-import { kindOfAddress } from '../design-system/semantics/schema.js';
+import {
+  addressKey,
+  kindOfAddress,
+} from '../design-system/semantics/schema.js';
 import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
@@ -38,6 +42,20 @@ import {
 // The agent layer's private access to a session (AG-01.1). The symbol is not
 // exported from `api/index.js`, so no published entry can reach the hooks.
 export const AGENT_SESSION_HOOKS = Symbol('pandamstyle.agentSessionHooks');
+
+/** Private input for discovery on an immutable consumer projection. */
+export function discoveryInputOf(snapshot, scope) {
+  return {
+    scope,
+    systemId: snapshot.identity.systemId,
+    fingerprint: discoveryOf(snapshot),
+    records: entityRecordsOf(snapshot),
+    propertyCatalog: snapshot.tooling.manifest.properties.byProperty,
+    addressKey,
+    kindOfAddress,
+    select: (selector) => selectEntity(snapshot, selector),
+  };
+}
 
 // This registry coordinates exclusive output ownership only. It contains no
 // project graph, semantic cache, or session object, and entries are removed by
@@ -358,6 +376,8 @@ export function createProjectSession(config) {
   let initialized = false;
   let validated = null;
   let closed = false;
+  let candidateWorkerJobs = null;
+  let discoveryScope = null;
   let leaseAcquired = false;
   let processOutputLease = null;
   let association = null;
@@ -840,8 +860,8 @@ export function createProjectSession(config) {
   }
 
   const requireCurrentDesignSystem = (operation) => {
-    if (currentDesignSystem() != null) return;
     const identity = implementation._designSystemIdentity();
+    if (identity?.current === true) return identity;
     throw lifecycleError(
       Codes.INVALID_REVISION,
       `${operation} requires a design system built for the current revision.`,
@@ -1264,25 +1284,32 @@ export function createProjectSession(config) {
   async function close() {
     if (closed) return;
     closed = true;
+    discoveryScope = null;
     revokeTickets();
     for (const watcher of [...watchers]) watcher.close();
     watchers.clear();
     const ownedImplementation = implementation;
+    const ownedCandidateJobs = candidateWorkerJobs;
+    candidateWorkerJobs = null;
     implementation = null;
     validated = null;
     association = null;
     generatedImportMetadata.clear();
     acceptedSnapshots.close();
     try {
-      ownedImplementation?.close();
+      if (ownedCandidateJobs != null) await ownedCandidateJobs.close();
     } finally {
-      await releasePublisherLease();
-      normalized = {
-        ...normalized,
-        roots: [],
-        definition: null,
-        engineOptions: {},
-      };
+      try {
+        ownedImplementation?.close();
+      } finally {
+        await releasePublisherLease();
+        normalized = {
+          ...normalized,
+          roots: [],
+          definition: null,
+          engineOptions: {},
+        };
+      }
     }
   }
 
@@ -1297,24 +1324,20 @@ export function createProjectSession(config) {
     typeof file === 'string' && path.isAbsolute(file)
       ? path.relative(normalized.rootDir, file).split(path.sep).join('/')
       : file;
+  const currentDiscoveryIdentity = () => {
+    const snapshot = implementation._currentDesignSystemSnapshot();
+    if (snapshot == null) return null;
+    const { schemaVersion, digest } = discoveryOf(snapshot);
+    return { schemaVersion, digest };
+  };
   const agentIdentities = () => {
     const identity = implementation?._designSystemIdentity() ?? null;
     const live = initialized && !closed;
-    const snapshot = live
-      ? implementation._currentDesignSystemSnapshot()
-      : null;
-    const discovery = snapshot == null ? null : discoveryOf(snapshot);
     return {
       projectId: project.projectId,
       sessionId: session.sessionId,
       revision: live ? revision() : null,
-      discovery:
-        discovery == null
-          ? null
-          : {
-              schemaVersion: discovery.schemaVersion,
-              digest: discovery.digest,
-            },
+      discovery: live ? currentDiscoveryIdentity() : null,
       designSystem:
         live && identity?.current === true
           ? {
@@ -1393,6 +1416,29 @@ export function createProjectSession(config) {
   const agentHooks = Object.freeze({
     closed: () => closed,
     paths: () => ({ rootDir: project.rootDir, outDir: project.outDir }),
+    // A validated source failure is a usable base if its design system built.
+    // Capturing it here never runs validation or consults the filesystem.
+    candidateBase: (expected) => {
+      const requestedRevision = snapshotRevision(expected);
+      return enqueue(() => {
+        requireValidated(requestedRevision, 'candidateBase');
+        const { systemId, registryDigest } =
+          requireCurrentDesignSystem('candidateBase');
+        return captureCandidateBase({
+          ...implementation._candidateInputs(),
+          revision: revision(),
+          designSystem: { systemId, registryDigest },
+          discovery: currentDiscoveryIdentity(),
+        });
+      });
+    },
+    // The trusted candidate layer installs a shared job table on first use.
+    // Starting jobs stays outside the owner queue so it can always close them.
+    ownCandidateWorkerJobs: (create) =>
+      enqueue(() => {
+        requireInitialized('ownCandidateWorkerJobs');
+        return (candidateWorkerJobs ??= create());
+      }),
     status: (beforeStart) =>
       agentStep(beforeStart, () => {
         requireOpen();
@@ -1490,17 +1536,51 @@ export function createProjectSession(config) {
         const selection = selectEntity(snapshot, selector);
         if (selection.rejected != null) return selection;
         const { index } = selection;
-        const record = entityRecordsOf(snapshot)[index];
-        const kind = kindOfAddress(record.entity);
-        const unit = ['token', 'recipe', 'theme', 'pattern'].includes(kind)
-          ? `${kind}:${record.entity[kind]}`
-          : null;
+        const records = entityRecordsOf(snapshot);
+        const record = records[index];
+        const unitOf = ({ entity }) => {
+          const kind = kindOfAddress(entity);
+          return ['token', 'recipe', 'theme', 'pattern'].includes(kind)
+            ? `${kind}:${entity[kind]}`
+            : null;
+        };
         return {
-          ...implementation._semanticUsagePage(unit, { offset, limit }),
+          ...implementation._semanticUsagePage(
+            unitOf(record),
+            new Set(records.map(unitOf)),
+            { offset, limit },
+          ),
           entityIndex: index,
           entityDigest: record.digest,
           origin: record.origin.entity,
         };
+      }),
+    discoverySnapshot: (
+      expected,
+      operation,
+      beforeStart,
+      { withFiles = false, observeUsage = false } = {},
+    ) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, operation);
+        requireCurrentDesignSystem(operation);
+        if (withFiles || observeUsage) requireValidated(expected, operation);
+        const projection = discoveryInputOf(
+          implementation._currentDesignSystemSnapshot(),
+          (discoveryScope ??= {}),
+        );
+        if (withFiles)
+          projection.files = implementation
+            ._contextPageFiles()
+            .map(portableFile)
+            .sort();
+        if (observeUsage)
+          projection.usageFiles =
+            implementation._usageFacts()?.map(({ file, units }) => ({
+              file: portableFile(file),
+              units,
+            })) ?? null;
+        return projection;
       }),
     affected: (expected, { offset, limit }, beforeStart) =>
       agentStep(beforeStart, () => {
@@ -1560,10 +1640,10 @@ export function createProjectSession(config) {
           canonical: options.summary === true,
         });
       }),
-    auditRead: (expected, beforeStart) =>
+    auditReadEvidence: (expected, operation, beforeStart) =>
       agentStep(beforeStart, () => {
-        requireValidated(expected, 'audit.read');
-        return implementation._auditArtifacts();
+        requireValidated(expected, operation);
+        return implementation._auditReadEvidence();
       }),
     // One queued step: the revision, validity and generation checks and the
     // write see the same state. It never stages and never revokes a ticket.

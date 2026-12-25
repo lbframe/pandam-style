@@ -91,7 +91,7 @@ describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () =>
     ).toBe('success');
 
     second.child.kill('SIGTERM');
-    await second.exited;
+    expect(await second.exited).toBe(0);
     expect(fs.readdirSync(runtimeDir)).toEqual([]);
   });
 
@@ -131,7 +131,7 @@ describe('AG-02.1 lease contention: one writer, one advertised owner', () => {
       remote.workspace.dispose();
       await losers[0].exited;
       winners[0].child.kill('SIGTERM');
-      await winners[0].exited;
+      expect(await winners[0].exited).toBe(0);
     }
     expect(fs.readdirSync(runtimeDir)).toEqual([]);
   });

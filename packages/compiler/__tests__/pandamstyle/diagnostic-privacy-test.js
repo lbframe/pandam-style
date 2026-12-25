@@ -11,6 +11,7 @@ jest.mock('node:crypto', () => ({
 }));
 
 const fs = require('node:fs');
+const path = require('node:path');
 const {
   compiler,
   emptyMutation,
@@ -19,6 +20,7 @@ const {
 } = require('./agent-helpers');
 const { openProject } = require('./session-helpers');
 const { evaluateDefinitionText } = require('./pms-helpers');
+const { auditDirOf, hashTree, sha256 } = require('./agent-audit-support');
 const file = 'src/privacy.js';
 const header =
   "import { create, token, recipes } from '../generated/design.pandamstyle';\n";
@@ -28,7 +30,12 @@ beforeAll(() => {
   sharedFixture = openProject('valid');
 });
 
-async function observe(privateToken, input) {
+afterEach(() => {
+  // Observations within a test share the same project and source path.
+  fs.rmSync(sharedFixture.src(file), { force: true });
+});
+
+async function observe(tokenValue, input, tokenVisibility = 'private') {
   const session = sharedFixture.openPublicSession({
     projectId: 'diagnostic-privacy',
   });
@@ -43,10 +50,10 @@ async function observe(privateToken, input) {
     const definition = evaluateDefinitionText(
       sharedFixture.sharedDefinitionPath,
     );
-    if (privateToken != null) {
+    if (tokenValue != null) {
       definition.tokens.spacing.privacyProbe = {
-        value: privateToken,
-        visibility: 'private',
+        value: tokenValue,
+        visibility: tokenVisibility,
       };
       definition.recipes.privacyProbe = {
         visibility: 'private',
@@ -84,18 +91,30 @@ async function observe(privateToken, input) {
     expect(status.outcome).toBe('success');
     expect(affected.outcome).toBe('success');
     expect(describe.outcome).toBe('success');
-    expect(guessed.failure.reason).toBe('unknown-entity');
+    if (tokenValue != null && tokenVisibility === 'public') {
+      expect(guessed.outcome).toBe('success');
+    } else {
+      expect(guessed.failure.reason).toBe('unknown-entity');
+    }
     expect(vocabulary.result.page.records.length).toBeGreaterThan(0);
     const diagnostic = check.result.document.diagnostics[0];
     const candidateQuery = diagnostic?.candidatesQuery;
-    const candidates =
-      candidateQuery?.method === 'diagnostics.candidates'
-        ? await dispatch('diagnostics.candidates', {
-            rev,
-            domain: candidateQuery.domain,
-          })
-        : null;
-    if (candidates != null) expect(candidates.outcome).toBe('success');
+    const candidates = [];
+    if (candidateQuery?.method === 'diagnostics.candidates') {
+      let offset = 0;
+      do {
+        const reply = await dispatch('diagnostics.candidates', {
+          rev,
+          domain: candidateQuery.domain,
+          page: { offset, limit: 20 },
+        });
+        expect(reply.outcome).toBe('success');
+        candidates.push(reply);
+        const nextOffset = reply.page.nextOffset;
+        if (nextOffset != null) expect(nextOffset).toBeGreaterThan(offset);
+        offset = nextOffset;
+      } while (offset != null);
+    }
     const entries = [];
     if (diagnostic?.identity != null) {
       const { id, site, anchor, scope, sourceDigest } = diagnostic.identity;
@@ -169,6 +188,12 @@ test('publication retains its attestation while the consultation omits artifact 
     expect(receipt.artifactDigest).toEqual(expect.any(String));
     expect(receipt.designSystem.registryDigest).toEqual(expect.any(String));
     const check = await project.dispatch('check', { rev });
+    const publicIdentity = {
+      systemId: receipt.designSystem.systemId,
+      registryDigest: null,
+    };
+    expect(check.identities.designSystem).toEqual(publicIdentity);
+    expect(check.result.document.designSystem).toEqual(publicIdentity);
     expect(check.result.document.generation).toMatchObject({
       published: true,
       artifactDigest: null,
@@ -176,6 +201,181 @@ test('publication retains its attestation while the consultation omits artifact 
   } finally {
     await project.close();
   }
+});
+
+test('N4: whole audit consultation envelopes agree over fixed files across accepted revisions and reopening', async () => {
+  const fixture = openProject('valid');
+  const auditDir = auditDirOf(fixture);
+  const generationFile = path.join(fixture.outDir, 'coverage.json');
+  const stateFile = path.join(
+    path.dirname(fixture.outDir),
+    `.${path.basename(fixture.outDir)}.pms-state.json`,
+  );
+  const shortRoot = fixture.src('host-only');
+  const longRoot = fixture.src('host-only-with-a-longer-name');
+  // An empty host root changes the canonical byte count without changing
+  // coverage records. A private token on its own changes the fixed-width digest.
+  for (const root of [shortRoot, longRoot]) fs.mkdirSync(root);
+  const fixedFiles = new Map();
+
+  async function run(value, root) {
+    for (const target of [fixture.outDir, auditDir, stateFile])
+      fs.rmSync(target, { recursive: true, force: true });
+    const definitionOf = (privateValue) => {
+      const definition = evaluateDefinitionText(fixture.sharedDefinitionPath);
+      definition.tokens.spacing.privacyProbe = {
+        value: privateValue,
+        visibility: 'private',
+      };
+      return definition;
+    };
+    const definition = definitionOf(value);
+    const nextDefinition = definitionOf(`${parseInt(value, 10) + 1}px`);
+    const open = (definition) =>
+      fixture.openPublicSession({
+        definition,
+        roots: [...fixture.roots, root],
+      });
+    const samples = [];
+    const receipts = [];
+    async function observeSession(session, publish) {
+      try {
+        const binding = await compiler.createAgentBinding({
+          session,
+          initialize: true,
+        });
+        const consult = binding.mintCapability({ grants: ['consult'] });
+        const writer = binding.mintCapability({
+          grants: ['consult', 'materialize-audit'],
+        });
+        const dispatch = (
+          name,
+          input,
+          view = 'compact',
+          capability = consult,
+        ) =>
+          binding.dispatch(request(name, input, { view, requestId: 'n4' }), {
+            capability,
+          });
+        const sample = async (rev, receipt) => {
+          expect((await session.validate(rev)).ok).toBe(true);
+          fs.mkdirSync(auditDir, { recursive: true });
+          const adjacent = path.join(
+            auditDir,
+            `coverage-rev-${rev.revisionId}.json`,
+          );
+          if (receipt != null) {
+            const canonical = fs.readFileSync(receipt.path);
+            expect(receipt.bytes).toBe(canonical.length);
+            expect(receipt.sha256).toBe(sha256(canonical));
+            if (!fixedFiles.has(rev.revisionId))
+              fixedFiles.set(rev.revisionId, canonical);
+            receipts.push([receipt.bytes, receipt.sha256]);
+          }
+          const fixed = fixedFiles.get(rev.revisionId);
+          if (receipt != null)
+            for (const file of [generationFile, adjacent])
+              fs.writeFileSync(file, fixed);
+          expect(fs.readFileSync(adjacent)).toEqual(fixed);
+          expect(fs.readFileSync(generationFile)).toEqual(
+            fixedFiles.get(
+              receipt == null ? rev.revisionId + 1 : rev.revisionId,
+            ),
+          );
+          const files = hashTree(fixture.project);
+          const current = await session.current();
+          const reads = [];
+          for (const view of ['compact', 'detail']) {
+            for (const capability of [consult, writer]) {
+              const v1 = await dispatch(
+                'audit.read',
+                { rev },
+                view,
+                capability,
+              );
+              const evidence = await dispatch(
+                'audit.read.evidence',
+                { rev },
+                view,
+                capability,
+              );
+              reads.push({ v1, evidence });
+            }
+          }
+          expect(await session.current()).toEqual(current);
+          expect(hashTree(fixture.project)).toEqual(files);
+          samples.push(reads);
+        };
+        const rev = (await dispatch('session.status', {})).identities.revision;
+        if (!publish) {
+          await sample(rev, null);
+          return;
+        }
+        for (const revision of [
+          rev,
+          { ...rev, revisionId: rev.revisionId + 1 },
+        ]) {
+          if (revision !== rev)
+            await session.applyChanges({
+              ...emptyMutation(rev),
+              definition: nextDefinition,
+            });
+          expect((await session.validate(revision)).ok).toBe(true);
+          const publication = await session.compile(revision);
+          expect(publication.revision).toEqual(revision);
+          const materialized = await dispatch(
+            'audit.materialize',
+            { rev: revision, expectedGenerationId: publication.generationId },
+            'compact',
+            writer,
+          );
+          expect(materialized.outcome).toBe('success');
+          await sample(revision, materialized.result);
+        }
+      } finally {
+        await session.close();
+      }
+    }
+    await observeSession(open(definition), true);
+    await observeSession(open(nextDefinition), false);
+    return { receipts, samples };
+  }
+
+  const original = await run('4px', shortRoot);
+  const control = await run('4px', shortRoot);
+  const sameSize = await run('7px', shortRoot);
+  const otherSize = await run('123px', longRoot);
+  expect(control.receipts).toEqual(original.receipts);
+  for (const [index, [bytes, digest]] of original.receipts.entries()) {
+    expect(sameSize.receipts[index][0]).toBe(bytes);
+    expect(sameSize.receipts[index][1]).not.toBe(digest);
+    expect(otherSize.receipts[index][0]).not.toBe(bytes);
+  }
+  for (const other of [control, sameSize, otherSize])
+    expect(JSON.stringify(other.samples)).toBe(
+      JSON.stringify(original.samples),
+    );
+  for (const reads of original.samples)
+    for (const { v1, evidence } of reads) {
+      expect(v1).toMatchObject({
+        outcome: 'unsupported-capability',
+        failure: { reason: 'private-evidence', retry: 'never' },
+        result: null,
+        references: [],
+      });
+      expect(evidence.outcome).toBe('success');
+      expect(
+        evidence.result.artifacts.map(({ status, reason, bytes, sha256 }) => [
+          status,
+          reason,
+          bytes,
+          sha256,
+        ]),
+      ).toEqual([
+        ['indeterminate', 'private-evidence', null, null],
+        ['indeterminate', 'private-evidence', null, null],
+      ]);
+    }
 });
 
 test.each([
@@ -190,6 +390,82 @@ test.each([
     expect(absent.check.result.document.ok).toBe(false);
     expect(present.check.result.document.ok).toBe(false);
     expect(JSON.stringify(present)).toBe(JSON.stringify(absent));
+  },
+);
+
+test.each([
+  [
+    'spacing.privacyProbe',
+    "export const value = token('spacing.privacyProbe');",
+  ],
+  [
+    'spacing.privacyProbe',
+    "const id = 'spacing.privacyProbe'; export const value = token(id);",
+  ],
+  ['constructor', "export const value = token('constructor');"],
+])(
+  'residual token %s is denied with public discovery for %s',
+  async (id, source) => {
+    const absent = await observe(null, source);
+    const control = await observe(null, source);
+    const present = await observe('7px', source);
+    for (const { check, compact } of [absent, present]) {
+      for (const reply of [check, compact]) {
+        expect(reply.outcome).toBe('constraint-violation');
+        const { document } = reply.result;
+        expect(document.ok).toBe(false);
+        expect(document.diagnosticsTotal).toBe(1);
+        expect(document.diagnostics[0]).toMatchObject({
+          code: 'PMS_UNKNOWN_TOKEN',
+          rule: 'registry.tokens',
+          context: { tokenId: id },
+          fixes: [{ kind: 'use-declared-token', applicability: 'placeholder' }],
+          expected: {
+            domain: {
+              kind: 'token',
+              scope: 'consumer-visible',
+              complete: true,
+            },
+          },
+        });
+        expect(document.diagnostics[0].context).not.toHaveProperty('property');
+      }
+    }
+    const domain = absent.check.result.document.diagnostics[0].expected.domain;
+    const records = absent.candidates.flatMap(
+      ({ result }) => result.page.records,
+    );
+    expect(records).toHaveLength(domain.total);
+    expect(records).toEqual(
+      expect.arrayContaining([
+        { value: 'spacing.md' },
+        { value: 'colors.text.primary' },
+      ]),
+    );
+    expect(records).not.toContainEqual({ value: 'spacing.privacyProbe' });
+    expect(records).not.toContainEqual({ value: 'colors.gray.900' });
+    expect(JSON.stringify(control)).toBe(JSON.stringify(absent));
+    expect(JSON.stringify(present)).toBe(JSON.stringify(absent));
+  },
+);
+
+test.each([
+  ['spacing.md', 'private'],
+  ['colors.text.primary', 'private'],
+  ['spacing.privacyProbe', 'public'],
+])(
+  'a public residual token %s still validates',
+  async (id, probeVisibility) => {
+    const result = await observe(
+      '7px',
+      `export const value = token('${id}');`,
+      probeVisibility,
+    );
+    for (const reply of [result.check, result.compact]) {
+      expect(reply.outcome).toBe('success');
+      expect(reply.result.document.ok).toBe(true);
+      expect(reply.result.document.diagnosticsTotal).toBe(0);
+    }
   },
 );
 

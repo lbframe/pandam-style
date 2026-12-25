@@ -13,6 +13,7 @@ const {
   openAgentProject,
   readReferenced,
 } = require('./agent-helpers');
+const { openDiscoveryFixture } = require('./discovery-fixture');
 
 async function artifacts(project, rev) {
   const validation = await project.session.validate(rev);
@@ -235,6 +236,111 @@ export const column = patterns.stack({});
     } finally {
       await project.close();
     }
+  });
+
+  test('a private reference and an absent reference have the same impact, and a public hoisted call keeps its site', async () => {
+    const imports =
+      "import { create, token } from '../generated/design.pandamstyle';";
+    const direct = `${imports}
+export const styles = create({ box: { padding: token('spacing.sm') } });`;
+    const hoisted = `${imports}
+export const hidden = token('spacing.shadowed');
+export const styles = create({ box: { padding: token('spacing.sm') } });`;
+    const small = entity({ token: 'spacing.sm' });
+    const shadowed = entity({ token: 'spacing.shadowed' });
+    const results = [];
+    for (const visibility of ['private', null, 'public']) {
+      const spacing = { sm: { value: '4px' } };
+      if (visibility) spacing.shadowed = { value: '9px', visibility };
+      const project = await openDiscoveryFixture(
+        { systemId: 'impact-fixture', tokens: { spacing } },
+        { 'direct.js': direct, 'hoisted.js': hoisted },
+      );
+      try {
+        const rev = await project.revision();
+        const validation = await project.session.validate(rev);
+        const known = await project.dispatch('impact', { rev, entity: small });
+        const hidden = await project.dispatch('impact', {
+          rev,
+          entity: shadowed,
+        });
+        expect(known.outcome).toBe('success');
+        if (visibility === 'public') {
+          expect(validation.ok).toBe(true);
+          expect(known.result).toMatchObject({
+            completeness: 'complete',
+            limitations: [],
+            page: { total: 2 },
+          });
+          const call = "token('spacing.shadowed')";
+          const start = hoisted.indexOf(call);
+          expect(hidden.result.page.records).toEqual([
+            {
+              file: 'src/hoisted.js',
+              sourceDigest: digest(hoisted),
+              region: { start, end: start + call.length },
+            },
+          ]);
+          continue;
+        }
+        expect(validation.ok).toBe(false);
+        expect(known.result).toMatchObject({
+          completeness: 'partial',
+          limitations: ['failed-files'],
+          page: { total: 1, records: [{ file: 'src/direct.js' }] },
+        });
+        expect(hidden).toMatchObject({
+          outcome: 'invalid-input',
+          failure: { reason: 'unknown-entity' },
+          result: null,
+        });
+        expect(JSON.stringify(hidden)).not.toContain('shadowed');
+        results.push({ known: known.result, hidden: hidden.failure });
+      } finally {
+        await project.close();
+      }
+    }
+    expect(results).toHaveLength(2);
+    expect(results[0]).toEqual(results[1]);
+  });
+
+  test('a valid file with an overridden non-consumer reference is withheld as in query.usages', async () => {
+    const page = `import { create, token } from '../generated/design.pandamstyle';
+export const styles = create({
+  box: { padding: token('spacing.shadowed'), padding: token('spacing.sm') },
+});`;
+    const small = entity({ token: 'spacing.sm' });
+    const results = [];
+    for (const visibility of ['private', null]) {
+      const spacing = { sm: { value: '4px' } };
+      if (visibility) spacing.shadowed = { value: '9px', visibility };
+      const project = await openDiscoveryFixture(
+        { systemId: 'impact-fixture', tokens: { spacing } },
+        { 'page.js': page },
+      );
+      try {
+        const rev = await project.revision();
+        expect((await project.session.validate(rev)).ok).toBe(true);
+        const usages = await project.dispatch('query.usages', {
+          rev,
+          entity: small,
+        });
+        expect(usages.result.coverage).toEqual({ files: 1, observed: 0 });
+        const { result } = await project.dispatch('impact', {
+          rev,
+          entity: small,
+        });
+        expect(result).toMatchObject({
+          completeness: 'partial',
+          limitations: ['failed-files'],
+          page: { total: 0, records: [] },
+        });
+        results.push(result);
+      } finally {
+        await project.close();
+      }
+    }
+    expect(results[0]).toEqual(results[1]);
   });
 });
 

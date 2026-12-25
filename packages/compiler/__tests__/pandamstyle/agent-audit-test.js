@@ -76,14 +76,22 @@ function materializer(project) {
       .then((response) => checked('audit.materialize', response));
 }
 
-/** Two `audit.read` calls and every `audit.compute` page twice, interleaved. */
+/** Both read operations and every `audit.compute` page, interleaved. */
 async function auditCalls(project, rev) {
   const outcomes = [];
+  async function readBoth() {
+    for (const name of ['audit.read', 'audit.read.evidence']) {
+      const reply = checked(name, await project.dispatch(name, { rev }));
+      if (reply.outcome === 'unsupported-capability') {
+        expect(name).toBe('audit.read');
+        expect(reply.failure.reason).toBe('private-evidence');
+      } else {
+        outcomes.push(reply.outcome);
+      }
+    }
+  }
   for (let round = 0; round < 2; round += 1) {
-    outcomes.push(
-      checked('audit.read', await project.dispatch('audit.read', { rev }))
-        .outcome,
-    );
+    await readBoth();
     for (const view of ['compact', 'detail']) {
       let offset = 0;
       for (let guard = 0; guard < 1000; guard += 1) {
@@ -98,10 +106,7 @@ async function auditCalls(project, rev) {
         outcomes.push(page.outcome);
         if (page.page?.nextOffset == null) break;
         offset = page.page.nextOffset;
-        outcomes.push(
-          checked('audit.read', await project.dispatch('audit.read', { rev }))
-            .outcome,
-        );
+        await readBoth();
       }
     }
   }
@@ -238,7 +243,11 @@ describe('AC1: read and compute preserve the revision, validation, tickets, outp
       const before = await observe(project, rev, { validated: false });
       expect(before.v1).toBe('not-validated');
       const perf = await perfDuring(async () => {
-        for (const name of ['audit.read', 'audit.compute']) {
+        for (const name of [
+          'audit.read',
+          'audit.read.evidence',
+          'audit.compute',
+        ]) {
           const response = checked(name, await project.dispatch(name, { rev }));
           expect(response.outcome).toBe('invalid-input');
           expect(response.failure.reason).toBe('not-validated');
@@ -500,12 +509,12 @@ describe('AC3: materialization requires mutation authority and produces a tracea
       expect(fs.lstatSync(file).isFile()).toBe(true);
       expect(compute.result.audit.canonical.sha256).toBeNull();
       expect(compute.result.audit.canonical.bytes).toBeNull();
-      const read = await project.dispatch('audit.read', { rev });
+      const read = await project.dispatch('audit.read.evidence', { rev });
       expect(read.result.artifacts[1]).toEqual({
         location: 'audit-directory',
         path: file,
-        status: 'fresh',
-        reason: null,
+        status: 'indeterminate',
+        reason: 'private-evidence',
         bytes: null,
         sha256: null,
       });
@@ -539,10 +548,12 @@ describe('AC3: materialization requires mutation authority and produces a tracea
       expect(
         fs.existsSync(path.join(project.fixture.outDir, 'coverage.json')),
       ).toBe(false);
-      // After publication the null-generation document is stale.
-      const stale = await project.dispatch('audit.read', { rev });
-      expect(stale.result.artifacts[1].status).toBe('stale');
-      expect(stale.result.artifacts[1].sha256).toBeNull();
+      const afterPublication = await project.dispatch('audit.read.evidence', {
+        rev,
+      });
+      expect(afterPublication.result.artifacts[1]).toEqual(
+        read.result.artifacts[1],
+      );
     } finally {
       await project.close();
     }
@@ -608,9 +619,9 @@ describe('AC3: materialization requires mutation authority and produces a tracea
       expect(published.outcome).toBe('success');
       expect(published.result.generationId).toBe(1);
       expect(
-        (await project.dispatch('audit.read', { rev })).result.artifacts[1]
-          .status,
-      ).toBe('fresh');
+        (await project.dispatch('audit.read.evidence', { rev })).result
+          .artifacts[1].status,
+      ).toBe('indeterminate');
     } finally {
       await project.close();
     }
@@ -637,11 +648,11 @@ describe('AC3: materialization requires mutation authority and produces a tracea
 
 // ---------------------------------------------------------------- AC4 ----
 
-describe('AC4: freshness and identity are verified; stale and missing audits are explicit', () => {
+describe('AC4 and N4: bounded audit evidence', () => {
   const read = async (project, rev) => {
     const response = checked(
-      'audit.read',
-      await project.dispatch('audit.read', { rev }),
+      'audit.read.evidence',
+      await project.dispatch('audit.read.evidence', { rev }),
     );
     expect(response.outcome).toBe('success');
     for (const artifact of response.result.artifacts)
@@ -651,7 +662,7 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
   const statuses = (result) =>
     result.artifacts.map((artifact) => [artifact.status, artifact.reason]);
 
-  test('missing, then fresh in the generation, then fresh in the audit directory', async () => {
+  test('missing, then indeterminate in the generation and audit directory', async () => {
     const project = await openAgentProject('valid');
     try {
       const rev = await project.revision();
@@ -660,13 +671,41 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
         ['missing', null],
         ['missing', null],
       ]);
+      const missing = await project.dispatch('audit.read', { rev });
+      const evidence = await project.dispatch('audit.read.evidence', { rev });
+      expect(missing.outcome).toBe('success');
+      expect(missing.result).toEqual(evidence.result);
+      expect(missing.references).toEqual(evidence.references);
+      const [reference] = evidence.references;
+      expect(reference).toMatchObject({
+        operation: 'audit.compute',
+        view: 'compact',
+        input: { rev, page: { offset: 0 } },
+      });
+      const compute = await project.dispatch(
+        reference.operation,
+        reference.input,
+        {
+          view: reference.view,
+        },
+      );
+      expect(compute.outcome).toBe('success');
+      expect(compute.result.audit.canonical).toEqual(evidence.result.canonical);
+      const { records } = await readAuditList(project, rev, { limit: 1 });
+      expect(records.length).toBeGreaterThan(1);
+      expect(records).toHaveLength(compute.result.page.total);
       await project.session.requestFullAudit(rev);
       await project.session.compile(rev);
       const staged = await read(project, rev);
       expect(statuses(staged)).toEqual([
-        ['fresh', null],
+        ['indeterminate', 'private-evidence'],
         ['missing', null],
       ]);
+      const refused = await project.dispatch('audit.read', { rev });
+      expect(refused.outcome).toBe('unsupported-capability');
+      expect(refused.result).toBeNull();
+      expect(refused.references).toEqual([]);
+      expect(refused.diagnostics[0].code).toBe('PMS_OPERATION_UNSUPPORTED');
       const inGeneration = fs.readFileSync(
         path.join(project.fixture.outDir, 'coverage.json'),
       );
@@ -677,15 +716,15 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
       expect(staged.canonical.sha256).toBeNull();
       await materializer(project)({ rev, expectedGenerationId: 1 });
       expect(statuses(await read(project, rev))).toEqual([
-        ['fresh', null],
-        ['fresh', null],
+        ['indeterminate', 'private-evidence'],
+        ['indeterminate', 'private-evidence'],
       ]);
     } finally {
       await project.close();
     }
   });
 
-  test('stale: edited bytes, truncation, an append, another working directory, an invalid revision', async () => {
+  test('edited, resized or moved bytes stay indeterminate; an invalid revision stays stale', async () => {
     const project = await openAgentProject('valid');
     try {
       const rev = await project.revision();
@@ -697,28 +736,31 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
       );
       const canonical = fs.readFileSync(file);
       const variants = [
-        ['content-differs', Buffer.from(canonical).fill(0x20, 10, 11)],
-        ['size-differs', canonical.subarray(0, canonical.length - 1)],
-        ['size-differs', Buffer.concat([canonical, Buffer.from(' ')])],
+        Buffer.from(canonical).fill(0x20, 10, 11),
+        canonical.subarray(0, canonical.length - 1),
+        Buffer.concat([canonical, Buffer.from(' ')]),
         // A4: the same revision written by a process whose working directory
         // is the project: its entry paths are relative.
-        [
-          'size-differs',
-          Buffer.from(
-            canonical
-              .toString('utf8')
-              .split(`${project.fixture.project}${path.sep}`)
-              .join(''),
-          ),
-        ],
+        Buffer.from(
+          canonical
+            .toString('utf8')
+            .split(`${project.fixture.project}${path.sep}`)
+            .join(''),
+        ),
       ];
-      for (const [reason, bytes] of variants) {
+      for (const bytes of variants) {
         fs.writeFileSync(file, bytes);
         const result = await read(project, rev);
-        expect(statuses(result)[1]).toEqual(['stale', reason]);
+        expect(statuses(result)[1]).toEqual([
+          'indeterminate',
+          'private-evidence',
+        ]);
       }
       fs.writeFileSync(file, canonical);
-      expect(statuses(await read(project, rev))[1]).toEqual(['fresh', null]);
+      expect(statuses(await read(project, rev))[1]).toEqual([
+        'indeterminate',
+        'private-evidence',
+      ]);
     } finally {
       await project.close();
     }
@@ -735,12 +777,15 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
         ['missing', null],
         ['stale', 'revision-invalid'],
       ]);
+      const legacy = await invalid.dispatch('audit.read', { rev });
+      expect(legacy.outcome).toBe('success');
+      expect(legacy.result).toEqual(await read(invalid, rev));
     } finally {
       await invalid.close();
     }
   });
 
-  test("stale: another session's coverage-rev-1.json over the same project (A3)", async () => {
+  test("another session's coverage-rev-1.json is indeterminate (A3)", async () => {
     // The first session publishes generation 1 and writes its audit of
     // revision 1, then closes.
     const first = await openAgentProject('valid');
@@ -764,9 +809,9 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
       const rev = (await dispatch('session.status', {})).identities.revision;
       expect(rev.revisionId).toBe(1);
       expect((await dispatch('check', { rev })).outcome).toBe('success');
-      const result = (await dispatch('audit.read', { rev })).result;
+      const result = (await dispatch('audit.read.evidence', { rev })).result;
       expect(fs.readFileSync(file)).toEqual(written);
-      expect(result.artifacts[1].status).toBe('stale');
+      expect(result.artifacts[1].status).toBe('indeterminate');
       expect(result.artifacts[1].sha256).toBeNull();
     } finally {
       await session.close();
@@ -847,8 +892,8 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
         fs.unlinkSync(target);
         fs.renameSync(parked, target);
         expect(statuses(await read(project, rev))[index]).toEqual([
-          'fresh',
-          null,
+          'indeterminate',
+          'private-evidence',
         ]);
       }
     } finally {
@@ -941,7 +986,7 @@ describe('AC4: freshness and identity are verified; stale and missing audits are
         ),
       );
       expect(statuses(after)).toEqual([
-        ['fresh', null],
+        ['indeterminate', 'private-evidence'],
         ['missing', null],
       ]);
       expect(
