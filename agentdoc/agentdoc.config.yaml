@@ -291,7 +291,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: .github/workflows/agentdoc.yml
-        sha256: bcb03484e375dc4114157f1b6c6afd4ffc8d4cdf68ed78de3e275b444604ffec
+        sha256: 3cb137f5aa06e8daf75a80abd5a061b190765d4ca1e73bf5cc20d15bc318394b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.product-vocabulary-authority
