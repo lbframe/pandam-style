@@ -71,11 +71,11 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/registry.js
         sha256: 917db8c5c703c029f60686d293355e5e409f0a27e2145e71d5bdf19b3813a635
       - path: packages/agent/src/invocation.js
-        sha256: 957953e87b21aefc2f2f13b4a7fc19d1d0fda7ee9b22c908e9e070e10874e343
+        sha256: f1a50f7e690857dedbbf0a577a3f05007499136f5ac5ca448cce1ce71e264545
       - path: packages/agent/src/cli.js
-        sha256: a0d64de155accabd737b9d15166b52ee4329c479ca922f93e073318f6e16f320
+        sha256: e0773dd1c44d73878da7d0b51d4d93797f27d31be0560a4d7a576c5980abb170
       - path: packages/agent/src/run.js
-        sha256: d503fff8b5ed574e01f1d0f42a2d609570ce9b307f0f4342fc8393855d787292
+        sha256: 4f4926956a79062183882b603e66e36747fd8513b5efb87949fcb993d42b62cb
       - path: packages/agent/mcp/discovery.js
         sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
   - fact: requirement-satisfaction
@@ -89,9 +89,9 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/install.js
         sha256: a6dc3f31a1abf6d300efb1a4668ec259e15d1b59d9e002b555c8b08ed0208e5e
       - path: packages/agent/src/invocation.js
-        sha256: 957953e87b21aefc2f2f13b4a7fc19d1d0fda7ee9b22c908e9e070e10874e343
+        sha256: f1a50f7e690857dedbbf0a577a3f05007499136f5ac5ca448cce1ce71e264545
       - path: packages/agent/src/run.js
-        sha256: d503fff8b5ed574e01f1d0f42a2d609570ce9b307f0f4342fc8393855d787292
+        sha256: 4f4926956a79062183882b603e66e36747fd8513b5efb87949fcb993d42b62cb
       - path: packages/agent/mcp/discovery.js
         sha256: 28022a279ce6ae261218423f9cb57d07ada7582d1289c0560583b583470de8c6
   - fact: requirement-satisfaction
@@ -2579,7 +2579,7 @@ reviewedOverrides:
     reviewWhen: "When the exit table, supervisor or cited normative section changes."
     evidence:
       - path: packages/agent/src/cli.js
-        sha256: a0d64de155accabd737b9d15166b52ee4329c479ca922f93e073318f6e16f320
+        sha256: e0773dd1c44d73878da7d0b51d4d93797f27d31be0560a4d7a576c5980abb170
       - path: packages/agent/bin/pandamstyle-agent.js
         sha256: c82db4df3936fff3064c3d410d9916195f9b61cf38f64107666d48aada385fc7
   - fact: requirement-satisfaction

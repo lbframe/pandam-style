@@ -57,12 +57,24 @@ function createCli(project, runtime = makeRuntimeDir()) {
   };
   return function start(
     args,
-    { input = '', stdout = 'pipe', bin = BIN, holdOutput = false } = {},
+    {
+      input = '',
+      stdout = 'pipe',
+      bin = BIN,
+      holdOutput = false,
+      preload = null,
+    } = {},
   ) {
     const child = spawn(
       process.execPath,
       [bin, ...args, '--project', project],
-      { env, stdio: ['pipe', stdout, 'pipe'] },
+      {
+        env:
+          preload == null
+            ? env
+            : { ...env, NODE_OPTIONS: `--require ${preload}` },
+        stdio: ['pipe', stdout, 'pipe'],
+      },
     );
     let output = '';
     let errors = '';
@@ -340,6 +352,49 @@ test.each(['valid', 'neg-forbidden-value'])(
     expect(leaseNames(fixture.outDir)).toBe(0);
   },
 );
+
+test('CLI cancellation after a standalone check prevents the requested audit write', async () => {
+  const fixture = openProject('valid');
+  const runtime = makeRuntimeDir();
+  const start = createCli(fixture.project, runtime);
+  const before = hashTree(fixture.project);
+  // The stage asks its supervisor for the signal state before the check and
+  // again after it. Interrupt the supervisor just before the second question.
+  const preload = path.join(path.dirname(runtime), 'interrupt.cjs');
+  fs.writeFileSync(
+    preload,
+    `
+    const send = process.send;
+    let questions = 0;
+    if (send != null)
+      process.send = function (message, ...rest) {
+        if (message.kind !== 'signal' || ++questions !== 2)
+          return send.call(this, message, ...rest);
+        process.kill(process.ppid, 'SIGINT');
+        setTimeout(() => send.call(this, message, ...rest), 200);
+        return true;
+      };`,
+  );
+  const cancelled = await start(
+    [
+      'audit.materialize',
+      '--owner',
+      'standalone',
+      '--session-input',
+      sessionInput,
+      '--rev',
+      'session',
+      '--check',
+      '--grant',
+      'materialize-audit',
+      '--input',
+      '{"expectedGenerationId":null}',
+    ],
+    { preload },
+  ).done;
+  answer(cancelled, 25, 'audit.materialize', 'before-start');
+  expect(hashTree(fixture.project)).toEqual(before);
+});
 
 test('CLI cancellation during an attached check prevents the requested audit write', async () => {
   const host = await openHost({ bridge: false });
