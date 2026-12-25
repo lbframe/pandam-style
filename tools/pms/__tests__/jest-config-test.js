@@ -390,14 +390,15 @@ describe('host node:test suites are run by CI', () => {
     );
   });
 
-  test('the pandamstyle CI job runs verify-dx-runtime.mjs', () => {
+  test('a pandamstyle group job in CI runs verify-dx-runtime.mjs', () => {
     const workflow = fs.readFileSync(
       path.join(repo, '.github/workflows/tests.yml'),
       'utf8',
     );
-    const start = workflow.indexOf('\n  pandamstyle:\n');
-    const end = workflow.indexOf('\n  agentic-corpus:\n');
+    const start = workflow.indexOf('\n  pandamstyle-packages:\n');
+    const end = workflow.indexOf('\n  pandamstyle:\n');
     expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
     expect(workflow.slice(start, end)).toMatch(
       /\n\s+- run: node tools\/pms\/verify-dx-runtime\.mjs\n/,
     );
