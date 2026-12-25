@@ -277,6 +277,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
         // AG-05.2 private context retention.
         'packages/compiler/__tests__/pandamstyle/agent-context-state-test.js',
+        // AG-07.2 bounded AST repair preparation.
+        'packages/compiler/__tests__/pandamstyle/repair-edits-test.js',
       ].sort(),
     );
   });
