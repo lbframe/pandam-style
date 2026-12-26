@@ -248,7 +248,8 @@
       "src/protocol/diagnostics.js"
     ],
     "src/api/host.js": [
-      "src/api/host.js"
+      "src/api/host.js",
+      "src/protocol/diagnostics.js"
     ]
   },
   "forbidden": [

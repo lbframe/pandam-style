@@ -9,7 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { acquireProcessOutputLease } from './output-lease.js';
 import { recoverPublishedGeneration } from '../artifacts/publication/transaction.js';
-import { createProjectSession as createSynchronousSession } from '../project/session/index.js';
+import {
+  createProjectSession as createSynchronousSession,
+  checkSessionPolicies,
+} from '../project/session/index.js';
 import {
   createProjectIdentity,
   createSessionIdentity,
@@ -19,7 +22,14 @@ import {
 } from '../protocol/identities.js';
 import { buildDiagnosticsResult } from '../protocol/diagnostics-result-v1.js';
 import { compareDiagnostics } from '../protocol/diagnostic-contracts.js';
-import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
+import {
+  Codes,
+  PmsError,
+  configRefusal,
+  diagnostic,
+  outputRefusal,
+  requestRefusal,
+} from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
 import { captureCandidateBase } from '../project/candidate/base.js';
 import { hashCandidateBytes } from '../project/candidate/identity.js';
@@ -160,23 +170,52 @@ function snapshotConfigChanges(config) {
   return copy;
 }
 
+function requireConfigObject(config) {
+  if (config == null || typeof config !== 'object' || Array.isArray(config))
+    throw configRefusal(
+      'config',
+      'malformed',
+      'The session configuration must be an object.',
+    );
+}
+
+function requireConfigPath(field, value) {
+  if (value != null && typeof value !== 'string')
+    throw configRefusal(field, 'malformed', `${field} must be a path string.`);
+}
+
+function resolveRoots(input, rootDir, outDir) {
+  if (!Array.isArray(input) || !input.every((root) => typeof root === 'string'))
+    throw configRefusal(
+      'roots',
+      'malformed',
+      'roots must be an array of path strings.',
+    );
+  const roots = input.map((root) => canonicalPath(path.resolve(rootDir, root)));
+  const index = roots.findIndex(
+    (root) => !isWithin(rootDir, root) || isWithin(outDir, root),
+  );
+  if (index !== -1)
+    throw configRefusal(
+      'roots',
+      'path-out-of-bounds',
+      `Project root must stay inside rootDir and outside outDir: roots[${index}].`,
+      { index },
+    );
+  return roots;
+}
+
 function resolveConfig(config = {}) {
+  requireConfigObject(config);
+  for (const field of ['rootDir', 'outDir'])
+    requireConfigPath(field, config[field]);
   const definition = ownDefinitionOf(config);
   const rootDir = canonicalPath(config.rootDir ?? process.cwd());
   const projectId = config.projectId ?? rootDir;
   const outDir = canonicalPath(
     path.resolve(rootDir, config.outDir ?? '.pandamstyle'),
   );
-  const roots = (config.roots ?? []).map((root) =>
-    canonicalPath(path.resolve(rootDir, root)),
-  );
-  for (const root of roots) {
-    if (!isWithin(rootDir, root) || isWithin(outDir, root)) {
-      throw new TypeError(
-        `Project root must stay inside rootDir and outside outDir: ${root}`,
-      );
-    }
-  }
+  const roots = resolveRoots(config.roots ?? [], rootDir, outDir);
   return {
     ...withoutDefinition(config),
     projectId,
@@ -202,37 +241,48 @@ function isWithin(parent, target) {
 }
 
 function resolveMutationPaths(mutation, rootDir, outDir) {
-  const resolvePath = (file) => {
+  const resolvePath = (field, index, file) => {
     const resolved = canonicalPath(path.resolve(rootDir, file));
     if (!isWithin(rootDir, resolved) || isWithin(outDir, resolved)) {
-      throw new TypeError(
-        `Mutation path must stay inside rootDir and outside outDir: ${file}`,
+      throw requestRefusal(
+        'applyChanges',
+        field,
+        'path-out-of-bounds',
+        `Mutation path must stay inside rootDir and outside outDir: ${field}[${index}].`,
+        { index },
       );
     }
     return resolved;
   };
+  const resolveAll = (field) =>
+    mutation[field].map((file, index) => resolvePath(field, index, file));
   return {
     ...mutation,
-    changed: mutation.changed.map(resolvePath),
-    added: mutation.added.map(resolvePath),
-    removed: mutation.removed.map(resolvePath),
-    renamed: mutation.renamed.map(({ from, to }) => ({
-      from: resolvePath(from),
-      to: resolvePath(to),
+    changed: resolveAll('changed'),
+    added: resolveAll('added'),
+    removed: resolveAll('removed'),
+    renamed: mutation.renamed.map(({ from, to }, index) => ({
+      from: resolvePath('renamed', index, from),
+      to: resolvePath('renamed', index, to),
     })),
   };
 }
 
 function resolveConfigChanges(changes, normalized) {
   if (changes == null) return undefined;
+  requireConfigObject(changes);
   for (const key of ['projectId', 'rootDir', 'outDir']) {
     if (changes[key] === undefined) continue;
+    if (key !== 'projectId' && typeof changes[key] !== 'string')
+      throw configRefusal(key, 'malformed', `${key} must be a path string.`);
     const value =
       key === 'projectId'
         ? changes[key]
         : canonicalPath(path.resolve(normalized.rootDir, changes[key]));
     if (value !== normalized[key]) {
-      throw new TypeError(
+      throw configRefusal(
+        key,
+        'identity-change',
         `Project identity field ${key} cannot change within a session.`,
       );
     }
@@ -240,19 +290,9 @@ function resolveConfigChanges(changes, normalized) {
   const roots =
     changes.roots === undefined
       ? undefined
-      : changes.roots.map((root) =>
-          canonicalPath(path.resolve(normalized.rootDir, root)),
-        );
-  for (const root of roots ?? []) {
-    if (
-      !isWithin(normalized.rootDir, root) ||
-      isWithin(normalized.outDir, root)
-    ) {
-      throw new TypeError(
-        `Project root must stay inside rootDir and outside outDir: ${root}`,
-      );
-    }
-  }
+      : resolveRoots(changes.roots, normalized.rootDir, normalized.outDir);
+  // The session would refuse these after it opened a revision.
+  checkSessionPolicies(changes);
   const definition = ownDefinitionOf(changes);
   return {
     ...withoutDefinition(changes),
@@ -319,8 +359,10 @@ function snapshotMutation(transaction) {
 
 function resolveSourceOverlays(overlays, mutation, rootDir, outDir) {
   if (overlays === undefined) return [];
+  const refuse = (reason, message, context) =>
+    requestRefusal('applyChanges', 'sourceOverlays', reason, message, context);
   if (!Array.isArray(overlays)) {
-    throw new TypeError('sourceOverlays must be an array.');
+    throw refuse('malformed', 'sourceOverlays must be an array.');
   }
   const writablePaths = new Set([
     ...mutation.changed,
@@ -328,7 +370,7 @@ function resolveSourceOverlays(overlays, mutation, rootDir, outDir) {
     ...mutation.renamed.map(({ to }) => to),
   ]);
   const seen = new Set();
-  return overlays.map((entry) => {
+  return overlays.map((entry, index) => {
     if (
       entry == null ||
       typeof entry.file !== 'string' ||
@@ -336,23 +378,33 @@ function resolveSourceOverlays(overlays, mutation, rootDir, outDir) {
       path.isAbsolute(entry.file) ||
       typeof entry.source !== 'string'
     ) {
-      throw new TypeError(
+      throw refuse(
+        'malformed',
         'Each source overlay requires a project-relative file and string source.',
+        { index },
       );
     }
     const file = canonicalPath(path.resolve(rootDir, entry.file));
     if (!isWithin(rootDir, file) || isWithin(outDir, file)) {
-      throw new TypeError(
-        `Source overlay must stay inside rootDir and outside outDir: ${entry.file}`,
+      throw refuse(
+        'path-out-of-bounds',
+        `Source overlay must stay inside rootDir and outside outDir: sourceOverlays[${index}].`,
+        { index },
       );
     }
     if (!writablePaths.has(file)) {
-      throw new TypeError(
-        `Source overlay path must be listed as changed, added or renamed.to: ${entry.file}`,
+      throw refuse(
+        'path-not-listed',
+        `Source overlay path must be listed as changed, added or renamed.to: sourceOverlays[${index}].`,
+        { index },
       );
     }
     if (seen.has(file)) {
-      throw new TypeError(`Duplicate source overlay path: ${entry.file}`);
+      throw refuse(
+        'duplicate-path',
+        `Duplicate source overlay path: sourceOverlays[${index}].`,
+        { index },
+      );
     }
     seen.add(file);
     return { file, source: entry.source };
@@ -369,6 +421,27 @@ function snapshotTicket(ticket) {
     candidateDigest: ticket.candidateDigest,
     state: ticket.state,
   };
+}
+
+function requireOptions(value, operation) {
+  if (value === null || typeof value !== 'object')
+    throw requestRefusal(
+      operation,
+      'options',
+      'malformed',
+      `${operation}() options must be an object.`,
+    );
+}
+
+/** A failed file operation of the publisher, coded without its path. */
+function outputFailure(error) {
+  if (error instanceof PmsError || typeof error?.syscall !== 'string')
+    return error;
+  return outputRefusal(
+    'filesystem',
+    'The output directory or its publication state could not be read or written.',
+    { filesystemCode: error.code ?? null },
+  );
 }
 
 function lifecycleError(code, message, context = {}) {
@@ -398,6 +471,8 @@ export function createProjectSession(config) {
   let initialized = false;
   let validated = null;
   let closed = false;
+  // A failed initialize() closes the session. Later calls keep its cause.
+  let initializeFailure = null;
   let candidateWorkerJobs = null;
   let candidateManager = null;
   let candidateDrain = null;
@@ -491,6 +566,7 @@ export function createProjectSession(config) {
     }
   };
   const requireOpen = () => {
+    if (initializeFailure != null) throw initializeFailure;
     if (closed)
       throw lifecycleError(
         Codes.SESSION_CLOSED,
@@ -654,6 +730,7 @@ export function createProjectSession(config) {
       lastCandidateDigest = recovered?.candidateDigest ?? null;
       return summary(value);
     } catch (error) {
+      initializeFailure = outputFailure(error);
       implementation?.close();
       implementation = null;
       acceptedSnapshots.close();
@@ -665,7 +742,7 @@ export function createProjectSession(config) {
         definition: null,
         engineOptions: {},
       };
-      throw error;
+      throw initializeFailure;
     }
   }
 
@@ -673,13 +750,19 @@ export function createProjectSession(config) {
     requireInitialized('applyChanges()');
     for (const field of ['changed', 'added', 'removed', 'renamed']) {
       if (!Array.isArray(transaction?.[field])) {
-        throw new TypeError(
+        throw requestRefusal(
+          'applyChanges',
+          field,
+          'malformed',
           `applyChanges() requires a complete transaction; ${field} must be an array.`,
         );
       }
     }
     if (typeof transaction?.mode !== 'string') {
-      throw new TypeError(
+      throw requestRefusal(
+        'applyChanges',
+        'mode',
+        'malformed',
         'applyChanges() requires a mutation transaction mode.',
       );
     }
@@ -862,7 +945,7 @@ export function createProjectSession(config) {
       return receipt;
     } catch (error) {
       revokeTickets();
-      throw error;
+      throw outputFailure(error);
     }
   }
 
@@ -879,6 +962,7 @@ export function createProjectSession(config) {
 
   async function agentResult(expectedRevision, options = {}) {
     requireValidated(expectedRevision, 'agentResult()');
+    requireOptions(options, 'agentResult');
     const legacy = implementation.agentResult({
       revisionId,
       candidateLimit: options.candidateLimit,
@@ -947,6 +1031,7 @@ export function createProjectSession(config) {
 
   async function watch(options = {}) {
     requireInitialized('watch()');
+    requireOptions(options, 'watch');
     const onRevision = options.onRevision;
     const onError = options.onError;
     const onResync = options.onResync;
@@ -1064,7 +1149,10 @@ export function createProjectSession(config) {
       moduleId === '' ||
       path.isAbsolute(moduleId)
     ) {
-      throw new TypeError(
+      throw requestRefusal(
+        'readArtifact',
+        'moduleId',
+        'malformed',
         'readArtifact() requires a project-relative moduleId.',
       );
     }
@@ -1073,7 +1161,10 @@ export function createProjectSession(config) {
       !isWithin(normalized.rootDir, source) ||
       isWithin(normalized.outDir, source)
     ) {
-      throw new TypeError(
+      throw requestRefusal(
+        'readArtifact',
+        'moduleId',
+        'path-out-of-bounds',
         'readArtifact() moduleId must stay inside rootDir and outside outDir.',
       );
     }
@@ -1177,7 +1268,10 @@ export function createProjectSession(config) {
         .split('/')
         .some((part) => part === '..' || part === '.' || part === '')
     ) {
-      throw new TypeError(
+      throw requestRefusal(
+        'readAcceptedArtifact',
+        'moduleId',
+        'malformed',
         'readAcceptedArtifact() requires a project-relative POSIX moduleId.',
       );
     }
@@ -1940,7 +2034,7 @@ export function createProjectSession(config) {
     candidateTokens: (query = {}) => {
       const querySnapshot = {
         ...query,
-        revision: snapshotRevision(query.revision),
+        revision: snapshotRevision(query?.revision),
       };
       return enqueue(() => candidateTokens(querySnapshot));
     },

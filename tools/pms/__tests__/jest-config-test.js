@@ -299,6 +299,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-apply-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-classes-test.js',
+        'packages/compiler/__tests__/pandamstyle/sdk-errors-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-operations-test.js',
         'packages/compiler/__tests__/pandamstyle/source-disk-test.js',
         'packages/compiler/__tests__/pandamstyle/source-journal-test.js',
