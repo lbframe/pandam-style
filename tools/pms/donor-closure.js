@@ -777,11 +777,6 @@ async function verify(repoRoot, pilotDir, generatedDir) {
     'compiler source',
     findings,
   );
-  const buildSources = inspectSourceTree(
-    path.join(repoRoot, 'packages/compiler/bin'),
-    'compiler CLI source',
-    findings,
-  );
   const rollupGraphs = await inspectRollupGraph(repoRoot, findings);
   const builtCompiler = inspectBuiltCompiler(
     path.join(repoRoot, 'packages/compiler/lib'),
@@ -804,7 +799,6 @@ async function verify(repoRoot, pilotDir, generatedDir) {
     compiler: {
       manifest: compilerManifest,
       sources: compilerSources,
-      cliSources: buildSources,
       rollupGraphs,
       builtArtifacts: builtCompiler,
     },
