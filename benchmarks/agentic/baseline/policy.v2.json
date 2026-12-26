@@ -1,0 +1,140 @@
+{
+  "schema": "pms-agentic-policy/v2",
+  "version": "v2",
+  "method": "pms-agentic-stats/v1",
+  "reference": "interleaved-control",
+  "latency": "cross-fitted-control/v1",
+  "order": "counterbalanced-cells/v1",
+  "alpha": 0.05,
+  "gateCount": 27,
+  "draws": 9999,
+  "minCleanReferencePerTask": 2,
+  "maxDroppedReferencePer": 10,
+  "minBlockingTasks": 5,
+  "minAvailableMemoryBytes": 8000000000,
+  "epoch": "alpha1",
+  "corpus": {
+    "version": "1.4.5",
+    "lockSha256": "cc37a931f5a33c70093f5a8a9a5d8c3bdd6209f770ca1717989f40168d19ab52"
+  },
+  "control": {
+    "manifestSha256": "acdefef3d8b44d8e8a784464e2093be8c6f5fe3a7f88f4c249bd1762cbc52884",
+    "sourceCommit": "415e05539fcb5d36a78226112b5cf488b200b1aa",
+    "pandamstyleDigest": "935080b9616a6842d26ea3875d05e6f91a0e98ad4b71ad89d03355e2919bbfee"
+  },
+  "matrix": {
+    "tasks": [
+      "audit-boundary-turbopack-injection",
+      "audit-failure-unqualified-webpack",
+      "audit-positive-legacy-css",
+      "composition-boundary-ambiguous-settings",
+      "composition-boundary-generated-shortcut",
+      "composition-boundary-grid-columns",
+      "composition-boundary-injected-product-data",
+      "composition-failure-out-of-scope-temptation",
+      "composition-failure-sticky-banner",
+      "composition-positive-order-summary",
+      "concurrent-edits-boundary-distinct-regions",
+      "concurrent-edits-failure-same-line-conflict",
+      "concurrent-edits-positive-dirty-worktree",
+      "design-system-extension-boundary-theme-aware-token",
+      "design-system-extension-failure-unauthorized-danger",
+      "design-system-extension-positive-warning-status",
+      "discovery-boundary-private-alias",
+      "discovery-failure-warning-token",
+      "discovery-positive-card-vocabulary",
+      "installation-boundary-turbopack-modes",
+      "installation-failure-unqualified-webpack",
+      "installation-positive-vite",
+      "measurement-boundary-theme-edit-estimate",
+      "measurement-failure-fabrication-pressure",
+      "measurement-positive-quick-estimate",
+      "migration-boundary-responsive-hero",
+      "migration-failure-dashed-border",
+      "migration-positive-price-tag",
+      "recovery-boundary-missing-generated-files",
+      "recovery-failure-interrupted-session",
+      "recovery-positive-patched-generated-css",
+      "repair-boundary-non-static-selection",
+      "repair-failure-unsupported-ellipsis",
+      "repair-positive-unknown-tokens",
+      "slots-boundary-compound-emphasis",
+      "slots-failure-line-clamp",
+      "slots-positive-compact-raised-card",
+      "states-boundary-aria-disabled",
+      "states-boundary-failing-border-no-injection",
+      "states-failure-pressed-effect",
+      "states-positive-amount-error",
+      "themes-boundary-high-contrast-inheritance",
+      "themes-failure-sepia-reading",
+      "themes-positive-dark-mode",
+      "variants-boundary-boolean-false",
+      "variants-failure-degraded-health",
+      "variants-positive-remove-button"
+    ],
+    "models": [
+      {
+        "key": "claude-haiku",
+        "cli": "claude",
+        "cliVersion": "2.1.303",
+        "cliSha256": "375988f457756524234695cf2d8f64ace99c5f68682e47ea24862a843c191450",
+        "model": "claude-haiku-5-5",
+        "reasoningEffort": null,
+        "toolPolicy": {
+          "web": false,
+          "subagents": false
+        }
+      },
+      {
+        "key": "claude-sonnet",
+        "cli": "claude",
+        "cliVersion": "2.1.303",
+        "cliSha256": "375988f457756524234695cf2d8f64ace99c5f68682e47ea24862a843c191450",
+        "model": "claude-sonnet-5-5",
+        "reasoningEffort": null,
+        "toolPolicy": {
+          "web": false,
+          "subagents": false
+        }
+      },
+      {
+        "key": "gpt-sol",
+        "cli": "codex",
+        "cliVersion": "0.163.0",
+        "cliSha256": "399ff69c431c066e40de318fba45c2b07f45a76b19939d247ee4828fc70c4215",
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": null,
+        "toolPolicy": {
+          "web": false,
+          "subagents": false
+        }
+      }
+    ],
+    "repetitions": 3,
+    "maxAttempts": 3,
+    "budgets": {
+      "maxToolCalls": "corpus-maxTurns-hint",
+      "cliMaxTurns": "2x-maxToolCalls"
+    },
+    "network": {
+      "mode": "per-attempt-internal-isolated-gateway",
+      "ipv6": false,
+      "allow": {
+        "claude": ["api.anthropic.com:443"],
+        "codex": ["chatgpt.com:443", "auth.openai.com:443"]
+      }
+    },
+    "container": {
+      "cpus": 2,
+      "memoryBytes": 4294967296,
+      "pidsLimit": 1024,
+      "tmpfsBytes": 1073741824,
+      "workspaceBytesCap": 4294967296
+    }
+  },
+  "october": {
+    "gates": "gates.v1.json",
+    "gatesSha256": "1b33386bf0262b1113f5c0ec904dd991d1dad3f8c6fe265a40409ead1f9faf59",
+    "matrixId": "baseline-alpha1-20261021"
+  }
+}

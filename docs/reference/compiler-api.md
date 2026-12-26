@@ -514,6 +514,13 @@ An error without `diagnostics` is a fault of the compiler or of the host.
   `constraint-violation: validation-errors` with `PMS_INVALID_OUTPUT`, in place of
   `internal-error: unclassified`. A `config-invalid` refusal of the session has a
   `cause` with the `code`, `rule`, `reason` and `field`.
+- A syntax that Babel refuses was `PMS_SESSION_INTERNAL` with a code frame. It is now
+  `PMS_COVERAGE_GAP`, rule `coverage.source-syntax`, with a file, a line and a column.
+- `compile()` gave the file of a refused import only in `source.label`, as an absolute
+  path. Read `source.file`, `source.line` and `source.column`: the path is in the
+  project, as for `check`.
+- The Vite host logged a failed watcher refresh as a text with a stack. It is now
+  [`hostFailure`](#host-failures) of `session.status`, and one line of JSON in the log.
 - `pandamstyle-next` exited with status 1 and a sentence. It now has
   [a record and distinct statuses](#failures-of-pandamstyle-next).
 - The refusals of `withPandamStyle` are `PmsError`s. They keep their `code` property.

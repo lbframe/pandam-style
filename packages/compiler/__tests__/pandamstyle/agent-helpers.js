@@ -219,6 +219,142 @@ function declares(entry, triple) {
   );
 }
 
+function formatSample(format) {
+  switch (format) {
+    case 'request-id':
+      return 'r-1';
+    case 'project-relative-path':
+      return 'src/page.js';
+    case 'sha256':
+      return 'a'.repeat(64);
+    case 'hex-digest':
+      return 'ac409b6b43e77a38';
+    case 'uuid':
+      return '00000000-0000-4000-8000-000000000000';
+    case 'chunk':
+      return '{"a":1}';
+    default:
+      throw new Error(format);
+  }
+}
+
+/** A valid sample of `schema`: every declared property present. */
+function sampleOf(schema) {
+  if (schema.oneOf != null) return sampleOf(schema.oneOf[0]);
+  if ('const' in schema) return schema.const;
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  const type = types.find((candidate) => candidate !== 'null') ?? 'null';
+  switch (type) {
+    case 'object':
+      return Object.fromEntries(
+        Object.entries(schema.properties ?? {}).map(([name, child]) => [
+          name,
+          sampleOf(child),
+        ]),
+      );
+    case 'array':
+      return schema.maxItems > 0 ? [sampleOf(schema.items)] : [];
+    case 'string':
+      if (schema.enum != null) return schema.enum[0];
+      if (schema.format != null) return formatSample(schema.format);
+      return 'a'.repeat(Math.max(schema.minLength ?? 0, 1));
+    case 'integer':
+      return schema.minimum ?? 0;
+    case 'boolean':
+      return true;
+    default:
+      return null;
+  }
+}
+
+/** One mutated sample per keyword at every node: each must fail. */
+function mutationsOf(schema) {
+  const out = [];
+  const sample = sampleOf(schema);
+  if (schema.oneOf != null) {
+    const branch = schema.oneOf[0];
+    const discriminator = Object.keys(branch.properties).find(
+      (name) => 'const' in branch.properties[name],
+    );
+    out.push({
+      keyword: 'oneOf',
+      value: { ...sample, [discriminator]: '~none~' },
+    });
+    for (const mutation of mutationsOf(branch))
+      if (mutation.keyword !== 'const' || mutation.path?.[0] !== discriminator)
+        out.push(mutation);
+    return out;
+  }
+  if ('const' in schema) {
+    out.push({
+      keyword: 'const',
+      value:
+        typeof schema.const === 'number'
+          ? schema.const + 1
+          : `${schema.const}~`,
+    });
+    return out;
+  }
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  const wrong = types.includes('boolean')
+    ? 'not-a-boolean'
+    : types.includes('string')
+      ? 42
+      : true;
+  out.push({ keyword: 'type', value: wrong });
+  if (types.includes('object') && schema.format !== 'record') {
+    out.push({
+      keyword: 'additionalProperties',
+      value: { ...sample, zzUnknown: 1 },
+    });
+    for (const name of schema.required ?? []) {
+      const { [name]: _dropped, ...rest } = sample;
+      void _dropped;
+      out.push({ keyword: 'required', value: rest });
+    }
+    for (const [name, child] of Object.entries(schema.properties ?? {})) {
+      for (const mutation of mutationsOf(child))
+        out.push({
+          keyword: mutation.keyword,
+          path: [name, ...(mutation.path ?? [])],
+          value: { ...sample, [name]: mutation.value },
+        });
+    }
+  }
+  if (types.includes('array')) {
+    out.push({
+      keyword: 'maxItems',
+      value: Array.from({ length: schema.maxItems + 1 }, () =>
+        sampleOf(schema.items),
+      ),
+    });
+    if (schema.maxItems > 0)
+      for (const mutation of mutationsOf(schema.items))
+        out.push({ keyword: mutation.keyword, value: [mutation.value] });
+  }
+  if (types.includes('string')) {
+    if (schema.enum != null)
+      out.push({ keyword: 'enum', value: '~not-in-enum~' });
+    if (schema.format != null)
+      out.push({ keyword: 'format', value: 'NOT VALID/../' });
+    if (schema.maxLength != null)
+      out.push({
+        keyword: 'maxLength',
+        value: 'a'.repeat(schema.maxLength + 1),
+      });
+    if (schema.minLength != null && schema.minLength > 0)
+      out.push({ keyword: 'minLength', value: '' });
+  }
+  if (types.includes('integer')) {
+    if (schema.minimum != null)
+      out.push({ keyword: 'minimum', value: schema.minimum - 1 });
+    if (schema.maximum != null && schema.maximum < Number.MAX_SAFE_INTEGER)
+      out.push({ keyword: 'maximum', value: schema.maximum + 1 });
+    out.push({ keyword: 'type', value: 1.5 });
+  }
+  return out;
+}
+
 module.exports = {
   compiler,
   continuationOf,
@@ -227,10 +363,12 @@ module.exports = {
   follow,
   emptyMutation,
   hashTree,
+  mutationsOf,
   observedTriple,
   openAgentProject,
   readRecord,
   readReferenced,
   request,
+  sampleOf,
   sha256,
 };

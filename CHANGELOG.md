@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Next (AG-13.3, #33): when the owner bridge of a Turbopack host does not start or
+  close, stderr has the JSON record of the other hosts, with
+  `pandamstyle: 'agent-bridge'`, in place of the text `PMS_AGENT_BRIDGE: <reason>`.
+- Documentation (AG-13.3, #33): the migration notes of
+  `docs/reference/compiler-api.md` also cover refused syntax, the file of a refused
+  import and the log of the Vite watcher.
 - **Breaking**, Compiler (AG-13.2, #32): the command `pms-build` is removed, without
   an alias. `@pandamstyle/compiler` ships no executable. `pandamstyle-agent check`
   gives the diagnostics and `pandamstyle-agent publish` writes the same files. Both

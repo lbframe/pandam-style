@@ -52,6 +52,19 @@ export const PROJECTION_FIELDS = {
   ],
 };
 
+/**
+ * Limits a run may add (POLICY.v2.md section 6). They enter the projection
+ * only when they are set, so a projection without them keeps its key.
+ */
+export const OPTIONAL_PROJECTION_FIELDS = {
+  containers: ['cpuShares', 'graderMemoryBytes'],
+};
+
+const fieldsOf = (group) => [
+  ...PROJECTION_FIELDS[group],
+  ...(OPTIONAL_PROJECTION_FIELDS[group] ?? []),
+];
+
 const UUID =
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 
@@ -92,6 +105,8 @@ export function buildProjection(input) {
         throw new Error(`comparability: missing field ${group}.${f}`);
       projection[group][f] = src[f];
     }
+    for (const f of OPTIONAL_PROJECTION_FIELDS[group] ?? [])
+      if (src[f] != null) projection[group][f] = src[f];
   }
   return projection;
 }
@@ -104,8 +119,8 @@ export function comparabilityKey(projection) {
 export function diffProjections(a, b) {
   const differences = [];
   if (a.version !== b.version) differences.push('version');
-  for (const [group, fields] of Object.entries(PROJECTION_FIELDS))
-    for (const f of fields)
+  for (const group of Object.keys(PROJECTION_FIELDS))
+    for (const f of fieldsOf(group))
       if (
         digestJson(a[group]?.[f] ?? null) !== digestJson(b[group]?.[f] ?? null)
       )

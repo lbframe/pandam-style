@@ -24,7 +24,7 @@ export const DEFAULT_ORIGINAL_STORE = path.join(
   '.local/share/pandamstyle-baselines/alpha1',
 );
 
-const AGENT_DOC_PATHS = [
+export const AGENT_DOC_PATHS = [
   'docs/agent-*.md',
   'docs/reference/',
   'benchmarks/alpha1-reference.json',
