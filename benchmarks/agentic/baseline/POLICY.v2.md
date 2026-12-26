@@ -1,8 +1,10 @@
 # Baseline policy, version 2: the reference runs beside the candidate
 
-Status: **proposed. No candidate result has been observed.** It needs the
-independent review of [version 1](POLICY.md), section 7, before a
-provider-backed run uses it.
+Status: **accepted on 2026-12-26, after two independent reviews of
+[#420](https://github.com/lbframe/pandam-style/pull/420). No candidate result
+has been observed.** The second review found one more fault, in how a run ends
+after an attempt was lost. Its correction was read by the coordinator, not by a
+third review.
 
 Version 1 stays as it is, with its gates and its records. This document says
 only what version 2 changes; every rule of version 1 that is not named here
@@ -181,12 +183,14 @@ longer visible as a failed gate. The October column of the report shows it.
   1, section 6.1, where the repetition became contested, hence a failure of the
   candidate. Every other infrastructure failure keeps the rule of version 1.
 - **Missing arm.** While an arm of a pair can still run, there is no verdict:
-  the run is resumed.
+  the run is resumed. The second arm never starts while the first can still run.
 - **No result.** An arm can end without a valid attempt: its 3 attempts are used
-  up, with or without a record, or its last one failed in a way that is not
-  retried. That repetition is final and not clean, as in version 1, section 5.1:
-  the worst value for the candidate, no evidence for the control. The verdict is
-  given, and the report names the repetition and its arm.
+  up, with or without a record, or one of them failed in a way that is not
+  retried, whatever was lost before or after it. (Version 1 runs a repetition
+  again when one of its attempts was lost.) That repetition is final and not
+  clean, as in version 1, section 5.1: the worst value for the candidate, no
+  evidence for the control. The verdict is given, and the report names the
+  repetition and its arm.
 - **A workspace that cannot be read.** An agent can leave a file name that is
   not UTF-8, a file without permissions or a path too long. Version 1 halts the
   matrix there. In a qualification the attempt ends with a record,

@@ -298,9 +298,21 @@ export function repetitionState({
  * What the attempts of a repetition leave: `used` of its attempts, whether it
  * is `done`, and the invalid record that ends it without a retry. `records`
  * are the records themselves, in attempt order.
+ *
+ * In a qualification (`quotaIsNotRun`) such a record ends the repetition
+ * whatever was lost before or after it, as it does while the runner runs:
+ * another attempt would start after the other arm of its pair. Any other
+ * matrix still runs a repetition again when one of its attempts was lost.
  */
 export function historyState({ dirs, records, crashed, quotaIsNotRun }) {
+  const ends = (r) =>
+    !r.outcome.valid &&
+    r.outcome.code !== 'cancelled' &&
+    r.classificationDetail?.retry !== true;
   const last = records.at(-1) ?? null;
+  let finalInvalid = null;
+  if (quotaIsNotRun) finalInvalid = records.findLast(ends) ?? null;
+  else if (last != null && crashed === 0 && ends(last)) finalInvalid = last;
   return {
     used:
       dirs.length -
@@ -310,14 +322,7 @@ export function historyState({ dirs, records, crashed, quotaIsNotRun }) {
           (quotaIsNotRun && isQuotaRefusal(r)),
       ).length,
     done: records.some((r) => r.outcome.valid),
-    finalInvalid:
-      last != null &&
-      crashed === 0 &&
-      !last.outcome.valid &&
-      last.outcome.code !== 'cancelled' &&
-      last.classificationDetail?.retry !== true
-        ? last
-        : null,
+    finalInvalid,
   };
 }
 
@@ -358,6 +363,8 @@ export function openMatrix({
   recover = true,
   halted = newHalts(),
   beforeAttempt = null,
+  // Tests of the loop replace it.
+  attemptOnce = runAttempt,
   clock = {
     now: () => new Date(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -613,7 +620,7 @@ export function openMatrix({
       const label = `${taskId}--${model.key}--${r}--${attempt}`;
       let out;
       try {
-        out = await runAttempt({
+        out = await attemptOnce({
           kind: config.kind,
           matrixId,
           cell: { taskId, modelKey: model.key },

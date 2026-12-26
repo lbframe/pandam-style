@@ -279,8 +279,9 @@ Exit status of `run`:
   with a new `--run-id`. `qualify check` needs that same checkout later too.
 - **An error that repeats costs attempts.** Each start that fails, for example
   because Docker is down, uses up one of the 3 attempts of the repetition it was
-  at. After the third, that repetition is final without a result, and the run
-  goes on. The report names it. Repair Docker before the next resume.
+  at. After the third, or as soon as an attempt fails in a way that is not
+  retried, that repetition is final without a result, and the run goes on. The
+  report names it. Repair Docker before the next resume.
 - **Do not kill it with `-9`.** The open attempt then counts as a contested
   repetition: a failure if it was the candidate's.
 - **Do not start a second one** with another `--state-dir`: at its start, a

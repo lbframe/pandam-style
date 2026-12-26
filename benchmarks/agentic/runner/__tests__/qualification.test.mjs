@@ -52,7 +52,7 @@ import {
 import { comparabilityKey } from '../src/comparability.mjs';
 import { readAgentTree } from '../src/workspace.mjs';
 import { LocalFixtureExecutor } from '../src/executors/local.mjs';
-import { runMatrix } from '../src/matrix.mjs';
+import { canStillRun, historyState, runMatrix } from '../src/matrix.mjs';
 import { REPO_ROOT, readJson, writeJson } from '../src/util.mjs';
 
 const QUALIFY = path.join(
@@ -1137,3 +1137,258 @@ test('E2 the verdict refuses an edited tool and an edited corpus', async () => {
     fs.writeFileSync(abs, kept);
   }
 });
+
+// --------------------------------------------------- short histories
+
+const KINDS = ['lost', 'valid', 'retry', 'invalid', 'quota', 'cancelled'];
+/** Attempts after which the runner starts no other. */
+const ENDS = ['valid', 'invalid'];
+
+/** Every sequence of 1 to 3 attempts, and the part of it that can happen. */
+function histories() {
+  let level = [[]];
+  const all = [];
+  for (let n = 1; n <= 3; n += 1) {
+    level = level.flatMap((h) => KINDS.map((k) => [...h, k]));
+    all.push(...level);
+  }
+  const happens = new Map();
+  for (const h of all) {
+    const end = h.findIndex((k) => ENDS.includes(k));
+    const part = end < 0 ? h : h.slice(0, end + 1);
+    happens.set(part.join(), part);
+  }
+  return { all, distinct: [...happens.values()] };
+}
+
+/** A record of the finished run, turned into another kind of attempt. */
+function recordAs(template, kind, attempt) {
+  const r = structuredClone(template);
+  r.attempt = attempt;
+  const now = new Date().toISOString();
+  r.timestamps.prepare.startedAt = now;
+  r.timestamps.agent.startedAt = now;
+  r.timestamps.agent.endedAt = now;
+  const fail = (cls, code, retry) => {
+    Object.assign(r.outcome, {
+      class: cls,
+      code,
+      termination: cls,
+      valid: false,
+      taskSuccess: null,
+    });
+    r.classificationDetail.retry = retry;
+  };
+  if (kind === 'retry') fail('infrastructure', 'capacity', true);
+  if (kind === 'invalid') fail('unclassified', 'claude-unknown-error', false);
+  if (kind === 'quota') fail('infrastructure', 'rate-limit', true);
+  if (kind === 'cancelled') fail('harness', 'cancelled', false);
+  return r;
+}
+
+test('short histories of either arm, first or second in its pair, end in a verdict and keep the order', async () => {
+  const source = (await finishedRun()).runDir;
+  const templates = Object.fromEntries(
+    ['control', 'candidate'].map((a) => [
+      a,
+      readJson(recordFile(source, a, AUDIT)),
+    ]),
+  );
+  const { all, distinct } = histories();
+  assert.equal(all.length, 6 + 36 + 216);
+  assert.equal(distinct.length, 126);
+  // All of them take four minutes: PMS_ALL_HISTORIES=1. The next test holds
+  // those of three attempts through the state functions.
+  const driven = distinct.filter(
+    (h) => h.length <= 2 || process.env.PMS_ALL_HISTORIES === '1',
+  );
+  // Two repetitions: each arm starts one of them, by the frozen rule.
+  const config = qualification({ matrix: { tasks: [AUDIT], repetitions: 2 } });
+  const [{ first }] = orderPairs({
+    tasks: [AUDIT],
+    models: ['claude-haiku'],
+    repetitions: 2,
+    seed: config.seed,
+  });
+  const root = tmpDir('histories');
+  let runs = 0;
+  const problems = [];
+  const drive = async (faulty, position, history) => {
+    const id = [faulty, position, ...history].join('-');
+    const repetition = (faulty === first) === (position === 'first') ? 1 : 2;
+    const left = [...history];
+    const attemptOnce = async (o) => {
+      const arm = o.matrixId.slice('q.'.length);
+      const mine = arm === faulty && o.repetition === repetition;
+      const kind = (mine ? left.shift() : null) ?? 'valid';
+      fs.mkdirSync(o.paths.attemptDir, { recursive: true });
+      if (kind === 'lost')
+        throw Object.assign(new Error('lost'), { code: 'container' });
+      const record = recordAs(templates[arm], kind, o.attempt);
+      record.repetition = o.repetition;
+      writeJson(path.join(o.paths.attemptDir, 'record.json'), record);
+      return { record };
+    };
+    const prepared = fixtureArms({
+      config,
+      executorFor: () => () => null,
+      effectiveConfigFor: () => null,
+    });
+    for (const a of ['control', 'candidate'])
+      prepared.arms[a].attemptOnce = attemptOnce;
+    const runsRoot = path.join(root, id);
+    let out;
+    // Each attempt of the history stops the run at most once.
+    for (let i = 0; i <= history.length; i += 1) {
+      out = await runQualification({
+        config,
+        runsRoot,
+        runId: 'q',
+        stateDir: path.join(root, '.state'),
+        ...prepared,
+      });
+      runs += 1;
+      if (out.pending === 0) break;
+      const { runDir } = out;
+      assert.throws(
+        () => checkQualification(runDir),
+        /pairs lack an arm: resume the run/,
+        `${id}: what is left to run is asked for`,
+      );
+    }
+    assert.equal(out.pending, 0, `${id} ends`);
+    const v = checkQualification(out.runDir);
+    const used = history.length - left.length;
+    const happened = history.slice(0, used);
+    const last = happened.at(-1);
+    assert.equal(used, history.length, `${id}: the whole history happened`);
+    const p = v.gates.find((g) => g.gate === 'success.report');
+    const fault = happened.some((k) =>
+      ['lost', 'retry', 'invalid'].includes(k),
+    );
+    const other = faulty === 'control' ? 'candidate' : 'control';
+    assert.deepEqual(p.unclean[other], {}, id);
+    assert.equal(Object.keys(p.unclean[faulty]).length > 0, fault, id);
+    // The worst value for the candidate; no evidence from the control.
+    assert.equal(
+      p.outcome,
+      fault && faulty === 'control' ? 'insufficient-reference' : 'pass',
+      id,
+    );
+    if (p.outcome === 'pass')
+      assert.equal(
+        p.observed,
+        fault ? 1 : 0,
+        `${id}: the candidate's failures`,
+      );
+    const noResult =
+      last === 'invalid' ||
+      happened.filter((k) => ['lost', 'retry'].includes(k)).length === 3;
+    assert.equal(v.withoutResult.length, noResult ? 1 : 0, id);
+    // No attempt of the first arm starts after one of the second.
+    const starts = readJournal(path.join(out.runDir, 'attempts.jsonl')).filter(
+      (x) => x.repetition === repetition,
+    );
+    const secondArm = position === 'first' ? other : faulty;
+    const from = starts.findIndex((x) => x.arm === secondArm);
+    assert.ok(
+      starts.slice(from).every((x) => x.arm === secondArm),
+      `${id}: ${starts.map((x) => x.arm).join()}`,
+    );
+    fs.rmSync(runsRoot, { recursive: true });
+  };
+  for (const faulty of ['control', 'candidate'])
+    for (const position of ['first', 'second'])
+      for (const history of driven)
+        await drive(faulty, position, history).catch((e) =>
+          problems.push(e.message),
+        );
+  assert.deepEqual(problems.slice(0, 5), [], `${problems.length} problems`);
+  assert.ok(runs > 4 * driven.length);
+});
+
+test('the state of all 258 histories says what the runner does after each attempt', () => {
+  const template = {
+    outcome: { valid: true, class: 'agent', code: 'completed' },
+    classificationDetail: { retry: false },
+    timestamps: { prepare: {}, agent: {} },
+  };
+  const { all } = histories();
+  assert.equal(all.length, 258);
+  for (const h of all) {
+    const records = h
+      .filter((k) => k !== 'lost')
+      .map((k, i) => recordAs(template, k, i + 1));
+    const state = historyState({
+      dirs: h.map((_, i) => [`attempt-${i + 1}`, i + 1]),
+      records,
+      crashed: h.length - records.length,
+      quotaIsNotRun: true,
+    });
+    const used = h.filter((k) => !['quota', 'cancelled'].includes(k)).length;
+    assert.equal(state.used, used, h.join());
+    assert.equal(
+      canStillRun(state, 3),
+      !h.some((k) => ENDS.includes(k)) && used < 3,
+      h.join(),
+    );
+  }
+});
+
+test('a record that is not retried ends a repetition of a qualification, whatever was lost around it', () => {
+  const template = {
+    outcome: { valid: false, class: 'unclassified', code: 'x' },
+    classificationDetail: { retry: false },
+  };
+  const state = (dirs, records, quotaIsNotRun) =>
+    canStillRun(
+      historyState({
+        dirs: Array.from({ length: dirs }, (_, i) => [
+          `attempt-${i + 1}`,
+          i + 1,
+        ]),
+        records,
+        crashed: dirs - records.length,
+        quotaIsNotRun,
+      }),
+      3,
+    );
+  // Lost before it, or after it: the counts are the same, and so is the end.
+  assert.equal(state(2, [template], true), false);
+  assert.equal(state(1, [template], true), false);
+  assert.equal(state(1, [], true), true);
+  // Version 1 runs it again when an attempt was lost, as it did.
+  assert.equal(state(2, [template], false), true);
+  assert.equal(state(1, [template], false), false);
+});
+
+for (const arm of ['candidate', 'control'])
+  test(`an attempt lost, then one that is not retried: the run ends (${arm}, fake CLIs)`, async () => {
+    const config = qualification();
+    const root = tmpDir('lost-then-final');
+    const steps = claudeOk().steps;
+    steps.splice(1, 0, { run: Object.values(LEFTOVERS)[0] });
+    let lost = false;
+    const run = () =>
+      runPairs({
+        config,
+        root,
+        executor: (at, own) => (lost ? own : noDocker(arm)(at, own)),
+        scenario: (at) =>
+          at.arm === arm && at.taskId === AUDIT
+            ? writeScenario(root, 'leftover', { steps })
+            : null,
+      });
+    assert.ok((await run()).pending > 0);
+    lost = true;
+    const { runDir, pending } = await run();
+    assert.equal(pending, 0);
+    const [r] = checkQualification(runDir).withoutResult.filter(
+      (x) => x.repetition === 1,
+    );
+    assert.deepEqual(
+      [r.arm, r.attempts, r.withoutRecord, r.lastCode],
+      [arm, 2, 1, 'evidence-bound'],
+    );
+    assert.equal((await run()).log.length, 0);
+  });

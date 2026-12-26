@@ -62,6 +62,7 @@ import { STOPPED, lockRunner, machineGate, openJournal } from './machine.mjs';
 export const CONFIG_SCHEMA = 'pms-agentic-qualification/v2';
 const HERE = path.join(CORPUS_ROOT, 'qualification');
 export const STOP_FILE = 'STOP';
+const HELD = 'the first arm of its pair can still run';
 
 const refuse = (message, details = [], code = 'qualification') =>
   Object.assign(
@@ -361,6 +362,7 @@ export async function runQualification({
           recover: false,
           beforeAttempt: async ({ taskId, model, repetition, attempt }) => {
             if (stopped) return STOPPED;
+            if (current.held) return HELD;
             const reason = await gate({
               window: !current.started,
               arm,
@@ -391,6 +393,11 @@ export async function runQualification({
       ...p,
       model: config.matrix.models.find((m) => m.key === p.modelKey),
     });
+    const runsAgain = (arm, { taskId, model, repetition }) =>
+      canStillRun(
+        sessions[arm].state(taskId, model, repetition),
+        config.matrix.maxAttempts,
+      );
     // What the arms of a pair differ in beside the product, once both left a
     // record. Nothing can repair it: the run is refused, whatever still waits.
     let unequal = null;
@@ -426,18 +433,18 @@ export async function runQualification({
       const before = ARMS.map((a) => lastRecord(sessions[a], pair));
       // A pair whose first arm is done is finished whatever the window says.
       current = { started: before.some((r) => r?.outcome.valid) };
-      for (const arm of order)
-        await sessions[arm].run(p.taskId, pair.model, p.repetition);
+      const run = (arm) =>
+        sessions[arm].run(p.taskId, pair.model, p.repetition);
+      await run(order[0]);
+      // Whatever made the first arm return early, a resume would start it
+      // again: the second one waits, or the frozen order is lost.
+      current.held = runsAgain(order[0], pair);
+      await run(order[1]);
       compare(p);
     }
     // The run is over when nothing can run any more, whatever halted it.
     const pending = frozen.pairs.filter((p) =>
-      ARMS.some((a) =>
-        canStillRun(
-          sessions[a].state(p.taskId, pairOf(p).model, p.repetition),
-          config.matrix.maxAttempts,
-        ),
-      ),
+      ARMS.some((a) => runsAgain(a, pairOf(p))),
     ).length;
     const results = Object.fromEntries(
       ARMS.map((a) => [a, sessions[a].finish()]),
