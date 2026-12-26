@@ -284,10 +284,8 @@ const contract = (outcome, code, reasons, covers = []) =>
 
 const REVISION_IDENTITY_ERRORS = [
   contract('stale-revision', Codes.STALE_REVISION, ['revision-mismatch']),
-  contract('invalid-input', Codes.INVALID_REVISION, [
-    'malformed-identity',
-    'foreign-identity',
-  ]),
+  // `malformed-identity` is not here: REVISION_INPUT refuses the same shapes.
+  contract('invalid-input', Codes.INVALID_REVISION, ['foreign-identity']),
 ];
 
 const NOT_VALIDATED = contract(
@@ -351,12 +349,20 @@ export function universalErrors(entry) {
     // A session-bound operation can meet the session's lifecycle: a close
     // racing the request, or the recorded bootstrap failure of the binding.
     errors.push(
-      contract(
-        'invalid-input',
-        Codes.INVALID_REVISION,
-        ['not-initialized', 'already-initialized'],
-        ['precondition:session-initialized'],
-      ),
+      contract('invalid-input', Codes.INVALID_REVISION, [
+        'already-initialized',
+      ]),
+      // An operation that reads nothing of the revision answers without one.
+      ...(entry.preconditions?.some(({ id }) => id === SESSION_INITIALIZED.id)
+        ? [
+            contract(
+              'invalid-input',
+              Codes.INVALID_REVISION,
+              ['not-initialized'],
+              ['precondition:session-initialized'],
+            ),
+          ]
+        : []),
       contract('stale-revision', Codes.SESSION_CLOSED, ['session-closed']),
       contract('denied-access', Codes.INVALID_REVISION, ['output-owned']),
       contract('constraint-violation', null, ['validation-errors']),
@@ -368,9 +374,13 @@ export function universalErrors(entry) {
       // AG-02.1 §3.12: through a workspace binding, a session-bound operation
       // can find no owner, lose it, or meet a replaced session.
       contract('owner-required', AgentCodes.OWNER_REQUIRED, OWNER_REASONS),
-      contract('stale-revision', Codes.STALE_REVISION, ['session-changed']),
       contract('internal-error', AgentCodes.INTERNAL, ['owner-protocol-error']),
     );
+    // Only the revision of a request can name the replaced session.
+    if (entry.requires.revision === 'current')
+      errors.push(
+        contract('stale-revision', Codes.STALE_REVISION, ['session-changed']),
+      );
   }
   return errors;
 }
@@ -493,40 +503,29 @@ const candidateReceipt = obj({
   evidenceDigest: nullable(candidateDigest),
   payloadDigest: nullable(candidateDigest),
 });
-const candidateFailure = [
-  contract('invalid-input', AgentCodes.INVALID_REQUEST, [
-    'unknown-candidate',
-    'change-mismatch',
-    'already-checked',
-    'invalid-changes',
-    'invalid-change-path',
-    'invalid-edits',
-    'no-result',
-    'index-out-of-range',
-  ]),
+// What each step of a candidate can refuse. An operation declares the steps that
+// it runs: a refusal that no step of it raises would be a false promise.
+// The capture of the validated revision, and of the host's configuration.
+const CANDIDATE_CAPTURE = contract(
+  'unsupported-capability',
+  AgentCodes.OPERATION_UNSUPPORTED,
+  ['config-not-serializable', 'definition-not-serializable'],
+);
+// The start of a worker, which declares the compiler or checks the candidate,
+// and what the owner compares when that worker ends.
+const CANDIDATE_WORKER = [
   contract('stale-revision', Codes.STALE_REVISION, [
     'base-revision-advanced',
     'base-diverged',
   ]),
-  contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
-    'candidate-invalid',
-    'candidate-incomplete',
-    // The definition is not a candidate input: no verdict covers its files.
-    'definition-source',
-  ]),
   contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
     'loader-hooks-unavailable',
-    'config-not-serializable',
-    'definition-not-serializable',
-    'unsupported-source-path',
   ]),
   contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
-    'candidate-capacity',
     'check-concurrency',
     'time-limit',
     'memory-limit',
     'snapshot-limit',
-    'result-limit',
   ]),
   contract('internal-error', AgentCodes.INTERNAL, [
     'worker-crashed',
@@ -535,15 +534,54 @@ const candidateFailure = [
     'compiler-identity-mismatch',
   ]),
 ];
-const BASE_UNSUPPORTED = contract(
-  'unsupported-capability',
-  AgentCodes.OPERATION_UNSUPPORTED,
-  [
-    'config-not-serializable',
-    'definition-not-serializable',
-    'unsupported-source-path',
-  ],
+const CANDIDATE_CAPACITY = contract(
+  'limit-exceeded',
+  AgentCodes.LIMIT_EXCEEDED,
+  ['candidate-capacity'],
 );
+const UNKNOWN_CANDIDATE = contract(
+  'invalid-input',
+  AgentCodes.INVALID_REQUEST,
+  ['unknown-candidate'],
+);
+// Positions that only the text of the file can refute.
+const INVALID_EDITS = contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+  'invalid-edits',
+]);
+// The verdict of a completed check, or why it has none.
+const CANDIDATE_VERDICT = [
+  contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+    'candidate-invalid',
+    'candidate-incomplete',
+  ]),
+  contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, ['result-limit']),
+];
+// The definition is not a candidate input: no verdict covers its files.
+const DEFINITION_SOURCE = contract(
+  'constraint-violation',
+  AgentCodes.CANDIDATE_REJECTED,
+  ['definition-source'],
+);
+const IN_FLIGHT_CANCELLED = contract('cancelled', AgentCodes.CANCELLED, [
+  'cancelled',
+]);
+// `repair.simulate`, `extend.check` and `migration.plan` run every step on a
+// candidate of their own, then keep its record for the operation that writes.
+const CHECKED_RECORD = [
+  CANDIDATE_CAPTURE,
+  ...CANDIDATE_WORKER,
+  CANDIDATE_CAPACITY,
+  UNKNOWN_CANDIDATE,
+  ...CANDIDATE_VERDICT,
+  contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+    'unsupported-source-edit',
+    'ambiguous-candidate-evidence',
+  ]),
+  contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+    'retained-candidate-capacity',
+  ]),
+  IN_FLIGHT_CANCELLED,
+];
 // A continuation carries the scope, so the scope bounds every frame.
 const REPAIR_SCOPE = arr(str(512, { minLength: 1 }), 8);
 // What a source transaction left, file by file. The earlier one of `previous`
@@ -570,11 +608,8 @@ const sourceReceipt = (maxFiles) => ({
   next: arr(obj({ step: str(64) }), 4),
 });
 const SOURCE_RECEIPT = sourceReceipt(8);
+// What the source transaction refuses for the three operations that write.
 const SOURCE_APPLY_ERRORS = [
-  ...REVISION_IDENTITY_ERRORS,
-  NOT_VALIDATED,
-  DESIGN_SYSTEM_UNAVAILABLE,
-  contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-candidate']),
   contract('stale-revision', Codes.STALE_REVISION, [
     'base-diverged',
     'compiler-identity-mismatch',
@@ -584,15 +619,9 @@ const SOURCE_APPLY_ERRORS = [
     AgentCodes.CANDIDATE_REJECTED,
     [
       'conflict',
-      'interrupted',
       'recovery-required',
       'journal-invalid',
-      'out-of-scope',
-      'outside-source-roots',
       'unsupported-source-edit',
-      'candidate-incomplete',
-      'candidate-invalid',
-      'candidate-mismatch',
       'revision-invalid',
       'not-published',
       'publication-not-observed',
@@ -611,6 +640,20 @@ const SOURCE_APPLY_ERRORS = [
     'host-unavailable',
   ]),
 ];
+// `repair.apply` and `extend.apply` name the revision and the record. A plan
+// of `migration.apply` holds its revision, and answers `plan-stale` for it.
+const NAMED_RECORD = [
+  ...REVISION_IDENTITY_ERRORS,
+  NOT_VALIDATED,
+  DESIGN_SYSTEM_UNAVAILABLE,
+  UNKNOWN_CANDIDATE,
+];
+// Which files an edit of the consumer sources can write.
+const EDIT_SCOPE = contract(
+  'constraint-violation',
+  AgentCodes.CANDIDATE_REJECTED,
+  ['out-of-scope', 'outside-source-roots'],
+);
 // The scope of one migration batch, which the source journal bounds.
 const MIGRATION_SCOPE = arr(str(512, { minLength: 1 }), MAX_SOURCE_FILES);
 const MEASUREMENT_METRICS = [
@@ -714,8 +757,15 @@ const CANDIDATE_OPERATIONS = [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
-      ...candidateFailure,
-      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
+      CANDIDATE_CAPTURE,
+      ...CANDIDATE_WORKER,
+      CANDIDATE_CAPACITY,
+      INVALID_EDITS,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'invalid-changes',
+        'invalid-change-path',
+      ]),
+      IN_FLIGHT_CANCELLED,
     ],
     cancellation: 'in-flight',
     retry: { idempotent: false, policy: 'safe' },
@@ -783,10 +833,28 @@ const CANDIDATE_OPERATIONS = [
             ? 'before-start'
             : 'none',
       errors: [
-        ...candidateFailure,
-        ...(action === 'check'
-          ? [contract('cancelled', AgentCodes.CANCELLED, ['cancelled'])]
-          : []),
+        UNKNOWN_CANDIDATE,
+        ...{
+          check: [
+            ...CANDIDATE_WORKER,
+            ...CANDIDATE_VERDICT,
+            DEFINITION_SOURCE,
+            INVALID_EDITS,
+            contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+              'change-mismatch',
+              'already-checked',
+            ]),
+            IN_FLIGHT_CANCELLED,
+          ],
+          read: [
+            contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+              'no-result',
+              'index-out-of-range',
+            ]),
+          ],
+          cancel: [],
+          discard: [],
+        }[action],
       ],
       retry: action === 'read' || action === 'cancel' ? SAFE : NEVER,
     }),
@@ -973,7 +1041,12 @@ const ENTRIES = [
       // Local registry reads are non-cancellable. An attached workspace
       // instead forwards this request under the bridge's transport rules.
       contract('cancelled', AgentCodes.CANCELLED, ['before-start']),
-      contract('denied-access', AgentCodes.ACCESS_DENIED, DENIAL_REASONS),
+      // A disposed workspace forwards nothing, so none is `revoked`.
+      contract(
+        'denied-access',
+        AgentCodes.ACCESS_DENIED,
+        DENIAL_REASONS.filter((reason) => reason !== 'revoked'),
+      ),
       contract('owner-required', AgentCodes.OWNER_REQUIRED, ['owner-closed']),
       contract('internal-error', AgentCodes.INTERNAL, ['owner-protocol-error']),
     ],
@@ -1209,7 +1282,7 @@ const ENTRIES = [
       contract(
         'constraint-violation',
         Codes.INVALID_REVISION,
-        ['revision-invalid', 'no-publishable-candidate'],
+        ['revision-invalid'],
         ['precondition:revision-valid'],
       ),
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
@@ -1514,7 +1587,7 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
-      BASE_UNSUPPORTED,
+      CANDIDATE_CAPTURE,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'index-out-of-range',
       ]),
@@ -1605,8 +1678,11 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
-      ...candidateFailure,
+      ...CHECKED_RECORD,
+      DEFINITION_SOURCE,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'change-mismatch',
+        'index-out-of-range',
         'unknown-alternative',
       ]),
       contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
@@ -1614,16 +1690,11 @@ const ENTRIES = [
         'target-not-resolved',
         'repair-attempt-repeated',
         'ambiguous-diagnostic-evidence',
-        'ambiguous-candidate-evidence',
-        'candidate-not-accepted',
-        'unsupported-source-edit',
       ]),
       contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
         'repair-attempt-in-progress',
         'repair-attempt-limit',
-        'retained-candidate-capacity',
       ]),
-      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
     ],
     retry: { idempotent: false, policy: 'safe' },
   }),
@@ -1660,7 +1731,15 @@ const ENTRIES = [
       proposalId: { type: 'string', format: 'uuid' },
       ...SOURCE_RECEIPT,
     }),
-    errors: SOURCE_APPLY_ERRORS,
+    errors: [
+      ...NAMED_RECORD,
+      ...SOURCE_APPLY_ERRORS,
+      EDIT_SCOPE,
+      // A simulation is kept while another file stays refused.
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'candidate-invalid',
+      ]),
+    ],
     retry: {
       idempotent: true,
       policy: 'safe',
@@ -1668,7 +1747,7 @@ const ENTRIES = [
         'repair-apply-operation-test.js: a repeated request returns the same receipt and writes nothing',
     },
   }),
-  sessionEntry({
+  define({
     name: 'checks.list',
     status: 'implemented',
     owner: 'AG-09.2 #28',
@@ -1878,7 +1957,8 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
-      ...candidateFailure,
+      ...CHECKED_RECORD,
+      INVALID_EDITS,
       contract('denied-access', AgentCodes.ACCESS_DENIED, ['missing-grant']),
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'extension-request-mismatch',
@@ -1891,17 +1971,10 @@ const ENTRIES = [
         'definition-not-static',
         'definition-differs',
         'target-not-declared',
-        'unsupported-source-edit',
-        'ambiguous-candidate-evidence',
-        'candidate-mismatch',
-      ]),
-      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
-        'retained-candidate-capacity',
       ]),
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
         'definition-unavailable',
       ]),
-      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
     ],
     retry: { idempotent: false, policy: 'safe' },
   }),
@@ -1940,6 +2013,7 @@ const ENTRIES = [
       ...SOURCE_RECEIPT,
     }),
     errors: [
+      ...NAMED_RECORD,
       ...SOURCE_APPLY_ERRORS,
       contract('denied-access', AgentCodes.ACCESS_DENIED, ['missing-grant']),
       contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
@@ -1953,7 +2027,7 @@ const ENTRIES = [
         'extend-apply-operation-test.js: a repeated request returns the same receipt and writes nothing',
     },
   }),
-  sessionEntry({
+  define({
     name: 'extend.result',
     status: 'implemented',
     owner: 'AG-08.1 #26',
@@ -2412,39 +2486,30 @@ const ENTRIES = [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
-      ...candidateFailure,
+      ...CHECKED_RECORD,
+      DEFINITION_SOURCE,
+      INVALID_EDITS,
       contract('invalid-input', AgentCodes.INVALID_REQUEST, ['invalid-batch']),
       contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
         'out-of-scope',
         'uncovered-source',
         'unresolved-source',
-        'unsupported-source-edit',
-        'ambiguous-candidate-evidence',
-        'candidate-mismatch',
-        'candidate-not-accepted',
-      ]),
-      contract('stale-revision', Codes.STALE_REVISION, ['source-precondition']),
-      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
-        'retained-candidate-capacity',
       ]),
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
         'version-pair',
       ]),
-      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
     ],
     retry: { idempotent: false, policy: 'safe' },
   }),
-  sessionEntry({
+  // The plan holds the validated revision that it was made on, so this has no
+  // precondition of its own: any other revision is `plan-stale`.
+  define({
     name: 'migration.apply',
     status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
       'Writes the checked edits of a plan that migration.plan kept, once, on current files inside the declared scope and the source roots. The development server then validates the new revision and publishes it as for any saved source. Returns the files, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.',
     requires: { grant: 'mutate-sources', binding: 'session', revision: 'none' },
-    preconditions: [
-      { id: 'revision-validated', outcome: 'invalid-input' },
-      { id: 'design-system-current', outcome: 'constraint-violation' },
-    ],
     effects: [
       { kind: 'reads-sources' },
       { kind: 'writes-sources' },
@@ -2462,6 +2527,11 @@ const ENTRIES = [
     }),
     errors: [
       ...SOURCE_APPLY_ERRORS,
+      EDIT_SCOPE,
+      // Only a batch has several files, so only it can stop between two.
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'interrupted',
+      ]),
       contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-plan']),
       contract('stale-revision', Codes.STALE_REVISION, ['plan-stale']),
     ],
