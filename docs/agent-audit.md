@@ -38,6 +38,21 @@ unknown rather than guessing.
 7. Assess migration risk and benchmark readiness separately. Do not infer
    either from repository size alone.
 
+## Machine operations for an existing PandamStyle project
+
+For a project that has PandamStyle already, the compiler states its own coverage.
+`audit.plan` names the owners and the steps without connecting or loading a
+configuration. Then attach to the development server, run `check` and read
+`audit.compute`. An invalid project can be audited too: each file that the
+compiler did not analyse is an `unknown` entry, and `limitations` says why.
+Report `unsupportedSteps` and each `unsupported-capability` as not done. The
+[audit planning note](architecture/ag-11.1-audit-plan.md) covers the steps, and
+`audit.materialize` writes a file, so it is not part of a read-only audit.
+
+`measurement.collect` gives the values that the server recorded, without running
+anything: compiler time, artifact sizes, diagnostics and the gaps of the last
+migration plan. Keep an `unmeasured` value with its reason.
+
 ## Stable result shape
 
 Return a machine-readable JSON object with these keys. Use the JSON string

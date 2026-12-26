@@ -211,12 +211,50 @@ describe('AG-11.1 audit.plan', () => {
   const NOTHING_FOUND = {
     'config-files': {
       label: 'observed',
+      reason: null,
       interpreted: false,
       absenceProvesNoConfig: false,
       files: [],
     },
     owners: NO_OWNERS,
   };
+
+  test('a project directory that cannot be read has no list of files', async () => {
+    const { project } = openProject('valid');
+    const runtimeDir = makeRuntimeDir();
+    const unreadable = {
+      label: 'unknown',
+      reason: 'project-unreadable',
+      interpreted: false,
+      files: [],
+    };
+    const ask = async (projectDir) => {
+      const { dispatch } = openWorkspace({ project: projectDir, runtimeDir });
+      const plan = await dispatch('audit.plan', {});
+      const found = await dispatch('discover', {
+        include: ['config-files', 'hosts'],
+      });
+      expect([plan.outcome, found.outcome]).toEqual(['success', 'success']);
+      return [
+        plan.result.discovery['config-files'],
+        found.result['config-files'],
+      ];
+    };
+    const facts = [{ ...unreadable, absenceProvesNoConfig: false }, unreadable];
+    expect(await ask(path.join(project, 'absent'))).toEqual(facts);
+    // root reads every directory, so the refusal of the system is planted.
+    const access = fs.accessSync;
+    const denied = jest
+      .spyOn(fs, 'accessSync')
+      .mockImplementation((...args) => {
+        if (args[0] === real(project))
+          throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        return access(...args);
+      });
+    expect(await ask(project)).toEqual(facts);
+    denied.mockRestore();
+    expect((await ask(project))[0].label).toBe('observed');
+  });
 
   test('it needs consult alone, runs nothing and writes nothing', async () => {
     const { project } = openProject('valid');
@@ -354,8 +392,8 @@ describe('AG-11.1 audit.plan', () => {
       project,
       runtimeDir: makeRuntimeDir(),
     });
-    const contractsOf = (registry) =>
-      AUDITS.map((operation) => {
+    const contractsOf = (registry, operations = AUDITS) =>
+      operations.map((operation) => {
         const { requires, effects, preconditions } = registry.byName[operation];
         return {
           operation,
@@ -370,14 +408,17 @@ describe('AG-11.1 audit.plan', () => {
       contractsOf(compiler.REGISTRY),
     );
 
-    // Another registry, so a copy of today's values cannot pass.
+    // Another registry, so a copy of today's values cannot pass, and with one
+    // more step, so a list of today's names cannot either.
+    const more = [...AUDITS, 'audit.later'];
     const altered = {
       byName: Object.fromEntries(
-        AUDITS.map((operation, index) => [
+        more.map((operation, index) => [
           operation,
           {
+            name: operation,
             status: 'implemented',
-            requires: { grant: `grant-${index}` },
+            requires: { grant: `grant-${index}`, binding: 'session' },
             effects: [{ kind: `effect-${index}` }],
             preconditions: [{ id: `precondition-${index}` }],
           },
@@ -393,7 +434,7 @@ describe('AG-11.1 audit.plan', () => {
           advertisedOwners: () => ({ handle: null, unusable: false }),
         },
       });
-    expect(contracts(await plan(altered))).toEqual(contractsOf(altered));
+    expect(contracts(await plan(altered))).toEqual(contractsOf(altered, more));
 
     // An operation that is not implemented is no step: it is unsupported.
     altered.byName['audit.compute'].status = 'planned';
@@ -402,6 +443,7 @@ describe('AG-11.1 audit.plan', () => {
       'audit.read',
       'audit.read.evidence',
       'audit.materialize',
+      'audit.later',
     ]);
     expect(result.unsupportedSteps).toEqual(['audit.compute']);
   });
@@ -471,6 +513,7 @@ describe('AG-02.1 discover: facts are read, never executed (AC3)', () => {
     });
     expect(result['config-files']).toEqual({
       label: 'observed',
+      reason: null,
       interpreted: false,
       files: [
         ['pandamstyle.config.js', 'pandamstyle'],

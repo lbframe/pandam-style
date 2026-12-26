@@ -16,6 +16,7 @@ import {
   collectOperationReference,
   referenceBytes,
 } from './operation-catalog.mjs';
+import { withWorkflows } from './workflows.mjs';
 
 const REPO = new URL('../../', import.meta.url);
 const MANIFEST = new URL(
@@ -32,7 +33,7 @@ export async function buildOperationReference() {
   // An unbound workspace serves protocol.operations from the local compiler.
   const binding = createWorkspaceBinding({ projectDir: fileURLToPath(REPO) });
   try {
-    return await collectOperationReference(
+    const reference = await collectOperationReference(
       (input) =>
         binding.dispatch({
           operation: 'protocol.operations',
@@ -42,6 +43,7 @@ export async function buildOperationReference() {
         }),
       compilerVersion,
     );
+    return withWorkflows(reference);
   } finally {
     await binding.dispose();
   }

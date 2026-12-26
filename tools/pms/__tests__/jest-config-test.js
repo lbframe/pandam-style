@@ -307,6 +307,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-11.1 scoped installation and project-declared build.
         'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-migration-test.js',
+        // AG-11.1 migration and measurement operations.
+        'packages/compiler/__tests__/pandamstyle/migration-operation-test.js',
       ].sort(),
     );
   });

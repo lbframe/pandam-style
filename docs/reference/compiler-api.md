@@ -889,6 +889,40 @@ are closed.
 An owner runs one check at a time. The deadline, a closed connection and the
 close of the server end the program and its children.
 
+### Migrating and measuring
+
+`migration.plan` checks a batch of edits and gaps that the agent wrote, and
+`migration.apply` writes it, once, with the fields, the reasons and the recovery of
+[`repair.apply`](#applying-a-repair). The answer of `migration.apply` starts with
+`planId`, and a batch holds up to 32 files.
+
+| Operation             | Grant            | Input                                                       |
+| --------------------- | ---------------- | ----------------------------------------------------------- |
+| `migration.plan`      | `simulate`       | `rev`, `fromVersion`, `toVersion`, `scope`, `changes`, `gaps` |
+| `migration.apply`     | `mutate-sources` | `planId`, `planDigest`, `scope`                             |
+| `measurement.collect` | `consult`        | `rev`, `metrics`                                            |
+
+`measurement.collect` runs nothing. Each value has its unit, its source and its
+revision, or is `unmeasured` with a reason:
+
+| Metric          | Values                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `compiler-cost` | Microseconds of the analysis, and from the accepted revision to its diagnostics and publication |
+| `tool-cost`     | Microseconds of the declared checks that ran on this revision                                |
+| `artifact-size` | Bytes of the stylesheet and of the modules in the last publication                           |
+| `diagnostics`   | Errors and warnings of this revision                                                         |
+| `gaps`          | Declarations and files that the last migration plan left in the old styling                  |
+
+`application` is apart from these. It has the verdicts that `checks.run` gave for
+this revision and the current generation, and stays `unmeasured` without one: a
+valid compilation is no evidence about the application.
+
+The [agent contract](../agent-migration.md#machine-workflow) has the sequence, and
+the [workflow note](../architecture/ag-11.1-operational-workflows.md) has the closed
+reasons. `workflows` in the packaged
+`@pandamstyle/agent/reference/operations.json` describes installation, audit,
+migration and measurement as data.
+
 ## Generated artifacts
 
 The compiler produces generated JavaScript, types, manifest, CSS and artifact

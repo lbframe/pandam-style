@@ -20,6 +20,7 @@ import { createContextStore } from './context/store.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
 import { createExtensionOperations } from './extension/operations.js';
+import { createMigrationOperations } from './migration/operations.js';
 import { createRepairOperations } from './repair/operations.js';
 import { createRepairApply } from './repair/source-apply.js';
 import { stringBytes } from './schema.js';
@@ -52,8 +53,8 @@ function checkHostBound(name, value, bound) {
  * initializes the session once and records a failure as a structured bootstrap
  * failure that every later operation returns (§3.7).
  *
- * `applySources` is the step of a development host for `repair.apply` and
- * `extend.apply`. It is host code, never a request field, and a binding without
+ * `applySources` is the step of a development host for `repair.apply`,
+ * `extend.apply` and `migration.apply`. It is host code, never a request field, and a binding without
  * it writes no source. `definitionFile` is the module that the host loads the
  * design system from, and the only file that an extension can edit.
  * `checks` and `onCheckEvidence` are host configuration too: the checks that
@@ -105,6 +106,11 @@ export async function createAgentBinding({
     sources,
     definitionFile,
   });
+  const migration = createMigrationOperations({
+    hooks,
+    bindingOf: () => binding,
+    sources,
+  });
   const declaredChecks = createDeclaredChecks({
     session,
     rootDir: paths.rootDir,
@@ -126,6 +132,7 @@ export async function createAgentBinding({
     repair: createRepairOperations(hooks, () => binding),
     sources,
     extension,
+    migration,
   });
   // Contexts are retained for this binding only: another owner of the same
   // session has its own store and finds nothing here (AG-05.1 §3.15).
@@ -171,6 +178,7 @@ export async function createAgentBinding({
       disposed = true;
       contexts.clear();
       extension.clear();
+      migration.clear();
       return Promise.all([
         declaredChecks.close(),
         hooks.disposeCandidateScope(candidateScope),
@@ -206,9 +214,26 @@ export async function createAgentBinding({
       resolveCandidate: (id) =>
         hooks.candidateRetained(
           (manager, revision) =>
-            manager?.resolveRetained(id, candidateScope, revision, true) ??
-            null,
+            manager?.resolveRetained(
+              id,
+              candidateScope,
+              revision,
+              'extension',
+            ) ?? null,
         ),
+    }),
+    migrationSource: Object.freeze({
+      resolveCandidate: (id) =>
+        hooks.candidateRetained(
+          (manager, revision) =>
+            manager?.resolveRetained(
+              id,
+              candidateScope,
+              revision,
+              'migration',
+            ) ?? null,
+        ),
+      preflight: (request) => migration.preflight(key, request),
     }),
     async retainRepair(id, check, { capability, signal }) {
       function authorize() {

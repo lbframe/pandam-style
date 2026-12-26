@@ -334,6 +334,7 @@ function assertDiscovery(envelope, fixture, config, owner, facts) {
   });
   assert.deepEqual(result['config-files'], {
     label: 'observed',
+    reason: null,
     interpreted: false,
     files: [
       {

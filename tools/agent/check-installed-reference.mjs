@@ -85,6 +85,7 @@ export async function withInstalledAgent(run) {
     for (const path of [
       'installed-reference-probe.mjs',
       'operation-catalog.mjs',
+      'workflows.mjs',
     ]) {
       await cp(new URL(path, import.meta.url), join(cwd, path));
     }

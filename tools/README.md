@@ -352,6 +352,8 @@ from the repository root. CI runs the generator with `--check` and requires byte
 identity. `node --test tools/agent/*.test.mjs` also packs and installs the
 packages outside the repository and compares the installed reference with the
 installed compiler.
+Its `workflows` come from `tools/agent/workflows.mjs`. The generator refuses a
+workflow that names another grant or effect than the registry.
 
 `node tools/pms/mcp-packed-call.mjs <pandamstyle-agent-mcp.js> <project>` lists
 the tools of an installed MCP server and calls one on the Node that runs the

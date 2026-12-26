@@ -36,6 +36,7 @@ for (const args of [
     'packages/vite/test/repair-apply.test.mjs',
     'packages/vite/test/extend-apply.test.mjs',
     'packages/vite/test/declared-checks.test.mjs',
+    'packages/vite/test/operational-workflows.test.mjs',
     'packages/rsbuild/test/dx-runtime.test.mjs',
     'packages/rsbuild/test/owner-build.test.mjs',
     'packages/rsbuild/test/owner-dev.test.mjs',

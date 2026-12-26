@@ -562,6 +562,116 @@ test('evidence does not cover a later source, generation, input or environment',
   }
 });
 
+test('a measurement reports application success from the runs of this revision alone', async () => {
+  const { call, mint, run } = await bind([
+    check('good', node('pass')),
+    check('bad', node('fail'), { kind: 'dom' }),
+    check('mute', node('silent', '0'), { kind: 'accessibility' }),
+  ]);
+  const collect = async (capability) => {
+    const { outcome, result } = await call(
+      'measurement.collect',
+      {
+        rev: await project.revision(),
+        metrics: ['tool-cost', 'compiler-cost', 'diagnostics'],
+      },
+      capability,
+    );
+    expect(outcome).toBe('success');
+    const cost = result.measurements.find(
+      ({ metric }) => metric === 'tool-cost',
+    );
+    return { ...result, cost };
+  };
+  // The revision is compiled and valid, which is no success of the application.
+  const before = await collect();
+  expect(before.application).toMatchObject({
+    status: 'unmeasured',
+    reason: 'no-check-evidence',
+    checks: [],
+  });
+  expect(before.cost).toMatchObject({
+    status: 'unmeasured',
+    value: null,
+    reason: 'no-check-evidence',
+  });
+
+  // A run without a verdict is listed, and measures nothing.
+  await run('mute');
+  const { application: mute } = await collect();
+  expect([mute.status, mute.reason, mute.checks.length]).toEqual([
+    'unmeasured',
+    'no-check-verdict',
+    1,
+  ]);
+
+  await run('good');
+  await run('bad');
+  const after = await collect();
+  const { generationId } = (await project.session.current()).generation;
+  expect(after.application).toEqual({
+    status: 'measured',
+    reason: null,
+    source: 'checks.run',
+    revision: await project.revision(),
+    checks: [
+      {
+        checkId: 'mute',
+        kind: 'accessibility',
+        verdict: null,
+        reason: 'report-missing',
+        generationId,
+      },
+      {
+        checkId: 'good',
+        kind: 'behavior',
+        verdict: 'pass',
+        reason: null,
+        generationId,
+      },
+      {
+        checkId: 'bad',
+        kind: 'dom',
+        verdict: 'fail',
+        reason: 'check-failed',
+        generationId,
+      },
+    ],
+  });
+  // A failed check costs time and changes no compiler value.
+  expect(after.cost).toMatchObject({
+    status: 'measured',
+    source: 'checks.run',
+  });
+  expect(after.cost.value).toBeGreaterThan(0);
+  const compiler = ({ measurements }) =>
+    measurements.filter(({ metric }) => metric !== 'tool-cost');
+  expect(compiler(after)).toEqual(compiler(before));
+
+  // The verdicts need the grant of the runs, and end with their revision.
+  expect((await collect(mint('consult'))).application).toMatchObject({
+    status: 'unmeasured',
+    reason: 'missing-grant',
+    checks: [],
+  });
+  await project.session.applyChanges({
+    baseRevision: await project.revision(),
+    mode: 'full-discovery',
+    changed: [],
+    added: [],
+    removed: [],
+    renamed: [],
+  });
+  await project.session.compile(await project.revision());
+  const next = await collect();
+  expect(next.application).toMatchObject({
+    status: 'unmeasured',
+    reason: 'stale-check-evidence',
+    checks: [],
+  });
+  expect(next.cost.reason).toBe('stale-check-evidence');
+});
+
 test('a revision that advances during the run makes the evidence stale', async () => {
   const { run } = await bind([
     check('wait', [
