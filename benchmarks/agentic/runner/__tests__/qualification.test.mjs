@@ -939,7 +939,12 @@ test('arms that are not comparable end the run: a resume starts nothing', async 
       return null;
     },
   }).catch(() => ({ runDir: path.join(root, 'q') }));
-  const [p] = readJson(path.join(runDir, 'frozen.json')).pairs;
+  // The first pair waits for an arm; the second is the one that differs.
+  const [open, p] = readJson(path.join(runDir, 'frozen.json')).pairs;
+  fs.rmSync(
+    path.dirname(recordFile(runDir, 'candidate', open.taskId, open.repetition)),
+    { recursive: true },
+  );
   edit(recordFile(runDir, 'candidate', p.taskId, p.repetition), (r) => {
     r.comparability.projection.dependencies.nodeSha256 = 'other';
     r.comparability.key = comparabilityKey(r.comparability.projection);
