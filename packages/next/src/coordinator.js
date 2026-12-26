@@ -838,7 +838,9 @@ export async function createCoordinator(
 
   function agentBridgeIssue(details) {
     emit('agent-bridge', details);
-    process.stderr.write(`PMS_AGENT_BRIDGE: ${details.reason}\n`);
+    process.stderr.write(
+      `${JSON.stringify({ pandamstyle: 'agent-bridge', ...details })}\n`,
+    );
   }
   async function closeAgentBridge(handle) {
     try {
