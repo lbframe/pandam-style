@@ -285,6 +285,7 @@ export type ProtocolOperationsOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -438,6 +439,7 @@ export type ProtocolOperationsOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -446,6 +448,9 @@ export type ProtocolOperationsOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -466,6 +471,59 @@ export type ProtocolOperationsOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -591,6 +649,7 @@ export type CheckOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -744,6 +803,7 @@ export type CheckOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -752,6 +812,9 @@ export type CheckOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -772,6 +835,59 @@ export type CheckOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -842,6 +958,7 @@ export type DiagnosticsCandidatesOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -995,6 +1112,7 @@ export type DiagnosticsCandidatesOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -1003,6 +1121,9 @@ export type DiagnosticsCandidatesOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -1023,6 +1144,59 @@ export type DiagnosticsCandidatesOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -1099,6 +1273,7 @@ export type DiagnosticsCompareOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -1252,6 +1427,7 @@ export type DiagnosticsCompareOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -1260,6 +1436,9 @@ export type DiagnosticsCompareOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -1280,6 +1459,59 @@ export type DiagnosticsCompareOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -1345,6 +1577,7 @@ export type DiagnosticsAffectedOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -1498,6 +1731,7 @@ export type DiagnosticsAffectedOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -1506,6 +1740,9 @@ export type DiagnosticsAffectedOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -1526,6 +1763,59 @@ export type DiagnosticsAffectedOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -1706,6 +1996,7 @@ export type RecordsReadInput = {
     | {
         readonly kind: 'context-item';
         readonly section:
+          | 'violation'
           | 'contract'
           | 'capability'
           | 'import'
@@ -1714,6 +2005,9 @@ export type RecordsReadInput = {
           | 'example'
           | 'convention';
         readonly subject:
+          | {
+              readonly diagnostic: number;
+            }
           | {
               readonly entity: number;
             }
@@ -1734,6 +2028,59 @@ export type RecordsReadInput = {
         readonly selection: {
           readonly class: 'essential' | 'supporting';
           readonly via:
+            | 'diagnostic-input'
+            | 'scope'
+            | 'entity-input'
+            | 'parent'
+            | 'always'
+            | 'file-input'
+            | 'file-usage'
+            | 'objective'
+            | 'of-selected'
+            | 'neighbours';
+        };
+      }
+    | {
+        readonly kind: 'context-change';
+        readonly change: 'added' | 'updated' | 'invalidated';
+        readonly effect: 'references' | 'metadata' | 'behaviour';
+        readonly index: number;
+        readonly base?: number;
+        readonly section:
+          | 'violation'
+          | 'contract'
+          | 'capability'
+          | 'import'
+          | 'verification'
+          | 'guidance'
+          | 'example'
+          | 'convention';
+        readonly subject:
+          | {
+              readonly diagnostic: number;
+            }
+          | {
+              readonly entity: number;
+            }
+          | {
+              readonly step: number;
+            }
+          | {
+              readonly entity: number;
+              readonly example: number;
+            }
+          | {
+              readonly file: number;
+            }
+          | {
+              readonly file: number;
+              readonly entity: number;
+            };
+        readonly selection: {
+          readonly class: 'essential' | 'supporting';
+          readonly via:
+            | 'diagnostic-input'
+            | 'scope'
             | 'entity-input'
             | 'parent'
             | 'always'
@@ -1971,6 +2318,7 @@ export type QueryOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -2124,6 +2472,7 @@ export type QueryOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -2132,6 +2481,9 @@ export type QueryOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -2152,6 +2504,59 @@ export type QueryOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -2290,6 +2695,7 @@ export type QueryUsagesOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -2443,6 +2849,7 @@ export type QueryUsagesOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -2451,6 +2858,9 @@ export type QueryUsagesOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -2471,6 +2881,59 @@ export type QueryUsagesOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -2576,6 +3039,7 @@ export type DescribeOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -2729,6 +3193,7 @@ export type DescribeOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -2737,6 +3202,9 @@ export type DescribeOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -2757,6 +3225,59 @@ export type DescribeOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -2828,6 +3349,10 @@ export type ContextInput = {
         readonly line: number;
       };
     }>;
+    readonly diagnostics?: ReadonlyArray<{
+      readonly kind: 'index';
+      readonly index: number;
+    }>;
     readonly entities?: ReadonlyArray<
       | {
           readonly kind: 'index';
@@ -2881,6 +3406,7 @@ export type ContextInput = {
     };
   };
   readonly level?: 'summary' | 'contract' | 'examples';
+  readonly since?: string;
   readonly budget: {
     readonly bytes: number;
     readonly items?: number;
@@ -2905,6 +3431,7 @@ export type ContextOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -3058,6 +3585,7 @@ export type ContextOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -3066,6 +3594,9 @@ export type ContextOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -3086,6 +3617,59 @@ export type ContextOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -3113,7 +3697,7 @@ export type ContextOutput = {
     }>;
   };
   readonly summary: {
-    readonly contextVersion: 4;
+    readonly contextVersion: 5;
     readonly level: 'summary' | 'contract' | 'examples';
     readonly inputs: {
       readonly files: {
@@ -3126,6 +3710,9 @@ export type ContextOutput = {
         readonly resolved: number;
         readonly unresolved: readonly number[];
         readonly grain: 'file';
+      };
+      readonly diagnostics: {
+        readonly given: number;
       };
       readonly entities: {
         readonly given: number;
@@ -3163,6 +3750,23 @@ export type ContextOutput = {
       readonly largest: number;
     };
     readonly sections: {
+      readonly violation:
+        | {
+            readonly state: 'listed';
+            readonly total: number;
+            readonly bytes: number;
+            readonly before: number;
+            readonly returned: number;
+            readonly withheld: number;
+            readonly after: number;
+          }
+        | {
+            readonly state: 'not-requested';
+          }
+        | {
+            readonly state: 'unavailable';
+            readonly reason: 'not-validated';
+          };
       readonly contract:
         | {
             readonly state: 'listed';
@@ -3263,6 +3867,37 @@ export type ContextOutput = {
             readonly reason: 'usage-unavailable' | 'no-file-input';
           };
     };
+    readonly violations:
+      | {
+          readonly state: 'not-validated';
+        }
+      | {
+          readonly state: 'listed';
+          readonly total: number;
+          readonly errors: number;
+          readonly inScope: number;
+        };
+    readonly cursor: string | null;
+    readonly delta:
+      | {
+          readonly state: 'not-requested';
+        }
+      | {
+          readonly state: 'fresh';
+          readonly reason: 'base-unavailable';
+        }
+      | {
+          readonly state: 'delta';
+          readonly base: string;
+          readonly effect: 'none' | 'references' | 'metadata' | 'behaviour';
+          readonly held: number;
+          readonly total: number;
+          readonly kept: number;
+          readonly added: number;
+          readonly updated: number;
+          readonly invalidated: number;
+          readonly removed: number;
+        };
     readonly budget: {
       readonly unit: 'record-bytes';
       readonly bytes: {
@@ -3352,6 +3987,7 @@ export type ImpactOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -3505,6 +4141,7 @@ export type ImpactOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -3513,6 +4150,9 @@ export type ImpactOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -3533,6 +4173,59 @@ export type ImpactOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -3610,6 +4303,7 @@ export type CssCapabilitiesOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -3763,6 +4457,7 @@ export type CssCapabilitiesOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -3771,6 +4466,9 @@ export type CssCapabilitiesOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -3791,6 +4489,59 @@ export type CssCapabilitiesOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -3860,6 +4611,7 @@ export type RepairProposeOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -4013,6 +4765,7 @@ export type RepairProposeOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -4021,6 +4774,9 @@ export type RepairProposeOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -4041,6 +4797,59 @@ export type RepairProposeOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -4701,6 +5510,7 @@ export type AuditComputeOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -4854,6 +5664,7 @@ export type AuditComputeOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -4862,6 +5673,9 @@ export type AuditComputeOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -4882,6 +5696,59 @@ export type AuditComputeOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -5015,6 +5882,7 @@ export type MigrationPlanOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -5168,6 +6036,7 @@ export type MigrationPlanOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -5176,6 +6045,9 @@ export type MigrationPlanOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -5196,6 +6068,59 @@ export type MigrationPlanOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -5268,6 +6193,7 @@ export type MeasurementCollectOutput = {
       | 'matches'
       | 'usages'
       | 'context'
+      | 'context-changes'
       | 'usage-sites'
       | 'shared-definition-impact'
       | 'css-capabilities'
@@ -5421,6 +6347,7 @@ export type MeasurementCollectOutput = {
         | {
             readonly kind: 'context-item';
             readonly section:
+              | 'violation'
               | 'contract'
               | 'capability'
               | 'import'
@@ -5429,6 +6356,9 @@ export type MeasurementCollectOutput = {
               | 'example'
               | 'convention';
             readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
               | {
                   readonly entity: number;
                 }
@@ -5449,6 +6379,59 @@ export type MeasurementCollectOutput = {
             readonly selection: {
               readonly class: 'essential' | 'supporting';
               readonly via:
+                | 'diagnostic-input'
+                | 'scope'
+                | 'entity-input'
+                | 'parent'
+                | 'always'
+                | 'file-input'
+                | 'file-usage'
+                | 'objective'
+                | 'of-selected'
+                | 'neighbours';
+            };
+          }
+        | {
+            readonly kind: 'context-change';
+            readonly change: 'added' | 'updated' | 'invalidated';
+            readonly effect: 'references' | 'metadata' | 'behaviour';
+            readonly index: number;
+            readonly base?: number;
+            readonly section:
+              | 'violation'
+              | 'contract'
+              | 'capability'
+              | 'import'
+              | 'verification'
+              | 'guidance'
+              | 'example'
+              | 'convention';
+            readonly subject:
+              | {
+                  readonly diagnostic: number;
+                }
+              | {
+                  readonly entity: number;
+                }
+              | {
+                  readonly step: number;
+                }
+              | {
+                  readonly entity: number;
+                  readonly example: number;
+                }
+              | {
+                  readonly file: number;
+                }
+              | {
+                  readonly file: number;
+                  readonly entity: number;
+                };
+            readonly selection: {
+              readonly class: 'essential' | 'supporting';
+              readonly via:
+                | 'diagnostic-input'
+                | 'scope'
                 | 'entity-input'
                 | 'parent'
                 | 'always'
@@ -5949,6 +6932,10 @@ export type AgentEnvelopeFrame = {
                 readonly line: number;
               };
             }>;
+            readonly diagnostics?: ReadonlyArray<{
+              readonly kind: 'index';
+              readonly index: number;
+            }>;
             readonly entities?: ReadonlyArray<
               | {
                   readonly kind: 'index';
@@ -5969,6 +6956,7 @@ export type AgentEnvelopeFrame = {
             };
           };
           readonly level?: 'summary' | 'contract' | 'examples';
+          readonly since?: string;
           readonly budget: {
             readonly bytes: number;
             readonly items?: number;
@@ -6268,6 +7256,7 @@ export type AgentEnvelopeFrame = {
             | {
                 readonly kind: 'context-item';
                 readonly section:
+                  | 'violation'
                   | 'contract'
                   | 'capability'
                   | 'import'
@@ -6276,6 +7265,9 @@ export type AgentEnvelopeFrame = {
                   | 'example'
                   | 'convention';
                 readonly subject:
+                  | {
+                      readonly diagnostic: number;
+                    }
                   | {
                       readonly entity: number;
                     }
@@ -6296,6 +7288,59 @@ export type AgentEnvelopeFrame = {
                 readonly selection: {
                   readonly class: 'essential' | 'supporting';
                   readonly via:
+                    | 'diagnostic-input'
+                    | 'scope'
+                    | 'entity-input'
+                    | 'parent'
+                    | 'always'
+                    | 'file-input'
+                    | 'file-usage'
+                    | 'objective'
+                    | 'of-selected'
+                    | 'neighbours';
+                };
+              }
+            | {
+                readonly kind: 'context-change';
+                readonly change: 'added' | 'updated' | 'invalidated';
+                readonly effect: 'references' | 'metadata' | 'behaviour';
+                readonly index: number;
+                readonly base?: number;
+                readonly section:
+                  | 'violation'
+                  | 'contract'
+                  | 'capability'
+                  | 'import'
+                  | 'verification'
+                  | 'guidance'
+                  | 'example'
+                  | 'convention';
+                readonly subject:
+                  | {
+                      readonly diagnostic: number;
+                    }
+                  | {
+                      readonly entity: number;
+                    }
+                  | {
+                      readonly step: number;
+                    }
+                  | {
+                      readonly entity: number;
+                      readonly example: number;
+                    }
+                  | {
+                      readonly file: number;
+                    }
+                  | {
+                      readonly file: number;
+                      readonly entity: number;
+                    };
+                readonly selection: {
+                  readonly class: 'essential' | 'supporting';
+                  readonly via:
+                    | 'diagnostic-input'
+                    | 'scope'
                     | 'entity-input'
                     | 'parent'
                     | 'always'
@@ -6506,6 +7551,7 @@ export type AgentEnvelopeFrame = {
       | {
           readonly kind: 'context-item';
           readonly section:
+            | 'violation'
             | 'contract'
             | 'capability'
             | 'import'
@@ -6514,6 +7560,9 @@ export type AgentEnvelopeFrame = {
             | 'example'
             | 'convention';
           readonly subject:
+            | {
+                readonly diagnostic: number;
+              }
             | {
                 readonly entity: number;
               }
@@ -6534,6 +7583,59 @@ export type AgentEnvelopeFrame = {
           readonly selection: {
             readonly class: 'essential' | 'supporting';
             readonly via:
+              | 'diagnostic-input'
+              | 'scope'
+              | 'entity-input'
+              | 'parent'
+              | 'always'
+              | 'file-input'
+              | 'file-usage'
+              | 'objective'
+              | 'of-selected'
+              | 'neighbours';
+          };
+        }
+      | {
+          readonly kind: 'context-change';
+          readonly change: 'added' | 'updated' | 'invalidated';
+          readonly effect: 'references' | 'metadata' | 'behaviour';
+          readonly index: number;
+          readonly base?: number;
+          readonly section:
+            | 'violation'
+            | 'contract'
+            | 'capability'
+            | 'import'
+            | 'verification'
+            | 'guidance'
+            | 'example'
+            | 'convention';
+          readonly subject:
+            | {
+                readonly diagnostic: number;
+              }
+            | {
+                readonly entity: number;
+              }
+            | {
+                readonly step: number;
+              }
+            | {
+                readonly entity: number;
+                readonly example: number;
+              }
+            | {
+                readonly file: number;
+              }
+            | {
+                readonly file: number;
+                readonly entity: number;
+              };
+          readonly selection: {
+            readonly class: 'essential' | 'supporting';
+            readonly via:
+              | 'diagnostic-input'
+              | 'scope'
               | 'entity-input'
               | 'parent'
               | 'always'

@@ -29,7 +29,8 @@ async function recordAt(ctx) {
   if (input.rev == null) throw rejectRequest('missing-revision');
   if (address.kind === 'match') return readMatch(ctx, address);
   if (address.kind === 'usage') return readUsage(ctx, address);
-  if (address.kind === 'context-item') return readContextItem(ctx, address);
+  if (address.kind === 'context-item' || address.kind === 'context-change')
+    return readContextItem(ctx, address);
   if (address.kind === 'entity') {
     const { identities, value } = await hooks.entityRecord(
       input.rev,

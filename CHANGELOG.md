@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Compiler (AG-05.1, #20): `context` version 5 accepts `diagnostics` in a task
+  and returns a `violation` section and `summary.violations`. A violation that
+  does not fit a page is stated by the split outcome, never dropped.
+- Compiler (AG-05.2, #21): `context` accepts `since`, the `summary.cursor` of a
+  context the caller holds, and returns what changed since then. When the owner
+  no longer has that context, the answer is the whole one and says so. The
+  smallest accepted `maxResponseBytes` rises with the new answer.
 - Agent (AG-02.6, #18): the new bin `pandamstyle-agent-mcp` serves the registry
   operations as MCP tools over stdio. Its launch options fix the project, the
   owner mode and the grants; the default is `consult` on an attached owner. The

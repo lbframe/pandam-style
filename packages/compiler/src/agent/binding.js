@@ -15,6 +15,7 @@ import {
 import { createCandidateWorkerJobs } from '../project/candidate/worker-jobs.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
 import { capabilityDenial, mintCapability } from './capabilities.js';
+import { createContextStore } from './context/store.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
 import { createRepairOperations } from './repair/operations.js';
@@ -103,6 +104,9 @@ export async function createAgentBinding({
     repair: createRepairOperations(hooks, () => binding),
     sources,
   });
+  // Contexts are retained for this binding only: another owner of the same
+  // session has its own store and finds nothing here (AG-05.1 §3.15).
+  const contexts = createContextStore();
   const core = createDispatchCore({
     registry,
     limits,
@@ -112,6 +116,7 @@ export async function createAgentBinding({
     kind: 'host',
     hooks,
     candidateScope,
+    contextRetention: (identity) => contexts.bind(key, identity),
     bootstrapOf: () => bootstrap,
   });
 
@@ -140,6 +145,7 @@ export async function createAgentBinding({
     dispatch: core.dispatch,
     dispose() {
       disposed = true;
+      contexts.clear();
       return hooks.disposeCandidateScope(candidateScope);
     },
     // AG-02.1: what the owner bridge needs from its own binding. The paths are

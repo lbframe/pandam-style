@@ -10,6 +10,7 @@ import { queryVocabulary } from '../discovery/query.js';
 import { rejectRequest } from '../handlers/pages.js';
 import { CONTEXT_SECTIONS, CONTEXT_VIAS } from '../schemas.js';
 import { contextImportOf } from './files.js';
+import { violationsInScope } from './violations.js';
 
 const OBJECTIVE_LIMIT = 8;
 const STEPS = ['check', 'diagnostics.affected', 'audit.compute'];
@@ -17,13 +18,18 @@ const INTENT_STEP = new Map([
   ['repair', 1],
   ['audit', 2],
 ]);
-const ESSENTIAL = new Set(['entity-input', 'parent']);
+const ESSENTIAL = new Set([
+  'diagnostic-input',
+  'scope',
+  'entity-input',
+  'parent',
+]);
 const DECLARED = new Set(['guidance', 'example']);
 
 const selectionClass = (via) =>
   ESSENTIAL.has(via) ? 'essential' : 'supporting';
 
-function resolveEntities(projection, selectors) {
+export function resolveEntities(projection, selectors) {
   const resolved = new Set();
   const unresolved = [];
   selectors.forEach((selector, ordinal) => {
@@ -94,7 +100,13 @@ export function contextItem(
   via,
   fileBody,
 ) {
-  const { entity: entityIndex, example: exampleIndex, step, file } = subject;
+  const {
+    diagnostic,
+    entity: entityIndex,
+    example: exampleIndex,
+    step,
+    file,
+  } = subject;
   const record = projection.records[entityIndex];
   const kind =
     record === undefined ? undefined : projection.kindOfAddress(record.entity);
@@ -103,6 +115,17 @@ export function contextItem(
   const declared = DECLARED.has(section);
   let body;
   switch (section) {
+    case 'violation': {
+      const stub = projection.violations?.[diagnostic];
+      if (
+        via === 'diagnostic-input' ||
+        (via === 'scope' &&
+          stub?.severity === 'error' &&
+          stub.file !== undefined)
+      )
+        body = stub;
+      break;
+    }
     case 'contract':
       if (
         entityOnly &&
@@ -175,21 +198,25 @@ export function contextItem(
             ? 'declared'
             : 'enforced',
     binding:
-      section === 'convention' || section === 'import'
+      section === 'violation' ||
+      section === 'convention' ||
+      section === 'import'
         ? 'revision'
         : section === 'verification'
           ? 'build'
           : 'discovery',
     subject:
-      section === 'import'
-        ? { file }
-        : file !== undefined
-          ? { file, entity: entityIndex }
-          : step !== undefined
-            ? { step }
-            : exampleIndex !== undefined
-              ? { entity: entityIndex, example: exampleIndex }
-              : { entity: entityIndex },
+      section === 'violation'
+        ? { diagnostic }
+        : section === 'import'
+          ? { file }
+          : file !== undefined
+            ? { file, entity: entityIndex }
+            : step !== undefined
+              ? { step }
+              : exampleIndex !== undefined
+                ? { entity: entityIndex, example: exampleIndex }
+                : { entity: entityIndex },
     selection: { class: selectionClass(via), via },
     digest: recordInfo(body).sha256,
     body,
@@ -211,9 +238,9 @@ export function buildContext(
   level,
   terms,
   usage,
-  fileIndexes,
+  { indexes: fileIndexes, scope },
+  entities,
 ) {
-  const entities = resolveEntities(projection, task.entities ?? []);
   const selected = new Map(
     entities.indexes.map((index) => [index, 'entity-input']),
   );
@@ -256,6 +283,13 @@ export function buildContext(
       ],
     });
   };
+  const violations = violationsInScope(
+    projection.violations,
+    task.diagnostics ?? [],
+    scope,
+  );
+  for (const [diagnostic, via] of violations)
+    add('violation', { diagnostic }, via);
   const objective = objectiveMatches(projection, terms);
   const objectiveRanks = new Map();
   if (level !== 'summary') {
@@ -313,18 +347,10 @@ export function buildContext(
   ordered.sort((a, b) => compareTuple(a.order, b.order));
   return {
     items: ordered.map(({ item }) => item),
-    task: {
-      ...task,
-      ...(task.entities === undefined ? {} : { entities: entities.selectors }),
-    },
-    inputs: {
-      entities: entities.counts,
-      objective: {
-        terms: terms.length,
-        unmatchedTerms: objective.unmatchedTerms,
-        matches: objective.matches,
-        taken: level === 'summary' ? 0 : objective.entries.length,
-      },
+    objective: {
+      unmatchedTerms: objective.unmatchedTerms,
+      matches: objective.matches,
+      taken: level === 'summary' ? 0 : objective.entries.length,
     },
   };
 }

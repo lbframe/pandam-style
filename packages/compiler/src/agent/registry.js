@@ -1110,7 +1110,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-05.1 #20',
     summary:
-      'Returns revision-bound consumer contracts for explicit entities, observed imports and file usage, and lexical objectives, with exact budgets and explicit essential coverage. Examples can include inferred conventions.',
+      'Returns the violations, consumer contracts, observed imports and file usage of a task at one revision, with exact budgets and explicit essential coverage. With `since`, returns what changed in a context the caller holds, or the whole context when it is no longer retained.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },

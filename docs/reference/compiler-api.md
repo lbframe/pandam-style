@@ -320,7 +320,7 @@ generated artifacts, diagnostics, audit and lifecycle methods. Consult
 `packages/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
 
-On a validated revision, `context` version 4 includes `import` items at
+On a validated revision, `context` version 5 includes `import` items at
 `contract` and `examples` for covered files named by the task. Regions use
 file-level evidence. An item carries the source SHA-256 and the compiler's
 project-root-relative module name when the file imports the generated design
@@ -335,6 +335,32 @@ region inputs returns `unavailable` with reason `no-file-input`. If analysis
 cannot run for supplied selectors, the reason is `usage-unavailable`. With
 analysis available, selectors that all miss yield a `listed` section with
 zero items.
+
+A task can also name `diagnostics` by their index in `check`. The `violation`
+section holds those, and every error located in a file or a line range of the
+task. Each item gives the index, the severity and the page position, and no code
+or message: read the full record with `records.read`, address
+`{ kind: 'diagnostic', index }`. Violations are essential and come first. When
+they do not fit, `essential.state` is `split` and `next` says how to get the
+rest. `summary.violations` counts the diagnostics located in page files over the
+whole revision, and `inScope` those of the task. Diagnostics of the definition
+are only in `check`. Without a validated revision, both report `not-validated`.
+
+The page that ends a context gives its name in `summary.cursor`; earlier pages
+give `null`. Send that cursor as `since`, with the current `rev`, once every page
+and every withheld item of the context is received. The answer is then the list
+`context-changes`, and `summary.delta` counts it. A change is `added`, `updated`,
+`invalidated` (only its indexes moved) or `removed`. To apply a delta, drop each
+held item named by a `base`, place each new `item` at its `index`, and fill the
+free indexes with the remaining held items in order. `effect` is `references`,
+`metadata` or `behaviour`; `none` means that the context is the same. It does not
+report an edit of a token value, which no context contains.
+
+The owner keeps the last 64 contexts of its session, within 1 MiB. When it does
+not have the one that `since` names, `delta` is `fresh` with the reason
+`base-unavailable`, and the answer is the whole context from its first item:
+replace what you hold. A continuation of an older revision is refused with
+`revision-mismatch`; ask again with the current `rev` and the same `since`.
 
 The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile

@@ -116,6 +116,7 @@ export function createDispatchCore({
   hooks = null,
   bootstrapOf = () => null,
   candidateScope = null,
+  contextRetention = null,
   beforeExecute = null,
   workspace = null,
   missingGrantOf = missingGrant,
@@ -422,7 +423,11 @@ export function createDispatchCore({
         repairCheck:
           entry.name === 'candidate.check' ? repairChecks.get(request) : null,
         budget: { remaining: maxResponseBytes - viewLimits.frameMax },
-        binding: { bootstrapFailure: () => bootstrap, candidateScope },
+        binding: {
+          bootstrapFailure: () => bootstrap,
+          candidateScope,
+          contextRetention,
+        },
         grants: grantsOf(capability, key),
         limitsOf: (name) => own(views, name),
         vocabularies: VOCABULARIES,

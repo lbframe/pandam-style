@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { compiler, request } = require('./agent-helpers');
 
-async function openDiscoveryFixture(definition, sources) {
+async function openDiscoveryFixture(definition, sources, sessionOptions = {}) {
   const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-discovery-'));
   const src = path.join(rootDir, 'src');
   const write = (file, content) => {
@@ -45,6 +45,7 @@ async function openDiscoveryFixture(definition, sources) {
       roots: [src],
       outDir: path.join(rootDir, 'generated'),
       definition,
+      ...sessionOptions,
     });
     const binding = await compiler.createAgentBinding({
       session,
@@ -55,6 +56,7 @@ async function openDiscoveryFixture(definition, sources) {
       rootDir,
       write,
       session,
+      binding,
       close,
       dispatch(operation, input, extra) {
         return binding.dispatch(request(operation, input, extra), {
