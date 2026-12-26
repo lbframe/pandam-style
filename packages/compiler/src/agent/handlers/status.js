@@ -20,6 +20,7 @@ export async function sessionStatus(ctx) {
       validity: value.validity,
       candidate: value.candidate,
       owner: ctx.binding.owner,
+      hostFailure: ctx.binding.hostFailure(),
     },
   };
 }

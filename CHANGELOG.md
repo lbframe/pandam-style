@@ -21,6 +21,25 @@
 - Documentation (AG-13.2, #32): `docs/reference/compiler-api.md` gives the
   replacement of each removed surface. The issue forms ask for package versions,
   the host tuple, the operation, the envelope and the revision.
+- Compiler, **breaking** (AG-13.2, #32): the raw SDK rejects a wrong argument, a
+  wrong configuration and an unusable output directory with a `PmsError`. The new
+  codes are `PMS_INVALID_CONFIG`, `PMS_INVALID_REQUEST` and `PMS_INVALID_OUTPUT`. The
+  sites that threw a `TypeError` no longer do. A failed `initialize()` keeps its
+  diagnostics on later calls, in place of `PMS_SESSION_CLOSED`. A configuration
+  change that `applyChanges()` refuses no longer opens a revision. See
+  [the migration notes](docs/reference/compiler-api.md#migration-from-alpha-1).
+- Next, **breaking** (AG-13.2, #32): a failure of `pandamstyle-next` is a JSON record,
+  in the file of the new option `--record-file` or on stderr, with the statuses 40 to
+  43 in place of 1. The refusals of `withPandamStyle` and the settlement failures of
+  the webpack host are `PmsError`s with a rule and a context.
+- Vite (AG-13.2, #32): a watcher refresh that failed is `hostFailure` in
+  `session.status`. The resync after a watcher error works again: it called a function
+  that did not exist, after it had published.
+- Compiler (AG-07.1, #23): the candidate operations, `repair.simulate`,
+  `extend.check` and `migration.plan` run on Node 22.15 and later 22.x, 24.x and
+  26.x. Before, they ran on Node 22.22.0 only. Each worker proves the behavior of
+  Node's loader hooks before it loads the compiler. A version that fails the
+  proof answers `loader-hooks-unavailable`.
 - Agent (AG-11.2, #31): `@pandamstyle/agent` ships the PandamStyle skill, the eight
   task guides and the reference pages, at the version of the compiler that it
   pins. The README names `skills/pandamstyle/SKILL.md` as the entry point, and the

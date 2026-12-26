@@ -439,6 +439,7 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
           'packages/next/test/semantic-dev/protocol.test.mjs',
           'packages/next/test/semantic-dev/loader.test.mjs',
           'packages/next/test/semantic-dev/source-map.test.mjs',
+          'packages/next/test/semantic-dev/host-errors.test.mjs',
         ],
         `native-host-${label}`,
       );

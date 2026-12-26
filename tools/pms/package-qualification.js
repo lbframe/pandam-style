@@ -130,7 +130,7 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/next'),
     slug: 'next',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|host-error|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
       'src/index.js',
@@ -138,6 +138,7 @@ const EXPECTED = {
       'src/react-compiler-contract.js',
       'src/adapter.js',
       'src/agent-options.js',
+      'src/host-error.js',
       'src/loader.cjs',
       'src/cli.js',
       'src/coordinator.js',
@@ -814,7 +815,10 @@ const BARE_COMMANDS = {
   'pandamstyle-agent': { status: 20, output: /"outcome":"invalid-input"/ },
   // Its input ends at once, which stops the server without an answer.
   'pandamstyle-agent-mcp': { status: 0, output: /^$/ },
-  'pandamstyle-next': { status: 1, output: /^PMS_UNSUPPORTED_FEATURE: / },
+  'pandamstyle-next': {
+    status: 40,
+    output: /^\{.*"code":"PMS_UNSUPPORTED_FEATURE"/,
+  },
 };
 
 /** One MCP tool call through the installed server, on the given Node. */
@@ -1371,7 +1375,7 @@ assert.deepEqual(hostArguments, {
   release: [{}],
   stats: [],
 });
-assert.throws(() => createHostBridge({}), TypeError);
+assert.throws(() => createHostBridge({}), (error) => error.diagnostics?.[0].code === 'PMS_INVALID_REQUEST');
 
 const outDir = path.join(root, 'generated');
 const canonical = ['design.js', 'design.d.ts', 'manifest.json', 'styles.css', 'artifacts.json'];

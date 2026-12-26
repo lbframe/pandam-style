@@ -111,6 +111,7 @@ function checkOptions({
   applySources,
   definitionFile,
   onCheckEvidence,
+  hostFailure,
 }) {
   if (session == null || typeof session !== 'object')
     throw new TypeError('startOwnerBridge() requires a ProjectSession.');
@@ -142,6 +143,8 @@ function checkOptions({
     );
   if (onCheckEvidence !== undefined && typeof onCheckEvidence !== 'function')
     throw new TypeError('startOwnerBridge() onCheckEvidence is a function.');
+  if (hostFailure !== undefined && typeof hostFailure !== 'function')
+    throw new TypeError('startOwnerBridge() hostFailure is a function.');
 }
 
 /**
@@ -178,6 +181,7 @@ async function start(
     definitionFile,
     checks,
     onCheckEvidence,
+    hostFailure,
   } = {},
   registration,
 ) {
@@ -189,6 +193,7 @@ async function start(
     applySources,
     definitionFile,
     onCheckEvidence,
+    hostFailure,
   });
   if (!anchoringAvailable())
     return { started: false, reason: 'anchoring-unavailable' };
@@ -202,6 +207,7 @@ async function start(
     definitionFile,
     checks,
     onCheckEvidence,
+    hostFailure,
     owner: { kind: 'attached', host },
   });
   const status = await binding.dispatch(

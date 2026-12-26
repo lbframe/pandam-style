@@ -10,13 +10,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import * as nodeModule from 'node:module';
 import { Worker } from 'node:worker_threads';
 import {
   encodeCandidateData,
   hashCandidateBytes,
 } from '../../src/project/candidate/identity.js';
 import { createCandidateReadSet } from '../../src/project/candidate/read-set.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 import {
   createCandidateWorkerJobs,
   verifyEvidenceInWorker,
@@ -220,8 +220,7 @@ test('the evidence seal refuses ambient fs calls, including existing ESM views',
   }
 });
 
-const loaderTest =
-  typeof nodeModule.registerHooks === 'function' ? test : test.skip;
+const loaderTest = hasLoaderHooks() ? test : test.skip;
 loaderTest(
   'the sealed loader catches optional resolution changes and bytes on the loaded path',
   async () => {

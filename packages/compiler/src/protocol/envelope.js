@@ -249,6 +249,10 @@ export function classifyError(error, { stage = 'execution' } = {}) {
         };
       case Codes.SESSION_CLOSED:
         return { ...base, outcome: 'stale-revision', reason: 'session-closed' };
+      case Codes.INVALID_REQUEST:
+        // The SDK refused an argument that the agent layer built itself. No
+        // request can correct it.
+        break;
       case Codes.UNSAFE_AUDIT_PATH:
         // AG-01.2 §3.5: the specific reason stays in the diagnostic context.
         if (reason === 'anchoring-unavailable')

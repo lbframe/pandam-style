@@ -44,7 +44,7 @@ function refusal(option, reason, admitted) {
       option == null
         ? '`engineOptions` must be an object.'
         : `Engine option ${option} is refused: ${reason}.`,
-    context: { option, reason, admitted },
+    context: { reason, field: 'engineOptions', option, admitted },
   });
 }
 

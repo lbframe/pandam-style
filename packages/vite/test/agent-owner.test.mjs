@@ -252,6 +252,10 @@ function wrapViteAgentEntry(
   });
 }
 
+// The watcher of Vite drops a change of a path that comes less than 50 ms after
+// the change before, so a file that was just saved is not saved again at once.
+const watcherReady = () => delay(200);
+
 async function until(predicate, describeTimeout) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
@@ -2010,5 +2014,152 @@ server: { host: '127.0.0.1', port: 0, ws: false } };`,
       await replacement.close();
     }
     await idle(f);
+  },
+);
+
+// AG-13.2: a refresh that fails outside a request has no caller. The attached
+// agent reads it as state; a line of the terminal is not its only trace.
+test(
+  'a failed watcher refresh is a coded state that an attached agent reads',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const lines = [];
+    const quiet = () => {};
+    f.config.customLogger = {
+      hasWarned: false,
+      info: quiet,
+      warn: quiet,
+      warnOnce: quiet,
+      clearScreen: quiet,
+      hasErrorLogged: () => false,
+      error: (line) => lines.push(line),
+    };
+    const server = await createServer(f.config);
+    try {
+      await server.listen();
+      await cssRevision(server);
+      await f.attach();
+      const hostFailure = async () => {
+        const response = await f.request('session.status', {});
+        assert.equal(response.outcome, 'success');
+        return response.result.hostFailure;
+      };
+      assert.equal(await hostFailure(), null);
+      const saved = path.join(f.directory, 'saved');
+      const breakOutput = async () => {
+        await fs.rename(f.outDir, saved);
+        await fs.writeFile(f.outDir, '');
+      };
+      const repairOutput = async () => {
+        await fs.rm(f.outDir);
+        await fs.rename(saved, f.outDir);
+      };
+      const record = (reason) => ({
+        code: 'PMS_WATCHER_UNAVAILABLE',
+        rule: 'vite.watcher-refresh',
+        reason,
+        causeCode: 'PMS_INVALID_OUTPUT',
+      });
+
+      await breakOutput();
+      const added = path.join(f.root, 'src/added.js');
+      await fs.writeFile(added, 'export const added = 1;\n');
+      server.watcher.emit('add', added);
+      assert.deepEqual(await until(hostFailure), record('refresh-failed'));
+
+      server.watcher.emit('error', new Error('SECRET watcher text'));
+      assert.deepEqual(
+        await until(async () => {
+          const value = await hostFailure();
+          return value?.reason === 'resync-failed' && value;
+        }),
+        record('resync-failed'),
+      );
+      // Each line of the log is that record, and quotes no text or path. The
+      // system may report the new file a second time.
+      assert.deepEqual(
+        [...new Set(lines)].map((line) => JSON.parse(line)),
+        ['refresh-failed', 'resync-failed'].map((reason) => ({
+          pandamstyle: 'watcher',
+          code: 'PMS_WATCHER_UNAVAILABLE',
+          reason,
+          causeCode: 'PMS_INVALID_OUTPUT',
+        })),
+      );
+
+      // A file that is taken later does not answer for the lost events.
+      await repairOutput();
+      const before = await cssRevision(server);
+      await watcherReady();
+      await fs.writeFile(added, 'export const added = 2;\n');
+      await until(
+        async () =>
+          (await cssRevision(server)).revisionId !== before.revisionId,
+      );
+      assert.equal((await hostFailure()).reason, 'resync-failed');
+      server.watcher.emit('error', new Error('again'));
+      await until(async () => (await hostFailure()) === null);
+
+      // A saved page that is taken, but not published.
+      await breakOutput();
+      await fs.writeFile(f.file, source + '\n// saved\n');
+      assert.deepEqual(await until(hostFailure), record('refresh-failed'));
+      // The next publication holds that page too.
+      await repairOutput();
+      await watcherReady();
+      await fs.writeFile(added, 'export const added = 3;\n');
+      await until(async () => (await hostFailure()) === null);
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+test(
+  'a definition that does not load stays a host failure until it is taken',
+  linux,
+  async (t) => {
+    const f = await fixture(t, { definition: 'definition.mjs' });
+    const file = path.join(f.root, 'definition.mjs');
+    const text = `export default ${JSON.stringify(definition)};\n`;
+    await fs.writeFile(file, text);
+    const server = await createServer(f.config);
+    try {
+      await server.listen();
+      const before = await cssRevision(server);
+      await f.attach();
+      const status = async () => {
+        const response = await f.request('session.status', {});
+        assert.equal(response.outcome, 'success');
+        return response.result;
+      };
+      assert.equal((await status()).hostFailure, null);
+
+      await fs.writeFile(file, 'export default { SECRET');
+      const failed = await until(async () => {
+        const result = await status();
+        return result.hostFailure && result;
+      });
+      assert.deepEqual(
+        [failed.hostFailure.code, failed.hostFailure.reason],
+        ['PMS_WATCHER_UNAVAILABLE', 'refresh-failed'],
+      );
+      assert(!JSON.stringify(failed).includes('SECRET'));
+
+      // A page and a full resync do not load the definition.
+      await fs.writeFile(f.file, source + '\n// saved\n');
+      await until(
+        async () =>
+          (await cssRevision(server)).revisionId !== before.revisionId,
+      );
+      assert.notEqual((await status()).hostFailure, null);
+
+      await watcherReady();
+      await fs.writeFile(file, text + '// corrected\n');
+      await until(async () => (await status()).hostFailure === null);
+    } finally {
+      await server.close();
+    }
   },
 );

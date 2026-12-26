@@ -8,15 +8,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unsupported } from './host-error.js';
 import transport from './transport-client.cjs';
 
 const loader = fileURLToPath(
   new URL('./turbopack-loader.cjs', import.meta.url),
 );
 const observers = new Map();
-const unsupported = (message) =>
-  transport.transportError('PMS_UNSUPPORTED_FEATURE', message);
 
+/** The Turbopack configuration, or a refusal that the command can read. */
 export async function configureTurbopack(options, config, phase) {
   const command =
     phase === 'phase-development-server'
@@ -27,6 +27,7 @@ export async function configureTurbopack(options, config, phase) {
   if (options.publicationMode === 'semantic-dev' && command !== 'dev')
     throw unsupported(
       'semantic-dev is development-only; production requires the separately qualified strict mode.',
+      { option: 'publicationMode', command },
     );
   if (
     phase === 'phase-production-server' &&
@@ -39,21 +40,25 @@ export async function configureTurbopack(options, config, phase) {
   )
     throw unsupported(
       'This Turbopack phase/publicationMode combination is not qualified.',
+      { option: 'publicationMode', phase },
     );
   const credentialFile = process.env.PMS_NEXT_COORDINATOR_FILE;
   if (!credentialFile)
     throw unsupported(
       `Run pandamstyle-next ${command} --turbopack so workers share the one coordinator.`,
+      { reason: 'no-coordinator', command },
     );
   const connection = transport.readConnection(credentialFile);
   const root = fs.realpathSync.native(process.cwd());
   if (connection.root !== root || connection.command !== command)
     throw unsupported(
       'The public CLI and Next config project/command disagree.',
+      { reason: 'coordinator-mismatch', command },
     );
   if (config.webpack != null)
     throw unsupported(
       'Custom webpack configuration cannot supply transforms to this explicit Turbopack host.',
+      { option: 'webpack' },
     );
   if (
     config.turbopack?.rules != null &&
@@ -61,6 +66,7 @@ export async function configureTurbopack(options, config, phase) {
   )
     throw unsupported(
       'Composition with additional Turbopack loaders needs original-source ordering qualification.',
+      { option: 'turbopack.rules' },
     );
   if (
     config.turbopack?.root != null &&
@@ -68,6 +74,7 @@ export async function configureTurbopack(options, config, phase) {
   )
     throw unsupported(
       'The qualified Turbopack root must equal the supervised consumer directory.',
+      { option: 'turbopack.root' },
     );
   const { onEvent, ...plainOptions } = options;
   const description = await transport.request(credentialFile, 'register', {

@@ -10,7 +10,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { Worker } from 'node:worker_threads';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
-import { COMPILER_GRAPH_NODE } from '../../src/project/candidate/compiler-graph.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 import { prepareCandidateChanges } from '../../src/project/candidate/base.js';
 import { logicalCandidateDiagnostics } from '../../src/project/candidate/diagnostics.js';
 import { decodeCandidateData } from '../../src/project/candidate/identity.js';
@@ -22,8 +22,7 @@ const support = path.resolve(__dirname, '../../../../.pms-test-support');
 const entry = path.join(support, 'candidate-target-data-entry.mjs');
 const worker = path.join(support, 'candidate-compiler-load-worker.mjs');
 const file = 'src/business-data.ts';
-const qualifiedTest =
-  process.version === COMPILER_GRAPH_NODE ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 
 async function openTargetProject() {
   const previous = process.env.BROWSERSLIST;

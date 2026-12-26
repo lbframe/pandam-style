@@ -254,6 +254,12 @@ separate CI groups or one after the other in a local run:
   them as a warning, and `next-qualification/report.json` lists them under
   `turbopack.experimental`.
 
+The Node 24 and Node 26 lanes also run
+[`pms/qualify-candidates.js`](pms/qualify-candidates.js) with their own runtime:
+the loader proof, one candidate and one simulated repair. This check is required
+in both lanes, and a skipped test fails it. Its result is `candidates` in the
+lane report.
+
 A lane whose runtime does not start, or that runs no row, is not a result: its
 part fails, for the experimental lane too, and the join refuses it.
 

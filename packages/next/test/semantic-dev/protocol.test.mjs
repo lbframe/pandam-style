@@ -1138,8 +1138,8 @@ test('CLI refuses unsupported command/flag shapes before resolving Next or creat
     await assert.rejects(
       execute(process.execPath, [cli, ...args], { cwd: root, timeout: 5000 }),
       (error) => {
-        assert.equal(error.code, 1);
-        assert.match(error.stderr, /PMS_UNSUPPORTED_FEATURE/);
+        assert.equal(error.code, 40);
+        assert.equal(JSON.parse(error.stderr).code, 'PMS_UNSUPPORTED_FEATURE');
         assert.doesNotMatch(
           error.stderr,
           /Cannot find module|ERR_MODULE_NOT_FOUND/,

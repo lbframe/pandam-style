@@ -237,14 +237,14 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: 6cbb758d2ade5d99298ac437dcfd6ed0df6e16c72dea43ab8f7137de3b5bcf8c
+        sha256: c8425b47ba90e5416cf3dbff4f540d99eaa2c2a159010d33a9ed5e6ff4e77efa
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 4d669738e732815862460dc609979f0a94abd1a685173739a2a98d4a6f8af98f
+        sha256: 1aebfb93217e58c66c427a27a41d54843ed016f7bb37a15de791e3017d8bcbc9
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -398,7 +398,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 920fc009cf091b2c39c7239ba02d994ce1836d6da8a2ad179efe8dac9bab3b79
+        sha256: 7695afeece189758aefb1146958ac1d7173d05e7676b9f355040609a95e61346
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: 5b8b443b202a6ea77916c1116c284ffbac44aabebb0fad8a6227e7a3f8724c1a
+        sha256: 2c03060b263fd89f4a1badb06593935f0f827accf5ffce53bb1b0065c113f7a8
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented

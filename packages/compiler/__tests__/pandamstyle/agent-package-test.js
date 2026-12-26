@@ -13,6 +13,9 @@ const os = require('os');
 const path = require('path');
 const { buildSync } = require('esbuild');
 const { assertAgentTransport } = require('./agent-transport-source.cjs');
+const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
 
 const COMPILER = path.resolve(__dirname, '../..');
 const REPO = path.resolve(COMPILER, '../..');
@@ -332,7 +335,7 @@ async function assertCandidateRebind(session) {
   });
 }
 
-if (process.version === 'v22.22.0') {
+if (${hasLoaderHooks()}) {
   const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
   try {
     await session.initialize();

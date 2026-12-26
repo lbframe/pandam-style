@@ -31,6 +31,7 @@ for (const args of [
     'packages/next/test/semantic-dev/loader.test.mjs',
     'packages/next/test/semantic-dev/source-map.test.mjs',
     'packages/next/test/semantic-dev/removed-options.test.mjs',
+    'packages/next/test/semantic-dev/host-errors.test.mjs',
     'packages/next/test/phase-13-react-compiler-qualification.test.mjs',
     'packages/vite/test/dx-runtime.test.mjs',
     'packages/vite/test/rename-pairing.test.mjs',

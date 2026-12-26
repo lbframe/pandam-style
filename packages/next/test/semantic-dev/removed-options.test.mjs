@@ -30,7 +30,7 @@ for (const [backend, publicationMode] of [
         assert.equal(error.diagnostics.length, 1);
         const [diagnostic] = error.diagnostics;
         assert.equal(diagnostic.code, 'PMS_UNSUPPORTED_FEATURE');
-        assert.equal(diagnostic.rule, 'next.configuration');
+        assert.equal(diagnostic.rule, 'next.host-contract');
         assert.deepEqual(diagnostic.context, {
           option: 'onDiagnostics',
           replacement: 'check',

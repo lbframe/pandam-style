@@ -37,6 +37,10 @@ const DEV_GRANTS = [
   'run-checks',
 ];
 const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
+// Open events that name no source file: a save of the definition, and whatever
+// the watcher lost with an error of its own.
+const DEFINITION_EVENT = Symbol('definition');
+const WATCHER_EVENTS = Symbol('watcher');
 // A declared check reads the accepted publication of the current revision only.
 const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
 
@@ -119,6 +123,12 @@ function firstDiagnosticCode(error) {
     ? error.diagnostics.find((item) => typeof item?.code === 'string')?.code
     : error?.code;
 }
+
+/** The code of an expected failure, or `null` for a fault. */
+const publicCode = (error) => {
+  const code = firstDiagnosticCode(error);
+  return typeof code === 'string' && code.startsWith('PMS_') ? code : null;
+};
 
 function adapterError(code, message, rule, context = {}, source = null) {
   const diagnostic = {
@@ -417,10 +427,18 @@ export function pandamstyle(options = {}) {
     });
     revision = accepted.revision;
     generatedArtifacts = null;
+    eventsTaken([
+      ...(transaction.changed ?? []),
+      ...(transaction.added ?? []),
+      ...(transaction.removed ?? []),
+      ...(transaction.renamed ?? []).flatMap(({ from, to }) => [from, to]),
+      ...(transaction.definition === undefined ? [] : [DEFINITION_EVENT]),
+    ]);
 
     const result = await owner.session.validate(accepted.revision);
     if (!result.ok) {
       invalidateFiles([...transformedArtifacts.keys()]);
+      refreshSucceeded();
       return { result, ok: false, revision: result.revision };
     }
 
@@ -452,6 +470,7 @@ export function pandamstyle(options = {}) {
       }
     }
     await publishCssForRevision(result.revision);
+    refreshSucceeded();
     return {
       result,
       ok: true,
@@ -620,9 +639,13 @@ export function pandamstyle(options = {}) {
     const removed = [...pendingRemoved];
     pendingAdded = new Set();
     pendingRemoved = new Set();
+    eventsReceived([...added, ...removed]);
     const outcome = await enqueue(async () => {
       for (const file of [...added]) {
-        if (await alreadyApplied(file)) added.splice(added.indexOf(file), 1);
+        if (await alreadyApplied(file)) {
+          added.splice(added.indexOf(file), 1);
+          eventsTaken([file]);
+        }
       }
       if (added.length === 0 && removed.length === 0) return null;
       const current = await currentState();
@@ -734,9 +757,7 @@ export function pandamstyle(options = {}) {
     pendingTimer = setTimeout(() => {
       pendingTimer = null;
       pendingFilesystemOperation = applyPendingFilesystemChanges().catch(
-        (error) => {
-          server?.config?.logger?.error(error?.stack ?? String(error));
-        },
+        (error) => refreshFailed(record, 'refresh-failed', error),
       );
     }, 300);
   }
@@ -837,6 +858,43 @@ export function pandamstyle(options = {}) {
           .map((directory) => path.resolve(root, directory)),
       ),
     ];
+  }
+
+  // The file events that no revision holds yet. A failed refresh leaves its own
+  // here until the file is taken, by a later event or by a full resync.
+  function eventsReceived(files) {
+    for (const file of files) owner?.openEvents.add(file);
+  }
+
+  function eventsTaken(files) {
+    for (const file of files) owner?.openEvents.delete(file);
+  }
+
+  function refreshSucceeded() {
+    if (owner?.openEvents.size === 0) owner.hostFailure = null;
+  }
+
+  // A refresh that failed outside a request has no caller to throw to. An
+  // attached agent reads the record in `session.status`. It stays until a
+  // refresh succeeds with no file event left open.
+  function refreshFailed(record, reason, error) {
+    if (record == null || record !== owner || record.closeRequested) return;
+    // Only a full resync answers for the events that the watcher lost.
+    if (record.openEvents.has(WATCHER_EVENTS)) reason = 'resync-failed';
+    const { code } = (record.hostFailure = Object.freeze({
+      code: Codes.WATCHER_UNAVAILABLE,
+      rule: 'vite.watcher-refresh',
+      reason,
+      causeCode: publicCode(error),
+    }));
+    config.logger.error(
+      JSON.stringify({
+        pandamstyle: 'watcher',
+        code,
+        reason,
+        causeCode: record.hostFailure.causeCode,
+      }),
+    );
   }
 
   function repairNotice(detail) {
@@ -961,6 +1019,7 @@ export function pandamstyle(options = {}) {
                 host: 'vite',
                 grants: bridgeGrants(),
                 watchRoots: watchRoots(),
+                hostFailure: () => record.hostFailure,
                 ...(bridgeGrants().includes('mutate-sources')
                   ? { applySources }
                   : {}),
@@ -1066,8 +1125,10 @@ export function pandamstyle(options = {}) {
   async function handleUpdate(ctx) {
     const file = canonicalFile(path.resolve(ctx.file));
     if (definitionPath != null && file === definitionPath) {
+      eventsReceived([DEFINITION_EVENT]);
       await enqueue(async () => {
-        if (!(await definitionAlreadyApplied())) await applyDefinitionChange();
+        if (await definitionAlreadyApplied()) eventsTaken([DEFINITION_EVENT]);
+        else await applyDefinitionChange();
       });
       return [];
     }
@@ -1080,8 +1141,9 @@ export function pandamstyle(options = {}) {
     ) {
       return undefined;
     }
-    await settlePendingFilesystemChanges();
     const fileRelative = path.relative(root, file).split(path.sep).join('/');
+    eventsReceived([fileRelative]);
+    await settlePendingFilesystemChanges();
     const source = await ctx.read();
     const filesystemSource = await fsp.readFile(file, 'utf8').catch(() => null);
     const sourceOverlays =
@@ -1100,7 +1162,10 @@ export function pandamstyle(options = {}) {
           }),
     );
     // repair.apply invalidated its modules and reloaded the page.
-    if (outcome == null) return [];
+    if (outcome == null) {
+      eventsTaken([fileRelative]);
+      return [];
+    }
     if (!outcome.ok) {
       // No current artifact exists for a rejected semantic revision. Clear
       // cached transforms so a subsequent host read must cross that barrier.
@@ -1277,6 +1342,8 @@ export function pandamstyle(options = {}) {
         closeRequested: false,
         closePromise: null,
         closeWatcher: null,
+        openEvents: new Set(),
+        hostFailure: null,
         postConfigure: false,
         clientStarted: false,
         startCheck: null,
@@ -1423,9 +1490,12 @@ export function pandamstyle(options = {}) {
 
       const onAdd = (file) => queueFilesystemEvent('add', file);
       const onUnlink = (file) => queueFilesystemEvent('unlink', file);
-      const onWatcherError = (error) => {
+      const onWatcherError = () => {
+        record.openEvents.add(WATCHER_EVENTS);
         void afterCommit(record, () =>
           enqueue(async () => {
+            // An earlier resync may have ended since this error.
+            record.openEvents.add(WATCHER_EVENTS);
             const current = await currentState();
             const accepted = await owner.session.applyChanges({
               baseRevision: current.revision,
@@ -1437,19 +1507,24 @@ export function pandamstyle(options = {}) {
               forceFullDiscovery: true,
             });
             const result = await owner.session.validate(accepted.revision);
+            // Every file was read again, whatever the verdict on them. Only a
+            // save of the definition loads the definition.
+            for (const event of record.openEvents)
+              if (typeof event === 'string') record.openEvents.delete(event);
             if (!result.ok) {
+              eventsTaken([WATCHER_EVENTS]);
+              refreshSucceeded();
               return;
             }
             await owner.session.compile(result.revision);
             await publishCssForRevision(result.revision);
-            invalidateProjectModules();
+            eventsTaken([WATCHER_EVENTS]);
+            refreshSucceeded();
+            invalidateGeneratedDesignSystem();
+            invalidateFiles([...transformedArtifacts.keys()]);
             emitReload();
           }),
-        ).catch((failure) => {
-          devServer.config.logger.error(
-            `PandamStyle watcher resync failed after ${String(error)}: ${failure?.stack ?? String(failure)}`,
-          );
-        });
+        ).catch((error) => refreshFailed(record, 'resync-failed', error));
       };
       devServer.watcher.on('add', onAdd);
       devServer.watcher.on('unlink', onUnlink);
@@ -1528,7 +1603,14 @@ export function pandamstyle(options = {}) {
     },
 
     async handleHotUpdate(ctx) {
-      return afterCommit(owner, () => handleUpdate(ctx));
+      const record = owner;
+      try {
+        return await afterCommit(record, () => handleUpdate(ctx));
+      } catch (error) {
+        // Vite shows the error to the page only.
+        refreshFailed(record, 'refresh-failed', error);
+        throw error;
+      }
     },
 
     transformIndexHtml: {

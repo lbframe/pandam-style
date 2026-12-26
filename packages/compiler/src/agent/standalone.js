@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url';
 import { types } from 'node:util';
 import { createProjectSession, refusedEngineOption } from '../api/project.js';
 import { AgentCodes, AgentError } from '../protocol/envelope.js';
+import { PmsError } from '../protocol/diagnostics.js';
 import { createAgentBinding } from './binding.js';
 import { canonicalPath, isInside } from './bridge/runtime-dir.js';
 
@@ -42,6 +43,16 @@ const STANDARD_ERROR_NAMES = new Set([
 /** The parts of a standalone configuration, named in a failure's context. */
 export const CONFIG_PARTS = Object.freeze(['config', 'definition']);
 
+/** The refusal of a `PmsError`: ids, and the field in the form it reports. */
+function causeOf({ diagnostics: [{ code, rule, context }] }) {
+  return {
+    code,
+    rule,
+    reason: context.reason ?? null,
+    field: context.field ?? null,
+  };
+}
+
 /**
  * A configuration failure (§3.7 of AG-01.1: `stage: bootstrap`). Only closed
  * ids reach the envelope: the part that failed and, for a thrown value, its
@@ -67,6 +78,10 @@ function configError(outcome, reason, part, thrown) {
             errorClass: STANDARD_ERROR_NAMES.has(thrown?.name)
               ? thrown.name
               : 'Error',
+            // The session's own refusal. What the config throws stays unread.
+            ...(reason === 'config-invalid' && thrown instanceof PmsError
+              ? { cause: causeOf(thrown) }
+              : {}),
           }),
     },
   });

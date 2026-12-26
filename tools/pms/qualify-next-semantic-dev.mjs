@@ -110,6 +110,10 @@ export function laneNotRun({ node, runtimeNode, matrix, error }) {
   return null;
 }
 
+/** A lane on another Node than the orchestrator proves its candidates. */
+export const candidatesPass = ({ node, candidates }) =>
+  node === '22.22.0' || candidates?.pass === true;
+
 export const sha256 = (bytes) =>
   createHash('sha256').update(bytes).digest('hex');
 
@@ -5830,6 +5834,11 @@ export async function main(arguments_ = process.argv.slice(2)) {
       run.report.tarballs = tarballs;
       oracle.report.packedPackages = report.packages;
       oracle.report.tarballs = tarballs;
+      // The compiler group runs these suites on the Node of the orchestrator.
+      if (node !== '22.22.0') {
+        const { qualifyCandidates } = await import('./qualify-candidates.js');
+        laneReport.candidates = await qualifyCandidates(run, repo, runtime);
+      }
       const { qualifyTurbopackAgent } = await import(
         './qualify-next-turbopack-agent.mjs'
       );
@@ -5908,6 +5917,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
         laneReport.matrix.pass &&
         laneReport.strictProduction.pass &&
         laneReport.turbopackAgent.pass &&
+        candidatesPass(laneReport) &&
         !laneReport.error &&
         !laneReport.cleanupError &&
         !laneReport.captureError;
@@ -5955,7 +5965,9 @@ export async function main(arguments_ = process.argv.slice(2)) {
     report.notRun.length === 0 &&
     report.matrix.pass &&
     report.strictProduction.pass &&
-    report.lanes.every((lane) => lane.pass);
+    report.lanes.every((lane) => lane.pass) &&
+    // The packages accept Node 26, so its candidates are required.
+    report.experimentalCompatibility.lanes.every(candidatesPass);
   report.finishedAt = new Date().toISOString();
   await save();
   const inventory = await fileInventory(output);
