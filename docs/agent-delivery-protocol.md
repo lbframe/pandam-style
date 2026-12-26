@@ -37,33 +37,46 @@ class, and the absence of a severity and exit contract.
 
 ## Review
 
-5. **Review contract.**
+5. **Review contract.** Decided by the project owner on 2026-12-26.
    - The reviewer judges against the issue's acceptance criteria and
-     constraints.
-   - `block` is reserved for:
-     - a violated acceptance criterion or constraint;
-     - a privacy violation;
-     - a false proof in an oracle or check the issue requires: a false
-       acceptance, or a false rejection of idiomatic code.
-   - Every other finding is `follow-up` and is filed as an issue.
-   - The reviewer generalizes each finding to its class and lists the other
+     constraints, and demonstrates each finding with a command or a cited line.
+   - Each finding has two scores from 1 to 10: frequency, how often it would
+     really happen, and severity, how bad it is when it happens. The report
+     states both and their product.
+   - `block` needs all three: the defect is demonstrated, this change introduces
+     it, and the product is 5 or more.
+   - Every other finding is an issue, and this change leaves that code as it is.
+   - A severity of 8 or more (privacy, security, data loss, money, production)
+     always reaches 5, even when it is rare. When this change did not introduce
+     the defect, it gets its own issue and its own fix, and that fix is always
+     made.
+   - Neither the reviewer nor the author works on rare or future cases that
+     nobody asked about.
+   - For a blocking finding, the reviewer names its class and lists the other
      instances found.
-6. **Round limit.**
-   - At most two full review rounds, then one bounded verification of the
-     specific fixes.
-   - In the bounded verification, a regression introduced by the fix diff
-     itself is `block`.
-   - The orchestrator decides residual non-blocking findings.
-   - A `block` finding that survives the bounded verification can be accepted
-     as a residual risk only by the user, or by an orchestrator the user has
-     explicitly delegated that decision to. It is never turned into a follow-up
-     issue without that authority.
+6. **Round limit.** At most two reviews.
+   - The first review is full.
+   - The second one answers "fixed" or "not fixed" for each blocking finding,
+     and says what the fixes broke. Such a break blocks when it meets rule 5.
+     Any other new observation becomes an issue and never blocks.
+   - There is no third review, and another reviewer or model does not reset the
+     count. A finding that is still not fixed is corrected by the author and
+     checked by the orchestrator, or the pull request is parked with the reason.
+   - A blocking finding that stays uncorrected can be accepted as a residual
+     risk only by the user. Below severity 8, an orchestrator the user has
+     explicitly delegated that decision to can accept it too.
 7. **Fixes close the class.** A fix is accepted when it closes the class of
-   failure, with class-level tests, not only the reproduction.
+   failure, with class-level tests, not only the reproduction. An instance whose
+   own product is below 5 does not extend the fix.
+8. **Merge a tested head.** The merged head contains the current `main`, and its
+   checks passed on that exact commit. A merge of `main` without a conflict
+   (`git show --remerge-diff` prints nothing) keeps the review. The orchestrator
+   checks a resolution of code by hand, which is new code. Refreshed evidence
+   hashes of the catalogue are not.
 
 ## Publication
 
-8. **Local leak scan before the first push.** Any branch containing data
+9. **Local leak scan before the first push.** Any branch containing data
    derived from a private or sealed source is scanned locally before its first
    push. Pushing a branch to this public repository publishes its commits;
    deleting the branch afterwards does not make them unreachable by SHA.
