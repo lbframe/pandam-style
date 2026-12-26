@@ -24,6 +24,9 @@ const {
   leaseNames,
 } = require('./agent-bridge-support');
 const { auditDirOf, sha256 } = require('./agent-audit-support');
+const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
 const { openProject } = require('./session-helpers');
 const BIN = path.resolve(__dirname, '../../../agent/bin/pandamstyle-agent.js');
 const MCP_DISCOVERY = pathToFileURL(
@@ -215,8 +218,7 @@ test('MCP discovery projects the local registry also described by the CLI', asyn
   expect(fs.existsSync(runtime)).toBe(false);
 });
 
-// Candidate workers replay the compiler graph of one qualified runtime.
-(process.version === 'v22.22.0' ? test : test.skip)(
+(hasLoaderHooks() ? test : test.skip)(
   'the SDK, the CLI and the tool that MCP lists request one repair from the owner',
   async () => {
     const file = 'src/page.js';

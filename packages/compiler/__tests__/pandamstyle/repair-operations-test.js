@@ -17,6 +17,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
 import { unsupportedRepair } from '../../src/agent/repair/diagnostic-proposals.js';
 import { authorsDesignSystem } from '../../src/project/candidate/definition-source.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { observe, sha256 } from './agent-audit-support.js';
 import {
@@ -30,7 +31,7 @@ import {
 
 jest.setTimeout(90_000);
 
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const page = 'src/page.js';
 const second = 'src/second.js';
 const header =

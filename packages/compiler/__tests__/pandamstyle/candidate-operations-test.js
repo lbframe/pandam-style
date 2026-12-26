@@ -6,6 +6,7 @@
  */
 
 import fs from 'node:fs';
+import nodeModule from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { performance, monitorEventLoopDelay } from 'node:perf_hooks';
@@ -19,6 +20,7 @@ import {
 import { token } from '../../src/design-system/tokens/ref.js';
 import { digestCandidateBase } from '../../src/project/candidate/base.js';
 import { digestCandidateData } from '../../src/project/candidate/identity.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { observe, sha256 } from './agent-audit-support.js';
 import {
@@ -31,7 +33,7 @@ import {
 
 jest.setTimeout(60_000);
 
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const page = 'src/page.js';
 
 async function bind(project, candidateLimits) {
@@ -2788,6 +2790,169 @@ qualifiedTest(
       ).toMatchObject({
         failure: { reason: 'no-result' },
       });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+// This test runs on every Node version, with or without the hooks.
+test('an owner whose Node has no loader hooks refuses a candidate and starts no worker', async () => {
+  const project = await openAgentProject();
+  const { registerHooks } = nodeModule;
+  const started = jest.fn();
+  class ObservedWorker extends Worker {
+    constructor(entry, options) {
+      started();
+      super(entry, options);
+    }
+  }
+  try {
+    await ownerHooks(project).ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+    );
+    const { dispatch } = await bind(project);
+    const rev = await project.revision();
+    await project.session.validate(rev);
+    nodeModule.registerHooks = undefined;
+    expect(
+      await dispatch('create', { rev, changes: [sourceEdit(project)] }),
+    ).toMatchObject({
+      outcome: 'unsupported-capability',
+      failure: { reason: 'loader-hooks-unavailable' },
+      result: null,
+    });
+    expect(started).not.toHaveBeenCalled();
+  } finally {
+    nodeModule.registerHooks = registerHooks;
+    await project.close();
+  }
+});
+
+// R2-6b, phase 2: the disk fact of each changed path is compared first.
+qualifiedTest(
+  'a changed path that differs on disk ends the check before the compiler runs',
+  async () => {
+    const project = await openAgentProject();
+    const replies = [];
+    class ObservedWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        if (options.workerData.probe?.mode === 'project')
+          this.once('message', (message) => replies.push(message));
+      }
+    }
+    try {
+      await ownerHooks(project).ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({ WorkerClass: ObservedWorker }),
+      );
+      const { dispatch } = await bind(project);
+      const rev = await project.revision();
+      await project.session.validate(rev);
+      const file = project.fixture.src(page);
+      const original = fs.readFileSync(file, 'utf8');
+      const candidate = await create(dispatch, rev, [sourceEdit(project)]);
+      fs.writeFileSync(file, original + '// saved\n');
+      try {
+        expect(await dispatch('check', candidate)).toMatchObject({
+          outcome: 'stale-revision',
+          failure: { reason: 'base-diverged' },
+          identities: { revision: rev },
+          result: {
+            receipt: {
+              state: 'stale',
+              payloadDigest: null,
+              evidenceDigest: null,
+            },
+            verdict: null,
+          },
+        });
+      } finally {
+        fs.writeFileSync(file, original);
+      }
+      expect(replies).toEqual([
+        {
+          ok: false,
+          reason: 'base-diverged',
+          detail: undefined,
+          paths: [page],
+        },
+      ]);
+      // The disk is right again, and the ended candidate stays ended.
+      expect(await dispatch('check', candidate)).toMatchObject({
+        failure: { reason: 'base-diverged' },
+      });
+      const { candidateId } = candidate;
+      expect(
+        await dispatch('read', { candidateId, part: 'summary' }),
+      ).toMatchObject({
+        outcome: 'success',
+        result: { receipt: { state: 'stale' }, failure: 'base-diverged' },
+      });
+      expect(
+        await dispatch(
+          'check',
+          await create(dispatch, rev, [sourceEdit(project)]),
+        ),
+      ).toMatchObject({ outcome: 'success' });
+    } finally {
+      await project.close();
+    }
+  },
+);
+
+// R2-6a: the exit of each worker is the proof, not a successor that starts.
+qualifiedTest(
+  'closing an owner that kept its compiler record ends a running check and identity pass',
+  async () => {
+    const project = await openAgentProject();
+    const workers = [];
+    const exited = new Set();
+    class ObservedWorker extends Worker {
+      constructor(entry, options) {
+        super(entry, options);
+        workers.push(this);
+        this.once('exit', () => exited.add(this));
+      }
+    }
+    try {
+      await ownerHooks(project).ownCandidateWorkerJobs(() =>
+        createCandidateWorkerJobs({
+          concurrency: 2,
+          WorkerClass: ObservedWorker,
+        }),
+      );
+      const { dispatch } = await bind(project, { capacity: 2 });
+      const rev = await project.revision();
+      await project.session.validate(rev);
+      const changes = [sourceEdit(project)];
+      const candidate = await create(dispatch, rev, changes);
+      await create(dispatch, rev, changes);
+      // One declaration served both candidates: the record is kept.
+      expect(workers).toHaveLength(1);
+      expect(exited.has(workers[0])).toBe(true);
+      const manager = ownerHooks(project).candidateRetained((owner) => owner);
+      const checking = dispatch('check', candidate);
+      await project.revision();
+      const identity = manager.readCompilerIdentity();
+      expect(workers).toHaveLength(3);
+      expect(exited.size).toBe(1);
+
+      await project.close();
+      expect(exited.size).toBe(3);
+      expect(workers.map(({ threadId }) => threadId)).toEqual([-1, -1, -1]);
+      expect(await checking).toMatchObject({
+        outcome: 'stale-revision',
+        failure: { reason: 'session-closed' },
+      });
+      expect(await identity).toEqual({ reason: 'session-closed' });
+      expect(await manager.readCompilerIdentity()).toEqual({
+        reason: 'session-closed',
+      });
+      expect(
+        ownerHooks(project).candidateRetained((owner) => owner),
+      ).toBeNull();
+      expect(workers).toHaveLength(3);
     } finally {
       await project.close();
     }
