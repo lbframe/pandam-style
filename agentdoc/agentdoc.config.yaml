@@ -630,7 +630,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent.js
         sha256: 637a11db030e0f27aadc657665c99849c0b814742255f877907d3e68ef0bf403
       - path: packages/compiler/__tests__/pandamstyle/source-disk-test.js
-        sha256: 95127bfa56def0af58f891fc8d39f16de82e7329e7cc92f93e631a3f87973704
+        sha256: c8b24709eafd57592f6cc23c85d96c208b25049e8ddf796258f449878b45c565
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-operation-test.js
         sha256: 1eec1cca1d3bfded8e05db35fd4b10f94b69a8e8a97c9a6fd5f3cfaf21740f16
   - fact: requirement-satisfaction
