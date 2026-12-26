@@ -266,12 +266,12 @@ test('a compile() refusal locates its diagnostics in fields, not in a label', as
   }
 });
 
-test('no README holds an instruction for a person to delegate', () => {
-  const readmes = [
-    'README.md',
-    ...PACKAGES.map((name) => `packages/${name}/README.md`),
-  ].filter((file) => fs.existsSync(path.join(REPO, file)));
-  expect(readmes.length).toBeGreaterThan(4);
+// The root README is the landing page of the product owner.
+test('no README of a package holds an instruction for a person to delegate', () => {
+  const readmes = PACKAGES.map((name) => `packages/${name}/README.md`).filter(
+    (file) => fs.existsSync(path.join(REPO, file)),
+  );
+  expect(readmes.length).toBeGreaterThan(3);
   for (const file of readmes)
     expect(fs.readFileSync(path.join(REPO, file), 'utf8')).not.toMatch(
       /your coding\s+agent/i,

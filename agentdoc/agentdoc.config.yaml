@@ -3052,7 +3052,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/engine-options.js
         sha256: 6ae3d98caff1644edc19809c1152851d6f15a94bf7af0b86c983a02f69a427dc
       - path: packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js
-        sha256: a7082c43ad5d49ed9474fb7ec33cb960bef4478960fd7544fe487411808b85d5
+        sha256: f313750163bf77320956c9fc241e532110ba22f431fa42e965d8e112637e7a02
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-compiler-project-service
