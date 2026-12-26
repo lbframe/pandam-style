@@ -15,19 +15,19 @@
   },
   "counts": {
     "total": 137,
-    "retain": 96,
+    "retain": 99,
     "retainByClass": {
-      "agent": 84,
+      "agent": 86,
       "upstream-transitive": 5,
       "legal": 2,
-      "contributor": 5
+      "contributor": 6
     },
     "remove": 8,
-    "replace": 25,
+    "replace": 22,
     "inFlight": 8,
     "removal": {
-      "closed": 16,
-      "open": 13
+      "closed": 21,
+      "open": 9
     }
   },
   "observed": {
@@ -1198,18 +1198,13 @@
     },
     {
       "id": "OPT-host-callbacks",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "agent",
       "surface": "`@pandamstyle/rsbuild` `onEvent`; `@pandamstyle/next` `onEvent`, `onDiagnostics`",
       "location": "packages/rsbuild/src/index.js:199-201; packages/next/src/state.js:41-79; coordinator.js:243,474; turbopack-config.js:72-128",
       "function": "In-process observation callbacks in the host config.",
-      "owner": 14,
-      "removalOwner": 32,
-      "agentNeed": "An agent process cannot receive an in-process callback; today only qualification tooling consumes them (tools/pilot/qualify-rsbuild*.mjs, tools/pms/qualify-next-semantic-dev.mjs, checkpoint-host-compatibility.mjs, packages/next/test/*).",
-      "replacement": "Owner bridge observation and diagnostics operations: Rsbuild #14, Next webpack #15, Next Turbopack #16. Migrate the tooling, then remove the options.",
-      "removal": {
-        "status": "open",
-        "evidence": "`onDiagnostics` of `@pandamstyle/next` is removed and refused by name: `check` replaces it. `onEvent` stays in both packages: no registry operation reports the settlement, the reload or the refusal of a host compilation. For Rsbuild, the refusals `mixed-host-revisions`, `superseded-host-compilation` and `reload-transport`, and `publication` in development, have no other trace."
-      }
+      "workflow": "qualification of a host by an agent that develops PandamStyle",
+      "evidence": "`onEvent` is the only report of the settlement and of the reload of one host compilation: tools/pilot/qualify-rsbuild.mjs, tools/pilot/qualify-rsbuild-start.mjs, tools/pms/checkpoint-host-compatibility.mjs, tools/pms/qualify-next.mjs and tools/pms/qualify-next-semantic-dev.mjs read it there. No operation reports them. It is a machine callback and writes nothing for a person. `onDiagnostics` of `@pandamstyle/next` is removed and refused by name, `check` replaces it: packages/next/test/semantic-dev/removed-options.test.mjs. What a development host refuses is in `session.status` (OUT-vite-host-failure). Decision changed by #32: section 10."
     },
     {
       "id": "OPT-next-modes",
@@ -1336,18 +1331,13 @@
     },
     {
       "id": "HOST-next-webpack-bridge-event",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "agent",
       "surface": "Next webpack `onEvent` records of type `agent-bridge`",
       "location": "packages/next/src/state.js",
       "function": "Report bridge startup and closure to the host observer.",
-      "owner": 15,
-      "removalOwner": 32,
-      "agentNeed": "packages/next/test/webpack-owner.test.js uses the start and close events to check registration and withdrawal while the host holds the lease.",
-      "replacement": "Migrate the observer with `OPT-host-callbacks`. Agents use `discover` and `session.attach` to check owner availability.",
-      "removal": {
-        "status": "open",
-        "evidence": "It is a record of `onEvent`, which stays (OPT-host-callbacks)."
-      }
+      "workflow": "qualification of the registration and withdrawal of the owner",
+      "evidence": "packages/next/test/webpack-owner.test.js reads the start and the close of the bridge in it, with the lease that the host holds at that moment. An attached agent cannot: it is not attached yet, or no more. Agents use `discover` and `session.attach`. Decision changed by #32: section 10."
     },
     {
       "id": "HOST-next-webpack-bridge-warning",
@@ -1412,7 +1402,11 @@
       "function": "Agent-boundary conversion of thrown errors into `invalid-input` and bootstrap outcomes.",
       "owner": 8,
       "removalOwner": 32,
-      "replacement": "AG-01.1 envelope outcomes (in flight, PR #135). Does not change the raw SDK; that is ERR-typeerror-inputs."
+      "replacement": "AG-01.1 envelope outcomes (in flight, PR #135). Does not change the raw SDK; that is ERR-typeerror-inputs.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The agent boundary answers with a closed outcome and echoes no input. `agent-protocol-test.js` sends malformed requests, a host fault, a taken output and an unusable definition, and requires that each observed pair of outcome and code is declared."
+      }
     },
     {
       "id": "ERR-plain-errors",
@@ -1438,7 +1432,11 @@
       "owner": 22,
       "removalOwner": 32,
       "agentNeed": "The diagnostic says \"the message is the authority for this one\" (`repair.reason`, observed), so an agent must read a terminal-formatted frame to locate the error.",
-      "replacement": "AG-06.1 (#22) owns the producer: \"Inventory public diagnostic codes and add precise cause\" and \"Distinguish … missing compiler capability\". Convert Babel errors (`code` `BABEL_PARSE_ERROR`/`BABEL_TRANSFORM_ERROR`, `loc`, `reasonCode`) into a coded diagnostic with a project-relative `location` and a message with no frame or color; keep `PMS_SESSION_INTERNAL` for compiler defects only (also in #133). AG-13.2 (#32) removes the frame/ANSI text from every result. Done when the B.4 cases, run with and without `FORCE_COLOR`, return a coded diagnostic with a location and no frame or escape in any field."
+      "replacement": "AG-06.1 (#22) owns the producer: \"Inventory public diagnostic codes and add precise cause\" and \"Distinguish … missing compiler capability\". Convert Babel errors (`code` `BABEL_PARSE_ERROR`/`BABEL_TRANSFORM_ERROR`, `loc`, `reasonCode`) into a coded diagnostic with a project-relative `location` and a message with no frame or color; keep `PMS_SESSION_INTERNAL` for compiler defects only (also in #133). AG-13.2 (#32) removes the frame/ANSI text from every result. Done when the B.4 cases, run with and without `FORCE_COLOR`, return a coded diagnostic with a location and no frame or escape in any field.",
+      "removal": {
+        "status": "closed",
+        "evidence": "A syntax that Babel refuses is `PMS_COVERAGE_GAP`, rule `coverage.source-syntax`, with file, line and column. The message has no path outside the project, no frame and no color. `removed-surfaces-test.js` runs the failures of appendix B.4 with and without `FORCE_COLOR`, through `compile()` and `agentResult()`. A fault of the compiler stays `PMS_SESSION_INTERNAL`."
+      }
     },
     {
       "id": "ERR-vite-logger",
@@ -1495,8 +1493,8 @@
       "removalOwner": 32,
       "replacement": "Every error path returns the machine diagnostic view (`machineDiagnostic`) through the AG-01.1 envelope; the label-only location is removed in the breaking release.",
       "removal": {
-        "status": "open",
-        "evidence": "Policy refusals of `compile()` give `source.file`, `line` and `column`, which `removed-surfaces-test.js` reads. A `PMS_COVERAGE_GAP` for an unresolved or a dynamic import still gives `file: null`, with the path only in the label. #401 repairs it."
+        "status": "closed",
+        "evidence": "The importer is a file and a line in the diagnostic itself, and `compile()` throws the diagnostics of `agentResult()`, with paths in the project only. `removed-surfaces-test.js` compares both for each form of import that `compile()` refuses, and finds the project directory in no field. The hosts: `packages/vite/test/agent-owner.test.mjs`, `packages/rsbuild/test/host-failure.test.mjs`, `packages/next/test/webpack-owner.test.js`, `packages/next/test/semantic-dev/host-failure.test.mjs`."
       }
     },
     {
@@ -1868,7 +1866,11 @@
       "function": "Instructions for a person to delegate to an agent, and marketing text.",
       "owner": 31,
       "removalOwner": 32,
-      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". The banner and \"Install with your agent\" are unchanged."
+      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". #32 replaced \"Install with your agent\". The banner is unchanged.",
+      "removal": {
+        "status": "closed",
+        "evidence": "README.md names the installation contract to the agent that reads it. The sentence for a person to paste is gone, like the three sections that AG-11.2 (#31) replaced. `removed-surfaces-test.js` searches the READMEs. The banner is DOC-readme-banner."
+      }
     },
     {
       "id": "DOC-package-readmes",
@@ -1878,7 +1880,11 @@
       "function": "Human-addressed install instruction inside the tarballs.",
       "owner": 31,
       "removalOwner": 32,
-      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained. Delivered by AG-11.2 (#31): the line is gone, and each README names the installed @pandamstyle/agent."
+      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained. Delivered by AG-11.2 (#31): the line is gone, and each README names the installed @pandamstyle/agent.",
+      "removal": {
+        "status": "closed",
+        "evidence": "AG-11.2 (#31) replaced the line: each README names the installed `@pandamstyle/agent`. `removed-surfaces-test.js` searches the READMEs."
+      }
     },
     {
       "id": "DOC-package-readmes-rest",
@@ -2004,17 +2010,13 @@
     },
     {
       "id": "TST-host-observers",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "Qualification tooling observing Vite HMR events and host callbacks",
       "location": "tools/pilot/qualify-vite.mjs; tools/pilot/qualify-rsbuild*.mjs; tools/pms/qualify-next-semantic-dev.mjs; tools/pms/checkpoint-host-compatibility.mjs",
       "function": "Reads `pandamstyle:*` events, `onEvent`, `onDiagnostics`.",
-      "owner": 14,
-      "removalOwner": 32,
-      "replacement": "Owner bridge operations (#14, #15, #16) before HOST-vite-diagnostics-event, HOST-vite-observation-events and OPT-host-callbacks are removed.",
-      "removal": {
-        "status": "open",
-        "evidence": "The Vite qualification and suites read the owner, and no tool reads `onDiagnostics`. The Rsbuild and Next tools still read `onEvent` (OPT-host-callbacks)."
-      }
+      "workflow": "development of PandamStyle",
+      "evidence": "The Vite qualification and suites read the owner, and no tool reads `onDiagnostics`. The Rsbuild and Next tools read the settlement and the reload in `onEvent`, which no operation reports (OPT-host-callbacks). Decision changed by #32: section 10."
     },
     {
       "id": "EVAL-types",
@@ -2145,10 +2147,10 @@
       "decision": "retain",
       "class": "agent",
       "surface": "`hostFailure` of `session.status`, and the option of `startOwnerBridge` that gives it",
-      "location": "packages/compiler/src/agent/handlers/status.js; packages/compiler/types/agent.d.ts; packages/vite/src/index.js",
-      "function": "States a watcher refresh that the development host lost.",
-      "workflow": "recovery on an attached Vite owner",
-      "evidence": "test: packages/vite/test/agent-owner.test.mjs. Requirement T4"
+      "location": "packages/compiler/src/agent/handlers/status.js; packages/compiler/types/agent.d.ts; packages/{vite,rsbuild}/src/index.js; packages/next/src/{state,coordinator}.js",
+      "function": "States what a development host lost or did not serve.",
+      "workflow": "recovery on an attached owner of Vite, Rsbuild or Next",
+      "evidence": "test: packages/vite/test/agent-owner.test.mjs, packages/rsbuild/test/host-failure.test.mjs, packages/next/test/webpack-owner.test.js, packages/next/test/mixed-revisions.test.mjs, packages/next/test/semantic-dev/host-failure.test.mjs. Requirement T4"
     }
   ]
 }
