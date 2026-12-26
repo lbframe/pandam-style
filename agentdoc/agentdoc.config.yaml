@@ -121,7 +121,7 @@ reviewedOverrides:
     reviewWhen: "When the audit planner, SDK preparation, workspace routing, audit operations or normative workflow changes."
     evidence:
       - path: packages/compiler/src/agent/registry.js
-        sha256: 884962bdc8c8eff66ce5b341e62a4afee6b33d9a06ff383d2709ebb08c546285
+        sha256: afb2c5a46cd899d810c773b67c7c25611b1a13865ee6572de1ded4495e5d272e
       - path: packages/agent/src/invocation.js
         sha256: a2480a70e2ad277285a6c9ec63b1ffb8c45a1fc09de92940c1e8a3cd2c897670
       - path: packages/agent/src/cli.js
@@ -429,11 +429,11 @@ reviewedOverrides:
       - path: tools/pms/agent-conformance.mjs
         sha256: ae2bfbb719a709edca213c04b67e9918ef4b93e2eeed9808b8bc682b966316b1
       - path: tools/pms/agent-conformance-requirements.mjs
-        sha256: 780493ef60895b134d12b0722ae786a32ef821d0b950e365e7c2f94375b02be4
+        sha256: 2572c208cae0509ad449d1ec45acb77bf5e5effb1e1bc014b8ef01e6113594d0
       - path: tools/pms/agent-conformance-operations.mjs
-        sha256: 5560f4591ddbf413411234d8ecad3889360c8e8bfc5f198efdeada243e91c896
+        sha256: b8f63a9c7f9069d329fce05c23f5999f8c30c75a09a779f8214bba4fa16129aa
       - path: tools/pms/agent-conformance-proofs.mjs
-        sha256: 6f207dc32ba4b6bd2b7678f286f261337e50f0f3a52f3fb19e4700a4724b58a2
+        sha256: a5f8e349bc9aa60904a11e3970d23a5a0b3bc5b922509d6c2e7a71acefca57f5
       - path: tools/pms/agent-conformance-verdict.mjs
         sha256: 388e861f78cc9921c0b9f7647a84a4c72ba585199925db4e37a525e1cb8e0e95
   - fact: requirement-satisfaction
@@ -802,7 +802,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/extension.js
         sha256: d1acd1cc7f68ba67cea645ad8f9a5af364faa936098b9d61598222a6d7c827ff
       - path: packages/compiler/src/agent/registry.js
-        sha256: 884962bdc8c8eff66ce5b341e62a4afee6b33d9a06ff383d2709ebb08c546285
+        sha256: afb2c5a46cd899d810c773b67c7c25611b1a13865ee6572de1ded4495e5d272e
       - path: packages/compiler/src/agent/schemas.js
         sha256: e868774aa23b5225cb69fb9f98eec9d47f1c09f5548a67a5d94019c94fc3e0f8
       - path: packages/compiler/src/api/project.js
@@ -2079,7 +2079,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/audit.js
         sha256: 722e942aceb359ca81a1225069567a294ed7cd9784fa82169a399f6791df83c0
       - path: packages/compiler/src/agent/registry.js
-        sha256: 884962bdc8c8eff66ce5b341e62a4afee6b33d9a06ff383d2709ebb08c546285
+        sha256: afb2c5a46cd899d810c773b67c7c25611b1a13865ee6572de1ded4495e5d272e
       - path: packages/compiler/src/agent/schemas.js
         sha256: e868774aa23b5225cb69fb9f98eec9d47f1c09f5548a67a5d94019c94fc3e0f8
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-test.js
@@ -3195,7 +3195,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/targets-project-test.js
         sha256: fc4921a55784bea7a1594962f35d6e381c9dbb17e751abbf1c324f14f722f350
       - path: packages/compiler/src/agent/registry.js
-        sha256: 884962bdc8c8eff66ce5b341e62a4afee6b33d9a06ff383d2709ebb08c546285
+        sha256: afb2c5a46cd899d810c773b67c7c25611b1a13865ee6572de1ded4495e5d272e
       - path: packages/compiler/src/agent/handlers/impact.js
         sha256: 5a70905f43b036ecd635deca3ebfd30852a8cb3cff8a195c22ec73575d5e31dd
       - path: packages/compiler/src/frontend/babel/transform.js
