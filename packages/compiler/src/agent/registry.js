@@ -20,6 +20,8 @@ import {
   CONTEXT_REFERENCE,
   CONTEXT_SUMMARY,
 } from './context/schema.js';
+import { CHECK_REASONS } from './application-checks/projection.js';
+import { CHECK_KINDS, CHECK_STATUSES } from './evidence.js';
 import { HANDLERS } from './handlers/index.js';
 import { describeOperation } from './handlers/operations.js';
 import {
@@ -108,6 +110,8 @@ export const EFFECT_KINDS = Object.freeze([
   // directory; never writes them.
   'reads-owner-descriptors',
   'candidate-state',
+  // AG-09.2: starts a program that the project declared to its host.
+  'executes-check',
 ]);
 
 export const EFFECT_DETAILS = Object.freeze({
@@ -161,6 +165,7 @@ export const GRANT_EFFECTS = Object.freeze({
       (detail) => `candidate-state:${detail}`,
     ),
   ]),
+  'run-checks': Object.freeze([...CONSULT_EFFECTS, 'executes-check']),
   publish: Object.freeze([
     ...CONSULT_EFFECTS,
     'writes-generated',
@@ -189,6 +194,7 @@ const UNSAFE_RETRY_EFFECTS = Object.freeze([
   'writes-audit',
   'writes-sources',
   'executes-config',
+  'executes-check',
   'session-lifecycle',
   'session-state:advances-revision',
   'session-state:revokes-publication-tickets',
@@ -200,6 +206,7 @@ const CONTRACTED_EFFECTS = Object.freeze([
   'writes-audit',
   'writes-sources',
   'executes-config',
+  'executes-check',
   'session-lifecycle',
 ]);
 
@@ -554,6 +561,7 @@ const SOURCE_STATE = {
     8,
   ),
 };
+const CHECK_OUTPUT = nullable(obj({ bytes: int(0), truncated: bool }));
 const REPAIR_SELECTION = obj({
   diagnostic: int(0),
   alternativeId: { type: 'string', format: 'sha256' },
@@ -1474,6 +1482,103 @@ const ENTRIES = [
       evidence:
         'repair-apply-operation-test.js: a repeated request returns the same receipt and writes nothing',
     },
+  }),
+  sessionEntry({
+    name: 'checks.list',
+    status: 'implemented',
+    owner: 'AG-09.2 #28',
+    summary:
+      'Lists the IDs and kinds of the application checks that the project declares on its development server. It never gives their commands. `check` is another operation: the validation of the compiler.',
+    requires: { grant: 'run-checks', binding: 'session', revision: 'none' },
+    effects: [{ kind: 'reads-registry' }],
+    input: obj({ kind: enumOf(CHECK_KINDS) }, []),
+    output: obj({
+      checks: arr(
+        obj({ id: str(64, { minLength: 1 }), kind: enumOf(CHECK_KINDS) }),
+        64,
+      ),
+    }),
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'checks.run',
+    status: 'implemented',
+    owner: 'AG-09.2 #28',
+    summary:
+      'Runs one application check that the project declares, on the accepted publication of the current revision. It succeeds only with the verdict pass, for the kind of that check alone. Any other answer has a closed reason. The output of the tool stays with the project.',
+    requires: { grant: 'run-checks', binding: 'session', revision: 'current' },
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'reads-generated' },
+      { kind: 'executes-check' },
+    ],
+    input: obj({ rev: REVISION_INPUT, checkId: str(64, { minLength: 1 }) }),
+    output: obj({
+      checkId: str(64),
+      kind: nullable(enumOf(CHECK_KINDS)),
+      status: enumOf(CHECK_STATUSES),
+      reason: nullable(enumOf(CHECK_REASONS)),
+      verdict: nullable(enumOf(['pass', 'fail'])),
+      freshness: enumOf(['matching', 'stale', 'unverified']),
+      exitCode: nullable(int(0)),
+      identities: nullable(
+        obj({
+          revision: REVISION_OUTPUT,
+          generationId: int(1),
+          inputDigest: nullable({ type: 'string', format: 'sha256' }),
+          environmentDigest: nullable({ type: 'string', format: 'sha256' }),
+          browser: nullable(enumOf(['used', 'none'])),
+        }),
+      ),
+      outputs: obj({
+        stdout: CHECK_OUTPUT,
+        stderr: CHECK_OUTPUT,
+        artifact: CHECK_OUTPUT,
+      }),
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    cancellation: 'in-flight',
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'check-not-declared',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'checks-not-configured',
+      ]),
+      contract('stale-revision', Codes.STALE_REVISION, [
+        'stale-revision',
+        'stale-generation',
+        'stale-inputs',
+        'stale-environment',
+      ]),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'check-busy',
+        'check-deadline',
+      ]),
+      contract(
+        'constraint-violation',
+        AgentCodes.CHECK_NOT_PASSED,
+        [
+          'check-failed',
+          'no-verdict',
+          'contradictory-report',
+          'report-not-completed',
+          'report-missing',
+          'report-invalid',
+          'artifact-missing',
+          'tool-missing',
+          'tool-start-failed',
+          'tool-terminated',
+          'evidence-unverified',
+          'check-inputs-unverified',
+          'accepted-snapshot-unavailable',
+        ],
+        ['effect:executes-check'],
+      ),
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
+    ],
+    retry: NEVER,
   }),
   sessionEntry({
     name: 'extend.request',

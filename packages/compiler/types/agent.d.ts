@@ -78,6 +78,11 @@ export interface ApplicationCheckReport {
  * aborts: until then, its collector answers `collector-busy`.
  */
 export interface ApplicationCheckExecutor {
+  /**
+   * Set when only the run can know its browser. The other two observations then
+   * have a null browser, and take the one of the run.
+   */
+  readonly browserFrom?: 'run';
   /** Observe current inputs and environment before and after the check. */
   observe(
     context: ApplicationCheckContext,
@@ -101,6 +106,39 @@ export interface ApplicationCheckExecutor {
         readonly report: ApplicationCheckReport;
       };
 }
+
+/** A check that a project declares to its development server. */
+export interface DeclaredApplicationCheck {
+  readonly id: string;
+  readonly kind: ApplicationCheckKind;
+  /** The program and its arguments. No shell reads them. */
+  readonly command: readonly string[];
+  /**
+   * Files and directories inside the project that the result depends on, in
+   * addition to the PandamStyle sources. A change makes evidence stale.
+   */
+  readonly inputs: readonly string[];
+  /** Defaults to 30000; maximum 120000. */
+  readonly timeoutMs?: number;
+  /** Variables of the server that the program gets, in addition to PATH. */
+  readonly env?: readonly string[];
+}
+
+/**
+ * Read the declared checks of a project. Throws a `TypeError` that names the
+ * position and the rule, and never a declared value.
+ */
+export function declareApplicationChecks(
+  checks: readonly DeclaredApplicationCheck[],
+): readonly Required<DeclaredApplicationCheck>[];
+
+/** The whole evidence of a check, for the project. No agent reads it. */
+export type ApplicationCheckEvidenceRecord = {
+  readonly checkId: string;
+} & Pick<
+  Extract<ApplicationCheckResult, { readonly status: 'collected' }>,
+  'evidence' | 'assessment'
+>;
 
 export interface ApplicationCheckCollectorOptions {
   readonly session: ProjectSession;
@@ -186,7 +224,8 @@ export type ApplicationCheckResult =
 
 /**
  * Create an in-process collector from host-configured checks and authority.
- * Host only: the bridge, the CLI and the MCP projection do not expose it.
+ * Host only. An agent reaches declared checks through `checks.run` instead,
+ * which gives a closed projection of the result.
  * It resolves the check ID, then the executor, then the authorization.
  */
 export function createApplicationCheckCollector(
@@ -212,7 +251,8 @@ export type AgentBridgeGrant =
   | 'mutate-sources'
   | 'extend-design-system'
   | 'materialize-audit'
-  | 'simulate';
+  | 'simulate'
+  | 'run-checks';
 
 export interface OwnerBridgeOptions {
   readonly session: ProjectSession;
@@ -243,6 +283,14 @@ export interface OwnerBridgeOptions {
   readonly applySources?: (
     write: () => Promise<AppliedSources>,
   ) => Promise<AppliedSourcesOutcome | null>;
+  /**
+   * The project-declared checks that `checks.run` can start, which needs the
+   * `run-checks` grant and accepted snapshot retention on the session. An agent
+   * gets closed fields only.
+   */
+  readonly checks?: readonly DeclaredApplicationCheck[];
+  /** Host code that gets the whole evidence. Its errors are ignored. */
+  readonly onCheckEvidence?: (record: ApplicationCheckEvidenceRecord) => void;
   /** Absolute host watch roots to keep separate from the runtime directory. */
   readonly watchRoots?: readonly string[];
 }

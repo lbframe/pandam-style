@@ -499,6 +499,8 @@ function strictInputs(rev, generationId, root) {
       changeHash: digest,
     },
     'repair.apply': { rev, proposalId: candidateId },
+    'checks.list': {},
+    'checks.run': { rev, checkId: 'typecheck' },
     'extend.request': { rev, request: extension },
     'extend.propose': {
       rev,
@@ -705,6 +707,7 @@ async function qualifyRegistry(
     'materialize-audit',
     'mutate-sources',
     'publish',
+    'run-checks',
     'simulate',
   ]);
   const inputs = strictInputs(
@@ -759,6 +762,7 @@ async function qualifyRegistry(
           'materialize-audit',
           'extend-design-system',
           'mutate-sources',
+          'run-checks',
         ].includes(entry.requires.grant)
       ) {
         assert.equal(reply.outcome, 'denied-access', name);

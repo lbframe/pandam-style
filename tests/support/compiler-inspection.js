@@ -284,7 +284,13 @@ export {
 } from '../../packages/compiler/src/api/project.js';
 export { contextIdentityOf } from '../../packages/compiler/src/agent/context/identity.js';
 export { createContextStore } from '../../packages/compiler/src/agent/context/store.js';
-export { createApplicationCheckCollector } from '../../packages/compiler/src/api/agent.js';
+export {
+  createApplicationCheckCollector,
+  declareApplicationChecks,
+} from '../../packages/compiler/src/api/agent.js';
+export { assessCheckEvidence } from '../../packages/compiler/src/agent/evidence.js';
+export { runProgram } from '../../packages/compiler/src/agent/application-checks/process.js';
+export { projectCheckResult } from '../../packages/compiler/src/agent/application-checks/projection.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

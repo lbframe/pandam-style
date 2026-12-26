@@ -1497,6 +1497,10 @@ export function createProjectSession(config) {
           return false;
         }
       }),
+    // A declared check pins its own snapshot. This refuses another revision
+    // first, with the identities that every revision-bound operation gives.
+    applicationCheck: (expected, beforeStart) =>
+      agentStep(beforeStart, () => requireRevision(expected, 'checks.run')),
     candidateStart: (beforeStart, start) =>
       candidateStep(beforeStart, () => {
         requireInitialized('candidate');

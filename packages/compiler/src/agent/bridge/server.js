@@ -49,6 +49,7 @@ export const BRIDGE_GRANTS = Object.freeze([
   'extend-design-system',
   'materialize-audit',
   'simulate',
+  'run-checks',
 ]);
 
 export const START_REFUSALS = Object.freeze([
@@ -100,7 +101,14 @@ function reportFailures(failures) {
     throw new AggregateError(failures, 'Owner bridge cleanup failed.');
 }
 
-function checkOptions({ session, host, grants, watchRoots, applySources }) {
+function checkOptions({
+  session,
+  host,
+  grants,
+  watchRoots,
+  applySources,
+  onCheckEvidence,
+}) {
   if (session == null || typeof session !== 'object')
     throw new TypeError('startOwnerBridge() requires a ProjectSession.');
   if (!HOSTS.includes(host))
@@ -111,7 +119,7 @@ function checkOptions({ session, host, grants, watchRoots, applySources }) {
     !grants.every((grant) => BRIDGE_GRANTS.includes(grant))
   )
     throw new TypeError(
-      'startOwnerBridge() grants must include consult and may add publish, mutate-sources, extend-design-system, materialize-audit or simulate; load-config and manage-session belong to the host.',
+      'startOwnerBridge() grants must include consult and may add publish, mutate-sources, extend-design-system, materialize-audit, simulate or run-checks; load-config and manage-session belong to the host.',
     );
   if (
     !Array.isArray(watchRoots) ||
@@ -122,6 +130,8 @@ function checkOptions({ session, host, grants, watchRoots, applySources }) {
     throw new TypeError('startOwnerBridge() watchRoots are absolute paths.');
   if (applySources !== undefined && typeof applySources !== 'function')
     throw new TypeError('startOwnerBridge() applySources is a function.');
+  if (onCheckEvidence !== undefined && typeof onCheckEvidence !== 'function')
+    throw new TypeError('startOwnerBridge() onCheckEvidence is a function.');
 }
 
 /**
@@ -155,10 +165,19 @@ async function start(
     registry = REGISTRY,
     candidateLimits,
     applySources,
+    checks,
+    onCheckEvidence,
   } = {},
   registration,
 ) {
-  checkOptions({ session, host, grants, watchRoots, applySources });
+  checkOptions({
+    session,
+    host,
+    grants,
+    watchRoots,
+    applySources,
+    onCheckEvidence,
+  });
   if (!anchoringAvailable())
     return { started: false, reason: 'anchoring-unavailable' };
 
@@ -168,6 +187,8 @@ async function start(
     registry,
     candidateLimits,
     applySources,
+    checks,
+    onCheckEvidence,
   });
   const status = await binding.dispatch(
     { protocolVersion: 1, operation: 'session.status', input: {} },
