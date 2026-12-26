@@ -324,7 +324,7 @@ reviewedOverrides:
       - path: packages/next/src/adapter.js
         sha256: 964978300c63ef6ac425d8034d7215885b0a3bc3063047c0d530e0179df28c26
       - path: packages/next/test/semantic-dev/coordinator.test.mjs
-        sha256: f77894cb282a1bc5b9f333ce09c47a4ae1385f423481648cf9f67ecb7ca82c60
+        sha256: 61077f22b84eeb5c412f07f98d866e038aa89ac8d8549617991ffdd521446844
       - path: packages/next/test/webpack-owner.test.js
         sha256: fecdb2969168477818222b2cd08de347fef273659de09058f22855926d4e0d83
       - path: packages/next/test/fixtures/webpack-owner/next.config.mjs
@@ -396,21 +396,38 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "The packed surface check packs core, compiler and Vite, installs them outside the workspace and observes the delivered Vite client. The static CI job checks that report against the tested commit, and that each row of the proof matrix names a proof that exists, an unsupported reason or a gap. The final job judges the rows from the results that the other jobs recorded for the same commit. The AG-12.3 archive mode binds six packed manifests and installed files to archive digests. Publication stays blocked. These pins corroborate configured checks, not their execution."
+    reason: "The packed surface check installs core, compiler and Vite outside the workspace, observes what the Vite client draws and recomputes its evidence from the retained archives. The AG-12.3 archive mode binds six packed manifests, the core runtime boundary and installed files to digests. The AG-13.3 removal gate compares these archives with the surface inventory in both directions and blocks AG-12 while open. Publication stays blocked. Pins corroborate checks, not their execution."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/packed-surface.js
-        sha256: dc947f416d517dd3a24b8ba11c096ff4670c688dbb3c68216410cdb98ceb3258
+        sha256: 7ca20285a43b8e3072b79a2451743976d554c5dbb20931eeb4fab1d79bbb7182
       - path: tools/pms/__tests__/packed-surface-test.js
-        sha256: bf51727977892833bdbc4686a8ef7ad63f06a79bdc104622ad55110cbbdd5de5
+        sha256: fdd39e55aa3c0a69b4b2e471797a86709ef1a2f12243d3935c50b7ac057134ab
       - path: tools/pms/packed-surface-conformance.mjs
-        sha256: b5b1f7bbfeb84196df1fa7a7a74c98c74b3464ce7d1a07a4a90da273c58df1ef
+        sha256: 8097181ec6dfeda12e4d32a4934a6a66f958bccfc8aa63e93846613d901351e6
+      - path: tools/pms/vite-client-probe.mjs
+        sha256: 32b31e7d04115b86624e85f360908f823f139452c548847e31eacdcb3b069fa8
+      - path: tools/pms/removal-gate.js
+        sha256: e1eeeedf4e74cf16e8d56173be8b6889c0e9f5de34a61155562725b837faec10
+      - path: tools/pms/removal-probe.mjs
+        sha256: 75a4653111f835e63e2bc0240c6abac2dbda0ade580189de21087af07fd054b5
+      - path: tools/pms/__tests__/removal-gate.test.mjs
+        sha256: 3edbf48c4c7faf317a871fb8b9d3f46538cd21c2dd5c9e555cf3658a1c43daee
       - path: tools/pms/checkout-identity.mjs
         sha256: b9b417f1978c7b6266b25a87ba53755c3fc50cb08875e0161225f256e16c3dc2
+      - path: tools/pms/__tests__/candidate-archives.test.mjs
+        sha256: dcf57e054cdfa772db2a0c1b56dff437d0a2ccc3973e33fb508c9f226f0dcdd4
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/tooling
+    key: requirement.constraints-provenance-and-qualification
+    value: implemented
+    reason: "The AG-12.1 step of the static CI job joins the packed surface report with the frozen plan and the compiler registry in a proof matrix, and refuses a row that names no proof, no unsupported reason and no gap. The final CI job judges the rows from the results that the other jobs recorded for the same commit. The matrix stays blocked while a row is open, and publication stays blocked. These pins corroborate configured checks, not their execution."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
       - path: tools/pms/agent-conformance.mjs
-        sha256: d0a63be3a5c25b268e03e1abbbc0279f55f22d0c0e5e8ba7da83cd4f7573dce4
+        sha256: b9d09837f0a2b9ac0bf869e80d6f9598ed5c1f996a7b7f59c9c78b4225dc7b59
       - path: tools/pms/agent-conformance-requirements.mjs
         sha256: 3c4ec428c32caeb72bf585dd3c0f122a499c126d1d77e2581ba1502082c3cf1b
       - path: tools/pms/agent-conformance-operations.mjs
@@ -419,8 +436,6 @@ reviewedOverrides:
         sha256: afa7df49c27cdf2c1d6d76ebd61606bb8b805fa59bc87fdd8543eb22b954a33b
       - path: tools/pms/agent-conformance-verdict.mjs
         sha256: 9b7e170f2261645cf030604e8b0e0d8f43b8867db11a68830e1a0e281091739f
-      - path: tools/pms/__tests__/candidate-archives.test.mjs
-        sha256: dcf57e054cdfa772db2a0c1b56dff437d0a2ccc3973e33fb508c9f226f0dcdd4
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
@@ -429,7 +444,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -456,7 +471,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/agent/check-installed-reference.mjs
         sha256: 3f2e35554f77607a4bb7f2e29c33bd19830bf180621f9b1100b9ca76048cb9e7
       - path: tools/agent/installed-reference-probe.mjs
@@ -1187,7 +1202,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1384,7 +1399,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1511,7 +1526,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1643,7 +1658,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1675,7 +1690,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1787,7 +1802,7 @@ reviewedOverrides:
       - path: packages/next/src/agent-options.js
         sha256: 06492e6a8267c7d3b106dac6a808fb8ba719d41afb1b565a8fd67496689e2d80
       - path: packages/next/src/coordinator.js
-        sha256: 825ee68639613899dc5e0e5fa9e14d27874390b881f33849f405d83d89fde155
+        sha256: c59af5f5fbc39790ac22c5ab5907ecf48d410e509ec636a360f96ece73ae417b
       - path: packages/next/src/supervisor.js
         sha256: a08d3a8741d1792c75cf1b0ae8a5829b885e818b0cdcf59c3fc6387b593a0499
   - fact: requirement-satisfaction
@@ -1922,7 +1937,7 @@ reviewedOverrides:
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2278,7 +2293,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2414,7 +2429,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 4d034a03fb35ee49470cf044feaf20e9f16dbd29fe3f1eba3b213949e7eb8b38
+        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -3445,7 +3460,7 @@ reviewedOverrides:
     reviewWhen: "When the canonical verifier, delegated integrity implementation or cited section changes; re-review delegation, totals and failure paths before repinning."
     evidence:
       - path: verify-pms.sh
-        sha256: a877a05b0c3d6a084a8a31cb3b9eb6b8922e7db147d9998a33d5b5b02a5ff883
+        sha256: d501a1e57eda3ce6a9fd2b6bd24206a479a27bbcee2d5b1987f288572c4787c6
       - path: tools/pms/run-summary.js
         sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
@@ -3493,9 +3508,9 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/CONSTRAINTS.md
     section: product-audience
-    sha256: 6b6057d0306bdf125b296a2564d1cedc096e1bd288b21140602092a8121f1d8a
+    sha256: 22f928651ff69265f84d61900b73923b6fb4960ea022923dc18fa93034011849
     disposition: no-implementation-obligation
-    reason: "The mandatory audience governs proposed product work and contributor review. It deliberately records AG-13 as future removal, not an implemented guarantee of no existing display surfaces."
+    reason: "The mandatory audience governs proposed product work and contributor review. It routes to the AG-13.3 removal gate, whose behavior is recorded as tooling evidence, and guarantees nothing about a component."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/PRODUCT.md
     section: audience-and-purpose
@@ -3505,9 +3520,9 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/PRODUCT.md
     section: current-status-and-planned-change
-    sha256: a845780bc1adc3b7f798265b2d8eddeb8d853cd2c61a6a7a8692d8785e13d07c
+    sha256: ad7dc0f62e309efc711ac467775b5b8dfbc5e0e28b6a3c3924bda8cff14c20e6
     disposition: no-implementation-obligation
-    reason: "This section records the Alpha 1 scope, the Unreleased Vite presentation change and the removal of the compiler command as status. It routes qualification to the installation contract and accepted removal policy to AG-13."
+    reason: "This section records the Alpha 1 scope, the Unreleased Vite presentation change and the removal of the compiler command as status. It routes qualification to the installation contract and accepted removal policy to AG-13 and its gate."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-audit.md
     section: machine-operations-for-an-existing-pandamstyle-project

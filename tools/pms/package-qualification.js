@@ -25,11 +25,19 @@ const { spawnSync } = require('node:child_process');
 const { performance } = require('node:perf_hooks');
 const { qualifyProductionTree } = require('./optional-orphans.js');
 const {
+  fileInventory,
   hasOverlayMarker,
   inventoryRows,
+  listFiles,
+  observeViteClient,
   overlayFiles,
   recordViteSurfaces,
 } = require('./packed-surface.js');
+const {
+  formatMatrix,
+  readInventory,
+  runRemovalGate,
+} = require('./removal-gate.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
@@ -241,33 +249,6 @@ function writeJson(file, value) {
 
 function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
-}
-
-function listFiles(root) {
-  const output = [];
-  function walk(current) {
-    for (const entry of fs
-      .readdirSync(current, { withFileTypes: true })
-      .sort((a, b) => a.name.localeCompare(b.name))) {
-      const file = path.join(current, entry.name);
-      if (entry.isDirectory()) walk(file);
-      else if (entry.isFile()) output.push(file);
-      else if (entry.isSymbolicLink()) output.push(file);
-    }
-  }
-  if (fs.existsSync(root)) walk(root);
-  return output;
-}
-
-function fileInventory(root) {
-  return listFiles(root).map((file) => {
-    const relative = path.relative(root, file).split(path.sep).join('/');
-    const stat = fs.lstatSync(file);
-    const bytes = stat.isSymbolicLink()
-      ? Buffer.from(`symlink:${fs.readlinkSync(file)}`)
-      : fs.readFileSync(file);
-    return { path: relative, size: bytes.length, sha256: sha256(bytes) };
-  });
 }
 
 const CODE_FILE_RE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -803,6 +784,31 @@ function assertInstalledArchives(consumerDir, packages, graph) {
       ]),
     ),
   };
+}
+
+/** The removal gate (AG-13.3) on these archives. It throws while it is open. */
+function closeRemovalGate(
+  checked,
+  { consumerDir, packages, output, testedCommit },
+) {
+  const report = runRemovalGate({
+    packages: Object.fromEntries(
+      Object.entries(packages).map(([name, { first }]) => [name, first]),
+    ),
+    consumerDir,
+    output,
+    testedCommit,
+    checked,
+  });
+  for (const [name, { first }] of Object.entries(packages))
+    assert.equal(
+      report.archives[name].sha256,
+      first.archiveSha256,
+      `${name} archive changed during qualification`,
+    );
+  process.stdout.write(formatMatrix(report));
+  const { gate, blocks, archives, counts, inventory } = report;
+  return { gate, blocks, archives, counts, inventory };
 }
 
 // What each installed command answers when it runs without arguments.
@@ -2509,22 +2515,7 @@ let client;
       assert(id, 'Vite client did not resolve');
       const source = await plugin.load(id);
       assert(typeof source === 'string' && source.length > 0, 'Vite client source is missing');
-      // Run the delivered module with only the DOM and Vite HMR calls it needs.
-      const harness = [
-        'const handlers = new Map();',
-        'const link = { href: "" };',
-        'let accepted = false;',
-        'let selector;',
-        'const document = { querySelector(value) { selector = value; return link; } };',
-        'import.meta.hot = { accept() { accepted = true; }, on(event, handler) { handlers.set(event, handler); } };',
-      ].join('\n');
-      const exercise = [
-        'const beforeHref = link.href;',
-        'handlers.get("pandamstyle:css-update")?.({ revision: { sessionId: "ag-13.3", revisionId: 7 } });',
-        'export default { accepted, selector, beforeHref, afterHref: link.href, listeners: [...handlers.keys()] };',
-      ].join('\n');
-      const moduleUrl = 'data:text/javascript;base64,' + Buffer.from([harness, source, exercise].join('\n')).toString('base64');
-      client = { source, ...(await import(moduleUrl)).default };
+      client = { source };
     }
   } finally { await server.close(); }
   await build({ ...config, plugins: [adapter.pandamstyle(options)] });
@@ -2816,6 +2807,7 @@ async function runExternalConsumer(
   minimumNodePath,
   packages,
   commandLog,
+  closeGate,
 ) {
   externalFixtureFiles(consumerDir);
   const packageTarballs = Object.values(packages).map(
@@ -2882,6 +2874,12 @@ async function runExternalConsumer(
     'v22.12.0',
   );
   const dependencyGraph = assertNoRepositoryLeak(consumerDir, REPO);
+  const installedArchives = assertInstalledArchives(
+    consumerDir,
+    packages,
+    dependencyGraph,
+  );
+  const removalGate = closeGate();
 
   const cli = runCliMatrix(consumerDir, minimumNodePathInstalled);
   const runtimeMatrix = nodeRuntimeMatrix(
@@ -3035,6 +3033,8 @@ async function runExternalConsumer(
       productionDependencyGraph: dependencyGraph,
     },
     realpaths: dependencyGraph.installedPandamStyleRealpaths,
+    installedArchives,
+    removalGate,
     cli,
     runtimeMatrix,
     experimentalCompatibility,
@@ -3102,7 +3102,7 @@ async function withPackageSourcesUnavailable(scratchRoot, callback) {
   }
 }
 
-async function qualifyPackedSurface(report, scratchRoot, consumerDir) {
+async function qualifyPackedSurface(report, scratchRoot, consumerDir, output) {
   const inventoryPath = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
   const inventoryBytes = fs.readFileSync(path.join(REPO, inventoryPath));
   report.inventory = { path: inventoryPath, sha256: sha256(inventoryBytes) };
@@ -3128,6 +3128,12 @@ async function qualifyPackedSurface(report, scratchRoot, consumerDir) {
       npmPack: first.packReport,
     };
     report.packages[name] = evidence;
+    evidence.archive = path.posix.join(
+      'archives',
+      path.basename(first.archive),
+    );
+    fs.mkdirSync(path.join(output, 'archives'), { recursive: true });
+    fs.copyFileSync(first.archive, path.join(output, evidence.archive));
     assertTarballContents(name, first.inventory);
     evidence.manifest = packageManifestAudit(
       name,
@@ -3168,16 +3174,22 @@ async function qualifyPackedSurface(report, scratchRoot, consumerDir) {
         first.inventory,
         `${name} installed files differ from the archive`,
       );
+      report.packages[name].installedInventoryDigest = sha256(
+        JSON.stringify(installedFiles),
+      );
     }
     report.installedDependencyGraph = graph;
     return runVitePackageChecks(consumerDir, packages, report.commandLog, true);
   });
   const { client, ...runtime } = vite.matrix[0];
   assert(client?.source, 'missing observation from the installed Vite client');
-  const { source, ...behavior } = client;
+  const { source } = client;
+  const clientSource = 'vite-client.js';
+  fs.writeFileSync(path.join(output, clientSource), source);
   report.observations = {
     viteClient: {
-      ...behavior,
+      ...observeViteClient(source),
+      clientSource,
       runtime,
       package: viteName,
       archiveSha256: report.packages[viteName].archiveSha256,
@@ -3195,6 +3207,7 @@ async function qualifyCandidateArchives(
   consumerDir,
   output,
 ) {
+  const surfaceInventory = readInventory();
   const names = Object.keys(EXPECTED);
   const packages = {};
   const core = '@pandamstyle/core';
@@ -3203,6 +3216,7 @@ async function qualifyCandidateArchives(
     coreRuntimeImports: { status: 'not-run' },
     installedClosure: { status: 'not-run' },
     entryPoints: { status: 'not-run' },
+    removalGate: { status: 'not-run' },
   };
   report.notRun = [
     'SDK, CLI and MCP behavior',
@@ -3295,6 +3309,14 @@ async function qualifyCandidateArchives(
         ),
       ),
     );
+    await check('removalGate', () =>
+      closeRemovalGate(surfaceInventory, {
+        consumerDir,
+        packages,
+        output,
+        testedCommit: report.testedCommit,
+      }),
+    );
   });
 }
 
@@ -3352,14 +3374,13 @@ async function main() {
       report.closure = 'open';
       report.publication = 'blocked';
       report.openInputs = [
-        'Remaining removals and replacements in #32',
-        'Complete inventory coverage, including unresolved decisions and migration',
+        'Complete inventory coverage on the six archives: tools/pms/removal-gate.js',
         'Final release-candidate tarballs and qualification against their exact hashes',
       ];
       report.workspaceDirty = Boolean(
         requireSuccess('git', ['status', '--porcelain']).stdout.trim(),
       );
-      await qualifyPackedSurface(report, scratchRoot, consumerDir);
+      await qualifyPackedSurface(report, scratchRoot, consumerDir, output);
       report.status = 'passed';
       report.completedAt = new Date().toISOString();
       writeJson(reportPath, report);
@@ -3381,6 +3402,7 @@ async function main() {
       );
       return;
     }
+    const surfaceInventory = readInventory();
     buildCompiler(commandLog);
 
     const packages = {};
@@ -3487,6 +3509,13 @@ async function main() {
           path.join(consumerDir, 'node_modules/node/bin/node'),
           packages,
           commandLog,
+          () =>
+            closeRemovalGate(surfaceInventory, {
+              consumerDir,
+              packages,
+              output,
+              testedCommit,
+            }),
         );
       },
     );

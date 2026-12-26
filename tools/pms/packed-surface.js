@@ -8,12 +8,120 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const OVERLAY = 'HOST-vite-overlay';
 const CLIENT_CSS = 'HOST-vite-client-css';
 const OVERLAY_MARKERS = /pandamstyle-vite-diagnostics|showDiagnostics/;
+
+const sha256 = (bytes) =>
+  crypto.createHash('sha256').update(bytes).digest('hex');
+
+function listFiles(root) {
+  const output = [];
+  function walk(current) {
+    for (const entry of fs
+      .readdirSync(current, { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))) {
+      const file = path.join(current, entry.name);
+      if (entry.isDirectory()) walk(file);
+      else if (entry.isFile()) output.push(file);
+      else if (entry.isSymbolicLink()) output.push(file);
+    }
+  }
+  if (fs.existsSync(root)) walk(root);
+  return output;
+}
+
+function fileInventory(root) {
+  return listFiles(root).map((file) => {
+    const relative = path.relative(root, file).split(path.sep).join('/');
+    const stat = fs.lstatSync(file);
+    const bytes = stat.isSymbolicLink()
+      ? Buffer.from(`symlink:${fs.readlinkSync(file)}`)
+      : fs.readFileSync(file);
+    return { path: relative, size: bytes.length, sha256: sha256(bytes) };
+  });
+}
+
+/** What the client does in a page, observed in a process of its own. */
+function observeViteClient(source) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(__dirname, 'vite-client-probe.mjs')],
+    { encoding: 'utf8', input: source, timeout: 30_000 },
+  );
+  assert.equal(
+    result.status,
+    0,
+    `the Vite client did not run:\n${(result.stderr || String(result.error)).slice(-4000)}`,
+  );
+  return JSON.parse(result.stdout);
+}
+
+/**
+ * What the archives and the client beside a report hold, recomputed. The client
+ * is made again by the function of the packed plugin, so that its recorded text
+ * cannot be another one.
+ */
+function readPackedFiles(report, directory) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-packed-files-'));
+  try {
+    const packages = {};
+    const unpacked = {};
+    for (const [name, { archive }] of Object.entries(report.packages ?? {})) {
+      assert(archive, `missing archive: ${name}`);
+      const file = path.join(directory, archive);
+      const target = path.join(scratch, path.basename(name));
+      fs.mkdirSync(target);
+      const tar = spawnSync('tar', ['-xzf', file, '-C', target]);
+      assert.equal(tar.status, 0, `unreadable archive: ${name}`);
+      const packageDir = path.join(target, 'package');
+      const inventory = fileInventory(packageDir);
+      unpacked[name] = { packageDir, inventory };
+      packages[name] = {
+        archiveSha256: sha256(fs.readFileSync(file)),
+        inventoryDigest: sha256(JSON.stringify(inventory)),
+      };
+    }
+    const vite = unpacked['@pandamstyle/vite'];
+    assert(vite, 'missing packed Vite package');
+    const recorded = report.observations?.viteClient?.clientSource;
+    assert(recorded, 'missing packed Vite observation');
+    const source = fs.readFileSync(path.join(directory, recorded), 'utf8');
+    const plugin = fs.readFileSync(
+      path.join(vite.packageDir, 'src/index.js'),
+      'utf8',
+    );
+    const maker =
+      /^function clientModuleSource\(cssUrl\) \{\n {2}return `[\s\S]*?\n`;\n\}$/m.exec(
+        plugin,
+      )?.[0];
+    const cssUrl = /^const cssUrl = (".*");$/m.exec(source)?.[1];
+    assert(maker && cssUrl, 'the packed plugin makes no such Vite client');
+    assert.equal(
+      source,
+      vm.runInNewContext(`(${maker})(${cssUrl})`),
+      'the observed Vite client is not the one of the archive',
+    );
+    return {
+      packages,
+      client: {
+        ...observeViteClient(source),
+        clientSha256: sha256(source),
+        clientOverlayMarker: hasOverlayMarker(source),
+        packedOverlayFiles: overlayFiles(vite),
+      },
+    };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
 
 function hasOverlayMarker(source) {
   return OVERLAY_MARKERS.test(source);
@@ -33,7 +141,9 @@ function inventoryRows(inventory) {
       `invalid or duplicate inventory ID: ${entry?.id}`,
     );
     assert(
-      ['retain', 'remove', 'replace', 'in-flight'].includes(entry.decision),
+      ['retain', 'remove', 'replace', 'not-applicable'].includes(
+        entry.decision,
+      ),
       `unknown inventory decision: ${entry.id}`,
     );
     rows.set(entry.id, {
@@ -41,10 +151,7 @@ function inventoryRows(inventory) {
       decision: entry.decision,
       sourceLocation: entry.location,
       status: 'unverified',
-      reason:
-        entry.decision === 'in-flight'
-          ? 'Inventory decision pending'
-          : 'No observation in this slice',
+      reason: 'No observation in this slice',
     });
   }
   const removed = inventory.entries.find(({ id }) => id === OVERLAY);
@@ -93,12 +200,14 @@ function recordViteSurfaces(rows, observation) {
       /^[a-f0-9]{64}$/.test(clientSha256) &&
       Array.isArray(listeners) &&
       Array.isArray(packedOverlayFiles) &&
+      Array.isArray(observation.drawn) &&
       typeof observation.clientOverlayMarker === 'boolean',
     'missing packed Vite observation',
   );
   const overlayPresent =
     packedOverlayFiles.length !== 0 ||
     observation.clientOverlayMarker ||
+    observation.drawn.length !== 0 ||
     listeners.includes('pandamstyle:diagnostics');
   const cssRetained =
     observation.accepted === true &&
@@ -127,8 +236,12 @@ function recordViteSurfaces(rows, observation) {
 }
 
 module.exports = {
+  fileInventory,
   hasOverlayMarker,
   inventoryRows,
+  listFiles,
+  observeViteClient,
   overlayFiles,
+  readPackedFiles,
   recordViteSurfaces,
 };

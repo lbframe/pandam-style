@@ -485,6 +485,7 @@ test(
     const release = Promise.withResolvers();
     let stopping = false;
     let closes = 0;
+    const log = t.mock.method(process.stderr, 'write', () => true);
     const opening = item.owner(
       { agent: undefined },
       {
@@ -534,6 +535,19 @@ test(
         bridgeEvents.map((event) => event.reason),
         ['bridge-close-fault', 'stopped'],
       );
+      // The log has the same facts as the event, one JSON record on each line.
+      assert.deepEqual(
+        log.mock.calls.map(({ arguments: [line] }) => JSON.parse(line)),
+        [
+          {
+            pandamstyle: 'agent-bridge',
+            closed: false,
+            reason: 'bridge-close-fault',
+          },
+          { pandamstyle: 'agent-bridge', started: false, reason: 'stopped' },
+        ],
+      );
+      log.mock.restore();
     } finally {
       await owner.close();
     }

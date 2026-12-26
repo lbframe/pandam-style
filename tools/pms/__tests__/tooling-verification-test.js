@@ -101,7 +101,15 @@ if (mode !== 'qualification-missing') {
     .filter(name => name !== missing);
   const packages = Object.fromEntries(names.map(name => [name, { tarballContents: 'passed', reproducibility: { contentDigestsStable: true } }]));
   fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify({ pass: true, packages, externalConsumer: { cli: { minimumNodeAgentCli: 'passed' }, vite: { pass: true }, next: { pass: true }, rsbuild: { pass: true }, checkpoint: { pass: true }, typeScript: { viteOptions: 'passed', rsbuildOptions: 'passed', nextOptions: 'passed' } } }) + '\\n');
+  if (mode !== 'removal-gate-missing')
+    fs.writeFileSync(path.join(output, 'removal-gate.json'), JSON.stringify({ gate: mode === 'removal-gate-open' ? 'open' : 'closed' }));
 }
+`,
+  );
+  write(
+    'tools/pms/removal-gate.js',
+    `const fs = require('fs');
+if (JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).gate !== 'closed') process.exit(1);
 `,
   );
   write(
@@ -397,6 +405,15 @@ test('the real verifier rejects package qualification that omits the agent', () 
   expect(status).not.toBe(0);
   expect(summary.failedSteps).toEqual(['package-qualification']);
 });
+
+test.each(['removal-gate-missing', 'removal-gate-open'])(
+  'the real verifier rejects a package qualification with %s',
+  (mode) => {
+    const { status, summary } = run(mode);
+    expect(status).not.toBe(0);
+    expect(summary.failedSteps).toEqual(['package-qualification']);
+  },
+);
 
 test('the real verifier rejects a blocked Next backend', () => {
   const { status, summary } = run('next-blocked');

@@ -48,6 +48,7 @@ import {
   isolatedEnvironment,
 } from './checkout-identity.mjs';
 import packaging from './package-qualification.js';
+import packedSurface from './packed-surface.js';
 import compilerTests from './run-compiler-tests.js';
 import stepContracts from './step-contracts.js';
 import testResults from './test-results.js';
@@ -245,19 +246,21 @@ export function operationRows(names, contracts, referenceBytes) {
 
 /**
  * `archives` holds the digests of the packages packed again from this checkout,
- * so the report cannot name other archives. The client digest is the one the
- * producer recorded.
+ * so the report cannot name other archives. `files` is what the files beside the
+ * report hold: the archives and the client that the producer observed.
  */
 export function verifyPackedEvidence(
   reportBytes,
   identity,
   inventoryBytes,
   archives,
+  files,
 ) {
   const report = JSON.parse(reportBytes);
   const { inventory, rows } = checkPackedSurfaceReport(report, {
     ...identity,
     inventoryBytes,
+    files,
   });
   assert.deepEqual(
     Object.fromEntries(
@@ -617,6 +620,7 @@ function checkConformance(outputDir, identity) {
     identity,
     read(INVENTORY),
     packArchives(),
+    packedSurface.readPackedFiles(JSON.parse(reportBytes), outputDir),
   );
   const referenceTests = checkReference();
   const suites = suiteBlocks(JSON.parse(run(JEST, { capture: true })));

@@ -9,9 +9,11 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  appendFileSync,
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -19,17 +21,21 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import packedSurface from '../../tools/pms/packed-surface.js';
 import { checkPackedSurfaceReport } from '../../tools/pms/packed-surface-conformance.mjs';
 import {
   archiveSha256,
   clientSha256,
-  expected,
+  expected as identity,
+  files,
   fixture,
   inventoryPath,
   surfaceIds,
   vite,
 } from './packed-surface-fixture.mjs';
+
+const expected = { ...identity, files };
 
 test('reports two observed passes and keeps final artifact evidence unavailable', () => {
   const report = fixture();
@@ -122,6 +128,35 @@ for (const [description, mutate, message] of [
       delete r.observations.viteClient.clientSha256;
     },
     /missing packed Vite observation/,
+  ],
+  [
+    'an archive digest edited in both places',
+    (r) => {
+      r.packages[vite].archiveSha256 = '1'.repeat(64);
+      r.observations.viteClient.archiveSha256 = '1'.repeat(64);
+    },
+    /reported digest differs from the archive: @pandamstyle\/vite/,
+  ],
+  [
+    'an edited client digest',
+    (r) => {
+      r.observations.viteClient.clientSha256 = '1'.repeat(64);
+    },
+    /reported clientSha256 differs from the packed Vite client/,
+  ],
+  ...Object.keys(files.packages).map((name) => [
+    `a producer that did not compare the installed files of ${name}`,
+    (r) => {
+      delete r.packages[name].installedInventoryDigest;
+    },
+    /no evidence that the installed files are those of the archive/,
+  ]),
+  [
+    'an overlay under another name',
+    (r) => {
+      r.observations.viteClient.drawn = ['document.createElement'];
+    },
+    /Packed Vite surface checks failed/,
   ],
   [
     'different archive',
@@ -248,6 +283,21 @@ for (const [description, mutate, message] of [
   });
 }
 
+// A producer that lost a check, or fixes its answer, reports what it wishes.
+for (const [field, value, message] of [
+  ['packedOverlayFiles', ['src/index.js'], /packedOverlayFiles differs/],
+  ['clientOverlayMarker', true, /clientOverlayMarker differs/],
+  ['drawn', ['document.createElement'], /drawn differs/],
+])
+  test(`rejects a report that hides ${field} of the packed files`, () => {
+    const packed = structuredClone(files);
+    packed.client[field] = value;
+    assert.throws(
+      () => checkPackedSurfaceReport(fixture(), { ...expected, files: packed }),
+      message,
+    );
+  });
+
 test('rejects a third passed line, even when the observations support it', (t) => {
   const { recordViteSurfaces } = packedSurface;
   const pass = (rows) => {
@@ -265,7 +315,7 @@ test('rejects a third passed line, even when the observations support it', (t) =
   );
 });
 
-test('the command judges the report against its own clean checkout', () => {
+test('the command judges the files of the report against its own clean checkout', () => {
   const root = mkdtempSync(join(tmpdir(), 'pms-conformance-'));
   try {
     const checkout = join(root, 'checkout');
@@ -274,6 +324,7 @@ test('the command judges the report against its own clean checkout', () => {
       script,
       'tools/pms/checkout-identity.mjs',
       'tools/pms/packed-surface.js',
+      'tools/pms/vite-client-probe.mjs',
       inventoryPath,
     ]) {
       mkdirSync(dirname(join(checkout, file)), { recursive: true });
@@ -291,33 +342,116 @@ test('the command judges the report against its own clean checkout', () => {
     git('init', '--quiet');
     git('add', '.');
     git('commit', '--quiet', '--no-gpg-sign', '-m', 'checkout');
-    const reportPath = join(root, 'report.json');
-    const bytes = JSON.stringify({
+
+    // Three archives whose Vite package holds the plugin of this checkout.
+    const output = join(root, 'output');
+    const plugin = readFileSync(
+      new URL('../../packages/vite/src/index.js', import.meta.url),
+      'utf8',
+    );
+    const maker =
+      /^function clientModuleSource\(cssUrl\) \{\n {2}return `[\s\S]*?\n`;\n\}$/m.exec(
+        plugin,
+      )[0];
+    const report = {
       ...fixture(),
       testedCommit: git('rev-parse', 'HEAD'),
       testedTree: git('rev-parse', 'HEAD^{tree}'),
-    });
-    writeFileSync(reportPath, bytes);
-    const run = (...args) =>
-      spawnSync(process.execPath, [join(checkout, script), ...args], {
-        encoding: 'utf8',
-      });
+    };
+    const client = report.observations.viteClient;
+    /** Packs the three packages and writes what a true producer reports. */
+    const produce = (source = plugin, make = maker) => {
+      rmSync(output, { recursive: true, force: true });
+      for (const name of Object.keys(report.packages)) {
+        const directory = join(output, 'content', name, 'package');
+        mkdirSync(join(directory, 'src'), { recursive: true });
+        writeFileSync(
+          join(directory, 'src/index.js'),
+          name === vite ? source : '',
+        );
+        const archive = `${name.split('/')[1]}.tgz`;
+        execFileSync('tar', [
+          '-czf',
+          join(output, archive),
+          '-C',
+          dirname(directory),
+          'package',
+        ]);
+        report.packages[name] = { archive };
+      }
+      client.clientSource = 'vite-client.js';
+      const text = runInNewContext(`(${make})("/__pandamstyle.css")`);
+      writeFileSync(join(output, 'vite-client.js'), text);
+      const packed = packedSurface.readPackedFiles(report, output);
+      for (const [name, item] of Object.entries(packed.packages))
+        Object.assign(report.packages[name], {
+          archiveSha256: item.archiveSha256,
+          installedInventoryDigest: item.inventoryDigest,
+        });
+      client.archiveSha256 = report.packages[vite].archiveSha256;
+      Object.assign(client, packed.client);
+      return text;
+    };
+    const reportPath = join(output, 'report.json');
+    const run = (value = report, ...args) => {
+      writeFileSync(reportPath, JSON.stringify(value));
+      return spawnSync(
+        process.execPath,
+        [join(checkout, script), reportPath, ...args],
+        { encoding: 'utf8' },
+      );
+    };
+    const refuse = (value, message) => {
+      const result = run(value);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, message);
+      assert.equal(result.stdout, '');
+    };
 
-    const accepted = run(reportPath);
+    const text = produce();
+    const accepted = run();
     assert.equal(accepted.status, 0, accepted.stderr);
     assert.equal(
       JSON.parse(accepted.stdout).reportSha256,
-      createHash('sha256').update(bytes).digest('hex'),
+      createHash('sha256').update(JSON.stringify(report)).digest('hex'),
     );
-    const extra = run(reportPath, reportPath);
+    const extra = run(report, reportPath);
     assert.equal(extra.status, 1);
     assert.match(extra.stderr, /usage: packed-surface-conformance/);
 
+    writeFileSync(join(output, 'vite-client.js'), `${text}\n`);
+    refuse(report, /the observed Vite client is not the one of the archive/);
+    writeFileSync(join(output, 'vite-client.js'), text);
+    appendFileSync(join(output, 'vite.tgz'), 'changed');
+    refuse(report, /unreadable archive: @pandamstyle\/vite/);
+    produce(`${plugin}\n`);
+    client.archiveSha256 = report.packages[vite].archiveSha256 = '1'.repeat(64);
+    refuse(report, /reported digest differs from the archive/);
+
+    // The same client, drawing under other names from the CSS update handler.
+    const draws = (source) =>
+      source.replace(
+        "'link[data-pandamstyle]');\n",
+        "$&  document.body.append(document.createElement('aside'));\n",
+      );
+    produce(draws(plugin), draws(maker));
+    assert.deepEqual(client.packedOverlayFiles, []);
+    refuse(report, /Packed Vite surface checks failed/);
+    client.drawn = [];
+    refuse(report, /reported drawn differs from the packed Vite client/);
+
+    // The old overlay, and a producer whose two marker checks are gone.
+    const marked = (source) =>
+      source.replace('function applyCss', 'const showDiagnostics = 0;\n$&');
+    produce(marked(plugin), marked(maker));
+    client.clientOverlayMarker = false;
+    refuse(report, /Packed Vite surface checks failed/);
+    client.packedOverlayFiles = [];
+    refuse(report, /reported clientOverlayMarker differs/);
+
+    produce();
     writeFileSync(join(checkout, 'untracked'), '');
-    const dirty = run(reportPath);
-    assert.equal(dirty.status, 1);
-    assert.match(dirty.stderr, /validator requires a clean checkout/);
-    assert.equal(dirty.stdout, '');
+    refuse(report, /validator requires a clean checkout/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

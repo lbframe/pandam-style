@@ -480,6 +480,13 @@ assert.equal(report.externalConsumer.typeScript.rsbuildOptions, 'passed');
 assert.equal(report.externalConsumer.typeScript.nextOptions, 'passed');
 assert.equal(report.externalConsumer.checkpoint.pass, true);
 NODE
+  # AG-13.3: judged again from the six archives. A report that is absent, open
+  # or older than an archive stops here, and AG-12 stays blocked.
+  # The artifact contract reports a qualification that left no report at all.
+  if [[ -f "$PMS_OUT_DIR/package-qualification/report.json" ]]; then
+    node "$REPO_ROOT/tools/pms/removal-gate.js" \
+      "$PMS_OUT_DIR/package-qualification/removal-gate.json"
+  fi
 )
 
 if is_filtered_out "package-qualification"; then

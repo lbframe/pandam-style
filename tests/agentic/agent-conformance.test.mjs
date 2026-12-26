@@ -49,7 +49,7 @@ import {
   cleanCheckoutIdentity,
   isolatedEnvironment,
 } from '../../tools/pms/checkout-identity.mjs';
-import { expected, fixture } from './packed-surface-fixture.mjs';
+import { expected, files, fixture } from './packed-surface-fixture.mjs';
 
 const plan = readFileSync(new URL(`../../${PLAN}`, import.meta.url));
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
@@ -205,12 +205,13 @@ test('packed evidence is revalidated against both checkout identities, before me
       archiveSha256,
     ]),
   );
-  const verify = (changes = {}, value = report) =>
+  const verify = (changes = {}, value = report, recomputed = files) =>
     verifyPackedEvidence(
       JSON.stringify(value),
       { ...identity, ...changes },
       inventoryBytes,
       archives,
+      recomputed,
     );
   assert.deepEqual(
     verify().rows.map(({ id, lot, status }) => [id, lot, status]),
@@ -232,6 +233,13 @@ test('packed evidence is revalidated against both checkout identities, before me
   edited.observations.viteClient.archiveSha256 = '9'.repeat(64);
   assert.throws(
     () => verify({}, edited),
+    /reported digest differs from the archive: @pandamstyle\/vite/,
+  );
+  // An archive that is really beside the report, but not of this checkout.
+  const other = structuredClone(files);
+  other.packages['@pandamstyle/vite'].archiveSha256 = '9'.repeat(64);
+  assert.throws(
+    () => verify({}, edited, other),
     /reported archives differ from the packages of this checkout/,
   );
 });

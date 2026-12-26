@@ -60,7 +60,7 @@ jobs:
           # Runs the packed surface qualification itself, in this directory.
           node tools/pms/agent-conformance.mjs "$proof_dir"
           # These fixtures pack files that the qualification above has built.
-          node --test tools/pms/__tests__/candidate-archives.test.mjs
+          node --test tools/pms/__tests__/candidate-archives.test.mjs tools/pms/__tests__/removal-gate.test.mjs
           node tools/pms/packed-surface-conformance.mjs "$proof_dir/report.json" > "$proof_dir/conformance.json"
           echo "proof-dir=$proof_dir" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
