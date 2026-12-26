@@ -56,6 +56,22 @@ npx --no-install pandamstyle-agent repair.apply --owner attach \
 The [reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#repair-proposals)
 states the results and the recovery after a crash.
 
+## Design-system extensions
+
+`extend.request` asks for a missing word of the design system. On a Vite or
+Rsbuild development server that grants `extend-design-system`, another agent
+answers with `extend.propose`, `extend.check` and `extend.apply`. The first one
+reads the outcome with the digest of its request:
+
+```sh
+npx --no-install pandamstyle-agent extend.result --owner attach \
+  --input '{"requestDigest":"<from extend.request>"}'
+```
+
+An owner gives its grants to every client. To keep them from an agent that
+writes pages, give that agent an MCP server without `--grant`. See the
+[reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#extending-the-design-system).
+
 ## Coverage audit
 
 Start with `audit.plan`, then select an owner explicitly. For `audit.read`,

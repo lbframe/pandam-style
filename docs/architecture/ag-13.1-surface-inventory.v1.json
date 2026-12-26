@@ -842,9 +842,9 @@
       "class": "agent",
       "surface": "`agent` in the `@pandamstyle/vite` plugin options and types",
       "location": "packages/vite/src/index.js, packages/vite/types/index.d.ts",
-      "function": "Select consultation and optional audit materialization, and on a development server simulation and checked source repairs, or disable owner registration.",
+      "function": "Select consultation and optional audit materialization, and on a development server simulation, checked source repairs and checked definition edits, or disable owner registration.",
       "workflow": "attach to the Project Service for Vite dev and production",
-      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant; packages/vite/test/repair-apply.test.mjs applies a repair and tests the refusals of the default grant and of a build"
+      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant; packages/vite/test/repair-apply.test.mjs applies a repair and tests the refusals of the default grant and of a build; packages/vite/test/extend-apply.test.mjs does the same for an extension"
     },
     {
       "id": "LOG-vite-agent-bridge",
@@ -1212,9 +1212,9 @@
       "class": "agent",
       "surface": "Rsbuild `pandamstyle({ agent })` and `PandamStyleRsbuildOptions.agent`",
       "location": "packages/rsbuild/src/index.js; packages/rsbuild/types/index.d.ts",
-      "function": "Advertise the same project session used by Rspack and grant consultation, opt-in audit materialization, and on a development server simulation and checked source repairs.",
+      "function": "Advertise the same project session used by Rspack and grant consultation, opt-in audit materialization, and on a development server simulation, checked source repairs and checked definition edits.",
       "workflow": "attach to dev or an in-progress build and reconnect after restart",
-      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs; packages/rsbuild/test/repair-apply.test.mjs"
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs; packages/rsbuild/test/repair-apply.test.mjs; packages/rsbuild/test/extend-apply.test.mjs"
     },
     {
       "id": "HOST-rsbuild-agent-bridge-warning",

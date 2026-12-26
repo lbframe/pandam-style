@@ -711,6 +711,102 @@ directory, blocks `repair.apply` with `journal-invalid`. To free it, stop the
 server, look at the sources, and delete the directory. If it has a file named
 `held`, that is a source that lost its name during a write: put it back first.
 
+### Extending the design system
+
+An agent that misses a word asks for it with `extend.request`, under `consult`.
+Another agent answers with `extend.propose`, `extend.check` and `extend.apply`.
+Only the development servers of Vite and Rsbuild serve the last two, when
+`definition` is the path of a module inside the project root and the project
+names the grants:
+
+```js
+pandamstyle({
+  definition: './design.config.js',
+  // ...
+  agent: {
+    grants: ['consult', 'simulate', 'mutate-sources', 'extend-design-system'],
+  },
+});
+```
+
+The host refuses `extend-design-system` without the two grants before it. A
+build serves none of the three. The owner gives its grants to each local process
+that attaches, so enable them only for a server where every agent may edit the
+definition, or start the MCP server of the other agents without `--grant`.
+
+| Operation        | Grants                                   | Input                                                       |
+| ---------------- | ---------------------------------------- | ----------------------------------------------------------- |
+| `extend.request` | `consult`                                | `rev`, `request`                                            |
+| `extend.propose` | `extend-design-system`                   | `rev`, `request`, `requestDigest`, `unresolvedReason`       |
+| `extend.check`   | `extend-design-system`, `simulate`       | `rev`, `request`, `requestDigest`, `proposalDigest`, `edit` |
+| `extend.apply`   | `extend-design-system`, `mutate-sources` | `rev`, `checkId`                                            |
+| `extend.result`  | `consult`                                | `requestDigest`, optional `page`                            |
+
+**The check.** `edit` has the `path` of the definition, its `expectedSha256`,
+and `edits`: ranges of the current text in UTF-16 units, each with its new
+`text`. One string holds at most 4096 bytes. The check runs in the isolated
+worker of a candidate, with the new definition and every page. It changes
+nothing. The answer has the linked digests, the base revision, the digests of
+the file before and after, and:
+
+| Field         | Content                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `checkId`     | The name of the check for `extend.apply`, or `null` when it is refused.                                       |
+| `verdict`     | `{ ok }` for the whole project.                                                                               |
+| `diagnostics` | The number, and the first 8 as code, rule, severity, file and line.                                           |
+| `vocabulary`  | `same` or `changed`, with the numbers of added, changed and removed public entries. `null` if none was built. |
+| `page`        | The entries, removed ones first. `usages` has the sites of the pages that use a changed or removed entry.     |
+
+The delta has public entries only. `changed` says that the public record or the
+declaration of a token or recipe differs, and shows no value. When only private
+entries change, `vocabulary.status` is `same`.
+
+**A definition is read, not run.** The worker accepts a module that is plain
+data: `import { token } from '@pandamstyle/compiler/config'`, top-level `const`,
+and one default export. Values are literals, templates, objects, arrays, spreads
+of them, `token('...')` and the names of earlier constants. Anything else is
+refused with `definition-not-static`, also when it was there before. The value
+of the current file must equal the definition that the server has loaded, or the
+check is refused with `definition-differs`. The hosts load a definition again
+when this one file changes, so it is the only file that an extension can edit.
+
+**The apply** writes the checked edit with the store, the journal and the
+recovery of [`repair.apply`](#applying-a-repair), and has its fields and
+reasons. It adds the linked digests, the base revision, the file and
+`vocabulary`. After a restart of the server these are `null`. The server then
+loads the definition, validates the new revision and publishes it. A repeated
+request has the same receipt and writes nothing.
+
+**The result.** `extend.result` gives `status`, `reason`, `reviewReason`,
+`alternatives`, the proposal digest, the revisions, `verdict`, `publication` and
+the vocabulary with its `page`. It never has the check id, the path or a digest
+of the definition, because that digest covers private values.
+
+| `status`                     | Meaning                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| `unresolved`                 | The request needs a decision. `reason` and `alternatives` say about what. |
+| `proposed`, `check-refused`  | No valid edit yet.                                                        |
+| `checked`                    | A valid edit waits for `extend.apply`.                                    |
+| `applied`                    | It is in the definition. `reason` is set when it was not published.       |
+| `not-applied`, `interrupted` | The write met another change, or was cut.                                 |
+| `stale`                      | The revision moved before the apply. Send `extend.request` again.         |
+
+The owner keeps the last 32 requests in memory, and a valid check for 10 minutes
+or until the revision moves. An unknown digest is `unknown-request`.
+
+| Reason                                                      | Meaning                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `extension-request-mismatch`, `extension-proposal-mismatch` | A digest does not belong to this request at this revision.                      |
+| `unknown-proposal`                                          | `extend.propose` did not run for this digest, or the owner forgot it.           |
+| `request-unresolved`                                        | The request, or its reviewer, left it open.                                     |
+| `definition-unavailable`                                    | The host has no definition file inside the project root.                        |
+| `not-definition-file`                                       | `edit.path` is another file.                                                    |
+| `definition-not-static`                                     | The module is not plain data, before or after the edit.                         |
+| `definition-differs`                                        | The file is not the loaded definition. After an apply: the host loaded another. |
+| `candidate-invalid`                                         | The definition or a page is not valid with the edit. See `diagnostics`.         |
+| `target-not-declared`                                       | The edit does not add the requested public entry.                               |
+| `revision-mismatch`, `base-diverged`                        | The revision or a file changed. Send the request again.                         |
+
 ## Generated artifacts
 
 The compiler produces generated JavaScript, types, manifest, CSS and artifact

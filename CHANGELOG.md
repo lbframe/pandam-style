@@ -37,6 +37,17 @@
   missing design-system word under `consult`. `extend.propose` checks it again
   under the host-issued `extend-design-system` grant and returns a decision.
   Neither applies or publishes anything.
+- Compiler, Vite and Rsbuild (AG-08.1, #26): `extend.check` checks an edit of
+  the definition file as an isolated candidate, which reads the definition as
+  data and never runs it. It states what the public vocabulary gains, changes
+  and loses, and the verdict of the pages. `extend.apply` writes a valid check,
+  once, and `extend.result` tells the requester what became of its digest, under
+  `consult`. Only the development servers serve the first two, when the project
+  adds `extend-design-system` to `simulate` and `mutate-sources` in
+  `agent.grants`. The definition has to be one module of plain data. The
+  smallest accepted `maxResponseBytes` rises with the new answers.
+- Agent (AG-08.1, #26): the MCP server lists an operation only when its launch
+  has every grant that the operation always needs.
 - Compiler (AG-10.1, #29): validating an unchanged valid revision again keeps
   its prepared publication ticket. An invalid or failed validation still
   revokes it.

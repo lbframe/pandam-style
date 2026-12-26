@@ -19,3 +19,8 @@ server validates the new revision and publishes it like any saved file. If an
 earlier server stopped during such a write, the plugin logs a JSON warning with
 `pandamstyle: "agent-repair"` and the state of the files. See
 [applying a repair](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#applying-a-repair).
+
+With `extend-design-system` beside these two, agents can also apply a checked
+edit to the module that `definition` names. It has to be a path, inside the
+project root. The grant holds for every local process that attaches. See
+[extending the design system](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#extending-the-design-system).

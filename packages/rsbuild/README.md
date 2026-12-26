@@ -26,6 +26,11 @@ server stopped during such a write, the adapter logs a JSON warning with
 `pandamstyle: "agent-repair"` and the state of the files. See
 [applying a repair](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#applying-a-repair).
 
+With `extend-design-system` beside these two, agents can also apply a checked
+edit to the module that `definition` names. It has to be a path, inside the
+project root. The grant holds for every local process that attaches. See
+[extending the design system](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#extending-the-design-system).
+
 Preview has no owner. A normal stop or completed build withdraws the owner
 before releasing the output lease. A new host session issues a new identity. On
 Linux, choose a private runtime directory outside the project, compiler output,
