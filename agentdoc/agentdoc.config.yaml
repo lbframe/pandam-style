@@ -362,7 +362,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: a1c1c18d7f27c4ff53e94f831fb71fd08bbff3e1be620fbbaeb17b0a3a363117
+        sha256: bb60fa7ee2fac389c5a8860fd322b51f8625ce279f4917fbd004b739a20ca8b4
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
         sha256: f128ff790446a6532d72495f4c91d0917cb2b31aa39f0a58390b674f81dc2163
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
@@ -385,7 +385,7 @@ reviewedOverrides:
     reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: a1c1c18d7f27c4ff53e94f831fb71fd08bbff3e1be620fbbaeb17b0a3a363117
+        sha256: bb60fa7ee2fac389c5a8860fd322b51f8625ce279f4917fbd004b739a20ca8b4
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
@@ -2794,7 +2794,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent-client.js
         sha256: 0776f80bde5f7ca6e39a040974d90e9988986c999f3e57deb0e73e55b9b38556
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: a1c1c18d7f27c4ff53e94f831fb71fd08bbff3e1be620fbbaeb17b0a3a363117
+        sha256: bb60fa7ee2fac389c5a8860fd322b51f8625ce279f4917fbd004b739a20ca8b4
       - path: packages/compiler/src/protocol/envelope.js
         sha256: 594edd7d71e04e3bc41e81f4c2b27e2413c1cf6a6f7288cd80db0eca59d77b03
       - path: packages/compiler/rollup.config.mjs
@@ -2831,7 +2831,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a70a5ab6e601f2720199b75180872db5de84d14a4fcaaf353641ac00b6087908
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: a1c1c18d7f27c4ff53e94f831fb71fd08bbff3e1be620fbbaeb17b0a3a363117
+        sha256: bb60fa7ee2fac389c5a8860fd322b51f8625ce279f4917fbd004b739a20ca8b4
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.compiler-api-agent-cli-exit-status

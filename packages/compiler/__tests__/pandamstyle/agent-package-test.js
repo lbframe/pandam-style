@@ -140,7 +140,10 @@ const clean = () => {
     fs.rmSync(path.join(rootDir, name), { recursive: true, force: true });
 };
 clean();
-// The reference is the public SDK of the installed compiler.
+// The reference is the public SDK of the installed compiler. The reports name
+// the files from the working directory, so both run in the project.
+const consumer = process.cwd();
+process.chdir(rootDir);
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
   const checked = await session.validate((await session.initialize()).revision);
@@ -149,6 +152,7 @@ try {
   await session.compile(checked.revision);
 } finally {
   await session.close();
+  process.chdir(consumer);
 }
 const expected = files();
 assert(Object.hasOwn(expected, 'manifest.json'));
