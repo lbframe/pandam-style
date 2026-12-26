@@ -25,6 +25,7 @@ import {
 } from '../runner/src/capabilities.mjs';
 import { diffProjections } from '../runner/src/comparability.mjs';
 import {
+  canStillRun,
   newHalts,
   openMatrix,
   validateMatrixConfig,
@@ -39,17 +40,20 @@ import {
   readJson,
   writeFileAtomic,
 } from '../runner/src/util.mjs';
-import { treeDigest } from '../src/fs-tree.mjs';
 import {
   ARMS,
+  ATTEMPTS_FILE,
   FROZEN_SCHEMA,
   POLICY,
+  armConfig,
+  checkoutChanges,
   controlProblems,
+  corpusProblems,
   frozenDigest,
   matrixProblems,
-  policyChanges,
   policyDigests,
   readFrozen,
+  toolDigest,
 } from '../baseline/gates.v2.mjs';
 import { taskSetsFrom } from '../baseline/gates.mjs';
 import { GATES, gateSeed, seededRandom } from '../baseline/stats.mjs';
@@ -69,16 +73,7 @@ const refuse = (message, details = [], code = 'qualification') =>
     { code },
   );
 
-/** The matrix configuration of one arm: the shared one, and its product. */
-export function armConfig(config, arm) {
-  const { digest, manifestSha256 } = config.products[arm];
-  const fixtures = config.armFixtures?.[arm];
-  return {
-    ...config.matrix,
-    productBuild: { digest, manifestSha256 },
-    ...(fixtures == null ? {} : { adapterFixtures: fixtures }),
-  };
-}
+export { armConfig };
 
 /** Every reason not to run a configuration; empty when there is none. */
 export function configErrors(config, { home } = {}) {
@@ -113,6 +108,7 @@ export function configErrors(config, { home } = {}) {
     errors.push(
       `epoch ${config.matrix.epoch}: the policy judges ${POLICY.epoch}`,
     );
+  errors.push(...corpusProblems(loaded));
   if (loaded.corpus.corpusVersion !== POLICY.corpus.version)
     errors.push(`corpus ${loaded.corpus.corpusVersion}: not the policy's`);
   if (config.matrix.kind === 'provider-backed') {
@@ -200,7 +196,8 @@ export function freeze({ config, runId, harness, products, inputs }) {
     startedAt: nowIso(),
     policy: policyDigests(),
     // The code that orders and runs the pairs; the runner's is in `harness`.
-    toolDigest: treeDigest(HERE, { exclude: ['*.md'] }),
+    toolDigest: toolDigest(),
+    qualification: config,
     qualificationDigest: digestJson(config),
     scope: config.scope,
     config: matrix,
@@ -245,37 +242,18 @@ export function freeze({ config, runId, harness, products, inputs }) {
 }
 
 /** What a resume would change; empty when it continues the same run. */
-export function resumeProblems(stored, now) {
-  const out = policyChanges(stored);
+export function resumeProblems(stored, now, loaded) {
+  const out = checkoutChanges(stored, loaded);
   const same = (k, message) => {
     if (digestJson(stored[k] ?? null) !== digestJson(now[k] ?? null))
-      out.push(message);
+      out.push(`${message} changed after the start of the run`);
   };
-  same(
-    'qualificationDigest',
-    'the configuration changed after the start of the run',
-  );
-  same(
-    'toolDigest',
-    'the qualification tool changed after the start of the run',
-  );
-  for (const [k, message] of [
-    ['runnerTreeDigest', 'the runner changed after the start of the run'],
-    [
-      'harnessDepsLockSha256',
-      'the dependencies of the harness changed after the start of the run',
-    ],
-    ['corpusLockSha256', 'the corpus changed after the start of the run'],
-  ])
-    if (stored.harness[k] !== now.harness[k]) out.push(message);
+  same('qualificationDigest', 'the configuration');
   for (const a of ARMS)
     if (digestJson(stored.products[a]) !== digestJson(now.products[a]))
       out.push(`the ${a} product changed after the start of the run`);
-  same(
-    'inputs',
-    'the inputs shared by the arms changed after the start of the run',
-  );
-  same('pairs', 'the order of the pairs changed after the start of the run');
+  same('inputs', 'the inputs shared by the arms');
+  same('pairs', 'the order of the pairs');
   return out;
 }
 
@@ -338,17 +316,22 @@ export async function runQualification({
     const resumed = fs.existsSync(frozenFile);
     const frozen = resumed ? readFrozen(runDir) : now;
     if (resumed) {
-      const changes = resumeProblems(frozen, now);
+      const changes = resumeProblems(frozen, now, loadCorpus(CORPUS_ROOT));
       if (changes.length > 0) throw refuse('resume refused:', changes);
     } else writeFileAtomic(frozenFile, `${JSON.stringify(now, null, 2)}\n`);
 
     const journal = openJournal(path.join(runDir, 'journal.jsonl'), clock.now);
+    const attempts = openJournal(path.join(runDir, ATTEMPTS_FILE), clock.now);
     const stopFile = path.join(runDir, STOP_FILE);
     fs.rmSync(stopFile, { force: true });
     const armsRoot = path.join(runDir, 'arms');
     let stopped = false;
     const stopRequested = () => signal?.aborted || fs.existsSync(stopFile);
-    const recovered = recoverStale(armsRoot, { stateDir, sweepLabels });
+    const recovered = recoverStale(armsRoot, {
+      stateDir,
+      sweepLabels,
+      anyDepth: true,
+    });
     journal(resumed ? 'resume' : 'start', { pid: process.pid, recovered });
 
     const gate = machineGate({
@@ -386,13 +369,44 @@ export async function runQualification({
               repetition,
               attempt,
             });
-            if (reason != null) stopped = true;
-            else current.started = true;
-            return reason;
+            if (reason != null) {
+              stopped = true;
+              return reason;
+            }
+            current.started = true;
+            attempts('attempt', {
+              arm,
+              taskId,
+              modelKey: model.key,
+              repetition,
+              attempt,
+            });
+            return null;
           },
         }),
       ]),
     );
+
+    const pairOf = (p) => ({
+      ...p,
+      model: config.matrix.models.find((m) => m.key === p.modelKey),
+    });
+    // What the arms of a pair differ in beside the product, once both left a
+    // record. Nothing can repair it: the run is refused, whatever still waits.
+    let unequal = null;
+    const compare = (p) => {
+      const [a, b] = ARMS.map((arm) => lastRecord(sessions[arm], pairOf(p)));
+      if (unequal != null || a == null || b == null) return;
+      const differ = diffProjections(
+        a.comparability.projection,
+        b.comparability.projection,
+      );
+      if (differ.length === 0) return;
+      unequal = `the arms differ by more than the product: ${differ.join(', ')}`;
+      halted.matrix ??= unequal;
+      journal('refused', { ...p, reason: unequal });
+    };
+    for (const p of frozen.pairs) compare(p);
 
     for (const { taskId } of frozen.unsupported)
       for (const model of config.matrix.models)
@@ -403,8 +417,7 @@ export async function runQualification({
     const startedMs = clock.now().getTime();
     const cap = config.matrix.schedule.wallClockCapSeconds;
     for (const p of frozen.pairs) {
-      const model = config.matrix.models.find((m) => m.key === p.modelKey);
-      const pair = { ...p, model };
+      const pair = pairOf(p);
       const order = [p.first, ARMS.find((a) => a !== p.first)];
       // A clean point: no pair is open here.
       if (!stopped && stopRequested()) stopped = true;
@@ -414,18 +427,18 @@ export async function runQualification({
       // A pair whose first arm is done is finished whatever the window says.
       current = { started: before.some((r) => r?.outcome.valid) };
       for (const arm of order)
-        await sessions[arm].run(p.taskId, model, p.repetition);
-      const after = ARMS.map((a) => lastRecord(sessions[a], pair));
-      if (after.some((r) => r == null)) continue;
-      const differ = diffProjections(
-        after[0].comparability.projection,
-        after[1].comparability.projection,
-      );
-      if (differ.length > 0) {
-        halted.matrix ??= `the arms differ by more than the product: ${differ.join(', ')}`;
-        journal('refused', { ...p, reason: halted.matrix });
-      }
+        await sessions[arm].run(p.taskId, pair.model, p.repetition);
+      compare(p);
     }
+    // The run is over when nothing can run any more, whatever halted it.
+    const pending = frozen.pairs.filter((p) =>
+      ARMS.some((a) =>
+        canStillRun(
+          sessions[a].state(p.taskId, pairOf(p).model, p.repetition),
+          config.matrix.maxAttempts,
+        ),
+      ),
+    ).length;
     const results = Object.fromEntries(
       ARMS.map((a) => [a, sessions[a].finish()]),
     );
@@ -433,10 +446,12 @@ export async function runQualification({
       {},
       ...ARMS.map((a) => results[a].rateLimited),
     );
-    journal('end', { stopped, halted: halted.matrix, rateLimited });
+    journal('end', { stopped, halted: halted.matrix, rateLimited, pending });
     return {
       runDir,
       stopped,
+      pending,
+      unequal,
       halted: {
         matrix: halted.matrix,
         providers: Object.fromEntries(halted.providers),

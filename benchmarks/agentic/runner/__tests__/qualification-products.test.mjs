@@ -15,10 +15,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { tmpDir } from './helpers.mjs';
+import { POLICY } from '../../baseline/gates.v2.mjs';
 import {
   ALPHA1_MANIFEST,
   armDifferences,
   bindControl,
+  providerArms,
 } from '../../qualification/arms.mjs';
 import {
   bindCandidate,
@@ -42,6 +44,7 @@ import {
 import { projectionFor } from '../src/matrix.mjs';
 import { RUNNER_ROOT, fileSha256, readJson, writeJson } from '../src/util.mjs';
 
+const BASELINE = path.join(RUNNER_ROOT, '../baseline');
 const NODE = { version: '22.22.0', file: 'node/x', sha256: 'e'.repeat(64) };
 
 function sh(command, args, cwd) {
@@ -341,6 +344,132 @@ test('the arms are compared closure by closure, and a missing one is named', () 
   assert.deepEqual(run({ a: same }), [
     'closure b: a closure is missing in candidate',
   ]);
+});
+
+test('the grading trees are compared too, but for the packages of the product', () => {
+  const trusted = (change, dependencies) => ({
+    dir: closure(lockOf(change), { dependencies }),
+  });
+  const run = (candidate) =>
+    armDifferences({
+      setup: {
+        arms: {
+          control: { trusted: trusted(undefined, { react: '1' }) },
+          candidate: { trusted: candidate },
+        },
+      },
+      fixtures: [],
+    });
+  // It installs all the packages of its product: package.json may say so.
+  const added = (p) => {
+    p[''].dependencies['@pandamstyle/agent'] = '1';
+    p['node_modules/@pandamstyle/agent'] = entry('1');
+  };
+  assert.deepEqual(
+    run(trusted(added, { react: '1', '@pandamstyle/agent': '1' })),
+    [],
+  );
+  assert.deepEqual(
+    run(trusted((p) => (p['node_modules/shared'] = entry('2')), {})),
+    [
+      'grading tree: node_modules/shared differs and does not come from the product',
+    ],
+  );
+  assert.deepEqual(run(undefined), [
+    'grading tree: a closure is missing in candidate',
+  ]);
+});
+
+test('a product that is not the configured one is refused before anything runs', async () => {
+  const policy = POLICY.matrix;
+  const { credentials } = readJson(
+    path.join(BASELINE, '2026-10-21/matrix.json'),
+  );
+  const image = `sha256:${'0'.repeat(64)}`;
+  const control = {
+    digest: 'a'.repeat(64),
+    manifestSha256: POLICY.control.manifestSha256,
+    sourceCommit: POLICY.control.sourceCommit,
+  };
+  const candidate = {
+    digest: 'b'.repeat(64),
+    manifestSha256: 'c'.repeat(64),
+    sourceCommit: 'd'.repeat(40),
+  };
+  const config = {
+    schema: 'pms-agentic-qualification/v2',
+    scope: 'full',
+    seed: 's',
+    products: { control, candidate },
+    machine: {
+      minAvailableMemoryBytes: 8e9,
+      minFreeDiskBytes: 0,
+      pollSeconds: 1,
+    },
+    matrix: {
+      ...policy,
+      schema: 'pms-agentic-matrix/v1',
+      kind: 'provider-backed',
+      purpose: 'qualification',
+      epoch: 'alpha1',
+      images: { agent: image, grader: image, proxy: image, baseDigest: null },
+      container: { ...policy.container, cpuShares: 256, graderMemoryBytes: 1 },
+      credentials,
+      schedule: {
+        order: 'interleaved',
+        concurrencyPerProvider: 1,
+        timeWindows: [],
+        wallClockCapSeconds: null,
+      },
+      authorization: 'orchestrator-go',
+    },
+  };
+  const bindingOf = (p) => ({
+    binding: {
+      digest: p.digest,
+      provenance: { manifestSha256: p.manifestSha256 },
+      source: { commit: p.sourceCommit },
+    },
+  });
+  const same = { dir: closure(lockOf()) };
+  const setup = {
+    schema: 'pms-agentic-qualification-setup/v2',
+    arms: { control: { trusted: same }, candidate: { trusted: same } },
+  };
+  const start = (products) =>
+    providerArms({
+      config,
+      setup,
+      stateDir: tmpDir('state'),
+      bind: () => ({
+        control: bindingOf(products.control),
+        candidate: bindingOf(products.candidate),
+      }),
+    });
+  // The refusal of CI comes first; this test starts nothing.
+  const { CI } = process.env;
+  delete process.env.CI;
+  try {
+    for (const [arm, field] of [
+      ['control', 'digest'],
+      ['candidate', 'digest'],
+      ['candidate', 'manifestSha256'],
+      ['candidate', 'sourceCommit'],
+    ])
+      await assert.rejects(
+        start({
+          ...config.products,
+          [arm]: { ...config.products[arm], [field]: 'other' },
+        }),
+        new RegExp(
+          `the ${arm} product is not the configured one: ${field} other`,
+        ),
+      );
+    // The configured ones go on to the next check: the closures.
+    await assert.rejects(start(config.products), /a closure is missing/);
+  } finally {
+    if (CI !== undefined) process.env.CI = CI;
+  }
 });
 
 // ------------------------------------------------------------ shared machine

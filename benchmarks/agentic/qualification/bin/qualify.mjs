@@ -154,20 +154,35 @@ async function run(file, flags) {
   } finally {
     process.off('SIGTERM', onTerm);
   }
-  const { runDir, stopped, halted, rateLimited } = out;
+  const { runDir, stopped, pending, unequal, halted, rateLimited } = out;
+  // Two arms that are not comparable: no resume changes that.
+  if (unequal != null)
+    return {
+      runDir,
+      finished: false,
+      refused: `${unequal}; start a new run`,
+      exitStatus: 1,
+    };
+  if (pending === 0) return { runDir, finished: true, ...conclude(runDir) };
   const quota = Object.keys(rateLimited).length > 0;
   if (stopped || quota)
     return {
       runDir,
       finished: false,
       stopped,
+      pending,
       rateLimited,
       resume: 'run the same command again',
       exitStatus: EXIT_NOT_FINISHED,
     };
-  if (halted.matrix != null || Object.keys(halted.providers).length > 0)
-    return { runDir, finished: false, halted, exitStatus: 1 };
-  return { runDir, finished: true, ...conclude(runDir) };
+  return {
+    runDir,
+    finished: false,
+    pending,
+    halted,
+    resume: 'once the cause is known and removed, run the same command again',
+    exitStatus: 1,
+  };
 }
 
 /** Counts of a run, from its files: safe while it runs. */

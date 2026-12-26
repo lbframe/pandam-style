@@ -31,6 +31,9 @@ export function freeDiskBytes(dir) {
 
 /** Append-only journal of a run: one JSON object per line. */
 export function openJournal(file, now = () => new Date()) {
+  // A machine that stopped while writing left half a line: end it.
+  if (fs.existsSync(file) && !/(^|\n)$/.test(fs.readFileSync(file, 'utf8')))
+    fs.appendFileSync(file, '\n');
   return (type, fields = {}) =>
     fs.appendFileSync(
       file,
@@ -76,7 +79,9 @@ export function lockRunner(file) {
         }
       if (alive)
         throw Object.assign(
-          new Error(`another qualification is running (pid ${pid}, ${file})`),
+          new Error(
+            `another qualification is running (pid ${pid}); if that process is something else, remove ${file}`,
+          ),
           { code: 'locked' },
         );
       fs.rmSync(file, { force: true });

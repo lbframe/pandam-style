@@ -267,15 +267,20 @@ clients and break the open attempt.
 
 Exit status of `run`:
 
-| Status | Meaning                                  | What to do                                                                   |
-| ------ | ---------------------------------------- | ---------------------------------------------------------------------------- |
-| 0      | finished, the verdict is `pass`          |                                                                              |
-| 2      | finished, another verdict                | read `report.md`                                                             |
-| 75     | stopped, or a provider refused for quota | run the same command after the reset it prints                               |
-| 1      | refused, or halted by an error           | read the message and `journal.jsonl`; never resume without knowing the cause |
+| Status | Meaning                                  | What to do                                                                                                                    |
+| ------ | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 0      | finished, the verdict is `pass`          |                                                                                                                               |
+| 2      | finished, another verdict                | read `report.md`                                                                                                              |
+| 75     | stopped, or a provider refused for quota | run the same command after the reset it prints                                                                                |
+| 1      | refused, or halted by an error           | read the message and `journal.jsonl`, remove the cause, run the same command. If it says to start a new run, this one is over |
 
 - **Do not change** the configuration, the setup, the stores or the checkout
-  during the run: a resume refuses. Start again with a new `--run-id`.
+  during the run: a resume and the verdict refuse. Put them back, or start again
+  with a new `--run-id`. `qualify check` needs that same checkout later too.
+- **An error that repeats costs attempts.** Each start that fails, for example
+  because Docker is down, uses up one of the 3 attempts of the repetition it was
+  at. After the third, that repetition is final without a result, and the run
+  goes on. The report names it. Repair Docker before the next resume.
 - **Do not kill it with `-9`.** The open attempt then counts as a contested
   repetition: a failure if it was the candidate's.
 - **Do not start a second one** with another `--state-dir`: at its start, a
@@ -290,6 +295,7 @@ What it writes, all under `$W/runs/q-1`:
 | ------------------------------------------ | ---------------------------------------------------------------------------------- |
 | `frozen.json`                              | what was fixed before the first attempt: policy, products, order of the pairs      |
 | `journal.jsonl`                            | starts, resumes, waits and their reasons, ends                                     |
+| `attempts.jsonl`                           | one line per attempt, in the order they started                                    |
 | `arms/q-1.control/`, `arms/q-1.candidate/` | one matrix directory each, as the runner writes it: records, evidence, `report.md` |
 | `verdict.json`, `report.md`                | the gates, both arms and October beside each other, what the run says about #20    |
 

@@ -286,9 +286,22 @@ export function repetitionState({
       );
     records.push(r);
   }
-  const last = records.at(-1) ?? null;
   return {
     nextIndex: (dirs.at(-1)?.[1] ?? 0) + 1,
+    ...historyState({ dirs, records, crashed, quotaIsNotRun }),
+    contested: repetitionContested({ records, crashed, quotaIsNotRun }),
+    records,
+  };
+}
+
+/**
+ * What the attempts of a repetition leave: `used` of its attempts, whether it
+ * is `done`, and the invalid record that ends it without a retry. `records`
+ * are the records themselves, in attempt order.
+ */
+export function historyState({ dirs, records, crashed, quotaIsNotRun }) {
+  const last = records.at(-1) ?? null;
+  return {
     used:
       dirs.length -
       records.filter(
@@ -297,7 +310,6 @@ export function repetitionState({
           (quotaIsNotRun && isQuotaRefusal(r)),
       ).length,
     done: records.some((r) => r.outcome.valid),
-    contested: repetitionContested({ records, crashed, quotaIsNotRun }),
     finalInvalid:
       last != null &&
       crashed === 0 &&
@@ -306,9 +318,12 @@ export function repetitionState({
       last.classificationDetail?.retry !== true
         ? last
         : null,
-    records,
   };
 }
+
+/** Whether a resume would start another attempt of the repetition. */
+export const canStillRun = (state, maxAttempts) =>
+  !state.done && state.finalInvalid == null && state.used < maxAttempts;
 
 /** No halt yet; the two arms of a qualification share one of these. */
 export const newHalts = () => ({ matrix: null, providers: new Map() });
@@ -624,6 +639,8 @@ export function openMatrix({
           install: installFor({ model, task: entry.task, taskId }),
           signal,
           contested: contestedNow(),
+          // Version 1 halts the matrix on such a workspace, and still does.
+          recordUnreadableWorkspace: isQualification(config),
           matrixRedaction,
           projectionFor: (p) =>
             projectionFor({ ...p, config, identity, info, budgets }),
@@ -774,7 +791,9 @@ export function openMatrix({
     // Retained recovery state (unverified cleanup) survives the matrix: it is
     // recovered at the next start; only empty roots are removed.
     removeIfEmpty(path.join(matrixDir, '.private'));
-    removeOwned(path.join(matrixDir, '.work'));
+    removeOwned(path.join(matrixDir, '.work'), {
+      anyDepth: isQualification(config),
+    });
     writeRedacted(path.join(matrixDir, 'outcomes.json'), {
       matrixId,
       finishedAt: nowIso(),

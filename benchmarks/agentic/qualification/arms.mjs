@@ -118,7 +118,12 @@ const armSetup = (arm) => ({
 });
 
 /** Arms of a provider-backed run. Refuses before the first attempt. */
-export async function providerArms({ config, setup, stateDir }) {
+export async function providerArms({
+  config,
+  setup,
+  stateDir,
+  bind = bindArms,
+}) {
   if (setup?.schema !== SETUP_SCHEMA)
     throw refuse(`the setup file must have schema ${SETUP_SCHEMA}`);
   const errors = configErrors(config);
@@ -131,7 +136,7 @@ export async function providerArms({ config, setup, stateDir }) {
   } = await import('../runner/src/provider.mjs');
   const loaded = loadCorpus(CORPUS_ROOT);
   const harness = harnessIdentity();
-  const bound = bindArms({ setup });
+  const bound = bind({ setup });
   for (const a of ARMS) {
     const got = productOf(bound[a].binding);
     for (const k of Object.keys(got))

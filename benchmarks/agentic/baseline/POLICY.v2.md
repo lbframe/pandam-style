@@ -57,7 +57,10 @@ each qualification contains a full run of Alpha 1.
 ## 4. What is frozen before the first attempt
 
 `frozen.json` is written before any CLI starts. A resume and the verdict refuse
-a run whose record, policy, tool or configuration changed afterwards. It holds:
+a run whose record, policy, tool, runner, corpus or configuration changed
+afterwards: both compute the digests of the checkout again, and the verdict also
+compares the records of each arm with them. The build digest of a product covers
+its archives and agent documents. It holds:
 
 - the digests of this file, `policy.v2.json`, `gates.v2.mjs`, `gates.mjs`,
   `stats.mjs` and `plan-20.mjs`;
@@ -167,8 +170,9 @@ longer visible as a failed gate. The October column of the report shows it.
   runnable tasks in a shuffled order. The control runs first when that number
   plus the repetition is even. With 44 tasks, each arm starts 66 of the 132
   pairs of each model, and a cell alternates. The seed is in the configuration.
-- **Check.** The verdict reads the start times and refuses a run that did not
-  follow the frozen order.
+- **Check.** Each start is written in `attempts.jsonl` before it happens. The
+  verdict reads that list, or the start times where a line is lost, and refuses
+  a run that did not follow the frozen order.
 - **Stop.** A stop on request takes effect between two pairs.
 - **Quota.** An attempt that a provider refuses for quota counts as **not run**,
   in both arms: it does not make its repetition contested, it does not use up
@@ -176,7 +180,18 @@ longer visible as a failed gate. The October column of the report shows it.
   that provider, and the repetition runs again on resume. This replaces version
   1, section 6.1, where the repetition became contested, hence a failure of the
   candidate. Every other infrastructure failure keeps the rule of version 1.
-- **Missing arm.** While one pair lacks an arm that ran, there is no verdict.
+- **Missing arm.** While an arm of a pair can still run, there is no verdict:
+  the run is resumed.
+- **No result.** An arm can end without a valid attempt: its 3 attempts are used
+  up, with or without a record, or its last one failed in a way that is not
+  retried. That repetition is final and not clean, as in version 1, section 5.1:
+  the worst value for the candidate, no evidence for the control. The verdict is
+  given, and the report names the repetition and its arm.
+- **A workspace that cannot be read.** An agent can leave a file name that is
+  not UTF-8, a file without permissions or a path too long. Version 1 halts the
+  matrix there. In a qualification the attempt ends with a record,
+  `harness: evidence-bound`, the class version 1 gives to a workspace that
+  cannot be kept in full. It is not retried, and the run goes on.
 - **Arms far apart.** A quota or a wait can separate the two arms of a pair.
   Pairs more than 15 minutes apart are listed in the report and stay in the
   gates.
@@ -193,11 +208,12 @@ Only the product:
 - the agent documents of its commit (`docs/agent-*.md`, `docs/reference/`);
 - its grading tree.
 
-Everything else is one value for both arms or is compared, and a difference
-stops the run and refuses the verdict: the matrix configuration, the images, the
-CLIs, Node and npm, the self-test, the closures, and the whole comparability
-projection of each pair. `fixtureClosureNonProductLockSha256` is computed over
-the shared entries, by the same function for both arms.
+Everything else is one value for both arms or is compared. A difference ends the
+run: a resume starts nothing, and there is no verdict. What is compared: the
+matrix configuration, the images, the CLIs, Node and npm, the self-test, the
+closures, and the whole comparability projection of each pair.
+`fixtureClosureNonProductLockSha256` is computed over the shared entries, by the
+same function for both arms.
 
 - **Control.** It must be Alpha 1: the manifest `acdefef3…2884`, the commit
   `415e055…` and installed packages with the digest of October, `935080b9…bfee`.

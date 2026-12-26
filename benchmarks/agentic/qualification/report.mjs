@@ -81,6 +81,10 @@ export function renderVerdict(v, journal) {
     `- ${v.pairs.planned} pairs; the control ran first in ${v.pairs.firstArm.control}, the candidate in ${v.pairs.firstArm.candidate}.`,
     `- ${waits.length} waits, ${waits.reduce((a, w) => a + w.seconds, 0)} seconds in all${waits.length ? ` (${[...new Set(waits.flatMap((w) => w.reasons))].join(', ')})` : ''}.`,
     `- ${journal.filter((e) => e.type === 'resume').length} resumes.`,
+    ...v.withoutResult.map(
+      (r) =>
+        `- **No result:** ${r.arm}, ${r.taskId} / ${r.modelKey} rep ${r.repetition}, after ${r.attempts} attempts (${r.withoutRecord} without a record, last code ${r.lastCode ?? 'none'}). ${r.arm === 'candidate' ? 'It counts as the worst value.' : 'It is no evidence for the control.'}`,
+    ),
     ...v.pairs.apart.map(
       (p) =>
         `- ${p.taskId} / ${p.modelKey} rep ${p.repetition}: its arms ran ${p.seconds} seconds apart.`,

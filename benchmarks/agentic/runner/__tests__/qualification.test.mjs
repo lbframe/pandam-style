@@ -26,6 +26,7 @@ import {
   codexMessage,
   codexStart,
   fixtureConfig,
+  runFixture,
   tmpDir,
   writeScenario,
 } from './helpers.mjs';
@@ -37,12 +38,19 @@ import {
   frozenDigest,
 } from '../../baseline/gates.v2.mjs';
 import { fixtureArms } from '../../qualification/arms.mjs';
-import { readJournal, lockRunner } from '../../qualification/machine.mjs';
+import {
+  lockRunner,
+  openJournal,
+  readJournal,
+} from '../../qualification/machine.mjs';
+import { renderVerdict } from '../../qualification/report.mjs';
 import {
   configErrors,
   orderPairs,
   runQualification,
 } from '../../qualification/pairs.mjs';
+import { comparabilityKey } from '../src/comparability.mjs';
+import { readAgentTree } from '../src/workspace.mjs';
 import { LocalFixtureExecutor } from '../src/executors/local.mjs';
 import { runMatrix } from '../src/matrix.mjs';
 import { REPO_ROOT, readJson, writeJson } from '../src/util.mjs';
@@ -135,6 +143,7 @@ async function runPairs({
   runId = 'q',
   scenario,
   failing = () => false,
+  executor = (_at, own) => own,
   ...rest
 }) {
   root ??= tmpDir('qualification');
@@ -150,16 +159,19 @@ async function runPairs({
             : 'candidate';
         const at = { arm, model: model.key, taskId, repetition, attempt };
         log.push(at);
-        return new LocalFixtureExecutor({
-          fakeBinary: FAKE_CLI,
-          scenario:
-            scenario?.(at, root) ??
-            writeScenario(
-              root,
-              `ok-${model.cli}`,
-              model.cli === 'claude' ? claudeOk() : codexOk(),
-            ),
-        });
+        return executor(
+          at,
+          new LocalFixtureExecutor({
+            fakeBinary: FAKE_CLI,
+            scenario:
+              scenario?.(at, root) ??
+              writeScenario(
+                root,
+                `ok-${model.cli}`,
+                model.cli === 'claude' ? claudeOk() : codexOk(),
+              ),
+          }),
+        );
       },
     effectiveConfigFor: () => ({ matchesRequest: true, evidence: null }),
     grading: Object.fromEntries(
@@ -780,4 +792,343 @@ test('one runner at a time; the lock of a dead process is taken over', () => {
   fs.writeFileSync(file, String(dead));
   lockRunner(file)();
   assert.equal(fs.existsSync(file), false);
+});
+
+// ------------------------------------------- a run always has a way to end
+
+/** The Docker of `arm` fails to start, on the first repetition of AUDIT. */
+const noDocker = (arm) => (at, own) => {
+  if (at.arm === arm && at.taskId === AUDIT && at.repetition === 1)
+    own.start = () => {
+      throw Object.assign(new Error('no daemon'), { code: 'container' });
+    };
+  return own;
+};
+const reportGate = (runDir) =>
+  checkQualification(runDir).gates.find((x) => x.gate === 'success.report');
+
+for (const arm of ['candidate', 'control'])
+  test(`attempts used up without a record end the repetition: ${arm}`, async () => {
+    const config = qualification();
+    const root = tmpDir('no-docker');
+    const again = () => runPairs({ config, root, executor: noDocker(arm) });
+    for (let i = 1; i <= 3; i += 1) {
+      const out = await again();
+      assert.match(out.halted.matrix, /harness container: no daemon/);
+      assert.ok(out.pending > 0);
+      assert.throws(
+        () => checkQualification(out.runDir),
+        /pairs lack an arm: resume the run/,
+      );
+    }
+    const { runDir, pending } = await again();
+    assert.equal(pending, 0);
+    const v = checkQualification(runDir);
+    assert.deepEqual(v.withoutResult, [
+      {
+        arm,
+        taskId: AUDIT,
+        modelKey: 'claude-haiku',
+        repetition: 1,
+        attempts: 3,
+        withoutRecord: 3,
+        lastCode: null,
+      },
+    ]);
+    const g = v.gates.find((x) => x.gate === 'success.report');
+    const other = arm === 'candidate' ? 'control' : 'candidate';
+    assert.deepEqual(g.unclean[arm], { missing: 1, contested: 1 });
+    assert.deepEqual(g.unclean[other], {});
+    // Never evidence for the candidate: its failure, or no reference.
+    assert.equal(
+      g.outcome,
+      arm === 'candidate' ? 'pass' : 'insufficient-reference',
+    );
+    assert.equal(g.estimates.candidate.clean, arm === 'candidate' ? 3 : 4);
+    if (arm === 'candidate') assert.equal(g.observed, 1, 'the worst value');
+    assert.match(
+      renderVerdict(v, []),
+      new RegExp(`No result:\\*\\* ${arm}, ${AUDIT} / claude-haiku rep 1`),
+    );
+    assert.equal((await again()).log.length, 0, 'nothing is left to run');
+  });
+
+test('a quota refusal does not hide used up attempts, and never uses one up', async () => {
+  const config = qualification({
+    matrix: { tasks: [AUDIT], repetitions: 1, maxAttempts: 2 },
+  });
+  const root = tmpDir('quota-then-crash');
+  let quota = true;
+  const run = () =>
+    runPairs({
+      config,
+      root,
+      executor: (at, own) => (quota ? own : noDocker('candidate')(at, own)),
+      scenario: ({ arm }) =>
+        quota && arm === 'candidate'
+          ? writeScenario(root, 'quota', claudeQuota)
+          : null,
+    });
+  await run();
+  quota = false;
+  assert.ok((await run()).pending > 0);
+  assert.ok((await run()).pending > 0, 'one of two attempts is left');
+  const { runDir, pending } = await run();
+  assert.equal(pending, 0);
+  const [r] = checkQualification(runDir).withoutResult;
+  assert.deepEqual(
+    [r.attempts, r.withoutRecord, r.lastCode],
+    [3, 2, 'rate-limit'],
+  );
+  assert.deepEqual(Object.keys(reportGate(runDir).unclean.candidate).sort(), [
+    'contested',
+    'invalid',
+    'unknown-value',
+  ]);
+});
+
+test('a repetition with a retry left is missing, not final', async () => {
+  const root = tmpDir('retry-left');
+  const { runDir } = await runPairs({
+    config: qualification({
+      matrix: { tasks: [AUDIT], models: [MODELS.sol], repetitions: 1 },
+    }),
+    root,
+    scenario: ({ arm, attempt }) =>
+      arm === 'candidate' && attempt === 1
+        ? writeScenario(root, 'capacity', {
+            steps: [
+              ...codexStart(),
+              codexFailed('Selected model is at capacity. Please try again.'),
+            ],
+          })
+        : null,
+  });
+  // As if the machine had stopped before the retry.
+  fs.rmSync(
+    path.join(
+      armDir(runDir, 'q', 'candidate'),
+      'cells',
+      AUDIT,
+      'gpt-sol/rep-1/attempt-2',
+    ),
+    { recursive: true },
+  );
+  assert.throws(() => checkQualification(runDir), /no candidate/);
+});
+
+test('the order is read from the list of starts: a clock set back does not refuse a run', async () => {
+  const dir = await copyOfFinished();
+  const [p] = readJson(path.join(dir, 'frozen.json')).pairs;
+  edit(recordFile(dir, p.first, p.taskId, p.repetition), (r) => {
+    r.timestamps.prepare.startedAt = '2999-01-01T00:00:00.000Z';
+  });
+  assert.equal(checkQualification(dir).verdict, 'pass');
+  fs.rmSync(path.join(dir, 'attempts.jsonl'));
+  assert.throws(() => checkQualification(dir), /frozen order was not followed/);
+});
+
+test('arms that are not comparable end the run: a resume starts nothing', async () => {
+  const config = qualification();
+  const root = tmpDir('unequal-resume');
+  const { runDir } = await runPairs({
+    config,
+    root,
+    scenario: ({ repetition }) => {
+      if (repetition === 2) throw new Error('the machine stops');
+      return null;
+    },
+  }).catch(() => ({ runDir: path.join(root, 'q') }));
+  const [p] = readJson(path.join(runDir, 'frozen.json')).pairs;
+  edit(recordFile(runDir, 'candidate', p.taskId, p.repetition), (r) => {
+    r.comparability.projection.dependencies.nodeSha256 = 'other';
+    r.comparability.key = comparabilityKey(r.comparability.projection);
+  });
+  const { log, unequal, pending } = await runPairs({ config, root });
+  assert.equal(log.length, 0);
+  assert.ok(pending > 0);
+  assert.match(unequal, /dependencies\.nodeSha256/);
+  assert.throws(
+    () => checkQualification(runDir),
+    /this run cannot be completed, start a new one/,
+  );
+});
+
+test('a journal whose last line was cut goes on with whole lines', () => {
+  const file = path.join(tmpDir('journal'), 'j.jsonl');
+  openJournal(file)('one');
+  fs.appendFileSync(file, '{"at":"2026');
+  openJournal(file)('two');
+  assert.deepEqual(
+    readJournal(file).map((e) => e.type),
+    ['one', 'two'],
+  );
+});
+
+// ------------------------------------------------- what an agent leaves
+
+const LEFTOVERS = {
+  'a name that is not UTF-8': 'touch "$(printf "bad\\377")"',
+  'a path too long to name':
+    'n=$(printf "%0200d" 0); for i in $(seq 1 40); do mkdir $n && cd $n; done; touch end',
+};
+for (const [what, command] of Object.entries(LEFTOVERS))
+  test(`one attempt that leaves ${what} ends with a record, and the run goes on`, async () => {
+    const steps = claudeOk().steps;
+    steps.splice(1, 0, { run: command });
+    const root = tmpDir('leftover');
+    const scenario = writeScenario(root, 'leftover', { steps });
+    const { runDir, halted, pending } = await runPairs({
+      config: qualification(),
+      root,
+      scenario: ({ arm, taskId, repetition }) =>
+        arm === 'candidate' && taskId === AUDIT && repetition === 1
+          ? scenario
+          : null,
+    });
+    assert.deepEqual([halted.matrix, pending], [null, 0]);
+    const record = readJson(recordFile(runDir, 'candidate', AUDIT));
+    assert.deepEqual(
+      [record.outcome.class, record.outcome.code, record.outcome.valid],
+      ['harness', 'evidence-bound', false],
+    );
+    assert.equal(record.evidence.completeness, 'incomplete');
+    const g = reportGate(runDir);
+    assert.deepEqual(g.unclean.candidate, { invalid: 1, 'unknown-value': 1 });
+    assert.equal(g.observed, 1, 'the worst value');
+    assert.deepEqual(
+      fs.readdirSync(armDir(runDir, 'q', 'candidate')).sort(),
+      ['cells', 'matrix.json', 'outcomes.json'],
+      'its working copies are removed',
+    );
+  });
+
+test('version 1 still halts a matrix on such a workspace', async () => {
+  const root = tmpDir('leftover-v1');
+  const steps = claudeOk().steps;
+  steps.splice(1, 0, { run: Object.values(LEFTOVERS)[0] });
+  const out = await runFixture({
+    config: fixtureConfig({ tasks: [AUDIT] }),
+    scenarios: { '*': [writeScenario(root, 'leftover', { steps })] },
+    grading: STUB_GRADING(),
+  });
+  assert.match(out.outcomes[0].reason, /matrix halted: harness ENOENT/);
+});
+
+test('what the agent leaves is recorded; a fault of the machine is thrown', () => {
+  const read = (code) =>
+    readAgentTree(
+      () => {
+        throw Object.assign(new Error('x'), { code });
+      },
+      (c) => c,
+    );
+  for (const code of ['ENOENT', 'EACCES', 'ENAMETOOLONG', 'too-many-entries'])
+    assert.equal(read(code), code);
+  for (const code of ['ENOSPC', 'EMFILE', 'EIO', undefined])
+    assert.throws(() => read(code));
+  assert.equal(
+    readAgentTree(
+      () => 'read',
+      () => 'not',
+    ),
+    'read',
+  );
+});
+
+// ------------------------------------------------- the frozen digests
+
+test('E2 the verdict checks every digest of the checkout and of the frozen record', async () => {
+  const refused = async (change, reason) => {
+    const dir = await copyOfFinished();
+    edit(path.join(dir, 'frozen.json'), (f) => {
+      change(f);
+      f.digest = frozenDigest(f);
+    });
+    assert.throws(() => checkQualification(dir), reason);
+  };
+  for (const [k, what] of [
+    ['runnerTreeDigest', 'the runner'],
+    ['harnessDepsLockSha256', 'the dependencies of the harness'],
+    ['corpusLockSha256', 'the corpus'],
+  ])
+    await refused(
+      (f) => (f.harness[k] = sha('0')),
+      new RegExp(`${what} changed after the start of the run`),
+    );
+  await refused(
+    (f) => (f.toolDigest = sha('0')),
+    /the qualification tool changed after the start/,
+  );
+  await refused(
+    (f) => (f.qualification.seed = 'other'),
+    /its configuration does not have its digest/,
+  );
+  await refused(
+    (f) => (f.armConfigDigests.candidate = sha('0')),
+    /its candidate configuration does not have its digest/,
+  );
+  await refused(
+    (f) => (f.products.candidate.manifestSha256 = sha('0')),
+    /its candidate product is not the configured one \(manifestSha256\)/,
+  );
+  await refused((f) => (f.inputs.node = sha('0')), /rep 1: Node/);
+  for (const k of ['harnessDepsLockSha256', 'corpusLockSha256']) {
+    const dir = await copyOfFinished();
+    edit(recordFile(dir, 'control'), (r) => (r.harness[k] = sha('0')));
+    assert.throws(() => checkQualification(dir), new RegExp(`rep 1: ${k}`));
+  }
+  const dir = await copyOfFinished();
+  edit(path.join(dir, 'frozen.json'), (f) => {
+    f.inputs.closures = { 'vite-react-storefront': sha('1') };
+    f.digest = frozenDigest(f);
+  });
+  edit(path.join(armDir(dir, 'q', 'control'), 'matrix.json'), (m) => {
+    m.identity.inputs.closures[DISCOVERY] = { nonProductLockSha256: sha('2') };
+  });
+  assert.throws(
+    () => checkQualification(dir),
+    /control: the closure of vite-react-storefront is not the frozen one/,
+  );
+});
+
+test('E2 the verdict refuses an edited tool and an edited corpus', async () => {
+  const runDir = await copyOfFinished();
+  // A second checkout: the same files, and the packages of this one.
+  const top = tmpDir('checkout');
+  const own = path.join(top, 'benchmarks/agentic');
+  const skipped = /\/(node_modules|baseline\/\d{4}-\d\d-\d\d|runner\/smoke)$/;
+  fs.cpSync(path.join(REPO_ROOT, 'benchmarks/agentic'), own, {
+    recursive: true,
+    filter: (from) => !skipped.test(from),
+  });
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'yarn.lock'),
+    path.join(top, 'yarn.lock'),
+  );
+  const check = () =>
+    spawnSync(
+      process.execPath,
+      [path.join(own, 'qualification/bin/qualify.mjs'), 'check', runDir],
+      { encoding: 'utf8' },
+    );
+  assert.equal(check().status, 0, check().stderr);
+  for (const [file, reason] of [
+    ['qualification/report.mjs', /the qualification tool changed/],
+    ['qualification/machine.mjs', /the qualification tool changed/],
+    [
+      'corpus.json',
+      /the corpus is not the one of corpus\.lock\.json \(corpus\)/,
+    ],
+    ['runner/src/report.mjs', /the runner changed/],
+    ['baseline/stats.mjs', /stats\.mjs changed after the start/],
+  ]) {
+    const abs = path.join(own, file);
+    const kept = fs.readFileSync(abs);
+    fs.appendFileSync(abs, '\n');
+    const r = check();
+    assert.equal(r.status, 1, file);
+    assert.match(r.stderr, reason);
+    fs.writeFileSync(abs, kept);
+  }
 });

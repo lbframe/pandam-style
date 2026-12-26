@@ -20,9 +20,16 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadCorpus } from '../src/corpus.mjs';
+import { computeLock, findTask, loadCorpus } from '../src/corpus.mjs';
+import { treeDigest } from '../src/fs-tree.mjs';
 import { diffProjections } from '../runner/src/comparability.mjs';
-import { isQuotaRefusal } from '../runner/src/contested.mjs';
+import { harnessIdentity } from '../runner/src/identity.mjs';
+import {
+  attemptHistory,
+  canStillRun,
+  historyState,
+} from '../runner/src/matrix.mjs';
+import { digestJson } from '../runner/src/util.mjs';
 import {
   GATE_TASK_SET,
   GatesRefusal,
@@ -52,6 +59,8 @@ import {
 export const VERDICT_SCHEMA = 'pms-agentic-qualification-verdict/v2';
 export const FROZEN_SCHEMA = 'pms-agentic-qualification-frozen/v2';
 export const ARMS = ['control', 'candidate'];
+/** One line per attempt, written before it starts. */
+export const ATTEMPTS_FILE = 'attempts.jsonl';
 /** The matrix directory of one arm of a run. */
 export const armDir = (runDir, runId, arm) =>
   path.join(runDir, 'arms', `${runId}.${arm}`);
@@ -108,6 +117,70 @@ export function policyChanges(frozen) {
     .map((f) => `${f} changed after the start of the run`);
 }
 
+/** The code that orders, runs and reports the pairs. */
+export const toolDigest = () =>
+  treeDigest(path.resolve(HERE, '../qualification'), { exclude: ['*.md'] });
+
+/** The matrix configuration of one arm: the shared one, and its product. */
+export function armConfig(config, arm) {
+  const { digest, manifestSha256 } = config.products[arm];
+  const fixtures = config.armFixtures?.[arm];
+  return {
+    ...config.matrix,
+    productBuild: { digest, manifestSha256 },
+    ...(fixtures == null ? {} : { adapterFixtures: fixtures }),
+  };
+}
+
+/** Why the corpus on disk is not the one its lock describes. */
+export function corpusProblems(loaded) {
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(loaded.root, 'corpus.lock.json'), 'utf8'),
+  );
+  const now = computeLock(loaded);
+  return Object.keys(now)
+    .filter((k) => digestJson(lock[k] ?? null) !== digestJson(now[k] ?? null))
+    .map((k) => `the corpus is not the one of corpus.lock.json (${k})`);
+}
+
+/** Everything of the checkout that differs from what a run was started with. */
+export function checkoutChanges(frozen, loaded) {
+  const out = policyChanges(frozen);
+  if (toolDigest() !== frozen.toolDigest)
+    out.push('the qualification tool changed after the start of the run');
+  const harness = harnessIdentity();
+  for (const [k, what] of [
+    ['runnerTreeDigest', 'the runner'],
+    ['harnessDepsLockSha256', 'the dependencies of the harness'],
+    ['corpusLockSha256', 'the corpus'],
+  ])
+    if (harness[k] !== frozen.harness[k])
+      out.push(`${what} changed after the start of the run`);
+  return [...out, ...corpusProblems(loaded)];
+}
+
+/** The digests of a frozen record that its own content has to give. */
+function frozenProblems(frozen) {
+  const out = [];
+  const { qualification } = frozen;
+  if (digestJson(qualification ?? null) !== frozen.qualificationDigest)
+    out.push('its configuration does not have its digest');
+  else {
+    if (digestJson(qualification.matrix) !== digestJson(frozen.config))
+      out.push('its matrix is not the one of its configuration');
+    for (const a of ARMS) {
+      if (
+        digestJson(armConfig(qualification, a)) !== frozen.armConfigDigests[a]
+      )
+        out.push(`its ${a} configuration does not have its digest`);
+      for (const [k, v] of Object.entries(qualification.products[a]))
+        if (frozen.products[a][k] !== v)
+          out.push(`its ${a} product is not the configured one (${k})`);
+    }
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ latency
 
 const middle = (values) => {
@@ -151,7 +224,7 @@ const minus = (rep, cut) =>
 // ------------------------------------------------------------------ binding
 
 /** The records of an arm belong to the arm that was frozen. */
-function armProblems(frozen, name, m) {
+function armProblems(frozen, name, m, loaded) {
   const problems = [];
   const product = frozen.products[name];
   const { config } = frozen;
@@ -162,6 +235,15 @@ function armProblems(frozen, name, m) {
   for (const k of ['kind', 'epoch', 'repetitions', 'tasks', 'models'])
     if (digestOf(m.matrix[k] ?? null) !== digestOf(config[k] ?? null))
       problems.push(`${name}: matrix.json ${k} is not the frozen one`);
+  // The inputs both arms share, as this arm was started with them.
+  const { inputs } = frozen;
+  for (const taskId of config.tasks) {
+    const got = m.matrix.identity?.inputs?.closures?.[taskId];
+    const fixture = findTask(loaded, taskId)?.task.workspace.fixture;
+    const want = inputs.closures?.[fixture];
+    if (got != null && want != null && got.nonProductLockSha256 !== want)
+      problems.push(`${name}: the closure of ${fixture} is not the frozen one`);
+  }
   for (const r of m.records) {
     const at = `${name} ${r.cell.taskId}/${r.cell.modelKey} rep ${r.repetition}`;
     if (r.productBuild.digest !== product.digest)
@@ -175,8 +257,17 @@ function armProblems(frozen, name, m) {
           product.trustedTree.pandamstyleDigest)
     )
       problems.push(`${at}: trusted grading tree`);
-    if (r.harness.runnerTreeDigest !== frozen.harness.runnerTreeDigest)
-      problems.push(`${at}: runner tree`);
+    for (const k of [
+      'runnerTreeDigest',
+      'harnessDepsLockSha256',
+      'corpusLockSha256',
+    ])
+      if (r.harness[k] !== frozen.harness[k]) problems.push(`${at}: ${k}`);
+    if (
+      inputs.node != null &&
+      r.comparability.projection.dependencies.nodeSha256 !== inputs.node
+    )
+      problems.push(`${at}: Node`);
   }
   return problems;
 }
@@ -207,12 +298,36 @@ const startOf = (record) => record.timestamps?.prepare?.startedAt ?? null;
 const agentStart = (record) => record.timestamps?.agent?.startedAt ?? null;
 const agentEnd = (record) => record.timestamps?.agent?.endedAt ?? null;
 
+/** The place of each attempt in the order in which they were started. */
+function startOrder(runDir) {
+  const file = path.join(runDir, ATTEMPTS_FILE);
+  const place = new Map();
+  if (!fs.existsSync(file)) return place;
+  fs.readFileSync(file, 'utf8')
+    .split('\n')
+    .forEach((line, i) => {
+      try {
+        const a = JSON.parse(line);
+        place.set(attemptKey(a.arm, a, a.attempt), i);
+      } catch {
+        // The last line of a run that lost its machine: the clock decides.
+      }
+    });
+  return place;
+}
+const attemptKey = (arm, p, attempt) =>
+  JSON.stringify([arm, p.taskId, p.modelKey, p.repetition, attempt]);
+
 /**
- * The pairs of a run: each needs a repetition of both arms that ran, with
- * equal comparability keys, in the frozen order.
+ * The pairs of a run. A pair is missing while one of its arms can still run.
+ * An arm that cannot, and has no valid attempt, is final: it is named in
+ * `withoutResult`, and its repetition is not clean (POLICY.v2.md section 5).
+ * The keys and the order are compared where both arms left a record.
  */
-function checkPairs(frozen, arms) {
+function checkPairs(frozen, arms, runDir) {
   const missing = [];
+  const withoutResult = [];
+  const place = startOrder(runDir);
   const different = [];
   const order = [];
   const gaps = [];
@@ -225,14 +340,38 @@ function checkPairs(frozen, arms) {
           ?.reps.find((r) => r.repetition === p.repetition),
       ]),
     );
-    // A quota refusal is not a run (POLICY.v2.md section 5).
-    const absent = ARMS.filter(
-      (a) => reps[a]?.final == null || isQuotaRefusal(reps[a].final),
-    );
-    if (absent.length > 0) {
-      missing.push(`${pairId(p)}: no ${absent.join(' and no ')}`);
-      continue;
+    const absent = [];
+    for (const a of ARMS) {
+      const { dirs, records, crashed } = attemptHistory(
+        path.join(
+          armDir(runDir, frozen.runId, a),
+          'cells',
+          p.taskId,
+          p.modelKey,
+          `rep-${p.repetition}`,
+        ),
+      );
+      const state = historyState({
+        dirs,
+        records: records.map((x) => x.record),
+        crashed,
+        quotaIsNotRun: true,
+      });
+      if (canStillRun(state, frozen.config.maxAttempts)) absent.push(a);
+      else if (!state.done)
+        withoutResult.push({
+          arm: a,
+          taskId: p.taskId,
+          modelKey: p.modelKey,
+          repetition: p.repetition,
+          attempts: dirs.length,
+          withoutRecord: crashed,
+          lastCode: records.at(-1)?.record.outcome.code ?? null,
+        });
     }
+    if (absent.length > 0)
+      missing.push(`${pairId(p)}: no ${absent.join(' and no ')}`);
+    if (ARMS.some((a) => reps[a]?.final == null)) continue;
     const [first, second] = [p.first, ARMS.find((a) => a !== p.first)].map(
       (a) => reps[a].final,
     );
@@ -241,8 +380,16 @@ function checkPairs(frozen, arms) {
       reps.candidate.final.comparability.projection,
     );
     if (d.length > 0) different.push(`${pairId(p)}: ${d.join(', ')}`);
-    if (!(startOf(first) <= startOf(second)))
-      order.push(`${pairId(p)}: ${p.first} did not run first`);
+    const secondArm = ARMS.find((a) => a !== p.first);
+    const places = [
+      place.get(attemptKey(p.first, p, first.attempt)),
+      place.get(attemptKey(secondArm, p, second.attempt)),
+    ];
+    // The clock of a machine can be set back during a run; the list cannot.
+    const inOrder = places.includes(undefined)
+      ? startOf(first) <= startOf(second)
+      : places[0] < places[1];
+    if (!inOrder) order.push(`${pairId(p)}: ${p.first} did not run first`);
     gaps.push({
       ...p,
       seconds:
@@ -250,14 +397,17 @@ function checkPairs(frozen, arms) {
     });
   }
   if (different.length > 0)
-    refuse('the arms differ by more than the product', different);
+    refuse(
+      'the arms differ by more than the product; this run cannot be completed, start a new one',
+      different,
+    );
   if (missing.length > 0)
     refuse(
       `${missing.length} pairs lack an arm: resume the run`,
       missing.slice(0, 20),
     );
   if (order.length > 0) refuse('the frozen order was not followed', order);
-  return gaps;
+  return { gaps, withoutResult };
 }
 
 // ------------------------------------------------------------------ verdict
@@ -437,16 +587,20 @@ export function checkQualification(runDir) {
   const changes = policyChanges(frozen);
   if (changes.length > 0) refuse('the policy changed', changes);
   const loaded = loadCorpus(path.resolve(HERE, '..'));
+  const checkout = checkoutChanges(frozen, loaded);
+  if (checkout.length > 0)
+    refuse('the checkout is not the one the run was started with', checkout);
   const arms = Object.fromEntries(
     ARMS.map((a) => [a, readMatrix(armDir(runDir, frozen.runId, a))]),
   );
   const problems = [
     ...controlProblems(frozen.products.control),
-    ...ARMS.flatMap((a) => armProblems(frozen, a, arms[a])),
+    ...frozenProblems(frozen),
+    ...ARMS.flatMap((a) => armProblems(frozen, a, arms[a], loaded)),
   ];
   if (problems.length > 0)
     refuse('the run is not the one that was frozen', [...new Set(problems)]);
-  const gaps = checkPairs(frozen, arms);
+  const { gaps, withoutResult } = checkPairs(frozen, arms, runDir);
 
   const { config } = frozen;
   const R = config.repetitions;
@@ -568,6 +722,8 @@ export function checkQualification(runDir) {
         .filter((g) => g.seconds > 15 * 60)
         .map((g) => ({ ...g, seconds: Math.round(g.seconds) })),
     },
+    // Repetitions that used up their attempts, or ended, without a result.
+    withoutResult,
     inputs: Object.fromEntries(ARMS.map((a) => [a, arms[a].inputs])),
     gates,
     reviewItems,
