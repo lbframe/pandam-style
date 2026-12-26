@@ -27,6 +27,7 @@ const { auditDirOf, sha256 } = require('./agent-audit-support');
 const {
   hasLoaderHooks,
 } = require('../../src/project/candidate/loader-proof.js');
+const { emptyMutation } = require('./agent-helpers');
 const { openProject } = require('./session-helpers');
 const BIN = path.resolve(__dirname, '../../../agent/bin/pandamstyle-agent.js');
 const MCP_DISCOVERY = pathToFileURL(
@@ -305,6 +306,70 @@ test('MCP discovery projects the local registry also described by the CLI', asyn
     await owner.dispose();
   },
 );
+
+test('the SDK, the CLI and the tool that MCP lists request one context and its delta from the owner', async () => {
+  const host = await openHost();
+  const { stdout } = await promisify(execFile)(process.execPath, [
+    '--input-type=module',
+    '--eval',
+    `import { loadMcpTools } from ${JSON.stringify(MCP_DISCOVERY)};
+     console.log(JSON.stringify(await loadMcpTools(process.argv[1], ${JSON.stringify(compiler.GRANTS)})));`,
+    host.project,
+  ]);
+  const tool = JSON.parse(stdout).find(({ name }) => name === 'context');
+  const start = createCli(host.project, host.runtimeDir);
+  const remote = openWorkspace(host);
+  await remote.attach();
+  async function everywhere(input) {
+    expect(compiler.validateSchema(tool.inputSchema, input)).toBeNull();
+    const sdk = await remote.dispatch('context', input);
+    const cli = answer(
+      await start(['context', '--input', JSON.stringify(input)]).done,
+      0,
+      'context',
+    );
+    expect(cli).toEqual(sdk);
+    return sdk.result;
+  }
+
+  const task = {
+    entities: [{ kind: 'address', address: { token: 'colors.text.primary' } }],
+  };
+  const budget = { bytes: 100000 };
+  const { revision: rev } = await host.session.current();
+  const held = await everywhere({ rev, task, budget });
+  expect(held.summary.delta).toEqual({ state: 'not-requested' });
+
+  // A page error, with the same definition.
+  fs.writeFileSync(
+    host.fixture.src('src/page.js'),
+    "import { recipes as r } from '../generated/design.pandamstyle';\n" +
+      "export const button = r.button({ variant: 'bad' });\n",
+  );
+  await host.session.applyChanges(emptyMutation(rev));
+  const { revision: next } = await host.session.current();
+  await host.session.validate(next);
+  // Each CLI call is a new connection. The owner keeps what they received.
+  const delta = await everywhere({
+    rev: next,
+    task: { ...task, diagnostics: [{ kind: 'index', index: 0 }] },
+    since: held.summary.cursor,
+    budget,
+  });
+  expect(delta.page.list).toBe('context-changes');
+  expect(delta.page.records).toEqual([
+    expect.objectContaining({
+      change: 'added',
+      effect: 'behaviour',
+      index: 0,
+      item: expect.objectContaining({ section: 'violation' }),
+    }),
+  ]);
+  expect(delta.summary).toMatchObject({
+    violations: { state: 'listed', errors: 1, inScope: 1 },
+    delta: { state: 'delta', kept: held.page.total, added: 1, removed: 0 },
+  });
+});
 
 test('CLI audit planning accepts an empty selection and matches the workspace SDK', async () => {
   const { project } = openProject('valid');

@@ -8,6 +8,8 @@
 import { startOwnerBridge as startBridge } from '../agent/bridge/server.js';
 
 export { createApplicationCheckCollector } from '../agent/checks.js';
+export { restoreInterruptedSource } from '../agent/repair/source-apply.js';
+export { declareApplicationChecks } from '../agent/application-checks/declaration.js';
 
 export function startOwnerBridge({
   session,
@@ -15,6 +17,20 @@ export function startOwnerBridge({
   grants,
   candidateLimits,
   watchRoots,
+  applySources,
+  definitionFile,
+  checks,
+  onCheckEvidence,
 } = {}) {
-  return startBridge({ session, host, grants, candidateLimits, watchRoots });
+  return startBridge({
+    session,
+    host,
+    grants,
+    candidateLimits,
+    watchRoots,
+    applySources,
+    definitionFile,
+    checks,
+    onCheckEvidence,
+  });
 }

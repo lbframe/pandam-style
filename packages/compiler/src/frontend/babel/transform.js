@@ -27,6 +27,7 @@ import {
   patternDiagnostic,
 } from '../../design-system/patterns/compile';
 import { repairDomainOf } from '../../design-system/registry/snapshot';
+import { mintTokenRef } from '../../design-system/tokens/ref';
 import { evaluateTargets } from '../../targets/evaluate';
 import { pageTargetSources } from '../../targets/project';
 import { diagnostic, Codes } from '../../protocol/diagnostics';
@@ -44,6 +45,7 @@ import {
   isPropsCall,
   isTokenHelperCall,
   locateOrigin,
+  moduleCallBinding,
   resolveDesignAccess,
   resolvePmsAccess,
   setOwnKey,
@@ -182,6 +184,130 @@ function conditionKeyPath(object, keys) {
   return object.get('key');
 }
 
+function nodeOf({ node }) {
+  return { start: node.start, end: node.end, type: node.type };
+}
+
+/** The literal that writes a value. `as const` states nothing about it. */
+function authoredLiteral(valuePath) {
+  let path = valuePath;
+  if (
+    path?.isTSAsExpression() &&
+    path.node.typeAnnotation.type === 'TSTypeReference' &&
+    path.node.typeAnnotation.typeName.name === 'const'
+  )
+    path = path.get('expression');
+  if (path == null) return null;
+  const { node } = path;
+  return path.isStringLiteral() ||
+    path.isNumericLiteral() ||
+    path.isBooleanLiteral() ||
+    path.isNullLiteral() ||
+    (path.isTemplateLiteral() && node.expressions.length === 0) ||
+    (path.isUnaryExpression({ operator: '-' }) &&
+      node.argument.type === 'NumericLiteral')
+    ? path
+    : null;
+}
+
+/** The path literal of a `token()` call that an import names directly. */
+function authoredTokenSite(callPath, ctx) {
+  if (callPath == null || !isTokenHelperCall(callPath, ctx)) return null;
+  const callee = callPath.get('callee');
+  const args = callPath.get('arguments');
+  const namespace = callee.isMemberExpression({ computed: false });
+  const root = namespace ? callee.get('object') : callee;
+  if (!root.isIdentifier() || !args[0].isStringLiteral()) return null;
+  const helper = root.scope.getBinding(root.node.name)?.path;
+  return (
+    namespace
+      ? helper?.isImportNamespaceSpecifier()
+      : helper?.isImportSpecifier()
+  )
+    ? {
+        kind: 'token-path',
+        node: nodeOf(args[0]),
+        via: 'direct',
+        helper: nodeOf(helper),
+      }
+    : null;
+}
+
+const TOKEN_CODES = new Set([
+  Codes.UNKNOWN_TOKEN,
+  Codes.INVALID_TOKEN_CATEGORY,
+]);
+
+/**
+ * Records where a refused declaration value is written, and which values the
+ * validator of that declaration accepts there. A value behind a constant, a
+ * spread or a computed key keeps its diagnostic without either.
+ */
+function valueDiagnostics(errors, ctx, ds, callPath, scope, source) {
+  const binding = moduleCallBinding(callPath);
+  const argument = callPath.get('arguments')[0];
+  const accepted = new Map();
+  return errors.map(({ valueKeys, ...entry }) => {
+    const byToken = TOKEN_CODES.has(entry.code);
+    // A pattern maps its parameters to other values, except its tokens.
+    if (
+      valueKeys == null ||
+      ds.snapshot == null ||
+      (scope === 'pattern' && !byToken)
+    )
+      return entry;
+    const keys = scope === 'pattern' ? valueKeys.slice(1) : valueKeys;
+    const value = conditionKeyPath(argument, keys)?.parentPath.get('value');
+    const literal = byToken ? null : authoredLiteral(value);
+    const site = byToken
+      ? authoredTokenSite(value, ctx)
+      : literal && {
+          kind: 'declaration-value',
+          node: nodeOf(literal),
+          via: 'direct',
+        };
+    if (site == null) return entry;
+
+    const { property } = entry.context;
+    // The place decides which values are accepted, not the refused one.
+    const place = JSON.stringify([byToken, ...valueKeys.slice(1)]);
+    if (!accepted.has(place)) {
+      const domain = repairDomainOf(ds.snapshot, {
+        kind: 'property',
+        property,
+      });
+      const choices = byToken
+        ? domain?.tokens.flatMap(
+            (category) =>
+              repairDomainOf(ds.snapshot, { kind: 'token', category }) ?? [],
+          )
+        : domain?.values;
+      accepted.set(
+        place,
+        siteChoices(ctx, ds, choices, (choice) =>
+          compileNamespaces(
+            valueKeys.reduceRight(
+              (inner, key) => ({ [key]: inner }),
+              byToken ? mintTokenRef(choice) : choice,
+            ),
+            ctx,
+            ds,
+            source,
+          ),
+        ),
+      );
+    }
+    const validatedValues = accepted.get(place);
+    if (validatedValues == null || validatedValues.length === 0) return entry;
+    return {
+      ...entry,
+      ...(binding == null ? {} : { anchorPath: [scope, binding, ...keys] }),
+      validatedValues,
+      site,
+    };
+  });
+}
+
 function isNamedCondition(name) {
   return name !== 'base' && name !== 'default';
 }
@@ -242,7 +368,7 @@ function conditionDiagnostics(errors, ctx, ds, callPath, scope, rule, siteOf) {
   return errors.map((entry) => {
     if (entry.code !== Codes.UNKNOWN_CONDITION || entry.rule !== rule)
       return entry;
-    const { keys, compile, occupied } = siteOf(entry.context);
+    const { keys, form, compile, occupied } = siteOf(entry.context);
     const key = conditionKeyPath(argument, keys);
     return {
       ...entry,
@@ -252,6 +378,12 @@ function conditionDiagnostics(errors, ctx, ds, callPath, scope, rule, siteOf) {
         : {
             anchorPath: binding == null ? null : [scope, binding, ...keys],
             validatedValues: conditionChoices(ctx, ds, compile, occupied),
+            site: {
+              kind: 'condition-key',
+              form,
+              node: nodeOf(key),
+              via: 'direct',
+            },
           }),
     };
   });
@@ -269,6 +401,7 @@ function createConditionSite(namespaces, ctx, ds, source, context) {
   );
   return {
     keys,
+    form: block ? 'block' : 'map',
     occupied: occupiedStyleConditions(
       ds.registry,
       styles,
@@ -320,6 +453,7 @@ function transformCreateCall(callPath, ctx, ds) {
       'create() expects a single static declaration object.',
       callPath,
       'static-resolution',
+      { problem: 'argument-count' },
     );
     return;
   }
@@ -336,6 +470,7 @@ function transformCreateCall(callPath, ctx, ds) {
           'Unresolvable style namespace (object method).',
           prop,
           'static-resolution',
+          { problem: 'object-method' },
         );
         continue;
       }
@@ -372,6 +507,7 @@ function transformCreateCall(callPath, ctx, ds) {
         "create()'s argument must be a declaration object.",
         argPath,
         'static-resolution',
+        { problem: 'argument-type' },
       );
       return;
     }
@@ -392,6 +528,7 @@ function transformCreateCall(callPath, ctx, ds) {
         `A style namespace cannot be named "${nsName}" (an Object.prototype member).`,
         argPath,
         'static-resolution.prototype-name',
+        { namespace: nsName },
       );
       return;
     }
@@ -412,7 +549,14 @@ function transformCreateCall(callPath, ctx, ds) {
     if (err != null && Array.isArray(err.diagnostics)) {
       ctx.diags.push(
         ...conditionDiagnostics(
-          err.diagnostics,
+          valueDiagnostics(
+            err.diagnostics,
+            ctx,
+            ds,
+            callPath,
+            'create',
+            source,
+          ),
           ctx,
           ds,
           callPath,
@@ -468,6 +612,7 @@ function checkPatternInputs(argumentPath, ctx) {
       `Pattern parameters must be static constants (${reason}). Use an immutable literal or local constant.`,
       path,
       'patterns.static-input',
+      { problem: 'mutable-input' },
     );
   };
   const inspectBinding = (binding) => {
@@ -592,10 +737,12 @@ function patternParameterDiagnostics(
   errors,
   ctx,
   ds,
-  argument,
+  callPath,
   parameters,
   source,
 ) {
+  const binding = moduleCallBinding(callPath);
+  const argument = callPath.get('arguments')[0];
   // Substituting one scalar cannot make the whole call pass another IR error.
   if (errors.length !== 1) return errors;
   return errors.map((entry) => {
@@ -608,15 +755,8 @@ function patternParameterDiagnostics(
     const { patternId, parameter, condition } = entry.context;
     const keys = condition == null ? [parameter] : [parameter, condition];
     const key = conditionKeyPath(argument, keys);
-    const value = key?.parentPath.get('value');
-    if (
-      !value?.isStringLiteral() &&
-      !value?.isNumericLiteral() &&
-      !value?.isBooleanLiteral() &&
-      !value?.isNullLiteral()
-    ) {
-      return entry;
-    }
+    const value = authoredLiteral(key?.parentPath.get('value'));
+    if (value == null) return entry;
     const alternatives =
       ds.snapshot == null
         ? null
@@ -651,7 +791,9 @@ function patternParameterDiagnostics(
     return {
       ...entry,
       location: fullLoc(ctx, value),
+      ...(binding == null ? {} : { anchorPath: ['pattern', binding, ...keys] }),
       validatedValues,
+      site: { kind: 'pattern-argument', node: nodeOf(value), via: 'direct' },
     };
   });
 }
@@ -719,10 +861,17 @@ function transformPatternCall(callPath, ctx, ds) {
       ctx.diags.push(
         ...conditionDiagnostics(
           patternParameterDiagnostics(
-            err.diagnostics,
+            valueDiagnostics(
+              err.diagnostics,
+              ctx,
+              ds,
+              callPath,
+              'pattern',
+              source,
+            ),
             ctx,
             ds,
-            args[0],
+            callPath,
             parameters,
             source,
           ),
@@ -733,6 +882,7 @@ function transformPatternCall(callPath, ctx, ds) {
           'patterns.constrained-domain',
           ({ parameter, condition }) => ({
             keys: [parameter, condition],
+            form: 'map',
             occupied: occupiedPatternConditions(
               ds.registry,
               parameters[parameter],
@@ -757,19 +907,6 @@ function transformPatternCall(callPath, ctx, ds) {
     }
     throw err;
   }
-}
-
-function moduleCallBinding(callPath) {
-  const declaration = callPath.parentPath;
-  if (
-    !declaration.isVariableDeclarator() ||
-    declaration.node.init !== callPath.node ||
-    !declaration.get('id').isIdentifier() ||
-    !declaration.scope.path.isProgram() ||
-    !['const', 'let'].includes(declaration.parentPath.node.kind)
-  )
-    return null;
-  return declaration.node.id.name;
 }
 
 function recipeAxisAnchor(callPath, axis) {
@@ -833,7 +970,7 @@ function transformRecipeCall(callPath, ctx, ds) {
       'A recipe selector takes at most one selection object.',
       callPath,
       'static-resolution',
-      { recipeId },
+      { problem: 'argument-count', recipeId },
     );
     return;
   }
@@ -1012,6 +1149,7 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
       'token() takes exactly one argument.',
       callPath,
       'token.usage',
+      { problem: 'argument-count' },
     );
     return;
   }
@@ -1024,6 +1162,7 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
       'token() expects a static token path.',
       callPath,
       'token.usage',
+      { problem: 'argument-type' },
     );
     return;
   }
@@ -1075,6 +1214,7 @@ export function transformUsage({ path, ctx, ds, programPath }) {
       'A pattern name must be static. Choose stack, inline, center, grid or box.',
       callee,
       'patterns.static-name',
+      { problem: 'dynamic-name' },
     );
     return;
   }

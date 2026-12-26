@@ -5,7 +5,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomUUID } from 'node:crypto';
 import { canonicalJson } from '../../protocol/canonical-json.js';
 
 function boundedRecords(maxEntries, maxBytes) {
@@ -56,15 +55,20 @@ function boundedRecords(maxEntries, maxBytes) {
 }
 
 /**
- * Private retention for one active host owner and compiler session. Bind only
- * from a current Project Service read. The caller supplies a digest covering
- * the inputs to the consumer projection it caches.
+ * Private retention for one active host owner, compiler session and audience.
+ * Bind only from a current Project Service read. The caller supplies a digest
+ * covering the inputs to the consumer projection it caches.
+ *
+ * The cache holds item lists of the current revision only. The history holds
+ * the digest rows of earlier lists (`delta.js`), so a later revision can be
+ * compared with them. Both have fixed limits. An evicted list, one of another
+ * owner and one that never existed are the same absence.
  */
 export function createContextStore({
   cacheEntries = 16,
   cacheBytes = 2 * 1024 * 1024,
   historyEntries = 64,
-  historyBytes = 32 * 1024,
+  historyBytes = 1024 * 1024,
 } = {}) {
   const cache = boundedRecords(cacheEntries, cacheBytes);
   const history = boundedRecords(historyEntries, historyBytes);
@@ -75,17 +79,18 @@ export function createContextStore({
       cache.clear();
       history.clear();
     },
-    bind(owner, { projectId, sessionId, key }) {
+    bind(owner, { projectId, sessionId, audience, key }) {
       if (owner == null)
         throw new TypeError('Context retention requires an owner.');
       const sameOwner =
         active?.owner === owner &&
         active?.projectId === projectId &&
-        active?.sessionId === sessionId;
+        active?.sessionId === sessionId &&
+        active?.audience === audience;
       if (!sameOwner || key == null) history.clear();
       if (!sameOwner || key !== active.key) {
         cache.clear();
-        active = { owner, projectId, sessionId, key };
+        active = { owner, projectId, sessionId, audience, key };
       }
       const bound = active;
       const current = () => active === bound && key != null;
@@ -96,20 +101,11 @@ export function createContextStore({
         put(inputDigest, projection) {
           return current() && cache.put(inputDigest, projection);
         },
-        remember(inputDigest, offset) {
-          if (!current()) return null;
-          const cursor = randomUUID();
-          return history.put(cursor, { key, inputDigest, offset })
-            ? cursor
-            : null;
+        retain(cursor, held) {
+          return current() && history.put(cursor, held);
         },
-        resume(cursor, inputDigest) {
-          if (!current()) return { state: 'expired' };
-          const entry = history.get(cursor, { touch: false });
-          if (entry === undefined || entry.inputDigest !== inputDigest)
-            return { state: 'expired' };
-          if (entry.key !== key) return { state: 'stale' };
-          return { state: 'current', offset: entry.offset };
+        held(cursor) {
+          return current() ? history.get(cursor, { touch: false }) : undefined;
         },
       };
     },

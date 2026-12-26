@@ -211,7 +211,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
         // AG-06.1 actionable diagnostics.
         'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js',
         'packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js',
+        'packages/compiler/__tests__/pandamstyle/published-fields-test.js',
         'packages/compiler/__tests__/pandamstyle/definition-diagnostics-test.js',
         'packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js',
         'packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js',
@@ -279,25 +281,39 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-09.2 application check evidence and collection.
         'packages/compiler/__tests__/pandamstyle/agent-evidence-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-checks-test.js',
+        'packages/compiler/__tests__/pandamstyle/declared-checks-test.js',
         // AG-04.1 consumer vocabulary discovery.
         'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-usage-test.js',
         // AG-05.1 task context.
         'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-context-violations-test.js',
         // AG-05.2 private context retention.
         'packages/compiler/__tests__/pandamstyle/agent-context-state-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-context-delta-test.js',
         // AG-07.2 bounded AST repair preparation.
         'packages/compiler/__tests__/pandamstyle/repair-edits-test.js',
         // AG-07.3 bounded source journal and recovery.
+        'packages/compiler/__tests__/pandamstyle/repair-apply-operation-test.js',
+        // AG-08.1 definition extension: check, apply and result.
+        'packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-apply-test.js',
+        'packages/compiler/__tests__/pandamstyle/repair-classes-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-operations-test.js',
+        'packages/compiler/__tests__/pandamstyle/source-disk-test.js',
         'packages/compiler/__tests__/pandamstyle/source-journal-test.js',
         // AG-08.1 extension requests and proposal handoff.
         'packages/compiler/__tests__/pandamstyle/agent-extension-test.js',
+        // AG-10.1 long sessions: cancel, close, crash recovery and bounds.
+        'packages/compiler/__tests__/pandamstyle/agent-crash-recovery-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-long-run-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-long-session-test.js',
         // AG-11.1 scoped installation and project-declared build.
         'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-migration-test.js',
+        // AG-11.1 migration and measurement operations.
+        'packages/compiler/__tests__/pandamstyle/migration-operation-test.js',
       ].sort(),
     );
   });

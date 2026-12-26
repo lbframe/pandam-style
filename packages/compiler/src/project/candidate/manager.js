@@ -97,6 +97,9 @@ export function createCandidateManager(jobs, limits) {
   const retained = new Map();
   const reservations = new Set();
   const repairAttempts = new WeakMap();
+  // The last completed check of each scope, for `session.status`. It outlives
+  // the candidate, and holds no source and no evidence.
+  const lastChecks = new WeakMap();
   let graph;
   let packages;
   let declaration;
@@ -105,6 +108,12 @@ export function createCandidateManager(jobs, limits) {
   function remove(record) {
     clearTimeout(record.idle);
     table.delete(record.id);
+  }
+
+  // A record that expired is gone at once, not at the next promotion.
+  function release(id) {
+    clearTimeout(retained.get(id)?.idle);
+    retained.delete(id);
   }
 
   function transition(record, state) {
@@ -328,6 +337,11 @@ export function createCandidateManager(jobs, limits) {
           sha256: null,
         })),
       };
+      // Never served as it is: the version covers private declarations.
+      if (message.probeResult.definitionCheck != null)
+        record.definitionCheck = JSON.parse(
+          plainJson(message.probeResult.definitionCheck),
+        );
       // Like the payload, the worker's portable read evidence must live in
       // the owner realm before a consumer checks its typed digest.
       record.evidence = JSON.parse(plainJson(message.projectEvidence.evidence));
@@ -348,6 +362,11 @@ export function createCandidateManager(jobs, limits) {
       record.payload = JSON.parse(plainJson(record.payload));
       record.payloadDigest = digestCandidateData(record.payload);
       transition(record, 'checked');
+      lastChecks.set(record.scope, {
+        candidateId: record.id,
+        revision: record.base.revision,
+        verdict: { ...record.payload.verdict },
+      });
     }
     const checked = result(
       record,
@@ -370,6 +389,8 @@ export function createCandidateManager(jobs, limits) {
         run.attempt.finish?.(checked.repairComparison?.target.state) ?? false;
       checked.repairAttempt = { continuity: run.attempt.continuity, recorded };
     }
+    if (record.definitionCheck != null)
+      checked.definitionCheck = record.definitionCheck;
     if (run.repairCheck != null) {
       record.repairProof = {
         check: run.repairCheck,
@@ -533,9 +554,16 @@ export function createCandidateManager(jobs, limits) {
     );
   }
 
-  function resolveRetained(id, scope, current) {
+  // The record of one kind of operation is unknown to the others: each one has
+  // its own request and its own grants.
+  const kindOf = ({ extension, migration }) =>
+    extension != null ? 'extension' : migration ? 'migration' : 'repair';
+
+  function resolveRetained(id, scope, current, kind = 'repair') {
     const item = retained.get(id);
-    return item?.scope === scope && isRetained(item, current)
+    return item?.scope === scope &&
+      isRetained(item, current) &&
+      kindOf(item.record) === kind
       ? item.record
       : null;
   }
@@ -550,7 +578,12 @@ export function createCandidateManager(jobs, limits) {
       reject('unknown-candidate');
     observe(record, current);
     if (record.state === 'stale') reject(record.failure);
-    const { proposal, capturedBaseDigest } = check;
+    const {
+      proposal,
+      capturedBaseDigest,
+      extension = null,
+      migration = false,
+    } = check;
     const { comparison, continuity } = record.repairProof;
     const ineligible = (reason) => ({
       pending: null,
@@ -562,7 +595,12 @@ export function createCandidateManager(jobs, limits) {
       record.evidence == null
     )
       return ineligible('candidate-not-accepted');
-    if (
+    // An extension or a migration has no diagnostic to resolve: the whole
+    // verdict counts.
+    if (extension != null || migration) {
+      if (record.payload.verdict.ok !== true)
+        return ineligible('candidate-not-accepted');
+    } else if (
       continuity == null ||
       continuity === 'unproven' ||
       comparison?.target.state !== 'resolved' ||
@@ -613,7 +651,7 @@ export function createCandidateManager(jobs, limits) {
         if (!verified.verified) reject(verified.reason);
 
         for (const [id, item] of retained) {
-          if (!isRetained(item, revision)) retained.delete(id);
+          if (!isRetained(item, revision)) release(id);
         }
         const previous = [...retained.values()].find(
           (item) =>
@@ -627,7 +665,7 @@ export function createCandidateManager(jobs, limits) {
             previous.payloadDigest !== record.payloadDigest ||
             previous.modulesDigest !== record.modulesDigest
           ) {
-            retained.delete(previous.id);
+            release(previous.id);
             return {
               status: 'ineligible',
               reason: 'ambiguous-candidate-evidence',
@@ -653,11 +691,18 @@ export function createCandidateManager(jobs, limits) {
           payloadDigest: record.payloadDigest,
           modulesDigest: record.modulesDigest,
           payload: record.payload,
+          ...(extension == null
+            ? {}
+            : { extension, definitionCheck: record.definitionCheck }),
+          ...(migration ? { migration } : {}),
         });
+        const idle = setTimeout(() => release(checked.id), limits.idleMs);
+        idle.unref();
         retained.set(checked.id, {
           record: checked,
           scope,
           expires: Date.now() + limits.idleMs,
+          idle,
         });
         // The input digest covers private declarations. It stays in the record.
         return { status: 'retained', candidateId: checked.id };
@@ -669,7 +714,7 @@ export function createCandidateManager(jobs, limits) {
     if (scope != null) repairAttempts.delete(scope);
     const pending = [];
     for (const [id, item] of retained) {
-      if (scope == null || item.scope === scope) retained.delete(id);
+      if (scope == null || item.scope === scope) release(id);
     }
     for (const record of table.values()) {
       if (scope != null && record.scope !== scope) continue;
@@ -701,6 +746,22 @@ export function createCandidateManager(jobs, limits) {
     resolveRetained,
     readCompilerIdentity,
     dispose,
+    /** The last check of a scope. The id is null once the candidate is gone. */
+    lastCheck(scope) {
+      const last = lastChecks.get(scope);
+      return last == null
+        ? null
+        : {
+            ...last,
+            candidateId: table.has(last.candidateId) ? last.candidateId : null,
+          };
+    },
+    /** How much the table holds now, for the tests of the bounds. */
+    stats: () => ({
+      candidates: table.size,
+      reservations: reservations.size,
+      retained: retained.size,
+    }),
     close() {
       closed = true;
       dispose();

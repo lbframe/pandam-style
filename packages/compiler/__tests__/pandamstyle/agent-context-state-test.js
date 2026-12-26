@@ -20,6 +20,7 @@ const {
 const input = recordInfo('task').sha256;
 const differentInput = recordInfo('other task').sha256;
 const tokenId = 'spacing.transient';
+const rows = { basis: 'basis', rows: [['name', 'digest']] };
 
 function readSnapshot(project, revision, options = { withCompilation: true }) {
   return project.session[AGENT_SESSION_HOOKS].discoverySnapshot(
@@ -129,11 +130,14 @@ test('the queued snapshot binds source, metadata, value, visibility and removal 
     ]) {
       const current = store.bind(owner, contextIdentityOf(before));
       expect(current.put(input, { hasToken: hasToken(before) })).toBe(true);
-      const cursor = current.remember(input, 1);
+      expect(current.retain(input, rows)).toBe(true);
       const next = store.bind(owner, contextIdentityOf(after));
       expect(next.get(input)).toBeUndefined();
-      expect(next.resume(cursor, input)).toEqual({ state: 'stale' });
+      // The rows of an earlier list are what a delta is computed from.
+      expect(next.held(input)).toEqual(rows);
       expect(current.put(input, { hasToken: true })).toBe(false);
+      expect(current.retain(differentInput, rows)).toBe(false);
+      expect(current.held(input)).toBeUndefined();
     }
 
     const ordinary = await readSnapshot(
@@ -145,6 +149,17 @@ test('the queued snapshot binds source, metadata, value, visibility and removal 
     expect(ordinary.value).not.toHaveProperty('registryDigest');
     expect(hidden.identities.designSystem.registryDigest).toBeNull();
     const absentWire = await requestContext(removed);
+    // The two answers are of two revisions, which a cursor names.
+    const [privateCursor, absentCursor] = [privateWire, absentWire].map(
+      ({ result: { summary } }) => {
+        const { cursor } = summary;
+        delete summary.cursor;
+        return cursor;
+      },
+    );
+    expect(privateCursor).toMatch(/^[a-f0-9]{64}$/);
+    expect(absentCursor).toMatch(/^[a-f0-9]{64}$/);
+    expect(privateCursor).not.toBe(absentCursor);
     expect(privateWire.result).toEqual(absentWire.result);
     for (const [wire, snapshot] of [
       [privateWire, hidden],
@@ -191,14 +206,19 @@ test('identity keys independently include the revision, registry, discovery and 
         contextIdentityOf({ identities, value: { ...value, [field]: digest } })
           .key;
       expect(keyWith('different-digest')).not.toBe(base);
-      expect(keyWith(null)).toBeNull();
+      if (field === 'registryDigest') expect(keyWith(null)).toBeNull();
+      else {
+        // The revision in the key still separates two unknown fingerprints.
+        expect(keyWith(null)).toMatch(/^[a-f0-9]{64}$/);
+        expect(keyWith(null)).not.toBe(base);
+      }
     }
   } finally {
     await project.close();
   }
 });
 
-test('an owner change, clear or restart expires cursors and fences old handles', async () => {
+test('an owner, audience or project change, a clear and a restart expire cursors and fence old handles', async () => {
   const first = await openAgentProject();
   const restarted = { session: first.fixture.openPublicSession() };
   try {
@@ -209,25 +229,26 @@ test('an owner change, clear or restart expires cursors and fences old handles',
     const owner = {};
     const initial = store.bind(owner, identity);
     initial.put(input, ['record']);
-    const cursor = initial.remember(input, 1);
+    expect(initial.retain(input, rows)).toBe(true);
     expect(store.bind(owner, { ...identity }).get(input)).toEqual(['record']);
-    expect(initial.resume(cursor, differentInput)).toEqual({
-      state: 'expired',
-    });
-    expect(initial.resume(cursor, input)).toEqual({
-      state: 'current',
-      offset: 1,
-    });
-    const switched = store.bind({}, identity);
-    expect(switched.get(input)).toBeUndefined();
-    expect(switched.resume(cursor, input)).toEqual({ state: 'expired' });
-    expect(initial.remember(input, 1)).toBeNull();
-    expect(store.bind(owner, identity).resume(cursor, input)).toEqual({
-      state: 'expired',
-    });
+    expect(initial.held(differentInput)).toBeUndefined();
+    expect(initial.held(input)).toEqual(rows);
+    for (const [otherOwner, otherIdentity] of [
+      [{}, identity],
+      [owner, { ...identity, audience: 'author' }],
+      [owner, { ...identity, projectId: 'other' }],
+    ]) {
+      const held = store.bind(owner, identity);
+      held.put(input, ['record']);
+      held.retain(input, rows);
+      const switched = store.bind(otherOwner, otherIdentity);
+      expect(switched.get(input)).toBeUndefined();
+      expect(switched.held(input)).toBeUndefined();
+      expect(held.retain(input, rows)).toBe(false);
+      expect(store.bind(owner, identity).held(input)).toBeUndefined();
+    }
 
-    const original = store.bind(owner, identity);
-    const restartCursor = original.remember(input, 2);
+    store.bind(owner, identity).retain(input, rows);
     await first.close();
     const initialized = await restarted.session.initialize();
     const other = contextIdentityOf(
@@ -236,29 +257,31 @@ test('an owner change, clear or restart expires cursors and fences old handles',
     expect(other.projectId).toBe(identity.projectId);
     expect(other.sessionId).not.toBe(identity.sessionId);
     const next = store.bind(owner, other);
-    expect(next.resume(restartCursor, input)).toEqual({ state: 'expired' });
-    const last = next.remember(input, 3);
+    expect(next.held(input)).toBeUndefined();
+    next.retain(input, rows);
     const unavailable = store.bind(owner, { ...other, key: null });
-    expect(unavailable.remember(input, 1)).toBeNull();
+    expect(unavailable.retain(input, rows)).toBe(false);
+    expect(unavailable.held(input)).toBeUndefined();
     expect(unavailable.put(input, {})).toBe(false);
-    expect(store.bind(owner, other).resume(last, input)).toEqual({
-      state: 'expired',
-    });
+    expect(store.bind(owner, other).held(input)).toBeUndefined();
 
     const beforeClear = store.bind(owner, other);
-    const clearCursor = beforeClear.remember(input, 4);
+    beforeClear.retain(input, rows);
     store.clear();
     expect(beforeClear.put(input, {})).toBe(false);
-    expect(store.bind(owner, other).resume(clearCursor, input)).toEqual({
-      state: 'expired',
-    });
+    expect(store.bind(owner, other).held(input)).toBeUndefined();
   } finally {
     await first.close();
     await restarted.session.close();
   }
 });
 
-const state = { projectId: 'project', sessionId: 'session', key: 'revision' };
+const state = {
+  projectId: 'project',
+  sessionId: 'session',
+  audience: 'consumer',
+  key: 'revision',
+};
 
 test('cache size is bounded by count and bytes, and cached values are isolated', () => {
   const cache = createContextStore({ cacheEntries: 2, cacheBytes: 32 }).bind(
@@ -283,28 +306,26 @@ test('cache size is bounded by count and bytes, and cached values are isolated',
 
 test('history expires by admission order and byte limit without retaining projections', () => {
   const history = createContextStore({ historyEntries: 3 }).bind({}, state);
-  const first = history.remember(input, 1);
-  for (let offset = 2; offset < 100; offset++) {
-    history.remember(input, offset);
-    history.resume(first, input);
+  history.retain('1', rows);
+  for (let n = 2; n < 100; n++) {
+    history.retain(String(n), rows);
+    history.held('1');
   }
-  const last = history.remember(input, 100);
-  expect(history.resume(first, input)).toEqual({ state: 'expired' });
-  expect(history.resume(last, input)).toEqual({
-    state: 'current',
-    offset: 100,
-  });
+  history.retain('100', rows);
+  expect(history.held('1')).toBeUndefined();
+  expect(history.held('97')).toBeUndefined();
+  for (const kept of ['98', '99', '100'])
+    expect(history.held(kept)).toEqual(rows);
 
-  const bytes =
-    36 + recordInfo({ key: state.key, inputDigest: input, offset: 1 }).bytes;
   const one = createContextStore({
     historyEntries: 3,
-    historyBytes: bytes,
+    historyBytes: 1 + recordInfo(rows).bytes,
   }).bind({}, state);
-  const older = one.remember(input, 1);
-  expect(one.remember(input, 1000)).toBeNull();
-  expect(one.resume(older, input)).toEqual({ state: 'current', offset: 1 });
-  const newer = one.remember(input, 2);
-  expect(one.resume(older, input)).toEqual({ state: 'expired' });
-  expect(one.resume(newer, input)).toEqual({ state: 'current', offset: 2 });
+  expect(one.retain('a', rows)).toBe(true);
+  expect(one.retain('b', { ...rows, basis: 'longer basis' })).toBe(false);
+  expect(one.held('b')).toBeUndefined();
+  expect(one.held('a')).toEqual(rows);
+  expect(one.retain('c', rows)).toBe(true);
+  expect(one.held('a')).toBeUndefined();
+  expect(one.held('c')).toEqual(rows);
 });

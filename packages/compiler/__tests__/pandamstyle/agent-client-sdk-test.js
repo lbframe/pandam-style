@@ -114,6 +114,7 @@ test('frozen SDK routing data covers the frame and every registry operation', ()
   expect(WORKSPACE_OPERATIONS).toEqual([
     'session.attach',
     'session.open',
+    'session.close',
     'discover',
     'audit.plan',
     'install.plan',
@@ -264,7 +265,10 @@ test.each([
       JSON.stringify({ ...descriptor, compilerVersion }),
     );
     const dispatch = openWorkspace(host.project, host.runtimeDir);
-    const local = await compiler.createAgentBinding({ session: host.session });
+    const local = await compiler.createAgentBinding({
+      session: host.session,
+      owner: { kind: 'attached', host: 'test' },
+    });
     onCleanup(() => local.dispose());
     const capability = local.mintCapability({ grants: ['consult'] });
     const attached = await dispatch(

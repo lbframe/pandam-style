@@ -226,6 +226,7 @@ export async function openStandalone({ sessionConfig, registry }) {
       session,
       initialize: true,
       registry,
+      owner: { kind: 'standalone', host: null },
     });
   } catch (error) {
     // The binding refused the session's identities before `initialize()`:

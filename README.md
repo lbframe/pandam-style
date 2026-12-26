@@ -30,21 +30,10 @@ https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md
 
 ## Start here
 
-```text
-Build this interface using the project's PandamStyle design system.
-```
-
-```text
-Audit this project for migration to PandamStyle.
-```
-
-```text
-Migrate this project to PandamStyle and verify the result.
-```
-
-```text
-Benchmark this project with PandamStyle.
-```
+Read the [PandamStyle skill](.agents/skills/pandamstyle/SKILL.md). It routes the task
+to one guide and to one workflow record. In a project that has the packages, read
+the copy of the installed version instead:
+`node_modules/@pandamstyle/agent/skills/pandamstyle/SKILL.md`.
 
 ## Supported stacks
 
@@ -61,25 +50,21 @@ for required commands and configuration.
 | Rsbuild 2.2.11 / Rspack 2.2.8 | Supported | Local and global edits, production, maps, recovery and full-reload policy |
 | Other host, bundler, or major-version combinations | Not yet qualified | Do not infer support from package dependency compatibility |
 
-## Why PandamStyle
+## What the compiler decides
 
-The design system defines the styling vocabulary; the agent chooses how to
-compose it. Semantic tokens, recipes and slot recipes, compound variants,
-layout patterns, and themes express reusable design decisions. The compiler
-checks those constraints, generates types, and returns actionable diagnostics.
-Its incremental Project Service supports a generation → compilation → repair
-loop as an agent changes a project.
+The design system defines the vocabulary, and you compose it. The compiler checks
+tokens, recipes, slots, compound variants, patterns, themes and conditions
+against the definition, generates the types, and answers a violation with a
+structured diagnostic. A running Project Service takes each saved file as a new
+revision, so generate, check and repair in small steps.
 
 ## Alpha status
 
-PandamStyle Alpha 1 is intended for real-world testing. Its API and behavior may
-evolve, and it is not presented as production-stable. Feedback on agent use,
-installation, host behavior, and diagnostics is welcome in
-[GitHub issues](https://github.com/lbframe/pandam-style/issues).
-
-The Alpha 1 release notes describe the supported package versions and the
-release process. Qualification artifacts and development captures are kept out
-of this source repository; its CI workflow covers contributor verification.
+The API and the behavior of PandamStyle Alpha 1 (`0.1.0-alpha.1`) can change before
+a stable release. Do not describe it as production-stable. Report a defect with
+the package versions, the host, the operation and its envelope in
+[GitHub issues](https://github.com/lbframe/pandam-style/issues), when your task
+authorizes that.
 
 ## Performance reference
 
@@ -90,15 +75,9 @@ host-visible application latency or predictions for another project.
 
 ## Agent documentation
 
-These contracts keep task instructions focused; load only the workflow needed:
-
-- [Install](docs/agent-install.md)
-- [Build interfaces](docs/agent-use.md)
-- [Audit a project](docs/agent-audit.md)
-- [Plan or execute a migration](docs/agent-migration.md)
-- [Benchmark](docs/agent-benchmark.md)
-- [Repair compiler diagnostics](docs/agent-repair.md) and the [reference](docs/reference/README.md)
-- [PandamStyle agent skill](.agents/skills/pandamstyle/SKILL.md)
+The [skill](.agents/skills/pandamstyle/SKILL.md) lists the guide of each intent, and
+the [reference index](docs/reference/README.md) the page for each question. Load
+only the one that the task needs. `@pandamstyle/agent` ships all of them.
 
 For agents developing PandamStyle itself, start with [AGENTS](AGENTS.md), the
 [product contract](docs/PRODUCT.md), and [catalog maintenance](docs/agentdoc.md).

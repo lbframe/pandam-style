@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 133,
-    "retain": 92,
+    "total": 135,
+    "retain": 94,
     "retainByClass": {
-      "agent": 80,
+      "agent": 82,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -820,11 +820,21 @@
       "id": "EXP-compiler-application-checks",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/compiler/agent`: `createApplicationCheckCollector`",
+      "surface": "`@pandamstyle/compiler/agent`: `createApplicationCheckCollector`, `declareApplicationChecks`",
       "location": "packages/compiler/src/api/agent.js",
-      "function": "Host only. Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot. Absent from the bridge, the CLI, the MCP projection and the operation registry.",
+      "function": "Host only. Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot. The second reads the checks that a project declares to a Vite or Rsbuild plugin. An agent reaches those through `checks.run` and gets a closed projection.",
       "workflow": "obtain revision-bound application evidence through the host",
       "evidence": "tools/pms/package-qualification.js asserts the exact installed agent entry exports and collects against an accepted snapshot through an in-process fixture executor"
+    },
+    {
+      "id": "EXP-compiler-source-recovery",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent`: `restoreInterruptedSource`",
+      "location": "packages/compiler/src/api/agent.js",
+      "function": "Host only. Put back a source file that a killed server left without its name during a checked write. Absent from the bridge, the CLI, the MCP projection and the operation registry.",
+      "workflow": "start a development server again after a cut definition edit",
+      "evidence": "packages/vite/test/extend-apply.test.mjs and packages/rsbuild/test/extend-apply.test.mjs start a server on the disk that a kill leaves; source-disk-test.js covers a name that was taken since"
     },
     {
       "id": "EXP-compiler-agent-cleanup",
@@ -842,19 +852,19 @@
       "class": "agent",
       "surface": "`agent` in the `@pandamstyle/vite` plugin options and types",
       "location": "packages/vite/src/index.js, packages/vite/types/index.d.ts",
-      "function": "Select consultation and optional audit materialization, or disable owner registration.",
+      "function": "Select consultation and optional audit materialization, and on a development server simulation, checked source repairs, checked definition edits and project-declared checks, or disable owner registration.",
       "workflow": "attach to the Project Service for Vite dev and production",
-      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant"
+      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant; packages/vite/test/repair-apply.test.mjs applies a repair and tests the refusals of the default grant and of a build; packages/vite/test/extend-apply.test.mjs does the same for an extension; packages/vite/test/declared-checks.test.mjs runs declared checks, one of them in a real browser, and tests the refusals of the default grant and of a build"
     },
     {
       "id": "LOG-vite-agent-bridge",
       "decision": "retain",
       "class": "agent",
-      "surface": "Vite logger JSON record with `pandamstyle: 'agent-bridge'`",
+      "surface": "Vite logger JSON records with `pandamstyle: 'agent-bridge'` and `pandamstyle: 'agent-repair'`",
       "location": "packages/vite/src/index.js",
-      "function": "Report registration refusal or bridge close failure without ending host work.",
-      "workflow": "diagnose an absent Vite owner",
-      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision"
+      "function": "Report registration refusal, bridge close failure or the source files that a cut repair left, without ending host work.",
+      "workflow": "diagnose an absent Vite owner; recover a repair that a crash cut",
+      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision; packages/vite/test/repair-apply.test.mjs observes the recovery record"
     },
     {
       "id": "EXP-vite",
@@ -903,8 +913,8 @@
       "surface": "`@pandamstyle/compiler/agent/client` and generated operation types",
       "location": "packages/compiler/src/api/agent-client.js; packages/compiler/types/agent-client.d.ts",
       "function": "Creates a workspace client and exposes protocol routing data and transport envelopes.",
-      "workflow": "programmatic discovery, owner attachment and revision-bound checks",
-      "evidence": "agent-package-test.js tests the packed imports, TypeScript and owner identity"
+      "workflow": "programmatic discovery, owner attachment, revision-bound checks, and task context with its violations and deltas",
+      "evidence": "agent-package-test.js tests the packed imports, TypeScript and owner identity; agent-context-violations-test.js and agent-context-delta-test.js test the context operation"
     },
     {
       "id": "EXP-compiler-agent-client-bounded-stdin",
@@ -925,6 +935,16 @@
       "function": "Distributes the agent executable and pins the compiler exactly. Its README states the Node versions that `candidate.*` and `repair.simulate` need.",
       "workflow": "install the agent CLI alongside the build toolchain",
       "evidence": "agent-package-test.js pins the packed payload and starts the packed executable"
+    },
+    {
+      "id": "PKG-agent-resources",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/agent` `skills/`, `docs/` and `reference/alpha1-reference.json`",
+      "location": "packages/agent/skills; packages/agent/docs; packages/agent/reference",
+      "function": "Ships the skill, the task guides and the reference pages as generated copies of the sources of the same version.",
+      "workflow": "all consumer workflows, from the packages alone",
+      "evidence": "tools/agent/documentation.test.mjs refuses a stale copy, a broken link and a wrong command, input or example; tools/agent/trials.test.mjs uses the packed CLI outside the workspace"
     },
     {
       "id": "CLI-pandamstyle-agent",
@@ -1045,7 +1065,7 @@
       "location": "packages/compiler/types/index.d.ts:19",
       "function": "Emit rules inside `@layer` blocks.",
       "workflow": "installation next to existing CSS (cascade ordering)",
-      "evidence": "test: 11 test/tool files; docs/architecture/ce-01.1-browser-targets.md:77. Gap: not in agent docs and in no corpus task; AG-11.2 (#31) documents it or AG-13.2 (#32) removes it"
+      "evidence": "test: 11 test/tool files; docs/architecture/ce-01.1-browser-targets.md:77. Documented for agents in docs/reference/compiler-api.md, section host-option-types (AG-11.2, #31). In no corpus task"
     },
     {
       "id": "OPT-engine-debug",
@@ -1212,15 +1232,15 @@
       "class": "agent",
       "surface": "Rsbuild `pandamstyle({ agent })` and `PandamStyleRsbuildOptions.agent`",
       "location": "packages/rsbuild/src/index.js; packages/rsbuild/types/index.d.ts",
-      "function": "Advertise the same project session used by Rspack and grant consultation or opt-in audit materialization.",
+      "function": "Advertise the same project session used by Rspack and grant consultation, opt-in audit materialization, and on a development server simulation, checked source repairs, checked definition edits and project-declared checks.",
       "workflow": "attach to dev or an in-progress build and reconnect after restart",
-      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs"
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs; packages/rsbuild/test/repair-apply.test.mjs; packages/rsbuild/test/extend-apply.test.mjs; packages/rsbuild/test/declared-checks.test.mjs"
     },
     {
       "id": "HOST-rsbuild-agent-bridge-warning",
       "decision": "retain",
       "class": "agent",
-      "surface": "Rsbuild host logger JSON with `pandamstyle: agent-bridge` and a bounded reason",
+      "surface": "Rsbuild host logger JSON with `pandamstyle: agent-bridge` and a bounded reason, or `pandamstyle: agent-repair` and the state of the source files",
       "location": "packages/rsbuild/src/index.js",
       "function": "Report refused or failed bridge startup and cleanup while the host maintains its lifecycle.",
       "workflow": "diagnose a missing owner from the host log",
@@ -1668,7 +1688,7 @@
       "id": "DOC-agent-contracts",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/agent-{use,install,audit,migration,benchmark,repair}.md`",
+      "surface": "`docs/agent-{use,install,audit,migration,benchmark,repair,extend,recover}.md`",
       "location": "docs/",
       "function": "Task contracts for consumer agents.",
       "workflow": "all consumer workflows",
@@ -1678,7 +1698,7 @@
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,authoring,compiler-api,design-system}.md`",
+      "surface": "`docs/reference/{README,agent-cli,authoring,compiler-api,design-system}.md`",
       "location": "docs/reference/",
       "function": "API and authoring reference.",
       "workflow": "composition, repair, design-system extension",
@@ -1701,7 +1721,7 @@
       "location": ".agents/skills/pandamstyle/",
       "function": "Intent router for consumer agents.",
       "workflow": "all consumer workflows",
-      "evidence": "README.md:101; owned by AG-11.2 (#31)"
+      "evidence": "packed as skills/pandamstyle/SKILL.md; tools/agent/documentation.test.mjs checks its routes, tools/agent/trials.test.mjs runs one scripted trial of each workflow"
     },
     {
       "id": "DOC-alpha1-reference",
@@ -1740,7 +1760,7 @@
       "function": "Instructions for a person to delegate to an agent, and marketing text.",
       "owner": 31,
       "removalOwner": 32,
-      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision."
+      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". The banner and \"Install with your agent\" are unchanged."
     },
     {
       "id": "DOC-package-readmes",
@@ -1750,7 +1770,7 @@
       "function": "Human-addressed install instruction inside the tarballs.",
       "owner": 31,
       "removalOwner": 32,
-      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained."
+      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained. Delivered by AG-11.2 (#31): the line is gone, and each README names the installed @pandamstyle/agent."
     },
     {
       "id": "DOC-package-readmes-rest",
@@ -1917,10 +1937,10 @@
       "decision": "retain",
       "class": "agent",
       "surface": "Browser verification tools",
-      "location": "Repository qualification tools and the host-configured collector in @pandamstyle/compiler/agent",
+      "location": "Repository qualification tools, the collector in @pandamstyle/compiler/agent and the project-declared checks of the Vite and Rsbuild development servers",
       "function": "Qualification, oracles and revision-bound application checks.",
       "workflow": "Agents need browser tooling for independent DOM, accessibility, screenshot and visual comparison results.",
-      "evidence": "AG-09.2 accepts browser observations through a host executor. No real browser is qualified with the collector yet. For #28 there still remain a host adapter with a concrete executor, that qualification, and an end-to-end proof; #258 covers a projection to agents. See docs/ARCHITECTURE.md#application-check-evidence."
+      "evidence": "packages/vite/test/declared-checks.test.mjs runs a declared behavior check in a real browser through checks.run, on a repaired and on a broken page. The browser tool is the project's own. See docs/architecture/ag-09.2-declared-checks.md."
     },
     {
       "id": "FLY-135-agent-layer",

@@ -16,6 +16,12 @@ const {
   readReferenced,
   sha256,
 } = require('./agent-helpers');
+const {
+  assertPage,
+  bytesOf,
+  listBytes,
+  walk,
+} = require('./agent-context-support');
 const { openDiscoveryFixture } = require('./discovery-fixture');
 const { makeParseCounter } = require('./session-helpers');
 
@@ -27,10 +33,6 @@ const recipe = address({ recipe: 'button' });
 const axis = address({ recipe: 'button', variant: 'variant' });
 const value = address({ ...axis.address, value: 'primary' });
 const budget = { bytes: 100000 };
-const bytesOf = (value) => Buffer.byteLength(compiler.canonicalJson(value));
-const listBytes = (records) =>
-  records.length === 0 ? 0 : bytesOf(records) - 2;
-
 async function setDefinition(project, edit) {
   const definition = project.definition();
   edit(definition);
@@ -39,131 +41,6 @@ async function setDefinition(project, edit) {
     definition,
   });
   return project.revision();
-}
-
-function assertPage(response) {
-  expect(response.outcome).toBe('success');
-  const { result, page, limits } = response;
-  const { records, withheld, offset } = result.page;
-  const { essential, sections, budget, next } = result.summary;
-  expect(response.withheld).toEqual(withheld);
-  expect(limits.responseBytes).toBe(
-    Buffer.byteLength(JSON.stringify(response)),
-  );
-  expect(limits.responseBytes).toBeLessThanOrEqual(limits.maxResponseBytes);
-  expect(page).toMatchObject({
-    offset,
-    returned: records.length,
-    total: result.page.total,
-  });
-  expect(budget.items.used).toBe(records.length);
-  expect(budget.items.used).toBeLessThanOrEqual(budget.items.limit);
-  expect(budget.bytes.used).toBe(listBytes(records));
-  expect(budget.bytes.used).toBeLessThanOrEqual(budget.bytes.limit);
-  expect(essential.state).toBe(
-    essential.total === essential.returned ? 'complete' : 'split',
-  );
-  expect(next).toBe(
-    withheld.length ? 'read-withheld' : page.truncated ? 'continue' : 'none',
-  );
-  expect(sections.contract.state).toBe('listed');
-  return result;
-}
-
-async function walk(project, first) {
-  let response = first;
-  const records = [];
-  const pages = [];
-  while (response !== null) {
-    const result = assertPage(response);
-    const { offset, total, records: returned, withheld } = result.page;
-    expect(offset).toBe(records.length);
-    records.push(...returned);
-    if (withheld.length !== 0) {
-      expect(returned).toEqual([]);
-      const read = response.references.find(
-        (ref) => ref.operation === 'records.read',
-      );
-      expect(read.input.rev).toEqual(response.identities.revision);
-      expect(read.input.address).toEqual(withheld[0].address);
-      const reconstructed = await readReferenced(project.dispatch, read);
-      expect(reconstructed.text.length).toBe(withheld[0].bytes);
-      expect(sha256(reconstructed.text)).toBe(withheld[0].sha256);
-      records.push(JSON.parse(reconstructed.text));
-    }
-    pages.push(result);
-    const next = response.references.find((ref) => ref.operation === 'context');
-    expect(response.references).toHaveLength(
-      Number(next !== undefined) + withheld.length,
-    );
-    expect(response.page.nextOffset).toBe(
-      records.length < total ? records.length : null,
-    );
-    if (next === undefined) {
-      expect(records).toHaveLength(total);
-      break;
-    }
-    expect(next.input.page.offset).toBeGreaterThan(offset);
-    expect(next.input.page.offset).toBe(records.length);
-    response = await follow(project.dispatch, next);
-  }
-  for (const { page, summary } of pages) {
-    const { offset, withheld, records: returned } = page;
-    const end = offset + returned.length;
-    const check = (counts, select) => {
-      const n = (start, end) => records.slice(start, end).filter(select).length;
-      expect(counts).toMatchObject({
-        total: n(0),
-        before: n(0, offset),
-        returned: n(offset, end),
-        withheld: n(end, end + withheld.length),
-        after: n(end + withheld.length),
-      });
-    };
-    const isEssential = (item) => item.selection.class === 'essential';
-    const essential = records.filter(isEssential);
-    check(summary.essential, isEssential);
-    expect(summary.essential.bytes).toBe(listBytes(essential));
-    expect(summary.essential.largest).toBe(
-      Math.max(0, ...essential.map(bytesOf)),
-    );
-    let sectionTotal = 0;
-    let sectionBytes = 0;
-    for (const [section, counts] of Object.entries(summary.sections)) {
-      const select = (item) => item.section === section;
-      const inSection = records.filter(select);
-      if (counts.state === 'listed') {
-        check(counts, select);
-        expect(counts.bytes).toBe(
-          inSection.reduce((sum, item) => sum + bytesOf(item), 0),
-        );
-        sectionTotal += counts.total;
-        sectionBytes += counts.bytes;
-      } else {
-        const included =
-          (section === 'import' && summary.level !== 'summary') ||
-          (section === 'convention' && summary.level === 'examples');
-        const { files, regions } = summary.inputs;
-        expect(counts).toEqual(
-          !included
-            ? { state: 'not-requested' }
-            : {
-                state: 'unavailable',
-                reason:
-                  files.given + regions.given === 0
-                    ? 'no-file-input'
-                    : 'usage-unavailable',
-              },
-        );
-        expect(inSection).toEqual([]);
-      }
-    }
-    expect(sectionTotal).toBe(records.length);
-    expect(sectionBytes + Math.max(0, records.length - 1)).toBe(
-      listBytes(records),
-    );
-  }
-  return { records, pages };
 }
 
 test('progressive levels preserve explicit contracts and both enforced parents', async () => {
@@ -763,7 +640,9 @@ test('guard failures are closed and an unavailable design system returns the reg
       { task: { entities: [address({ token: 'x'.repeat(257) })] } },
       { task: { objective: { text: 'x'.repeat(257) } } },
       { task: { files: [{ kind: 'file', file: '' }] } },
-      { task: { diagnostics: [index(0)] } },
+      { task: { diagnostics: [{ kind: 'id', id: 'x' }] } },
+      { task: { diagnostics: Array(33).fill(index(0)) } },
+      { since: 'not-a-cursor' },
     ]) {
       expect(
         (await project.dispatch('context', { ...base, ...input })).failure
@@ -882,7 +761,7 @@ test('file and region continuations use sorted revision indexes and preserve unr
     expect(ordinal).toBeGreaterThanOrEqual(0);
     const first = await project.dispatch('context', input);
     const result = assertPage(first);
-    expect(result.summary.contextVersion).toBe(4);
+    expect(result.summary.contextVersion).toBe(5);
     expect(result.summary.inputs.files).toEqual({
       given: 9,
       resolved: 2,
@@ -1198,7 +1077,10 @@ test('import coverage follows usage observation, including private and incomplet
         files: 1,
         observed: Number(visible),
       });
-      snapshots.push({ imports, summary: response.summary });
+      // A cursor names the session, which is new for each definition.
+      const { cursor, ...counted } = response.summary;
+      expect(cursor).toEqual(expect.stringMatching(/^[a-f0-9]{64}$/));
+      snapshots.push({ imports, summary: counted });
       project.write('page.js', `${source}\nimport './missing-local';`);
       await project.session.applyChanges(emptyMutation(rev));
       const next = await project.revision();
@@ -1211,6 +1093,7 @@ test('import coverage follows usage observation, including private and incomplet
         reason: 'usage-unavailable',
       });
       expect(partial.page.records.map(({ section }) => section)).toEqual([
+        'violation',
         'contract',
         'capability',
         'verification',
@@ -1398,6 +1281,7 @@ test('an unresolved import supplies no observations but retains covered file and
       grain: 'file',
     });
     expect(response.page.records.map(({ section }) => section)).toEqual([
+      'violation',
       'capability',
       'verification',
     ]);
@@ -1451,6 +1335,11 @@ test('file resolution is independent of the visibility of a hoisted token', asyn
       responses.push(assertPage(response));
     }
     const [hidden, absent, visible] = responses;
+    // The three answers are of three revisions, which a cursor names.
+    for (const { summary } of responses) {
+      expect(summary.cursor).toEqual(expect.stringMatching(/^[a-f0-9]{64}$/));
+      delete summary.cursor;
+    }
     expect(hidden).toEqual(absent);
     expect(JSON.stringify([hidden, absent])).not.toContain('scopeGhost');
     expect(hidden.summary.inputs).toEqual(visible.summary.inputs);

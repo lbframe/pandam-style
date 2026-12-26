@@ -44,6 +44,7 @@ import { Codes, diagnostic } from '../../protocol/diagnostics';
 import {
   isCreateCall,
   isTokenHelperCall,
+  moduleCallBinding,
   resolveDesignAccess,
   resolvePmsAccess,
 } from '../../frontend/babel/evaluate';
@@ -253,7 +254,11 @@ export function provenanceOf(nodePath, ctx, seen = new Set()) {
         return {
           ...UNKNOWN('recipe slots require a static named access'),
           code: Codes.NON_STATIC_VALUE,
-          context: { recipeId: base.recipe, admitted: base.slots },
+          context: {
+            problem: 'dynamic-slot',
+            recipeId: base.recipe,
+            admitted: base.slots,
+          },
         };
       if (!base.slots.includes(prop))
         return {
@@ -547,6 +552,11 @@ export function checkPropsProvenance(programPath, ctx, candidates = null) {
   const checkMember = (memberPath) => {
     const prov = provenanceOf(memberPath, ctx);
     if (prov.code === undefined) return;
+    // The check above accepts every declared slot at this member.
+    const { node } = memberPath;
+    const direct =
+      prov.code === Codes.INVALID_RECIPE_SLOT &&
+      memberPath.isMemberExpression({ computed: false });
     ctx.diags.push(
       diagnostic({
         code: prov.code,
@@ -555,6 +565,19 @@ export function checkPropsProvenance(programPath, ctx, candidates = null) {
         source: locationOf(memberPath, ctx),
         rule: 'recipe.slots',
         context: prov.context,
+        ...(direct && {
+          anchorPath: slotAnchor(memberPath, ctx),
+          validatedValues: prov.context.admitted,
+          site: {
+            kind: 'slot-name',
+            node: {
+              start: node.property.start,
+              end: node.property.end,
+              type: node.property.type,
+            },
+            via: 'direct',
+          },
+        }),
       }),
     );
   };
@@ -612,6 +635,19 @@ export function checkPropsProvenance(programPath, ctx, candidates = null) {
     return;
   }
   programPath.traverse(visitor);
+}
+
+/** A slot is anchored as one argument of a top-level `props()` value. */
+function slotAnchor(memberPath, ctx) {
+  const callPath = memberPath.parentPath;
+  if (
+    memberPath.listKey !== 'arguments' ||
+    !callPath.isCallExpression() ||
+    !isRecognizedPropsCall(callPath, ctx)
+  )
+    return null;
+  const binding = moduleCallBinding(callPath);
+  return binding == null ? null : ['slot', binding, memberPath.key];
 }
 
 function isRecognizedPropsCall(callPath, ctx) {

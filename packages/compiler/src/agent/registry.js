@@ -20,6 +20,8 @@ import {
   CONTEXT_REFERENCE,
   CONTEXT_SUMMARY,
 } from './context/schema.js';
+import { CHECK_REASONS } from './application-checks/projection.js';
+import { CHECK_KINDS, CHECK_STATUSES } from './evidence.js';
 import { HANDLERS } from './handlers/index.js';
 import { describeOperation } from './handlers/operations.js';
 import {
@@ -36,7 +38,6 @@ import {
   AUDIT_OUTPUT,
   AUDIT_PLAN_MAX_SELECTIONS,
   AUDIT_RECEIPT,
-  AUDIT_STEPS,
   CANONICAL_AUDIT,
   CANONICAL_AUDIT_EVIDENCE,
   arr,
@@ -50,13 +51,17 @@ import {
   DISCOVER_OUTPUT,
   ENTITY_SELECTOR,
   enumOf,
+  HOSTS,
   EXTENSION_DIGEST,
   EXTENSION_REQUEST,
   EXTENSION_REVIEW_REASON,
   EXTENSION_UNRESOLVED,
+  EXTENSION_VOCABULARY,
   IDENTITIES_OUTPUT,
   IMPACT_SCOPE,
   int,
+  isAuditStep,
+  MAX_SOURCE_FILES,
   nullable,
   obj,
   oneOf,
@@ -108,6 +113,8 @@ export const EFFECT_KINDS = Object.freeze([
   // directory; never writes them.
   'reads-owner-descriptors',
   'candidate-state',
+  // AG-09.2: starts a program that the project declared to its host.
+  'executes-check',
 ]);
 
 export const EFFECT_DETAILS = Object.freeze({
@@ -161,6 +168,7 @@ export const GRANT_EFFECTS = Object.freeze({
       (detail) => `candidate-state:${detail}`,
     ),
   ]),
+  'run-checks': Object.freeze([...CONSULT_EFFECTS, 'executes-check']),
   publish: Object.freeze([
     ...CONSULT_EFFECTS,
     'writes-generated',
@@ -189,6 +197,7 @@ const UNSAFE_RETRY_EFFECTS = Object.freeze([
   'writes-audit',
   'writes-sources',
   'executes-config',
+  'executes-check',
   'session-lifecycle',
   'session-state:advances-revision',
   'session-state:revokes-publication-tickets',
@@ -200,6 +209,7 @@ const CONTRACTED_EFFECTS = Object.freeze([
   'writes-audit',
   'writes-sources',
   'executes-config',
+  'executes-check',
   'session-lifecycle',
 ]);
 
@@ -375,6 +385,7 @@ const OWNER_REASONS = Object.freeze(['owner-absent', 'owner-closed']);
 export const WORKSPACE_OPERATIONS = Object.freeze([
   'session.attach',
   'session.open',
+  'session.close',
   'discover',
   'audit.plan',
   'install.plan',
@@ -434,27 +445,11 @@ const RECEIPT_IDENTITIES = obj({
 });
 
 const SCOPE = arr({ type: 'string', format: 'project-relative-path' }, 512);
-const PROPOSAL_INPUT = {
-  rev: REVISION_INPUT,
-  proposalId: str(128),
-  proposalDigest: { type: 'string', format: 'sha256' },
-};
-const NEW_REVISION_OUTPUT = obj({
-  revision: REVISION_OUTPUT,
-  receipt: obj({
-    written: arr({ type: 'string', format: 'project-relative-path' }, 512),
-    digest: { type: 'string', format: 'sha256' },
-  }),
-});
-const PLAN_OUTPUT = obj({
-  planId: str(128),
-  planDigest: { type: 'string', format: 'sha256' },
-  page: AGENT_PAGE,
-});
 const INSTALL_PLAN_IDENTITY = {
   planId: { type: 'string', format: 'uuid' },
   planDigest: { type: 'string', format: 'sha256' },
 };
+const INSTALL_IO_FAILURES = ['install-io-failed', 'project-unreadable'];
 const AUDIT_STEP_SELECTOR = str(BOUNDS.operationName, { minLength: 1 });
 
 const VIEW_LIMITS = obj({
@@ -543,11 +538,105 @@ const BASE_UNSUPPORTED = contract(
 );
 // A continuation carries the scope, so the scope bounds every frame.
 const REPAIR_SCOPE = arr(str(512, { minLength: 1 }), 8);
+// What a source transaction left, file by file. The earlier one of `previous`
+// can be of any operation.
+const sourceState = (maxFiles) => ({
+  state: enumOf(['applied', 'not-applied', 'interrupted']),
+  files: arr(
+    obj({
+      path: str(512),
+      state: enumOf(['written', 'not-written', 'changed', 'missing']),
+    }),
+    maxFiles,
+  ),
+});
+const sourceReceipt = (maxFiles) => ({
+  ...sourceState(maxFiles),
+  revision: nullable(REVISION_OUTPUT),
+  verdict: nullable(obj({ ok: bool })),
+  publication: obj({
+    status: enumOf(['published', 'not-published', 'not-observed']),
+    generationId: nullable(int(1)),
+  }),
+  previous: nullable(obj(sourceState(MAX_SOURCE_FILES))),
+  next: arr(obj({ step: str(64) }), 4),
+});
+const SOURCE_RECEIPT = sourceReceipt(8);
+const SOURCE_APPLY_ERRORS = [
+  ...REVISION_IDENTITY_ERRORS,
+  NOT_VALIDATED,
+  DESIGN_SYSTEM_UNAVAILABLE,
+  contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-candidate']),
+  contract('stale-revision', Codes.STALE_REVISION, [
+    'base-diverged',
+    'compiler-identity-mismatch',
+  ]),
+  contract(
+    'constraint-violation',
+    AgentCodes.CANDIDATE_REJECTED,
+    [
+      'conflict',
+      'interrupted',
+      'recovery-required',
+      'journal-invalid',
+      'out-of-scope',
+      'outside-source-roots',
+      'unsupported-source-edit',
+      'candidate-incomplete',
+      'candidate-invalid',
+      'candidate-mismatch',
+      'revision-invalid',
+      'not-published',
+      'publication-not-observed',
+    ],
+    ['effect:writes-sources'],
+  ),
+  contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+    'writer-busy',
+    'source-store-timeout',
+  ]),
+  contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+    'source-apply-unavailable',
+  ]),
+  contract('internal-error', AgentCodes.INTERNAL, [
+    'source-store-failed',
+    'host-unavailable',
+  ]),
+];
+// The scope of one migration batch, which the source journal bounds.
+const MIGRATION_SCOPE = arr(str(512, { minLength: 1 }), MAX_SOURCE_FILES);
+const MEASUREMENT_METRICS = [
+  'compiler-cost',
+  'tool-cost',
+  'artifact-size',
+  'diagnostics',
+  'gaps',
+];
+const MEASUREMENT_STATUS = enumOf(['measured', 'unmeasured']);
+const UNMEASURED_REASONS = [
+  'not-validated',
+  'not-recorded',
+  'not-published',
+  'private-evidence',
+  'no-migration-plan',
+  'no-check-evidence',
+  'no-check-verdict',
+  'stale-check-evidence',
+  'missing-grant',
+];
+const CHECK_OUTPUT = nullable(obj({ bytes: int(0), truncated: bool }));
 const REPAIR_SELECTION = obj({
   diagnostic: int(0),
   alternativeId: { type: 'string', format: 'sha256' },
 });
 const candidatePath = { type: 'string', format: 'project-relative-path' };
+// The digests of the file are for the grant that edits it. They cover private
+// values, so extend.result has none.
+const EXTENSION_FILE = obj({
+  path: candidatePath,
+  before: candidateDigest,
+  after: candidateDigest,
+});
 const candidateChanges = arr(
   oneOf(
     obj({ kind: constant('create'), path: candidatePath, text: str(262144) }),
@@ -618,7 +707,9 @@ const CANDIDATE_OPERATIONS = [
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
       ...candidateFailure,
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
     ],
+    cancellation: 'in-flight',
     retry: { idempotent: false, policy: 'safe' },
   }),
   ...['check', 'read', 'cancel', 'discard'].map((action) =>
@@ -693,6 +784,121 @@ const CANDIDATE_OPERATIONS = [
     }),
   ),
 ];
+
+// The operations that `audit.plan` lists, in workflow order.
+const AUDIT_OPERATIONS = [
+  sessionEntry({
+    name: 'audit.read',
+    status: 'implemented',
+    owner: 'AG-01.2 #9',
+    summary:
+      'Consults both coverage audit locations of the validated current revision. Refuses the whole result when either location requires private evidence. Use audit.read.evidence for a per-location result.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT }),
+    output: obj({
+      canonical: CANONICAL_AUDIT,
+      artifacts: arr(AUDIT_ARTIFACT, 2),
+    }),
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'private-evidence',
+      ]),
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.read.evidence',
+    status: 'implemented',
+    owner: 'AG-06.1 #22',
+    summary:
+      'Consults the two anchored coverage audit locations. Reports public filesystem facts and revision-invalid. When confirming freshness needs private evidence, the location is indeterminate.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT }),
+    output: obj({
+      canonical: CANONICAL_AUDIT_EVIDENCE,
+      artifacts: arr(AUDIT_ARTIFACT_EVIDENCE, 2),
+    }),
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.compute',
+    status: 'implemented',
+    owner: 'AG-01.2 #9',
+    summary:
+      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and public canonical metadata at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT, page: PAGE_INPUT }, ['rev']),
+    output: obj({ audit: AUDIT_OUTPUT, page: AGENT_PAGE }, ['page']),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.materialize',
+    status: 'implemented',
+    owner: 'AG-01.2 #9',
+    summary:
+      'Writes the canonical coverage audit of the valid current revision to the audit directory for the expected generation (null before publication), verifies it, and returns a receipt with path, bytes, digest and identities. Never stages, never revokes a ticket.',
+    requires: {
+      grant: 'materialize-audit',
+      binding: 'session',
+      revision: 'current',
+    },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'revision-valid', outcome: 'constraint-violation' },
+    ],
+    effects: [{ kind: 'computes' }, { kind: 'writes-audit' }],
+    input: obj({ rev: REVISION_INPUT, expectedGenerationId: nullable(int(1)) }),
+    output: AUDIT_RECEIPT,
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      contract(
+        'constraint-violation',
+        Codes.INVALID_REVISION,
+        ['revision-invalid'],
+        ['precondition:revision-valid'],
+      ),
+      contract('stale-revision', Codes.STALE_REVISION, ['generation-changed']),
+      contract(
+        'constraint-violation',
+        Codes.UNSAFE_AUDIT_PATH,
+        ['unsafe-audit-path'],
+        ['effect:writes-audit'],
+      ),
+      contract(
+        'unsupported-capability',
+        Codes.UNSAFE_AUDIT_PATH,
+        ['anchoring-unavailable'],
+        ['effect:writes-audit'],
+      ),
+      contract(
+        'internal-error',
+        Codes.UNSAFE_AUDIT_PATH,
+        ['audit-write-failed'],
+        ['effect:writes-audit'],
+      ),
+    ],
+    retry: Object.freeze({
+      ...SAFE,
+      evidence:
+        'agent-long-session-test.js: audit.materialize, repeated, writes the same document and gives the same receipt',
+    }),
+  }),
+];
+export const AUDIT_STEPS = Object.freeze(
+  AUDIT_OPERATIONS.filter(isAuditStep).map(({ name }) => name),
+);
 
 // ------------------------------------------------------------- entries ----
 
@@ -770,11 +976,27 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      'Reports the bound session: identities, whether it is initialized, and the last committed generation. A binding whose bootstrap failed returns that failure, as every operation does.',
+      'Reports four independent facts of the bound session: its owner, the last checked candidate, the last published generation with the revision that published it, and the current revision with its validity. A binding whose bootstrap failed returns that failure, as every operation does.',
     requires: { grant: 'consult', binding: 'session', revision: 'none' },
     effects: [{ kind: 'reads-registry' }],
     input: obj({}, []),
-    output: obj({ initialized: bool, generationId: nullable(int(0)) }),
+    output: obj({
+      initialized: bool,
+      owner: obj({
+        kind: enumOf(['attached', 'standalone']),
+        host: nullable(enumOf(HOSTS)),
+      }),
+      validity: enumOf(['valid', 'invalid', 'not-validated']),
+      generationId: nullable(int(0)),
+      publishedRevision: nullable(REVISION_OUTPUT),
+      candidate: nullable(
+        obj({
+          candidateId: nullable(candidateId),
+          revision: REVISION_OUTPUT,
+          verdict: obj({ ok: bool, complete: bool }),
+        }),
+      ),
+    }),
     errors: [],
     retry: SAFE,
   }),
@@ -856,11 +1078,20 @@ const ENTRIES = [
               site: { type: 'string', format: 'sha256' },
               code: str(96),
               rule: str(128),
-              anchor: enumOf(['structural', 'position', 'private-entity']),
-              scope: obj({
-                kind: constant('file'),
-                file: str(1024, { minLength: 1 }),
-              }),
+              anchor: enumOf([
+                'structural',
+                'position',
+                'entity',
+                'private-entity',
+              ]),
+              scope: oneOf(
+                obj({
+                  kind: constant('file'),
+                  file: str(1024, { minLength: 1 }),
+                }),
+                obj({ kind: constant('definition') }),
+                obj({ kind: constant('configuration') }),
+              ),
               sourceDigest: nullable({ type: 'string', format: 'sha256' }),
             }),
             256,
@@ -1099,7 +1330,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-05.1 #20',
     summary:
-      'Returns revision-bound consumer contracts for explicit entities, observed imports and file usage, and lexical objectives, with exact budgets and explicit essential coverage. Examples can include inferred conventions.',
+      'Returns the violations, consumer contracts, observed imports and file usage of a task at one revision, with exact budgets and explicit essential coverage. With `since`, returns what changed in a context the caller holds, or the whole context when it is no longer retained.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'design-system-current', outcome: 'constraint-violation' },
@@ -1375,30 +1606,139 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'repair.apply',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-07.3 #25',
     summary:
-      'Applies a verified repair proposal inside the declared scope and returns the new revision and a receipt.',
+      'Writes the checked bytes of a proposal that repair.simulate retained, once, on current files inside the source roots. The development server then validates the new revision and publishes it as for any saved source. Returns the files, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.',
     requires: {
       grant: 'mutate-sources',
       binding: 'session',
       revision: 'current',
     },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [
+      { kind: 'reads-sources' },
       { kind: 'writes-sources' },
       { kind: 'session-state', detail: 'advances-revision' },
       { kind: 'session-state', detail: 'revokes-publication-tickets' },
     ],
-    input: obj({ ...PROPOSAL_INPUT, scope: SCOPE }),
-    output: NEW_REVISION_OUTPUT,
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        proposalId: { type: 'string', format: 'uuid' },
+        scope: REPAIR_SCOPE,
+      },
+      ['rev', 'proposalId'],
+    ),
+    output: obj({
+      proposalId: { type: 'string', format: 'uuid' },
+      ...SOURCE_RECEIPT,
+    }),
+    errors: SOURCE_APPLY_ERRORS,
+    retry: {
+      idempotent: true,
+      policy: 'safe',
+      evidence:
+        'repair-apply-operation-test.js: a repeated request returns the same receipt and writes nothing',
+    },
+  }),
+  sessionEntry({
+    name: 'checks.list',
+    status: 'implemented',
+    owner: 'AG-09.2 #28',
+    summary:
+      'Lists the IDs and kinds of the application checks that the project declares on its development server. It never gives their commands. `check` is another operation: the validation of the compiler.',
+    requires: { grant: 'run-checks', binding: 'session', revision: 'none' },
+    effects: [{ kind: 'reads-registry' }],
+    input: obj({ kind: enumOf(CHECK_KINDS) }, []),
+    output: obj({
+      checks: arr(
+        obj({ id: str(64, { minLength: 1 }), kind: enumOf(CHECK_KINDS) }),
+        64,
+      ),
+    }),
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'checks.run',
+    status: 'implemented',
+    owner: 'AG-09.2 #28',
+    summary:
+      'Runs one application check that the project declares, on the accepted publication of the current revision. It succeeds only with the verdict pass, for the kind of that check alone. Any other answer has a closed reason. The output of the tool stays with the project.',
+    requires: { grant: 'run-checks', binding: 'session', revision: 'current' },
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'reads-generated' },
+      { kind: 'executes-check' },
+    ],
+    input: obj({ rev: REVISION_INPUT, checkId: str(64, { minLength: 1 }) }),
+    output: obj({
+      checkId: str(64),
+      kind: nullable(enumOf(CHECK_KINDS)),
+      status: enumOf(CHECK_STATUSES),
+      reason: nullable(enumOf(CHECK_REASONS)),
+      verdict: nullable(enumOf(['pass', 'fail'])),
+      freshness: enumOf(['matching', 'stale', 'unverified']),
+      exitCode: nullable(int(0)),
+      identities: nullable(
+        obj({
+          revision: REVISION_OUTPUT,
+          generationId: int(1),
+          inputDigest: nullable({ type: 'string', format: 'sha256' }),
+          environmentDigest: nullable({ type: 'string', format: 'sha256' }),
+          browser: nullable(enumOf(['used', 'none'])),
+        }),
+      ),
+      outputs: obj({
+        stdout: CHECK_OUTPUT,
+        stderr: CHECK_OUTPUT,
+        artifact: CHECK_OUTPUT,
+      }),
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    cancellation: 'in-flight',
     errors: [
-      contract('stale-revision', Codes.STALE_REVISION, ['proposal-stale']),
+      ...REVISION_IDENTITY_ERRORS,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'check-not-declared',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'checks-not-configured',
+      ]),
+      contract('stale-revision', Codes.STALE_REVISION, [
+        'stale-revision',
+        'stale-generation',
+        'stale-inputs',
+        'stale-environment',
+      ]),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'check-busy',
+        'check-deadline',
+      ]),
       contract(
         'constraint-violation',
-        null,
-        ['out-of-scope', 'conflict'],
-        ['effect:writes-sources'],
+        AgentCodes.CHECK_NOT_PASSED,
+        [
+          'check-failed',
+          'no-verdict',
+          'contradictory-report',
+          'report-not-completed',
+          'report-missing',
+          'report-invalid',
+          'artifact-missing',
+          'tool-missing',
+          'tool-start-failed',
+          'tool-terminated',
+          'evidence-unverified',
+          'check-inputs-unverified',
+          'accepted-snapshot-unavailable',
+        ],
+        ['effect:executes-check'],
       ),
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
     ],
     retry: NEVER,
   }),
@@ -1464,33 +1804,174 @@ const ENTRIES = [
     retry: SAFE,
   }),
   sessionEntry({
-    name: 'extend.apply',
-    status: 'planned',
+    name: 'extend.check',
+    status: 'implemented',
     owner: 'AG-08.1 #26',
     summary:
-      'Applies an extension proposal to the definition module only, and returns the new revision and a receipt.',
+      'Checks an edit of the definition file for a proposed extension as an isolated candidate, which reads the new definition as data. States the public vocabulary that it adds, changes and removes with the sites that use it, and the verdict of every page. Keeps a record, under an opaque id, only when the result is valid and declares the requested target. Writes no source and publishes nothing.',
     requires: {
       grant: 'extend-design-system',
       binding: 'session',
       revision: 'current',
     },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [
-      { kind: 'writes-sources' },
+      { kind: 'computes' },
+      { kind: 'reads-registry' },
+      { kind: 'reads-sources' },
+      ...EFFECT_DETAILS['candidate-state'].map((detail) => ({
+        ...candidateEffect(detail),
+        grant: 'simulate',
+      })),
+    ],
+    input: obj({
+      rev: REVISION_INPUT,
+      request: EXTENSION_REQUEST,
+      requestDigest: EXTENSION_DIGEST,
+      proposalDigest: EXTENSION_DIGEST,
+      edit: obj({
+        path: candidatePath,
+        expectedSha256: candidateDigest,
+        edits: arr(obj({ start: int(0), end: int(0), text: str(262144) }), 512),
+      }),
+    }),
+    output: obj({
+      checkId: nullable({ type: 'string', format: 'uuid' }),
+      requestDigest: EXTENSION_DIGEST,
+      proposalDigest: EXTENSION_DIGEST,
+      baseRevision: REVISION_OUTPUT,
+      definition: EXTENSION_FILE,
+      verdict: obj({ ok: bool }),
+      diagnostics: obj({ total: int(0), entries: arr(RECORD, 8) }),
+      vocabulary: EXTENSION_VOCABULARY,
+      page: AGENT_PAGE,
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    cancellation: 'in-flight',
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      ...candidateFailure,
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['missing-grant']),
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'extension-request-mismatch',
+        'extension-proposal-mismatch',
+        'unknown-proposal',
+        'not-definition-file',
+      ]),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'request-unresolved',
+        'definition-not-static',
+        'definition-differs',
+        'target-not-declared',
+        'unsupported-source-edit',
+        'ambiguous-candidate-evidence',
+        'candidate-mismatch',
+      ]),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'retained-candidate-capacity',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'definition-unavailable',
+      ]),
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
+    ],
+    retry: { idempotent: false, policy: 'safe' },
+  }),
+  sessionEntry({
+    name: 'extend.apply',
+    status: 'implemented',
+    owner: 'AG-08.1 #26',
+    summary:
+      'Writes the edit of the definition that extend.check found valid, once, on the current file. The development server then loads the definition, validates the new revision and publishes it as for any saved source. Returns the linked identities, the file, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.',
+    requires: {
+      grant: 'extend-design-system',
+      binding: 'session',
+      revision: 'current',
+    },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'writes-sources', grant: 'mutate-sources' },
       { kind: 'session-state', detail: 'advances-revision' },
       { kind: 'session-state', detail: 'revokes-publication-tickets' },
     ],
-    input: obj(PROPOSAL_INPUT),
-    output: NEW_REVISION_OUTPUT,
+    input: obj({
+      rev: REVISION_INPUT,
+      checkId: { type: 'string', format: 'uuid' },
+    }),
+    output: obj({
+      checkId: { type: 'string', format: 'uuid' },
+      requestDigest: nullable(EXTENSION_DIGEST),
+      proposalDigest: nullable(EXTENSION_DIGEST),
+      baseRevision: nullable(REVISION_OUTPUT),
+      definition: nullable(EXTENSION_FILE),
+      vocabulary: EXTENSION_VOCABULARY,
+      ...SOURCE_RECEIPT,
+    }),
     errors: [
-      contract('stale-revision', Codes.STALE_REVISION, ['proposal-stale']),
-      contract(
-        'constraint-violation',
-        null,
-        ['conflict'],
-        ['effect:writes-sources'],
-      ),
+      ...SOURCE_APPLY_ERRORS,
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['missing-grant']),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'definition-differs',
+      ]),
     ],
-    retry: NEVER,
+    retry: {
+      idempotent: true,
+      policy: 'safe',
+      evidence:
+        'extend-apply-operation-test.js: a repeated request returns the same receipt and writes nothing',
+    },
+  }),
+  sessionEntry({
+    name: 'extend.result',
+    status: 'implemented',
+    owner: 'AG-08.1 #26',
+    summary:
+      'Returns what became of an extension request, by the digest that extend.request gave: the decision with its reason and alternatives, then the check, the new revision, the publication and the change of the public vocabulary. The owner keeps the last 32 requests in memory.',
+    requires: { grant: 'consult', binding: 'session', revision: 'none' },
+    effects: [{ kind: 'reads-registry' }],
+    input: obj({ requestDigest: EXTENSION_DIGEST, page: PAGE_INPUT }, [
+      'requestDigest',
+    ]),
+    output: obj({
+      requestDigest: EXTENSION_DIGEST,
+      proposalDigest: nullable(EXTENSION_DIGEST),
+      status: enumOf([
+        'unresolved',
+        'proposed',
+        'check-refused',
+        'checked',
+        'applied',
+        'not-applied',
+        'interrupted',
+        'stale',
+      ]),
+      reason: nullable(str(BOUNDS.reason)),
+      reviewReason: EXTENSION_REVIEW_REASON,
+      alternatives: arr(RECORD, 8),
+      baseRevision: REVISION_OUTPUT,
+      revision: nullable(REVISION_OUTPUT),
+      verdict: nullable(obj({ ok: bool })),
+      publication: nullable(SOURCE_RECEIPT.publication),
+      vocabulary: EXTENSION_VOCABULARY,
+      page: AGENT_PAGE,
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-request',
+      ]),
+    ],
+    retry: SAFE,
   }),
   define({
     name: 'session.open',
@@ -1610,28 +2091,39 @@ const ENTRIES = [
         'agent-standalone-test.js: standalone to attached, with manage-session (the repeated attach)',
     }),
   }),
-  sessionEntry({
+  define({
     name: 'session.close',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-10.1 #29',
     summary:
-      'Closes the bound session and releases its output lease. Idempotency is evidenced by a repeat-call test when AG-10.1 implements it; until then it is never retried.',
-    requires: { grant: 'manage-session', binding: 'session', revision: 'none' },
+      'Closes a standalone session that this workspace binding opened, and releases its output lease. A repeated call gives the same answer. The session of a development server or a build belongs to its host and is never closed.',
+    requires: { grant: 'manage-session', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'session-lifecycle', detail: 'closes-session' },
       { kind: 'session-lifecycle', detail: 'releases-output-lease' },
     ],
     input: obj({ sessionId: { type: 'string', format: 'uuid' } }),
-    output: obj({ closed: constant(true) }),
+    output: obj({
+      sessionId: { type: 'string', format: 'uuid' },
+      closed: constant(true),
+    }),
     errors: [
-      contract(
-        'stale-revision',
-        Codes.SESSION_CLOSED,
-        ['session-closed'],
-        ['effect:session-lifecycle'],
-      ),
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['host-session']),
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-session',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+      ]),
+      contract('internal-error', AgentCodes.INTERNAL, OWNER_CLOSE_FAILED, [
+        'effect:session-lifecycle',
+      ]),
     ],
-    retry: NEVER,
+    retry: Object.freeze({
+      ...SAFE,
+      evidence:
+        'agent-long-session-test.js: session.close, repeated, gives the same answer',
+    }),
   }),
   sessionEntry({
     name: 'session.apply-changes',
@@ -1729,110 +2221,7 @@ const ENTRIES = [
     ],
     retry: SAFE,
   }),
-  sessionEntry({
-    name: 'audit.read',
-    status: 'implemented',
-    owner: 'AG-01.2 #9',
-    summary:
-      'Consults both coverage audit locations of the validated current revision. Refuses the whole result when either location requires private evidence. Use audit.read.evidence for a per-location result.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
-    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
-    input: obj({ rev: REVISION_INPUT }),
-    output: obj({
-      canonical: CANONICAL_AUDIT,
-      artifacts: arr(AUDIT_ARTIFACT, 2),
-    }),
-    errors: [
-      ...REVISION_IDENTITY_ERRORS,
-      NOT_VALIDATED,
-      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
-        'private-evidence',
-      ]),
-    ],
-    retry: SAFE,
-  }),
-  sessionEntry({
-    name: 'audit.read.evidence',
-    status: 'implemented',
-    owner: 'AG-06.1 #22',
-    summary:
-      'Consults the two anchored coverage audit locations. Reports public filesystem facts and revision-invalid. When confirming freshness needs private evidence, the location is indeterminate.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
-    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
-    input: obj({ rev: REVISION_INPUT }),
-    output: obj({
-      canonical: CANONICAL_AUDIT_EVIDENCE,
-      artifacts: arr(AUDIT_ARTIFACT_EVIDENCE, 2),
-    }),
-    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
-    retry: SAFE,
-  }),
-  sessionEntry({
-    name: 'audit.compute',
-    status: 'implemented',
-    owner: 'AG-01.2 #9',
-    summary:
-      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and public canonical metadata at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
-    effects: [{ kind: 'computes' }],
-    input: obj({ rev: REVISION_INPUT, page: PAGE_INPUT }, ['rev']),
-    output: obj({ audit: AUDIT_OUTPUT, page: AGENT_PAGE }, ['page']),
-    pagination: { kind: 'offset', boundTo: 'revision' },
-    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
-    retry: SAFE,
-  }),
-  sessionEntry({
-    name: 'audit.materialize',
-    status: 'implemented',
-    owner: 'AG-01.2 #9',
-    summary:
-      'Writes the canonical coverage audit of the valid current revision to the audit directory for the expected generation (null before publication), verifies it, and returns a receipt with path, bytes, digest and identities. Never stages, never revokes a ticket.',
-    requires: {
-      grant: 'materialize-audit',
-      binding: 'session',
-      revision: 'current',
-    },
-    preconditions: [
-      { id: 'revision-validated', outcome: 'invalid-input' },
-      { id: 'revision-valid', outcome: 'constraint-violation' },
-    ],
-    effects: [{ kind: 'computes' }, { kind: 'writes-audit' }],
-    input: obj({ rev: REVISION_INPUT, expectedGenerationId: nullable(int(1)) }),
-    output: AUDIT_RECEIPT,
-    errors: [
-      ...REVISION_IDENTITY_ERRORS,
-      NOT_VALIDATED,
-      contract(
-        'constraint-violation',
-        Codes.INVALID_REVISION,
-        ['revision-invalid'],
-        ['precondition:revision-valid'],
-      ),
-      contract('stale-revision', Codes.STALE_REVISION, ['generation-changed']),
-      contract(
-        'constraint-violation',
-        Codes.UNSAFE_AUDIT_PATH,
-        ['unsafe-audit-path'],
-        ['effect:writes-audit'],
-      ),
-      contract(
-        'unsupported-capability',
-        Codes.UNSAFE_AUDIT_PATH,
-        ['anchoring-unavailable'],
-        ['effect:writes-audit'],
-      ),
-      contract(
-        'internal-error',
-        Codes.UNSAFE_AUDIT_PATH,
-        ['audit-write-failed'],
-        ['effect:writes-audit'],
-      ),
-    ],
-    retry: NEVER,
-  }),
+  ...AUDIT_OPERATIONS,
   define({
     name: 'install.plan',
     status: 'implemented',
@@ -1880,7 +2269,7 @@ const ENTRIES = [
         'existing-host-config',
         'anchoring-unavailable',
       ]),
-      contract('internal-error', AgentCodes.INTERNAL, ['install-io-failed']),
+      contract('internal-error', AgentCodes.INTERNAL, INSTALL_IO_FAILURES),
     ],
     retry: SAFE,
   }),
@@ -1913,7 +2302,7 @@ const ENTRIES = [
       contract(
         'constraint-violation',
         AgentCodes.ACCESS_DENIED,
-        ['out-of-scope', 'staging-occupied'],
+        ['out-of-scope', 'staging-occupied', 'staging-changed'],
         ['effect:writes-sources'],
       ),
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
@@ -1923,74 +2312,206 @@ const ENTRIES = [
       contract(
         'internal-error',
         AgentCodes.INTERNAL,
-        ['install-io-failed'],
-        ['effect:writes-sources'],
-      ),
-    ],
-    retry: NEVER,
-  }),
-  define({
-    name: 'migration.plan',
-    status: 'planned',
-    owner: 'AG-11.1 #30',
-    summary:
-      'Plans a version migration: edits, and non-expressible declarations with justified gaps, with a plan id and digest. Writes nothing.',
-    requires: { grant: 'consult', binding: 'none', revision: 'none' },
-    effects: [{ kind: 'reads-sources' }, { kind: 'computes' }],
-    input: obj({
-      fromVersion: str(64, { minLength: 1 }),
-      toVersion: str(64, { minLength: 1 }),
-      scope: SCOPE,
-    }),
-    output: PLAN_OUTPUT,
-    errors: [
-      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
-        'version-pair',
-      ]),
-    ],
-    retry: SAFE,
-  }),
-  define({
-    name: 'migration.apply',
-    status: 'planned',
-    owner: 'AG-11.1 #30',
-    summary:
-      'Applies a migration plan inside the declared scope and returns a receipt.',
-    requires: { grant: 'mutate-sources', binding: 'none', revision: 'none' },
-    effects: [{ kind: 'writes-sources' }],
-    input: obj({
-      planId: str(128),
-      planDigest: { type: 'string', format: 'sha256' },
-      scope: SCOPE,
-    }),
-    output: NEW_REVISION_OUTPUT,
-    errors: [
-      contract('stale-revision', Codes.STALE_REVISION, ['plan-stale']),
-      contract(
-        'constraint-violation',
-        null,
-        ['out-of-scope', 'conflict'],
+        [
+          ...INSTALL_IO_FAILURES,
+          'project-read-only',
+          'storage-full',
+          'hard-links-unavailable',
+        ],
         ['effect:writes-sources'],
       ),
     ],
     retry: NEVER,
   }),
   sessionEntry({
-    name: 'measurement.collect',
-    status: 'planned',
+    name: 'migration.plan',
+    status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
-      'Collects compiler cost, artifact size, diagnostics and gap measurements, kept separate from application success.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+      'Checks a migration batch that the caller wrote as an isolated candidate: edits by position on the validated current revision, and gaps, each with a short reason. Keeps a plan, under an opaque id and a digest, only when the result is valid. Refuses a version pair that the package does not declare. Writes no source and publishes nothing.',
+    requires: { grant: 'simulate', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [
+      { kind: 'computes' },
+      { kind: 'reads-sources' },
+      ...EFFECT_DETAILS['candidate-state'].map(candidateEffect),
+    ],
     input: obj({
       rev: REVISION_INPUT,
-      metrics: arr(
-        enumOf(['compiler-cost', 'artifact-size', 'diagnostics', 'gaps']),
-        4,
+      fromVersion: str(64, { minLength: 1 }),
+      toVersion: str(64, { minLength: 1 }),
+      scope: MIGRATION_SCOPE,
+      changes: arr(
+        obj({
+          path: candidatePath,
+          expectedSha256: { type: 'string', format: 'sha256' },
+          edits: arr(
+            obj({ start: int(0), end: int(0), text: str(262144) }),
+            512,
+          ),
+        }),
+        MAX_SOURCE_FILES,
+      ),
+      gaps: arr(
+        obj({
+          path: str(512, { minLength: 1 }),
+          declaration: str(256, { minLength: 1 }),
+          reason: str(256, { minLength: 1 }),
+        }),
+        MAX_SOURCE_FILES,
       ),
     }),
-    output: obj({ page: AGENT_PAGE }),
+    output: obj({
+      state: enumOf(['checked', 'no-edits', 'refused']),
+      planId: nullable({ type: 'string', format: 'uuid' }),
+      planDigest: nullable({ type: 'string', format: 'sha256' }),
+      baseRevision: REVISION_OUTPUT,
+      fromVersion: str(64),
+      toVersion: str(64),
+      files: arr(
+        obj({
+          path: str(512),
+          before: { type: 'string', format: 'sha256' },
+          after: { type: 'string', format: 'sha256' },
+        }),
+        MAX_SOURCE_FILES,
+      ),
+      gaps: obj({ total: int(0), entries: arr(RECORD, MAX_SOURCE_FILES) }),
+      verdict: nullable(obj({ ok: bool, complete: bool })),
+      diagnostics: obj({ total: int(0), entries: arr(RECORD, 8) }),
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    cancellation: 'in-flight',
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      ...candidateFailure,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['invalid-batch']),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'out-of-scope',
+        'uncovered-source',
+        'unresolved-source',
+        'unsupported-source-edit',
+        'ambiguous-candidate-evidence',
+        'candidate-mismatch',
+        'candidate-not-accepted',
+      ]),
+      contract('stale-revision', Codes.STALE_REVISION, ['source-precondition']),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'retained-candidate-capacity',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'version-pair',
+      ]),
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
+    ],
+    retry: { idempotent: false, policy: 'safe' },
+  }),
+  sessionEntry({
+    name: 'migration.apply',
+    status: 'implemented',
+    owner: 'AG-11.1 #30',
+    summary:
+      'Writes the checked edits of a plan that migration.plan kept, once, on current files inside the declared scope and the source roots. The development server then validates the new revision and publishes it as for any saved source. Returns the files, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.',
+    requires: { grant: 'mutate-sources', binding: 'session', revision: 'none' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'writes-sources' },
+      { kind: 'session-state', detail: 'advances-revision' },
+      { kind: 'session-state', detail: 'revokes-publication-tickets' },
+    ],
+    input: obj({
+      planId: { type: 'string', format: 'uuid' },
+      planDigest: { type: 'string', format: 'sha256' },
+      scope: MIGRATION_SCOPE,
+    }),
+    output: obj({
+      planId: { type: 'string', format: 'uuid' },
+      ...sourceReceipt(MAX_SOURCE_FILES),
+    }),
+    errors: [
+      ...SOURCE_APPLY_ERRORS,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-plan']),
+      contract('stale-revision', Codes.STALE_REVISION, ['plan-stale']),
+    ],
+    retry: {
+      idempotent: true,
+      policy: 'safe',
+      evidence:
+        'migration-operation-test.js: a repeated request returns the same receipt and writes nothing',
+    },
+  }),
+  sessionEntry({
+    name: 'measurement.collect',
+    status: 'implemented',
+    owner: 'AG-11.1 #30',
+    summary:
+      'Collects what the owner already recorded about a revision: compiler time, time of the declared checks, sizes of the last publication, diagnostics and gaps of the last migration plan. Each value has its unit, source and revision, or a reason why it is unmeasured. Verdicts of checks.run are in a separate field. Runs nothing and estimates nothing.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj({
+      rev: REVISION_INPUT,
+      metrics: arr(enumOf(MEASUREMENT_METRICS), MEASUREMENT_METRICS.length),
+    }),
+    output: obj({
+      measurements: arr(
+        obj({
+          metric: enumOf(MEASUREMENT_METRICS),
+          name: enumOf([
+            'analysis',
+            'to-diagnostics',
+            'to-publication',
+            'declared-checks',
+            'css',
+            'js',
+            'types',
+            'metadata',
+            'errors',
+            'warnings',
+            'declarations',
+            'files',
+          ]),
+          unit: enumOf(['us', 'bytes', 'count']),
+          status: MEASUREMENT_STATUS,
+          value: nullable(int(0)),
+          reason: nullable(enumOf(UNMEASURED_REASONS)),
+          source: enumOf([
+            'session-clock',
+            'checks.run',
+            'last-publication',
+            'validation',
+            'migration.plan',
+          ]),
+          revision: REVISION_OUTPUT,
+          generationId: nullable(int(1)),
+        }),
+        12,
+      ),
+      application: obj({
+        status: MEASUREMENT_STATUS,
+        reason: nullable(enumOf(UNMEASURED_REASONS)),
+        source: constant('checks.run'),
+        revision: REVISION_OUTPUT,
+        checks: arr(
+          obj({
+            checkId: str(64),
+            kind: enumOf(CHECK_KINDS),
+            verdict: nullable(enumOf(['pass', 'fail'])),
+            reason: nullable(enumOf(CHECK_REASONS)),
+            generationId: nullable(int(1)),
+          }),
+          64,
+        ),
+      }),
+    }),
     errors: [...REVISION_IDENTITY_ERRORS],
     retry: SAFE,
   }),
@@ -2012,6 +2533,7 @@ const REFERENCE_TARGETS = [
   'diagnostics.affected',
   'records.read',
   'repair.propose',
+  'extend.result',
   'protocol.operations',
   // AG-02.1 §3.10: `session.open` refers an attachable owner's agent to it.
   'session.attach',
@@ -2390,6 +2912,9 @@ export function createRegistry(entries = ENTRIES, handlers = HANDLERS) {
   for (const entry of entries) {
     checkEntry(entry, handlers);
     if (names.has(entry.name)) refuse(entry.name, 'duplicate name');
+    // The output of `audit.plan` has the names of AUDIT_OPERATIONS only.
+    if (isAuditStep(entry) && !AUDIT_STEPS.includes(entry.name))
+      refuse(entry.name, 'an audit step belongs to AUDIT_OPERATIONS');
     names.add(entry.name);
   }
   for (const handlerName of Object.keys(handlers)) {

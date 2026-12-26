@@ -80,6 +80,12 @@ const isOffered = (operation, grants, mode) =>
   operation.status === 'implemented' &&
   (operation.requires.grant == null ||
     grants.includes(operation.requires.grant)) &&
+  // An owner transition depends on the state of the owner. Any other effect
+  // with a grant of its own always happens.
+  operation.effects.every(
+    ({ kind, grant }) =>
+      grant == null || kind === 'session-lifecycle' || grants.includes(grant),
+  ) &&
   !operation.effects.some(({ kind }) => kind === 'executes-config') &&
   isReachable(operation, mode);
 

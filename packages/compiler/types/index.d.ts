@@ -318,8 +318,12 @@ export interface DiagnosticIdentity {
   readonly id: string;
   readonly site: string;
   readonly group: string | null;
-  readonly anchor: 'structural' | 'position';
-  readonly scope: Readonly<{ kind: 'file'; file: string }>;
+  readonly anchor: 'structural' | 'position' | 'entity' | 'private-entity';
+  readonly scope: Readonly<
+    | { kind: 'file'; file: string }
+    | { kind: 'definition' }
+    | { kind: 'configuration' }
+  >;
   readonly sourceDigest: string | null;
 }
 
@@ -335,7 +339,9 @@ export interface DiagnosticDomain {
     | 'pattern'
     | 'pattern-parameter'
     | 'pattern-value'
+    | 'property'
     | 'recipe'
+    | 'slot'
     | 'variant-axis'
     | 'variant-value'
     | 'token';
@@ -347,7 +353,11 @@ export interface DiagnosticDomain {
 
 export interface DiagnosticFix {
   readonly kind: string;
-  readonly applicability: 'valid-choice' | 'placeholder' | 'not-applicable';
+  readonly applicability:
+    | 'equivalent'
+    | 'valid-choice'
+    | 'placeholder'
+    | 'not-applicable';
   readonly target: Readonly<Record<string, unknown>>;
   readonly candidates?: DiagnosticDomain;
   readonly prerequisites: readonly string[];

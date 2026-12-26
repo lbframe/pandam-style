@@ -14,10 +14,15 @@ import {
 } from '../project/candidate/manager.js';
 import { createCandidateWorkerJobs } from '../project/candidate/worker-jobs.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
+import { createDeclaredChecks } from './application-checks/operations.js';
 import { capabilityDenial, mintCapability } from './capabilities.js';
+import { createContextStore } from './context/store.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
+import { createExtensionOperations } from './extension/operations.js';
+import { createMigrationOperations } from './migration/operations.js';
 import { createRepairOperations } from './repair/operations.js';
+import { createRepairApply } from './repair/source-apply.js';
 import { stringBytes } from './schema.js';
 import { BOUNDS } from './schemas.js';
 import { recordSourceAuthority } from './source-authority.js';
@@ -47,12 +52,25 @@ function checkHostBound(name, value, bound) {
  * Binds a `ProjectSession` for agent use. With `initialize: true` the binding
  * initializes the session once and records a failure as a structured bootstrap
  * failure that every later operation returns (§3.7).
+ *
+ * `applySources` is the step of a development host for `repair.apply`,
+ * `extend.apply` and `migration.apply`. It is host code, never a request field, and a binding without
+ * it writes no source. `definitionFile` is the module that the host loads the
+ * design system from, and the only file that an extension can edit.
+ * `owner` says who holds the session, for `session.status`.
+ * `checks` and `onCheckEvidence` are host configuration too: the checks that
+ * `checks.run` can start, and what receives their whole evidence (AG-09.2).
  */
 export async function createAgentBinding({
   session,
   initialize = false,
   limits = {},
   candidateLimits,
+  applySources,
+  definitionFile,
+  checks,
+  onCheckEvidence,
+  owner = { kind: 'attached', host: null },
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -78,6 +96,30 @@ export async function createAgentBinding({
   const key = Object.freeze({
     revoked: () => disposed || (bootstrap == null && hooks.closed()),
   });
+  const sources = createRepairApply({
+    session,
+    hooks,
+    bindingOf: () => binding,
+    applySources,
+  });
+  const extension = createExtensionOperations({
+    hooks,
+    bindingOf: () => binding,
+    sources,
+    definitionFile,
+  });
+  const migration = createMigrationOperations({
+    hooks,
+    bindingOf: () => binding,
+    sources,
+  });
+  const declaredChecks = createDeclaredChecks({
+    session,
+    rootDir: paths.rootDir,
+    key,
+    checks,
+    onEvidence: onCheckEvidence,
+  });
   const candidateScope = Object.freeze({
     revoked: key.revoked,
     createManager: (getJobs) =>
@@ -90,7 +132,13 @@ export async function createAgentBinding({
     // The dispatch path imports no session code, so the binding supplies the
     // planner and the simulator. Both run for this binding only.
     repair: createRepairOperations(hooks, () => binding),
+    sources,
+    extension,
+    migration,
   });
+  // Contexts are retained for this binding only: another owner of the same
+  // session has its own store and finds nothing here (AG-05.1 §3.15).
+  const contexts = createContextStore();
   const core = createDispatchCore({
     registry,
     limits,
@@ -100,6 +148,9 @@ export async function createAgentBinding({
     kind: 'host',
     hooks,
     candidateScope,
+    declaredChecks,
+    owner: Object.freeze({ kind: owner.kind, host: owner.host }),
+    contextRetention: (identity) => contexts.bind(key, identity),
     bootstrapOf: () => bootstrap,
   });
 
@@ -116,6 +167,8 @@ export async function createAgentBinding({
     }
   }
 
+  // Before any request: a file that a crash left aside gets its name back.
+  const sourceRecovery = sources.available ? await sources.recover() : null;
   const binding = Object.freeze({
     projectId: session.projectId,
     sessionId: session.sessionId,
@@ -126,12 +179,20 @@ export async function createAgentBinding({
     dispatch: core.dispatch,
     dispose() {
       disposed = true;
-      return hooks.disposeCandidateScope(candidateScope);
+      contexts.clear();
+      extension.clear();
+      migration.clear();
+      return Promise.all([
+        declaredChecks.close(),
+        hooks.disposeCandidateScope(candidateScope),
+      ]).then(() => undefined);
     },
     // AG-02.1: what the owner bridge needs from its own binding. The paths are
     // the session's canonical ones; `revoked()` is the capability state.
     paths: () => ({ rootDir: paths.rootDir, outDir: paths.outDir }),
     revoked: () => key.revoked(),
+    // What the last source transaction of an earlier owner left, or null.
+    sourceRecovery,
   });
   recordSourceAuthority(binding, {
     session,
@@ -151,6 +212,31 @@ export async function createAgentBinding({
         const current = await observer?.readCompilerIdentity();
         return key.revoked() ? null : (current?.digest ?? null);
       },
+    }),
+    extensionSource: Object.freeze({
+      resolveCandidate: (id) =>
+        hooks.candidateRetained(
+          (manager, revision) =>
+            manager?.resolveRetained(
+              id,
+              candidateScope,
+              revision,
+              'extension',
+            ) ?? null,
+        ),
+    }),
+    migrationSource: Object.freeze({
+      resolveCandidate: (id) =>
+        hooks.candidateRetained(
+          (manager, revision) =>
+            manager?.resolveRetained(
+              id,
+              candidateScope,
+              revision,
+              'migration',
+            ) ?? null,
+        ),
+      preflight: (request) => migration.preflight(key, request),
     }),
     async retainRepair(id, check, { capability, signal }) {
       function authorize() {

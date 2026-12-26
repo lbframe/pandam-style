@@ -4,10 +4,13 @@
       "packages/agent/src/invocation.js",
       "packages/agent/src/mcp/**",
       "packages/agent/src/run.js",
+      "packages/compiler/src/agent/application-checks/**",
       "packages/compiler/src/agent/binding.js",
       "packages/compiler/src/agent/bridge/**",
       "packages/compiler/src/agent/capabilities.js",
       "packages/compiler/src/agent/dispatch.js",
+      "packages/compiler/src/agent/handlers/extension.js",
+      "packages/compiler/src/agent/handlers/session-close.js",
       "packages/compiler/src/agent/registry.js",
       "packages/compiler/src/agent/snapshot.js",
       "packages/compiler/src/agent/standalone.js",
@@ -15,7 +18,9 @@
       "packages/next/src/agent-options.js"
     ],
     "source-writes": [
+      "packages/compiler/src/agent/extension/**",
       "packages/compiler/src/agent/handlers/install.js",
+      "packages/compiler/src/agent/handlers/migration.js",
       "packages/compiler/src/agent/migration/**",
       "packages/compiler/src/agent/repair/**",
       "packages/compiler/src/project/mutations/**"
@@ -34,7 +39,10 @@
       "packages/vite/src/index.js"
     ],
     "private-data": [
+      "packages/compiler/src/agent/context/delta.js",
       "packages/compiler/src/agent/context/identity.js",
+      "packages/compiler/src/agent/context/store.js",
+      "packages/compiler/src/agent/context/violations.js",
       "packages/compiler/src/artifacts/types/design-declarations.js",
       "packages/compiler/src/design-system/registry/**",
       "packages/compiler/src/design-system/semantics/**",

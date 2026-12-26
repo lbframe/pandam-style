@@ -620,8 +620,9 @@ test('compare refuses position continuity on edited source and orders missing ev
       const result = await project.dispatch('check', { rev });
       return { rev, diagnostic: result.result.document.diagnostics[0] };
     };
+    // A value behind a constant has no structural anchor.
     const first = await check(
-      "export const s = create({ box: { display: 'bad' } });",
+      "const d = 'bad';\nexport const s = create({ box: { display: d } });",
     );
     const { id, site, anchor, scope, sourceDigest } = first.diagnostic.identity;
     const entry = {
@@ -636,7 +637,7 @@ test('compare refuses position continuity on edited source and orders missing ev
     const baseline = { origin: first.rev, entries: [entry] };
     expect(anchor).toBe('position');
     const changed = await check(
-      "\nexport const s = create({ box: { display: 'other' } });",
+      "\nconst d = 'other';\nexport const s = create({ box: { display: d } });",
     );
     const compare = (rev, entries = baseline.entries) =>
       project.dispatch('diagnostics.compare', {

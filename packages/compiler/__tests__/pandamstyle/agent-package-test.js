@@ -48,7 +48,7 @@ import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agen
 const { assertRegistryCommands } = await import(process.argv[2]);
 const { assertReadOnlyDiscovery } = await import(process.argv[4]);
 
-assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'startOwnerBridge']);
+assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
   'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'AUDIT_STEPS', 'MAX_REQUEST_BYTES',
   'OPERATION_BINDINGS', 'OUTCOMES', 'PLANNED_OPERATIONS', 'REQUEST_FRAME_FIELDS',
@@ -972,11 +972,26 @@ testOnLinux(
         'bin/pandamstyle-agent-mcp.js',
         'bin/pandamstyle-agent.js',
         'bin/streams.js',
+        'docs/agent-audit.md',
+        'docs/agent-benchmark.md',
+        'docs/agent-extend.md',
+        'docs/agent-install.md',
+        'docs/agent-migration.md',
+        'docs/agent-recover.md',
+        'docs/agent-repair.md',
+        'docs/agent-use.md',
+        'docs/reference/README.md',
+        'docs/reference/agent-cli.md',
+        'docs/reference/authoring.md',
+        'docs/reference/compiler-api.md',
+        'docs/reference/design-system.md',
         'lib/mcp-sdk.LICENSES.txt',
         'lib/mcp-sdk.js',
         'lib/transport-fallback.js',
         'package.json',
+        'reference/alpha1-reference.json',
         'reference/operations.json',
+        'skills/pandamstyle/SKILL.md',
         'src/cli.js',
         'src/invocation.js',
         'src/mcp/call.js',

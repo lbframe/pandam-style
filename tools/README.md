@@ -358,6 +358,28 @@ from the repository root. CI runs the generator with `--check` and requires byte
 identity. `node --test tools/agent/*.test.mjs` also packs and installs the
 packages outside the repository and compares the installed reference with the
 installed compiler.
+Its `workflows` come from `tools/agent/workflows.mjs`. The generator refuses a
+workflow that names another grant or effect than the registry.
+
+## Packed agent resources
+
+`@pandamstyle/agent` ships the consumer skill, the task guides and the reference
+pages as copies. Edit the sources, then run
+`node tools/agent/build-agent-resources.mjs`. With `--check` it refuses a missing,
+changed or additional copy. `tools/agent/resources.mjs` has the list. A link that
+leaves the packed pages stops the generator.
+
+`tools/agent/documentation.test.mjs` checks every link, command, input, example and
+closed term of these pages and of the package READMEs. The
+[design note](../docs/architecture/ag-11.2-packed-agent-resources.md#5-what-checks-each-text)
+has the marks of an example.
+
+`node tools/agent/trials.mjs prepare <workflow> <directory>` packs the packages and
+installs the project of one trial outside the workspace. The directory gets a
+`task.json` with the request and the resources of the agent. `node
+tools/agent/trials.mjs check <workflow> <directory>` then reads the disk, the
+receipts and the saved answers. `tools/agent/trials.test.mjs` runs both with
+scripted solutions. No model runs here.
 
 `node tools/pms/mcp-packed-call.mjs <pandamstyle-agent-mcp.js> <project>` lists
 the tools of an installed MCP server and calls one on the Node that runs the

@@ -420,6 +420,7 @@ export function machineDiagnostic(
     ...(diag?.validatedValues == null
       ? {}
       : { validatedValues: diag.validatedValues }),
+    ...(diag?.site == null ? {} : { site: diag.site }),
     expected: {
       category: context.category ?? null,
       admitted: context.admitted ?? null,

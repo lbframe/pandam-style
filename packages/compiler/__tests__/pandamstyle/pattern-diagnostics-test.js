@@ -111,8 +111,19 @@ async function parity(project) {
     diagnostics.map((record) => {
       if (record.candidatesQuery.limit == null) return record;
       const { domain } = record.expected;
+      const offered = record.candidatesTotal;
       return {
         ...record,
+        candidates: record.candidates.slice(0, 8),
+        candidatesTruncated: offered > 8,
+        fixes: record.fixes.map((fix) =>
+          fix.candidates == null
+            ? fix
+            : {
+                ...fix,
+                candidates: { ...fix.candidates, truncated: offered > 8 },
+              },
+        ),
         expected:
           domain?.entries == null
             ? record.expected
@@ -431,7 +442,8 @@ test.each([
       });
       expect(compared.outcome).toBe('success');
       expect(compared.result.page.records).toEqual([
-        { index: 0, state: 'unknown', evidence: 'unanchored-source-changed' },
+        // The parameter of this binding is still refused.
+        { index: 0, state: 'persisting', evidence: 'same-id' },
       ]);
     });
   },
@@ -513,7 +525,7 @@ test('unsupported responsive CSS cannot produce a valid choice under declared ta
   );
 });
 
-test('dynamic parameter values and names stay evaluation failures', async () => {
+test('dynamic parameter values and names stay ambiguous evaluation failures', async () => {
   await withPage(
     'export function first(count) { return patterns.grid({columns: count}); }\n' +
       'export function second(name) { return patterns[name]({}); }',
@@ -523,7 +535,21 @@ test('dynamic parameter values and names stay evaluation failures', async () => 
         'PMS_NON_STATIC_VALUE',
         'PMS_NON_STATIC_VALUE',
       ]);
-      expect(records.every(({ fixes }) => fixes == null)).toBe(true);
+      expect(records.map(({ cause }) => cause.reason)).toEqual([
+        'unsupported-expression',
+        'dynamic-name',
+      ]);
+      for (const record of records) {
+        expect(record).toMatchObject({
+          cause: {
+            class: null,
+            confidence: 'ambiguous',
+            alternatives: ['composition', 'compiler-capability'],
+          },
+          fixes: [{ kind: 'make-static', applicability: 'placeholder' }],
+          candidates: [],
+        });
+      }
     },
   );
 });

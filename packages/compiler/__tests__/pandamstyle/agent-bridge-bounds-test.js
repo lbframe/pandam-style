@@ -183,7 +183,15 @@ describe('AG-02.1 R1: ceilings are derived from schemas (I13)', () => {
         maxJsonBytes(FRAME_SCHEMAS[name]),
       ]);
     expect(Object.keys(FRAME_SCHEMAS).sort()).toEqual(
-      ['auth', 'challenge', 'descriptor', 'error', 'hello', 'ready'].sort(),
+      [
+        'auth',
+        'cancel',
+        'challenge',
+        'descriptor',
+        'error',
+        'hello',
+        'ready',
+      ].sort(),
     );
     // Wrappers: the payload measured as null, then its own bound added.
     const wrapper = (t, key) =>

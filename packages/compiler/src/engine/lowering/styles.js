@@ -228,7 +228,7 @@ function expandValue(
   const keys = conditionMapKeys(value, refKind);
   // Keep raw values, including objects with no statically named keys. An
   // empty condition map would silently drop the declaration.
-  if (keys.length === 0) return [[null, value]];
+  if (keys.length === 0) return [[null, value, null]];
   const entries = [];
   for (const name of keys) {
     const base = isBaseCondition(name);
@@ -250,7 +250,7 @@ function expandValue(
       );
       continue;
     }
-    entries.push([base ? null : name, value[name]]);
+    entries.push([base ? null : name, value[name], name]);
   }
   return entries;
 }
@@ -304,6 +304,11 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
   });
 }
 
+/** Keys of a refused value in the evaluated namespaces, outermost first. */
+function valueKeysOf(...keys) {
+  return keys.filter((key) => key != null);
+}
+
 function checkValue({
   property,
   value,
@@ -319,6 +324,9 @@ function checkValue({
   diagnose,
   diagnostics,
   onToken,
+  namespace,
+  blockKey = null,
+  entryKey = null,
 }) {
   // Provenance: the location of the declaration inside the page, when known.
   const where = locate?.() ?? source;
@@ -373,6 +381,7 @@ function checkValue({
         diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
           message: `Valeur structurelle interdite : ${property} = ${JSON.stringify(value)}.`,
           source: where,
+          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
           context: {
             property,
             value,
@@ -392,6 +401,7 @@ function checkValue({
           ? `Valeur interdite pour ${property} : ${JSON.stringify(value)}. Un token ${category ?? categories.join(' | ')} est requis.`
           : `Valeur interdite pour ${property} : ${JSON.stringify(value)}.`,
         source: where,
+        valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
         context: {
           property,
           category,
@@ -412,6 +422,7 @@ function checkValue({
       diagnose(Codes.UNKNOWN_TOKEN, 'registry.tokens', () => ({
         message: `Token inconnu : ${tokenId}.`,
         source: where,
+        valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
         context: {
           property,
           tokenId,
@@ -433,6 +444,7 @@ function checkValue({
         () => ({
           message: `${property} exige un token ${category ?? categories.join(' | ')} ; ${tokenId} est ${entry.category}.`,
           source: where,
+          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
           context: {
             property,
             systemId,
@@ -551,6 +563,8 @@ export function compileStyles({
             refKind,
             systemId,
             locate: locate && (() => locate(nsName, key, null)),
+            namespace: nsName,
+            blockKey: key,
             conditionPath: [condName],
             diagnose,
             diagnostics,
@@ -578,6 +592,8 @@ export function compileStyles({
             refKind,
             systemId,
             locate: locate && (() => locate(nsName, key, null)),
+            namespace: nsName,
+            blockKey: key,
             conditionPath: [key],
             diagnose,
             diagnostics,
@@ -592,7 +608,7 @@ export function compileStyles({
         }
         continue;
       }
-      for (const [condName, inner] of expandValue(
+      for (const [condName, inner, entryKey] of expandValue(
         key,
         value,
         registry,
@@ -617,6 +633,8 @@ export function compileStyles({
           refKind,
           systemId,
           locate: locate && (() => locate(nsName, key, condName)),
+          namespace: nsName,
+          entryKey,
           conditionPath: condName == null ? [] : [condName],
           diagnose,
           diagnostics,

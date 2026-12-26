@@ -8,12 +8,14 @@
 import {
   arr,
   constant,
+  CONTEXT_EFFECTS,
   CONTEXT_ENTITY,
   CONTEXT_LEVELS,
   CONTEXT_REFERENCE_ENTITY,
   CONTEXT_SECTIONS,
   enumOf,
   int,
+  nullable,
   obj,
   oneOf,
   PAGE_INPUT,
@@ -29,6 +31,8 @@ const FILE_NAME = obj({
 });
 const LINE = obj({ line: int(1) });
 
+const CURSOR = { type: 'string', format: 'sha256' };
+
 function contextInput(entity, file) {
   return obj(
     {
@@ -37,6 +41,7 @@ function contextInput(entity, file) {
         {
           files: arr(file, 32),
           regions: arr(obj({ file, start: LINE, end: LINE }), 32),
+          diagnostics: arr(obj({ kind: constant('index'), index: int(0) }), 32),
           entities: arr(entity, 32),
           objective: obj(
             {
@@ -55,6 +60,7 @@ function contextInput(entity, file) {
         [],
       ),
       level: enumOf(CONTEXT_LEVELS),
+      since: CURSOR,
       budget: obj({ bytes: int(1024, 2097152), items: int(1, 256) }, ['bytes']),
       page: PAGE_INPUT,
     },
@@ -70,7 +76,7 @@ export const CONTEXT_REFERENCE = contextInput(
   CONTEXT_REFERENCE_ENTITY,
   oneOf(FILE_INDEX, FILE_NONE),
 );
-export const CONTEXT_VERSION = 4;
+export const CONTEXT_VERSION = 5;
 
 const counts = {
   total: int(0),
@@ -92,6 +98,7 @@ export const CONTEXT_SUMMARY = obj({
   inputs: obj({
     files: obj(resolution),
     regions: obj({ ...resolution, grain: constant('file') }),
+    diagnostics: obj({ given: int(0, 32) }),
     entities: obj(resolution),
     objective: obj({
       terms: int(0, 16),
@@ -124,6 +131,14 @@ export const CONTEXT_SUMMARY = obj({
         oneOf(
           obj({ state: constant('listed'), ...counts }),
           obj({ state: constant('not-requested') }),
+          ...(section === 'violation'
+            ? [
+                obj({
+                  state: constant('unavailable'),
+                  reason: constant('not-validated'),
+                }),
+              ]
+            : []),
           ...(section === 'convention' || section === 'import'
             ? [
                 obj({
@@ -135,6 +150,32 @@ export const CONTEXT_SUMMARY = obj({
         ),
       ]),
     ),
+  ),
+  violations: oneOf(
+    obj({ state: constant('not-validated') }),
+    obj({
+      state: constant('listed'),
+      total: int(0),
+      errors: int(0),
+      inScope: int(0),
+    }),
+  ),
+  cursor: nullable(CURSOR),
+  delta: oneOf(
+    obj({ state: constant('not-requested') }),
+    obj({ state: constant('fresh'), reason: constant('base-unavailable') }),
+    obj({
+      state: constant('delta'),
+      base: CURSOR,
+      effect: enumOf(['none', ...CONTEXT_EFFECTS]),
+      held: int(0),
+      total: int(0),
+      kept: int(0),
+      added: int(0),
+      updated: int(0),
+      invalidated: int(0),
+      removed: int(0),
+    }),
   ),
   budget: obj({
     unit: constant('record-bytes'),

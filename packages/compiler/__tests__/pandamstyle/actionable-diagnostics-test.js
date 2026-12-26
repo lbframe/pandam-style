@@ -110,7 +110,7 @@ test.each([
   },
 );
 
-test('a structural declaration exposes values as discovery, and token-only advice stays token-shaped', async () => {
+test('a structural declaration offers its validated values, and token-only advice stays token-shaped', async () => {
   const project = await openAgentProject();
   try {
     const result = await checkSource(
@@ -124,29 +124,32 @@ test('a structural declaration exposes values as discovery, and token-only advic
     );
     const token = diagnostics.find(({ rule }) => rule === 'category-strict');
     expect(structural).toMatchObject({
-      cause: { class: null, confidence: 'unknown' },
-      expected: { visibility: null, domain: { kind: 'value' } },
-      fixes: [{ kind: 'replace-with-value', applicability: 'placeholder' }],
+      cause: { class: 'composition', confidence: 'established' },
+      expected: { visibility: null, domain: null },
+      fixes: [
+        {
+          kind: 'replace-with-value',
+          applicability: 'valid-choice',
+          candidates: { kind: 'value', complete: true },
+        },
+      ],
       repair: { kind: 'replace-with-value', applicable: true },
-      candidates: [],
       relations: [],
       autofix: null,
     });
-    expect(structural.expected.domain.entries).toContainEqual({
-      value: 'flex',
-    });
+    expect(structural.candidates).toContainEqual({ value: 'flex' });
     expect(token.repair.kind).toBe('replace-with-token');
     const ref = {
       operation: 'diagnostics.candidates',
       view: 'compact',
       input: {
         rev: result.identities.revision,
-        domain: structural.expected.domain.domain,
+        domain: structural.fixes[0].candidates.domain,
         page: { offset: 0, limit: 1 },
       },
     };
     const values = await allCandidates(project, ref);
-    expect(values).toHaveLength(structural.expected.domain.total);
+    expect(values).toHaveLength(structural.candidatesTotal);
     expect(values).toContain('flex');
     expect(values).not.toContain('incorrect');
   } finally {
@@ -506,7 +509,7 @@ describe('public check after failed bootstrap', () => {
                 kind: 'edit-design-system-definition',
                 applicability: 'not-applicable',
                 target: { entity: { theme: 'dark' }, field: 'tokens' },
-                prerequisites: [],
+                prerequisites: ['role:design-system'],
                 unavailable: 'requires-design-system-role',
               },
             ],

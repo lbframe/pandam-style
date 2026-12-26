@@ -56,6 +56,8 @@ export function diagnostic({
   context = {},
   anchorPath,
   validatedValues,
+  valueKeys,
+  site,
 }) {
   // An explicit `location` wins over a `source` object.
   const normalizedSource = normalizeLocation(source);
@@ -78,6 +80,10 @@ export function diagnostic({
     context,
     ...(anchorPath == null ? {} : { anchorPath }),
     ...(validatedValues == null ? {} : { validatedValues }),
+    // Internal: the evaluated key path, then the authored node that a repair
+    // can edit. The agent projection drops both.
+    ...(valueKeys == null ? {} : { valueKeys }),
+    ...(site == null ? {} : { site }),
     autofix: null,
   };
 }

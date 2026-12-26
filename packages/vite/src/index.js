@@ -28,22 +28,37 @@ const RESOLVED_CLIENT_ID = '\0pandamstyle:client';
 const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
 let definitionLoadId = 0;
 
+const BUILD_GRANTS = ['consult', 'materialize-audit'];
+const DEV_GRANTS = [
+  ...BUILD_GRANTS,
+  'simulate',
+  'mutate-sources',
+  'extend-design-system',
+  'run-checks',
+];
+const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
+// A declared check reads the accepted publication of the current revision only.
+const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
+
 function agentGrants(option) {
   if (option === undefined) return ['consult'];
   if (option === false) return null;
   if (
     option == null ||
     typeof option !== 'object' ||
-    Reflect.ownKeys(option).length !== 1 ||
+    Reflect.ownKeys(option).some((key) => !AGENT_OPTIONS.includes(key)) ||
     !Object.hasOwn(option, 'grants') ||
     !Array.isArray(option.grants) ||
     !option.grants.includes('consult') ||
-    [...option.grants].some(
-      (grant) => grant !== 'consult' && grant !== 'materialize-audit',
-    )
+    [...option.grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
+    (option.grants.includes('mutate-sources') &&
+      !option.grants.includes('simulate')) ||
+    (option.grants.includes('extend-design-system') &&
+      !option.grants.includes('mutate-sources')) ||
+    !['undefined', 'function'].includes(typeof option.onCheckEvidence)
   ) {
     throw unsupportedConfig(
-      'agent must be false or contain grants with consult and optionally materialize-audit.',
+      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, mutate-sources with simulate, extend-design-system with both, or run-checks, and optionally checks and an onCheckEvidence function.',
       { option: 'agent' },
     );
   }
@@ -153,6 +168,20 @@ function findGeneratedFile(set, kind) {
   return set?.files?.find((entry) => entry.kind === kind) ?? null;
 }
 
+// An earlier server can have died while it replaced this file for extend.apply.
+async function readDefinition(file, paths) {
+  try {
+    return await fsp.readFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const { restoreInterruptedSource } = await import(
+      '@pandamstyle/compiler/agent'
+    );
+    await restoreInterruptedSource(paths);
+    return fsp.readFile(file);
+  }
+}
+
 async function loadDefinition(option, root, server = null) {
   if (option != null && typeof option === 'object') return option;
   if (typeof option !== 'string' || option === '') {
@@ -216,6 +245,7 @@ export function pandamstyle(options = {}) {
   }
   const userOptions = { ...options };
   const grants = agentGrants(userOptions.agent);
+  let declaredChecks = null;
   let config = null;
   let root = process.cwd();
   let compilerOutDir = null;
@@ -228,6 +258,7 @@ export function pandamstyle(options = {}) {
           'pms-state.json',
           'pms-state.pending.json',
           'pms-audit',
+          'pms-source',
         ].map((suffix) =>
           path.join(
             path.dirname(compilerOutDir),
@@ -262,6 +293,10 @@ export function pandamstyle(options = {}) {
   let buildError = null;
   let firstTransformMs = null;
   const transformedArtifacts = new Map();
+  // The files that repair.apply wrote, each with the owner's comparison.
+  const appliedSources = new Map();
+  // The bytes of the definition that extend.apply wrote.
+  let appliedDefinition = null;
   let configuredAt = performance.now();
 
   function enqueue(operation) {
@@ -504,6 +539,82 @@ export function pandamstyle(options = {}) {
     };
   }
 
+  // The write of a repair reaches the watcher too. Its revision exists already,
+  // unless the file changed again since.
+  async function alreadyApplied(file) {
+    const holds = appliedSources.get(file);
+    if (holds == null) return false;
+    if (await holds(file)) return true;
+    appliedSources.delete(file);
+    return false;
+  }
+
+  // The definition is loaded again, as after a save. Vite has not seen the write
+  // yet, so its own copy of the module goes first. The bytes are read before the
+  // load: a save that comes in between keeps its watcher event.
+  async function editedDefinition() {
+    appliedDefinition = await fsp.readFile(definitionPath);
+    server?.environments?.ssr?.moduleGraph.onFileChange(definitionPath);
+    return loadDefinition(userOptions.definition, root, server);
+  }
+
+  async function definitionAlreadyApplied() {
+    if (appliedDefinition == null) return false;
+    const bytes = await fsp.readFile(definitionPath).catch(() => null);
+    if (bytes?.equals(appliedDefinition)) return true;
+    appliedDefinition = null;
+    return false;
+  }
+
+  // The host step of repair.apply and extend.apply. The queue is held from the write to the
+  // publication, so a watcher event of that write waits, then finds it done.
+  async function applySources(write) {
+    await settlePendingFilesystemChanges();
+    return enqueue(async () => {
+      const { files, holds } = await write();
+      if (files.length === 0) return null;
+      const isDefinition = (file) =>
+        path.resolve(root, file) === definitionPath;
+      const extended = files.some(isDefinition);
+      let outcome;
+      try {
+        outcome = await processMutation(
+          {
+            // The definition is a source too only when a source root holds it.
+            changed: files.filter(
+              (file) =>
+                !isDefinition(file) ||
+                rootPaths.some((entry) => within(entry, definitionPath)),
+            ),
+            added: [],
+            removed: [],
+            renamed: [],
+            ...(extended ? { definition: await editedDefinition() } : {}),
+          },
+          { outcome: 'full-reload' },
+        );
+      } catch (error) {
+        // A fault can quote a source, so the log names it and no more. The
+        // watcher event of the write is not skipped: it takes the file again.
+        repairNotice({ published: false, reason: 'host-fault' });
+        throw error;
+      }
+      for (const file of files)
+        if (!isDefinition(file)) appliedSources.set(file, holds);
+      if (outcome.ok) {
+        if (extended) invalidateGeneratedDesignSystem();
+        invalidateFiles(outcome.changedModules);
+        emitReload();
+      }
+      return {
+        revision: outcome.revision,
+        ok: outcome.ok,
+        publication: outcome.ok ? 'published' : 'not-published',
+        generationId: outcome.receipt?.generationId ?? null,
+      };
+    });
+  }
+
   async function validateCurrent() {
     const current = await currentState();
     const result = await owner.session.validate(current.revision);
@@ -622,6 +733,10 @@ export function pandamstyle(options = {}) {
     pendingAdded = new Set();
     pendingRemoved = new Set();
     const outcome = await enqueue(async () => {
+      for (const file of [...added]) {
+        if (await alreadyApplied(file)) added.splice(added.indexOf(file), 1);
+      }
+      if (added.length === 0 && removed.length === 0) return null;
       const current = await currentState();
       const addedByDigest = new Map();
       const removedByDigest = new Map();
@@ -667,7 +782,7 @@ export function pandamstyle(options = {}) {
         { outcome: 'full-reload' },
       );
     });
-    if (outcome.ok) {
+    if (outcome?.ok) {
       invalidateFiles(outcome.changedModules);
       emitReload();
     }
@@ -813,7 +928,13 @@ export function pandamstyle(options = {}) {
       engineOptions: userOptions.engineOptions,
       auditPolicy: userOptions.auditPolicy,
       targets: userOptions.targets,
+      ...(servesChecks() ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS } : {}),
     });
+  }
+
+  // Builds never start a check: only a development server does.
+  function servesChecks() {
+    return declaredChecks != null && bridgeGrants().includes('run-checks');
   }
 
   function watchRoots() {
@@ -838,6 +959,18 @@ export function pandamstyle(options = {}) {
       ),
     ];
   }
+
+  function repairNotice(detail) {
+    config.logger.warn(
+      JSON.stringify({ pandamstyle: 'agent-repair', ...detail }),
+    );
+  }
+
+  // Builds keep to reading: only a development server applies a repair.
+  const bridgeGrants = () =>
+    config.command === 'serve'
+      ? grants
+      : grants.filter((grant) => BUILD_GRANTS.includes(grant));
 
   function bridgeWarning(reason, phase = 'start') {
     config.logger.warn(
@@ -885,6 +1018,8 @@ export function pandamstyle(options = {}) {
         cssArtifactCache.clear();
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
+        appliedSources.clear();
+        appliedDefinition = null;
         pendingAdded.clear();
         pendingRemoved.clear();
         revision = null;
@@ -946,11 +1081,27 @@ export function pandamstyle(options = {}) {
               const bridge = await startOwnerBridge({
                 session: record.session,
                 host: 'vite',
-                grants,
+                grants: bridgeGrants(),
                 watchRoots: watchRoots(),
+                ...(bridgeGrants().includes('mutate-sources')
+                  ? { applySources }
+                  : {}),
+                ...(definitionPath != null &&
+                bridgeGrants().includes('extend-design-system')
+                  ? { definitionFile: definitionPath }
+                  : {}),
+                ...(servesChecks()
+                  ? {
+                      checks: declaredChecks,
+                      onCheckEvidence: userOptions.agent.onCheckEvidence,
+                    }
+                  : {}),
               });
-              if (bridge.started) record.bridge = bridge;
-              else bridgeWarning(bridge.reason);
+              if (bridge.started) {
+                record.bridge = bridge;
+                if (bridge.sourceRecovery != null)
+                  repairNotice({ recovered: bridge.sourceRecovery });
+              } else bridgeWarning(bridge.reason);
             }
           } catch {
             bridgeWarning('bridge-fault');
@@ -1038,7 +1189,10 @@ export function pandamstyle(options = {}) {
   async function handleUpdate(ctx) {
     const file = canonicalFile(path.resolve(ctx.file));
     if (definitionPath != null && file === definitionPath) {
-      await enqueue(() => applyDefinitionChange(ctx));
+      await enqueue(async () => {
+        if (!(await definitionAlreadyApplied()))
+          await applyDefinitionChange(ctx);
+      });
       return [];
     }
     if (
@@ -1059,21 +1213,25 @@ export function pandamstyle(options = {}) {
         ? undefined
         : [{ file: fileRelative, source }];
     const invalidatedModules = ctx.modules.map((module) => module.id);
-    const outcome = await enqueue(() =>
-      processMutation(
-        {
-          changed: [fileRelative],
-          added: [],
-          removed: [],
-          renamed: [],
-          sourceOverlays,
-        },
-        {
-          invalidatedModules,
-          outcome: invalidatedModules.length > 0 ? 'hmr' : 'full-reload',
-        },
-      ),
+    const outcome = await enqueue(async () =>
+      sourceOverlays === undefined && (await alreadyApplied(fileRelative))
+        ? null
+        : processMutation(
+            {
+              changed: [fileRelative],
+              added: [],
+              removed: [],
+              renamed: [],
+              sourceOverlays,
+            },
+            {
+              invalidatedModules,
+              outcome: invalidatedModules.length > 0 ? 'hmr' : 'full-reload',
+            },
+          ),
     );
+    // repair.apply invalidated its modules and reloaded the page.
+    if (outcome == null) return [];
     if (!outcome.ok) {
       // No current artifact exists for a rejected semantic revision. Clear
       // cached transforms so a subsequent host read must cross that barrier.
@@ -1219,8 +1377,24 @@ export function pandamstyle(options = {}) {
       cssUrl = asBaseUrl(base, CSS_ROUTE);
       cssRoutePath = new URL(cssUrl, 'http://pandamstyle.invalid').pathname;
 
+      if (grants != null && userOptions.agent?.checks !== undefined) {
+        const { declareApplicationChecks } = await import(
+          '@pandamstyle/compiler/agent'
+        );
+        try {
+          declaredChecks = declareApplicationChecks(userOptions.agent.checks);
+        } catch (error) {
+          throw unsupportedConfig(error.message, { option: 'agent.checks' });
+        }
+      }
+
       const definitionBytes =
-        definitionPath == null ? null : await fsp.readFile(definitionPath);
+        definitionPath == null
+          ? null
+          : await readDefinition(definitionPath, {
+              rootDir: root,
+              outDir: compilerOutDir,
+            });
       const session = newSession(
         await loadDefinition(userOptions.definition, root),
       );

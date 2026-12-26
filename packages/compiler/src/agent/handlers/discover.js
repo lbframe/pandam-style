@@ -12,7 +12,6 @@ import { AgentCodes, AgentError } from '../../protocol/envelope.js';
 import { canonicalPath } from '../bridge/runtime-dir.js';
 import { stringBytes, validateSchema } from '../schema.js';
 import {
-  AUDIT_STEPS,
   BOUNDS,
   DISCOVER_BOUNDS,
   DISCOVER_CONFIG_EXTENSIONS,
@@ -21,6 +20,7 @@ import {
   DISCOVER_HOSTS,
   DISCOVER_PACKAGES,
   int,
+  isAuditStep,
   obj,
   str,
 } from '../schemas.js';
@@ -149,6 +149,16 @@ function versionsFact(project) {
 }
 
 const configFileName = (role, extension) => `${role}.config.${extension}`;
+
+/** Whether the names inside the project directory can be looked up. */
+function isReadableProject(project) {
+  try {
+    fs.accessSync(project, C.X_OK);
+    return fs.statSync(project).isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 /** The config files that exist, by their closed names. */
 export function configFiles(project) {
@@ -338,19 +348,17 @@ function ownersFact(workspace) {
 export async function auditPlan(ctx) {
   ctx.beforeStart?.();
   const { workspace, registry, input } = ctx;
-  const files = configFiles(canonicalPath(workspace.projectDir));
   const discovery = {
     'config-files': {
-      ...configFilesFact(files),
+      ...configFilesFact(canonicalPath(workspace.projectDir)),
       absenceProvesNoConfig: false,
     },
     owners: ownersFact(workspace),
   };
   const selected = new Set(input.steps ?? ['audit.read', 'audit.compute']);
   const steps = [];
-  for (const operation of AUDIT_STEPS) {
-    const entry = registry.byName[operation];
-    if (entry?.status !== 'implemented') continue;
+  for (const entry of Object.values(registry.byName).filter(isAuditStep)) {
+    const { name: operation } = entry;
     steps.push({
       operation,
       selection: selected.delete(operation) ? 'selected' : 'unconfigured',
@@ -365,8 +373,20 @@ export async function auditPlan(ctx) {
   };
 }
 
-function configFilesFact(files) {
-  return { label: 'observed', interpreted: false, files };
+// A directory that cannot be read has no list: an empty one would say that the
+// files are not there, and one entry for each name that they are.
+function configFilesFact(
+  project,
+  files = isReadableProject(project) ? configFiles(project) : null,
+) {
+  return files == null
+    ? {
+        label: 'unknown',
+        reason: 'project-unreadable',
+        interpreted: false,
+        files: [],
+      }
+    : { label: 'observed', reason: null, interpreted: false, files };
 }
 
 /** Only a workspace binding serves it; a host binding already is the owner. */
@@ -382,17 +402,18 @@ export async function discover(ctx) {
   ctx.beforeStart?.();
   const include = new Set(ctx.input.include);
   const project = canonicalPath(ctx.workspace.projectDir);
-  const files =
-    include.has('hosts') || include.has('config-files')
+  const files = !isReadableProject(project)
+    ? null
+    : include.has('hosts') || include.has('config-files')
       ? configFiles(project)
       : [];
   const result = { kind: 'pandamstyle-agent-discovery', version: 1 };
   if (include.has('versions')) result.versions = versionsFact(project);
-  if (include.has('hosts')) result.hosts = hostsFact(project, files);
+  if (include.has('hosts')) result.hosts = hostsFact(project, files ?? []);
   if (include.has('roots'))
     result.roots = { label: 'unknown', reason: 'requires-config' };
   if (include.has('config-files'))
-    result['config-files'] = configFilesFact(files);
+    result['config-files'] = configFilesFact(project, files);
   if (include.has('artifacts'))
     result.artifacts = artifactsFact(project, ctx.workspace.subject());
   if (include.has('owners')) result.owners = ownersFact(ctx.workspace);

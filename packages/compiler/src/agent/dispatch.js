@@ -116,6 +116,9 @@ export function createDispatchCore({
   hooks = null,
   bootstrapOf = () => null,
   candidateScope = null,
+  declaredChecks = null,
+  contextRetention = null,
+  owner = null,
   beforeExecute = null,
   workspace = null,
   missingGrantOf = missingGrant,
@@ -412,14 +415,32 @@ export function createDispatchCore({
         requestId,
         hooks: entry.requires.binding === 'session' ? hooks : null,
         beforeStart,
-        // Only the simulation dispatches candidate operations of its own. They
-        // check the capability of the request again.
-        capability: entry.name === 'repair.simulate' ? capability : null,
+        // Only these check the capability of the request again: the simulation,
+        // the check of an extension and a migration plan retain a record, the source
+        // journal looks at the authority just before its first write, and a
+        // declared check looks at it before each step of the host.
+        capability: [
+          'repair.simulate',
+          'repair.apply',
+          'extend.check',
+          'extend.apply',
+          'migration.plan',
+          'migration.apply',
+          'checks.run',
+        ].includes(entry.name)
+          ? capability
+          : null,
         signal: entry.cancellation === 'in-flight' ? signal : undefined,
         repairCheck:
           entry.name === 'candidate.check' ? repairChecks.get(request) : null,
         budget: { remaining: maxResponseBytes - viewLimits.frameMax },
-        binding: { bootstrapFailure: () => bootstrap, candidateScope },
+        binding: {
+          bootstrapFailure: () => bootstrap,
+          candidateScope,
+          declaredChecks,
+          contextRetention,
+          owner,
+        },
         grants: grantsOf(capability, key),
         limitsOf: (name) => own(views, name),
         vocabularies: VOCABULARIES,

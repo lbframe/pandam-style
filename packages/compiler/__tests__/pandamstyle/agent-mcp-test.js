@@ -421,6 +421,28 @@ test('the pinned client negotiates a version, lists the granted tools and calls 
   expect(await offeredBy([])).toEqual(implemented([]));
   expect(await offeredBy(audit)).toEqual(implemented(['materialize-audit']));
 
+  // Each grant of an operation has to be given at the launch.
+  const grant = (...names) => names.flatMap((name) => ['--grant', name]);
+  const extending = async (...names) =>
+    (await offeredBy(grant(...names))).filter((name) =>
+      name.startsWith('extend.'),
+    );
+  const consulted = ['extend.request', 'extend.result'];
+  const authored = ['extend.request', 'extend.propose'];
+  expect(await extending('simulate', 'mutate-sources')).toEqual(consulted);
+  expect(await extending('extend-design-system')).toEqual([
+    ...authored,
+    'extend.result',
+  ]);
+  expect(await extending('extend-design-system', 'simulate')).toEqual([
+    ...authored,
+    'extend.check',
+    'extend.result',
+  ]);
+  expect(
+    await extending('extend-design-system', 'simulate', 'mutate-sources'),
+  ).toEqual([...authored, 'extend.check', 'extend.apply', 'extend.result']);
+
   // A tool that the owner mode can never serve is not listed.
   expect(await offeredBy(['--owner', 'none'])).toEqual([
     'protocol.operations',

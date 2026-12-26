@@ -68,10 +68,12 @@ const REFERENCE_TEST = [
 // parent comes after its subtests. A removed or added one needs an edit here.
 const REFERENCE_TESTS = [
   'the reference matches the local registry detail for every implemented operation',
+  'each workflow names implemented operations with their grants, effects and inputs',
   'rejects a missing operation',
   'rejects an extra operation',
   'rejects a schema limit',
   'rejects an error reason',
+  'rejects a workflow step',
   'rejects a request limit',
   'rejects a compact view limit',
   'rejects a detail view limit',

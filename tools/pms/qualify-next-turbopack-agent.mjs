@@ -445,7 +445,6 @@ function strictInputs(rev, generationId, root) {
   const domain = { kind: 'category', category: 'colors' };
   const digest = '0'.repeat(64);
   const candidateId = '00000000-0000-4000-8000-000000000001';
-  const proposal = { rev, proposalId: 'qualification', proposalDigest: digest };
   const plan = { planId: 'qualification', planDigest: digest, scope: [] };
   const extension = {
     intent: 'qualification',
@@ -498,7 +497,9 @@ function strictInputs(rev, generationId, root) {
       selection: { diagnostic: 0, alternativeId: digest },
       changeHash: digest,
     },
-    'repair.apply': { ...proposal, scope: [] },
+    'repair.apply': { rev, proposalId: candidateId },
+    'checks.list': {},
+    'checks.run': { rev, checkId: 'typecheck' },
     'extend.request': { rev, request: extension },
     'extend.propose': {
       rev,
@@ -506,7 +507,19 @@ function strictInputs(rev, generationId, root) {
       requestDigest: digest,
       unresolvedReason: null,
     },
-    'extend.apply': proposal,
+    'extend.check': {
+      rev,
+      request: extension,
+      requestDigest: digest,
+      proposalDigest: digest,
+      edit: {
+        path: 'design.config.mjs',
+        expectedSha256: digest,
+        edits: [{ start: 0, end: 0, text: '' }],
+      },
+    },
+    'extend.apply': { rev, checkId: candidateId },
+    'extend.result': { requestDigest: digest },
     'session.open': { config: 'next.config.mjs', mode: 'standalone' },
     'session.attach': {
       protocolVersions: [1],
@@ -542,11 +555,14 @@ function strictInputs(rev, generationId, root) {
     'install.plan': { host: 'next-turbopack', mode: 'build' },
     'install.apply': { ...plan, planId: candidateId },
     'migration.plan': {
-      fromVersion: '0.1.0-alpha.1',
-      toVersion: '0.1.0',
+      rev,
+      fromVersion: 'none',
+      toVersion: '0.1.0-alpha.1',
       scope: [],
+      changes: [],
+      gaps: [],
     },
-    'migration.apply': plan,
+    'migration.apply': { ...plan, planId: candidateId },
     'measurement.collect': { rev, metrics: ['compiler-cost'] },
   };
 }
@@ -570,6 +586,11 @@ function verifyContext(input, reply) {
     Buffer.byteLength(inspection.canonicalJson(page.records)) - 2,
   );
   assert.ok(summary.budget.bytes.used <= input.budget.bytes);
+  assert.equal(summary.violations.state, 'listed');
+  assert.equal(summary.violations.errors, 0);
+  assert.equal(summary.violations.inScope, 0);
+  assert.equal(summary.cursor === null, reply.page.truncated);
+  assert.deepEqual(summary.delta, { state: 'not-requested' });
 }
 
 async function verifyUsageEntity(call, input, reply) {
@@ -641,6 +662,7 @@ async function verifyAuditPlan(root, reply) {
   const { files, ...configuration } = discovery['config-files'];
   assert.deepEqual(configuration, {
     label: 'observed',
+    reason: null,
     interpreted: false,
     absenceProvesNoConfig: false,
   });
@@ -700,6 +722,7 @@ async function qualifyRegistry(
     'materialize-audit',
     'mutate-sources',
     'publish',
+    'run-checks',
     'simulate',
   ]);
   const inputs = strictInputs(
@@ -731,7 +754,11 @@ async function qualifyRegistry(
         ? (await wire.request(request)).envelope
         : await call(request);
       assert(reply, name);
-      if (name.startsWith('candidate.') || name === 'repair.simulate') {
+      if (
+        name.startsWith('candidate.') ||
+        name === 'repair.simulate' ||
+        name === 'migration.plan'
+      ) {
         assert(!workspaceOnly.has(name), name);
         assert.equal(entry.status, 'implemented', name);
         assert.equal(entry.requires.binding, 'session', name);
@@ -750,12 +777,24 @@ async function qualifyRegistry(
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'planned', name);
       } else if (
-        ['materialize-audit', 'extend-design-system'].includes(
-          entry.requires.grant,
-        )
+        [
+          'materialize-audit',
+          'extend-design-system',
+          'mutate-sources',
+          'run-checks',
+        ].includes(entry.requires.grant)
       ) {
         assert.equal(reply.outcome, 'denied-access', name);
         assert.equal(reply.failure.reason, 'missing-grant', name);
+      } else if (name === 'extend.result') {
+        // This host keeps no request: nobody holds the extension grant.
+        assert.equal(reply.outcome, 'invalid-input', name);
+        assert.equal(reply.failure.reason, 'unknown-request', name);
+        assert.equal(
+          reply.identities.projectId,
+          owner.identities.projectId,
+          name,
+        );
       } else if (name === 'repair.propose') {
         // The clean build has no diagnostic to repair.
         assert.equal(reply.outcome, 'constraint-violation', name);
@@ -803,6 +842,21 @@ async function qualifyRegistry(
           await verifyImpact(root, reply);
         }
         if (name === 'css.capabilities') verifyCssCapabilities(input, reply);
+        if (name === 'measurement.collect') {
+          const { measurements, application } = reply.result;
+          assert.deepEqual(
+            measurements.map(({ metric, name: value }) => [metric, value]),
+            [
+              ['compiler-cost', 'analysis'],
+              ['compiler-cost', 'to-diagnostics'],
+              ['compiler-cost', 'to-publication'],
+            ],
+            name,
+          );
+          // The host grants no check, so nothing speaks for the application.
+          assert.equal(application.status, 'unmeasured', name);
+          assert.equal(application.reason, 'missing-grant', name);
+        }
         if (name === 'query.usages') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           const { support, state, page } = reply.result;

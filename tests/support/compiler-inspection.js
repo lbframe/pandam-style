@@ -54,6 +54,8 @@ export {
   withDesignSystemCssIdentity,
 } from '../../packages/compiler/src/artifacts/metadata/artifact-set.js';
 export { buildDesignSystem } from '../../packages/compiler/src/design-system/registry/build-system.js';
+export { readDefinitionModule } from '../../packages/compiler/src/project/candidate/definition-module.js';
+export { publicVocabularyDelta } from '../../packages/compiler/src/design-system/semantics/vocabulary-delta.js';
 export { definitionFingerprints } from '../../packages/compiler/src/design-system/semantics/fingerprints.js';
 export {
   candidateDomainOf,
@@ -269,6 +271,9 @@ export * as bridgeDescriptor from '../../packages/compiler/src/agent/bridge/desc
 export * as bridgeRuntimeDir from '../../packages/compiler/src/agent/bridge/runtime-dir.js';
 export * as bridgeHandshake from '../../packages/compiler/src/agent/bridge/handshake.js';
 export { WORKSPACE_OPERATIONS } from '../../packages/compiler/src/agent/registry.js';
+// AG-06.1: the contract table and the projection of one diagnostic.
+export { diagnosticContractKeys } from '../../packages/compiler/src/protocol/diagnostic-contracts.js';
+export { protocolDiagnostic } from '../../packages/compiler/src/protocol/diagnostics-result-v1.js';
 export {
   AgentCodes,
   canonicalJson,
@@ -284,7 +289,14 @@ export {
 } from '../../packages/compiler/src/api/project.js';
 export { contextIdentityOf } from '../../packages/compiler/src/agent/context/identity.js';
 export { createContextStore } from '../../packages/compiler/src/agent/context/store.js';
-export { createApplicationCheckCollector } from '../../packages/compiler/src/api/agent.js';
+export {
+  createApplicationCheckCollector,
+  declareApplicationChecks,
+  restoreInterruptedSource,
+} from '../../packages/compiler/src/api/agent.js';
+export { assessCheckEvidence } from '../../packages/compiler/src/agent/evidence.js';
+export { runProgram } from '../../packages/compiler/src/agent/application-checks/process.js';
+export { projectCheckResult } from '../../packages/compiler/src/agent/application-checks/projection.js';
 // AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
 export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
 // AG-03.1 semantic vocabulary metadata.

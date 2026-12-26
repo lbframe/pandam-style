@@ -82,7 +82,7 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/agent'),
     slug: 'agent',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|reference\/operations\.json)$/,
+      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|docs\/agent-(?:audit|benchmark|extend|install|migration|recover|repair|use)\.md|docs\/reference\/(?:README|agent-cli|authoring|compiler-api|design-system)\.md|reference\/(?:alpha1-reference|operations)\.json|skills\/pandamstyle\/SKILL\.md)$/,
     requiredFiles: [
       'README.md',
       'bin/pandamstyle-agent.js',
@@ -99,7 +99,22 @@ const EXPECTED = {
       'src/mcp/discovery.js',
       'src/mcp/launch.js',
       'src/mcp/server.js',
+      'reference/alpha1-reference.json',
       'reference/operations.json',
+      'skills/pandamstyle/SKILL.md',
+      'docs/agent-audit.md',
+      'docs/agent-benchmark.md',
+      'docs/agent-extend.md',
+      'docs/agent-install.md',
+      'docs/agent-migration.md',
+      'docs/agent-recover.md',
+      'docs/agent-repair.md',
+      'docs/agent-use.md',
+      'docs/reference/README.md',
+      'docs/reference/agent-cli.md',
+      'docs/reference/authoring.md',
+      'docs/reference/compiler-api.md',
+      'docs/reference/design-system.md',
     ],
     exports: ['./package.json'],
   },
@@ -1255,7 +1270,7 @@ assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes',
 assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'patternStyles', 'token']);
 assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createHostBridge']);
 const agentExports = Object.keys(agentApi).sort();
-assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'startOwnerBridge']);
+assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.equal(compiler.COMPILER_ABI_VERSION, core.ABI_VERSION);
 
 const resolved = {};
@@ -2506,7 +2521,7 @@ import * as adapter from '@pandamstyle/vite';
 import definition from './design-system.mjs';
 assert.deepEqual(Object.keys(adapter).sort(), ['default', 'pandamstyle']);
 assert.equal(adapter.default, adapter.pandamstyle);
-assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'startOwnerBridge']);
+assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.equal(typeof agent.startOwnerBridge, 'function');
 for (const specifier of ['@pandamstyle/compiler/lib/agent.mjs', '@pandamstyle/compiler/agent/internal']) {
   await assert.rejects(import(specifier), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');

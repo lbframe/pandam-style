@@ -78,6 +78,11 @@ export interface ApplicationCheckReport {
  * aborts: until then, its collector answers `collector-busy`.
  */
 export interface ApplicationCheckExecutor {
+  /**
+   * Set when only the run can know its browser. The other two observations then
+   * have a null browser, and take the one of the run.
+   */
+  readonly browserFrom?: 'run';
   /** Observe current inputs and environment before and after the check. */
   observe(
     context: ApplicationCheckContext,
@@ -101,6 +106,39 @@ export interface ApplicationCheckExecutor {
         readonly report: ApplicationCheckReport;
       };
 }
+
+/** A check that a project declares to its development server. */
+export interface DeclaredApplicationCheck {
+  readonly id: string;
+  readonly kind: ApplicationCheckKind;
+  /** The program and its arguments. No shell reads them. */
+  readonly command: readonly string[];
+  /**
+   * Files and directories inside the project that the result depends on, in
+   * addition to the PandamStyle sources. A change makes evidence stale.
+   */
+  readonly inputs: readonly string[];
+  /** Defaults to 30000; maximum 120000. */
+  readonly timeoutMs?: number;
+  /** Variables of the server that the program gets, in addition to PATH. */
+  readonly env?: readonly string[];
+}
+
+/**
+ * Read the declared checks of a project. Throws a `TypeError` that names the
+ * position and the rule, and never a declared value.
+ */
+export function declareApplicationChecks(
+  checks: readonly DeclaredApplicationCheck[],
+): readonly Required<DeclaredApplicationCheck>[];
+
+/** The whole evidence of a check, for the project. No agent reads it. */
+export type ApplicationCheckEvidenceRecord = {
+  readonly checkId: string;
+} & Pick<
+  Extract<ApplicationCheckResult, { readonly status: 'collected' }>,
+  'evidence' | 'assessment'
+>;
 
 export interface ApplicationCheckCollectorOptions {
   readonly session: ProjectSession;
@@ -186,7 +224,8 @@ export type ApplicationCheckResult =
 
 /**
  * Create an in-process collector from host-configured checks and authority.
- * Host only: the bridge, the CLI and the MCP projection do not expose it.
+ * Host only. An agent reaches declared checks through `checks.run` instead,
+ * which gives a closed projection of the result.
  * It resolves the check ID, then the executor, then the authorization.
  */
 export function createApplicationCheckCollector(
@@ -212,7 +251,8 @@ export type AgentBridgeGrant =
   | 'mutate-sources'
   | 'extend-design-system'
   | 'materialize-audit'
-  | 'simulate';
+  | 'simulate'
+  | 'run-checks';
 
 export interface OwnerBridgeOptions {
   readonly session: ProjectSession;
@@ -232,15 +272,66 @@ export interface OwnerBridgeOptions {
     readonly resultBytes?: number;
     readonly idleMs?: number;
   };
+  /**
+   * The development host's step for `repair.apply`, `extend.apply` and
+   * `migration.apply`, which need the `mutate-sources` grant. The host calls `write` once in its own queue, then
+   * takes the new revision of `files`, validates it and publishes it. `holds`
+   * says whether the current revision has the bytes that are on disk, so the
+   * host can skip the watcher event of that write. Without this step the owner
+   * writes no source.
+   */
+  readonly applySources?: (
+    write: () => Promise<AppliedSources>,
+  ) => Promise<AppliedSourcesOutcome | null>;
+  /**
+   * Absolute path of the module that the host loads the definition from, and the
+   * only file that `extend.check` and `extend.apply` can edit. When
+   * `applySources` gets it back in `files`, the host loads the definition again.
+   */
+  readonly definitionFile?: string;
+  /**
+   * The project-declared checks that `checks.run` can start, which needs the
+   * `run-checks` grant and accepted snapshot retention on the session. An agent
+   * gets closed fields only.
+   */
+  readonly checks?: readonly DeclaredApplicationCheck[];
+  /** Host code that gets the whole evidence. Its errors are ignored. */
+  readonly onCheckEvidence?: (record: ApplicationCheckEvidenceRecord) => void;
   /** Absolute host watch roots to keep separate from the runtime directory. */
   readonly watchRoots?: readonly string[];
 }
+
+export interface AppliedSources {
+  /** Project-relative. Empty when nothing was written. */
+  readonly files: readonly string[];
+  holds(file: string): Promise<boolean>;
+}
+
+export interface AppliedSourcesOutcome {
+  readonly revision: RevisionIdentity | null;
+  readonly ok: boolean | null;
+  readonly publication: 'published' | 'not-published' | 'not-observed';
+  readonly generationId: number | null;
+}
+
+/** What the last source transaction of an earlier owner left. */
+export type SourceRecovery =
+  | {
+      readonly state: 'applied' | 'not-applied' | 'interrupted';
+      readonly files: readonly {
+        readonly path: string;
+        readonly state: 'written' | 'not-written' | 'changed' | 'missing';
+      }[];
+    }
+  | { readonly reason: string };
 
 export type OwnerBridgeResult =
   | {
       readonly started: true;
       readonly name: string;
       readonly sessionId: string;
+      /** Null unless a transaction was cut. The host reports it once. */
+      readonly sourceRecovery: SourceRecovery | null;
       /** Stop the bridge before closing its ProjectSession. */
       close(): Promise<void>;
     }
@@ -257,6 +348,16 @@ export interface OwnerBridgeStart extends Promise<OwnerBridgeResult> {
   /** Remove this registration's entries and prevent further advertisement. */
   withdraw(): void;
 }
+
+/**
+ * Puts back a source file that is missing because the server that replaced it
+ * was killed. A host calls it when its definition file is not there, before it
+ * reads the file again. Does nothing when no write was cut. Never rejects.
+ */
+export function restoreInterruptedSource(paths: {
+  readonly rootDir: string;
+  readonly outDir: string;
+}): Promise<void>;
 
 /** Advertise an initialized session using the Linux owner bridge. */
 export function startOwnerBridge(options: OwnerBridgeOptions): OwnerBridgeStart;

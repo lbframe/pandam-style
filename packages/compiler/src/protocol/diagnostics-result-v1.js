@@ -6,7 +6,10 @@
  */
 
 import path from 'node:path';
-import { actionableDiagnostic } from './diagnostic-contracts.js';
+import {
+  actionableDiagnostic,
+  isDefinitionDiagnostic,
+} from './diagnostic-contracts.js';
 
 export const DIAGNOSTICS_RESULT_KIND = 'pandamstyle-diagnostics-result';
 export const DIAGNOSTICS_RESULT_SCHEMA_VERSION = 1;
@@ -192,17 +195,10 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
       context.admitted ??
       null,
   };
-  const definitionRepair =
-    diagnostic?.phase === 'registry' &&
-    diagnostic.rule?.startsWith('definition.') &&
-    diagnostic.repair?.reason === 'requires-design-system-role';
-  if (definitionRepair) {
-    expected.visibility = null;
-    expected.static = null;
-  }
+  const fromDefinition = isDefinitionDiagnostic(diagnostic);
   // Vocabulary is supplied by the revision's canonical snapshot. Diagnostic
   // history provides observed facts and repair operations, never a catalog.
-  if (!definitionRepair && typeof options.repairDomain === 'function') {
+  if (!fromDefinition && typeof options.repairDomain === 'function') {
     const tokenCodes = [
       'PMS_UNKNOWN_TOKEN',
       'PMS_INVALID_TOKEN_CATEGORY',
@@ -260,7 +256,7 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     message: diagnostic?.message ?? '',
     source: source.source == null ? null : Object.freeze(source.source),
     location: source.source,
-    role: definitionRepair ? 'design-system' : source.role,
+    role: source.role,
     context,
     expected,
     ...candidates,
@@ -279,31 +275,6 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     },
     revision,
   };
-  if (definitionRepair) {
-    return {
-      ...record,
-      candidatesQuery: {},
-      cause: {
-        class: 'definition',
-        confidence: 'established',
-        alternatives: [],
-        reason: diagnostic.rule,
-        exhaustive: false,
-      },
-      fixes: [
-        {
-          kind: 'edit-design-system-definition',
-          applicability: 'not-applicable',
-          target: diagnostic.repair.target,
-          prerequisites: [],
-          unavailable: 'requires-design-system-role',
-        },
-      ],
-      next: [{ step: 'report' }],
-      identity: null,
-      relations: [],
-    };
-  }
   return (
     actionableDiagnostic(record, diagnostic, {
       ...options,
@@ -319,9 +290,11 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
  * document and a candidate's payload both use it.
  */
 export function projectDiagnostics(diagnostics, revision, options) {
-  const records = diagnostics.map((diagnostic, index) =>
-    protocolDiagnostic(diagnostic, revision, { ...options, index }),
-  );
+  const records = diagnostics.map((diagnostic, index) => {
+    // The authored site never enters a record. The owner's planner asks for it.
+    if (diagnostic?.site != null) options.onSite?.(index, diagnostic.site);
+    return protocolDiagnostic(diagnostic, revision, { ...options, index });
+  });
   const counts = new Map();
   for (const { identity } of records) {
     if (identity != null)
@@ -347,6 +320,7 @@ export function buildDiagnosticsResult({
   entities,
   sourceDigestOf,
   onDomain,
+  onSite,
 }) {
   const diagnostics = projectDiagnostics(legacy?.diagnostics ?? [], revision, {
     candidateLimit,
@@ -355,6 +329,7 @@ export function buildDiagnosticsResult({
     entities,
     sourceDigestOf,
     onDomain,
+    onSite,
   });
   const mode = legacy?.mutation?.mode ?? 'full-discovery';
   const fullDiscovery = legacy?.incremental?.fullDiscovery === true;

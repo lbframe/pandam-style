@@ -14,12 +14,21 @@ import {
   auditReadEvidence,
 } from './audit.js';
 import { check } from './check.js';
+import { checksList, checksRun } from './application-checks.js';
 import { candidateOperation } from './candidate.js';
 import { cssCapabilities } from './css-capabilities.js';
 import { describe } from './describe.js';
 import { auditPlan, discover } from './discover.js';
-import { extensionPropose, extensionRequest } from './extension.js';
+import {
+  extensionApply,
+  extensionCheck,
+  extensionPropose,
+  extensionRequest,
+  extensionResult,
+} from './extension.js';
 import { impact } from './impact.js';
+import { migrationApply, migrationPlan } from './migration.js';
+import { measurementCollect } from './measurement.js';
 import { installApply, installPlan } from './install.js';
 import {
   diagnosticsAffected,
@@ -28,8 +37,9 @@ import {
 } from './lists.js';
 import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
-import { repairPropose, repairSimulate } from './repair.js';
+import { repairApply, repairPropose, repairSimulate } from './repair.js';
 import { sessionAttach } from './session-attach.js';
+import { sessionClose } from './session-close.js';
 import { sessionOpen } from './session-open.js';
 import { sessionStatus } from './status.js';
 
@@ -43,6 +53,7 @@ export const HANDLERS = Object.freeze({
   'session.status': sessionStatus,
   'session.attach': sessionAttach,
   'session.open': sessionOpen,
+  'session.close': sessionClose,
   discover,
   check,
   'candidate.create': candidateOperation('create'),
@@ -52,6 +63,9 @@ export const HANDLERS = Object.freeze({
   'candidate.discard': candidateOperation('discard'),
   'repair.propose': repairPropose,
   'repair.simulate': repairSimulate,
+  'repair.apply': repairApply,
+  'checks.list': checksList,
+  'checks.run': checksRun,
   'css.capabilities': cssCapabilities,
   describe,
   query,
@@ -69,6 +83,12 @@ export const HANDLERS = Object.freeze({
   'audit.materialize': auditMaterialize,
   'extend.request': extensionRequest,
   'extend.propose': extensionPropose,
+  'extend.check': extensionCheck,
+  'extend.apply': extensionApply,
+  'extend.result': extensionResult,
   'install.plan': installPlan,
   'install.apply': installApply,
+  'migration.plan': migrationPlan,
+  'migration.apply': migrationApply,
+  'measurement.collect': measurementCollect,
 });

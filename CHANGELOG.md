@@ -2,10 +2,56 @@
 
 ## Unreleased
 
-- Compiler (AG-07.1, #23): `candidate.*` and `repair.simulate` run on Node 22.15
-  and later 22.x, 24.x and 26.x. Before, they ran on Node 22.22.0 only. Each
-  worker proves the behavior of Node's loader hooks before it loads the
-  compiler. A version that fails the proof answers `loader-hooks-unavailable`.
+- Compiler (AG-07.1, #23): the candidate operations, `repair.simulate`,
+  `extend.check` and `migration.plan` run on Node 22.15 and later 22.x, 24.x and
+  26.x. Before, they ran on Node 22.22.0 only. Each worker proves the behavior of
+  Node's loader hooks before it loads the compiler. A version that fails the
+  proof answers `loader-hooks-unavailable`.
+- Agent (AG-11.2, #31): `@pandamstyle/agent` ships the PandamStyle skill, the eight
+  task guides and the reference pages, at the version of the compiler that it
+  pins. The README names `skills/pandamstyle/SKILL.md` as the entry point, and the
+  READMEs of the other packages name that package. No packed page links to a
+  branch of this repository. The guides for the extension of a design system and
+  for the recovery after an interruption are new pages, `docs/agent-extend.md` and
+  `docs/agent-recover.md`, and `docs/reference/agent-cli.md` states the options, the
+  owner modes and the exit statuses.
+- Agent (AG-11.2, #31): `workflows` in `reference/operations.json` also describes
+  `composition`, `repair`, `extension` and `recovery`.
+- Documentation (AG-11.2, #31): the installation guide pins exact versions, as
+  `install.plan` requires. The repair and audit guides say that a development
+  server does not start on a project with an error, and how to read its
+  diagnostics then.
+- Compiler (AG-07.2, #24): `repair.propose` and `repair.simulate` also cover
+  condition names, listed values of a property or of a pattern parameter, token
+  paths and recipe slots, where the call that holds them is the whole value of a
+  top-level `const` or `let`. `check` now reports a `valid-choice` with its
+  `candidates` for a refused listed value, an unknown token, a token of another
+  category and an undeclared slot, when the page writes it directly: the
+  validators of that place accept each candidate. Before, these fixes were
+  placeholders with the list in `expected.domain`. In a top-level call, those
+  diagnostics and invalid pattern values have a structural `identity`, so
+  `diagnostics.compare` follows them across edits. `repair.simulate` answers
+  `stale-revision: base-diverged` when the target file changed on disk. No
+  verdict changes.
+- Compiler (AG-06.1, #22): every code of `Codes` has a machine contract:
+  `cause`, `fixes`, `next` and `identity`. In v1 records a refused value that
+  needs a token now lists the tokens in `expected.domain` and has no
+  `candidates`, as an unknown token already had. `repair.kind` changes to
+  `make-static` or `use-static-arguments` for `PMS_NON_STATIC_VALUE`, to
+  `rename-property` or `unknown` for an unsupported property, to
+  `remove-authority-key` or `remove-the-import` for `PMS_ROLE_VIOLATION`, to
+  `pass-compiled-reference` and `keep-inside-helpers` for unverified provenance.
+  `PMS_NON_STATIC_VALUE` gains a closed `context.problem`. No verdict changes.
+- Compiler (AG-06.1, #22): diagnostics of the definition and of the target
+  configuration have an identity, and `diagnostics.compare` accepts the scopes
+  `definition` and `configuration` and the anchor `entity`.
+- Compiler (AG-05.1, #20): `context` version 5 accepts `diagnostics` in a task
+  and returns a `violation` section and `summary.violations`. A violation that
+  does not fit a page is stated by the split outcome, never dropped.
+- Compiler (AG-05.2, #21): `context` accepts `since`, the `summary.cursor` of a
+  context the caller holds, and returns what changed since then. When the owner
+  no longer has that context, the answer is the whole one and says so. The
+  smallest accepted `maxResponseBytes` rises with the new answer.
 - Agent (AG-02.6, #18): the new bin `pandamstyle-agent-mcp` serves the registry
   operations as MCP tools over stdio. Its launch options fix the project, the
   owner mode and the grants; the default is `consult` on an attached owner. The
@@ -15,7 +61,21 @@
   variant values in a recipe call assigned to a top-level `const` or `let`.
   `repair.simulate` checks one proposal as an isolated candidate
   under the `simulate` grant and keeps a record of it when its target is
-  resolved. No operation applies a repair.
+  resolved.
+- Compiler, Vite and Rsbuild (AG-07.3, #25, #334): `repair.apply` writes the
+  checked edit of a retained simulation, once, and reports the files, the new
+  revision, its verdict and the publication. Only the development servers serve
+  it, and only when the project adds `simulate` and `mutate-sources` to
+  `agent.grants`. The default stays `consult`. An edit made by another program
+  during the write stays. A journal next to the output directory answers a
+  repeated request and tells what a crash left. `publish` stays planned.
+- Compiler, Vite and Rsbuild (AG-09.2, #28, #258): `checks.run` runs one
+  application check that the project declares in `agent.checks`, and
+  `checks.list` gives their IDs and kinds. Only the development servers serve
+  them, and only with the new grant `run-checks`. The default stays `consult`.
+  An agent sends an ID and a revision, and reads closed fields: no command and no
+  output of the tool. The answer is a success only for the verdict `pass`. The
+  project gets the whole evidence in `agent.onCheckEvidence`.
 - Compiler (AG-07.1, #318, #331): a candidate that changes a file of the
   design-system definition is refused with `definition-source`.
   `evidenceDigest` is `null` in every candidate receipt, because it could cover
@@ -27,13 +87,53 @@
   missing design-system word under `consult`. `extend.propose` checks it again
   under the host-issued `extend-design-system` grant and returns a decision.
   Neither applies or publishes anything.
+- Compiler, Vite and Rsbuild (AG-08.1, #26): `extend.check` checks an edit of
+  the definition file as an isolated candidate, which reads the definition as
+  data and never runs it. It states what the public vocabulary gains, changes
+  and loses, and the verdict of the pages. `extend.apply` writes a valid check,
+  once, and `extend.result` tells the requester what became of its digest, under
+  `consult`. Only the development servers serve the first two, when the project
+  adds `extend-design-system` to `simulate` and `mutate-sources` in
+  `agent.grants`. The definition has to be one module of plain data. The
+  smallest accepted `maxResponseBytes` rises with the new answers.
+- Agent (AG-08.1, #26): the MCP server lists an operation only when its launch
+  has every grant that the operation always needs.
 - Compiler (AG-10.1, #29): validating an unchanged valid revision again keeps
   its prepared publication ticket. An invalid or failed validation still
   revokes it.
+- Compiler (AG-10.1, #29): a client can cancel one request and keep its
+  connection, with a `cancel` frame of bridge version 2. Peers of version 1 are
+  served as before. A `candidate.create` whose requester cancelled or left keeps
+  no candidate.
+- Compiler (AG-10.1, #29): `session.status` also returns the owner, the validity
+  of the current revision, the revision that published the last generation and the
+  last checked candidate. The new `session.close` ends a standalone session that
+  the same workspace opened, under `manage-session`. It refuses a session of a
+  host. `audit.materialize` is declared safe to repeat.
+- Compiler (AG-10.1, #29): the record of a simulation or of an extension check is
+  released when it expires. A workspace remembers its last 64 replaced sessions;
+  a revision of an older one is `foreign-identity`.
 - Compiler (AG-11.1, #30): `audit.plan` lists the coverage audit steps with
   their grant, effects and preconditions. The smallest accepted
   `maxResponseBytes` follows the largest answer of the registry and rises with
   it; a refusal returns the current floor.
+- Compiler, Vite and Rsbuild (AG-11.1, #30): `migration.plan` checks a batch of
+  edits and gaps that an agent wrote as an isolated candidate, under `simulate`.
+  `migration.apply` writes a valid plan, once, under `mutate-sources`, with the
+  journal and the answers of `repair.apply`. Only the development servers serve
+  it. A batch holds up to 32 files. The one declared version pair is from `none`,
+  a file without PandamStyle, to the installed version.
+- Compiler (AG-11.1, #30): `measurement.collect` reports what the owner recorded
+  about a revision, each value with its unit, source and revision or a reason why
+  it is unmeasured. The verdicts of `checks.run` are in a separate field.
+- Compiler (AG-11.1, #30): `install.apply` reads its staging file again before
+  the final name and answers `staging-changed`. `project-unreadable`,
+  `project-read-only`, `storage-full` and `hard-links-unavailable` replace
+  `install-io-failed` for these causes. `discover` and `audit.plan` have
+  `config-files.reason`, and list no file for a project directory that cannot be
+  read. The smallest accepted `maxResponseBytes` rises with the new answers.
+- Agent (AG-11.1, #30): the packaged operation reference has `workflows`, which
+  describes installation, audit, migration and measurement as data.
 - Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
   overlay in the page. Agents and qualification tools that read diagnostics
   should consume the structured `pandamstyle:diagnostics` event during Vite

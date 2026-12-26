@@ -7,44 +7,66 @@ spec:
   type: cli
   system: pandamstyle
   requirements:
-    - id: migration-batch-preflight
-      key: requirement.migration-batch-preflight
+    - id: migration-workflow
+      key: requirement.migration-workflow
       value: implemented
       source:
         path: docs/agent-migration.md
-        section: machine-workflow-status
-        sha256: 7ccd8a1f46f592f72ca793d99c70ffcf2be2febb1d9774a2d0f60c7c150afaa4
+        section: machine-workflow
+        sha256: 7fc61ec979453ae914ce97ce9a75fe2d53663a554967f7f448cd63001c30b701
     - id: install-vite-workflow
       key: requirement.install-vite-workflow
       value: implemented
       source:
         path: docs/agent-install.md
         section: machine-workflow-for-a-declared-vite-build
-        sha256: 2bb0e1d4fad5dd8b51cbd5ffef46bea9b26c9dfe349fd701afa3eaa4dcaaa78e
+        sha256: 1c0b7e711e12d1e240ef9f159bc47cae94326e109916636292b9380072c49b57
     - id: compiler-coverage-audit-plan
       key: requirement.compiler-coverage-audit-plan
       value: implemented
       source:
         path: docs/architecture/ag-11.1-audit-plan.md
         section: plan-and-dispatch-a-coverage-audit
-        sha256: b034d8884851a63cf46f76b7c0f6b01838ea10dbcfaf7eac3b2b80301c0b2904
+        sha256: bf4e5cf56548fb717e2debb7bbed04b2b72f4304cae9a741af72b12e2e8a363c
     - id: compiler-api-agent-cli-exit-status
       key: requirement.compiler-api-agent-cli-exit-status
       value: implemented
       source:
-        path: docs/reference/compiler-api.md
-        section: agent-cli-exit-status
-        sha256: 97e2cabcce85af108aca7c4b156f5377a94e573201a15c9db6e3372b42c5d75b
+        path: docs/reference/agent-cli.md
+        section: exit-status
+        sha256: b5b67bf702fe64c9328d186a28e83db6a5d7cdfb02ce44c25ad369c27d2bc441
     - id: compiler-api-agent-mcp-server
       key: requirement.compiler-api-agent-mcp-server
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: agent-mcp-server
-        sha256: e7c8fb669ad3e3f2d06c19380aabccfc170095b461e0a690c8b9c6fd4a90cd01
+        sha256: c1a5333ee34208bb3b19374555577f75cf8922eef6fe441768fafa5f360d1039
+    - id: agent-cli-options
+      key: requirement.agent-cli-options
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: options
+        sha256: b175bc582cee021491c8cfaf0f0188dc04b3030d93bfe13b4c14e8663fda77c7
+    - id: agent-cli-owner-modes
+      key: requirement.agent-cli-owner-modes
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: owner-modes
+        sha256: 1774531a2524982188e5b7848c9ac93cb4702968e955f3c523487ad9042ef1fc
+    - id: agent-cli-envelope
+      key: requirement.agent-cli-envelope
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: envelope
+        sha256: 48217428fec3be3f91e47cbde8d8f81143e5476afb3e9c5893e431aacf7f3817
   context:
     docs:
       - packages/agent/README.md
+      - docs/architecture/ag-11.2-packed-agent-resources.md
       - docs/agent-install.md
       - packages/agent/reference/operations.json
       - docs/architecture/ag-11.1-audit-plan.md

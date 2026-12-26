@@ -139,9 +139,10 @@ test('one entry for each diagnostic: a proposal, or a closed reason and a next s
   const repairs = await openRepairs({
     sources: {
       [page]: badButton,
-      'src/a.js': header + badMap,
+      // The spread hides which edit wrote the name.
+      'src/a.js': `${header}const more = {};\n${badMap.replace('{ base:', '{ ...more, base:')}`,
       'src/b.js': `${header}export const p = patterns.absent({});\n`,
-      'src/c.js': `${header}export const u = create({ box: { padding: t('spacing.absent') } });\n`,
+      'src/c.js': `${header}export const u = create({ box: { padding: '7px' } });\n`,
     },
   });
   try {
@@ -151,10 +152,9 @@ test('one entry for each diagnostic: a proposal, or a closed reason and a next s
     const { diagnostics } = result.document;
     const at = (file) =>
       diagnostics.findIndex(({ source }) => source.file === file);
-    // `check` attests the condition names of the map, and its site is unknown.
     expect(diagnostics[at('src/a.js')].fixes[0]).toMatchObject({
       kind: 'use-declared-condition',
-      applicability: 'valid-choice',
+      applicability: 'placeholder',
     });
     const files = [page, 'src/a.js', 'src/b.js', 'src/c.js'];
     const response = await repairs.propose(files.map(at));
@@ -194,7 +194,7 @@ test('one entry for each diagnostic: a proposal, or a closed reason and a next s
       ]);
     expect(map).toMatchObject({
       status: 'unsupported',
-      reason: 'no-operation-for-fix',
+      reason: 'fix-is-placeholder',
     });
     expect(pattern).toMatchObject({
       status: 'ambiguous',
@@ -314,8 +314,8 @@ test('an unresolved import of a page asks for no design-system change', async ()
       {
         rule: 'coverage.local-imports',
         status: 'unsupported',
-        reason: 'no-validated-fix',
-        next: [{ step: 'inspect-source' }],
+        reason: 'fix-is-placeholder',
+        next: [{ step: 'edit-source' }],
       },
     ]);
   } finally {

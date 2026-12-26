@@ -22,6 +22,7 @@ import {
   syncOperationReference,
 } from './build-operation-reference.mjs';
 import { DIVERGENCES } from './operation-divergences.mjs';
+import { verifyWorkflows, WORKFLOWS } from './workflows.mjs';
 
 test('the reference matches the local registry detail for every implemented operation', async () => {
   const bytes = await readFile(REFERENCE);
@@ -57,6 +58,54 @@ test('the reference matches the local registry detail for every implemented oper
   } finally {
     await binding.dispose();
   }
+});
+
+test('each workflow names implemented operations with their grants, effects and inputs', async () => {
+  const { operations, workflows } = JSON.parse(await readFile(REFERENCE));
+  assert.deepEqual(workflows, WORKFLOWS);
+  assert.deepEqual(
+    workflows.map(({ name }) => name),
+    [
+      'installation',
+      'audit',
+      'migration',
+      'measurement',
+      'composition',
+      'repair',
+      'extension',
+      'recovery',
+    ],
+  );
+  for (const { name, guide, inputs, sequence } of workflows) {
+    await readFile(new URL(`../../${guide}`, import.meta.url));
+    const known = sequence.flatMap(({ operation }) =>
+      Object.keys(
+        operations.find((entry) => entry.name === operation).input.properties,
+      ),
+    );
+    for (const input of inputs) assert(known.includes(input), name);
+  }
+  const altered = (change) => {
+    const copy = structuredClone(WORKFLOWS);
+    change(copy[2].sequence, copy[2]);
+    return () => verifyWorkflows(copy, operations);
+  };
+  assert.throws(
+    altered(([, , plan]) => (plan.operation = 'migration.guess')),
+    /migration\.guess is not implemented/,
+  );
+  assert.throws(
+    altered((sequence) => (sequence[3].grants = ['consult'])),
+    /migration\.apply has other grants/,
+  );
+  assert.throws(
+    altered((sequence) => sequence[3].effects.pop()),
+    /migration\.apply has other effects/,
+  );
+  assert.throws(
+    altered((_sequence, workflow) => (workflow.writes = [])),
+    /its writes and its effects differ/,
+  );
 });
 
 test('regeneration is byte-stable and check rejects missing or altered references without writing', async (t) => {

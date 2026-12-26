@@ -22,6 +22,7 @@ import { compareDiagnostics } from '../protocol/diagnostic-contracts.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
 import { captureCandidateBase } from '../project/candidate/base.js';
+import { hashCandidateBytes } from '../project/candidate/identity.js';
 import { perfNow, recordDuration } from '../observability/metrics.js';
 import { ownDefinitionOf } from '../design-system/registry/ingress.js';
 import {
@@ -58,6 +59,24 @@ export function discoveryInputOf(snapshot, scope) {
     kindOfAddress,
     select: (selector) => selectEntity(snapshot, selector),
   };
+}
+
+/**
+ * The only facts of a diagnostic that a task context may use (AG-05.1 §3.5,
+ * rule 3). The projection is made here, before the agent layer reads the list,
+ * so no code, rule, message or candidate reaches an item, a count or a digest.
+ * A position is kept only inside a covered page file.
+ */
+function violationStubs(diagnostics, pageFiles) {
+  const pages = new Set(pageFiles);
+  return diagnostics.map(({ severity, source }, index) => {
+    const stub = { index, severity };
+    if (!pages.has(source?.file)) return stub;
+    stub.file = source.file;
+    for (const field of ['line', 'column'])
+      if (Number.isSafeInteger(source[field])) stub[field] = source[field];
+    return stub;
+  });
 }
 
 // This registry coordinates exclusive output ownership only. It contains no
@@ -583,6 +602,7 @@ export function createProjectSession(config) {
           path.resolve(normalized.rootDir, file),
         ),
       onDomain: options.onDomain,
+      onSite: options.onSite,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
       artifactDigest: options.consult
@@ -1406,10 +1426,11 @@ export function createProjectSession(config) {
       })),
     };
   };
-  const currentDocument = (candidateLimit, onDomain) =>
+  const currentDocument = (candidateLimit, onDomain, onSite) =>
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
       onDomain,
+      onSite,
       consult: true,
     });
   const candidateCategory = (selector, candidateLimit) => {
@@ -1461,11 +1482,34 @@ export function createProjectSession(config) {
       agentStep(beforeStart, () => {
         requireValidated(expected, 'repair');
         const base = candidateBase(expected);
-        return { document: currentDocument(options.candidateLimit), base };
+        // Where each diagnostic is written. Only the planner reads it.
+        const sites = new Map();
+        const document = currentDocument(
+          options.candidateLimit,
+          undefined,
+          (index, site) => sites.set(index, site),
+        );
+        return { document, base, sites };
       }),
     // Keep the checked source transaction in one owner step. The callback
     // owns the storage lease and can capture the base without re-enqueueing.
     candidateApplyStep: (operation) => enqueue(() => operation(candidateBase)),
+    // Compares the source of the current revision, valid or not, with the disk.
+    // The host asks it about a watcher event that its own write caused.
+    sourceCurrent: (file) =>
+      enqueue(() => {
+        const absolute = path.resolve(normalized.rootDir, file);
+        const held = implementation?._sourceDigest(absolute) ?? null;
+        try {
+          return held === hashCandidateBytes(fs.readFileSync(absolute));
+        } catch {
+          return false;
+        }
+      }),
+    // A declared check pins its own snapshot. This refuses another revision
+    // first, with the identities that every revision-bound operation gives.
+    applicationCheck: (expected, beforeStart) =>
+      agentStep(beforeStart, () => requireRevision(expected, 'checks.run')),
     candidateStart: (beforeStart, start) =>
       candidateStep(beforeStart, () => {
         requireInitialized('candidate');
@@ -1510,12 +1554,59 @@ export function createProjectSession(config) {
         requireInitialized('ownCandidateWorkerJobs');
         return (candidateWorkerJobs ??= create());
       }).then(({ value }) => value),
-    status: (beforeStart) =>
+    // What the session recorded already. It validates and publishes nothing, and
+    // a revision that nobody validated has no result.
+    measurements: (expected, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, 'measurement.collect');
+        const legacy =
+          validated != null &&
+          sameRevisionIdentity(validated.revision, revision())
+            ? implementation.agentResult({ revisionId, candidateLimit: 0 })
+            : null;
+        const severities = legacy?.diagnostics?.map(({ severity }) => severity);
+        return {
+          timings: legacy?.timings ?? null,
+          diagnostics:
+            severities == null
+              ? null
+              : {
+                  errors: severities.filter((value) => value === 'error')
+                    .length,
+                  warnings: severities.filter((value) => value === 'warning')
+                    .length,
+                },
+          publication:
+            association?.generationId == null
+              ? null
+              : {
+                  generationId: association.generationId,
+                  revision: association.associationRevision,
+                  byKind: association.publication?.byKind ?? null,
+                },
+        };
+      }),
+    status: (beforeStart, scope) =>
       agentStep(beforeStart, () => {
         requireOpen();
+        const generationId = association?.generationId ?? null;
+        const checked =
+          validated != null &&
+          sameRevisionIdentity(validated.revision, revision());
         return {
           initialized,
-          generationId: association?.generationId ?? null,
+          generationId,
+          validity: !checked
+            ? 'not-validated'
+            : validated.ok
+              ? 'valid'
+              : 'invalid',
+          // After a restart this is the revision of the owner that published.
+          publishedRevision:
+            generationId == null
+              ? null
+              : (association.associationRevision ?? null),
+          candidate: candidateManager?.lastCheck(scope) ?? null,
         };
       }),
     check: (expected, options, beforeStart) =>
@@ -1692,12 +1783,14 @@ export function createProjectSession(config) {
         observeUsage = false,
         observeImports = false,
         withCompilation = false,
+        withDiagnostics = false,
+        observeDiagnostics = false,
       } = {},
     ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         const { registryDigest } = requireCurrentDesignSystem(operation);
-        if (withFiles || observeUsage || observeImports)
+        if (withFiles || observeUsage || observeImports || observeDiagnostics)
           requireValidated(expected, operation);
         const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
@@ -1705,6 +1798,16 @@ export function createProjectSession(config) {
         );
         const pageFiles = withFiles ? implementation._contextPageFiles() : [];
         if (withFiles) projection.files = pageFiles.map(portableFile).sort();
+        // Reads evidence the revision already has, and never validates.
+        if (withDiagnostics || observeDiagnostics)
+          projection.violations =
+            validated != null &&
+            sameRevisionIdentity(validated.revision, revision())
+              ? violationStubs(
+                  currentDocument(0).diagnostics,
+                  implementation._contextPageFiles().map(portableFile),
+                )
+              : null;
         if (observeUsage)
           projection.usageFiles =
             implementation._usageFacts()?.map(({ file, units }) => ({

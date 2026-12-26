@@ -491,6 +491,86 @@ linuxTest(
 );
 
 linuxTest(
+  'apply publishes its own bytes only, and keeps what another program wrote',
+  async () => {
+    const mine = 'export default { mine: true };';
+    for (const swap of [
+      (file) => fs.writeFileSync(file, mine),
+      (file, outside) => {
+        fs.unlinkSync(file);
+        fs.symlinkSync(outside, file);
+      },
+    ]) {
+      const { project, plan, apply, file } = await readyInstall();
+      const staging = file(plan.stagingFile);
+      const outside = path.join(path.dirname(project), 'outside.mjs');
+      fs.writeFileSync(outside, mine);
+      // After the last inspection of the project, before the final name.
+      let calls = 0;
+      const reply = await apply(undefined, {
+        signal: {
+          get aborted() {
+            if (fs.existsSync(staging) && (calls += 1) === 1)
+              swap(staging, outside);
+            return false;
+          },
+          addEventListener() {},
+          removeEventListener() {},
+        },
+      });
+      expect(calls).toBeGreaterThan(0);
+      expect(reply).toMatchObject({
+        outcome: 'constraint-violation',
+        failure: { reason: 'staging-changed' },
+      });
+      expect(fs.existsSync(file(TARGET))).toBe(false);
+      expect(fs.readFileSync(staging, 'utf8')).toBe(mine);
+    }
+  },
+);
+
+linuxTest(
+  'each cause of a failed installation has its own reason',
+  async () => {
+    for (const [method, code, syscall, reason] of [
+      ['fsyncSync', 'ENOSPC', 'fsync', 'storage-full'],
+      ['linkSync', 'EPERM', 'link', 'hard-links-unavailable'],
+      ['linkSync', 'ENOTSUP', 'link', 'hard-links-unavailable'],
+      ['openSync', 'EROFS', 'open', 'project-read-only'],
+      ['openSync', 'EACCES', 'open', 'project-read-only'],
+      ['fsyncSync', 'EIO', 'fsync', 'install-io-failed'],
+    ]) {
+      const { plan, apply, file } = await readyInstall();
+      const original = fs[method];
+      const spy = jest.spyOn(fs, method).mockImplementation((...args) => {
+        const staged =
+          method !== 'openSync' || String(args[0]).endsWith(plan.stagingFile);
+        if (staged) throw Object.assign(new Error(), { code, syscall });
+        return original(...args);
+      });
+      let reply;
+      try {
+        reply = await apply();
+      } finally {
+        spy.mockRestore();
+      }
+      expect([code, reply.outcome, reply.failure.reason]).toEqual([
+        code,
+        'internal-error',
+        reason,
+      ]);
+      expect(fs.existsSync(file(TARGET))).toBe(false);
+      expect(fs.existsSync(file(plan.stagingFile))).toBe(false);
+    }
+    const { project, dispatch } = await readyInstall();
+    fs.renameSync(project, `${project}-moved`);
+    expect((await dispatch('install.plan', PLAN)).failure.reason).toBe(
+      'project-unreadable',
+    );
+  },
+);
+
+linuxTest(
   'a process killed at any point leaves no partial config and a new plan completes',
   () => {
     // Kills the CLI before or after one call on the staging file.

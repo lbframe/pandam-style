@@ -135,8 +135,14 @@ const ownerCode = `
         designSystem: current.designSystem,
         discovery: current.discovery,
       };
-      status = { initialized: value.initialized, generationId: value.generationId };
-      assert.deepEqual(status, { initialized: true, generationId: null });
+      status = value;
+      assert.deepEqual(status, {
+        initialized: true,
+        generationId: null,
+        publishedRevision: null,
+        validity: 'not-validated',
+        candidate: null,
+      });
     }
     process.send({ sessionId: session.sessionId, name: owner?.name ?? null, identities, status });
     await stopping;
@@ -334,6 +340,7 @@ function assertDiscovery(envelope, fixture, config, owner, facts) {
   });
   assert.deepEqual(result['config-files'], {
     label: 'observed',
+    reason: null,
     interpreted: false,
     files: [
       {
@@ -806,7 +813,13 @@ function assertStatusPayload(
   );
   assert.deepEqual(
     envelope.result,
-    owner.status,
+    {
+      ...owner.status,
+      owner:
+        mode === 'standalone'
+          ? { kind: 'standalone', host: null }
+          : { kind: 'attached', host: 'vite' },
+    },
     `${label}: Project Service status`,
   );
   assert.equal(envelope.failure, null, label);

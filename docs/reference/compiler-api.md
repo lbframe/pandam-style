@@ -14,7 +14,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, `formatDiagnostic`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
-| `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `startOwnerBridge`, and their types. |
+| `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `declareApplicationChecks`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
 | `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
@@ -35,14 +35,16 @@ defaults. The first binding to use `candidate.create` selects the budgets while
 bindings using that manager remain active. When the last such binding closes,
 the owner clears candidate handles and waits for its workers to exit. A bridge
 started again on the same session then uses the new limits and retains the
-session revision. See the
-[candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
+session revision.
 
-Candidate operations and `repair.simulate` need Node 22.15 or later in the 22.x
-line, or a 24.x or 26.x release. They run the compiler in a worker that serves
-recorded bytes through Node's loader hooks. Each worker first proves that the
-hooks of its Node version control what is loaded. If the hooks are absent or the
-proof fails, the answer is `unsupported-capability: loader-hooks-unavailable`.
+The candidate operations, `repair.simulate`, `extend.check` and `migration.plan`
+run the compiler a second time in a worker that serves recorded bytes through
+Node's loader hooks. That needs an owner on Node 22.15 or later in the 22.x
+line, or on a 24.x or 26.x release. Each worker first proves that the hooks of
+its Node version control what is loaded. If the hooks are absent or the proof
+fails, the answer is `unsupported-capability: loader-hooks-unavailable`, and
+nothing is written. The other operations run on each version that `engines`
+allows.
 
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
@@ -51,6 +53,45 @@ withdrawn before acquiring a listener, the promise can resolve with reason
 `withdrawn`. If it resolves with `started: true`, await the result's `close()`
 before closing the session, even after withdrawal. Close attempts every bridge
 release step before reporting a cleanup failure.
+
+### Long sessions
+
+An owner serves one request of each connection at a time, in the order of
+arrival. To cancel a request, abort the `signal` given to `dispatch`: the
+connection stays, and the request gets its one answer, `cancelled` or the result
+that it already had. An owner of an earlier release does not know the frame. It
+finishes the request.
+
+`session.status` returns `owner`, `validity` of the current revision,
+`generationId` with the `publishedRevision` that published it, and the last
+checked `candidate`. After a restart, `publishedRevision` is of the earlier
+session.
+
+What an owner retains for clients, by default:
+
+| Retained | Bound | Lifetime |
+| --- | --- | --- |
+| Candidates | 4 for each owner | 10 minutes after the last transition |
+| Records of `repair.simulate` and `extend.check` | 4 for each owner, together | 10 minutes, and only for their revision |
+| Contexts for `since` | 64, and 1 MiB | the owner |
+| Extension answers | 32 | the owner |
+| Source receipt | 1 for each project, on disk | the next write |
+
+`session.close` with `{ sessionId }` ends a standalone session that the same
+workspace opened. It needs the grant `manage-session`, and a repeated call gives
+the same answer. The session of a development server or of a build is
+`denied-access: host-session`.
+
+After a crash of the owner, attach again and repeat the same `repair.apply` or
+`extend.apply`: the answer is the receipt of the first one, and nothing is
+written twice. A revision of the earlier session is refused.
+
+A source that changed on disk without `applyChanges` does not change the current
+revision. `validate()` and the commit are then about the declared bytes. Declare
+the change to get a revision that has it. The guide for an agent is
+[agent-recover](../agent-recover.md).
+
+### Application evidence
 
 `createApplicationCheckCollector({ session, checks, authorize, executor })`
 lets a host collect application evidence for an accepted snapshot. The host
@@ -62,19 +103,11 @@ matching identities and a verdict for that check. `dom`, `accessibility` and
 `behavior` checks can run without a browser, which the evidence states as a null
 browser. `screenshot` and `visual-comparison` checks need one. An executor that
 never settles keeps its collector busy; create another one after stopping its
-work. See the [application check
-evidence contract](../ARCHITECTURE.md#application-check-evidence) for states and
-limits. The collector runs in the host process independently of bridge
-registration. The bridge, the CLI, the MCP projection and the operation registry
-provide no access to it. No host adapter supplies an executor, and no real
-browser is qualified with it yet.
-
-## Agent CLI exit status
-
-The `pandamstyle-agent` executable in `@pandamstyle/agent` returns status 30
-for a written `limit-exceeded` envelope. Its `failure.reason` and
-`failure.retry` describe the limit and retry conditions. See the
-[exit status table](../architecture/ag-02.5-sdk-cli.md#54-exit-status).
+work. The collector runs in the host process independently of bridge
+registration. An agent has no access to it: on a Vite or Rsbuild development
+server it uses [declared checks](#running-a-declared-check).
+`declareApplicationChecks(checks)` reads such declarations and throws a
+`TypeError` for one outside its form.
 
 ## Agent MCP server
 
@@ -86,14 +119,14 @@ through the bundled `@modelcontextprotocol/sdk` 1.32.2.
 **Launch options.** They are the CLI options that do not belong to one request:
 `--project`, `--owner`, `--grant`, `--session-input`, `--rev session`,
 `--check`, `--deadline-ms`, `--view` and `--max-response-bytes`. The
-[CLI contract](../architecture/ag-02.5-sdk-cli.md#52-options) defines their
+[CLI reference](agent-cli.md#options) defines their
 values. They hold for the life of the server, and no tool argument, `_meta` key
 or MCP request changes them.
 
 - `--owner` is `attach` (the default), `standalone` or `none`. It applies to the
   operations bound to a session. Every other operation runs locally.
 - The server always holds `consult`. `--grant` adds `mutate-sources` in any mode,
-  `materialize-audit` with `attach` or `standalone`, and `simulate` or
+  `materialize-audit` with `attach` or `standalone`, and `simulate`, `run-checks` or
   `extend-design-system` with `attach`. With `attach`, the owner also applies the
   grants of its own host.
 - `--owner standalone` needs `--session-input` with the configuration to load.
@@ -126,9 +159,8 @@ five seconds to close its session, then it is killed. The end of input, a closed
 output, `SIGINT` and `SIGTERM` do the same for every call and stop the server
 with status 0. Status 26 reports that the server could not load or failed.
 
-**Output.** stdout carries MCP messages only. stderr carries the closed records of
-the [CLI](../architecture/ag-02.5-sdk-cli.md#53-output) under the log name
-`pandamstyle-agent-mcp`, at most 64 and a final `log-truncated`. Two events are
+**Output.** stdout carries MCP messages only. stderr carries closed records,
+one JSON line each, under the log name `pandamstyle-agent-mcp`, at most 64 and a final `log-truncated`. Two events are
 its own: `launch-refused` and `message-rejected`. An operation input over 65,536
 bytes is refused as `request-too-large`. A message over 524,288 bytes ends the
 connection.
@@ -142,6 +174,11 @@ require `roots`, `definition`, and an explicit backend (`webpack` or
 only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
+
+`useCSSLayers: true` is an optional field of every adapter. It writes each rule
+inside a cascade layer, so a stylesheet of the project that uses no layer wins a
+conflict. The default writes no layer. It is an application decision: do not set
+it to make a diagnostic or a visual difference disappear.
 
 Direct Next webpack development and production expose the host's compiler
 session to local agents with the `consult` grant by default. Set `agent: false`
@@ -167,14 +204,16 @@ Set `agent: false` to skip registration or use
 `agent: { grants: ['consult', 'materialize-audit'] }` to allow audit writes.
 Vite excludes the compiler's audit directory from its watcher.
 
+The development servers of Vite and Rsbuild also accept `simulate`, and
+`mutate-sources` together with `simulate`. With both, an agent can apply a
+checked repair: see [applying a repair](#applying-a-repair). They accept
+`run-checks` too: see [running a declared check](#running-a-declared-check). A build of the same
+configuration serves `consult` and `materialize-audit` only, and refuses the
+rest with `denied-access: missing-grant`. The Next adapters accept none of them.
+
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
 completed build removes the owner.
-
-On Linux, Vite and Rsbuild dev and production fixtures observe one evaluation
-of a module imported by the design-system definition per host process. Both
-variants enable the bridge. One attaches and checks the host's revision, and
-the other completes without a client.
 
 An overlapping Vite or Rsbuild process for the same output receives
 `output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read
@@ -182,43 +221,21 @@ this result from the Rspack compilation failure. In Vite middleware mode, read
 it from the first request that needs the session. The incumbent remains
 attachable at its original revision. The rejected process can create and serve
 a fresh attached session after the incumbent finishes and frees the output.
-See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
 
-On Linux with Vite 8.3.1 and its default `ssr` environment, a close that
-reaches the plugin during bridge startup makes the HTTP `listen()` call
-reject with `PMS_SESSION_CLOSED` from the commit after the bridge closes.
-The HTML hook that was already awaiting this startup receives the same error
-object. With Rsbuild 2.2.11 in build watch mode, when `onCloseBuild` reaches
-the plugin during bridge startup in the first `watchRun`, the PandamStyle
-commit tap delivers `PMS_SESSION_CLOSED` in its first structured diagnostic
-and Rspack's `failed` hook receives that error object. Both hosts hold the
-output lease through bridge closure. When the host close promise resolves,
-the lease is free and a fresh attach reports `owner-absent`.
-See the [executed close-during-start evidence](../architecture/ag-02.2-plugin-owners.md#executed-close-during-start-evidence).
+The runtime directory of the bridge must lie outside the trees that the host
+watches. Rsbuild counts the directories of `dev.watchFiles` too. Otherwise the
+reason is `runtime-dir-overlap`.
 
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
 `closed: false` and `reason: 'bridge-close-fault'`.
 
-The [Vite dev fixture](../../packages/vite/test/agent-owner.test.mjs) verifies
-that a bridge path under an external `envDir` or `publicDir` is refused with
-`runtime-dir-overlap` before the bridge directory is created. It verifies
-the same refusal and `owner-absent` after an `envDir` restart. On Linux with
-Vite 8.3.1, the [watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-vite-dev-evidence-for-t62-and-t63)
-observe a `.env` change restart on the server that publishes the control
-entries. Before that change, the control entries under `envDir` leave the
-observed trace equal to the `agent: false` baseline. Under `publicDir`, the
-control watches the runtime parent before starting the bridge and observes
-`add` for each published entry.
-
 For the Vite and Rsbuild development servers on Linux, a fresh
 `session.attach` reports `owner-absent` after a clean server close and
-`owner-unreachable` after `SIGKILL` leaves the registration files behind.
-The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
-[Rsbuild](../../packages/rsbuild/test/owner-dev.test.mjs) T3.3 fixtures first
-attach and verify the host revision. In both cases the previous attachment
-reports `owner-closed` on `session.status` and the output lease is released.
+`owner-unreachable` after `SIGKILL` leaves the registration files behind. In both
+cases the previous attachment reports `owner-closed`: start the server again and
+attach.
 
 For production builds on Linux with the default output directory, read
 completion from the Vite or Rsbuild build result. Clean completion and clean
@@ -230,86 +247,12 @@ build can reuse the previous publisher's generation, and a build that rejects
 after publication can be the publisher. Read the generated design module and
 `styles.css` to verify member readability.
 
-On Linux with Vite 8.3.1 and Rsbuild 2.2.11, a non-watch `build()` call gives
-the caller a pending promise during bridge startup. The
-[executed T4.14 build fixtures](../architecture/ag-02.2-plugin-owners.md#executed-non-watch-build-evidence)
-observe no close handle at that boundary. Normal completion releases the bridge
-and output lease. Rsbuild exposes `result.close()` after the build fulfills.
-
-The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
-[Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
-exercise the six cases in [AG-02.2 §4.7]
-and verify that a missing or mode-`000` stylesheet leaves the discovery
-metadata intact while the member read fails. The permissions control runs
-under a non-root UID.
-
 `discover.artifacts` reads the default `.pandamstyle/` output and its state
 record. A build with `outDir: 'generated'` leaves that observation at
 `unknown` with reason `requires-config` if the default state is absent. If a
 default build published earlier, discovery still reports that earlier
 generation and publisher. Read members at the configured path to verify the
-custom output. Both production fixtures exercise this behavior in T3.2.
-The T3.1 and T3.2 fixtures also load the generated module to check the entry's
-bindings and parse the stylesheet to check the expected display declaration
-on the fixture's CSS rule.
-
-[AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
-
-On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
-observes the same `SIGINT` termination with `agent: false` and with an attached
-owner. A fresh `session.attach` reports `owner-unreachable` for the entries
-left by the signaled owner. A replacement owner registers and cleans up on
-normal close. The fixture stops any remaining CLI process and awaits its exit
-before removing its temporary directory, including after a failed assertion.
-
-## Dev owner watcher traces
-
-On Linux with Vite 8.3.1 and Rsbuild 2.2.11, the T6.1 development fixtures
-use a runtime directory outside the project's watched roots. The trace
-matches an `agent: false` reference through the host commit and as a separate
-Project Service adds and removes its bridge entries in the same directory.
-The host retains its revision through these phases, and no watcher observation
-names a runtime path. Vite observes an added file under the project root.
-Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
-`removed` against the project root. It observes an added public file and an
-HMR reload, and compiles again after a source edit. Both Rsbuild variants check
-closure of the adapter's native watchers and of Chokidar. The default
-`consult` checks use the 200 ms observation windows described in the
-[executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
-
-With an explicit `materialize-audit` grant, both hosts pass the same
-comparison during an audit write for `roots: ['src']` and `roots: ['.']`.
-The file on disk matches the receipt for the host revision and generation.
-The traces contain no audit or runtime directory paths. In Rsbuild, both
-Watchpack and the adapter's native source watcher exclude compiler output,
-audit, staging, backup, publication state files and their `.tmp` files.
-Same-prefix source paths remain watchable.
-See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-audit-materialization).
-
-## Rsbuild dev watchFiles placement
-
-On Linux with Rsbuild 2.2.11, `dev.watchFiles` protects the CWD-relative
-directory in `reload-page` mode, the static directory prefix of a
-project-relative `reload-page` glob, and the directory itself or the file's
-parent for `reload-server` paths. With the bridge runtime parent inside one
-of these protected trees, the host logs `runtime-dir-overlap`, leaves the
-parent empty and compiles successfully. A fresh `session.attach` reports
-`owner-absent`.
-
-The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
-that the refusal matches an `agent: false` reference before adding a witness
-file or editing the already watched file. During that interval the fixture
-checks the declared tree for persistent and transient changes using native
-Linux watches, directory entries and inode metadata. The watch set includes
-the root, the runtime parent and any pre-existing witness. When the test omits
-only the protected root from the real bridge call, attachment succeeds. A
-directory watcher observes the descriptor, key and socket. For the glob and
-the single file, the witness triggers its configured effect and the bridge
-entries leave the trace unchanged. The fixture observes real HMR `full-reload`
-sends and receipts for `reload-page` and actual `onRestart` hook calls for
-`reload-server` in the JS API. The CLI restart and agent reconnection are
-covered by T4.11. See the
-[executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
+custom output.
 
 ## Compiler Project Service
 
@@ -318,10 +261,46 @@ migration, install or benchmark CLI. Its public configuration accepts
 `rootDir`, `definition`, `roots` and optional output/engine settings. The
 revision workflow includes initialization, changes, validation, compilation,
 generated artifacts, diagnostics, audit and lifecycle methods. Consult
-`packages/compiler/types/index.d.ts` for the exact method and result types
+`node_modules/@pandamstyle/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
 
-On a validated revision, `context` version 4 includes `import` items at
+### Task context
+
+`context` takes `rev`, `task`, and
+`budget`. Tasks can include consumer entities, files, regions and an
+optional lexical objective. Use `query` to discover entity indexes and
+`describe` to read complete entity records at the same revision. The
+`summary` level returns the contracts of explicitly selected entities and
+their enforced parents. The default `contract` level also returns up to eight
+objective matches, system capabilities and verification steps. The
+`examples` level adds declared guidance and structured examples.
+
+The byte budget covers canonical record bytes and the separators between
+records. The frame reports the effective byte and item limits and how many
+essential items this response returns, withholds, or leaves on other pages.
+Follow the canonical continuation for the next page and use the provided
+`records.read` reference to recover a withheld item. Both handles bind to
+one revision. Declared text stays in supporting records, and an unavailable
+entity address resolves generically.
+
+File and region selectors require an already validated revision. Names are
+exact, project-relative paths from its covered pages. A `file-index` is the
+zero-based rank of a page among those names sorted in JavaScript string order.
+The generated module has no ordinal, and an index outside the list fails.
+Regions use one-based inclusive lines and resolve at file grain. An inverted
+range fails with `invalid-region`. Continuations sort and consolidate file
+selectors and combine overlapping or adjacent ranges within a file. Unresolved
+selectors remain as `none`.
+
+At `contract` and `examples`, scoped files can select supporting contracts
+through positive consumer-visible usage. The usage summary reports whether
+analysis was available and how many selected files were observed. At
+`examples`, convention items count observed neighbours in the same directory
+and identify whether the selected file uses the entity. Usage of an
+unobserved file is unknown. The item's entity index and revision can be
+passed to `query.usages` for details.
+
+On a validated revision, `context` includes `import` items at
 `contract` and `examples` for covered files named by the task. Regions use
 file-level evidence. An item carries the source SHA-256 and the compiler's
 project-root-relative module name when the file imports the generated design
@@ -336,6 +315,32 @@ region inputs returns `unavailable` with reason `no-file-input`. If analysis
 cannot run for supplied selectors, the reason is `usage-unavailable`. With
 analysis available, selectors that all miss yield a `listed` section with
 zero items.
+
+A task can also name `diagnostics` by their index in `check`. The `violation`
+section holds those, and every error located in a file or a line range of the
+task. Each item gives the index, the severity and the page position, and no code
+or message: read the full record with `records.read`, address
+`{ kind: 'diagnostic', index }`. Violations are essential and come first. When
+they do not fit, `essential.state` is `split` and `next` says how to get the
+rest. `summary.violations` counts the diagnostics located in page files over the
+whole revision, and `inScope` those of the task. Diagnostics of the definition
+are only in `check`. Without a validated revision, both report `not-validated`.
+
+The page that ends a context gives its name in `summary.cursor`; earlier pages
+give `null`. Send that cursor as `since`, with the current `rev`, once every page
+and every withheld item of the context is received. The answer is then the list
+`context-changes`, and `summary.delta` counts it. A change is `added`, `updated`,
+`invalidated` (only its indexes moved) or `removed`. To apply a delta, drop each
+held item named by a `base`, place each new `item` at its `index`, and fill the
+free indexes with the remaining held items in order. `effect` is `references`,
+`metadata` or `behaviour`; `none` means that the context is the same. It does not
+report an edit of a token value, which no context contains.
+
+The owner keeps the last 64 contexts of its session, within 1 MiB. When it does
+not have the one that `since` names, `delta` is `fresh` with the reason
+`base-unavailable`, and the answer is the whole context from its first item:
+replace what you hold. A continuation of an older revision is refused with
+`revision-mismatch`; ask again with the current `rev` and the same `since`.
 
 The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile
@@ -377,8 +382,7 @@ are warnings (`context.enforcement: "advisory"`); with explicit `targets` a
 required `incompatible` or `unknown` capability is an error and the revision
 does not publish. In both modes the build report records each profile as
 `passing` or `failing`. A design-system `enhancements` policy turns a covered
-finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
-[browser targets](../architecture/ce-01.1-browser-targets.md).
+finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning.
 
 ### Property policy and CSS capabilities
 
@@ -432,9 +436,7 @@ transform table. `equivalent-fallback` can record reviewed platform
 inapplicability. An optional enhancement permits degradation while its engines
 stay `incompatible` or `unknown`; its author note is not served. `owners` counts
 owners by role: use diagnostics, `query.usages` or `impact` for locations. These
-facts attest no publication, host CSS, rendering or interaction. See
-[browser targets](../architecture/ce-01.1-browser-targets.md) and
-[the transformation stage](../architecture/ce-01.2-transformation-stage.md).
+facts attest no publication, host CSS, rendering or interaction.
 
 ### Impact
 
@@ -551,8 +553,9 @@ outside the consumer projection changes no record, count or limitation.
 ### Repair proposals
 
 `repair.propose` and `repair.simulate` are agent operations. An owner serves the
-first one under `consult` and the second one under `simulate`. No operation
-applies a repair: the caller edits its source and checks the new revision.
+first one under `consult` and the second one under `simulate`. Neither writes a
+source. The caller makes the edit itself and checks the new revision, or sends
+the record of the simulation to [`repair.apply`](#applying-a-repair).
 
 `repair.propose` takes the validated current revision and the indexes of up to
 64 diagnostics. It answers one entry for each of them. A `status` other than
@@ -565,18 +568,36 @@ applies a repair: the caller edits its source and checks the new revision.
 | `unsupported` | The compiler has no edit for this diagnostic. `reason` says why.       |
 | `consequence` | Another diagnostic causes this one. No diagnostic reports a cause yet. |
 
-One repair class is proposed: an invalid variant value in a page, when the
-recipe call is the whole initial value of a top-level `const` or `let`, as in
-`const a = r.button({ variant: 'bad' })`. The value is a string literal, and the
-only argument is an object with plain keys and no spread. In any other place,
-such as `props(r.button({ … }))`, JSX or a conditional expression, the entry is
-`unsupported: no-safe-anchor`.
+These classes of a page are proposed. The kind is the `choice.kind` of each
+alternative.
 
-The alternatives are the declared values that the diagnostic attests, at most 8
-of them. `alternatives.total` and `truncated` describe the complete list. Each
-alternative has an `alternativeId`, the exact `edits` of `source.path` in UTF-16
-offsets, and a `changeHash`. `decision` is `caller`: the compiler never prefers
-one value. When no entry is `proposed`, the outcome is
+| Kind                | Diagnostic                                                                                        | Edited text                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `variant-value`     | An invalid value in a recipe call                                                                 | The string literal                                                                             |
+| `condition-key`     | An unknown condition in `create()` or in a pattern                                                | The key. A block keeps its `_`, a value map has none. A name that is no identifier gets quotes |
+| `declaration-value` | A literal outside the listed values of a property                                                 | The literal, also before `as const`                                                            |
+| `pattern-argument`  | A literal outside the values of a pattern parameter                                               | The literal, also before `as const`                                                            |
+| `token-path`        | An unknown token or one of another category, in a `token()` call of a declaration or of a pattern | The path literal. The call and its import stay                                                 |
+| `slot-name`         | An undeclared slot, in an argument of `props()`                                                   | The member name                                                                                |
+
+The call (`create()`, the pattern, the recipe, or `props()` for a slot) must be
+the whole initial value of a top-level `const` or `let`, as in
+`const a = r.button({ variant: 'bad' })`. In any other place, such as a function,
+JSX or a conditional expression, the entry is `unsupported: no-safe-anchor`.
+
+The compiler records the edited node when it raises the diagnostic, and only when
+the call itself holds it. A value behind a constant, a spread, a computed key, a
+cast other than `as const` or a local alias of `token` has no such record. Its
+entry is `unsupported: fix-is-placeholder`. The same reason applies to a literal
+where a token is required, because the edit also needs an import and a call, and
+to a forbidden import: the compiler validates no removal of an import.
+
+The alternatives are the values that the diagnostic attests, at most 8 of them.
+The validators of that place accept each one. `alternatives.total` and
+`truncated` describe the complete list. Each alternative has an `alternativeId`,
+the exact `edits` of `source.path` in UTF-16 offsets, and a `changeHash`.
+`decision` is `caller`: the compiler never prefers one value, and two tokens with
+one declared value are two choices. When no entry is `proposed`, the outcome is
 `constraint-violation: no-applicable-repair`, with the entries.
 
 `repair.simulate` takes `rev`, `selection: { diagnostic, alternativeId }` and the
@@ -594,7 +615,8 @@ and discards the candidate. The result has these fields:
   alone. The target is then `unknown` and `next` is `edit-source`: no other
   alternative can show more, and the caller corrects both errors in its source.
 - `notEstablished` lists what the check does not prove, such as visual intent.
-- `next` says what to do.
+- `next` says what to do: `apply-proposal` when this capability and this host can
+  apply the record, and `edit-source` when they cannot.
 
 The record belongs to the binding that asked for it. It ends when the revision
 advances, after the idle limit or with the binding. No operation reads it, and
@@ -605,7 +627,270 @@ The optional `scope` of both operations is a list of up to 8 source paths. It
 only narrows: a diagnostic outside it is refused with `out-of-scope`.
 
 A candidate cannot change a file that the design-system definition comes from.
-See [the change contract](../architecture/ag-07.1-isolated-candidates.md#34-immutable-inputs).
+
+### Applying a repair
+
+`repair.apply` writes the edit that `repair.simulate` checked. Only the
+development servers of Vite and Rsbuild serve it, when the project names the
+grants in its configuration:
+
+```js fragment:host
+pandamstyle({
+  agent: { grants: ['consult', 'simulate', 'mutate-sources'] },
+});
+```
+
+The input is `rev`, `proposalId` and an optional `scope`. The owner takes the
+edit from its own record, so a request carries no text and no digest. Before it
+writes, it compares the revision, every source, the compiler and what the check
+read. The files must be inside the source roots and at most 8. Then the server
+takes the new revision, validates it and publishes it, as for a saved file. An
+invalid revision publishes nothing, and the last valid generation stays.
+
+| Field         | Content                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `state`       | `applied`, `not-applied` or `interrupted`: what the sources held when the write ended.        |
+| `files`       | Each path with `written`, `not-written`, `changed` (other content is there) or `missing`.     |
+| `revision`    | The new revision, or `null`.                                                                  |
+| `verdict`     | `{ ok }` for that revision, or `null`.                                                        |
+| `publication` | `status`: `published`, `not-published` or `not-observed`, and the `generationId`.             |
+| `previous`    | The state of an earlier transaction that a crash cut. Set with `recovery-required` only.      |
+| `next`        | What to do.                                                                                   |
+
+The outcome is `success` only when the new revision is valid and published. Each
+refusal has a closed `reason`:
+
+| Reason                                                  | Next step                      | Meaning                                                                                    |
+| ------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `revision-mismatch`, `base-diverged`                    | `refresh-diagnostics`          | The revision or a source changed since the check. Nothing was written.                     |
+| `unknown-candidate`                                     | `propose-again`                | The record expired, or belongs to another session or binding.                              |
+| `out-of-scope`, `outside-source-roots`                  | `widen-scope`, `edit-source`   | The edit is outside the scope of the request, or outside the source roots.                 |
+| `candidate-invalid`                                     | `propose-again`                | The simulation left another file with an error.                                            |
+| `conflict`                                              | `refresh-diagnostics`          | A file changed during the write. Its content stayed, and nothing else was written.         |
+| `interrupted`                                           | `review-files`                 | Some files were written and others not. `files` says which.                                |
+| `revision-invalid`                                      | `inspect-diagnostic`           | The edit is on disk and the new revision has an error.                                     |
+| `not-published`                                         | `inspect-host`                 | The revision is valid, but the compilation of the host failed.                             |
+| `publication-not-observed`                              | `check-revision`               | The edit is on disk. The owner did not see the end of the publication.                     |
+| `recovery-required`                                     | `review-files`                 | `previous` tells what an earlier write left. Send the request again to go on.              |
+| `journal-invalid`                                       | `remove-source-journal`        | See below.                                                                                 |
+| `writer-busy`, `host-unavailable`, `source-store-timeout`, `source-store-failed` | `retry-later` or `review-files` | The store or the host could not serve the request. `state` says whether a write could have started. |
+
+A repeated request has the same receipt and writes nothing, also after a later
+edit of the file. The store keeps one receipt: the next applied repair replaces
+it.
+
+**Edits of other programs.** No editor has to cooperate. The owner renames the
+file away before it looks at it, and gives the new file its name only if the name
+is still free. A save made before, between or after these steps therefore stays,
+and the answer is `conflict`. For that moment the path does not exist. One case
+stays open: a program that keeps the file open across the replacement, and
+writes later, writes into the removed file. A file with a second hard link, a
+symbolic link, a file on another filesystem than the output directory, or a
+project on a filesystem without hard links (such as exFAT) is refused with
+`unsupported-source-edit`.
+
+**Recovery.** The transaction is not atomic across files, and it does not promise
+durability after a power loss. It has a journal in
+`.<output directory>.pms-source/`, next to the output directory. With the default
+output that is `..pandamstyle.pms-source/`. Do not commit it. It holds paths,
+digests and identities, and no source text. When the process dies during a
+write, the next development server puts back a file that lost its name, records
+what each path holds, and logs one JSON line with `pandamstyle: 'agent-repair'`.
+It puts the definition back before it loads it. When another text took the name
+before that start, the file is kept in the same directory as `kept-<id>`: compare
+the two, then delete it. It completes and undoes nothing. The same `proposalId`
+then answers with that state, from any later session.
+
+A journal that cannot be read, or that was written for another project
+directory, blocks `repair.apply` with `journal-invalid`. To free it, stop the
+server, look at the sources, and delete the directory. If it has a file named
+`held`, that is a source that lost its name during a write: put it back first.
+
+### Extending the design system
+
+An agent that misses a word asks for it with `extend.request`, under `consult`.
+Another agent answers with `extend.propose`, `extend.check` and `extend.apply`.
+Only the development servers of Vite and Rsbuild serve the last two, when
+`definition` is the path of a module inside the project root and the project
+names the grants:
+
+```js fragment:host
+pandamstyle({
+  definition: './design.config.js',
+  agent: {
+    grants: ['consult', 'simulate', 'mutate-sources', 'extend-design-system'],
+  },
+});
+```
+
+The host refuses `extend-design-system` without the two grants before it. A
+build serves none of the three. The owner gives its grants to each local process
+that attaches, so enable them only for a server where every agent may edit the
+definition, or start the MCP server of the other agents without `--grant`.
+
+| Operation        | Grants                                   | Input                                                       |
+| ---------------- | ---------------------------------------- | ----------------------------------------------------------- |
+| `extend.request` | `consult`                                | `rev`, `request`                                            |
+| `extend.propose` | `extend-design-system`                   | `rev`, `request`, `requestDigest`, `unresolvedReason`       |
+| `extend.check`   | `extend-design-system`, `simulate`       | `rev`, `request`, `requestDigest`, `proposalDigest`, `edit` |
+| `extend.apply`   | `extend-design-system`, `mutate-sources` | `rev`, `checkId`                                            |
+| `extend.result`  | `consult`                                | `requestDigest`, optional `page`                            |
+
+**The check.** `edit` has the `path` of the definition, its `expectedSha256`,
+and `edits`: ranges of the current text in UTF-16 units, each with its new
+`text`. One string holds at most 4096 bytes. The check runs in the isolated
+worker of a candidate, with the new definition and every page. It changes
+nothing. The answer has the linked digests, the base revision, the digests of
+the file before and after, and:
+
+| Field         | Content                                                                                                       |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `checkId`     | The name of the check for `extend.apply`, or `null` when it is refused.                                       |
+| `verdict`     | `{ ok }` for the whole project.                                                                               |
+| `diagnostics` | The number, and the first 8 as code, rule, severity, file and line.                                           |
+| `vocabulary`  | `same` or `changed`, with the numbers of added, changed and removed public entries. `null` if none was built. |
+| `page`        | The entries, removed ones first. `usages` has the sites of the pages that use a changed or removed entry.     |
+
+The delta has public entries only. `changed` says that the public record or the
+declaration of a token or recipe differs, and shows no value. When only private
+entries change, `vocabulary.status` is `same`.
+
+**A definition is read, not run.** The worker accepts a module that is plain
+data: `import { token } from '@pandamstyle/compiler/config'`, top-level `const`,
+and one default export. Values are literals, templates, objects, arrays, spreads
+of them, `token('...')` and the names of earlier constants. Anything else is
+refused with `definition-not-static`, also when it was there before. The value
+of the current file must equal the definition that the server has loaded, or the
+check is refused with `definition-differs`. The hosts load a definition again
+when this one file changes, so it is the only file that an extension can edit.
+
+**The apply** writes the checked edit with the store, the journal and the
+recovery of [`repair.apply`](#applying-a-repair), and has its fields and
+reasons. It adds the linked digests, the base revision, the file and
+`vocabulary`. After a restart of the server these are `null`. The server then
+loads the definition, validates the new revision and publishes it. A repeated
+request has the same receipt and writes nothing.
+
+**The result.** `extend.result` gives `status`, `reason`, `reviewReason`,
+`alternatives`, the proposal digest, the revisions, `verdict`, `publication` and
+the vocabulary with its `page`. It never has the check id, the path or a digest
+of the definition, because that digest covers private values.
+
+| `status`                     | Meaning                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| `unresolved`                 | The request needs a decision. `reason` and `alternatives` say about what. |
+| `proposed`, `check-refused`  | No valid edit yet.                                                        |
+| `checked`                    | A valid edit waits for `extend.apply`.                                    |
+| `applied`                    | It is in the definition. `reason` is set when it was not published.       |
+| `not-applied`, `interrupted` | The write met another change, or was cut.                                 |
+| `stale`                      | The revision moved before the apply. Send `extend.request` again.         |
+
+The owner keeps the last 32 requests in memory, and a valid check for 10 minutes
+or until the revision moves. An unknown digest is `unknown-request`.
+
+| Reason                                                      | Meaning                                                                         |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `extension-request-mismatch`, `extension-proposal-mismatch` | A digest does not belong to this request at this revision.                      |
+| `unknown-proposal`                                          | `extend.propose` did not run for this digest, or the owner forgot it.           |
+| `request-unresolved`                                        | The request, or its reviewer, left it open.                                     |
+| `definition-unavailable`                                    | The host has no definition file inside the project root.                        |
+| `not-definition-file`                                       | `edit.path` is another file.                                                    |
+| `definition-not-static`                                     | The module is not plain data, before or after the edit.                         |
+| `definition-differs`                                        | The file is not the loaded definition. After an apply: the host loaded another. |
+| `candidate-invalid`                                         | The definition or a page is not valid with the edit. See `diagnostics`.         |
+| `target-not-declared`                                       | The edit does not add the requested public entry.                               |
+| `revision-mismatch`, `base-diverged`                        | The revision or a file changed. Send the request again.                         |
+
+### Running a declared check
+
+`checks.run` runs one application check that the project declares, on the current
+revision. `checks.list` gives the declared IDs and kinds. Only the development
+servers of Vite and Rsbuild serve them, when the project adds `run-checks`:
+
+```js fragment:host
+pandamstyle({
+  agent: {
+    grants: ['consult', 'run-checks'],
+    checks: [
+      {
+        id: 'press',
+        kind: 'behavior',
+        command: ['node', 'checks/press.mjs'],
+        inputs: ['checks', 'index.html'],
+        timeoutMs: 20000,
+        env: ['HOME'],
+      },
+    ],
+    onCheckEvidence: ({ checkId, evidence, assessment }) => {},
+  },
+});
+```
+
+No shell reads `command`. The program runs in the project root as the user of the
+server, with `PATH` and the variables that `env` names. It is not a sandbox.
+`inputs` are the files and directories inside the project that the result depends
+on, in addition to the PandamStyle sources. `timeoutMs` is 30000 by default and
+120000 at most.
+
+The program writes one JSON object to the path in `PANDAMSTYLE_CHECK_REPORT`:
+
+```json check-report
+{
+  "status": "completed",
+  "verdict": "pass",
+  "limitations": [],
+  "browser": { "product": "Chrome", "version": "1.2.3" }
+}
+```
+
+`browser` is `null` when the check used none. `screenshot` and
+`visual-comparison` need one. A `screenshot` check also writes its bytes to the
+path in `PANDAMSTYLE_CHECK_ARTIFACT`. An exit code without a report gives no
+verdict.
+
+The agent sends `rev` and `checkId`. The envelope is a `success` only for the
+verdict `pass`, which needs a completed report, exit code 0 and the same inputs,
+revision and environment before and after the run. The result has `status`,
+`reason`, `kind`, `verdict`, `freshness`, `exitCode`, `identities`, the sizes of
+the `outputs` and `next`. It has no output and no text of the tool: these go to
+`onCheckEvidence`, on the side of the project. A verdict covers its kind only.
+The record of `checks.run` in the packed operation reference has the closed
+reasons.
+
+An owner runs one check at a time. The deadline, a closed connection and the
+close of the server end the program and its children.
+
+### Migrating and measuring
+
+`migration.plan` checks a batch of edits and gaps that the agent wrote, and
+`migration.apply` writes it, once, with the fields, the reasons and the recovery of
+[`repair.apply`](#applying-a-repair). The answer of `migration.apply` starts with
+`planId`, and a batch holds up to 32 files.
+
+| Operation             | Grant            | Input                                                       |
+| --------------------- | ---------------- | ----------------------------------------------------------- |
+| `migration.plan`      | `simulate`       | `rev`, `fromVersion`, `toVersion`, `scope`, `changes`, `gaps` |
+| `migration.apply`     | `mutate-sources` | `planId`, `planDigest`, `scope`                             |
+| `measurement.collect` | `consult`        | `rev`, `metrics`                                            |
+
+`measurement.collect` runs nothing. Each value has its unit, its source and its
+revision, or is `unmeasured` with a reason:
+
+| Metric          | Values                                                                                       |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `compiler-cost` | Microseconds of the analysis, and from the accepted revision to its diagnostics and publication |
+| `tool-cost`     | Microseconds of the declared checks that ran on this revision                                |
+| `artifact-size` | Bytes of the stylesheet and of the modules in the last publication                           |
+| `diagnostics`   | Errors and warnings of this revision                                                         |
+| `gaps`          | Declarations and files that the last migration plan left in the old styling                  |
+
+`application` is apart from these. It has the verdicts that `checks.run` gave for
+this revision and the current generation, and stays `unmeasured` without one: a
+valid compilation is no evidence about the application.
+
+The [agent contract](../agent-migration.md#machine-workflow) has the sequence.
+Each workflow is also data: see
+[selecting a record](agent-cli.md#selecting-a-record).
 
 ## Generated artifacts
 

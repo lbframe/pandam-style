@@ -36,6 +36,9 @@ export const CHECK_KINDS = Object.freeze([
  * so for them it is a missing identity.
  */
 const BROWSER_KINDS = new Set(['screenshot', 'visual-comparison']);
+export const CHECK_BROWSER = nullable(
+  obj({ product: str(64, { minLength: 1 }), version: VERSION }),
+);
 /**
  * Bindings come from the publication receipt or an accepted snapshot, where
  * every publication identity is known. Consult results redact some of them to
@@ -66,30 +69,30 @@ const BINDING = obj({
         obj({ name: str(128, { minLength: 1 }), version: VERSION }),
         16,
       ),
-      browser: nullable(
-        obj({ product: str(64, { minLength: 1 }), version: VERSION }),
-      ),
+      browser: CHECK_BROWSER,
     }),
   ),
 });
 
 const MAX_LIMITATIONS = 8;
 const MAX_LIMITATION_BYTES = 512;
-const REPORT = obj({
-  status: enumOf([
-    'completed',
-    'failed',
-    'incomplete',
-    'unavailable',
-    'denied',
-  ]),
-  exitCode: nullable(int(0)),
+export const CHECK_STATUSES = Object.freeze([
+  'completed',
+  'failed',
+  'incomplete',
+  'unavailable',
+  'denied',
+]);
+/** What a tool can say about itself. The host adds the exit code. */
+export const CHECK_REPORT_CLAIM = {
+  status: enumOf(CHECK_STATUSES),
   verdict: nullable(enumOf(['pass', 'fail'])),
   limitations: arr(
     str(MAX_LIMITATION_BYTES, { minLength: 1 }),
     MAX_LIMITATIONS,
   ),
-});
+};
+const REPORT = obj({ ...CHECK_REPORT_CLAIM, exitCode: nullable(int(0)) });
 
 export const MAX_EVIDENCE_OUTPUT_BYTES = 4096;
 

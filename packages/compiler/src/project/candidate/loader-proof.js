@@ -26,7 +26,7 @@ function unproven(detail) {
   return error;
 }
 
-// Node passes the conditions as an array or, on 22.15.0 and 24.0.0, as a Set.
+// Node passes the conditions as an array or, on some older versions, as a Set.
 export function requestKind(conditions) {
   const names = new Set(conditions);
   const required = names.has('require');
