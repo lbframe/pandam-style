@@ -419,3 +419,37 @@ describe('host node:test suites are run by CI', () => {
     );
   });
 });
+
+describe('the paths that need an independent review', () => {
+  const repo = path.resolve(__dirname, '../../..');
+  const lane = (...files) =>
+    execFileSync(
+      process.execPath,
+      [path.join(repo, 'tools/policy/delivery-lane.mjs'), '--files', ...files],
+      { encoding: 'utf8' },
+    ).split('\n')[0];
+
+  test('every guarded path names files of the repository', () => {
+    const { guarded } = JSON.parse(
+      fs.readFileSync(path.join(repo, '.github/guarded-paths.json'), 'utf8'),
+    );
+    const stale = Object.values(guarded)
+      .flat()
+      .filter((glob) => fs.globSync(glob, { cwd: repo }).length === 0);
+    expect(stale).toEqual([]);
+  });
+
+  test('one guarded file is enough, and a name that only resembles one is not', () => {
+    expect(lane('docs/ARCHITECTURE.md', 'packages/core/src/recipe.js')).toBe(
+      'fast',
+    );
+    expect(
+      lane(
+        'docs/ARCHITECTURE.md',
+        'packages/compiler/src/agent/bridge/server.js',
+      ),
+    ).toBe('guarded');
+    expect(lane('packages/next/test/fixtures/package.json')).toBe('fast');
+    expect(lane('packages/next/package.json')).toBe('guarded');
+  });
+});

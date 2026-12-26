@@ -5,7 +5,9 @@ on:
   push:
     branches: [main]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # A push and "ready for review" at the same moment start two runs. The suffix
+  # keeps the run of the draft, which skips every job, from cancelling the other.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ github.event.pull_request.draft && '-draft' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   agentdoc:
