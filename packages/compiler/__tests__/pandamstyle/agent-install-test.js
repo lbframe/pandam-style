@@ -13,6 +13,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const {
   cleanup,
+  expectDeclared,
   hashTree,
   makeRuntimeDir,
   openWorkspace,
@@ -569,6 +570,41 @@ linuxTest(
     );
   },
 );
+
+linuxTest(
+  'install.plan: install-io-failed, from an injected disk error',
+  async () => {
+    const { dispatch } = await readyInstall();
+    const { lstatSync } = fs;
+    const spy = jest.spyOn(fs, 'lstatSync').mockImplementation((...args) => {
+      if (String(args[0]).endsWith('yarn.lock'))
+        throw Object.assign(new Error(), { code: 'EIO', syscall: 'lstat' });
+      return lstatSync(...args);
+    });
+    let reply;
+    try {
+      reply = await dispatch('install.plan', PLAN);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(reply.failure.reason).toBe('install-io-failed');
+    expect(expectDeclared(reply)).toEqual({
+      outcome: 'internal-error',
+      code: 'PMS_INTERNAL',
+      reason: 'install-io-failed',
+    });
+  },
+);
+
+linuxTest('install.apply: project-unreadable', async () => {
+  const { project, apply } = await readyInstall();
+  fs.renameSync(project, `${project}-moved`);
+  expect(expectDeclared(await apply())).toEqual({
+    outcome: 'internal-error',
+    code: 'PMS_INTERNAL',
+    reason: 'project-unreadable',
+  });
+});
 
 linuxTest(
   'a process killed at any point leaves no partial config and a new plan completes',

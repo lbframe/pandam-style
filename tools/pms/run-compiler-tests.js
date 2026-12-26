@@ -37,6 +37,7 @@ const { jestTests, writeTests } = require('./test-results');
 const WORKERS = 3;
 const SUITES = 'packages/compiler/__tests__';
 const IN_BAND_SUITES = [
+  'agent-apply-refusals-test.js',
   'agent-audit-io-test.js',
   'agent-audit-test.js',
   'agent-bridge-attack-test.js',
@@ -56,6 +57,7 @@ const IN_BAND_SUITES = [
   'agent-long-run-test.js',
   'agent-long-session-test.js',
   'agent-mcp-test.js',
+  'agent-operation-refusals-test.js',
   'agent-package-test.js',
   'agent-publish-test.js',
   'agent-result-test.js',
