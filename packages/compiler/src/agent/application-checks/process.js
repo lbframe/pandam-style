@@ -85,23 +85,28 @@ async function endAll(target) {
 }
 
 /**
- * Kills the check when this process ends without closing its server. A signal
- * that nobody else handles then keeps its default effect.
+ * Kills the check when this process ends without closing its server. The signal
+ * then does what it does between two checks. The tools of a host can end the
+ * process only when they find no other listener, so this one runs first and is
+ * gone when they look. A signal that nobody else handles is sent again.
  */
 function guardExit(target) {
   const onExit = () => killAll(target);
   const onSignal = (signal) => {
+    leaveSignals();
     killAll(target);
-    release();
     if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
   };
-  function release() {
-    process.off('exit', onExit);
+  function leaveSignals() {
     for (const signal of ENDING_SIGNALS) process.off(signal, onSignal);
   }
   process.on('exit', onExit);
-  for (const signal of ENDING_SIGNALS) process.on(signal, onSignal);
-  return release;
+  for (const signal of ENDING_SIGNALS)
+    process.prependListener(signal, onSignal);
+  return () => {
+    leaveSignals();
+    process.off('exit', onExit);
+  };
 }
 
 /**

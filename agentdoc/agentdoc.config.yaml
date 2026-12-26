@@ -206,13 +206,13 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/application-checks/executor.js
         sha256: 74d4985d913d7f7adb911d7e50b6064043a3684c1940c3c82ec935eb68d68602
       - path: packages/compiler/src/agent/application-checks/process.js
-        sha256: 659a264f94ecc81e6d95f6021a43b9006f95dc00fe45a2577985c6fe5b9224f9
+        sha256: 77f4fe7110304a46e72aae5f6124f4c8fd9322a22bfe5e80969bc513fb31811d
       - path: packages/compiler/src/agent/application-checks/inputs.js
         sha256: 9436b50b7342dc0128a2b19ecfc4d2e7b443e7f2affa32931e8be52386aa7b12
       - path: packages/compiler/src/agent/application-checks/projection.js
         sha256: d9e8c609bf78cd2b929549f613fd7baac2093fe0e51ab320ad0f8d4df48db7eb
       - path: packages/compiler/__tests__/pandamstyle/declared-checks-test.js
-        sha256: 3a3e2961fe16074b594565f97ba89316dc1bff22f808757caa085c3901e549fb
+        sha256: 84fb16d95ebbc7c0e52848a0f3823bab5178d26d042727adab6ea33b9a30a136
       - path: packages/compiler/src/agent/checks.js
         sha256: 109f05a7730570da73ddd1a6096b85cae3c467d0355ca9c0d12fd16498a7fd5c
       - path: packages/compiler/src/api/accepted-snapshot.js

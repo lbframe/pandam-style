@@ -739,6 +739,48 @@ test.each(['SIGINT', 'SIGTERM', 'exit'])(
   },
 );
 
+test.each(['SIGINT', 'SIGTERM', 'SIGHUP'])(
+  'a tool of the host that ends the server on a lone %s still does during a check',
+  async (ending) => {
+    // Rolldown and Rsbuild end the process only if no other listener is left.
+    const host = spawn(
+      process.execPath,
+      [
+        '-e',
+        `const { runProgram } = require(${JSON.stringify(
+          path.resolve(
+            __dirname,
+            '../../../../.pms-test-support/compiler-inspection.cjs',
+          ),
+        )});
+         process.on('${ending}', () => {
+           if (process.listenerCount('${ending}') === 1) process.exit(42);
+         });
+         for (const mark of ['00000000-0000-4000-8000-000000000001',
+           '00000000-0000-4000-8000-000000000002'])
+           runProgram({ file: process.execPath, args: ['tool.cjs', 'wait'],
+             cwd: process.cwd(), env: {}, mark,
+             signal: new AbortController().signal, write() {} });`,
+      ],
+      { cwd: project.fixture.project, stdio: 'ignore' },
+    );
+    const ended = new Promise((resolve) =>
+      host.once('exit', (code, signal) => resolve(signal ?? code)),
+    );
+    await until(written('child'));
+    host.kill(ending);
+    const outcome = await Promise.race([
+      ended,
+      new Promise((resolve) => setTimeout(resolve, 5000, 'still running')),
+    ]);
+    host.kill('SIGKILL');
+    expect(outcome).toBe(42);
+    await until(
+      () => !alive(written('started')()) && !alive(written('child')()),
+    );
+  },
+);
+
 test('the projection never turns a claim into a success', () => {
   const binding = {
     revision: { projectId: 'p', sessionId: 's', revisionId: 1 },
