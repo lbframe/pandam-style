@@ -97,14 +97,24 @@ function generationOf(snapshot) {
   };
 }
 
-function observedBinding(base, snapshotId, checkId, observed) {
+function observedBinding(
+  base,
+  snapshotId,
+  checkId,
+  observed,
+  browserPending = false,
+) {
   const input = snapshotRequest(observed);
   if (!input.ok || input.value?.snapshotId !== snapshotId) return null;
   const { inputDigest, environment } = input.value;
   const validated = readCheckBinding({ ...base, inputDigest, environment });
   if (validated?.inputDigest == null || validated.environment == null)
     return null;
-  if (browserIdentityMissing(base.kind, validated.environment)) return null;
+  if (
+    !browserPending &&
+    browserIdentityMissing(base.kind, validated.environment)
+  )
+    return null;
   return {
     ...validated,
     inputDigest: createHash('sha256')
@@ -113,6 +123,18 @@ function observedBinding(base, snapshotId, checkId, observed) {
       .digest('hex'),
   };
 }
+
+/** Completes an observation with the browser that only the run could see. */
+const withBrowserOf = (observed, { environment }) =>
+  observed == null || environment == null
+    ? observed
+    : {
+        ...observed,
+        environment: {
+          ...observed.environment,
+          browser: environment.browser,
+        },
+      };
 
 async function projectMismatch(session, revision, generation = null) {
   let current;
@@ -155,6 +177,9 @@ export function createApplicationCheckCollector({
   }
   const observe = executor?.observe?.bind(executor);
   const run = executor?.run?.bind(executor);
+  // Such an executor starts its browser with the check: only its run
+  // observation has the browser, and the other two are completed with it.
+  const browserPending = executor?.browserFrom === 'run';
   let busy = false;
 
   return Object.freeze({
@@ -236,13 +261,19 @@ export function createApplicationCheckCollector({
           observedBinding(base, snapshot.snapshotId, checkId, observed);
         const observation = async () => {
           try {
-            return bindingOf(await observe(context));
+            return observedBinding(
+              base,
+              snapshot.snapshotId,
+              checkId,
+              await observe(context),
+              browserPending,
+            );
           } catch {
             return null;
           }
         };
         timeoutReason = 'observation-timeout';
-        const before = await observation();
+        let before = await observation();
         if (expired()) return TIMEOUT;
         timeoutReason = 'check-timeout';
         if (before == null)
@@ -285,10 +316,14 @@ export function createApplicationCheckCollector({
         }
         if (expired()) return TIMEOUT;
         if (!allowed()) return refuse('denied', 'authorization-required');
-        const after = await observation();
+        let after = await observation();
         const mismatch = await projectMismatch(session, revision, generation);
         if (expired()) return TIMEOUT;
         if (!allowed()) return refuse('denied', 'authorization-required');
+        if (browserPending) {
+          before = withBrowserOf(before, evidence.binding);
+          after = withBrowserOf(after, evidence.binding);
+        }
         const first = assessCheckEvidence(evidence, before);
         const last = assessCheckEvidence(evidence, after);
         const observedChange = assessCheckEvidence(

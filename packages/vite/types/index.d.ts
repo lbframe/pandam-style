@@ -1,4 +1,8 @@
 import type { Definition, ProjectConfig } from '@pandamstyle/compiler';
+import type {
+  ApplicationCheckEvidenceRecord,
+  DeclaredApplicationCheck,
+} from '@pandamstyle/compiler/agent';
 import type { Plugin } from 'vite';
 
 export type PandamStyleOptions = Omit<
@@ -14,16 +18,26 @@ export type PandamStyleOptions = Omit<
     | false
     | {
         /**
-         * Must include consult. Only the development server uses simulate, and
+         * Must include consult. Only the development server uses simulate,
          * mutate-sources, which needs simulate and lets an agent apply a
-         * checked repair to the sources.
+         * checked repair to the sources, and run-checks.
          */
         readonly grants: readonly (
           | 'consult'
           | 'materialize-audit'
           | 'simulate'
           | 'mutate-sources'
+          | 'run-checks'
         )[];
+        /**
+         * The checks that an agent can start by ID with run-checks. The
+         * commands run as the user of the server, without a shell.
+         */
+        readonly checks?: readonly DeclaredApplicationCheck[];
+        /** Gets the whole evidence of each check that started. */
+        readonly onCheckEvidence?: (
+          record: ApplicationCheckEvidenceRecord,
+        ) => void;
       };
 };
 

@@ -230,6 +230,7 @@ export type ProtocolOperationsOutput = {
       | 'load-config'
       | 'manage-session'
       | 'simulate'
+      | 'run-checks'
     >;
     readonly effects: ReadonlyArray<
       | 'reads-registry'
@@ -245,6 +246,7 @@ export type ProtocolOperationsOutput = {
       | 'executes-config'
       | 'reads-owner-descriptors'
       | 'candidate-state'
+      | 'executes-check'
     >;
     readonly outcomes: ReadonlyArray<
       | 'success'
@@ -270,6 +272,7 @@ export type ProtocolOperationsOutput = {
     | 'load-config'
     | 'manage-session'
     | 'simulate'
+    | 'run-checks'
   > | null;
   readonly page: {
     readonly kind: 'pandamstyle-agent-page';
@@ -4992,6 +4995,115 @@ export type RepairApplyOutput = {
   }>;
 };
 
+/** `checks.list` (implemented, AG-09.2 #28). */
+export type ChecksListInput = {
+  readonly kind?:
+    | 'compilation'
+    | 'typecheck'
+    | 'dom'
+    | 'accessibility'
+    | 'screenshot'
+    | 'visual-comparison'
+    | 'behavior';
+};
+export type ChecksListOutput = {
+  readonly checks: ReadonlyArray<{
+    readonly id: string;
+    readonly kind:
+      | 'compilation'
+      | 'typecheck'
+      | 'dom'
+      | 'accessibility'
+      | 'screenshot'
+      | 'visual-comparison'
+      | 'behavior';
+  }>;
+};
+
+/** `checks.run` (implemented, AG-09.2 #28). */
+export type ChecksRunInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly checkId: string;
+};
+export type ChecksRunOutput = {
+  readonly checkId: string;
+  readonly kind:
+    | 'compilation'
+    | 'typecheck'
+    | 'dom'
+    | 'accessibility'
+    | 'screenshot'
+    | 'visual-comparison'
+    | 'behavior'
+    | null;
+  readonly status:
+    | 'completed'
+    | 'failed'
+    | 'incomplete'
+    | 'unavailable'
+    | 'denied';
+  readonly reason:
+    | 'check-not-declared'
+    | 'checks-not-configured'
+    | 'check-busy'
+    | 'stale-revision'
+    | 'accepted-snapshot-unavailable'
+    | 'check-inputs-unverified'
+    | 'check-deadline'
+    | 'cancelled'
+    | 'revoked'
+    | 'tool-missing'
+    | 'tool-start-failed'
+    | 'tool-terminated'
+    | 'report-missing'
+    | 'report-invalid'
+    | 'artifact-missing'
+    | 'report-not-completed'
+    | 'contradictory-report'
+    | 'no-verdict'
+    | 'stale-generation'
+    | 'stale-inputs'
+    | 'stale-environment'
+    | 'evidence-unverified'
+    | 'check-failed'
+    | null;
+  readonly verdict: 'pass' | 'fail' | null;
+  readonly freshness: 'matching' | 'stale' | 'unverified';
+  readonly exitCode: number | null;
+  readonly identities: {
+    readonly revision: {
+      readonly projectId: string;
+      readonly sessionId: string;
+      readonly revisionId: number;
+    };
+    readonly generationId: number;
+    readonly inputDigest: string | null;
+    readonly environmentDigest: string | null;
+    readonly browser: 'used' | 'none' | null;
+  } | null;
+  readonly outputs: {
+    readonly stdout: {
+      readonly bytes: number;
+      readonly truncated: boolean;
+    } | null;
+    readonly stderr: {
+      readonly bytes: number;
+      readonly truncated: boolean;
+    } | null;
+    readonly artifact: {
+      readonly bytes: number;
+      readonly truncated: boolean;
+    } | null;
+  };
+  readonly next: ReadonlyArray<{
+    readonly step: string;
+  }>;
+};
+
 /** `extend.request` (implemented, AG-08.1 #26). */
 export type ExtendRequestInput = {
   readonly rev: {
@@ -5215,6 +5327,7 @@ export type SessionAttachOutput = {
     | 'load-config'
     | 'manage-session'
     | 'simulate'
+    | 'run-checks'
   >;
   readonly previousSessionId: string | null;
 };
@@ -5304,7 +5417,8 @@ export type AuditPlanOutput = {
       | 'materialize-audit'
       | 'load-config'
       | 'manage-session'
-      | 'simulate';
+      | 'simulate'
+      | 'run-checks';
     readonly effects: ReadonlyArray<{
       readonly kind:
         | 'reads-registry'
@@ -5319,7 +5433,8 @@ export type AuditPlanOutput = {
         | 'writes-sources'
         | 'executes-config'
         | 'reads-owner-descriptors'
-        | 'candidate-state';
+        | 'candidate-state'
+        | 'executes-check';
       readonly detail?:
         | 'creates-candidate'
         | 'runs-candidate-worker'
@@ -5344,7 +5459,8 @@ export type AuditPlanOutput = {
         | 'materialize-audit'
         | 'load-config'
         | 'manage-session'
-        | 'simulate';
+        | 'simulate'
+        | 'run-checks';
     }>;
     readonly preconditions: ReadonlyArray<
       | 'session-initialized'
@@ -6492,6 +6608,8 @@ export interface OperationInputs {
   readonly 'repair.propose': RepairProposeInput;
   readonly 'repair.simulate': RepairSimulateInput;
   readonly 'repair.apply': RepairApplyInput;
+  readonly 'checks.list': ChecksListInput;
+  readonly 'checks.run': ChecksRunInput;
   readonly 'extend.request': ExtendRequestInput;
   readonly 'extend.propose': ExtendProposeInput;
   readonly 'extend.apply': ExtendApplyInput;
@@ -6535,6 +6653,8 @@ export interface OperationResults {
   readonly 'repair.propose': RepairProposeOutput;
   readonly 'repair.simulate': RepairSimulateOutput;
   readonly 'repair.apply': RepairApplyOutput;
+  readonly 'checks.list': ChecksListOutput;
+  readonly 'checks.run': ChecksRunOutput;
   readonly 'extend.request': ExtendRequestOutput;
   readonly 'extend.propose': ExtendProposeOutput;
   readonly 'session.open': SessionOpenOutput;
@@ -6589,6 +6709,8 @@ export type AgentEnvelopeFrame = {
     | 'repair.propose'
     | 'repair.simulate'
     | 'repair.apply'
+    | 'checks.list'
+    | 'checks.run'
     | 'extend.request'
     | 'extend.propose'
     | 'extend.apply'

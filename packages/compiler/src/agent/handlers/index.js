@@ -14,6 +14,7 @@ import {
   auditReadEvidence,
 } from './audit.js';
 import { check } from './check.js';
+import { checksList, checksRun } from './application-checks.js';
 import { candidateOperation } from './candidate.js';
 import { cssCapabilities } from './css-capabilities.js';
 import { describe } from './describe.js';
@@ -53,6 +54,8 @@ export const HANDLERS = Object.freeze({
   'repair.propose': repairPropose,
   'repair.simulate': repairSimulate,
   'repair.apply': repairApply,
+  'checks.list': checksList,
+  'checks.run': checksRun,
   'css.capabilities': cssCapabilities,
   describe,
   query,

@@ -45,7 +45,7 @@ import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agen
 const { assertRegistryCommands } = await import(process.argv[2]);
 const { assertReadOnlyDiscovery } = await import(process.argv[4]);
 
-assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'startOwnerBridge']);
+assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'declareApplicationChecks', 'startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
   'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'AUDIT_STEPS', 'MAX_REQUEST_BYTES',
   'OPERATION_BINDINGS', 'OUTCOMES', 'PLANNED_OPERATIONS', 'REQUEST_FRAME_FIELDS',

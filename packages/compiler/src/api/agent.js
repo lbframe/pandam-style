@@ -8,6 +8,7 @@
 import { startOwnerBridge as startBridge } from '../agent/bridge/server.js';
 
 export { createApplicationCheckCollector } from '../agent/checks.js';
+export { declareApplicationChecks } from '../agent/application-checks/declaration.js';
 
 export function startOwnerBridge({
   session,
@@ -16,6 +17,8 @@ export function startOwnerBridge({
   candidateLimits,
   watchRoots,
   applySources,
+  checks,
+  onCheckEvidence,
 } = {}) {
   return startBridge({
     session,
@@ -24,5 +27,7 @@ export function startOwnerBridge({
     candidateLimits,
     watchRoots,
     applySources,
+    checks,
+    onCheckEvidence,
   });
 }
