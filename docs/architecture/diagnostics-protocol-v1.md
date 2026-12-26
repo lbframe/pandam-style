@@ -482,6 +482,7 @@ code. The table gives representative reasons.
 | `PMS_OWNER_REQUIRED` | `owner-required` | No owner can serve the live operation in the current binding, for example `owner-absent` or `owner-closed`. The envelope carries `retry: "after-refresh"`. |
 | `PMS_LIMIT_EXCEEDED` | `limit-exceeded` | The candidate operation reached a server limit. The envelope carries `retry: "same-request"` for `candidate-capacity` and `check-concurrency`, and `retry: "never"` for `time-limit`, `memory-limit`, `snapshot-limit` and `result-limit`. |
 | `PMS_CANDIDATE_REJECTED` | `constraint-violation` | The candidate failed validation (`candidate-invalid`) or the compiler could not check it completely (`candidate-incomplete`). The envelope carries `retry: "never"`. |
+| `PMS_CHECK_NOT_PASSED` | `constraint-violation` | `checks.run` gave no verdict `pass`: the check failed (`check-failed`), or it could not be measured, for example `tool-missing` or `contradictory-report`. |
 | `PMS_CONFIG_LOAD` | `constraint-violation` | Standalone configuration loading fails at `bootstrap` with `config-threw`, `config-not-object` or `config-invalid`. |
 
 The [compiler diagnostic families](#stable-code-families-and-repairs) describe

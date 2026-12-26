@@ -73,6 +73,7 @@ export const AgentCodes = Object.freeze({
   OWNER_REQUIRED: 'PMS_OWNER_REQUIRED',
   LIMIT_EXCEEDED: 'PMS_LIMIT_EXCEEDED',
   CANDIDATE_REJECTED: 'PMS_CANDIDATE_REJECTED',
+  CHECK_NOT_PASSED: 'PMS_CHECK_NOT_PASSED',
   // AG-02.1 §3.10: the standalone configuration could not be loaded.
   CONFIG_LOAD: 'PMS_CONFIG_LOAD',
 });

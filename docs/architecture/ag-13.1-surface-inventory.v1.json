@@ -820,9 +820,9 @@
       "id": "EXP-compiler-application-checks",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/compiler/agent`: `createApplicationCheckCollector`",
+      "surface": "`@pandamstyle/compiler/agent`: `createApplicationCheckCollector`, `declareApplicationChecks`",
       "location": "packages/compiler/src/api/agent.js",
-      "function": "Host only. Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot. Absent from the bridge, the CLI, the MCP projection and the operation registry.",
+      "function": "Host only. Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot. The second reads the checks that a project declares to a Vite or Rsbuild plugin. An agent reaches those through `checks.run` and gets a closed projection.",
       "workflow": "obtain revision-bound application evidence through the host",
       "evidence": "tools/pms/package-qualification.js asserts the exact installed agent entry exports and collects against an accepted snapshot through an in-process fixture executor"
     },
@@ -852,9 +852,9 @@
       "class": "agent",
       "surface": "`agent` in the `@pandamstyle/vite` plugin options and types",
       "location": "packages/vite/src/index.js, packages/vite/types/index.d.ts",
-      "function": "Select consultation and optional audit materialization, and on a development server simulation, checked source repairs and checked definition edits, or disable owner registration.",
+      "function": "Select consultation and optional audit materialization, and on a development server simulation, checked source repairs, checked definition edits and project-declared checks, or disable owner registration.",
       "workflow": "attach to the Project Service for Vite dev and production",
-      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant; packages/vite/test/repair-apply.test.mjs applies a repair and tests the refusals of the default grant and of a build; packages/vite/test/extend-apply.test.mjs does the same for an extension"
+      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant; packages/vite/test/repair-apply.test.mjs applies a repair and tests the refusals of the default grant and of a build; packages/vite/test/extend-apply.test.mjs does the same for an extension; packages/vite/test/declared-checks.test.mjs runs declared checks, one of them in a real browser, and tests the refusals of the default grant and of a build"
     },
     {
       "id": "LOG-vite-agent-bridge",
@@ -1222,9 +1222,9 @@
       "class": "agent",
       "surface": "Rsbuild `pandamstyle({ agent })` and `PandamStyleRsbuildOptions.agent`",
       "location": "packages/rsbuild/src/index.js; packages/rsbuild/types/index.d.ts",
-      "function": "Advertise the same project session used by Rspack and grant consultation, opt-in audit materialization, and on a development server simulation, checked source repairs and checked definition edits.",
+      "function": "Advertise the same project session used by Rspack and grant consultation, opt-in audit materialization, and on a development server simulation, checked source repairs, checked definition edits and project-declared checks.",
       "workflow": "attach to dev or an in-progress build and reconnect after restart",
-      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs; packages/rsbuild/test/repair-apply.test.mjs; packages/rsbuild/test/extend-apply.test.mjs"
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs; packages/rsbuild/test/repair-apply.test.mjs; packages/rsbuild/test/extend-apply.test.mjs; packages/rsbuild/test/declared-checks.test.mjs"
     },
     {
       "id": "HOST-rsbuild-agent-bridge-warning",
@@ -1927,10 +1927,10 @@
       "decision": "retain",
       "class": "agent",
       "surface": "Browser verification tools",
-      "location": "Repository qualification tools and the host-configured collector in @pandamstyle/compiler/agent",
+      "location": "Repository qualification tools, the collector in @pandamstyle/compiler/agent and the project-declared checks of the Vite and Rsbuild development servers",
       "function": "Qualification, oracles and revision-bound application checks.",
       "workflow": "Agents need browser tooling for independent DOM, accessibility, screenshot and visual comparison results.",
-      "evidence": "AG-09.2 accepts browser observations through a host executor. No real browser is qualified with the collector yet. For #28 there still remain a host adapter with a concrete executor, that qualification, and an end-to-end proof; #258 covers a projection to agents. See docs/ARCHITECTURE.md#application-check-evidence."
+      "evidence": "packages/vite/test/declared-checks.test.mjs runs a declared behavior check in a real browser through checks.run, on a repaired and on a broken page. The browser tool is the project's own. See docs/architecture/ag-09.2-declared-checks.md."
     },
     {
       "id": "FLY-135-agent-layer",

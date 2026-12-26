@@ -34,6 +34,7 @@ const GRANTS = Object.freeze({
     ...WORKSPACE_GRANTS,
     'materialize-audit',
     'simulate',
+    'run-checks',
     'extend-design-system',
   ],
   standalone: [...WORKSPACE_GRANTS, 'materialize-audit'],

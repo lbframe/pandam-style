@@ -116,6 +116,7 @@ export function createDispatchCore({
   hooks = null,
   bootstrapOf = () => null,
   candidateScope = null,
+  declaredChecks = null,
   contextRetention = null,
   beforeExecute = null,
   workspace = null,
@@ -414,13 +415,15 @@ export function createDispatchCore({
         hooks: entry.requires.binding === 'session' ? hooks : null,
         beforeStart,
         // Only these check the capability of the request again: the simulation
-        // and the check retain a record of their own, and the source journal
-        // looks at the authority just before its first write.
+        // and the check of an extension retain a record of their own, the source
+        // journal looks at the authority just before its first write, and a
+        // declared check looks at it before each step of the host.
         capability: [
           'repair.simulate',
           'repair.apply',
           'extend.check',
           'extend.apply',
+          'checks.run',
         ].includes(entry.name)
           ? capability
           : null,
@@ -431,6 +434,7 @@ export function createDispatchCore({
         binding: {
           bootstrapFailure: () => bootstrap,
           candidateScope,
+          declaredChecks,
           contextRetention,
         },
         grants: grantsOf(capability, key),

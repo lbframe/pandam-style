@@ -49,6 +49,7 @@ export const BRIDGE_GRANTS = Object.freeze([
   'extend-design-system',
   'materialize-audit',
   'simulate',
+  'run-checks',
 ]);
 
 export const START_REFUSALS = Object.freeze([
@@ -107,6 +108,7 @@ function checkOptions({
   watchRoots,
   applySources,
   definitionFile,
+  onCheckEvidence,
 }) {
   if (session == null || typeof session !== 'object')
     throw new TypeError('startOwnerBridge() requires a ProjectSession.');
@@ -118,7 +120,7 @@ function checkOptions({
     !grants.every((grant) => BRIDGE_GRANTS.includes(grant))
   )
     throw new TypeError(
-      'startOwnerBridge() grants must include consult and may add publish, mutate-sources, extend-design-system, materialize-audit or simulate; load-config and manage-session belong to the host.',
+      'startOwnerBridge() grants must include consult and may add publish, mutate-sources, extend-design-system, materialize-audit, simulate or run-checks; load-config and manage-session belong to the host.',
     );
   if (
     !Array.isArray(watchRoots) ||
@@ -136,6 +138,8 @@ function checkOptions({
     throw new TypeError(
       'startOwnerBridge() definitionFile is an absolute path.',
     );
+  if (onCheckEvidence !== undefined && typeof onCheckEvidence !== 'function')
+    throw new TypeError('startOwnerBridge() onCheckEvidence is a function.');
 }
 
 /**
@@ -170,6 +174,8 @@ async function start(
     candidateLimits,
     applySources,
     definitionFile,
+    checks,
+    onCheckEvidence,
   } = {},
   registration,
 ) {
@@ -180,6 +186,7 @@ async function start(
     watchRoots,
     applySources,
     definitionFile,
+    onCheckEvidence,
   });
   if (!anchoringAvailable())
     return { started: false, reason: 'anchoring-unavailable' };
@@ -191,6 +198,8 @@ async function start(
     candidateLimits,
     applySources,
     definitionFile,
+    checks,
+    onCheckEvidence,
   });
   const status = await binding.dispatch(
     { protocolVersion: 1, operation: 'session.status', input: {} },

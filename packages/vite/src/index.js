@@ -34,7 +34,11 @@ const DEV_GRANTS = [
   'simulate',
   'mutate-sources',
   'extend-design-system',
+  'run-checks',
 ];
+const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
+// A declared check reads the accepted publication of the current revision only.
+const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
 
 function agentGrants(option) {
   if (option === undefined) return ['consult'];
@@ -42,7 +46,7 @@ function agentGrants(option) {
   if (
     option == null ||
     typeof option !== 'object' ||
-    Reflect.ownKeys(option).length !== 1 ||
+    Reflect.ownKeys(option).some((key) => !AGENT_OPTIONS.includes(key)) ||
     !Object.hasOwn(option, 'grants') ||
     !Array.isArray(option.grants) ||
     !option.grants.includes('consult') ||
@@ -50,10 +54,11 @@ function agentGrants(option) {
     (option.grants.includes('mutate-sources') &&
       !option.grants.includes('simulate')) ||
     (option.grants.includes('extend-design-system') &&
-      !option.grants.includes('mutate-sources'))
+      !option.grants.includes('mutate-sources')) ||
+    !['undefined', 'function'].includes(typeof option.onCheckEvidence)
   ) {
     throw unsupportedConfig(
-      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, mutate-sources with simulate, or extend-design-system with both.',
+      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, mutate-sources with simulate, extend-design-system with both, or run-checks, and optionally checks and an onCheckEvidence function.',
       { option: 'agent' },
     );
   }
@@ -240,6 +245,7 @@ export function pandamstyle(options = {}) {
   }
   const userOptions = { ...options };
   const grants = agentGrants(userOptions.agent);
+  let declaredChecks = null;
   let config = null;
   let root = process.cwd();
   let compilerOutDir = null;
@@ -922,7 +928,13 @@ export function pandamstyle(options = {}) {
       engineOptions: userOptions.engineOptions,
       auditPolicy: userOptions.auditPolicy,
       targets: userOptions.targets,
+      ...(servesChecks() ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS } : {}),
     });
+  }
+
+  // Builds never start a check: only a development server does.
+  function servesChecks() {
+    return declaredChecks != null && bridgeGrants().includes('run-checks');
   }
 
   function watchRoots() {
@@ -1077,6 +1089,12 @@ export function pandamstyle(options = {}) {
                 ...(definitionPath != null &&
                 bridgeGrants().includes('extend-design-system')
                   ? { definitionFile: definitionPath }
+                  : {}),
+                ...(servesChecks()
+                  ? {
+                      checks: declaredChecks,
+                      onCheckEvidence: userOptions.agent.onCheckEvidence,
+                    }
                   : {}),
               });
               if (bridge.started) {
@@ -1358,6 +1376,17 @@ export function pandamstyle(options = {}) {
       const base = resolvedConfig.base ?? '/';
       cssUrl = asBaseUrl(base, CSS_ROUTE);
       cssRoutePath = new URL(cssUrl, 'http://pandamstyle.invalid').pathname;
+
+      if (grants != null && userOptions.agent?.checks !== undefined) {
+        const { declareApplicationChecks } = await import(
+          '@pandamstyle/compiler/agent'
+        );
+        try {
+          declaredChecks = declareApplicationChecks(userOptions.agent.checks);
+        } catch (error) {
+          throw unsupportedConfig(error.message, { option: 'agent.checks' });
+        }
+      }
 
       const definitionBytes =
         definitionPath == null

@@ -90,7 +90,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: bdbdaf1afbdf9eb6966c05b46a11ca48382da948cf127c2bd9431e3b152f15ca
+        sha256: 9b16115c99dbb1601f7ec40198a912085e0efeb863172340068d005b7c255182
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
@@ -104,7 +104,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: vite-owner-bridge
-        sha256: 67ba4778bc4cd75b9e36309538af4adc1ca869b7a194abd7c286eb33a7b50aae
+        sha256: b74775cc69bfbde39473964a7006e935a0222dfdb529c720ef3683bef6ca54be
     - id: compiler-api-dev-owner-watcher-traces
       key: requirement.compiler-api-dev-owner-watcher-traces
       value: implemented

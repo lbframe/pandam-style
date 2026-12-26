@@ -251,7 +251,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: audit-and-protocol-evolution
-        sha256: f72b561eddcb76980dc8c8f831215125bd1a4d1d9a75d000f7e0e819ab94ada9
+        sha256: 7ac2d7b19532e7377e1bc22c9a1faaa4dd2da9f447303605a8f008abd0faf802
     - id: generated-design-system-abi-v1-generated-artifacts
       key: requirement.generated-design-system-abi-v1-generated-artifacts
       value: implemented
@@ -398,7 +398,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: bdbdaf1afbdf9eb6966c05b46a11ca48382da948cf127c2bd9431e3b152f15ca
+        sha256: 9b16115c99dbb1601f7ec40198a912085e0efeb863172340068d005b7c255182
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: 0e9d45d85ad542b30d55bb419135d46abebb80e9a4e658dab40c63314cadda05
+        sha256: 143c3b481e74b820795a237d3577efec27ce77a813ee32db4e1acd9fed94caa2
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented

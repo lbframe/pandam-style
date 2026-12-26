@@ -190,7 +190,11 @@ const DEV_GRANTS = [
   'simulate',
   'mutate-sources',
   'extend-design-system',
+  'run-checks',
 ];
+const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
+// A declared check reads the accepted publication of the current revision only.
+const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
 // How long an applied edit waits for the compilation of its own write.
 const APPLY_SETTLE_MS = 30_000;
 
@@ -201,17 +205,18 @@ function agentGrants(agent) {
   if (
     typeof agent !== 'object' ||
     agent === null ||
-    Reflect.ownKeys(agent).some((key) => key !== 'grants') ||
+    Reflect.ownKeys(agent).some((key) => !AGENT_OPTIONS.includes(key)) ||
     !Array.isArray(grants) ||
     !grants.includes('consult') ||
     [...grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
     (grants.includes('mutate-sources') && !grants.includes('simulate')) ||
     (grants.includes('extend-design-system') &&
-      !grants.includes('mutate-sources'))
+      !grants.includes('mutate-sources')) ||
+    !['undefined', 'function'].includes(typeof agent.onCheckEvidence)
   ) {
     throw fail(
       Codes.UNSUPPORTED_FEATURE,
-      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit, simulate, mutate-sources with simulate, or extend-design-system with both.',
+      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit, simulate, mutate-sources with simulate, extend-design-system with both, or run-checks, and optionally checks and an onCheckEvidence function.',
     );
   }
   return [...new Set(grants)];
@@ -264,6 +269,7 @@ export function pandamstyle(options = {}) {
   }
   const input = { ...options };
   const grants = agentGrants(input.agent);
+  const { checks, onCheckEvidence } = input.agent || {};
   delete input.agent;
   return {
     name: NAME,
@@ -333,6 +339,22 @@ export function pandamstyle(options = {}) {
           'A design-system definition is required.',
         );
       }
+      let declaredChecks = null;
+      if (checks !== undefined) {
+        const { declareApplicationChecks } = await import(
+          '@pandamstyle/compiler/agent'
+        );
+        try {
+          declaredChecks = declareApplicationChecks(checks);
+        } catch (error) {
+          throw fail(Codes.UNSUPPORTED_FEATURE, error.message);
+        }
+      }
+      // Builds never start a check: only a development server does.
+      const servesChecks =
+        declaredChecks != null &&
+        api.context.action === 'dev' &&
+        grants.includes('run-checks');
       const projectInput = { ...input };
       delete projectInput.passthroughUncovered;
       const createSession = (definition) =>
@@ -342,6 +364,9 @@ export function pandamstyle(options = {}) {
           definition,
           outDir: output,
           designSystemFile: path.basename(designFile),
+          ...(servesChecks
+            ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS }
+            : {}),
         });
       let project = createSession(definition);
       let host = createHostBridge(project);
@@ -570,6 +595,9 @@ export function pandamstyle(options = {}) {
             definitionFile &&
             grants.includes('extend-design-system')
               ? { definitionFile }
+              : {}),
+            ...(servesChecks
+              ? { checks: declaredChecks, onCheckEvidence }
               : {}),
           });
         } catch {

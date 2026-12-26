@@ -14,7 +14,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, `formatDiagnostic`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
-| `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
+| `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `declareApplicationChecks`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
 | `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
@@ -58,9 +58,10 @@ never settles keeps its collector busy; create another one after stopping its
 work. See the [application check
 evidence contract](../ARCHITECTURE.md#application-check-evidence) for states and
 limits. The collector runs in the host process independently of bridge
-registration. The bridge, the CLI, the MCP projection and the operation registry
-provide no access to it. No host adapter supplies an executor, and no real
-browser is qualified with it yet.
+registration. An agent has no access to it: on a Vite or Rsbuild development
+server it uses [declared checks](#running-a-declared-check).
+`declareApplicationChecks(checks)` reads such declarations and throws a
+`TypeError` for one outside its form.
 
 ## Agent CLI exit status
 
@@ -86,7 +87,7 @@ or MCP request changes them.
 - `--owner` is `attach` (the default), `standalone` or `none`. It applies to the
   operations bound to a session. Every other operation runs locally.
 - The server always holds `consult`. `--grant` adds `mutate-sources` in any mode,
-  `materialize-audit` with `attach` or `standalone`, and `simulate` or
+  `materialize-audit` with `attach` or `standalone`, and `simulate`, `run-checks` or
   `extend-design-system` with `attach`. With `attach`, the owner also applies the
   grants of its own host.
 - `--owner standalone` needs `--session-input` with the configuration to load.
@@ -162,9 +163,10 @@ Vite excludes the compiler's audit directory from its watcher.
 
 The development servers of Vite and Rsbuild also accept `simulate`, and
 `mutate-sources` together with `simulate`. With both, an agent can apply a
-checked repair: see [applying a repair](#applying-a-repair). A build of the same
+checked repair: see [applying a repair](#applying-a-repair). They accept
+`run-checks` too: see [running a declared check](#running-a-declared-check). A build of the same
 configuration serves `consult` and `materialize-audit` only, and refuses the
-rest with `denied-access: missing-grant`. The Next adapters accept neither.
+rest with `denied-access: missing-grant`. The Next adapters accept none of them.
 
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
@@ -808,6 +810,66 @@ or until the revision moves. An unknown digest is `unknown-request`.
 | `candidate-invalid`                                         | The definition or a page is not valid with the edit. See `diagnostics`.         |
 | `target-not-declared`                                       | The edit does not add the requested public entry.                               |
 | `revision-mismatch`, `base-diverged`                        | The revision or a file changed. Send the request again.                         |
+
+### Running a declared check
+
+`checks.run` runs one application check that the project declares, on the current
+revision. `checks.list` gives the declared IDs and kinds. Only the development
+servers of Vite and Rsbuild serve them, when the project adds `run-checks`:
+
+```js
+pandamstyle({
+  // ...
+  agent: {
+    grants: ['consult', 'run-checks'],
+    checks: [
+      {
+        id: 'press',
+        kind: 'behavior',
+        command: ['node', 'checks/press.mjs'],
+        inputs: ['checks', 'index.html'],
+        timeoutMs: 20000,
+        env: ['HOME'],
+      },
+    ],
+    onCheckEvidence: ({ checkId, evidence, assessment }) => {},
+  },
+});
+```
+
+No shell reads `command`. The program runs in the project root as the user of the
+server, with `PATH` and the variables that `env` names. It is not a sandbox.
+`inputs` are the files and directories inside the project that the result depends
+on, in addition to the PandamStyle sources. `timeoutMs` is 30000 by default and
+120000 at most.
+
+The program writes one JSON object to the path in `PANDAMSTYLE_CHECK_REPORT`:
+
+```json
+{
+  "status": "completed",
+  "verdict": "pass",
+  "limitations": [],
+  "browser": { "product": "Chrome", "version": "1.2.3" }
+}
+```
+
+`browser` is `null` when the check used none. `screenshot` and
+`visual-comparison` need one. A `screenshot` check also writes its bytes to the
+path in `PANDAMSTYLE_CHECK_ARTIFACT`. An exit code without a report gives no
+verdict.
+
+The agent sends `rev` and `checkId`. The envelope is a `success` only for the
+verdict `pass`, which needs a completed report, exit code 0 and the same inputs,
+revision and environment before and after the run. The result has `status`,
+`reason`, `kind`, `verdict`, `freshness`, `exitCode`, `identities`, the sizes of
+the `outputs` and `next`. It has no output and no text of the tool: these go to
+`onCheckEvidence`, on the side of the project. A verdict covers its kind only.
+The [reasons and the process rules](../architecture/ag-09.2-declared-checks.md)
+are closed.
+
+An owner runs one check at a time. The deadline, a closed connection and the
+close of the server end the program and its children.
 
 ## Generated artifacts
 

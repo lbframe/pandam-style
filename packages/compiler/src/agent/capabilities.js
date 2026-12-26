@@ -24,6 +24,7 @@ export const GRANTS = Object.freeze([
   'load-config',
   'manage-session',
   'simulate',
+  'run-checks',
 ]);
 
 export const DENIAL_REASONS = Object.freeze([

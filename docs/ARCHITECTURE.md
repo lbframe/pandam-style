@@ -97,7 +97,8 @@ The accepted origins depend on the kind:
 - `dom`, `accessibility` and `behavior` accept a browser or an environment
   without one, such as an emulated DOM. With a null browser, the measurement
   covers the declared tools only and says nothing about a real browser. Read
-  `evidence.binding.environment.browser` to tell the two apart.
+  `evidence.binding.environment.browser` to tell the two apart. An agent reads
+  `identities.browser` in the result of `checks.run`.
 - `compilation` and `typecheck` usually have a null browser.
 
 The `@pandamstyle/compiler/agent` entry exposes
@@ -105,7 +106,7 @@ The `@pandamstyle/compiler/agent` entry exposes
 for an in-process host only. The host supplies project-declared IDs and kinds, a
 task-scoped authorization decision and an executor. A request selects an ID and
 exact revision. It cannot supply commands, arguments or capabilities. The
-compiler chooses no command and starts no process for a check. The host is
+collector chooses no command and starts no process. The host is
 responsible for constraining the executor, attesting the inputs actually used
 and keeping secrets out of retained output.
 
@@ -121,6 +122,9 @@ revision with retention enabled. An invalid revision has none and cannot be
 measured. The executor receives the immutable canonical files and transformed
 modules from that snapshot, not files read again from the disk. Its actual run
 observation must agree with observations before and after the check. The
+An executor that starts its browser with the check sets `browserFrom: 'run'`:
+the collector then takes the browser from the run observation alone, and
+compares every other identity as before. The
 collector binds the input digest to the check ID and snapshot ID and rechecks
 the Project Service after execution. Known mismatches invalidate the
 measurement and missing observations leave it unverified. When the first
@@ -153,8 +157,9 @@ has no reset: the host stops the work it started, then creates another
 collector. The accepted snapshot is not pinned meanwhile, and the session and
 other collectors stay usable.
 
-No real browser is qualified with this collector: its tests use fixture
-executors. Host adapters provide no default executor. The owner bridge, the CLI,
-the MCP projection and the operation registry do not expose the collector.
-Browser tooling remains a host integration need tracked in the
-[removal inventory](architecture/ag-13.1-surface-inventory.md).
+The operation registry does not expose the collector. It has `checks.run`, which
+the development servers of Vite and Rsbuild serve with the grant `run-checks`:
+an executor of the compiler starts a command that the project declares, and the
+agent gets a closed projection of the result. The whole evidence stays with the
+project. See [declared checks](architecture/ag-09.2-declared-checks.md). One Vite
+test runs such a check in a real browser. The Next adapters serve none.

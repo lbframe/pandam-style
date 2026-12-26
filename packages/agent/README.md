@@ -72,6 +72,21 @@ An owner gives its grants to every client. To keep them from an agent that
 writes pages, give that agent an MCP server without `--grant`. See the
 [reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#extending-the-design-system).
 
+## Application checks
+
+A Vite or Rsbuild development server that grants `run-checks` runs the checks that
+its project declares. An agent chooses an ID and never a command:
+
+```sh
+npx --no-install pandamstyle-agent checks.list --owner attach --input '{}'
+npx --no-install pandamstyle-agent checks.run --owner attach \
+  --rev session --input '{"checkId":"<from checks.list>"}'
+```
+
+Only the verdict `pass` is a `success`. `check` is another operation: the
+compiler's own validation. See
+[running a declared check](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#running-a-declared-check).
+
 ## Coverage audit
 
 Start with `audit.plan`, then select an owner explicitly. For `audit.read`,

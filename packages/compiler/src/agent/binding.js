@@ -14,6 +14,7 @@ import {
 } from '../project/candidate/manager.js';
 import { createCandidateWorkerJobs } from '../project/candidate/worker-jobs.js';
 import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
+import { createDeclaredChecks } from './application-checks/operations.js';
 import { capabilityDenial, mintCapability } from './capabilities.js';
 import { createContextStore } from './context/store.js';
 import { createDispatchCore } from './dispatch.js';
@@ -55,6 +56,8 @@ function checkHostBound(name, value, bound) {
  * `extend.apply`. It is host code, never a request field, and a binding without
  * it writes no source. `definitionFile` is the module that the host loads the
  * design system from, and the only file that an extension can edit.
+ * `checks` and `onCheckEvidence` are host configuration too: the checks that
+ * `checks.run` can start, and what receives their whole evidence (AG-09.2).
  */
 export async function createAgentBinding({
   session,
@@ -63,6 +66,8 @@ export async function createAgentBinding({
   candidateLimits,
   applySources,
   definitionFile,
+  checks,
+  onCheckEvidence,
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -100,6 +105,13 @@ export async function createAgentBinding({
     sources,
     definitionFile,
   });
+  const declaredChecks = createDeclaredChecks({
+    session,
+    rootDir: paths.rootDir,
+    key,
+    checks,
+    onEvidence: onCheckEvidence,
+  });
   const candidateScope = Object.freeze({
     revoked: key.revoked,
     createManager: (getJobs) =>
@@ -127,6 +139,7 @@ export async function createAgentBinding({
     kind: 'host',
     hooks,
     candidateScope,
+    declaredChecks,
     contextRetention: (identity) => contexts.bind(key, identity),
     bootstrapOf: () => bootstrap,
   });
@@ -158,7 +171,10 @@ export async function createAgentBinding({
       disposed = true;
       contexts.clear();
       extension.clear();
-      return hooks.disposeCandidateScope(candidateScope);
+      return Promise.all([
+        declaredChecks.close(),
+        hooks.disposeCandidateScope(candidateScope),
+      ]).then(() => undefined);
     },
     // AG-02.1: what the owner bridge needs from its own binding. The paths are
     // the session's canonical ones; `revoked()` is the capability state.
