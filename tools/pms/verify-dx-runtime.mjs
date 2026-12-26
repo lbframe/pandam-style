@@ -45,6 +45,7 @@ for (const args of [
     'packages/rsbuild/test/extend-apply.test.mjs',
     'packages/rsbuild/test/declared-checks.test.mjs',
     'packages/rsbuild/test/owner-kill.test.mjs',
+    'tools/agent/trials.test.mjs',
   ],
 ]) {
   const result = spawnSync(process.execPath, args, {

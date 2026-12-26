@@ -39,6 +39,12 @@ const FILTER = 'src/pandamstyle/filter.js';
 const DEFINITION = 'design.pandamstyle.config.mjs';
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const linux = { skip: process.platform !== 'linux', timeout: 120000 };
+// These four check a candidate, which needs the qualified Node.
+const CANDIDATES = ['extension', 'migration', 'recovery', 'repair'];
+const optionsOf = (workflow) =>
+  CANDIDATES.includes(workflow) && process.version !== 'v22.22.0'
+    ? { ...linux, skip: 'candidates run on Node 22.22.0 only' }
+    : linux;
 
 let root;
 let packages;
@@ -409,7 +415,7 @@ test('each workflow has one trial, with its guide and the packed entry point', a
 });
 
 const trial = ([workflow, { right, wrong, refusal }]) =>
-  test(`trial ${workflow}`, linux, async (t) => {
+  test(`trial ${workflow}`, optionsOf(workflow), async (t) => {
     const untouched = await open(t, workflow, 'none');
     for (const file of untouched.resources)
       await access(join(untouched.project, file));
