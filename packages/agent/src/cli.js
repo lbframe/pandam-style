@@ -23,11 +23,22 @@ export const EXIT_STATUS = Object.freeze({
   'limit-exceeded': 30,
 });
 
-function runStage(args, invocation, io) {
+/**
+ * Run one invocation in the second process, where project code may load. A
+ * caller whose stdin carries other messages passes `io.stdin: false`.
+ */
+export function runStage(args, invocation, io) {
   const stage = spawn(
     process.execPath,
     [fileURLToPath(new URL('./stage.js', import.meta.url)), ...args],
-    { stdio: ['inherit', 'ignore', 'ignore', 'ipc'] },
+    {
+      stdio: [
+        io.stdin === false ? 'ignore' : 'inherit',
+        'ignore',
+        'ignore',
+        'ipc',
+      ],
+    },
   );
   io.onStage(stage);
   return new Promise((resolve) => {

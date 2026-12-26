@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 131,
-    "retain": 90,
+    "total": 133,
+    "retain": 92,
     "retainByClass": {
-      "agent": 78,
+      "agent": 80,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -945,6 +945,26 @@
       "function": "Reports operation outcomes, bootstrap errors and transport failures to machine callers.",
       "workflow": "consume operation and failure results from a subprocess",
       "evidence": "agent-cli-test.js checks raw stdout, stderr and process exit"
+    },
+    {
+      "id": "CLI-pandamstyle-agent-mcp",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-agent-mcp` and its launch options",
+      "location": "packages/agent/bin/pandamstyle-agent-mcp.js; packages/agent/src/mcp/launch.js",
+      "function": "Starts a stdio MCP server whose project, owner mode and grants are fixed at launch.",
+      "workflow": "offer the registry operations to an MCP client",
+      "evidence": "agent-mcp-test.js covers refused launches, granted tools and hostile requests; package-qualification.js calls one tool from the installed archive"
+    },
+    {
+      "id": "OUT-pandamstyle-agent-mcp",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "MCP tools, envelope answers and closed stderr records of `pandamstyle-agent-mcp`",
+      "location": "packages/agent/src/mcp/server.js; packages/agent/src/mcp/discovery.js",
+      "function": "Describes the callable operations and returns the envelope of each call.",
+      "workflow": "list tools, call them and cancel a call",
+      "evidence": "agent-mcp-test.js compares one conformance table through the SDK, the CLI and MCP and checks every stdout byte"
     },
     {
       "id": "CLI-pms-build",

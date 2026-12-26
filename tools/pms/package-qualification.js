@@ -82,15 +82,23 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/agent'),
     slug: 'agent',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|bin\/pandamstyle-agent\.js|lib\/transport-fallback\.js|src\/(?:cli|invocation|run|stage)\.js|reference\/operations\.json)$/,
+      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|reference\/operations\.json)$/,
     requiredFiles: [
       'README.md',
       'bin/pandamstyle-agent.js',
+      'bin/pandamstyle-agent-mcp.js',
+      'bin/streams.js',
+      'lib/mcp-sdk.LICENSES.txt',
+      'lib/mcp-sdk.js',
       'lib/transport-fallback.js',
       'src/cli.js',
       'src/invocation.js',
       'src/run.js',
       'src/stage.js',
+      'src/mcp/call.js',
+      'src/mcp/discovery.js',
+      'src/mcp/launch.js',
+      'src/mcp/server.js',
       'reference/operations.json',
     ],
     exports: ['./package.json'],
@@ -481,6 +489,7 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
     assert.deepEqual(optionalDependencies, {});
     assert.deepEqual(manifest.bin, {
       'pandamstyle-agent': './bin/pandamstyle-agent.js',
+      'pandamstyle-agent-mcp': './bin/pandamstyle-agent-mcp.js',
     });
   } else if (name === '@pandamstyle/vite' || name === '@pandamstyle/rsbuild') {
     assert.equal(manifest.engines?.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
@@ -788,8 +797,20 @@ function assertInstalledArchives(consumerDir, packages, graph) {
 const BARE_COMMANDS = {
   'pms-build': { status: 2, output: /^usage: pms-build / },
   'pandamstyle-agent': { status: 20, output: /"outcome":"invalid-input"/ },
+  // Its input ends at once, which stops the server without an answer.
+  'pandamstyle-agent-mcp': { status: 0, output: /^$/ },
   'pandamstyle-next': { status: 1, output: /^PMS_UNSUPPORTED_FEATURE: / },
 };
+
+/** One MCP tool call through the installed server, on the given Node. */
+const mcpCallArgs = (consumerDir) => [
+  path.join(REPO, 'tools/pms/mcp-packed-call.mjs'),
+  path.join(
+    consumerDir,
+    'node_modules/@pandamstyle/agent/bin/pandamstyle-agent-mcp.js',
+  ),
+  consumerDir,
+];
 
 /** Imports every installed module export and starts every installed command. */
 function assertEntryPointsRun(consumerDir, manifests) {
@@ -2216,6 +2237,9 @@ function nodeRuntimeMatrix(consumerDir, minimumNodePath, commandLog) {
       ],
       { cwd: consumerDir },
     );
+    const mcp = requireSuccess(runtime.binary, mcpCallArgs(consumerDir), {
+      cwd: consumerDir,
+    });
     matrix.push({
       label: runtime.label,
       node: version,
@@ -2230,6 +2254,7 @@ function nodeRuntimeMatrix(consumerDir, minimumNodePath, commandLog) {
       cliBuildElapsedMs: Number((performance.now() - cliStart).toFixed(3)),
       smoke: JSON.parse(smoke.stdout.trim().split('\n').at(-1)),
       cliOutput: cli.stdout.trim().split('\n').at(-1),
+      mcpToolCall: JSON.parse(mcp.stdout),
     });
     commandLog.push({
       name: `external-runtime-${runtime.label}`,
@@ -2287,6 +2312,7 @@ function runExperimentalNodeChecks(consumerDir, commandLog) {
           './pandamstyle.config.mjs',
         ],
       ],
+      ['mcp-tool-call', mcpCallArgs(consumerDir)],
       ['vite-dev-production', ['vite-package-smoke.mjs']],
       ['rsbuild-dev-production', ['rsbuild-package-consumer.mjs']],
     ]) {
@@ -2308,7 +2334,7 @@ function runExperimentalNodeChecks(consumerDir, commandLog) {
   }
   report.pass =
     report.install === 'passed' &&
-    report.checks.length === 4 &&
+    report.checks.length === 5 &&
     report.checks.every((check) => check.pass);
   return report;
 }

@@ -7,19 +7,9 @@
  */
 
 import fallback from '../lib/transport-fallback.js';
+import { logRecord, parseEnvelope, takeStreams, writeLine } from './streams.js';
 
-const stdout = process.stdout;
-const stderr = process.stderr;
-const writeStdout = stdout.write.bind(stdout);
-const writeStderr = stderr.write.bind(stderr);
-for (const stream of [stdout, stderr]) {
-  stream.write = (_chunk, encoding, callback) => {
-    const done = typeof encoding === 'function' ? encoding : callback;
-    if (typeof done === 'function') queueMicrotask(done);
-    return true;
-  };
-  stream.on('error', () => {});
-}
+const writers = takeStreams(process.stdout, process.stderr);
 
 const controller = new AbortController();
 let stage;
@@ -53,36 +43,19 @@ function log(event) {
   else truncated = true;
 }
 
-function write(send, line) {
-  return new Promise((resolve) => {
-    try {
-      send(line + '\n', (error) => resolve(error == null));
-    } catch {
-      resolve(false);
-    }
-  });
-}
-
 let writeResult;
 let outputStatus = 26;
 let statuses;
 function envelope(line) {
-  if (writeResult != null || typeof line !== 'string' || /[\r\n]/.test(line))
-    return false;
-  let value;
-  try {
-    value = JSON.parse(line);
-  } catch {
-    return false;
-  }
-  if (value == null || typeof value !== 'object' || Array.isArray(value))
-    return false;
+  if (writeResult != null) return false;
+  const value = parseEnvelope(line);
+  if (value == null) return false;
   outputStatus =
     typeof value.outcome === 'string' &&
     Object.hasOwn(statuses ?? {}, value.outcome)
       ? statuses[value.outcome]
       : 29;
-  writeResult = write(writeStdout, line);
+  writeResult = writeLine(writers.stdout, line);
   return true;
 }
 
@@ -122,18 +95,7 @@ async function main() {
   }
   if (truncated) events[7] = 'log-truncated';
   for (const event of events)
-    await write(
-      writeStderr,
-      JSON.stringify({
-        log: 'pandamstyle-agent',
-        v: 1,
-        event,
-        errorClass: 'Error',
-        code: null,
-        frames: [],
-        framesDropped: 0,
-      }),
-    );
+    await writeLine(writers.stderr, logRecord('pandamstyle-agent', event));
   process.exit(outputStatus);
 }
 

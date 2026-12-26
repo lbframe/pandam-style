@@ -13,6 +13,11 @@ const { traverse, types } = require('@babel/core');
 const { parseModuleImports } = require('../../../../tools/pms/module-imports');
 
 const BIN = 'bin/pandamstyle-agent.js';
+const MCP_BIN = 'bin/pandamstyle-agent-mcp.js';
+const MCP_LAUNCH = 'src/mcp/launch.js';
+const MCP_SDK = 'lib/mcp-sdk.js';
+const MCP_ARGV = 'MCP launch options must come from the original argv';
+const MCP_CALL = 'an MCP operation name must follow the option terminator';
 const STAGE = 'src/stage.js';
 const LAUNCHER = 'src/cli.js';
 const INVOCATION = 'src/invocation.js';
@@ -24,6 +29,11 @@ const STAGE_PATH = parseExpression(
   {
     sourceType: 'module',
   },
+);
+const MCP_CALL_ARGS = parseExpression("[...args, '--', operation]");
+// Stage 2 never inherits an output, and it inherits stdin only from the CLI.
+const STAGE_STDIO = parseExpression(
+  "[io.stdin === false ? 'ignore' : 'inherit', 'ignore', 'ignore', 'ipc']",
 );
 const FORBIDDEN_BUILTINS = new Set([
   'console',
@@ -607,7 +617,27 @@ function assertPositionalFrame(ast) {
   assert(proved, label);
 }
 
+// The bundled MCP SDK is third-party text. It may load no module but the
+// process object, so it holds no socket, file or process launcher.
+const checkedBundles = new Set();
+function assertMcpBundle(source) {
+  if (checkedBundles.has(source)) return;
+  assert.deepEqual(
+    parseModuleImports(source, MCP_SDK).map(({ specifier }) => specifier),
+    ['node:process'],
+    MCP_SDK + ': unexpected import',
+  );
+  checkedBundles.add(source);
+}
+
+/** The call `serve(process.argv.slice(2), { stdin: process.stdin, ... })`. */
+function serveCall(path) {
+  const call = path.findParent((parent) => parent.isCallExpression());
+  return call?.node.callee.name === 'serve' ? call : null;
+}
+
 function assertAgentTransport(sources) {
+  const mcp = { argv: 0, stdin: 0, calls: 0 };
   const childProcessImports = [];
   const launches = [];
   const mutedStreams = [];
@@ -615,6 +645,10 @@ function assertAgentTransport(sources) {
   const launcherEntries = [];
   const runnerEntries = [];
   for (const [file, source] of Object.entries(sources)) {
+    if (file === MCP_SDK) {
+      assertMcpBundle(source);
+      continue;
+    }
     const ast = parse(source, { sourceType: 'module', sourceFilename: file });
     if (file === INVOCATION) assertPositionalFrame(ast);
     const checkImport = (specifier, kind) => {
@@ -735,9 +769,8 @@ function assertAgentTransport(sources) {
             !computed && (key?.name ?? key?.value) === 'stdio',
             file + ': expected stdio',
           );
-          assert.deepEqual(
-            stdio?.elements?.map((element) => element?.value),
-            ['inherit', 'ignore', 'ignore', 'ipc'],
+          assert(
+            types.isNodesEquivalent(stdio, STAGE_STDIO),
             file + ': stage stdio',
           );
           launches.push(call);
@@ -745,6 +778,18 @@ function assertAgentTransport(sources) {
       },
       ReferencedIdentifier(path) {
         const { node, parentPath, scope } = path;
+        if (node.name === 'parseInvocation' && file !== LAUNCHER) {
+          assert(
+            file === MCP_LAUNCH &&
+              parentPath.isCallExpression() &&
+              types.isNodesEquivalent(
+                parentPath.node.arguments[0],
+                MCP_CALL_ARGS,
+              ),
+            MCP_CALL,
+          );
+          mcp.calls += 1;
+        }
         const member = memberName(parentPath.node);
         if (node.name === 'Array' && !scope.getBinding('Array'))
           assertArrayUse(path);
@@ -767,13 +812,35 @@ function assertAgentTransport(sources) {
             member !== 'getBuiltinModule',
           file + ': indirect process access',
         );
-        if (member === 'argv') {
+        if (member === 'argv' && file === MCP_BIN) {
+          const slice = parentPath.parentPath.parentPath;
+          assert(
+            types.isNodesEquivalent(
+              slice.node,
+              parseExpression('process.argv.slice(2)'),
+            ) && serveCall(slice)?.node.arguments[0] === slice.node,
+            MCP_ARGV,
+          );
+          mcp.argv += 1;
+        } else if (member === 'argv') {
           assert(file === BIN && !scope.getBinding('process'), ARGV);
           assertArgvSource(parentPath);
           argvSources.push(parentPath.node);
         }
-        assert(member !== 'stdin', file + ': unbounded stdin access');
-        if (file === BIN || !['stdout', 'stderr'].includes(member)) return;
+        if (member === 'stdin' && file === MCP_BIN) {
+          const options = serveCall(parentPath)?.get('arguments.1');
+          assert(
+            options != null &&
+              objectField(options, 'stdin')?.node === parentPath.node,
+            file + ': stdin outside the MCP transport',
+          );
+          mcp.stdin += 1;
+        } else assert(member !== 'stdin', file + ': unbounded stdin access');
+        if (
+          [BIN, MCP_BIN].includes(file) ||
+          !['stdout', 'stderr'].includes(member)
+        )
+          return;
         const writer = parentPath.parentPath;
         const assignment = writer.parentPath.node;
         assert(
@@ -789,6 +856,9 @@ function assertAgentTransport(sources) {
       },
     });
   }
+  assert.equal(mcp.argv, 1, MCP_ARGV);
+  assert.equal(mcp.stdin, 1, MCP_BIN + ': one MCP input');
+  assert.equal(mcp.calls, 1, MCP_CALL);
   assert.equal(childProcessImports.length, 1, 'one child_process import');
   assert.equal(launches.length, 1, 'one stage spawn');
   assert.equal(argvSources.length, 1, ARGV);
