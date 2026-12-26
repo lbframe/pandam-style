@@ -177,8 +177,8 @@ async function open(
       }
     },
     // One change is one revision and one publication, also some time later.
-    async settled() {
-      await delay(800);
+    async settled(quiet = 800) {
+      await delay(quiet);
       assert.equal(project.revisions().length, 1);
       assert.equal(project.publications(), 2);
     },
@@ -188,6 +188,8 @@ async function open(
   return project;
 }
 
+// Longer than the time that the adapter gives an event to come.
+const PAST_GRACE = 1500;
 const VALUES = { ink: '#123456', alt: '#00ff00', far: '#0000ff' };
 
 // A served rule, not only the declaration of the token.
@@ -269,7 +271,7 @@ for (const name of ['created', 'moved', 'changed'])
     });
     await servesPresentFiles(project, CASES[name]);
     project.hold.release();
-    await project.settled();
+    await project.settled(PAST_GRACE);
     assert.deepEqual(project.events, []);
   });
 
@@ -343,7 +345,7 @@ test('a change that the watcher tells during the scan keeps its own path', async
   await project.server.transformRequest('/src/m.js').catch(() => {});
   await project.until(() => project.publications() > 1, 'the publication');
   project.hold.release();
-  await project.settled();
+  await project.settled(PAST_GRACE);
   const [{ mode, renamed }] = project.revisions();
   assert.equal(mode, 'watcher');
   assert.deepEqual(renamed, [{ from: 'src/a.js', to: 'src/m.js' }]);
@@ -413,5 +415,32 @@ test('a definition that the watcher tells during the scan is taken once', async 
   await project.until(() => project.publications() > 1, 'the publication');
   assert.deepEqual(project.events, ['change ds.js']);
   project.hold.release();
+  await project.settled(PAST_GRACE);
+});
+
+test('a move that the watcher tells late is still one rename', async (t) => {
+  const project = await open(t, { name: 'stat', at: 'ds.js' });
+  await project.until(
+    () =>
+      project.server.watcher.getWatched()[project.file('src')]?.length === 2,
+    'the scan of src',
+  );
+  await delay(50);
+  // The watcher reads both of these for the move. Their events come together.
+  const late = [
+    holdBack('readdir', project.file('src'), 'before'),
+    holdBack('stat', project.file('src/a.js'), 'before'),
+  ];
+  const release = () => late.forEach((hold) => hold.release());
+  t.after(release);
+  await fsp.rename(project.file('src/a.js'), project.file('src/m.js'));
+  project.hold.release();
+  await delay(400);
+  assert.deepEqual(project.events, []);
+  release();
+  await project.until(() => project.publications() > 1, 'the publication');
   await project.settled();
+  assert.deepEqual(project.revisions()[0].renamed, [
+    { from: 'src/a.js', to: 'src/m.js' },
+  ]);
 });

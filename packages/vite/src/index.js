@@ -53,6 +53,10 @@ const UNSCANNED_DIRECTORIES = new Set([
 // A declared check reads the accepted publication of the current revision only.
 const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
 
+// How long a difference on the disk can wait for its event. The watcher holds an
+// `unlink` back for 100 ms by itself.
+const EVENT_GRACE_MS = 1000;
+
 function agentGrants(option) {
   if (option === undefined) return ['consult'];
   if (option === false) return null;
@@ -945,30 +949,31 @@ export function pandamstyle(options = {}) {
       if (known.files.get(file) !== stamp) files.add(file);
     for (const file of known.files.keys())
       if (!present.files.has(file)) files.add(file);
-    // The watcher did tell these: their own refresh takes them, in its order.
-    for (const file of files) {
-      const relative = path.relative(root, file).split(path.sep).join('/');
-      if (
-        pendingAdded.has(relative) ||
-        pendingRemoved.has(relative) ||
-        record.openEvents.has(relative)
-      )
-        files.delete(file);
-    }
+    const named = [...files].map((file) =>
+      path.relative(root, file).split(path.sep).join('/'),
+    );
+    const definition =
+      present.definition !== known.definition &&
+      !record.openEvents.has(DEFINITION_EVENT);
     return {
       present,
       files,
-      definition:
-        present.definition !== known.definition &&
-        !record.openEvents.has(DEFINITION_EVENT),
+      definition,
+      // The refresh of an open event takes its file.
+      lost: definition || named.some((file) => !record.openEvents.has(file)),
+      // The other half of a move can still be on its way.
+      told: named.some(
+        (file) => pendingAdded.has(file) || pendingRemoved.has(file),
+      ),
     };
   }
 
   // The caller holds the queue. Gives whether the session took anything.
   async function takeChangesWithoutEvent(record) {
     if (record.firstScan == null) return false;
-    const { present, files, definition } = changesWithoutEvent(record);
-    if (files.size === 0 && !definition) return false;
+    const { present, files, definition, lost, told } =
+      changesWithoutEvent(record);
+    if (!lost || told) return false;
     try {
       if (files.size > 0) {
         eventsReceived(
@@ -1030,13 +1035,14 @@ export function pandamstyle(options = {}) {
   ];
 
   // Asks the watcher, not the disk, until its scan has ended. Then compares
-  // the disk once, and again only while a new path is not watched yet.
+  // the disk once, and again only while a difference or a new path is open.
   function followFirstScan(record, waiting) {
     let wait = 20;
+    let differs = null;
     const next = () => {
       record.scanTimer = setTimeout(() => void step().catch(next), wait);
       record.scanTimer.unref();
-      wait = Math.min(wait * 1.5, 1000);
+      wait = Math.min(wait * 1.5, 100);
     };
     const step = async () => {
       if (record !== owner || record.closeRequested) return;
@@ -1044,19 +1050,25 @@ export function pandamstyle(options = {}) {
         if (awaitsWatcher(waiting.at(-1))) return next();
         waiting.pop();
       }
-      const { present, files, definition } = changesWithoutEvent(record);
-      // The watcher can have listed a directory before a file came, and have
-      // started to watch it after.
-      waiting = scannedPaths(present).filter(awaitsWatcher);
-      if (waiting.length > 0) server.watcher.add(waiting.map(watcherPath));
-      if (files.size > 0 || definition) {
+      const { present, lost, told } = changesWithoutEvent(record);
+      if (lost) {
         // An event on its way keeps its own path, with the rename pairing.
-        await new Promise((resolve) => setTimeout(resolve, 100));
-        await settlePendingFilesystemChanges();
-        await enqueue(() => takeChangesWithoutEvent(record));
+        differs ??= performance.now();
+        if (!told && performance.now() - differs >= EVENT_GRACE_MS)
+          await enqueue(() => takeChangesWithoutEvent(record));
+        return next();
       }
-      if (waiting.length > 0) next();
-      else record.firstScan = null;
+      differs = null;
+      waiting = scannedPaths(present).filter(awaitsWatcher);
+      if (waiting.length === 0) {
+        record.firstScan = null;
+        return;
+      }
+      // The watcher can have listed a directory before a file came, and have
+      // started to watch it after. A path added here gives no event of its own,
+      // so the session has it first.
+      server.watcher.add(waiting.map(watcherPath));
+      next();
     };
     next();
   }

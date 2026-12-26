@@ -104,7 +104,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: vite-owner-bridge
-        sha256: c05daab65a11d991478f0c75d07fd0844f0090223faf79e5137f9bfb5fb3a137
+        sha256: 84d1b1eb05b524303b90adf729339739ad06d6da7347f3f62ba0ff87501e2803
     - id: compiler-api-dev-owner-watcher-traces
       key: requirement.compiler-api-dev-owner-watcher-traces
       value: implemented
