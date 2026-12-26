@@ -34,7 +34,10 @@ const MAX_MESSAGE_BYTES = 8 * MAX_REQUEST_BYTES;
 export async function serve(args, { stdin, write, stop, log }) {
   const settings = parseLaunch(args);
   if (settings == null) return false;
-  const tools = await loadMcpTools(settings.projectDir, settings.grants);
+  const tools = await loadMcpTools(settings.projectDir, settings.grants, {
+    owner: settings.owner,
+    check: settings.values.check,
+  });
   const call = createCaller({ settings, tools, log });
   const closing = new AbortController();
   const calls = new Set();

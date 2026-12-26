@@ -97,9 +97,12 @@ or MCP request changes them.
 
 **Tools.** Names, descriptions, input schemas and effects come from
 `protocol.operations`. The list holds the implemented operations that the launch
-grants allow. It never holds `session.open`, whose input names a configuration.
-A call to an operation outside the list gets the SDK's refusal: `planned`,
-`missing-grant` or `unknown-operation`. The server contacts no owner for it.
+grants and the owner mode allow. With `none`, it holds no operation bound to a
+session. With `standalone`, it leaves out the operations that need a validated
+revision, except the audit steps when the launch has `--check`. It never holds
+`session.open`, whose input names a configuration. A call to an operation outside
+the list gets the refusal of an SDK without an owner: `planned`, `missing-grant`,
+`unknown-operation` or `owner-absent`. The server contacts no owner for it.
 
 **Calls.** `arguments` is the operation input. `_meta` accepts the frame fields
 `pandamstyle/requestId`, `pandamstyle/view` and `pandamstyle/maxResponseBytes`;

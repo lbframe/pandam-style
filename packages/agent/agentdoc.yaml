@@ -41,7 +41,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: agent-mcp-server
-        sha256: 4aca53d46b450adf502646f712f7ee234f08c37545b733fc6a4c782f06a24afa
+        sha256: e7c8fb669ad3e3f2d06c19380aabccfc170095b461e0a690c8b9c6fd4a90cd01
   context:
     docs:
       - packages/agent/README.md

@@ -420,9 +420,31 @@ test('the pinned client negotiates a version, lists the granted tools and calls 
   const audit = ['--grant', 'materialize-audit'];
   expect(await offeredBy([])).toEqual(implemented([]));
   expect(await offeredBy(audit)).toEqual(implemented(['materialize-audit']));
-  expect(
-    await offeredBy([...STANDALONE('pandamstyle.config.js'), ...audit]),
-  ).toEqual(implemented(['materialize-audit']));
+
+  // A tool that the owner mode can never serve is not listed.
+  expect(await offeredBy(['--owner', 'none'])).toEqual([
+    'protocol.operations',
+    'discover',
+    'session.attach',
+    'audit.plan',
+    'install.plan',
+  ]);
+  const standalone = [...STANDALONE('pandamstyle.config.js'), ...audit];
+  const needValidation = [
+    'diagnostics.compare',
+    'diagnostics.affected',
+    'query.usages',
+    'impact',
+    'css.capabilities',
+    'repair.propose',
+  ];
+  const checked = implemented(['materialize-audit']).filter(
+    (name) => !needValidation.includes(name),
+  );
+  expect(await offeredBy([...standalone, '--check'])).toEqual(checked);
+  expect(await offeredBy(standalone)).toEqual(
+    checked.filter((name) => !/^audit\.(?!plan$)/.test(name)),
+  );
 
   for (const [requested, agreed] of [
     ['2024-11-05', '2024-11-05'],

@@ -108,8 +108,9 @@ defines its launch options, answers, logs and limits.
 
 The launch options fix the project, the owner mode and the grants. No request
 changes them. The default is `--owner attach` with the `consult` grant, which
-needs a live owner for the operations bound to a session. Each tool answers with
-the envelope that the CLI prints for the same request.
+needs a live owner for the operations bound to a session. The tool list holds
+only the operations that these options can serve. Each tool answers with the
+envelope that the CLI prints for the same request.
 
 `lib/mcp-sdk.js` bundles `@modelcontextprotocol/sdk` 1.32.2 and the packages it
 loads, at the versions of this repository's `yarn.lock`. Their licences are in

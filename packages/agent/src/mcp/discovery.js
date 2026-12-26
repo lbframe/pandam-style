@@ -7,6 +7,7 @@
 
 import {
   AGENT_PROTOCOL_VERSION,
+  AUDIT_STEPS,
   createWorkspaceBinding,
 } from '@pandamstyle/compiler/agent/client';
 
@@ -59,21 +60,39 @@ function describeTool(operation) {
 }
 
 /**
+ * Whether the owner mode of a server can ever serve this operation. A
+ * standalone session lasts one call, so its revision is validated only when
+ * `--check` does it, before an audit step.
+ */
+const isReachable = ({ name, requires, preconditions }, { owner, check }) =>
+  requires.binding !== 'session' ||
+  owner === 'attach' ||
+  (owner === 'standalone' &&
+    (preconditions.every(({ id }) => id !== 'revision-validated') ||
+      (check && AUDIT_STEPS.includes(name))));
+
+/**
  * Whether a server that holds `grants` may offer this operation. A planned
  * operation is not offered. Neither is one that executes a configuration named
  * by its caller: only a launch option names a configuration.
  */
-const isOffered = ({ status, requires, effects }, grants) =>
-  status === 'implemented' &&
-  (requires.grant == null || grants.includes(requires.grant)) &&
-  !effects.some(({ kind }) => kind === 'executes-config');
+const isOffered = (operation, grants, mode) =>
+  operation.status === 'implemented' &&
+  (operation.requires.grant == null ||
+    grants.includes(operation.requires.grant)) &&
+  !operation.effects.some(({ kind }) => kind === 'executes-config') &&
+  isReachable(operation, mode);
 
 /**
  * Project tool definitions from a fresh local SDK binding. Nothing attaches
  * this binding, so owner answers and project content cannot shape the list.
  * The schema describes operation input. Frame fields travel in `_meta`.
  */
-export async function loadMcpTools(projectDir, grants) {
+export async function loadMcpTools(
+  projectDir,
+  grants,
+  { owner = 'attach', check = false } = {},
+) {
   const binding = createWorkspaceBinding({ projectDir });
   try {
     const tools = [];
@@ -88,7 +107,8 @@ export async function loadMcpTools(projectDir, grants) {
       if (response.outcome !== 'success' || response.withheld.length !== 0)
         throw new Error('The local operation catalog is incomplete.');
       for (const operation of response.result.page.records)
-        if (isOffered(operation, grants)) tools.push(describeTool(operation));
+        if (isOffered(operation, grants, { owner, check }))
+          tools.push(describeTool(operation));
       if (!response.page.truncated) return tools;
       const { nextOffset, offset, limit } = response.page;
       if (nextOffset <= offset)

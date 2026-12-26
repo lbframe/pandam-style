@@ -77,7 +77,7 @@ reviewedOverrides:
       - path: packages/agent/src/run.js
         sha256: c44b5abdb4d4bf65e92e7ca4dd1ac64e0bf41cbd2e299c7ea728bd9afcccc257
       - path: packages/agent/src/mcp/discovery.js
-        sha256: 59e159c455645c7a8e4986edd49f480dd7e0e6ce676372ca14f0761b638aafb4
+        sha256: ab4e15dcf62a87c9fa2ea74a9bf23f317df637c695449490032b2e2377d52631
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.install-vite-workflow
@@ -93,7 +93,7 @@ reviewedOverrides:
       - path: packages/agent/src/run.js
         sha256: c44b5abdb4d4bf65e92e7ca4dd1ac64e0bf41cbd2e299c7ea728bd9afcccc257
       - path: packages/agent/src/mcp/discovery.js
-        sha256: 59e159c455645c7a8e4986edd49f480dd7e0e6ce676372ca14f0761b638aafb4
+        sha256: ab4e15dcf62a87c9fa2ea74a9bf23f317df637c695449490032b2e2377d52631
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.migration-batch-preflight
@@ -2662,9 +2662,9 @@ reviewedOverrides:
       - path: packages/agent/src/mcp/call.js
         sha256: 6fc64a72def231faeb5905f474272bb3a431e3956a56d36ff2c41bcbfa02bba4
       - path: packages/agent/src/mcp/server.js
-        sha256: 8baa81bbf3e561ada8660f3172ad07c22508bc9ccb60df8925d5e028462fe39b
+        sha256: 64ef3e73d639921ffecea126c08940aecd0dcdf319c83e7056d8a89109f03504
       - path: packages/agent/src/mcp/discovery.js
-        sha256: 59e159c455645c7a8e4986edd49f480dd7e0e6ce676372ca14f0761b638aafb4
+        sha256: ab4e15dcf62a87c9fa2ea74a9bf23f317df637c695449490032b2e2377d52631
       - path: packages/agent/package.json
         sha256: 6bb02656abf773cbe5a1373f451b74d0068361f2fccba0beb4fd2f0e5ede9e1a
       - path: packages/agent/bundle/mcp-sdk.js
