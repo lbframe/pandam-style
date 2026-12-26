@@ -5007,6 +5007,21 @@ export function createProjectSession(config, isolatedInputs) {
       );
     },
 
+    /** Every local module that `files` import, directly or not. */
+    _importedBy(files) {
+      const reached = new Set();
+      const pending = [...files];
+      while (pending.length > 0) {
+        const node = state.coverageGraph.nodes.get(pending.pop());
+        for (const { resolved } of node?.edges ?? []) {
+          if (resolved == null || reached.has(resolved)) continue;
+          reached.add(resolved);
+          pending.push(resolved);
+        }
+      }
+      return reached;
+    },
+
     /** File facts joined to this revision's analysis, without reading source. */
     _contextImportFacts(pageFiles) {
       const active = state.active;

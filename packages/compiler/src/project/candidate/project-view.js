@@ -109,8 +109,14 @@ export function createCandidateProjectView(base, changes, io) {
     pending.delete(name);
     return overlay.has(name) ? overlay.get(name) : reads.readSource(name);
   });
+  // The text of one path before and after the changes. Null means no file.
+  const versions = (name) => ({
+    before: Object.hasOwn(base.sources, name) ? reads.readSource(name) : null,
+    after: overlay.has(name) ? overlay.get(name) : reads.readSource(name),
+  });
   return {
     readSource,
+    versions,
     fs: {
       existsSync: checked((file) => fact(relative(file)).kind !== 'absent'),
       statSync: checked((file) => kindOf(present(file).kind)),

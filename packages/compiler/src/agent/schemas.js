@@ -46,6 +46,7 @@ export const RECORD_LISTS = Object.freeze([
   'usage-sites',
   'shared-definition-impact',
   'css-capabilities',
+  'repairs',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);

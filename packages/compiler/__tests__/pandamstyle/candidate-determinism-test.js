@@ -268,7 +268,12 @@ async function checkCandidates(
         payload,
         receipt,
         // Exact values, which no response serves.
-        held: { baseDigest, inputDigest, artifacts },
+        held: {
+          baseDigest,
+          inputDigest,
+          evidenceDigest: record.evidenceDigest,
+          artifacts,
+        },
         sessionId,
         projectId,
       });
@@ -384,7 +389,7 @@ function expectPortable(results) {
       ...held.artifacts.map(({ sha256: digest }) => digest),
       receipt.changeHash,
       receipt.compilerDigest,
-      receipt.evidenceDigest,
+      held.evidenceDigest,
       held.inputDigest,
       receipt.payloadDigest,
     ]) {
@@ -408,6 +413,7 @@ function expectPortable(results) {
     ).toEqual([]);
   }
   for (const receipt of receipts) {
+    expect(receipt.evidenceDigest).toBeNull();
     expect(receipt.compilerDigest).toBe(receipts[0].compilerDigest);
     expect(receipt.changeHash).toBe(receipts[0].changeHash);
     expect(receipt.payloadDigest).toBe(receipts[0].payloadDigest);

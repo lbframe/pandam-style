@@ -1455,6 +1455,14 @@ export function createProjectSession(config) {
       const requestedRevision = snapshotRevision(expected);
       return enqueue(() => candidateBase(requestedRevision));
     },
+    // One owner step gives the diagnostics and the base of the same revision.
+    // It allocates no candidate and starts no worker.
+    repairInputs: (expected, options, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireValidated(expected, 'repair');
+        const base = candidateBase(expected);
+        return { document: currentDocument(options.candidateLimit), base };
+      }),
     // Keep the checked source transaction in one owner step. The callback
     // owns the storage lease and can capture the base without re-enqueueing.
     candidateApplyStep: (operation) => enqueue(() => operation(candidateBase)),

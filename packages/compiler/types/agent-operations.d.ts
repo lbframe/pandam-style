@@ -287,7 +287,8 @@ export type ProtocolOperationsOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -592,7 +593,8 @@ export type CheckOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -842,7 +844,8 @@ export type DiagnosticsCandidatesOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1098,7 +1101,8 @@ export type DiagnosticsCompareOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1343,7 +1347,8 @@ export type DiagnosticsAffectedOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -1968,7 +1973,8 @@ export type QueryOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2286,7 +2292,8 @@ export type QueryUsagesOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2571,7 +2578,8 @@ export type DescribeOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -2899,7 +2907,8 @@ export type ContextOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -3345,7 +3354,8 @@ export type ImpactOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -3602,7 +3612,8 @@ export type CssCapabilitiesOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -3814,7 +3825,7 @@ export type CssCapabilitiesOutput = {
   readonly compatDataVersion: string;
 };
 
-/** `repair.propose` (planned, AG-07.2 #24). */
+/** `repair.propose` (implemented, AG-07.2 #24). */
 export type RepairProposeInput = {
   readonly rev: {
     readonly projectId: string;
@@ -3822,12 +3833,19 @@ export type RepairProposeInput = {
     readonly revisionId: number;
   };
   readonly diagnostics: readonly number[];
+  readonly scope?: readonly string[];
   readonly page?: {
     readonly offset: number;
     readonly limit: number;
   };
 };
 export type RepairProposeOutput = {
+  readonly totals: {
+    readonly proposed: number;
+    readonly ambiguous: number;
+    readonly unsupported: number;
+    readonly consequence: number;
+  };
   readonly page: {
     readonly kind: 'pandamstyle-agent-page';
     readonly list:
@@ -3844,7 +3862,8 @@ export type RepairProposeOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -4048,6 +4067,72 @@ export type RepairProposeOutput = {
       readonly sha256: string;
     }>;
   };
+};
+
+/** `repair.simulate` (implemented, AG-07.2 #24). */
+export type RepairSimulateInput = {
+  readonly rev: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  };
+  readonly selection: {
+    readonly diagnostic: number;
+    readonly alternativeId: string;
+  };
+  readonly changeHash: string;
+  readonly scope?: readonly string[];
+};
+export type RepairSimulateOutput = {
+  readonly proposalId: string | null;
+  readonly selection: {
+    readonly diagnostic: number;
+    readonly alternativeId: string;
+  };
+  readonly changeHash: string;
+  readonly target: {
+    readonly id: string;
+    readonly site: string;
+  } | null;
+  readonly verdict: {
+    readonly ok: boolean;
+    readonly complete: boolean;
+  } | null;
+  readonly effects: {
+    readonly target: {
+      readonly state: 'resolved' | 'unknown' | 'persisting' | 'superseded';
+      readonly evidence: string;
+    };
+    readonly other: {
+      readonly resolved: number;
+      readonly unknown: number;
+      readonly persisting: number;
+      readonly superseded: number;
+    } | null;
+    readonly revealedOrIntroduced: {
+      readonly total: number;
+      readonly entries: ReadonlyArray<{
+        readonly code: string;
+        readonly continuity: 'unknown' | 'unmatched';
+        readonly cause: {
+          readonly class: string | null;
+          readonly confidence: string;
+          readonly alternatives: readonly string[];
+        };
+      }>;
+    } | null;
+  } | null;
+  readonly attempt: {
+    readonly continuity: string;
+    readonly recorded: boolean;
+  } | null;
+  readonly decision: 'caller';
+  readonly equivalence: 'none';
+  readonly notEstablished: readonly string[];
+  readonly unreleasedCandidate: string | null;
+  readonly next: ReadonlyArray<{
+    readonly step: string;
+  }>;
 };
 
 /** `repair.apply` (planned, AG-07.3 #25). */
@@ -4407,6 +4492,7 @@ export type AuditPlanOutput = {
         | 'records-candidate-result'
         | 'stops-candidate-worker'
         | 'discards-candidate'
+        | 'stores-proposal'
         | 'records-validation-verdict'
         | 'binds-client'
         | 'revokes-publication-tickets'
@@ -4599,7 +4685,8 @@ export type AuditComputeOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -4912,7 +4999,8 @@ export type MigrationPlanOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -5164,7 +5252,8 @@ export type MeasurementCollectOutput = {
       | 'context'
       | 'usage-sites'
       | 'shared-definition-impact'
-      | 'css-capabilities';
+      | 'css-capabilities'
+      | 'repairs';
     readonly offset: number;
     readonly records: readonly AgentRecord[];
     readonly total: number;
@@ -5393,6 +5482,7 @@ export interface OperationInputs {
   readonly impact: ImpactInput;
   readonly 'css.capabilities': CssCapabilitiesInput;
   readonly 'repair.propose': RepairProposeInput;
+  readonly 'repair.simulate': RepairSimulateInput;
   readonly 'repair.apply': RepairApplyInput;
   readonly 'extend.request': ExtendRequestInput;
   readonly 'extend.propose': ExtendProposeInput;
@@ -5434,6 +5524,8 @@ export interface OperationResults {
   readonly context: ContextOutput;
   readonly impact: ImpactOutput;
   readonly 'css.capabilities': CssCapabilitiesOutput;
+  readonly 'repair.propose': RepairProposeOutput;
+  readonly 'repair.simulate': RepairSimulateOutput;
   readonly 'extend.request': ExtendRequestOutput;
   readonly 'extend.propose': ExtendProposeOutput;
   readonly 'session.open': SessionOpenOutput;
@@ -5486,6 +5578,7 @@ export type AgentEnvelopeFrame = {
     | 'impact'
     | 'css.capabilities'
     | 'repair.propose'
+    | 'repair.simulate'
     | 'repair.apply'
     | 'extend.request'
     | 'extend.propose'
@@ -6195,6 +6288,23 @@ export type AgentEnvelopeFrame = {
                 };
               };
           readonly page: {
+            readonly offset: number;
+            readonly limit: number;
+          };
+        };
+      }
+    | {
+        readonly operation: 'repair.propose';
+        readonly view: 'compact' | 'detail';
+        readonly input: {
+          readonly rev: {
+            readonly projectId: string;
+            readonly sessionId: string;
+            readonly revisionId: number;
+          };
+          readonly diagnostics: readonly number[];
+          readonly scope?: readonly string[];
+          readonly page?: {
             readonly offset: number;
             readonly limit: number;
           };

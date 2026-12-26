@@ -538,6 +538,65 @@ The coverage limitations above apply to every kind that the graph reaches. An
 absent record is therefore never proof that a change has no effect. A definition
 outside the consumer projection changes no record, count or limitation.
 
+### Repair proposals
+
+`repair.propose` and `repair.simulate` are agent operations. An owner serves the
+first one under `consult` and the second one under `simulate`. No operation
+applies a repair: the caller edits its source and checks the new revision.
+
+`repair.propose` takes the validated current revision and the indexes of up to
+64 diagnostics. It answers one entry for each of them. A `status` other than
+`proposed` comes with a closed `reason` and `next` steps, and offers no edit.
+
+| `status`      | Meaning                                                                |
+| ------------- | ---------------------------------------------------------------------- |
+| `proposed`    | The entry lists edits that the caller can choose from.                 |
+| `ambiguous`   | The compiler cannot tell which cause applies. `cause` lists them.      |
+| `unsupported` | The compiler has no edit for this diagnostic. `reason` says why.       |
+| `consequence` | Another diagnostic causes this one. No diagnostic reports a cause yet. |
+
+One repair class is proposed: an invalid variant value in a page, when the
+recipe call is the whole initial value of a top-level `const` or `let`, as in
+`const a = r.button({ variant: 'bad' })`. The value is a string literal, and the
+only argument is an object with plain keys and no spread. In any other place,
+such as `props(r.button({ … }))`, JSX or a conditional expression, the entry is
+`unsupported: no-safe-anchor`.
+
+The alternatives are the declared values that the diagnostic attests, at most 8
+of them. `alternatives.total` and `truncated` describe the complete list. Each
+alternative has an `alternativeId`, the exact `edits` of `source.path` in UTF-16
+offsets, and a `changeHash`. `decision` is `caller`: the compiler never prefers
+one value. When no entry is `proposed`, the outcome is
+`constraint-violation: no-applicable-repair`, with the entries.
+
+`repair.simulate` takes `rev`, `selection: { diagnostic, alternativeId }` and the
+`changeHash` of that alternative. It checks the edit as an isolated candidate
+and discards the candidate. The result has these fields:
+
+- `verdict` is the verdict of the edited project.
+- `effects` gives the state of the target, counts the other diagnostics by state
+  and lists up to 8 records that the check revealed or introduced.
+- `proposalId` names the record that the owner keeps, or is `null`. The owner
+  keeps one only when the evidence is complete, the target is `resolved` and the
+  comparison leaves nothing ambiguous. Another file can still have errors: the
+  outcome is then `constraint-violation: candidate-invalid`, and `proposalId` is
+  set. Two errors in one file hide each other's proof, so neither repair is kept
+  alone. The target is then `unknown` and `next` is `edit-source`: no other
+  alternative can show more, and the caller corrects both errors in its source.
+- `notEstablished` lists what the check does not prove, such as visual intent.
+- `next` says what to do.
+
+The record belongs to the binding that asked for it. It ends when the revision
+advances, after the idle limit or with the binding. No operation reads it, and
+no digest of it is served. An edit that already failed for the same cause and
+the same inputs is refused with `repair-attempt-repeated`, without a new check.
+
+The optional `scope` of both operations is a list of up to 8 source paths. It
+only narrows: a diagnostic outside it is refused with `out-of-scope`.
+
+A candidate cannot change a file that the design-system definition comes from.
+See [the change contract](../architecture/ag-07.1-isolated-candidates.md#34-immutable-inputs).
+
 ## Generated artifacts
 
 The compiler produces generated JavaScript, types, manifest, CSS and artifact

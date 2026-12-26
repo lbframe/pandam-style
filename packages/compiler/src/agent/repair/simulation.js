@@ -11,14 +11,19 @@ import {
 } from '../../project/candidate/identity.js';
 import { AGENT_PROTOCOL_VERSION } from '../../protocol/envelope.js';
 import { sameRevisionIdentity } from '../../protocol/identities.js';
-import { retainCheckedRepair } from '../binding.js';
+import { retainCheckedRepair } from '../source-authority.js';
 import { repairChecks } from './comparison.js';
 import { prepareRepairEdits } from './edits.js';
 
 const preparedProposals = new WeakMap();
 
-function refused(reason, step, outcome = 'invalid-input') {
-  return { status: 'refused', outcome, reason, next: [{ step }] };
+function refused(reason, steps, outcome = 'invalid-input') {
+  return {
+    status: 'refused',
+    outcome,
+    reason,
+    next: [steps].flat().map((step) => ({ step })),
+  };
 }
 
 /**
@@ -87,9 +92,11 @@ const reasonSteps = {
   'session-closed': 'bind-open-session',
   revoked: 'bind-open-session',
   'candidate-incomplete': 'inspect-source',
-  'repair-attempt-repeated': 'choose-candidate',
+  // Every choice can have been tried, so the source is the other way out.
+  'repair-attempt-repeated': ['choose-candidate', 'edit-source'],
   'repair-attempt-in-progress': 'wait-for-attempt',
   'repair-attempt-limit': 'inspect-diagnostic',
+  'definition-source': 'request-extension',
 };
 const outcomeSteps = {
   'stale-revision': 'refresh-diagnostics',
@@ -102,12 +109,16 @@ function stepAfterRejection({ decision }) {
   return decision === 'caller' ? 'choose-candidate' : 'inspect-diagnostic';
 }
 
-function candidateRefusal(response, proposal) {
+function candidateRefusal(response, proposal, targetState) {
   const { outcome, failure, result } = response;
   const { reason } = failure;
   const step =
     reason === 'candidate-invalid'
-      ? stepAfterRejection(proposal)
+      ? targetState === 'unknown'
+        ? // Another error of the same file hides the result of this edit. No
+          // other choice can show it: the caller edits both in its source.
+          'edit-source'
+        : stepAfterRejection(proposal)
       : (reasonSteps[reason] ??
         outcomeSteps[outcome] ??
         'inspect-candidate-failure');
@@ -202,9 +213,13 @@ async function checkCandidate(
       simulation: checked.result,
     };
   }
-  if (checked.outcome !== 'success')
+  // Another file can keep the revision refused. This target is still resolved.
+  if (
+    checked.outcome !== 'success' &&
+    !(state === 'resolved' && checked.failure.reason === 'candidate-invalid')
+  )
     return {
-      ...candidateRefusal(checked, proposal),
+      ...candidateRefusal(checked, proposal, state),
       ...(canCompare ? { effects } : {}),
       ...attempt,
     };

@@ -52,7 +52,12 @@ const outcomes = [
   [
     'constraint-violation',
     AgentCodes.CANDIDATE_REJECTED,
-    ['candidate-incomplete', 'candidate-invalid', 'repair-attempt-repeated'],
+    [
+      'candidate-incomplete',
+      'candidate-invalid',
+      'definition-source',
+      'repair-attempt-repeated',
+    ],
   ],
   [
     'unsupported-capability',
@@ -66,7 +71,7 @@ const outcomes = [
   ],
 ];
 
-function classify(reason) {
+export function classifyCandidate(reason) {
   const [outcome, code] = outcomes.find(([, , reasons]) =>
     reasons.includes(reason),
   ) ?? ['internal-error', AgentCodes.INTERNAL];
@@ -102,7 +107,7 @@ function readPage(ctx, value, identities) {
   const result = summary(value);
   if (part === 'summary') return { result, identities };
   if (value.payload == null)
-    return { classified: classify('no-result'), identities };
+    return { classified: classifyCandidate('no-result'), identities };
   const { payload } = value;
   const records = {
     diagnostics: payload.diagnostics,
@@ -113,7 +118,7 @@ function readPage(ctx, value, identities) {
   }[part];
   const { offset, limit } = pageWindow(ctx);
   if (offset > records.length)
-    return { classified: classify('index-out-of-range'), identities };
+    return { classified: classifyCandidate('index-out-of-range'), identities };
   const packed = pack(ctx, {
     records: records.slice(offset, offset + limit),
     offset,
@@ -172,7 +177,7 @@ export function candidateOperation(operation) {
     if (operation === 'read' && value.receipt != null)
       return readPage(ctx, value, identities);
     const classified =
-      value.reason == null ? undefined : classify(value.reason);
+      value.reason == null ? undefined : classifyCandidate(value.reason);
     return {
       identities,
       classified,

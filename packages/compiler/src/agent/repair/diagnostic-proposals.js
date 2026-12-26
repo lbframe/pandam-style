@@ -9,12 +9,13 @@ import { parse } from '@babel/parser';
 import { Codes } from '../../protocol/diagnostics.js';
 import { recordInfo } from '../../protocol/canonical-json.js';
 import { isLogicalPath } from '../../project/candidate/base.js';
+import { authorsDesignSystem } from '../../project/candidate/definition-source.js';
 import { hashCandidateBytes } from '../../project/candidate/identity.js';
 import { MAX_REPAIR_SOURCE_BYTES } from './edits.js';
 import { repairBaseline } from './comparison.js';
 import { prepareRepairProposal } from './simulation.js';
 
-const MAX_PROPOSALS = 8;
+export const MAX_PROPOSALS = 8;
 const VARIANT_FIX = 'use-declared-variant-value';
 
 function refused(reason, step) {
@@ -89,6 +90,53 @@ function variantLiteral(source, record) {
     : null;
 }
 
+const refusalOfKind = new Map([
+  ['empty-domain', 'empty-domain'],
+  ['requires-compiler-capability', 'requires-compiler-capability'],
+]);
+
+/**
+ * Why the compiler proposes nothing for this record, or null when it has the
+ * one repair class that it supports. Every answer is a closed identifier.
+ */
+export function unsupportedRepair(record) {
+  const { role, relations = [], fixes = [], cause } = record;
+  if (relations.some(({ kind }) => kind === 'caused-by'))
+    return {
+      status: 'consequence',
+      reason: 'consequence-of-another-diagnostic',
+    };
+  // Some records name no role, such as an unresolved import of a page.
+  if (role === 'design-system')
+    return { status: 'unsupported', reason: 'requires-design-system-role' };
+  const valid = fixes.filter(
+    ({ applicability, candidates }) =>
+      applicability === 'valid-choice' && candidates?.domain?.list === 'fix',
+  );
+  if (valid.length === 0 && cause?.confidence === 'ambiguous')
+    return { status: 'ambiguous', reason: 'cause-ambiguous' };
+  if (
+    role === 'page' &&
+    record.code === Codes.INVALID_VARIANT_VALUE &&
+    valid.some(({ kind }) => kind === VARIANT_FIX)
+  )
+    return null;
+  // The other sites are not recorded. A condition key is one example: nothing
+  // states whether it belongs to a value map or to a block.
+  const [fix] = fixes;
+  return {
+    status: 'unsupported',
+    reason:
+      valid.length > 0
+        ? 'no-operation-for-fix'
+        : fix == null
+          ? 'no-validated-fix'
+          : fix.applicability === 'placeholder'
+            ? 'fix-is-placeholder'
+            : (refusalOfKind.get(fix.unavailable) ?? 'cause-unknown'),
+  };
+}
+
 /** Private compiler adapter. The caller supplies source bytes, while the
  * Project Service supplies the current diagnostic and candidate base. */
 export async function prepareDiagnosticRepairProposals(
@@ -101,24 +149,23 @@ export async function prepareDiagnosticRepairProposals(
   const { value } = await hooks.document(revision, {
     candidateLimit: MAX_PROPOSALS,
   });
-  const record = value.document.diagnostics[index];
+  const { document } = value;
+  const record = document.diagnostics[index];
   if (record == null)
     return refused('index-out-of-range', 'inspect-diagnostic');
-  const fix = record.fixes?.find(
-    ({ kind, applicability, candidates }) =>
-      kind === VARIANT_FIX &&
-      applicability === 'valid-choice' &&
-      candidates?.domain?.list === 'fix',
-  );
-  if (
-    record.role !== 'page' ||
-    record.code !== Codes.INVALID_VARIANT_VALUE ||
-    fix == null
-  ) {
+  const refusal = refusalBeforeBase(record);
+  if (refusal != null) return refusal;
+  // Capture against the revision checked by document(). The owner rejects
+  // staleness during capture and candidate.create rechecks it at simulation.
+  const base = await hooks.candidateBase(document.revision);
+  return proposalsOf({ document, base, index, readSource: () => source });
+}
+
+function refusalBeforeBase(record) {
+  if (unsupportedRepair(record) != null)
     return refused('no-validated-fix', 'inspect-diagnostic');
-  }
   const { identity } = record;
-  const file = record.source.file;
+  const { file } = record.source;
   if (
     identity?.anchor !== 'structural' ||
     identity.scope?.kind !== 'file' ||
@@ -128,16 +175,30 @@ export async function prepareDiagnosticRepairProposals(
   ) {
     return refused('no-safe-anchor', 'inspect-source');
   }
+  return null;
+}
 
-  // Capture against the revision checked by document(). The owner rejects
-  // staleness during capture and candidate.create rechecks it at simulation.
-  const base = await hooks.candidateBase(value.document.revision);
+/**
+ * The proposals of one diagnostic, from a document and a base of the same
+ * revision. `readSource` returns the text of a covered file.
+ */
+export function proposalsOf({ document, base, index, readSource }) {
+  const record = document.diagnostics[index];
+  const refusal = refusalBeforeBase(record);
+  if (refusal != null) return refusal;
+  const fix = record.fixes.find(
+    ({ kind, applicability }) =>
+      kind === VARIANT_FIX && applicability === 'valid-choice',
+  );
+  const { identity } = record;
+  const { file } = record.source;
   if (
     !Object.hasOwn(base.sources, file) ||
     Object.hasOwn(base.hostSourceOverlays, file)
   ) {
     return refused('source-out-of-scope', 'inspect-source');
   }
+  const source = readSource(file);
   if (
     typeof source !== 'string' ||
     Buffer.byteLength(source) > MAX_REPAIR_SOURCE_BYTES
@@ -150,13 +211,15 @@ export async function prepareDiagnosticRepairProposals(
   ) {
     return refused('source-changed', 'refresh-diagnostics');
   }
+  if (authorsDesignSystem(source, base.designSystem.systemId))
+    return refused('definition-source', 'request-extension');
   const literal = variantLiteral(source, record);
   if (literal == null) return refused('no-safe-anchor', 'inspect-source');
 
   const choices = new Set(
     record.candidates.slice(0, MAX_PROPOSALS).map(({ value }) => value),
   );
-  const baseline = repairBaseline(value.document, index);
+  const baseline = repairBaseline(document, index);
   const proposals = [];
   for (const value of choices) {
     if (typeof value !== 'string') continue;
@@ -195,6 +258,7 @@ export async function prepareDiagnosticRepairProposals(
     status: 'prepared',
     diagnosticId: identity.id,
     proposals,
+    total: fix.candidates.total,
     truncated: fix.candidates.truncated,
     next: record.next,
   };

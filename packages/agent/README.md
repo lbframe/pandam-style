@@ -13,7 +13,7 @@ required grants, preconditions, effects and failure outcomes. The reference
 identifies the compiler and protocol versions and records the compiler's string
 length unit, request limits and response limits for each view.
 
-The file is about 800 KB. Do not load it whole. Ask the installed compiler for
+The file is about 1 MB. Do not load it whole. Ask the installed compiler for
 the record of one operation:
 
 ```sh
@@ -32,6 +32,21 @@ node -p 'JSON.stringify(JSON.parse(fs.readFileSync(
 Use `protocol.operations` on your active binding to discover current
 availability. The compiler checks capabilities and revision identities on each
 call.
+
+## Repair proposals
+
+`repair.propose` offers local edits for named diagnostics of a validated
+revision. `repair.simulate` checks one of them as an isolated candidate, and
+needs an owner that grants `simulate`:
+
+```sh
+npx --no-install pandamstyle-agent repair.propose --owner attach \
+  --rev session --input '{"diagnostics":[0]}'
+```
+
+The owner must have validated the revision: run `check` first. Neither operation writes a source file, and no operation applies a repair. The
+[reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#repair-proposals)
+states both results.
 
 ## Coverage audit
 
