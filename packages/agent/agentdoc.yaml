@@ -41,21 +41,28 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: agent-mcp-server
-        sha256: c1a5333ee34208bb3b19374555577f75cf8922eef6fe441768fafa5f360d1039
+        sha256: d843f0afe8a809fa3bee419736b02b50451e2283e83351474b045afef345cb3a
     - id: agent-cli-options
       key: requirement.agent-cli-options
       value: implemented
       source:
         path: docs/reference/agent-cli.md
         section: options
-        sha256: b175bc582cee021491c8cfaf0f0188dc04b3030d93bfe13b4c14e8663fda77c7
+        sha256: be7cd78db53fc66b7c537bc8ff25b022aad1fce2c4eb28ecc9f5ca439fcc6757
     - id: agent-cli-owner-modes
       key: requirement.agent-cli-owner-modes
       value: implemented
       source:
         path: docs/reference/agent-cli.md
         section: owner-modes
-        sha256: 1774531a2524982188e5b7848c9ac93cb4702968e955f3c523487ad9042ef1fc
+        sha256: e045adb19c047418d105369b3ab71c14c3abc01d8d9812bab67d50dacd1ab123
+    - id: agent-cli-build-without-a-host
+      key: requirement.agent-cli-build-without-a-host
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: build-without-a-host
+        sha256: 65042fc48d961786442ae298a38bb64b91fd671713fba4d2d75362f54869327c
     - id: agent-cli-envelope
       key: requirement.agent-cli-envelope
       value: implemented
