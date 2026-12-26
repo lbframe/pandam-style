@@ -835,8 +835,9 @@ export function createProjectSession(config) {
     }
     if (!validated.ok) {
       revokeTickets();
-      const result = implementation.agentResult({ revisionId });
-      throw new PmsError(result?.diagnostics ?? []);
+      // The diagnostics of `agentResult()`, with their paths in the project.
+      const result = protocolResult(implementation.agentResult({ revisionId }));
+      throw new PmsError(result.diagnostics);
     }
     try {
       const candidateDigest =

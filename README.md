@@ -9,14 +9,10 @@ arbitrary micro-design.
 
 **Agents compose. PandamStyle enforces the design system.**
 
-## Install with your agent
+## Install
 
-Paste this into your coding agent:
-
-```text
-Install PandamStyle in this project by following:
-https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md
-```
+To install PandamStyle in a project, follow the
+[installation contract](docs/agent-install.md).
 
 ## What your agent can do
 

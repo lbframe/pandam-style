@@ -34,14 +34,17 @@ export interface ProjectConfig {
  * with `PMS_UNSUPPORTED_FEATURE`, rule `project.engine-options`.
  */
 export interface EngineOptions {
-  /** Prefix of the atomic class names. Default: `x`. */
+  /**
+   * Prefix of the atomic class names: a letter or `_`, then letters, digits,
+   * `_` or `-`. Default: `x`.
+   */
   readonly classNamePrefix?: string;
   readonly enableFontSizePxToRem?: boolean;
   readonly enableLegacyValueFlipping?: boolean;
   readonly enableLogicalStylesPolyfill?: boolean;
   /** Default: true. */
   readonly enableMediaQueryOrder?: boolean;
-  /** How many re-exporting modules an import may cross. */
+  /** How many re-exporting modules an import may cross: an integer, 0 or more. */
   readonly maxRelayDepth?: number;
   /** A shorthand that the engine cannot expand: refused, or dropped (default). */
   readonly propertyValidationMode?: 'throw' | 'silent';

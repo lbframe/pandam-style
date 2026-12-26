@@ -523,7 +523,7 @@ function buildProjectInContext(config) {
                 ? diagnostic({
                     code: Codes.COVERAGE_GAP,
                     phase: 'coverage',
-                    message: `Syntax error in covered file ${u.from}. Fix the parse error before compiling this project.`,
+                    message: `Syntax error in covered file ${relativeToCwd(u.from)}. Fix the parse error before compiling this project.`,
                     source: {
                       file: u.from,
                       line: u.line ?? null,
@@ -543,9 +543,9 @@ function buildProjectInContext(config) {
                     phase: 'coverage',
                     message:
                       `Unresolved local ${u.form ?? 'import'} "${u.request}" from ` +
-                      `covered file ${u.from}. P0 requires a static module graph, so ` +
+                      `covered file ${relativeToCwd(u.from)}. P0 requires a static module graph, so ` +
                       'an unresolved edge is a coverage gap, not a skipped file.',
-                    source: u.from,
+                    source: { file: u.from, line: u.line ?? null },
                     rule: 'coverage.local-imports',
                     context: {
                       request: u.request,
