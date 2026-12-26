@@ -5262,6 +5262,10 @@ export function createProjectSession(config, isolatedInputs) {
       return snapshot == null ? null : repairDomainOf(snapshot, query);
     },
 
+    _sourceDigest(file) {
+      return state.fileStates.get(file)?.sourceHash ?? null;
+    },
+
     _consumerSourceDigest(file) {
       const entry = state.fileStates.get(file);
       return entry?.role === 'page' ? entry.sourceHash : null;

@@ -55,6 +55,7 @@ const IN_BAND_SUITES = [
   'candidate-worker-jobs-test.js',
   'phase-6-design-system-test.js',
   'verified-repairs-test.js',
+  'repair-apply-operation-test.js',
   'repair-operations-test.js',
 ].map((name) => `${SUITES}/pandamstyle/${name}`);
 

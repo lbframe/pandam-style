@@ -412,9 +412,12 @@ export function createDispatchCore({
         requestId,
         hooks: entry.requires.binding === 'session' ? hooks : null,
         beforeStart,
-        // Only the simulation dispatches candidate operations of its own. They
-        // check the capability of the request again.
-        capability: entry.name === 'repair.simulate' ? capability : null,
+        // Only these two check the capability of the request again: the
+        // simulation dispatches candidate operations of its own, and the source
+        // journal looks at the authority just before its first write.
+        capability: ['repair.simulate', 'repair.apply'].includes(entry.name)
+          ? capability
+          : null,
         signal: entry.cancellation === 'in-flight' ? signal : undefined,
         repairCheck:
           entry.name === 'candidate.check' ? repairChecks.get(request) : null,

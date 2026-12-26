@@ -498,7 +498,7 @@ function strictInputs(rev, generationId, root) {
       selection: { diagnostic: 0, alternativeId: digest },
       changeHash: digest,
     },
-    'repair.apply': { ...proposal, scope: [] },
+    'repair.apply': { rev, proposalId: candidateId },
     'extend.request': { rev, request: extension },
     'extend.propose': {
       rev,
@@ -750,9 +750,11 @@ async function qualifyRegistry(
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'planned', name);
       } else if (
-        ['materialize-audit', 'extend-design-system'].includes(
-          entry.requires.grant,
-        )
+        [
+          'materialize-audit',
+          'extend-design-system',
+          'mutate-sources',
+        ].includes(entry.requires.grant)
       ) {
         assert.equal(reply.outcome, 'denied-access', name);
         assert.equal(reply.failure.reason, 'missing-grant', name);

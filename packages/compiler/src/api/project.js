@@ -22,6 +22,7 @@ import { compareDiagnostics } from '../protocol/diagnostic-contracts.js';
 import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
 import { normalizeMutationTransaction } from '../project/mutations/transaction.js';
 import { captureCandidateBase } from '../project/candidate/base.js';
+import { hashCandidateBytes } from '../project/candidate/identity.js';
 import { perfNow, recordDuration } from '../observability/metrics.js';
 import { ownDefinitionOf } from '../design-system/registry/ingress.js';
 import {
@@ -1466,6 +1467,18 @@ export function createProjectSession(config) {
     // Keep the checked source transaction in one owner step. The callback
     // owns the storage lease and can capture the base without re-enqueueing.
     candidateApplyStep: (operation) => enqueue(() => operation(candidateBase)),
+    // Compares the source of the current revision, valid or not, with the disk.
+    // The host asks it about a watcher event that its own write caused.
+    sourceCurrent: (file) =>
+      enqueue(() => {
+        const absolute = path.resolve(normalized.rootDir, file);
+        const held = implementation?._sourceDigest(absolute) ?? null;
+        try {
+          return held === hashCandidateBytes(fs.readFileSync(absolute));
+        } catch {
+          return false;
+        }
+      }),
     candidateStart: (beforeStart, start) =>
       candidateStep(beforeStart, () => {
         requireInitialized('candidate');
