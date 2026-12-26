@@ -311,7 +311,7 @@ test('the SDK, the CLI and the tool that MCP lists request one context and its d
     '--input-type=module',
     '--eval',
     `import { loadMcpTools } from ${JSON.stringify(MCP_DISCOVERY)};
-     console.log(JSON.stringify(await loadMcpTools(process.argv[1])));`,
+     console.log(JSON.stringify(await loadMcpTools(process.argv[1], ${JSON.stringify(compiler.GRANTS)})));`,
     host.project,
   ]);
   const tool = JSON.parse(stdout).find(({ name }) => name === 'context');
