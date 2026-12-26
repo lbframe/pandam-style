@@ -56,6 +56,7 @@ describe('sources', () => {
     ['engine console output', /\[stylex\]/],
     ['direction comments', /@(?:ltr|rtl) begin/],
     ['dead import helper', /helper-module-imports/],
+    ['command pms-build', /pms-build|PMS_JSON/],
   ])('no package has the %s', (_name, pattern) => {
     expect(filesWith(pattern)).toEqual([]);
   });
@@ -89,6 +90,33 @@ describe('sources', () => {
       'DIAGNOSTICS_RESULT_SCHEMA_VERSION',
       'PmsError',
       'createProjectSession',
+    ]);
+  });
+
+  test('the compiler ships no command and one bundle of each entry', () => {
+    const directory = path.join(REPO, 'packages/compiler');
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(directory, 'package.json'), 'utf8'),
+    );
+    expect(manifest.bin).toBeUndefined();
+    expect(manifest.files).not.toContain('bin');
+    expect(filesIn(path.join(directory, 'bin'))).toEqual([]);
+    // Each entry of the build is named here, so a bundle that comes back fails.
+    expect(
+      filesIn(path.join(directory, 'lib'))
+        .map((file) => path.basename(file).replace(/-[\w-]{8}\.mjs$/, '-*.mjs'))
+        .filter((file) => !file.endsWith('-*.mjs'))
+        .sort(),
+    ).toEqual([
+      'agent-client.mjs',
+      'agent.mjs',
+      'candidate-compiler-load-worker.mjs',
+      'candidate-target-data-entry.mjs',
+      'compat-data.v1.json',
+      'config.mjs',
+      'host.mjs',
+      'index.mjs',
+      'recognized-properties.v1.json',
     ]);
   });
 

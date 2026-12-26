@@ -101,11 +101,11 @@ function regularFileInside(file, boundary) {
 let opens = 0;
 
 /**
- * One `import()` of a file, as `pms-build` does (`api/cli.js`); returns the
- * module namespace. Each explicit open sees the file as it is now: the query
- * gives an ES module a new instance, and a CommonJS file, which Node caches
- * by file name whatever the query (observed on Node 22.22.0), leaves its own
- * cache record first. Modules that the file imports are not reloaded.
+ * One `import()` of a file; returns the module namespace. Each explicit open
+ * sees the file as it is now: the query gives an ES module a new instance, and
+ * a CommonJS file, which Node caches by file name whatever the query (observed
+ * on Node 22.22.0), leaves its own cache record first. Modules that the file
+ * imports are not reloaded.
  */
 async function importModule(file) {
   opens += 1;
@@ -115,11 +115,11 @@ async function importModule(file) {
   return import(url.href);
 }
 
-/** `pms-build`'s rule: the default export when the module has one. */
+/** The default export is the configuration when the module has one. */
 const hasDefault = (namespace) => Object.hasOwn(namespace, 'default');
 
 /**
- * What a config module exports, in the forms `pms-build` accepts:
+ * What a config module exports, in the accepted forms:
  *
  * - a default export (`export default`, or a CommonJS `module.exports`): that
  *   value, which is a plain object or a function that returns one;
@@ -172,8 +172,7 @@ export async function loadStandaloneConfig({ projectDir, config }) {
   try {
     let definition = loaded.definitionObject;
     if (definition == null && loaded.definition != null) {
-      // As `pms-build`: resolved from the config's directory. The file the
-      // config names may lie outside the project (a shared design system).
+      // Resolved from the config's directory. The file the config names may lie outside the project (a shared design system).
       const definitionPath = regularFileInside(
         path.resolve(rootDir, loaded.definition),
         null,

@@ -48,7 +48,7 @@ const EXPECTED = {
     directory: COMPILER_DIR,
     slug: 'compiler',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|(?:lib|bin|types|LICENSES)\/[^/]+|docs\/architecture\/phase-4-(?:derived-source-provenance|engine-absorption-map)\.md)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|(?:lib|types|LICENSES)\/[^/]+|docs\/architecture\/phase-4-(?:derived-source-provenance|engine-absorption-map)\.md)$/,
     requiredFiles: [
       'README.md',
       'lib/index.mjs',
@@ -56,12 +56,10 @@ const EXPECTED = {
       'lib/host.mjs',
       'lib/agent.mjs',
       'lib/agent-client.mjs',
-      'lib/cli.mjs',
       'lib/candidate-compiler-load-worker.mjs',
       'lib/candidate-target-data-entry.mjs',
       'lib/compat-data.v1.json',
       'lib/recognized-properties.v1.json',
-      'bin/pms-build.js',
       'types/index.d.ts',
       'types/config.d.ts',
       'types/host.d.ts',
@@ -492,7 +490,7 @@ function packageManifestAudit(name, manifest, unpackedPackage) {
       manifest.exports['./agent/client'].types,
       './types/agent-client.d.ts',
     );
-    assert.equal(manifest.bin?.['pms-build'], './bin/pms-build.js');
+    assert.equal(manifest.bin, undefined, 'the compiler ships no command');
     assert(!Object.hasOwn(dependencies, '@pandamstyle/vite'));
     assert(!Object.hasOwn(dependencies, '@pandamstyle/next'));
     assert(!Object.hasOwn(dependencies, '@pandamstyle/rsbuild'));
@@ -586,12 +584,10 @@ function assertTarballContents(name, inventory) {
     assert(
       paths.includes('lib/index.mjs') &&
         paths.includes('lib/config.mjs') &&
-        paths.includes('lib/host.mjs') &&
-        paths.includes('lib/cli.mjs'),
+        paths.includes('lib/host.mjs'),
     );
     assert(
-      paths.includes('bin/pms-build.js') &&
-        paths.includes('types/index.d.ts') &&
+      paths.includes('types/index.d.ts') &&
         paths.includes('types/config.d.ts') &&
         paths.includes('types/host.d.ts'),
     );
@@ -811,7 +807,6 @@ function assertInstalledArchives(consumerDir, packages, graph) {
 
 // What each installed command answers when it runs without arguments.
 const BARE_COMMANDS = {
-  'pms-build': { status: 2, output: /^usage: pms-build / },
   'pandamstyle-agent': { status: 20, output: /"outcome":"invalid-input"/ },
   // Its input ends at once, which stops the server without an answer.
   'pandamstyle-agent-mcp': { status: 0, output: /^$/ },
@@ -958,7 +953,6 @@ function externalFixtureFiles(consumerDir) {
     name: 'pandamstyle-phase-9-external-consumer',
     private: true,
     type: 'module',
-    scripts: { build: 'pms-build --config ./pandamstyle.config.mjs' },
   };
   fs.writeFileSync(
     path.join(consumerDir, 'package.json'),
@@ -1779,29 +1773,54 @@ export const broken = create({ root: { padding: token('spacing.absent') } });
   );
 }
 
-function cliInvocation(binary, args, cwd, nodeBinary = null) {
-  return nodeBinary
-    ? invoke(nodeBinary, [binary, ...args], { cwd })
-    : invoke(binary, args, { cwd });
+/**
+ * The arguments of one operation of the installed `pandamstyle-agent` on a
+ * project without a host. The standalone owner needs Linux.
+ */
+const agentArgs = (
+  operation,
+  consumerDir,
+  config = 'pandamstyle.config.mjs',
+) => [
+  path.join(
+    consumerDir,
+    'node_modules/@pandamstyle/agent/bin/pandamstyle-agent.js',
+  ),
+  operation,
+  '--owner',
+  'standalone',
+  '--rev',
+  'session',
+  '--session-input',
+  JSON.stringify({ config, mode: 'standalone' }),
+  ...(operation === 'publish' ? ['--grant', 'publish'] : []),
+];
+
+/**
+ * Runs one operation through the installed command, or on the given Node, and
+ * requires its status. Every answer is one line of JSON and nothing else.
+ */
+function agentCall(consumerDir, operation, status, { config, node } = {}) {
+  const [script, ...args] = agentArgs(operation, consumerDir, config);
+  const [command, prefix] = node
+    ? [node, [script]]
+    : [path.join(consumerDir, 'node_modules/.bin/pandamstyle-agent'), []];
+  const result = invoke(command, [...prefix, ...args], { cwd: consumerDir });
+  assert.equal(
+    result.status,
+    status,
+    `installed pandamstyle-agent ${operation} failed:\n${result.stderr || result.stdout}`,
+  );
+  assert.equal(result.stderr, '');
+  assert.match(result.stdout, /^[^\n]+\n$/);
+  return JSON.parse(result.stdout);
 }
 
 function runCliMatrix(consumerDir, minimumNodePath) {
-  const bin = path.join(consumerDir, 'node_modules/.bin/pms-build');
-  assert(fs.existsSync(bin), 'installed pms-build binary is missing');
   const outDir = path.join(consumerDir, 'generated');
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(path.join(outDir, 'stale-from-previous-build.txt'), 'stale');
-  const first = cliInvocation(
-    bin,
-    ['--config', './pandamstyle.config.mjs'],
-    consumerDir,
-  );
-  assert.equal(
-    first.status,
-    0,
-    `external CLI build failed:\n${first.stderr || first.stdout}`,
-  );
   const canonicalNames = [
     'design.js',
     'design.d.ts',
@@ -1809,177 +1828,127 @@ function runCliMatrix(consumerDir, minimumNodePath) {
     'styles.css',
     'artifacts.json',
   ];
-  for (const name of canonicalNames)
-    assert(fs.existsSync(path.join(outDir, name)), `CLI omitted ${name}`);
+  const publish = (options) => {
+    const envelope = agentCall(consumerDir, 'publish', 0, options);
+    assert.equal(envelope.outcome, 'success');
+    for (const name of canonicalNames)
+      assert(fs.existsSync(path.join(outDir, name)), `publish omitted ${name}`);
+    return {
+      receipt: envelope.result,
+      digests: Object.fromEntries(
+        canonicalNames.map((name) => [
+          name,
+          sha256(fs.readFileSync(path.join(outDir, name))),
+        ]),
+      ),
+    };
+  };
+  const first = publish();
   assert(
     !fs.existsSync(path.join(outDir, 'stale-from-previous-build.txt')),
-    'CLI did not clean stale output',
+    'publish did not clean stale output',
   );
-  const firstArtifacts = Object.fromEntries(
-    canonicalNames.map((name) => [
-      name,
-      sha256(fs.readFileSync(path.join(outDir, name))),
-    ]),
-  );
-  const second = cliInvocation(
-    bin,
-    ['--config', './pandamstyle.config.mjs'],
-    consumerDir,
-  );
-  assert.equal(
-    second.status,
-    0,
-    `repeated external CLI build failed:\n${second.stderr || second.stdout}`,
-  );
-  const secondArtifacts = Object.fromEntries(
-    canonicalNames.map((name) => [
-      name,
-      sha256(fs.readFileSync(path.join(outDir, name))),
-    ]),
-  );
+  const second = publish();
   assert.deepEqual(
-    secondArtifacts,
-    firstArtifacts,
-    'repeated CLI build changed canonical output bytes',
+    second.digests,
+    first.digests,
+    'repeated publish changed canonical output bytes',
   );
+  assert.equal(second.receipt.artifactDigest, first.receipt.artifactDigest);
 
+  // What a refusal must leave as it was: the whole consumer, except packages.
+  const written = () => [
+    ...fileInventory(outDir),
+    sha256(
+      fs.readFileSync(path.join(consumerDir, '.generated.pms-state.json')),
+    ),
+    ...fs.readdirSync(consumerDir),
+  ];
   makeInvalidCliCases(consumerDir);
-  const invalid = cliInvocation(
-    bin,
-    ['--config', './pandamstyle.config.mjs'],
-    consumerDir,
-  );
-  assert.notEqual(invalid.status, 0, 'invalid source unexpectedly compiled');
-  const jsonLine = invalid.stderr
-    .split('\n')
-    .find((line) => line.startsWith('PMS_JSON:'));
-  assert(
-    jsonLine,
-    `invalid CLI build did not emit structured diagnostics:\n${invalid.stderr}`,
-  );
-  const diagnosticResult = JSON.parse(jsonLine.slice('PMS_JSON:'.length));
-  assert.equal(diagnosticResult.ok, false);
-  assert(
-    diagnosticResult.diagnostics.some(
-      (item) => item.code === 'PMS_UNKNOWN_TOKEN',
-    ),
-  );
-  fs.rmSync(path.join(consumerDir, 'src/invalid-source.js'), { force: true });
-  fs.rmSync(path.join(consumerDir, 'invalid-source.js'), { force: true });
-  const clean = cliInvocation(
-    bin,
-    ['--config', './pandamstyle.config.mjs'],
-    consumerDir,
-  );
-  assert.equal(
-    clean.status,
-    0,
-    `CLI did not recover after invalid input was removed:\n${clean.stderr || clean.stdout}`,
-  );
-  const recoveredArtifacts = Object.fromEntries(
-    canonicalNames.map((name) => [
-      name,
-      sha256(fs.readFileSync(path.join(outDir, name))),
-    ]),
-  );
-  assert.deepEqual(
-    recoveredArtifacts,
-    firstArtifacts,
-    'clean CLI output differs after invalid source removal',
-  );
-
-  const missingConfig = cliInvocation(
-    bin,
-    ['--config', './missing.config.mjs'],
-    consumerDir,
-  );
-  assert.equal(missingConfig.status, 2);
-  assert.match(missingConfig.stderr, /config not found/);
-  const missingDefinition = cliInvocation(
-    bin,
-    ['--config', './missing-definition.config.mjs'],
-    consumerDir,
-  );
-  assert.equal(missingDefinition.status, 2);
-  assert.match(missingDefinition.stderr, /definition not found/);
-  const invalidConfig = cliInvocation(
-    bin,
-    ['--config', './invalid.config.mjs'],
-    consumerDir,
-  );
-  assert.equal(invalidConfig.status, 2);
-  assert.match(invalidConfig.stderr, /config must export an object/);
-
-  const minimumNode = cliInvocation(
-    path.join(
-      consumerDir,
-      'node_modules/@pandamstyle/compiler/bin/pms-build.js',
-    ),
-    ['--config', './pandamstyle.config.mjs'],
-    consumerDir,
-    minimumNodePath,
-  );
-  assert.equal(
-    minimumNode.status,
-    0,
-    `Node 22 minimum CLI build failed:\n${minimumNode.stderr || minimumNode.stdout}`,
-  );
-  const agentBin = path.join(
-    consumerDir,
-    'node_modules/.bin/pandamstyle-agent',
-  );
-  const agentRuntime = fs.mkdtempSync(
-    path.join(path.dirname(consumerDir), 'agent-runtime-'),
-  );
-  // The standalone workspace probes the Linux owner bridge before opening.
-  const agentOperation =
-    process.platform === 'linux' ? 'check' : 'protocol.operations';
-  const agentArgs =
-    agentOperation === 'check'
-      ? [
-          '--owner',
-          'standalone',
-          '--rev',
-          'session',
-          '--session-input',
-          JSON.stringify({
-            config: 'pandamstyle.config.mjs',
-            mode: 'standalone',
-          }),
-        ]
-      : ['--input', '{"names":["check"]}'];
-  const check = requireSuccess(
-    minimumNodePath,
-    [agentBin, agentOperation, ...agentArgs],
-    { cwd: consumerDir, env: { XDG_RUNTIME_DIR: agentRuntime } },
-  );
-  assert.equal(check.stderr, '');
-  assert.match(check.stdout, /^[^\n]+\n$/);
-  const agentEnvelope = JSON.parse(check.stdout);
-  assert.equal(agentEnvelope.operation, agentOperation);
-  assert.equal(agentEnvelope.outcome, 'success');
-  if (agentOperation === 'check')
+  const before = written();
+  const refuse = (operation, status, reason, config, node) => {
+    const envelope = agentCall(consumerDir, operation, status, {
+      config,
+      node,
+    });
+    assert.notEqual(envelope.outcome, 'success');
+    assert.equal(envelope.failure?.reason, reason);
+    assert.deepEqual(written(), before, `a refused ${operation} wrote a file`);
+    return envelope;
+  };
+  // The same refusals on the current Node and on the lowest supported one.
+  const refusals = (node) => {
+    const invalid = refuse('check', 21, 'validation-errors', undefined, node)
+      .result.document;
+    assert.equal(invalid.ok, false);
     assert.deepEqual(
-      agentEnvelope.result.document.revision,
-      agentEnvelope.identities.revision,
+      invalid.diagnostics.map(({ code, source }) => [code, source.file]),
+      [['PMS_UNKNOWN_TOKEN', 'src/invalid-source.js']],
     );
+    refuse('publish', 21, 'revision-invalid', undefined, node);
+    for (const operation of ['check', 'publish']) {
+      const missing = (config, pointer) => {
+        const envelope = refuse(
+          operation,
+          20,
+          'config-not-found',
+          config,
+          node,
+        );
+        assert(
+          JSON.stringify(envelope).includes(pointer),
+          `the refusal does not name ${pointer}`,
+        );
+      };
+      missing('missing.config.mjs', 'config');
+      missing('missing-definition.config.mjs', 'definition');
+      refuse(operation, 21, 'config-not-object', 'invalid.config.mjs', node);
+    }
+    return invalid;
+  };
+  const invalid = refusals();
+  refusals(minimumNodePath);
+
+  fs.rmSync(path.join(consumerDir, 'src/invalid-source.js'), { force: true });
+  assert.deepEqual(
+    publish().digests,
+    first.digests,
+    'publish output differs after invalid source removal',
+  );
+  // The lowest Node writes the same bytes, from nothing.
+  fs.rmSync(outDir, { recursive: true });
+  fs.rmSync(path.join(consumerDir, '.generated.pms-state.json'));
+  assert.deepEqual(
+    publish({ node: minimumNodePath }).digests,
+    first.digests,
+    'publish on the minimum Node 22 writes other bytes',
+  );
+  const checked = agentCall(consumerDir, 'check', 0, {
+    node: minimumNodePath,
+  });
+  assert.equal(checked.operation, 'check');
+  assert.equal(checked.outcome, 'success');
+  assert.deepEqual(
+    checked.result.document.revision,
+    checked.identities.revision,
+  );
   return {
-    binary: 'node_modules/.bin/pms-build',
+    binary: 'node_modules/.bin/pandamstyle-agent',
     successfulBuild: 'passed',
     repeatedBuildContentIdentical: true,
-    invalidSourceExitCode: invalid.status,
+    invalidSourceExitCode: 21,
     invalidSourceDiagnosticCodes: [
-      ...new Set(diagnosticResult.diagnostics.map((item) => item.code)),
+      ...new Set(invalid.diagnostics.map((item) => item.code)),
     ].sort(),
     structuredDiagnostics: 'passed',
-    missingConfigExitCode: missingConfig.status,
-    missingDefinitionExitCode: missingDefinition.status,
-    invalidConfigExitCode: invalidConfig.status,
+    missingConfigExitCode: 20,
+    missingDefinitionExitCode: 20,
+    invalidConfigExitCode: 21,
+    refusalsWriteNothing: 'passed',
     cleanOutputAndRecovery: 'passed',
-    minimumNodeCli: 'passed',
     minimumNodeAgentCli: 'passed',
     canonicalFiles: canonicalNames,
-    canonicalDigests: firstArtifacts,
+    canonicalDigests: first.digests,
   };
 }
 
@@ -2244,18 +2213,9 @@ function nodeRuntimeMatrix(consumerDir, minimumNodePath, commandLog) {
       { cwd: consumerDir },
     );
     const cliStart = performance.now();
-    const cli = requireSuccess(
-      runtime.binary,
-      [
-        path.join(
-          consumerDir,
-          'node_modules/@pandamstyle/compiler/bin/pms-build.js',
-        ),
-        '--config',
-        './pandamstyle.config.mjs',
-      ],
-      { cwd: consumerDir },
-    );
+    const { result: receipt } = agentCall(consumerDir, 'publish', 0, {
+      node: runtime.binary,
+    });
     const mcp = requireSuccess(runtime.binary, mcpCallArgs(consumerDir), {
       cwd: consumerDir,
     });
@@ -2272,12 +2232,12 @@ function nodeRuntimeMatrix(consumerDir, minimumNodePath, commandLog) {
       cliBuild: 'passed',
       cliBuildElapsedMs: Number((performance.now() - cliStart).toFixed(3)),
       smoke: JSON.parse(smoke.stdout.trim().split('\n').at(-1)),
-      cliOutput: cli.stdout.trim().split('\n').at(-1),
+      cliReceipt: receipt,
       mcpToolCall: JSON.parse(mcp.stdout),
     });
     commandLog.push({
       name: `external-runtime-${runtime.label}`,
-      command: `${version} runtime-smoke + pms-build`,
+      command: `${version} runtime-smoke + pandamstyle-agent publish`,
       exitCode: 0,
       durationMs:
         matrix[matrix.length - 1].esmSmokeElapsedMs +
@@ -2323,14 +2283,7 @@ function runExperimentalNodeChecks(consumerDir, commandLog) {
     report.install = 'passed';
     for (const [name, args] of [
       ['core-compiler-runtime', ['runtime-smoke.mjs']],
-      [
-        'compiler-cli',
-        [
-          'node_modules/@pandamstyle/compiler/bin/pms-build.js',
-          '--config',
-          './pandamstyle.config.mjs',
-        ],
-      ],
+      ['agent-cli-publish', agentArgs('publish', consumerDir)],
       ['mcp-tool-call', mcpCallArgs(consumerDir)],
       ['vite-dev-production', ['vite-package-smoke.mjs']],
       ['rsbuild-dev-production', ['rsbuild-package-consumer.mjs']],
@@ -3056,10 +3009,10 @@ async function runExternalConsumer(
 
   const timing = {
     coldCompilerImportMs: runtimeMatrix[0].esmSmokeElapsedMs,
-    coldCliStartupMs: cliInvocation(
-      path.join(consumerDir, 'node_modules/.bin/pms-build'),
-      ['--config', './missing.config.mjs'],
-      consumerDir,
+    coldCliStartupMs: invoke(
+      path.join(consumerDir, 'node_modules/.bin/pandamstyle-agent'),
+      agentArgs('check', consumerDir, 'missing.config.mjs').slice(1),
+      { cwd: consumerDir },
     ).durationMs,
     generatedTypecheckMs: typeScript.elapsedMs,
     npmInstallMs: install.durationMs + toolingInstall.durationMs,

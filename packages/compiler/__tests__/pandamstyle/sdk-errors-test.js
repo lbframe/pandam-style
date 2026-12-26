@@ -425,7 +425,7 @@ describe('the class', () => {
     const files = fs
       .readdirSync(path.join(SOURCE, 'api'))
       // The CLI is not part of the SDK.
-      .filter((file) => file.endsWith('.js') && file !== 'cli.js');
+      .filter((file) => file.endsWith('.js'));
     expect(files).toContain('project.js');
     for (const file of files)
       expect([file, rawSites(path.join('api', file))]).toEqual([file, 0]);

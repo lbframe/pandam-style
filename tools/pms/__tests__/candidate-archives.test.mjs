@@ -303,19 +303,25 @@ test('refuses an installed entry point that does not run', async (t) => {
       'index.mjs': 'export const compile = 1;',
       'agent.mjs': 'export const startOwnerBridge = 1;',
       'cli.mjs': `#!${process.execPath}
-process.stderr.write('usage: pms-build --config <file>\\n');
-process.exitCode = 2;`,
+process.stdout.write('{"outcome":"invalid-input"}\\n');
+process.exitCode = 20;`,
       ...files,
     }))
       fs.writeFileSync(path.join(root, file), source, { mode: 0o755 });
-    fs.symlinkSync(path.join(root, 'cli.mjs'), path.join(bin, 'pms-build'));
+    fs.symlinkSync(
+      path.join(root, 'cli.mjs'),
+      path.join(bin, 'pandamstyle-agent'),
+    );
     return consumerDir;
   };
-  const run = (t, files, bin = { 'pms-build': './cli.mjs' }) =>
+  const run = (t, files, bin = { 'pandamstyle-agent': './cli.mjs' }) =>
     assertEntryPointsRun(install(t, files), { [name]: { exports, bin } });
 
   assert.deepEqual(run(t), {
-    [name]: { modules: [name, `${name}/agent`], commands: ['pms-build'] },
+    [name]: {
+      modules: [name, `${name}/agent`],
+      commands: ['pandamstyle-agent'],
+    },
   });
   for (const [description, files, bin, error] of [
     [
@@ -340,13 +346,13 @@ process.exitCode = 2;`,
       'a command that throws',
       { 'cli.mjs': `#!${process.execPath}\nthrow new Error('broken');` },
       undefined,
-      /installed command pms-build does not run \(exit 1\)/,
+      /installed command pandamstyle-agent does not run \(exit 1\)/,
     ],
     [
       'a command that does nothing',
-      { 'cli.mjs': `#!${process.execPath}\nprocess.exitCode = 2;` },
+      { 'cli.mjs': `#!${process.execPath}\nprocess.exitCode = 20;` },
       undefined,
-      /installed command pms-build does not run \(exit 2\)/,
+      /installed command pandamstyle-agent does not run \(exit 20\)/,
     ],
     [
       'a command without an expected answer',
