@@ -72,9 +72,12 @@ import {
   applyEventSafe,
   installState,
   pathLeaks,
+  readAgentTree,
   sampleWorkspace,
   stageWorkspace,
   treeLeaks,
+  unreadableInstall,
+  unstaged,
 } from './workspace.mjs';
 
 export const ADAPTERS = { claude, codex };
@@ -751,14 +754,15 @@ export async function runAttempt(opts) {
         redaction: ctx.redaction,
       });
     }
-    removeOwned(opts.paths.workRoot);
+    const removal = { anyDepth: opts.recordUnreadableWorkspace };
+    removeOwned(opts.paths.workRoot, removal);
     if (keepState) {
       for (const name of fs.existsSync(opts.paths.privateDir)
         ? fs.readdirSync(opts.paths.privateDir)
         : [])
         if (name !== 'state.json')
-          removeOwned(path.join(opts.paths.privateDir, name));
-    } else removeOwned(opts.paths.privateDir);
+          removeOwned(path.join(opts.paths.privateDir, name), removal);
+    } else removeOwned(opts.paths.privateDir, removal);
   }
 }
 
@@ -973,16 +977,25 @@ async function attemptBody(opts, plan, ctx) {
 
   // Staging: the only copies of the agent's tree that grading and archives
   // read, taken without following links, after every agent process is gone.
+  // An agent can leave a tree that cannot be read. In a qualification its
+  // attempt then ends as evidence out of bounds does, instead of the matrix.
+  const agentTree = opts.recordUnreadableWorkspace
+    ? readAgentTree
+    : (read) => read();
   const staged = phase('stage', () => ({
-    final: stageWorkspace(ws, path.join(priv, 'staged/final'), {
-      maxBytes: budgets.bounds.evidence,
-    }),
+    final: agentTree(
+      () =>
+        stageWorkspace(ws, path.join(priv, 'staged/final'), {
+          maxBytes: budgets.bounds.evidence,
+        }),
+      unstaged,
+    ),
     baseline: stageWorkspace(baseline, path.join(priv, 'staged/baseline'), {
       maxBytes: budgets.bounds.evidence,
     }),
   }));
-  const nodeModulesAfter = installState(ws);
-  removeOwned(paths.workRoot);
+  const nodeModulesAfter = agentTree(() => installState(ws), unreadableInstall);
+  removeOwned(paths.workRoot, { anyDepth: opts.recordUnreadableWorkspace });
 
   // Breaches: detect-and-fail capabilities, tool policy, credential leaks.
   const breaches = detectBreaches({

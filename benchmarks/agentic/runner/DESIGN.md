@@ -1120,6 +1120,11 @@ Precedence: `harness` > `policy` > `infrastructure`/`unclassified` >
 - **In a qualification, a quota refusal counts as not run** (POLICY.v2.md
   section 5). The halt and the resume are the same, but the refused attempt does
   not make its repetition contested and does not count against `maxAttempts`.
+- **In a qualification, a workspace the runner cannot read does not halt the
+  matrix.** A name that is not UTF-8, a file without permissions, a path too long
+  or too many entries end the attempt as `evidence-bound`, with a record. A fault
+  of the machine (no space, an I/O error) still halts. Any other matrix halts in
+  both cases, as before.
 - A repetition with no valid attempt is `missing` and its cell
   `incomplete`; AG-00.3 cannot freeze a threshold on an incomplete cell
   without an explicit decision.

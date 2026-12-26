@@ -147,7 +147,12 @@ function recoverOne(state, { docker, stateDir }) {
  */
 export function recoverStale(
   runsRoot,
-  { stateDir, docker = dockerModule.docker, sweepLabels = false } = {},
+  {
+    stateDir,
+    docker = dockerModule.docker,
+    sweepLabels = false,
+    anyDepth = false,
+  } = {},
 ) {
   const report = [];
   if (!fs.existsSync(runsRoot)) return report;
@@ -170,12 +175,12 @@ export function recoverStale(
         entry = { matrix, attempt, ...recoverOne(state, { docker, stateDir }) };
       }
       // Private files (unredacted streams, agent home) never survive.
-      removeOwned(dir);
+      removeOwned(dir, { anyDepth });
       report.push(entry);
     }
     // Working copies of the workspace never survive either.
-    removeOwned(workRoot);
-    removeOwned(privateRoot);
+    removeOwned(workRoot, { anyDepth });
+    removeOwned(privateRoot, { anyDepth });
   }
   if (sweepLabels) {
     const stale = dockerModule.staleResources(docker);
