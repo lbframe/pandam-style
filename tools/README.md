@@ -30,7 +30,9 @@ The tools in this directory support PandamStyle development and qualification.
   `lightningcss-probe.mjs` runs the Vite-installed Lightning CSS on the same
   probes.
 
-- `tools/policy/` contains the CE-02.1 property-descriptor tools:
+- `tools/policy/delivery-lane.mjs` says whether a change needs an independent
+  review, from `.github/guarded-paths.json`.
+- `tools/policy/` also contains the CE-02.1 property-descriptor tools:
   `build-recognized.mjs` regenerates the recognized property names
   (`packages/compiler/src/design-system/policy/recognized.v1.json`) from the
   CE-00.1 registry (`--check` requires byte identity);

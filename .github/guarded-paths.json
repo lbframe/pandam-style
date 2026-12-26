@@ -1,0 +1,41 @@
+{
+  "guarded": {
+    "agent-access": [
+      "packages/compiler/src/agent/binding.js",
+      "packages/compiler/src/agent/bridge/**",
+      "packages/compiler/src/agent/capabilities.js",
+      "packages/compiler/src/agent/dispatch.js",
+      "packages/compiler/src/agent/snapshot.js",
+      "packages/compiler/src/agent/standalone.js",
+      "packages/next/src/agent-options.js"
+    ],
+    "source-writes": [
+      "packages/compiler/src/agent/handlers/install.js",
+      "packages/compiler/src/agent/migration/**",
+      "packages/compiler/src/agent/repair/**",
+      "packages/compiler/src/project/mutations/**"
+    ],
+    "publication": [
+      "packages/compiler/src/api/accepted-snapshot.js",
+      "packages/compiler/src/api/output-lease.js",
+      "packages/compiler/src/api/project.js",
+      "packages/compiler/src/artifacts/publication/**",
+      "packages/next/src/coordinator.js",
+      "packages/next/src/state.js",
+      "packages/next/src/supervisor.js"
+    ],
+    "private-data": [
+      "packages/compiler/src/design-system/registry/consumer-view.js",
+      "packages/compiler/src/design-system/registry/ingress.js",
+      "packages/compiler/src/design-system/semantics/projections.js",
+      "packages/compiler/src/design-system/semantics/views.js",
+      "packages/compiler/src/project/candidate/**"
+    ],
+    "ci-release": [
+      ".github/guarded-paths.json",
+      ".github/workflows/**",
+      "packages/*/package.json",
+      "tools/policy/delivery-lane.mjs"
+    ]
+  }
+}

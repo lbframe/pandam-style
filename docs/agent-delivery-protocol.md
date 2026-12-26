@@ -37,6 +37,14 @@ class, and the absence of a severity and exit contract.
 
 ## Review
 
+An independent review is required when a change touches a path of
+[`.github/guarded-paths.json`](../.github/guarded-paths.json): agent access and
+rights, writes to project sources, publication, private data, CI and packages.
+`node tools/policy/delivery-lane.mjs` prints `guarded` for such a change and
+names the paths. Any other change prints `fast`: it needs the same checks and no
+review. Decided by the project owner on 2026-12-26. A new file that does one of
+these things is added to the list by the change that creates it.
+
 5. **Review contract.** Decided by the project owner on 2026-12-26.
    - The reviewer judges against the issue's acceptance criteria and
      constraints, and demonstrates each finding with a command or a cited line.
@@ -69,10 +77,10 @@ class, and the absence of a severity and exit contract.
    failure, with class-level tests, not only the reproduction. An instance whose
    own product is below 5 does not extend the fix.
 8. **Merge a tested head.** The merged head contains the current `main`, and its
-   checks passed on that exact commit. A merge of `main` without a conflict
-   (`git show --remerge-diff` prints nothing) keeps the review. The orchestrator
-   checks a resolution of code by hand, which is new code. Refreshed evidence
-   hashes of the catalogue are not.
+   checks passed on that exact commit. A skipped check is not a pass. A merge of
+   `main` without a conflict (`git show --remerge-diff` prints nothing) keeps the
+   review. The orchestrator checks a resolution of code by hand, which is new
+   code. Refreshed evidence hashes of the catalogue are not.
 
 ## Publication
 
