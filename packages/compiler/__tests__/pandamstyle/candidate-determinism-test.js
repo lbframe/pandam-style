@@ -10,15 +10,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { digestTypedData } from '../../src/design-system/semantics/fingerprints.js';
-import { COMPILER_GRAPH_NODE } from '../../src/project/candidate/compiler-graph.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 import { logicalCandidateDiagnostics } from '../../src/project/candidate/diagnostics.js';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { compiler, emptyMutation, request, sha256 } from './agent-helpers.js';
 
 jest.setTimeout(180_000);
 
-const qualifiedTest =
-  process.version === COMPILER_GRAPH_NODE ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const page = 'src/page.js';
 const source = 'export const value = 1;\n';
 const expectedSha256 = sha256(source);

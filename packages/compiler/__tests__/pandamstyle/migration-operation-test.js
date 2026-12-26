@@ -24,11 +24,11 @@ import {
   sha256,
 } from './agent-helpers.js';
 import { version } from '../../package.json';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 
 jest.setTimeout(90_000);
 
-// The candidate worker qualifies one Node version (compiler-graph.js).
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const page = 'src/page.js';
 const other = 'src/only-recipe.js';
 const legacy = 'src/legacy.css';

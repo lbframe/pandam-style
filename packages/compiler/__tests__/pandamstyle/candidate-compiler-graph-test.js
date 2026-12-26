@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COMPILER_GRAPH_NODE } from '../../src/project/candidate/compiler-graph.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { compiler as inspection, openAgentProject } from './agent-helpers.js';
 
@@ -21,11 +21,7 @@ const workerEntry = path.resolve(
   __dirname,
   '../../../../.pms-test-support/candidate-compiler-load-worker.mjs',
 );
-const qualifiedTest =
-  process.version === COMPILER_GRAPH_NODE ? test : test.skip;
-const otherRuntimeTest =
-  process.version !== COMPILER_GRAPH_NODE ? test : test.skip;
-
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 async function run(jobs, workerData) {
   const result = await jobs.start(workerEntry, workerData).result;
   expect(result.ok).toBe(true);
@@ -116,23 +112,6 @@ qualifiedTest(
       });
     } finally {
       await project.close();
-    }
-  },
-);
-
-otherRuntimeTest(
-  'an unqualified Node runtime refuses to capture a compiler graph',
-  async () => {
-    const jobs = createCandidateWorkerJobs();
-    try {
-      expect(
-        await run(jobs, { entry: compilerEntry, captureGraph: true }),
-      ).toMatchObject({
-        ok: false,
-        reason: 'compiler-graph-runtime-unqualified',
-      });
-    } finally {
-      await jobs.close();
     }
   },
 );

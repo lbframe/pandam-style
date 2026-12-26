@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compiler (AG-07.1, #23): the candidate operations, `repair.simulate`,
+  `extend.check` and `migration.plan` run on Node 22.15 and later 22.x, 24.x and
+  26.x. Before, they ran on Node 22.22.0 only. Each worker proves the behavior of
+  Node's loader hooks before it loads the compiler. A version that fails the
+  proof answers `loader-hooks-unavailable`.
 - Agent (AG-11.2, #31): `@pandamstyle/agent` ships the PandamStyle skill, the eight
   task guides and the reference pages, at the version of the compiler that it
   pins. The README names `skills/pandamstyle/SKILL.md` as the entry point, and the

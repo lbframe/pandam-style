@@ -25,11 +25,11 @@ import {
   request as envelope,
 } from './agent-helpers.js';
 import { evaluateDefinitionText } from './pms-helpers.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 
 jest.setTimeout(90_000);
 
-// The candidate worker qualifies one Node version (compiler-graph.js).
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const definitionName = 'design.config.mjs';
 const page = 'src/page.js';
 const PRIVATE_NAME = 'hiddenBrand';

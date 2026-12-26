@@ -157,7 +157,7 @@ export const WORKFLOWS = [
     prerequisites: [
       'A Vite or Rsbuild development server whose agent.grants hold simulate and mutate-sources.',
       'Edits and gaps written by the agent, on files inside the source roots.',
-      'That server runs on Node 22.22.0. On another version migration.plan is unsupported: edit the files yourself and check them.',
+      'That server runs on Node 22.15 or later in the 22.x line, on 24.x or on 26.x. On another version migration.plan is unsupported: edit the files yourself and check them.',
     ],
     sequence: [
       attach,
@@ -315,7 +315,7 @@ export const WORKFLOWS = [
     ],
     prerequisites: [
       'repair.simulate and repair.apply need a Vite or Rsbuild development server that grants simulate and mutate-sources.',
-      'That server runs on Node 22.22.0. On another version repair.simulate is unsupported.',
+      'That server runs on Node 22.15 or later in the 22.x line, on 24.x or on 26.x. On another version repair.simulate is unsupported.',
       'Without them, edit the page yourself and check it.',
     ],
     sequence: [
@@ -388,7 +388,7 @@ export const WORKFLOWS = [
     prerequisites: [
       'extend.request and extend.result need consult only.',
       'The other operations need a Vite or Rsbuild development server that grants simulate, mutate-sources and extend-design-system, with the definition in a file of the project.',
-      'That server runs on Node 22.22.0. On another version extend.check is unsupported: report the request.',
+      'That server runs on Node 22.15 or later in the 22.x line, on 24.x or on 26.x. On another version extend.check is unsupported: report the request.',
     ],
     sequence: [
       attach,

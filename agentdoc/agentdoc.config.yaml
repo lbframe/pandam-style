@@ -348,7 +348,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
+        sha256: 9e487ad6cef285ef05db31a5dc69e9b16587282eb5cf03eae8c61f7cf62d6da5
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
         sha256: f128ff790446a6532d72495f4c91d0917cb2b31aa39f0a58390b674f81dc2163
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
@@ -371,7 +371,7 @@ reviewedOverrides:
     reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
+        sha256: 9e487ad6cef285ef05db31a5dc69e9b16587282eb5cf03eae8c61f7cf62d6da5
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
@@ -423,7 +423,7 @@ reviewedOverrides:
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
-        sha256: 2b81c78fd2c11aa752a61bb34665712896850be0806c292b44bea8c83c63b293
+        sha256: 65b0c2839546c7cb5cfb219b62f70837b90956c6e0ce748f40a603e5cbafb023
       - path: tools/pms/__tests__/next-prepared-race-test.js
         sha256: 8ab7c5751b5d7f18037f8d72cb03753da99f0e343c029de92492843d689272ea
       - path: tools/pms/qualify-next-turbopack-agent.mjs
@@ -681,7 +681,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/repair/apply.js
         sha256: 6b264e66c28cbb40581be95607c096d31863d2727a49cc3bed6a8646c133c468
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-test.js
-        sha256: bd2007e7787dcc6fd9b230aacf3a8bd4a06fdc2c9b4fb474899cde45d083161c
+        sha256: 87544cf00e57bd26172d6595916c4d9ee5b5d87adcb8ed5a1da7348a5abbe869
       - path: packages/compiler/src/agent/repair/simulation.js
         sha256: eae8da15812359a095ffcb3efb749eb97b5f3d40bf8829111ff6bfc6982500b3
   - fact: requirement-satisfaction
@@ -702,7 +702,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/source-disk-test.js
         sha256: ed3be91c33b37e42d89c5c929b93a202d409034445a2d60bcbdcf54be9e671f0
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-operation-test.js
-        sha256: 8980392a541f9a2166cf35a8971ee4c2693ca8c1a8f90092ebadda28b4340e7c
+        sha256: 0242784a5eee8ff15396f37c4fbc678828511788c87bdef0c804dd2e4b027f30
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
@@ -725,15 +725,15 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a70a5ab6e601f2720199b75180872db5de84d14a4fcaaf353641ac00b6087908
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: dd34ee002601c7dc0e17d5dc3dba2c4e9e90d961a63266dc11c2d15cadc9d56e
+        sha256: fa5393fbb89b6945fcafac4737d50724dbfb957144b5232c0b83c1cddb8cb15d
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: 43e8d8a13de44c0844411831fd5c49f22e476e408fd4b953b7048a3cef7ab39a
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: c0791ac11f339064c4029281db69daae31106770f4f243753ab50d5b0bf0b690
+        sha256: 405576a5578e76aba54b688f86b5565e3ce98a1a46296a50646bbbe56bbde302
       - path: packages/compiler/src/agent/repair/operations.js
         sha256: 8aae5abda97e50fc6af89f242c1a7dd77050c6b9ec287c570af0a4c2da478cb4
       - path: packages/compiler/__tests__/pandamstyle/verified-repairs-test.js
-        sha256: ae2b43d4d5c1e8fe470809f763886546441c0e573b2b581698151fb984897486
+        sha256: 76828ec43ab2931a9ef7505007bd803a9f65125bb1077cbf2f5b534faa0adb13
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
@@ -756,7 +756,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/semantics/vocabulary-delta.js
         sha256: 706cf8a7196d10c53d5f90727d97b4cb289a35714cafe11186beae4690e0ef34
       - path: packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js
-        sha256: 6877a4a6db259fe34077af82dc6280c773b951e0b85aeb0539cabd0d8c683631
+        sha256: b70cfcf53b578ee52a026419462319626b9367d1989905146720861733cf1db0
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
@@ -1526,11 +1526,11 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: 43e8d8a13de44c0844411831fd5c49f22e476e408fd4b953b7048a3cef7ab39a
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: c0791ac11f339064c4029281db69daae31106770f4f243753ab50d5b0bf0b690
+        sha256: 405576a5578e76aba54b688f86b5565e3ce98a1a46296a50646bbbe56bbde302
       - path: packages/compiler/src/project/candidate/compiler-graph.js
-        sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
+        sha256: aa26a9d6efb9ba5c7abbcccbc6aa89aa21a66b66aa5e99239342f0eaf31073b0
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
-        sha256: d1cf2a155c99e93f39055bf3a65022ea7079e38a612c344645e72de27638c2ff
+        sha256: d23441efd0b152503368dec146f08d2e66de7dace12a1879cbf8cf8a6a74b1ea
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-consequences-and-acceptance-evidence
@@ -1551,17 +1551,36 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: dd34ee002601c7dc0e17d5dc3dba2c4e9e90d961a63266dc11c2d15cadc9d56e
+        sha256: fa5393fbb89b6945fcafac4737d50724dbfb957144b5232c0b83c1cddb8cb15d
       - path: packages/compiler/src/project/candidate/worker-jobs.js
         sha256: 44c0efd2033cfbc4c6c85e4d56c8201213acec78f537b30a9027112305bf5e3f
       - path: packages/compiler/src/project/candidate/evidence-worker.js
         sha256: 675b0ae005680788fcd1a09a7658d4a08a77afc9fca84fbf280fd62ea0bd15d6
       - path: packages/compiler/src/project/candidate/seal-worker-fs.js
-        sha256: 74f6d44c6c1a9c870851026275d39c14d8fcfbbf2ed6302b73df26d2d60a2b62
+        sha256: f3d6da4b4e561c2e9d4fd3b0cbef1fd6044df0979bfe9437e8563412a6816c89
       - path: packages/compiler/src/project/candidate/compiler-load-worker.js
-        sha256: 75e6d59d5b3d319d39c3cb6fcd6c4510b403437359366fea9f9c275088f77a8a
+        sha256: 043ff646873148df31db1a77b23edfb464815d391344aff73b1ad74bd37747c4
       - path: packages/compiler/src/project/candidate/loader-hooks.js
-        sha256: 131a6b60593bf316eea0b386f1ac23676fa9357f3c67a69b651483aa4a28508c
+        sha256: af4953ab8d709ab69f6378098350b82005a85c33c19d6b1e89fcef1eb0c564ad
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/compiler
+    key: requirement.adr0006-consequences-and-acceptance-evidence
+    value: implemented
+    reason: "Each candidate worker proves Node's loader hooks on modules held in memory before it loads the compiler: requests arrive as written, and the returned source runs. A version that fails is refused and no version is named. A replay answers the second resolution of an imported file from its record. Tests change one byte, an exports target, a nested package.json, a declared load and the recorded Node version."
+    reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
+    evidence:
+      - path: packages/compiler/src/project/candidate/loader-proof.js
+        sha256: c262d7c36e37c6be128b22e9a50c141aeb6f31b40eceb46c769731b251f19545
+      - path: packages/compiler/src/project/candidate/compiler-load-worker.js
+        sha256: 043ff646873148df31db1a77b23edfb464815d391344aff73b1ad74bd37747c4
+      - path: packages/compiler/src/project/candidate/compiler-graph.js
+        sha256: aa26a9d6efb9ba5c7abbcccbc6aa89aa21a66b66aa5e99239342f0eaf31073b0
+      - path: packages/compiler/src/project/candidate/loader-hooks.js
+        sha256: af4953ab8d709ab69f6378098350b82005a85c33c19d6b1e89fcef1eb0c564ad
+      - path: packages/compiler/src/project/candidate/seal-worker-fs.js
+        sha256: f3d6da4b4e561c2e9d4fd3b0cbef1fd6044df0979bfe9437e8563412a6816c89
+      - path: packages/compiler/__tests__/pandamstyle/candidate-loader-proof-test.js
+        sha256: 26b5e927f6864681e9d199c910529a2de65aef89e4d082a4a90548fcb630af95
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0006-consequences-and-acceptance-evidence
@@ -1684,7 +1703,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js
         sha256: 5945e55eda73e3c35a165a073ea43baad20e0ae448b22dcabb547460cc771988
       - path: packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js
-        sha256: 33745e0b551178aea3f20eeac57224b54f39d98c0bded1ce480e005177edf216
+        sha256: 275e8f8d845440eafb138620befbbb92251afd844b35c398dae36c5c67a26d8d
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0009-decision
@@ -1938,7 +1957,7 @@ reviewedOverrides:
       - path: packages/compiler/types/index.d.ts
         sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js
-        sha256: 0cfa21c4a4bb2e312817bb0127bdefd877c0c23d788529f61c0c45a65037c2fa
+        sha256: d170e23451dd94a1c68f3127c0e8faf3126410406af52ef95cd12e7d544450d8
       - path: packages/compiler/src/frontend/babel/evaluate.js
         sha256: cd7195a267d5803fa36724de9f1731ab777bab4c28861f478045846c6111f92c
       - path: packages/compiler/src/frontend/babel/transform.js
@@ -1959,7 +1978,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/repair-classes-test.js
-        sha256: e8de5160f6e80b407aecd02d8e84044680364a285cced5c75144e09ce048077f
+        sha256: 63c752847c3fecf1972278fa29be87b2c7092c8912529aef097c97f140f8e790
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js
         sha256: 3c50683bbb9e1da12a5b552816607cdaf0348e78e8984295bc01b3311a039c7f
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
@@ -2740,13 +2759,13 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a70a5ab6e601f2720199b75180872db5de84d14a4fcaaf353641ac00b6087908
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: dd34ee002601c7dc0e17d5dc3dba2c4e9e90d961a63266dc11c2d15cadc9d56e
+        sha256: fa5393fbb89b6945fcafac4737d50724dbfb957144b5232c0b83c1cddb8cb15d
       - path: packages/compiler/__tests__/pandamstyle/agent-long-session-test.js
-        sha256: 80706df4db76f58dba3b8b60dc21e04a05a0af71e0e14720a47d2f6d17688424
+        sha256: 5de7c8975a16b694d378472caa6246a1b79fac70d6cb70b4ce0b7705cd5556e5
       - path: packages/compiler/__tests__/pandamstyle/agent-crash-recovery-test.js
-        sha256: 27e09334b7d7fe8b7c98852e376ea0a92a407f4a184f4772378aea18a37b1705
+        sha256: 9a8e8a24457e4309294f50d9ad281e5486c7d3415c4cd0f0e5e245f7419c576f
       - path: packages/compiler/__tests__/pandamstyle/agent-long-run-test.js
-        sha256: 2f2c58c05a46c6fdc269ab7d4bc16e112168dcbc339ec6cc7a4fd3b2ca26e9e1
+        sha256: 6f747ea668838314683380c0616301c66fae67ad31b24e75694435068a646f06
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-public-package-exports
@@ -2761,7 +2780,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent-client.js
         sha256: 0776f80bde5f7ca6e39a040974d90e9988986c999f3e57deb0e73e55b9b38556
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
+        sha256: 9e487ad6cef285ef05db31a5dc69e9b16587282eb5cf03eae8c61f7cf62d6da5
       - path: packages/compiler/src/protocol/envelope.js
         sha256: b02d9af508b02bcc26b1bad85194c3325b2fc1a355933ba2a5b448741f48e52d
       - path: packages/compiler/rollup.config.mjs
@@ -2798,7 +2817,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a70a5ab6e601f2720199b75180872db5de84d14a4fcaaf353641ac00b6087908
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
+        sha256: 9e487ad6cef285ef05db31a5dc69e9b16587282eb5cf03eae8c61f7cf62d6da5
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.compiler-api-agent-cli-exit-status
@@ -3363,7 +3382,7 @@ reviewedOverrides:
     reviewWhen: "When the canonical verifier, delegated integrity implementation or cited section changes; re-review delegation, totals and failure paths before repinning."
     evidence:
       - path: verify-pms.sh
-        sha256: 8ecfad888716df1f915a3d222162df3081ca7668f4d7ef17958fdc0c86b801bf
+        sha256: 79bbc976c361809fa9addd87b80e47c2cdcc2fa6476384a167f758480949f028
       - path: tools/pms/run-summary.js
         sha256: f2437fa4fcd312286709d8c71195c53de50d44e38ace17320e475cc49600243e
       - path: tools/pms/test-counts.js
