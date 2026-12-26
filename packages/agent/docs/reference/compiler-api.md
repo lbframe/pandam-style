@@ -38,10 +38,13 @@ started again on the same session then uses the new limits and retains the
 session revision.
 
 The candidate operations, `repair.simulate`, `extend.check` and `migration.plan`
-run the compiler a second time in a worker. That needs an owner on Node 22.22.0
-exactly. On another version the answer is
-`unsupported-capability: loader-hooks-unavailable`, and nothing is written. The
-other operations run on each version that `engines` allows.
+run the compiler a second time in a worker that serves recorded bytes through
+Node's loader hooks. That needs an owner on Node 22.15 or later in the 22.x
+line, or on a 24.x or 26.x release. Each worker first proves that the hooks of
+its Node version control what is loaded. If the hooks are absent or the proof
+fails, the answer is `unsupported-capability: loader-hooks-unavailable`, and
+nothing is written. The other operations run on each version that `engines`
+allows.
 
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted

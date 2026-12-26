@@ -35,12 +35,14 @@ const {
 const { startDriver } = require('./agent-standalone-support');
 const { openAgentProject, sha256 } = require('./agent-helpers');
 const { openProject } = require('./session-helpers');
+const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
 
 jest.setTimeout(120000);
 afterEach(cleanup);
 
-// The candidate worker qualifies one Node version (compiler-graph.js).
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const PAGE = 'src/page.js';
 const GRANTS = ['consult', 'simulate'];
 const reasonOf = ({ outcome, failure }) => [outcome, failure?.reason ?? null];
