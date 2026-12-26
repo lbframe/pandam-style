@@ -491,6 +491,7 @@ test('the server refuses a launch outside its options and reads nothing', async 
     ['--owner', 'elsewhere'],
     ['--grant', 'load-config'],
     ['--grant', 'publish'],
+    ['--owner', 'none', '--grant', 'publish'],
     ['--owner', 'standalone', '--grant', 'simulate'],
     ['--owner', 'none', '--rev', 'session'],
     ['--owner', 'attach', '--owner', 'none'],

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Agent and compiler (AG-13.2, #32): `publish` builds a project without a host. One
+  call of `pandamstyle-agent`, of the SDK or of the MCP server with a standalone
+  owner and the grant `publish` writes the generation that `pms-build` writes, byte
+  for byte, and returns its receipt. The caller asks for the grant with
+  `--grant publish`. An invalid project, a stale revision, an output that another
+  process holds and a failed write (`publication-failed`) are coded refusals and
+  keep the last generation. The session of a development server or of a build
+  answers `unsupported-capability: host-session`. `startOwnerBridge` no longer
+  accepts `publish` in `grants`: no operation used it. The planned input
+  `candidateDigest` is gone. `docs/reference/agent-cli.md` has the table that
+  replaces `pms-build`, which stays for now.
 - Breaking, Vite (AG-13.2, #32): the development server no longer sends
   `pandamstyle:diagnostics`, `pandamstyle:revision`, `pandamstyle:transform` and
   `pandamstyle:performance` to the page. An agent reads `session.status` and

@@ -204,6 +204,8 @@ Read `operation` and `outcome` from the JSON envelope on stdout. If
 `session.attach` fails, report the refusal and stop that check. Do not start a
 second owner. For a `check` response, keep the revision and diagnostics with
 the result. Use this path instead of parsing `pms-build` output for validation.
+A project without a host is
+[built with `publish`](reference/agent-cli.md#build-without-a-host).
 Keep the host build and dev checks above. Validation alone proves neither
 publication nor application behavior. See the
 [CLI reference](reference/agent-cli.md) for exit
