@@ -311,8 +311,8 @@ describe('BC-3/BC-9: every relay escape is caught by a real build', () => {
     const result = runBuild(freshCopyOf(fixture));
     expect(result.status).toBe(1);
     expect(result.codes).toContain(code);
-    expect(result.stderr).not.toContain('unexpected build error');
-    expect(result.stdout).not.toContain('build ok');
+    expect(result.stderr).toBe('');
+    expect(result.generationId).toBeNull();
   });
 
   test('the diagnostic points at the module outside every root', () => {

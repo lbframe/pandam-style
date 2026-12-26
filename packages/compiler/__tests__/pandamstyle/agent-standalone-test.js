@@ -1534,7 +1534,7 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     );
   });
 
-  test("the loader is pms-build's: a function is called, an inline definition is used, and the default outDir is the Project Service's", async () => {
+  test("the loader: a function is called, an inline definition is used, and the default outDir is the Project Service's", async () => {
     const { project, runtimeDir } = setup();
     const markers = makeMarkerDir();
     const called = path.join(markers, 'called');
@@ -1556,7 +1556,7 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     expect(opened.outcome).toBe('success');
     expect(fs.readFileSync(called, 'utf8')).toBe('x');
     expect(opened.identities.projectId).toBe(real(project));
-    // `.pandamstyle`, the directory `discover` observes; not `pms-build`'s.
+    // `.pandamstyle`, the directory `discover` observes, and no other.
     expect(leaseNames(outDirOf(project, '.pandamstyle'))).toBe(1);
     expect(leaseNames(outDirOf(project, 'dist-pandamstyle'))).toBe(0);
 

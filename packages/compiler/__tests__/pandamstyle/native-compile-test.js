@@ -54,7 +54,9 @@ beforeAll(() => {
 describe('valid project builds through real files', () => {
   test('the build process exits 0', () => {
     expect(result.status).toBe(0);
-    expect(result.stderr).not.toContain('PMS_JSON:');
+    expect(result.diagnostics).toEqual([]);
+    expect(result.stderr).toBe('');
+    expect(result.generationId).toBe(1);
   });
 
   test('CSS is not empty and carries the expected declarations', () => {
