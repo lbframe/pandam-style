@@ -592,7 +592,14 @@ export type SessionStatusOutput = {
   readonly hostFailure: {
     readonly code: string;
     readonly rule: string;
-    readonly reason: 'refresh-failed' | 'resync-failed';
+    readonly reason:
+      | 'refresh-failed'
+      | 'resync-failed'
+      | 'host-compilation'
+      | 'mixed-host-revisions'
+      | 'superseded-host-compilation'
+      | 'publication'
+      | 'reload-transport';
     readonly causeCode: string | null;
   } | null;
 };

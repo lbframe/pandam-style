@@ -297,7 +297,7 @@ export interface OwnerBridgeOptions {
   readonly checks?: readonly DeclaredApplicationCheck[];
   /** Host code that gets the whole evidence. Its errors are ignored. */
   readonly onCheckEvidence?: (record: ApplicationCheckEvidenceRecord) => void;
-  /** What the host failed to refresh, for `session.status`, or `null`. */
+  /** What the host lost or did not serve, for `session.status`, or `null`. */
   readonly hostFailure?: () => HostFailure | null;
   /** Absolute host watch roots to keep separate from the runtime directory. */
   readonly watchRoots?: readonly string[];
@@ -306,7 +306,14 @@ export interface OwnerBridgeOptions {
 export interface HostFailure {
   readonly code: string;
   readonly rule: string;
-  readonly reason: 'refresh-failed' | 'resync-failed';
+  readonly reason:
+    | 'refresh-failed'
+    | 'resync-failed'
+    | 'host-compilation'
+    | 'mixed-host-revisions'
+    | 'superseded-host-compilation'
+    | 'publication'
+    | 'reload-transport';
   /** The code of the cause, or `null` for a fault without one. */
   readonly causeCode: string | null;
 }

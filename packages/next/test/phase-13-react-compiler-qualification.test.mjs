@@ -120,6 +120,7 @@ function compiler(name = 'client') {
       thisCompilation: hook(),
       done: hook(),
       failed: hook(),
+      invalid: hook(),
       watchClose: hook(),
     },
     watching: { invalidate() {} },

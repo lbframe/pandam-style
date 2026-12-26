@@ -138,7 +138,7 @@ export async function waitFor(read, description, timeout = 8000) {
 export async function host(
   fixture,
   mode,
-  { options, config, setup, onCloseEntered, wrapClose } = {},
+  { options, config, setup, onCloseEntered, wrapClose, wrapHooks } = {},
 ) {
   let compiler;
   const events = [];
@@ -152,9 +152,10 @@ export async function host(
     setup(api) {
       api.onAfterCreateCompiler(({ compiler: actual }) => {
         compiler = actual;
-        compiler.hooks.failed.tap('owner-observer', (error) =>
-          failures.push(error),
-        );
+        for (const item of compiler.compilers ?? [compiler])
+          item.hooks.failed.tap('owner-observer', (error) =>
+            failures.push(error),
+          );
       });
       setup?.(api);
     },
@@ -183,6 +184,11 @@ export async function host(
       onEvent: (event) => events.push(event),
       ...options,
     });
+    if (wrapHooks) {
+      // The handler that the adapter gives to a hook of Rsbuild, replaced.
+      const setupAdapter = adapter.setup;
+      adapter.setup = (api) => setupAdapter({ ...api, ...wrapHooks(api) });
+    }
     if (onCloseEntered || wrapClose) {
       const setupAdapter = adapter.setup;
       adapter.setup = (api) => {
