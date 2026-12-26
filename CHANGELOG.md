@@ -4,7 +4,8 @@
 
 - Compiler (AG-07.2, #24): `repair.propose` offers local edits for named
   diagnostics, or a closed reason and next steps. It covers invalid literal
-  variant values. `repair.simulate` checks one proposal as an isolated candidate
+  variant values in a recipe call assigned to a top-level `const` or `let`.
+  `repair.simulate` checks one proposal as an isolated candidate
   under the `simulate` grant and keeps a record of it when its target is
   resolved. No operation applies a repair.
 - Compiler (AG-07.1, #318, #331): a candidate that changes a file of the

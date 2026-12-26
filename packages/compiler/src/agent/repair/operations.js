@@ -68,7 +68,9 @@ function plan({ document, base }, index, readSource, scope) {
         ? [{ step: 'fix-cause-first' }]
         : steps(
             record,
-            record.role === 'page' ? 'inspect-source' : 'request-extension',
+            record.role === 'design-system'
+              ? 'request-extension'
+              : 'inspect-source',
           ),
     );
   if (scope != null && !scope.includes(record.source.file))

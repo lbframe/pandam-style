@@ -192,7 +192,7 @@ qualifiedTest(
       });
       expect(await simulate(proposal)).toMatchObject({
         reason: 'repair-attempt-repeated',
-        next: [{ step: 'choose-candidate' }],
+        next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
         simulation: null,
       });
       expect(await prepare(revision, 0)).toEqual(proposal);

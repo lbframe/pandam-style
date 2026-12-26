@@ -106,7 +106,8 @@ export function unsupportedRepair(record) {
       status: 'consequence',
       reason: 'consequence-of-another-diagnostic',
     };
-  if (role !== 'page')
+  // Some records name no role, such as an unresolved import of a page.
+  if (role === 'design-system')
     return { status: 'unsupported', reason: 'requires-design-system-role' };
   const valid = fixes.filter(
     ({ applicability, candidates }) =>
@@ -115,6 +116,7 @@ export function unsupportedRepair(record) {
   if (valid.length === 0 && cause?.confidence === 'ambiguous')
     return { status: 'ambiguous', reason: 'cause-ambiguous' };
   if (
+    role === 'page' &&
     record.code === Codes.INVALID_VARIANT_VALUE &&
     valid.some(({ kind }) => kind === VARIANT_FIX)
   )

@@ -541,7 +541,7 @@ qualifiedTest(
       });
       expect(await repair.simulate(proposal)).toMatchObject({
         reason: 'repair-attempt-repeated',
-        next: [{ step: 'choose-candidate' }],
+        next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
         simulation: null,
       });
       expect(runs).toBe(1);

@@ -17,8 +17,13 @@ import { prepareRepairEdits } from './edits.js';
 
 const preparedProposals = new WeakMap();
 
-function refused(reason, step, outcome = 'invalid-input') {
-  return { status: 'refused', outcome, reason, next: [{ step }] };
+function refused(reason, steps, outcome = 'invalid-input') {
+  return {
+    status: 'refused',
+    outcome,
+    reason,
+    next: [steps].flat().map((step) => ({ step })),
+  };
 }
 
 /**
@@ -87,7 +92,8 @@ const reasonSteps = {
   'session-closed': 'bind-open-session',
   revoked: 'bind-open-session',
   'candidate-incomplete': 'inspect-source',
-  'repair-attempt-repeated': 'choose-candidate',
+  // Every choice can have been tried, so the source is the other way out.
+  'repair-attempt-repeated': ['choose-candidate', 'edit-source'],
   'repair-attempt-in-progress': 'wait-for-attempt',
   'repair-attempt-limit': 'inspect-diagnostic',
   'definition-source': 'request-extension',
@@ -103,12 +109,16 @@ function stepAfterRejection({ decision }) {
   return decision === 'caller' ? 'choose-candidate' : 'inspect-diagnostic';
 }
 
-function candidateRefusal(response, proposal) {
+function candidateRefusal(response, proposal, targetState) {
   const { outcome, failure, result } = response;
   const { reason } = failure;
   const step =
     reason === 'candidate-invalid'
-      ? stepAfterRejection(proposal)
+      ? targetState === 'unknown'
+        ? // Another error of the same file hides the result of this edit. No
+          // other choice can show it: the caller edits both in its source.
+          'edit-source'
+        : stepAfterRejection(proposal)
       : (reasonSteps[reason] ??
         outcomeSteps[outcome] ??
         'inspect-candidate-failure');
@@ -209,7 +219,7 @@ async function checkCandidate(
     !(state === 'resolved' && checked.failure.reason === 'candidate-invalid')
   )
     return {
-      ...candidateRefusal(checked, proposal),
+      ...candidateRefusal(checked, proposal, state),
       ...(canCompare ? { effects } : {}),
       ...attempt,
     };

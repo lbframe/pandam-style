@@ -501,9 +501,15 @@ applies a repair: the caller edits its source and checks the new revision.
 | `unsupported` | The compiler has no edit for this diagnostic. `reason` says why.       |
 | `consequence` | Another diagnostic causes this one. No diagnostic reports a cause yet. |
 
-One repair class is proposed: an invalid literal variant value in a page. The
-alternatives are the declared values that the diagnostic attests, at most 8 of
-them. `alternatives.total` and `truncated` describe the complete list. Each
+One repair class is proposed: an invalid variant value in a page, when the
+recipe call is the whole initial value of a top-level `const` or `let`, as in
+`const a = r.button({ variant: 'bad' })`. The value is a string literal, and the
+only argument is an object with plain keys and no spread. In any other place,
+such as `props(r.button({ … }))`, JSX or a conditional expression, the entry is
+`unsupported: no-safe-anchor`.
+
+The alternatives are the declared values that the diagnostic attests, at most 8
+of them. `alternatives.total` and `truncated` describe the complete list. Each
 alternative has an `alternativeId`, the exact `edits` of `source.path` in UTF-16
 offsets, and a `changeHash`. `decision` is `caller`: the compiler never prefers
 one value. When no entry is `proposed`, the outcome is
@@ -521,7 +527,8 @@ and discards the candidate. The result has these fields:
   comparison leaves nothing ambiguous. Another file can still have errors: the
   outcome is then `constraint-violation: candidate-invalid`, and `proposalId` is
   set. Two errors in one file hide each other's proof, so neither repair is kept
-  alone.
+  alone. The target is then `unknown` and `next` is `edit-source`: no other
+  alternative can show more, and the caller corrects both errors in its source.
 - `notEstablished` lists what the check does not prove, such as visual intent.
 - `next` says what to do.
 

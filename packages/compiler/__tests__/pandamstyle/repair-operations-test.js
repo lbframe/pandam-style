@@ -267,7 +267,10 @@ test('a record that another one causes and a design-system record get no proposa
       'consequence',
       'consequence-of-another-diagnostic',
     ],
-    [{ role: 'system' }, 'unsupported', 'requires-design-system-role'],
+    [{ role: 'design-system' }, 'unsupported', 'requires-design-system-role'],
+    // An unstated role is no proof that the design system must change.
+    [{ role: null }, 'unsupported', 'no-operation-for-fix'],
+    [{ role: null, fixes: undefined }, 'unsupported', 'no-validated-fix'],
     [{ fixes: undefined }, 'unsupported', 'no-validated-fix'],
     [
       {
@@ -296,6 +299,67 @@ test('a record that another one causes and a design-system record get no proposa
       status,
       reason,
     });
+});
+
+test('an unresolved import of a page asks for no design-system change', async () => {
+  const repairs = await openRepairs({
+    sources: {
+      [page]: `${header}import { x } from './gone';\nexport { x };\n`,
+    },
+  });
+  try {
+    const { result } = await repairs.propose([0]);
+    expect(result.page.records).toMatchObject([
+      {
+        rule: 'coverage.local-imports',
+        status: 'unsupported',
+        reason: 'no-validated-fix',
+        next: [{ step: 'inspect-source' }],
+      },
+    ]);
+  } finally {
+    await repairs.project.close();
+  }
+});
+
+test('only a recipe call that is a whole top-level value gets a proposal', async () => {
+  const call = "r.button({ variant: 'bad' })";
+  const sources = {
+    'src/a.js': `export const a = ${call};`,
+    'src/b.js': `import { props } from '../generated/design.pandamstyle';\nexport const b = props(${call});`,
+    'src/c.js': `export const c = (on) => (on ? ${call} : null);`,
+  };
+  const repairs = await openRepairs({
+    sources: Object.fromEntries(
+      Object.entries(sources).map(([file, text]) => [
+        file,
+        `${header}${text}\n`,
+      ]),
+    ),
+  });
+  try {
+    const { result } = await repairs.project.dispatch('check', {
+      rev: repairs.revision,
+    });
+    const { diagnostics } = result.document;
+    expect(diagnostics.map(({ code }) => code)).toEqual(
+      Array(3).fill('PMS_INVALID_VARIANT_VALUE'),
+    );
+    const { records } = (await repairs.propose([0, 1, 2])).result.page;
+    expect(
+      records.map(({ diagnostic, status, reason }) => [
+        diagnostics[diagnostic].source.file,
+        status,
+        reason,
+      ]),
+    ).toEqual([
+      ['src/a.js', 'proposed', null],
+      ['src/b.js', 'unsupported', 'no-safe-anchor'],
+      ['src/c.js', 'unsupported', 'no-safe-anchor'],
+    ]);
+  } finally {
+    await repairs.project.close();
+  }
 });
 
 test('proposing is repeatable, reads the current revision only and creates nothing', async () => {
@@ -567,7 +631,8 @@ qualifiedTest(
           attempt: { recorded: true },
         },
       });
-      expect(lost.result.next.length).toBeGreaterThan(0);
+      // Another choice cannot show more: the file needs both corrections.
+      expect(lost.result.next).toEqual([{ step: 'edit-source' }]);
       expect(runs.checks).toBe(2);
       // The same edit keeps its identifier, and it is not checked again.
       expect(
@@ -577,7 +642,10 @@ qualifiedTest(
       expectDeclared('repair.simulate', repeated);
       expect(repeated).toMatchObject({
         failure: { reason: 'repair-attempt-repeated' },
-        result: { proposalId: null, next: [{ step: 'choose-candidate' }] },
+        result: {
+          proposalId: null,
+          next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
+        },
       });
       expect(runs.checks).toBe(2);
       expect(await observe(project, revision)).toEqual(before);
