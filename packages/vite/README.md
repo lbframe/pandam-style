@@ -19,3 +19,8 @@ server validates the new revision and publishes it like any saved file. If an
 earlier server stopped during such a write, the plugin logs a JSON warning with
 `pandamstyle: "agent-repair"` and the state of the files. See
 [applying a repair](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#applying-a-repair).
+
+It also accepts `run-checks`. Agents can then start the checks that `agent.checks`
+declares, by ID, and read a closed verdict. The commands run as the user of the
+server, and their evidence goes to `agent.onCheckEvidence` only. See
+[running a declared check](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#running-a-declared-check).
