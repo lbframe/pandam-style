@@ -38368,7 +38368,8 @@
       ],
       "prerequisites": [
         "A Vite or Rsbuild development server whose agent.grants hold simulate and mutate-sources.",
-        "Edits and gaps written by the agent, on files inside the source roots."
+        "Edits and gaps written by the agent, on files inside the source roots.",
+        "That server runs on Node 22.22.0. On another version migration.plan is unsupported: edit the files yourself and check them."
       ],
       "sequence": [
         {
@@ -38527,6 +38528,445 @@
         {
           "when": "stale-revision",
           "recovery": "Read the current revision and collect again."
+        }
+      ]
+    },
+    {
+      "name": "composition",
+      "guide": "docs/agent-use.md",
+      "inputs": [
+        "rev",
+        "task",
+        "level",
+        "budget",
+        "text",
+        "filter",
+        "entity"
+      ],
+      "prerequisites": [
+        "A development server of a qualified host, with a valid project."
+      ],
+      "sequence": [
+        {
+          "operation": "session.attach",
+          "grants": [
+            "consult",
+            "manage-session"
+          ],
+          "effects": [
+            "reads-owner-descriptors",
+            "session-state:binds-client",
+            "session-lifecycle:closes-session",
+            "session-lifecycle:releases-output-lease"
+          ],
+          "purpose": "Binds the development server that owns the project. manage-session is needed only to replace a standalone owner."
+        },
+        {
+          "operation": "check",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes",
+            "session-state:records-validation-verdict"
+          ],
+          "purpose": "Validates the revision before and after each edit of a page."
+        },
+        {
+          "operation": "context",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-registry",
+            "computes"
+          ],
+          "purpose": "Gives the vocabulary that matches the task, within a byte budget."
+        },
+        {
+          "operation": "query",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-registry",
+            "computes"
+          ],
+          "purpose": "Optional. Lists public entries by text, kind or property."
+        },
+        {
+          "operation": "describe",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-registry"
+          ],
+          "purpose": "Optional. Gives the whole record of one entry."
+        }
+      ],
+      "writes": [],
+      "success": [
+        "check answers success for the revision that holds the edit. You write the page yourself.",
+        "The build of the project passes."
+      ],
+      "failures": [
+        {
+          "when": "validation-errors",
+          "recovery": "Follow the workflow repair for each diagnostic."
+        },
+        {
+          "when": "The vocabulary has no word for the intent",
+          "recovery": "Follow the workflow extension, or report the gap."
+        },
+        {
+          "when": "owner-absent",
+          "recovery": "Start the development command. It stops when the project has an error: check it with a standalone owner."
+        }
+      ]
+    },
+    {
+      "name": "repair",
+      "guide": "docs/agent-repair.md",
+      "inputs": [
+        "rev",
+        "diagnostics",
+        "selection",
+        "changeHash",
+        "proposalId",
+        "scope"
+      ],
+      "prerequisites": [
+        "repair.simulate and repair.apply need a Vite or Rsbuild development server that grants simulate and mutate-sources.",
+        "That server runs on Node 22.22.0. On another version repair.simulate is unsupported.",
+        "Without them, edit the page yourself and check it."
+      ],
+      "sequence": [
+        {
+          "operation": "session.attach",
+          "grants": [
+            "consult",
+            "manage-session"
+          ],
+          "effects": [
+            "reads-owner-descriptors",
+            "session-state:binds-client",
+            "session-lifecycle:closes-session",
+            "session-lifecycle:releases-output-lease"
+          ],
+          "purpose": "Binds the development server that owns the project. manage-session is needed only to replace a standalone owner."
+        },
+        {
+          "operation": "check",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes",
+            "session-state:records-validation-verdict"
+          ],
+          "purpose": "Gives the diagnostics and their indexes."
+        },
+        {
+          "operation": "repair.propose",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "computes",
+            "reads-sources"
+          ],
+          "purpose": "Offers the local edits of named diagnostics, or a reason. You choose one."
+        },
+        {
+          "operation": "repair.simulate",
+          "grants": [
+            "simulate"
+          ],
+          "effects": [
+            "computes",
+            "reads-sources",
+            "candidate-state:creates-candidate",
+            "candidate-state:runs-candidate-worker",
+            "candidate-state:records-candidate-result",
+            "candidate-state:stops-candidate-worker",
+            "candidate-state:discards-candidate",
+            "candidate-state:stores-proposal"
+          ],
+          "purpose": "Checks the chosen edit on a copy of the project."
+        },
+        {
+          "operation": "repair.apply",
+          "grants": [
+            "mutate-sources"
+          ],
+          "effects": [
+            "reads-sources",
+            "writes-sources",
+            "session-state:advances-revision",
+            "session-state:revokes-publication-tickets"
+          ],
+          "purpose": "Writes the checked edit, once."
+        }
+      ],
+      "writes": [
+        "The page of the chosen edit"
+      ],
+      "success": [
+        "repair.apply answers success: the new revision is valid and published.",
+        "After an edit of your own, check answers success."
+      ],
+      "failures": [
+        {
+          "when": "no-applicable-repair, ambiguous or unsupported",
+          "recovery": "Read the reason, and correct the source yourself."
+        },
+        {
+          "when": "revision-mismatch, base-diverged or conflict",
+          "recovery": "Check again and propose again. The other edit stayed."
+        },
+        {
+          "when": "interrupted, recovery-required or publication-not-observed",
+          "recovery": "Follow the workflow recovery."
+        }
+      ]
+    },
+    {
+      "name": "extension",
+      "guide": "docs/agent-extend.md",
+      "inputs": [
+        "rev",
+        "request",
+        "requestDigest",
+        "proposalDigest",
+        "edit",
+        "checkId"
+      ],
+      "prerequisites": [
+        "extend.request and extend.result need consult only.",
+        "The other operations need a Vite or Rsbuild development server that grants simulate, mutate-sources and extend-design-system, with the definition in a file of the project.",
+        "That server runs on Node 22.22.0. On another version extend.check is unsupported: report the request."
+      ],
+      "sequence": [
+        {
+          "operation": "session.attach",
+          "grants": [
+            "consult",
+            "manage-session"
+          ],
+          "effects": [
+            "reads-owner-descriptors",
+            "session-state:binds-client",
+            "session-lifecycle:closes-session",
+            "session-lifecycle:releases-output-lease"
+          ],
+          "purpose": "Binds the development server that owns the project. manage-session is needed only to replace a standalone owner."
+        },
+        {
+          "operation": "extend.request",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "computes",
+            "reads-registry"
+          ],
+          "purpose": "States the missing word. Gives the digest that links the next steps."
+        },
+        {
+          "operation": "extend.propose",
+          "grants": [
+            "extend-design-system"
+          ],
+          "effects": [
+            "computes",
+            "reads-registry"
+          ],
+          "purpose": "The design-system agent proposes the word, or leaves it unresolved with a reason."
+        },
+        {
+          "operation": "extend.check",
+          "grants": [
+            "extend-design-system",
+            "simulate"
+          ],
+          "effects": [
+            "computes",
+            "reads-registry",
+            "reads-sources",
+            "candidate-state:creates-candidate",
+            "candidate-state:runs-candidate-worker",
+            "candidate-state:records-candidate-result",
+            "candidate-state:stops-candidate-worker",
+            "candidate-state:discards-candidate",
+            "candidate-state:stores-proposal"
+          ],
+          "purpose": "Checks the edit of the definition with every page."
+        },
+        {
+          "operation": "extend.apply",
+          "grants": [
+            "extend-design-system",
+            "mutate-sources"
+          ],
+          "effects": [
+            "reads-sources",
+            "writes-sources",
+            "session-state:advances-revision",
+            "session-state:revokes-publication-tickets"
+          ],
+          "purpose": "Writes the checked edit, once."
+        },
+        {
+          "operation": "extend.result",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-registry"
+          ],
+          "purpose": "Tells the agent that asked what became of its request."
+        }
+      ],
+      "writes": [
+        "The module of the design-system definition"
+      ],
+      "success": [
+        "extend.result answers applied, and describe finds the new entry."
+      ],
+      "failures": [
+        {
+          "when": "unresolved",
+          "recovery": "Report the reason and the alternatives. Invent no word."
+        },
+        {
+          "when": "definition-not-static, definition-differs or definition-unavailable",
+          "recovery": "The project edits its definition itself. Report the reason."
+        },
+        {
+          "when": "stale, revision-mismatch or base-diverged",
+          "recovery": "Send extend.request again for the current revision."
+        }
+      ]
+    },
+    {
+      "name": "recovery",
+      "guide": "docs/agent-recover.md",
+      "inputs": [
+        "rev",
+        "proposalId",
+        "checkId",
+        "planId",
+        "planDigest",
+        "scope"
+      ],
+      "prerequisites": [
+        "The development command of the project, started again.",
+        "The identities of the request that was cut."
+      ],
+      "sequence": [
+        {
+          "operation": "session.attach",
+          "grants": [
+            "consult",
+            "manage-session"
+          ],
+          "effects": [
+            "reads-owner-descriptors",
+            "session-state:binds-client",
+            "session-lifecycle:closes-session",
+            "session-lifecycle:releases-output-lease"
+          ],
+          "purpose": "Binds the development server that owns the project. manage-session is needed only to replace a standalone owner."
+        },
+        {
+          "operation": "session.status",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-registry"
+          ],
+          "purpose": "Gives the current revision, its validity and the last published generation."
+        },
+        {
+          "operation": "repair.apply",
+          "grants": [
+            "mutate-sources"
+          ],
+          "effects": [
+            "reads-sources",
+            "writes-sources",
+            "session-state:advances-revision",
+            "session-state:revokes-publication-tickets"
+          ],
+          "purpose": "Only when this request was cut: the same request again. It answers with the recorded state."
+        },
+        {
+          "operation": "extend.apply",
+          "grants": [
+            "extend-design-system",
+            "mutate-sources"
+          ],
+          "effects": [
+            "reads-sources",
+            "writes-sources",
+            "session-state:advances-revision",
+            "session-state:revokes-publication-tickets"
+          ],
+          "purpose": "Only when this request was cut: the same request again. It answers with the recorded state."
+        },
+        {
+          "operation": "migration.apply",
+          "grants": [
+            "mutate-sources"
+          ],
+          "effects": [
+            "reads-sources",
+            "writes-sources",
+            "session-state:advances-revision",
+            "session-state:revokes-publication-tickets"
+          ],
+          "purpose": "Only when this request was cut: the same request again. It answers with the recorded state."
+        },
+        {
+          "operation": "check",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes",
+            "session-state:records-validation-verdict"
+          ],
+          "purpose": "Gives the verdict of the files as they are now."
+        }
+      ],
+      "writes": [
+        "Nothing that the first request wrote. Otherwise its files"
+      ],
+      "success": [
+        "check answers success for the current revision.",
+        "The state of each file of the cut request is known."
+      ],
+      "failures": [
+        {
+          "when": "The development server stops with a diagnostic",
+          "recovery": "Correct the source, then start it again."
+        },
+        {
+          "when": "not-applied or interrupted",
+          "recovery": "Read the files by their state, then make a new request for the rest."
+        },
+        {
+          "when": "recovery-required",
+          "recovery": "Review previous, then send the request again."
+        },
+        {
+          "when": "journal-invalid",
+          "recovery": "Stop the server and look at the sources. Remove the journal only after that."
         }
       ]
     }

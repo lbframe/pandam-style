@@ -16,9 +16,10 @@ component and design-system vocabulary before adding styles.
 
 ## Required sequence
 
-1. Locate the generated design-system module and read the system definition,
-   existing component recipes and nearby usage. Read only relevant pages from
-   the [reference index](reference/README.md).
+1. Read the vocabulary: with a running development server, by the
+   [operations](#read-the-vocabulary) below. Without one, read the system
+   definition. Then read the components near the change. Read only relevant pages
+   from the [reference index](reference/README.md).
 2. Reuse semantic tokens, themes, recipes, recipe slots and patterns before
    adding new vocabulary. Follow the existing component and accessibility
    conventions.
@@ -32,6 +33,30 @@ component and design-system vocabulary before adding styles.
 6. Report changed files, reused system vocabulary, checks, and any unresolved
    design-system gap.
 
+## Read the vocabulary
+
+A running development server answers from the current revision. Run these from the
+project root:
+
+```sh
+npx --no-install pandamstyle-agent check --rev session
+npx --no-install pandamstyle-agent context --rev session \
+  --input '{"task":{"objective":{"intent":"compose","text":"empty state with one action"}},"budget":{"bytes":16384}}'
+npx --no-install pandamstyle-agent query --rev session \
+  --input '{"text":"spacing","filter":{"kinds":["token"]}}'
+npx --no-install pandamstyle-agent describe --rev session \
+  --input '{"entity":{"kind":"address","address":{"recipe":"button"}}}'
+```
+
+`check` validates the revision, and `context` needs that for the files of a task.
+`context` returns the contracts that match the task, within the byte budget.
+`query` lists public entries, and `describe` gives one of them whole. The budget,
+the levels and the pages of `context` are in the
+[compiler reference](reference/compiler-api.md#task-context).
+
+After each edit, run `check` again: the server takes a saved file as a new
+revision. Exit status 21 means that the diagnostics are in the answer.
+
 ## Choose a primitive
 
 | Use | When |
@@ -44,7 +69,7 @@ component and design-system vocabulary before adding styles.
 | Theme | A page or subtree needs a declared semantic token mapping. Compose `themes.<name>` with styles using `props`; do not create per-component color overrides to simulate a theme. |
 
 If the design system lacks a required concept, report the exact missing
-vocabulary and propose a bounded design-system change. Do not invent a token,
+vocabulary, or [ask for it](agent-extend.md). Do not invent a token,
 variant, condition, recipe, theme, or CSS property and treat it as already
 approved.
 
@@ -83,23 +108,31 @@ const layout = patterns.stack({ gap: token('spacing.md') });
 const panelProps = props(themes.light, styles.panel, layout);
 ```
 
-Resolve the correct relative path from the file being edited. `create`,
+Resolve the correct relative path from the file being edited. The names in these
+examples belong to the
+[example definition](reference/design-system.md#definition-shape). `create`,
 `token`, and pattern calls are compiler inputs, not runtime CSS functions. If
 they survive to execution, compilation did not transform that source.
 
 For a recipe, select finite values and let defaults apply only where the
 definition supplies defaults:
 
-```js
+```js fragment:page
 const buttonProps = props(recipes.button({ tone: 'primary', size: 'md' }));
 ```
 
 For a slot recipe, select and compose individual slots:
 
 ```jsx
+import {
+  props,
+  recipes,
+  themes,
+} from '../.pandamstyle/design.pandamstyle.js';
+
 const card = recipes.card({ size: 'md' });
 
-return (
+export const Account = () => (
   <section {...props(card.root, themes.light)}>
     <h2 {...props(card.label)}>Account</h2>
   </section>
@@ -143,8 +176,7 @@ selection or edit generated declarations.
 - Changing visual/product behavior during a requested implementation unless
   the user asked for that change.
 
-Alpha 1 advertises `rawDynamicStyles: false`; there is no raw-style escape hatch.
-If the requested design cannot be expressed with the current vocabulary, stop
+There is no raw-style escape hatch. If the requested design cannot be expressed with the current vocabulary, stop
 and state what the system must add or what existing project styling should own.
 
 ## Expected checks and completion

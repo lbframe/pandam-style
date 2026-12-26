@@ -4,11 +4,8 @@ Rsbuild adapter for the PandamStyle Project Service. Alpha 1 is qualified with
 Rsbuild 2.2.11 and its Rspack host.
 
 This package is **PandamStyle Alpha 1** (`0.1.0-alpha.1`); API and behavior may
-evolve before a stable release. Ask your coding agent to install PandamStyle
-using the
-[canonical install contract](https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md).
-For the product overview, see the
-[PandamStyle README](https://github.com/lbframe/pandam-style/blob/main/README.md).
+evolve before a stable release. To install it, add `@pandamstyle/agent` at this
+version, then follow `node_modules/@pandamstyle/agent/docs/agent-install.md`.
 
 ## Agent access
 
@@ -23,18 +20,18 @@ A development server also accepts `simulate`, and `mutate-sources` together with
 it. Agents can then apply a repair that the compiler checked. The server
 validates the new revision and publishes it like any saved file. If an earlier
 server stopped during such a write, the adapter logs a JSON warning with
-`pandamstyle: "agent-repair"` and the state of the files. See
-[applying a repair](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#applying-a-repair).
+`pandamstyle: "agent-repair"` and the state of the files.
 
 With `extend-design-system` beside these two, agents can also apply a checked
 edit to the module that `definition` names. It has to be a path, inside the
-project root. The grant holds for every local process that attaches. See
-[extending the design system](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#extending-the-design-system).
+project root. The grant holds for every local process that attaches.
 
-It also accepts `run-checks`. Agents can then start the checks that `agent.checks`
-declares, by ID, and read a closed verdict. The commands run as the user of the
-server, and their evidence goes to `agent.onCheckEvidence` only. See
-[running a declared check](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#running-a-declared-check).
+It also accepts `run-checks`. Agents can then start the checks that
+`agent.checks` declares, by ID, and read a closed verdict. The commands run as
+the user of the server, and their evidence goes to `agent.onCheckEvidence` only.
+
+`node_modules/@pandamstyle/agent/docs/reference/compiler-api.md` has the rules
+of each grant.
 
 Preview has no owner. A normal stop or completed build withdraws the owner
 before releasing the output lease. A new host session issues a new identity. On

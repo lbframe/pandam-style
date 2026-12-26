@@ -33,7 +33,7 @@ const check = (purpose) =>
   );
 
 /**
- * The operational workflows (AG-11.1), each described once. `sequence` repeats
+ * The workflows (AG-11.1, AG-11.2), each described once. `sequence` repeats
  * the grants and the effects of the registry, so that a reader sees the whole
  * authority of a workflow. `verifyWorkflows` refuses any difference.
  */
@@ -157,6 +157,7 @@ export const WORKFLOWS = [
     prerequisites: [
       'A Vite or Rsbuild development server whose agent.grants hold simulate and mutate-sources.',
       'Edits and gaps written by the agent, on files inside the source roots.',
+      'That server runs on Node 22.22.0. On another version migration.plan is unsupported: edit the files yourself and check them.',
     ],
     sequence: [
       attach,
@@ -248,6 +249,272 @@ export const WORKFLOWS = [
       {
         when: 'stale-revision',
         recovery: 'Read the current revision and collect again.',
+      },
+    ],
+  },
+  {
+    name: 'composition',
+    guide: 'docs/agent-use.md',
+    inputs: ['rev', 'task', 'level', 'budget', 'text', 'filter', 'entity'],
+    prerequisites: [
+      'A development server of a qualified host, with a valid project.',
+    ],
+    sequence: [
+      attach,
+      check('Validates the revision before and after each edit of a page.'),
+      step(
+        'context',
+        ['consult'],
+        ['reads-registry', 'computes'],
+        'Gives the vocabulary that matches the task, within a byte budget.',
+      ),
+      step(
+        'query',
+        ['consult'],
+        ['reads-registry', 'computes'],
+        'Optional. Lists public entries by text, kind or property.',
+      ),
+      step(
+        'describe',
+        ['consult'],
+        ['reads-registry'],
+        'Optional. Gives the whole record of one entry.',
+      ),
+    ],
+    writes: [],
+    success: [
+      'check answers success for the revision that holds the edit. You write the page yourself.',
+      'The build of the project passes.',
+    ],
+    failures: [
+      {
+        when: 'validation-errors',
+        recovery: 'Follow the workflow repair for each diagnostic.',
+      },
+      {
+        when: 'The vocabulary has no word for the intent',
+        recovery: 'Follow the workflow extension, or report the gap.',
+      },
+      {
+        when: 'owner-absent',
+        recovery:
+          'Start the development command. It stops when the project has an error: check it with a standalone owner.',
+      },
+    ],
+  },
+  {
+    name: 'repair',
+    guide: 'docs/agent-repair.md',
+    inputs: [
+      'rev',
+      'diagnostics',
+      'selection',
+      'changeHash',
+      'proposalId',
+      'scope',
+    ],
+    prerequisites: [
+      'repair.simulate and repair.apply need a Vite or Rsbuild development server that grants simulate and mutate-sources.',
+      'That server runs on Node 22.22.0. On another version repair.simulate is unsupported.',
+      'Without them, edit the page yourself and check it.',
+    ],
+    sequence: [
+      attach,
+      check('Gives the diagnostics and their indexes.'),
+      step(
+        'repair.propose',
+        ['consult'],
+        ['computes', 'reads-sources'],
+        'Offers the local edits of named diagnostics, or a reason. You choose one.',
+      ),
+      step(
+        'repair.simulate',
+        ['simulate'],
+        [
+          'computes',
+          'reads-sources',
+          'candidate-state:creates-candidate',
+          'candidate-state:runs-candidate-worker',
+          'candidate-state:records-candidate-result',
+          'candidate-state:stops-candidate-worker',
+          'candidate-state:discards-candidate',
+          'candidate-state:stores-proposal',
+        ],
+        'Checks the chosen edit on a copy of the project.',
+      ),
+      step(
+        'repair.apply',
+        ['mutate-sources'],
+        [
+          'reads-sources',
+          'writes-sources',
+          'session-state:advances-revision',
+          'session-state:revokes-publication-tickets',
+        ],
+        'Writes the checked edit, once.',
+      ),
+    ],
+    writes: ['The page of the chosen edit'],
+    success: [
+      'repair.apply answers success: the new revision is valid and published.',
+      'After an edit of your own, check answers success.',
+    ],
+    failures: [
+      {
+        when: 'no-applicable-repair, ambiguous or unsupported',
+        recovery: 'Read the reason, and correct the source yourself.',
+      },
+      {
+        when: 'revision-mismatch, base-diverged or conflict',
+        recovery: 'Check again and propose again. The other edit stayed.',
+      },
+      {
+        when: 'interrupted, recovery-required or publication-not-observed',
+        recovery: 'Follow the workflow recovery.',
+      },
+    ],
+  },
+  {
+    name: 'extension',
+    guide: 'docs/agent-extend.md',
+    inputs: [
+      'rev',
+      'request',
+      'requestDigest',
+      'proposalDigest',
+      'edit',
+      'checkId',
+    ],
+    prerequisites: [
+      'extend.request and extend.result need consult only.',
+      'The other operations need a Vite or Rsbuild development server that grants simulate, mutate-sources and extend-design-system, with the definition in a file of the project.',
+      'That server runs on Node 22.22.0. On another version extend.check is unsupported: report the request.',
+    ],
+    sequence: [
+      attach,
+      step(
+        'extend.request',
+        ['consult'],
+        ['computes', 'reads-registry'],
+        'States the missing word. Gives the digest that links the next steps.',
+      ),
+      step(
+        'extend.propose',
+        ['extend-design-system'],
+        ['computes', 'reads-registry'],
+        'The design-system agent proposes the word, or leaves it unresolved with a reason.',
+      ),
+      step(
+        'extend.check',
+        ['extend-design-system', 'simulate'],
+        [
+          'computes',
+          'reads-registry',
+          'reads-sources',
+          'candidate-state:creates-candidate',
+          'candidate-state:runs-candidate-worker',
+          'candidate-state:records-candidate-result',
+          'candidate-state:stops-candidate-worker',
+          'candidate-state:discards-candidate',
+          'candidate-state:stores-proposal',
+        ],
+        'Checks the edit of the definition with every page.',
+      ),
+      step(
+        'extend.apply',
+        ['extend-design-system', 'mutate-sources'],
+        [
+          'reads-sources',
+          'writes-sources',
+          'session-state:advances-revision',
+          'session-state:revokes-publication-tickets',
+        ],
+        'Writes the checked edit, once.',
+      ),
+      step(
+        'extend.result',
+        ['consult'],
+        ['reads-registry'],
+        'Tells the agent that asked what became of its request.',
+      ),
+    ],
+    writes: ['The module of the design-system definition'],
+    success: [
+      'extend.result answers applied, and describe finds the new entry.',
+    ],
+    failures: [
+      {
+        when: 'unresolved',
+        recovery: 'Report the reason and the alternatives. Invent no word.',
+      },
+      {
+        when: 'definition-not-static, definition-differs or definition-unavailable',
+        recovery: 'The project edits its definition itself. Report the reason.',
+      },
+      {
+        when: 'stale, revision-mismatch or base-diverged',
+        recovery: 'Send extend.request again for the current revision.',
+      },
+    ],
+  },
+  {
+    name: 'recovery',
+    guide: 'docs/agent-recover.md',
+    inputs: ['rev', 'proposalId', 'checkId', 'planId', 'planDigest', 'scope'],
+    prerequisites: [
+      'The development command of the project, started again.',
+      'The identities of the request that was cut.',
+    ],
+    sequence: [
+      attach,
+      step(
+        'session.status',
+        ['consult'],
+        ['reads-registry'],
+        'Gives the current revision, its validity and the last published generation.',
+      ),
+      ...[
+        ['repair.apply', ['mutate-sources']],
+        ['extend.apply', ['extend-design-system', 'mutate-sources']],
+        ['migration.apply', ['mutate-sources']],
+      ].map(([operation, grants]) =>
+        step(
+          operation,
+          grants,
+          [
+            'reads-sources',
+            'writes-sources',
+            'session-state:advances-revision',
+            'session-state:revokes-publication-tickets',
+          ],
+          'Only when this request was cut: the same request again. It answers with the recorded state.',
+        ),
+      ),
+      check('Gives the verdict of the files as they are now.'),
+    ],
+    writes: ['Nothing that the first request wrote. Otherwise its files'],
+    success: [
+      'check answers success for the current revision.',
+      'The state of each file of the cut request is known.',
+    ],
+    failures: [
+      {
+        when: 'The development server stops with a diagnostic',
+        recovery: 'Correct the source, then start it again.',
+      },
+      {
+        when: 'not-applied or interrupted',
+        recovery:
+          'Read the files by their state, then make a new request for the rest.',
+      },
+      {
+        when: 'recovery-required',
+        recovery: 'Review previous, then send the request again.',
+      },
+      {
+        when: 'journal-invalid',
+        recovery:
+          'Stop the server and look at the sources. Remove the journal only after that.',
       },
     ],
   },

@@ -27,14 +27,14 @@ spec:
       source:
         path: docs/agent-install.md
         section: qualified-hosts
-        sha256: a957989db3fe729fd9f27758218cf4271d89f97d7e964aa6fb015c8e995befcc
+        sha256: fe0b0de14d66cdbc1001c01209d7a8cb98fccdf27ae770819f8353cd2272452f
     - id: agent-install-allowed-actions
       key: requirement.agent-install-allowed-actions
       value: implemented
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: 84e8b8d3815c958b783592fbe302292e19f06645db78fd4370bbc23f1e20b329
+        sha256: ca1684aa8c4629dbfd2b32f9644c55790c9fc34ab9aeff3ca535dfe5e1e6b6cc
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -83,21 +83,21 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 7def37bcead3304ea9e4e27ad49af40c32f02df43cbea1f320d0feaed5e1c126
+        sha256: 4438e5f9ca661693701ac659db259dba05609d0e35b0f2c102ded598173ab509
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: f93561fea56924f5328ea7bf2cd9ac1f75c0d826e693281a351bb120d1a14a02
+        sha256: fa16a78f8ff0562def8cbbbfcfa401920aea4cff3acfec118c264edcdd406352
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: b8d6616e78c38137c138bf1c34cc661d5b03914d8af50e7a8d9d8112f5f78292
+        sha256: 8e8598971d2647a19c9b06ad0be40d01cfe9ac0f91a295338489a6cc62aabadb
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented

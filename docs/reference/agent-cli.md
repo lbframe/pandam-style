@@ -1,0 +1,115 @@
+# Agent CLI reference
+
+`pandamstyle-agent` runs one operation of the compiler and prints one JSON line,
+the envelope. It is a binary of `@pandamstyle/agent`. Run it from the project
+root.
+
+## Selecting a record
+
+[operations.json](../../packages/agent/reference/operations.json) describes
+every implemented operation and every workflow of the installed version. It has
+more than a megabyte. Read one record of it.
+
+One workflow, with its sequence, grants, writes, success evidence and failures:
+
+```sh
+node -p 'JSON.stringify(JSON.parse(fs.readFileSync(
+  "node_modules/@pandamstyle/agent/reference/operations.json",
+)).workflows.find(({ name }) => name === "composition"))'
+```
+
+One operation, with its input and output schemas, grants, effects and failures:
+
+```sh
+npx --no-install pandamstyle-agent protocol.operations --view detail \
+  --owner none --input '{"names":["repair.propose"]}'
+```
+
+## Placeholders and marks
+
+A value such as `<from repair.simulate>` is a placeholder: replace it, with its
+angle brackets. An example whose fence says `fragment` is a part of a page, of a
+definition or of a host configuration, and does not compile alone. Every page
+example uses the definition of the
+[design-system reference](design-system.md#definition-shape).
+
+## Options
+
+| Option | Value | Meaning |
+| --- | --- | --- |
+| `--input` | JSON, or `-` | The operation input. `-` reads it from standard input |
+| `--project` | directory | The project. Default: the working directory |
+| `--owner` | `none`, `attach`, `standalone` | See [owner modes](#owner-modes) |
+| `--rev` | `session` | Sets `rev` of the input to the current revision of the owner |
+| `--session-input` | JSON object | The input of `session.attach` or `session.open`, for the owner step |
+| `--check` | none | For the audit operations with an explicit owner: validates the revision first |
+| `--grant` | grant, repeatable | `mutate-sources` for `install.apply`, or `materialize-audit` with a standalone owner |
+| `--view` | `compact`, `detail` | The amount of detail. Default: `compact` |
+| `--max-response-bytes` | integer | The bound of the answer |
+| `--request-id` | string | Comes back in the envelope |
+| `--deadline-ms` | integer | The longest wait for the answer of an attached owner |
+
+There is no other option. The request has at most 65,536 bytes, and one string
+of it at most 4,096.
+
+`--rev session` is a new revision at each call. To act on what you read, send
+the `identities.revision` of that answer as `rev`: the owner refuses it when the
+project moved on.
+
+## Owner modes
+
+An operation that reads or changes a project needs an owner, the process that
+holds its compiler session.
+
+- `attach` is the default for these operations. The owner is the running
+  development server or build. Its host configuration gives the grants, and no
+  option adds one. The answer `owner-required` with the reason `owner-absent`
+  means that no server runs: start the development command of the project.
+- `standalone` opens a session for this one command, from a module that names
+  the definition and the roots. Use it when the project has an error, because a
+  development server does not start then:
+
+  ```js
+  export default {
+    definition: './design.pandamstyle.config.mjs',
+    roots: ['./src'],
+  };
+  ```
+
+  ```sh
+  npx --no-install pandamstyle-agent check --owner standalone --rev session \
+    --session-input '{"config":"<module path>","mode":"standalone"}'
+  ```
+
+  It loads the configuration and the definition of the project, and has the
+  grants `consult` and, with `--grant`, `materialize-audit`. It is refused with
+  `owner-present` while a server runs. Its revision ends with the command.
+
+- `none` is the only mode of `discover`, `audit.plan`, `install.plan`,
+  `install.apply`, `session.attach` and `session.close`, which run in the
+  command itself.
+
+## Envelope
+
+Read `outcome` first. `failure` has the `reason` and whether a `retry` can help,
+`result` has the answer, `identities` the revision that it is about, and
+`diagnostics` the refusal. Error text is on standard error, as JSON lines.
+
+## Exit status
+
+| Status | Meaning |
+| --- | --- |
+| 0 | `success` |
+| 20 | `invalid-input` |
+| 21 | `constraint-violation`. The expected answer of `check` for a project with an error |
+| 22 | `unsupported-capability` |
+| 23 | `denied-access` |
+| 24 | `stale-revision`. Read the current revision and start again from it |
+| 25 | `cancelled` |
+| 26 | `internal-error` |
+| 27 | `owner-required` |
+| 28 | The envelope could not be written |
+| 29 | The outcome is not known to this version |
+| 30 | `limit-exceeded`. `failure` states the limit and the condition for another try |
+
+Any other status means that no envelope is promised.

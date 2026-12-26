@@ -62,6 +62,44 @@ authority:
 reviewedOverrides:
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
+    key: requirement.agent-cli-options
+    value: implemented
+    contractRef: packages/agent/src/invocation.js
+    reason: "The option table is compared with INVOCATION_OPTIONS by tools/agent/documentation.test.mjs. parseInvocation refuses an unknown or repeated option, a wrong value, and a grant outside the two stated cases, and --rev session writes rev from the session step."
+    reviewWhen: "When the options, the owner modes, the envelope or the CLI reference change."
+    evidence:
+      - path: packages/agent/src/invocation.js
+        sha256: 0b3b36026b5b686b18ee35b18ccf3b9cd861fa790c9b30ddaeafeb8908aa208f
+      - path: packages/agent/src/run.js
+        sha256: de6109b0941635c9024063cdabc4a7bb939ab6ee68f46b2151ce683815009613
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.agent-cli-owner-modes
+    value: implemented
+    contractRef: packages/agent/src/invocation.js
+    reason: "acceptedOwners gives the modes of each command from the bindings of the registry, and attach is the default of a session operation. A standalone run opens one session with load-config, and tools/agent/trials.test.mjs audits an invalid project that way with the packed CLI."
+    reviewWhen: "When the options, the owner modes, the envelope or the CLI reference change."
+    evidence:
+      - path: packages/agent/src/invocation.js
+        sha256: 0b3b36026b5b686b18ee35b18ccf3b9cd861fa790c9b30ddaeafeb8908aa208f
+      - path: packages/agent/src/run.js
+        sha256: de6109b0941635c9024063cdabc4a7bb939ab6ee68f46b2151ce683815009613
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
+    key: requirement.agent-cli-envelope
+    value: implemented
+    contractRef: packages/agent/src/cli.js
+    reason: "The command writes one JSON envelope for each invocation, and closed log records on stderr. The exit status comes from its outcome."
+    reviewWhen: "When the options, the owner modes, the envelope or the CLI reference change."
+    evidence:
+      - path: packages/agent/src/cli.js
+        sha256: 4a1daaa57011a9f92f11e5165e991c0deb21ccb9d274b9573951809c1da2f748
+      - path: packages/agent/src/run.js
+        sha256: de6109b0941635c9024063cdabc4a7bb939ab6ee68f46b2151ce683815009613
+      - path: packages/agent/bin/pandamstyle-agent.js
+        sha256: 51698db3cafae7db780103be61cddbae7453b2456b9e27d4d2321230c16ad69a
+  - fact: requirement-satisfaction
+    subject: component:pandamstyle/agent
     key: requirement.compiler-coverage-audit-plan
     value: implemented
     contractRef: packages/compiler/src/agent/registry.js
@@ -310,7 +348,7 @@ reviewedOverrides:
       - path: packages/compiler/package.json
         sha256: b75d47e650d01b5f0ef5103528e69b0afcb58b38700ca7201ef00952348cf448
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: b2fa77d9114f20b3a928a579d1c343ddfbce116ab3267a8b6259e37289f78c9a
+        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
         sha256: f128ff790446a6532d72495f4c91d0917cb2b31aa39f0a58390b674f81dc2163
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-transport.mjs
@@ -333,7 +371,7 @@ reviewedOverrides:
     reviewWhen: "When the packed discovery matrix, recorder, filesystem observer or AG-02.5 section 9 changes."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: b2fa77d9114f20b3a928a579d1c343ddfbce116ab3267a8b6259e37289f78c9a
+        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-no-writes.mjs
         sha256: f6c814d92023c9ff3c3f1751deb17f889095ce3d6cecd2c67fa66e09cb6efc8f
       - path: packages/compiler/__tests__/pandamstyle/agent-packed-discovery.mjs
@@ -348,7 +386,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/packed-surface.js
         sha256: dc947f416d517dd3a24b8ba11c096ff4670c688dbb3c68216410cdb98ceb3258
       - path: tools/pms/__tests__/packed-surface-test.js
@@ -371,7 +409,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -398,7 +436,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/agent/check-installed-reference.mjs
         sha256: 3f2e35554f77607a4bb7f2e29c33bd19830bf180621f9b1100b9ca76048cb9e7
       - path: tools/agent/installed-reference-probe.mjs
@@ -1129,7 +1167,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -1326,7 +1364,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -1453,7 +1491,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -1566,7 +1604,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -1598,7 +1636,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -1845,7 +1883,7 @@ reviewedOverrides:
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -2201,7 +2239,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -2337,7 +2375,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: 70a3e056e95ec9e74819dde9d591c662bfc77b88ff79c8df68c24f32d97282c4
+        sha256: 46ca5b9989dfd06eb681062b8d667b45d4895ad1ff918f83b0007e0002298987
       - path: tools/pms/donor-closure.js
         sha256: 02a82af4c2e71907cec959c3ffbc12dee06516cfc8879c419a7164f0bb0a0d46
       - path: tools/pms/core-package-proof.js
@@ -2723,7 +2761,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent-client.js
         sha256: 0776f80bde5f7ca6e39a040974d90e9988986c999f3e57deb0e73e55b9b38556
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: b2fa77d9114f20b3a928a579d1c343ddfbce116ab3267a8b6259e37289f78c9a
+        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
       - path: packages/compiler/src/protocol/envelope.js
         sha256: b02d9af508b02bcc26b1bad85194c3325b2fc1a355933ba2a5b448741f48e52d
       - path: packages/compiler/rollup.config.mjs
@@ -2760,7 +2798,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a70a5ab6e601f2720199b75180872db5de84d14a4fcaaf353641ac00b6087908
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
-        sha256: b2fa77d9114f20b3a928a579d1c343ddfbce116ab3267a8b6259e37289f78c9a
+        sha256: f35e04a7b21220e32bf7bc7131a65d6d453492ef29423d29d1b261143b90d6a5
   - fact: requirement-satisfaction
     subject: component:pandamstyle/agent
     key: requirement.compiler-api-agent-cli-exit-status
@@ -2792,7 +2830,7 @@ reviewedOverrides:
       - path: packages/agent/src/mcp/discovery.js
         sha256: fb1e6506de73739dcd800feb90da91b352f4ff62f2d4ce3a92ab41d423207d20
       - path: packages/agent/package.json
-        sha256: 6bb02656abf773cbe5a1373f451b74d0068361f2fccba0beb4fd2f0e5ede9e1a
+        sha256: 6f77d095d49e554ca9f44391ac85bc0e99f9a5dd8b4410f298c6ff2e7028f890
       - path: packages/agent/bundle/mcp-sdk.js
         sha256: b2f1a972298c242472d9307ad888c71f0ec5e52ff4caeeafd63de6500a341572
   - fact: requirement-satisfaction
@@ -3391,7 +3429,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-audit.md
     section: machine-operations-for-an-existing-pandamstyle-project
-    sha256: 98c52a87ea1d8d915b3ed1fdcf43497f224386f52fc7cbf04ceb0d238306cf2e
+    sha256: 34bde92cc15c1c87a67343b24c79bb935f54e5801d03a9eb78dda29f5bc0f323
     disposition: no-implementation-obligation
     reason: "Routes the auditing agent to operations whose behavior is required by the audit planning section and the compiler reference, and tells it how to report steps that were not done; no further implementation obligation."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3415,7 +3453,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-audit.md
     section: stable-result-shape
-    sha256: 86bb648a20443c38b3ea164a98b75976eecab42a7bc55b0d4a788903ff09af36
+    sha256: 62003a49eea7803dd326bd9d5f43dbab95dae6f37f869cb18755b6d55e9304c3
     disposition: no-implementation-obligation
     reason: "Defines the response the auditing agent must produce, including unknowns and evidence. This is an agent reporting contract, not a compiler-generated audit API."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3427,13 +3465,13 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-benchmark.md
     section: objective-and-modes
-    sha256: e55a3b0e86c8b5052d081408553d360761e7d58ae886daf7c1a6e69e0f7463cf
+    sha256: 6784a7e1f372ca703a81ee34b54df3e7723b5301025708ecc443cc53dd31c9a8
     disposition: no-implementation-obligation
     reason: "Defines agent measurement modes and explicitly states there is no general project-benchmark command; not a new implementation promise."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-benchmark.md
     section: quick--estimate-mode
-    sha256: c346059ff971b6789dc8524171cd1c9df5e9bf7bf4ef731d53457f996f8ee401
+    sha256: 2e7ca6077c583f0d2c9edf573c9a43bd441c8f46f7037b408fa0055aa06b80af
     disposition: no-implementation-obligation
     reason: "Restricts the agent to descriptor inspection and honest use of retained reference cells; no predictor or benchmark engine is promised."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3481,7 +3519,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-install.md
     section: expected-checks
-    sha256: 853b5cb5b7c0c333977def17925f25602da876a4f5500ee863dcc3814fd2897f
+    sha256: 4dcccb6fe22345e5b2636fbe75f57d545df6867fefefba209f62df2e4d3104a6
     disposition: no-implementation-obligation
     reason: "Directs the installing agent to select and interpret validation separately from host builds and dev checks. This procedure grants no additional host or release qualification."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3547,7 +3585,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-migration.md
     section: css-transformation-stage-ce-012-behavior-change
-    sha256: 22334c9b00300271181028a825aaf7198ad305ce8d1642de4fc3da8aa3ce028b
+    sha256: 32dff05effab09cdf7648c42283ae4a0cf9aafa527d5123b1736d3444554a152
     disposition: no-implementation-obligation
     reason: "Tells the migrating agent to record the user-select pair as an expected CSS byte change and not to edit userSelect to alter a migration result; the stage and host behavior it summarizes are specified in the CE-01.2 design note and tested by the targets suites."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3565,7 +3603,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-repair.md
     section: objective
-    sha256: 14c56962f4e7da2b014cd4df4325f9e3290829ba05f5b12208cdf64074edc44d
+    sha256: d0938196ec35d0690958ced041d690de3e1a7d44fed7a7b6f8bcf20bbe0b40e1
     disposition: no-implementation-obligation
     reason: "Defines the repairing agent's bounded consumer task and requires recompilation; not an automatic repair capability."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3577,7 +3615,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-repair.md
     section: fallback-and-stop-condition
-    sha256: 20834713d7d086c9f7c888ab37696132ee6426fab1f5d3a9a7f94a9e03b7a770
+    sha256: c9870aceb6f4aaa835edbd8ca192b0fa9ffc8d5b612ec94ae60fde902f2bcac3
     disposition: no-implementation-obligation
     reason: "Requires the agent to preserve valid state and ask about unresolved design-system intent; no automatic source edit or fallback is promised."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3601,7 +3639,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: required-sequence
-    sha256: 29c30e3c2eb9a2c73b477d4539e458137714b984cbadaaf2463f2560e7446cb6
+    sha256: f14f8084a4e2a1dda7c2527eefcb5cbcd96038a2de7e1835996c0a9261b1ef21
     disposition: no-implementation-obligation
     reason: "Sets the consumer agent's inspect-compose-compile-repair-report procedure and no-edit-generated policy, not an automatic orchestrator."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3755,12 +3793,6 @@ normativeCoverage:
     disposition: no-implementation-obligation
     reason: "Inventory of historical donor modules deliberately excluded from the retained closure, with no new implementation instruction; donor exclusion and packaged boundaries are required separately by ADR 0007."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
-  - path: docs/reference/README.md
-    section: validation-sources
-    sha256: 3e65ad1b7365e53f4e5dee4ecac617bab6a8915e4ba06451861c387c32fe62de
-    disposition: no-implementation-obligation
-    reason: "An index of canonical source/type/test paths, not an executable guarantee or a claim that those checks have run."
-    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/release/alpha1.md
     section: install-and-feedback
     sha256: 42ecc2159602e63abfb1c66b5ba950bfc0943b67030a1c8c0ff06526946a486f
@@ -3785,6 +3817,78 @@ normativeCoverage:
     disposition: no-implementation-obligation
     reason: "Defines release-agent responses to failed or partial publication; these are operational instructions rather than an automatic rollback implementation."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-extend.md
+    section: objective
+    sha256: 4a3a11b4ba241a15eadad0a8c77b6097f4c2b9930a4be5ec490a7ef560a9149d
+    disposition: no-implementation-obligation
+    reason: "Separates the page agent from the design-system agent and limits their authority; the grants are enforced by the operations of the compiler reference."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-extend.md
+    section: ask-for-a-word
+    sha256: 1596e85918ad955b79923d81eb4bde400dccab07734c61eaedb51720e93b9fc7
+    disposition: no-implementation-obligation
+    reason: "Tells the page agent how to fill and keep a request. The behavior of extend.request is stated by the compiler reference, and the example input is validated against its schema."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-extend.md
+    section: answer-a-request
+    sha256: 23573d37ec510899f981a1dbe6b46095adc9a6e30df50ef996524f5ecc9c212c
+    disposition: no-implementation-obligation
+    reason: "Orders the steps of the design-system agent. The checks, the write and the refusals of these operations are obligations of the compiler reference."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-extend.md
+    section: use-the-word
+    sha256: 3525cb7e978c945d570e4f9c0f78e9aa774421298b9f37d4654316f2bac293b9
+    disposition: no-implementation-obligation
+    reason: "Tells the agent what to do for each status of extend.result, which the compiler reference states."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-recover.md
+    section: objective
+    sha256: 531dadcbd8f9ad4cbfade73f9e6395134e8d949fd38fd0d52bb434f5604fc8b7
+    disposition: no-implementation-obligation
+    reason: "States that the recovering agent trusts the disk. The compiler reference states what the store and its journal guarantee."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-recover.md
+    section: find-the-state
+    sha256: f96b8254b8b08dc732ee5d813eff8e2ed06d2d0656b452572d4fd6f5cc758749
+    disposition: no-implementation-obligation
+    reason: "Orders the start of the server and the first two reads. The recovery log and session.status are stated by the compiler reference."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-recover.md
+    section: repeat-the-request-that-was-cut
+    sha256: ddd19dddbaebdb5a4e6fd37891979f07a5ea1b1f87467f113daf7d8d02958e94
+    disposition: no-implementation-obligation
+    reason: "Tells the agent to repeat a cut request and how to act on each state. The receipt and the states are obligations of the compiler reference, and a scripted trial runs this procedure."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-recover.md
+    section: stop-and-completion
+    sha256: ff5f61ef16a98c1010ba662cd25ab3c32f85af3a30d93573e0a8b563e0250461
+    disposition: no-implementation-obligation
+    reason: "Limits what the recovering agent may delete or write, and what it reports."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/agent-use.md
+    section: read-the-vocabulary
+    sha256: 98bb9fbb936efe42acf17a7dc46a2e11bd5a40b5f1ccd9625a4135bd135d4ba8
+    disposition: no-implementation-obligation
+    reason: "Gives the commands with which a page agent reads the vocabulary. The operations are stated by the compiler reference, and each command is checked against its schema."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/architecture/host-owner-evidence.md
+    section: owner-lifecycle-fixtures
+    sha256: b14b5be244650ce5ca4ffdba81df71ce5dbd94e5aab4f964a4058fd817282120
+    disposition: no-implementation-obligation
+    reason: "Records what fixtures observe. The obligations are those of the host sections of the compiler reference and of the other sections of this page, which name their evidence."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/reference/agent-cli.md
+    section: placeholders-and-marks
+    sha256: 4a102e580fe213d012d3ae37a6b41d218e476b9993789492d9386f037575f9d9
+    disposition: no-implementation-obligation
+    reason: "Tells the reader how to read an example. It is a rule of the documentation checker, not of a product component."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
+  - path: docs/reference/agent-cli.md
+    section: selecting-a-record
+    sha256: 3b16dbf66770612d6be2012d5e4da08d0ebe2819df2661dda137f20b87a464a4
+    disposition: no-implementation-obligation
+    reason: "Tells the reader how to read one record of the packed reference. The commands run in the documentation test."
+    reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
 warningAcceptances: []
 output:
   graph: .agentdoc/graph.json
@@ -3800,6 +3904,7 @@ docs:
     - docs/architecture/adr/*.md
     - docs/architecture/generated-design-system-abi-v1.md
     - docs/architecture/ag-11.1-audit-plan.md
+    - docs/architecture/host-owner-evidence.md
     - docs/architecture/diagnostics-protocol-v1.md
     - docs/architecture/public-api-v0.1.md
     - docs/architecture/package-architecture-v1.md

@@ -39,9 +39,31 @@ export default {
       },
     },
   },
-  recipes: {},
+  recipes: {
+    button: {
+      base: { display: 'inline-flex', padding: token('spacing.sm') },
+      variants: {
+        tone: { primary: { color: token('colors.ink') }, quiet: { opacity: 0.8 } },
+        size: { sm: { gap: token('spacing.sm') }, md: { gap: token('spacing.md') } },
+      },
+      defaultVariants: { tone: 'primary', size: 'md' },
+    },
+    card: {
+      slots: ['root', 'label'],
+      base: { root: { display: 'grid' }, label: { color: token('colors.ink') } },
+      variants: {
+        size: {
+          sm: { root: { padding: token('spacing.sm') } },
+          md: { root: { padding: token('spacing.md') } },
+        },
+      },
+      defaultVariants: { size: 'md' },
+    },
+  },
 };
 ```
+
+The page examples of these guides use this definition.
 
 Token categories are path segments used by the compiler's property policy
 (common categories include `colors`, `spacing`, `radii`, `fontFamilies`,
@@ -61,7 +83,7 @@ design-system author declares as optional progressive enhancements, each with a
 fallback policy. Every other emitted feature is required by the application's
 browser targets. Only the definition can declare a policy; page source cannot.
 
-```js
+```js fragment:definition
 enhancements: [
   { feature: 'value:text-wrap/pretty', fallback: { kind: 'degrade' } },
   { feature: 'selector::has', fallback: { kind: 'degrade', note: 'static layout' } },
@@ -89,11 +111,11 @@ An optional `propertyDomains` object (CE-02.1) sets, per property, the
 domain this design system admits, chosen from the compiler's standard domain
 for that property:
 
-```js
+```js fragment:definition
 propertyDomains: {
-  width: { tokens: ['sizes'], values: ['auto', 'min-content'] }, // approve: mixed
+  width: { values: ['auto', 'min-content'] }, // approve
   display: { values: ['flex', 'inline-flex', 'grid', 'none'] }, // narrow
-  opacity: { values: [0, 1] },                                  // finite numbers
+  opacity: { values: [0, 0.8, 1] }, // finite numbers
 },
 ```
 
@@ -185,44 +207,6 @@ An agent may reuse record content within a project when the system ID and
 references must use the exact current revision. Obtain fresh references after
 every revision, including page-only changes.
 
-The compiler's consult binding accepts `context` with `rev`, `task`, and
-`budget`. Tasks can include consumer entities, files, regions and an
-optional lexical objective. Use `query` to discover entity indexes and
-`describe` to read complete entity records at the same revision. The
-`summary` level returns the contracts of explicitly selected entities and
-their enforced parents. The default `contract` level also returns up to eight
-objective matches, system capabilities and verification steps. The
-`examples` level adds declared guidance and structured examples.
-
-The byte budget covers canonical record bytes and the separators between
-records. The frame reports the effective byte and item limits and how many
-essential items this response returns, withholds, or leaves on other pages.
-Follow the canonical continuation for the next page and use the provided
-`records.read` reference to recover a withheld item. Both handles bind to
-one revision. Declared text stays in supporting records, and an unavailable
-entity address resolves generically.
-
-File and region selectors require an already validated revision. Names are
-exact, project-relative paths from its covered pages. A `file-index` is the
-zero-based rank of a page among those names sorted in JavaScript string order.
-The generated module has no ordinal, and an index outside the list fails.
-Regions use one-based inclusive lines and resolve at file grain. An inverted
-range fails with `invalid-region`. Continuations sort and consolidate file
-selectors and combine overlapping or adjacent ranges within a file. Unresolved
-selectors remain as `none`.
-
-At `contract` and `examples`, scoped files can select supporting contracts
-through positive consumer-visible usage. The usage summary reports whether
-analysis was available and how many selected files were observed. At
-`examples`, convention items count observed neighbours in the same directory
-and identify whether the selected file uses the entity. Usage of an
-unobserved file is unknown. The item's entity index and revision can be
-passed to `query.usages` for details.
-
-Import and diagnostic records belong to later increments of
-[AG-05.1](../architecture/ag-05.1-task-context.md). The cost and task-success
-evaluation also remains pending.
-
 The Project Service compares the effective definition after merging both update
 routes. An exact typed version can keep the current design-system snapshot.
 A separate compilation fingerprint excludes supported metadata occurrences.
@@ -236,7 +220,7 @@ unknown fingerprint or a failed build requires the full compilation path.
 `propertyDomains` entry. Recipe children and compiler patterns are described
 from their parent:
 
-```js
+```js fragment:definition
 recipes: {
   button: {
     variants: { tone: { neutral: {}, danger: {} } },

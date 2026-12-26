@@ -35,8 +35,14 @@ defaults. The first binding to use `candidate.create` selects the budgets while
 bindings using that manager remain active. When the last such binding closes,
 the owner clears candidate handles and waits for its workers to exit. A bridge
 started again on the same session then uses the new limits and retains the
-session revision. See the
-[candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
+session revision.
+
+The candidate operations, `repair.simulate`, `extend.check` and `migration.plan`
+run the compiler a second time in a worker. That needs an owner on Node 22.22.0
+exactly. On another version the answer is
+`unsupported-capability: loader-hooks-unavailable`, and nothing is written. The
+other operations run on each version that `engines` allows.
+
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
 connections can still use the session until the bridge closes. If startup was
@@ -79,8 +85,8 @@ written twice. A revision of the earlier session is refused.
 
 A source that changed on disk without `applyChanges` does not change the current
 revision. `validate()` and the commit are then about the declared bytes. Declare
-the change to get a revision that has it. The
-[design note](../architecture/ag-10.1-long-sessions.md) has the test of each case.
+the change to get a revision that has it. The guide for an agent is
+[agent-recover](../agent-recover.md).
 
 ### Application evidence
 
@@ -94,20 +100,11 @@ matching identities and a verdict for that check. `dom`, `accessibility` and
 `behavior` checks can run without a browser, which the evidence states as a null
 browser. `screenshot` and `visual-comparison` checks need one. An executor that
 never settles keeps its collector busy; create another one after stopping its
-work. See the [application check
-evidence contract](../ARCHITECTURE.md#application-check-evidence) for states and
-limits. The collector runs in the host process independently of bridge
+work. The collector runs in the host process independently of bridge
 registration. An agent has no access to it: on a Vite or Rsbuild development
 server it uses [declared checks](#running-a-declared-check).
 `declareApplicationChecks(checks)` reads such declarations and throws a
 `TypeError` for one outside its form.
-
-## Agent CLI exit status
-
-The `pandamstyle-agent` executable in `@pandamstyle/agent` returns status 30
-for a written `limit-exceeded` envelope. Its `failure.reason` and
-`failure.retry` describe the limit and retry conditions. See the
-[exit status table](../architecture/ag-02.5-sdk-cli.md#54-exit-status).
 
 ## Agent MCP server
 
@@ -119,7 +116,7 @@ through the bundled `@modelcontextprotocol/sdk` 1.32.2.
 **Launch options.** They are the CLI options that do not belong to one request:
 `--project`, `--owner`, `--grant`, `--session-input`, `--rev session`,
 `--check`, `--deadline-ms`, `--view` and `--max-response-bytes`. The
-[CLI contract](../architecture/ag-02.5-sdk-cli.md#52-options) defines their
+[CLI reference](agent-cli.md#options) defines their
 values. They hold for the life of the server, and no tool argument, `_meta` key
 or MCP request changes them.
 
@@ -159,9 +156,8 @@ five seconds to close its session, then it is killed. The end of input, a closed
 output, `SIGINT` and `SIGTERM` do the same for every call and stop the server
 with status 0. Status 26 reports that the server could not load or failed.
 
-**Output.** stdout carries MCP messages only. stderr carries the closed records of
-the [CLI](../architecture/ag-02.5-sdk-cli.md#53-output) under the log name
-`pandamstyle-agent-mcp`, at most 64 and a final `log-truncated`. Two events are
+**Output.** stdout carries MCP messages only. stderr carries closed records,
+one JSON line each, under the log name `pandamstyle-agent-mcp`, at most 64 and a final `log-truncated`. Two events are
 its own: `launch-refused` and `message-rejected`. An operation input over 65,536
 bytes is refused as `request-too-large`. A message over 524,288 bytes ends the
 connection.
@@ -175,6 +171,11 @@ require `roots`, `definition`, and an explicit backend (`webpack` or
 only to the qualified development command. See package type declarations and
 [agent-install](../agent-install.md#qualified-hosts) for supported exact host
 versions and launch behavior.
+
+`useCSSLayers: true` is an optional field of every adapter. It writes each rule
+inside a cascade layer, so a stylesheet of the project that uses no layer wins a
+conflict. The default writes no layer. It is an application decision: do not set
+it to make a diagnostic or a visual difference disappear.
 
 Direct Next webpack development and production expose the host's compiler
 session to local agents with the `consult` grant by default. Set `agent: false`
@@ -211,54 +212,27 @@ The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
 completed build removes the owner.
 
-On Linux, Vite and Rsbuild dev and production fixtures observe one evaluation
-of a module imported by the design-system definition per host process. Both
-variants enable the bridge. One attaches and checks the host's revision, and
-the other completes without a client.
-
 An overlapping Vite or Rsbuild process for the same output receives
 `output-owned` when its commit reaches lease acquisition. In Rsbuild dev, read
 this result from the Rspack compilation failure. In Vite middleware mode, read
 it from the first request that needs the session. The incumbent remains
 attachable at its original revision. The rejected process can create and serve
 a fresh attached session after the incumbent finishes and frees the output.
-See the [executed definition and recovery evidence](../architecture/ag-02.2-plugin-owners.md#executed-definition-and-overlapping-commit-evidence).
 
-On Linux with Vite 8.3.1 and its default `ssr` environment, a close that
-reaches the plugin during bridge startup makes the HTTP `listen()` call
-reject with `PMS_SESSION_CLOSED` from the commit after the bridge closes.
-The HTML hook that was already awaiting this startup receives the same error
-object. With Rsbuild 2.2.11 in build watch mode, when `onCloseBuild` reaches
-the plugin during bridge startup in the first `watchRun`, the PandamStyle
-commit tap delivers `PMS_SESSION_CLOSED` in its first structured diagnostic
-and Rspack's `failed` hook receives that error object. Both hosts hold the
-output lease through bridge closure. When the host close promise resolves,
-the lease is free and a fresh attach reports `owner-absent`.
-See the [executed close-during-start evidence](../architecture/ag-02.2-plugin-owners.md#executed-close-during-start-evidence).
+The runtime directory of the bridge must lie outside the trees that the host
+watches. Rsbuild counts the directories of `dev.watchFiles` too. Otherwise the
+reason is `runtime-dir-overlap`.
 
 The host can continue without an owner if registration is refused. In that
 case it logs one bounded JSON message with `pandamstyle: 'agent-bridge'`,
 `started: false` and a machine-readable reason. A bridge close fault uses
 `closed: false` and `reason: 'bridge-close-fault'`.
 
-The [Vite dev fixture](../../packages/vite/test/agent-owner.test.mjs) verifies
-that a bridge path under an external `envDir` or `publicDir` is refused with
-`runtime-dir-overlap` before the bridge directory is created. It verifies
-the same refusal and `owner-absent` after an `envDir` restart. On Linux with
-Vite 8.3.1, the [watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-vite-dev-evidence-for-t62-and-t63)
-observe a `.env` change restart on the server that publishes the control
-entries. Before that change, the control entries under `envDir` leave the
-observed trace equal to the `agent: false` baseline. Under `publicDir`, the
-control watches the runtime parent before starting the bridge and observes
-`add` for each published entry.
-
 For the Vite and Rsbuild development servers on Linux, a fresh
 `session.attach` reports `owner-absent` after a clean server close and
-`owner-unreachable` after `SIGKILL` leaves the registration files behind.
-The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
-[Rsbuild](../../packages/rsbuild/test/owner-dev.test.mjs) T3.3 fixtures first
-attach and verify the host revision. In both cases the previous attachment
-reports `owner-closed` on `session.status` and the output lease is released.
+`owner-unreachable` after `SIGKILL` leaves the registration files behind. In both
+cases the previous attachment reports `owner-closed`: start the server again and
+attach.
 
 For production builds on Linux with the default output directory, read
 completion from the Vite or Rsbuild build result. Clean completion and clean
@@ -270,86 +244,12 @@ build can reuse the previous publisher's generation, and a build that rejects
 after publication can be the publisher. Read the generated design module and
 `styles.css` to verify member readability.
 
-On Linux with Vite 8.3.1 and Rsbuild 2.2.11, a non-watch `build()` call gives
-the caller a pending promise during bridge startup. The
-[executed T4.14 build fixtures](../architecture/ag-02.2-plugin-owners.md#executed-non-watch-build-evidence)
-observe no close handle at that boundary. Normal completion releases the bridge
-and output lease. Rsbuild exposes `result.close()` after the build fulfills.
-
-The [Vite](../../packages/vite/test/agent-owner.test.mjs) and
-[Rsbuild](../../packages/rsbuild/test/owner-build.test.mjs) production fixtures
-exercise the six cases in [AG-02.2 §4.7]
-and verify that a missing or mode-`000` stylesheet leaves the discovery
-metadata intact while the member read fails. The permissions control runs
-under a non-root UID.
-
 `discover.artifacts` reads the default `.pandamstyle/` output and its state
 record. A build with `outDir: 'generated'` leaves that observation at
 `unknown` with reason `requires-config` if the default state is absent. If a
 default build published earlier, discovery still reports that earlier
 generation and publisher. Read members at the configured path to verify the
-custom output. Both production fixtures exercise this behavior in T3.2.
-The T3.1 and T3.2 fixtures also load the generated module to check the entry's
-bindings and parse the stylesheet to check the expected display declaration
-on the fixture's CSS rule.
-
-[AG-02.2 §4.7]: ../architecture/ag-02.2-plugin-owners.md#47-build-completion-and-endpoint-loss
-
-On Linux with Vite 8.3.1, the [Q6 CLI fixture](../../packages/vite/test/agent-owner.test.mjs)
-observes the same `SIGINT` termination with `agent: false` and with an attached
-owner. A fresh `session.attach` reports `owner-unreachable` for the entries
-left by the signaled owner. A replacement owner registers and cleans up on
-normal close. The fixture stops any remaining CLI process and awaits its exit
-before removing its temporary directory, including after a failed assertion.
-
-## Dev owner watcher traces
-
-On Linux with Vite 8.3.1 and Rsbuild 2.2.11, the T6.1 development fixtures
-use a runtime directory outside the project's watched roots. The trace
-matches an `agent: false` reference through the host commit and as a separate
-Project Service adds and removes its bridge entries in the same directory.
-The host retains its revision through these phases, and no watcher observation
-names a runtime path. Vite observes an added file under the project root.
-Rsbuild resolves plugin event paths in `file`, `invalidatedModules` and
-`removed` against the project root. It observes an added public file and an
-HMR reload, and compiles again after a source edit. Both Rsbuild variants check
-closure of the adapter's native watchers and of Chokidar. The default
-`consult` checks use the 200 ms observation windows described in the
-[executed T6.1 evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-bridge-entries).
-
-With an explicit `materialize-audit` grant, both hosts pass the same
-comparison during an audit write for `roots: ['src']` and `roots: ['.']`.
-The file on disk matches the receipt for the host revision and generation.
-The traces contain no audit or runtime directory paths. In Rsbuild, both
-Watchpack and the adapter's native source watcher exclude compiler output,
-audit, staging, backup, publication state files and their `.tmp` files.
-Same-prefix source paths remain watchable.
-See the [executed audit evidence](../architecture/ag-02.2-plugin-owners.md#executed-dev-evidence-for-t61-audit-materialization).
-
-## Rsbuild dev watchFiles placement
-
-On Linux with Rsbuild 2.2.11, `dev.watchFiles` protects the CWD-relative
-directory in `reload-page` mode, the static directory prefix of a
-project-relative `reload-page` glob, and the directory itself or the file's
-parent for `reload-server` paths. With the bridge runtime parent inside one
-of these protected trees, the host logs `runtime-dir-overlap`, leaves the
-parent empty and compiles successfully. A fresh `session.attach` reports
-`owner-absent`.
-
-The [Rsbuild dev fixture](../../packages/rsbuild/test/owner-dev.test.mjs) verifies
-that the refusal matches an `agent: false` reference before adding a witness
-file or editing the already watched file. During that interval the fixture
-checks the declared tree for persistent and transient changes using native
-Linux watches, directory entries and inode metadata. The watch set includes
-the root, the runtime parent and any pre-existing witness. When the test omits
-only the protected root from the real bridge call, attachment succeeds. A
-directory watcher observes the descriptor, key and socket. For the glob and
-the single file, the witness triggers its configured effect and the bridge
-entries leave the trace unchanged. The fixture observes real HMR `full-reload`
-sends and receipts for `reload-page` and actual `onRestart` hook calls for
-`reload-server` in the JS API. The CLI restart and agent reconnection are
-covered by T4.11. See the
-[executed watcher controls](../architecture/ag-02.2-plugin-owners.md#executed-rsbuild-dev-evidence-for-t62-and-t63).
+custom output.
 
 ## Compiler Project Service
 
@@ -358,10 +258,46 @@ migration, install or benchmark CLI. Its public configuration accepts
 `rootDir`, `definition`, `roots` and optional output/engine settings. The
 revision workflow includes initialization, changes, validation, compilation,
 generated artifacts, diagnostics, audit and lifecycle methods. Consult
-`packages/compiler/types/index.d.ts` for the exact method and result types
+`node_modules/@pandamstyle/compiler/types/index.d.ts` for the exact method and result types
 before writing a custom integration.
 
-On a validated revision, `context` version 5 includes `import` items at
+### Task context
+
+`context` takes `rev`, `task`, and
+`budget`. Tasks can include consumer entities, files, regions and an
+optional lexical objective. Use `query` to discover entity indexes and
+`describe` to read complete entity records at the same revision. The
+`summary` level returns the contracts of explicitly selected entities and
+their enforced parents. The default `contract` level also returns up to eight
+objective matches, system capabilities and verification steps. The
+`examples` level adds declared guidance and structured examples.
+
+The byte budget covers canonical record bytes and the separators between
+records. The frame reports the effective byte and item limits and how many
+essential items this response returns, withholds, or leaves on other pages.
+Follow the canonical continuation for the next page and use the provided
+`records.read` reference to recover a withheld item. Both handles bind to
+one revision. Declared text stays in supporting records, and an unavailable
+entity address resolves generically.
+
+File and region selectors require an already validated revision. Names are
+exact, project-relative paths from its covered pages. A `file-index` is the
+zero-based rank of a page among those names sorted in JavaScript string order.
+The generated module has no ordinal, and an index outside the list fails.
+Regions use one-based inclusive lines and resolve at file grain. An inverted
+range fails with `invalid-region`. Continuations sort and consolidate file
+selectors and combine overlapping or adjacent ranges within a file. Unresolved
+selectors remain as `none`.
+
+At `contract` and `examples`, scoped files can select supporting contracts
+through positive consumer-visible usage. The usage summary reports whether
+analysis was available and how many selected files were observed. At
+`examples`, convention items count observed neighbours in the same directory
+and identify whether the selected file uses the entity. Usage of an
+unobserved file is unknown. The item's entity index and revision can be
+passed to `query.usages` for details.
+
+On a validated revision, `context` includes `import` items at
 `contract` and `examples` for covered files named by the task. Regions use
 file-level evidence. An item carries the source SHA-256 and the compiler's
 project-root-relative module name when the file imports the generated design
@@ -443,8 +379,7 @@ are warnings (`context.enforcement: "advisory"`); with explicit `targets` a
 required `incompatible` or `unknown` capability is an error and the revision
 does not publish. In both modes the build report records each profile as
 `passing` or `failing`. A design-system `enhancements` policy turns a covered
-finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning. See
-[browser targets](../architecture/ce-01.1-browser-targets.md).
+finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning.
 
 ### Property policy and CSS capabilities
 
@@ -498,9 +433,7 @@ transform table. `equivalent-fallback` can record reviewed platform
 inapplicability. An optional enhancement permits degradation while its engines
 stay `incompatible` or `unknown`; its author note is not served. `owners` counts
 owners by role: use diagnostics, `query.usages` or `impact` for locations. These
-facts attest no publication, host CSS, rendering or interaction. See
-[browser targets](../architecture/ce-01.1-browser-targets.md) and
-[the transformation stage](../architecture/ce-01.2-transformation-stage.md).
+facts attest no publication, host CSS, rendering or interaction.
 
 ### Impact
 
@@ -691,7 +624,6 @@ The optional `scope` of both operations is a list of up to 8 source paths. It
 only narrows: a diagnostic outside it is refused with `out-of-scope`.
 
 A candidate cannot change a file that the design-system definition comes from.
-See [the change contract](../architecture/ag-07.1-isolated-candidates.md#34-immutable-inputs).
 
 ### Applying a repair
 
@@ -699,9 +631,8 @@ See [the change contract](../architecture/ag-07.1-isolated-candidates.md#34-immu
 development servers of Vite and Rsbuild serve it, when the project names the
 grants in its configuration:
 
-```js
+```js fragment:host
 pandamstyle({
-  // ...
   agent: { grants: ['consult', 'simulate', 'mutate-sources'] },
 });
 ```
@@ -780,10 +711,9 @@ Only the development servers of Vite and Rsbuild serve the last two, when
 `definition` is the path of a module inside the project root and the project
 names the grants:
 
-```js
+```js fragment:host
 pandamstyle({
   definition: './design.config.js',
-  // ...
   agent: {
     grants: ['consult', 'simulate', 'mutate-sources', 'extend-design-system'],
   },
@@ -874,9 +804,8 @@ or until the revision moves. An unknown digest is `unknown-request`.
 revision. `checks.list` gives the declared IDs and kinds. Only the development
 servers of Vite and Rsbuild serve them, when the project adds `run-checks`:
 
-```js
+```js fragment:host
 pandamstyle({
-  // ...
   agent: {
     grants: ['consult', 'run-checks'],
     checks: [
@@ -902,7 +831,7 @@ on, in addition to the PandamStyle sources. `timeoutMs` is 30000 by default and
 
 The program writes one JSON object to the path in `PANDAMSTYLE_CHECK_REPORT`:
 
-```json
+```json check-report
 {
   "status": "completed",
   "verdict": "pass",
@@ -922,8 +851,8 @@ revision and environment before and after the run. The result has `status`,
 `reason`, `kind`, `verdict`, `freshness`, `exitCode`, `identities`, the sizes of
 the `outputs` and `next`. It has no output and no text of the tool: these go to
 `onCheckEvidence`, on the side of the project. A verdict covers its kind only.
-The [reasons and the process rules](../architecture/ag-09.2-declared-checks.md)
-are closed.
+The record of `checks.run` in the packed operation reference has the closed
+reasons.
 
 An owner runs one check at a time. The deadline, a closed connection and the
 close of the server end the program and its children.
@@ -956,11 +885,9 @@ revision, or is `unmeasured` with a reason:
 this revision and the current generation, and stays `unmeasured` without one: a
 valid compilation is no evidence about the application.
 
-The [agent contract](../agent-migration.md#machine-workflow) has the sequence, and
-the [workflow note](../architecture/ag-11.1-operational-workflows.md) has the closed
-reasons. `workflows` in the packaged
-`@pandamstyle/agent/reference/operations.json` describes installation, audit,
-migration and measurement as data.
+The [agent contract](../agent-migration.md#machine-workflow) has the sequence.
+Each workflow is also data: see
+[selecting a record](agent-cli.md#selecting-a-record).
 
 ## Generated artifacts
 

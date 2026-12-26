@@ -65,7 +65,16 @@ test('each workflow names implemented operations with their grants, effects and 
   assert.deepEqual(workflows, WORKFLOWS);
   assert.deepEqual(
     workflows.map(({ name }) => name),
-    ['installation', 'audit', 'migration', 'measurement'],
+    [
+      'installation',
+      'audit',
+      'migration',
+      'measurement',
+      'composition',
+      'repair',
+      'extension',
+      'recovery',
+    ],
   );
   for (const { name, guide, inputs, sequence } of workflows) {
     await readFile(new URL(`../../${guide}`, import.meta.url));
