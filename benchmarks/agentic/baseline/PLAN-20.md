@@ -10,7 +10,7 @@ with the candidate and the interleaved Alpha 1 control of
 ([`gates.v1.json`](gates.v1.json)). `policy-v2.test.mjs` compares its output
 with this file.
 
-## Proposal
+## Plan
 
 **Only the full matrix settles it: 396 pairs (44 runnable tasks, 3 models, 3
 repetitions), 792 attempts, about 9.6 hours at the October rate.** It is the run
@@ -56,8 +56,8 @@ reads them. #20 is met when all three hold.
    or more. With fewer pairs it claims nothing. An unclean candidate repetition
    is a failure; a pair without a clean control is left out.
 
-The margin of 10 points is a proposal. It has to be accepted or changed before
-the run.
+The margin of 10 points was accepted before any candidate run
+([#420](https://github.com/lbframe/pandam-style/pull/420)).
 
 ## Spread observed in October
 

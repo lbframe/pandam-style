@@ -21,7 +21,7 @@ Status:
   repetitions, published records in [`baseline/2026-10-21/`](baseline/2026-10-21/))
   and its qualification gates [`baseline/gates.v1.json`](baseline/gates.v1.json),
   under the [baseline and gate policy](baseline/POLICY.md).
-- **Proposed (#35):** [version 2 of that policy](baseline/POLICY.v2.md), where
+- **Accepted (#35), not run yet:** [version 2 of that policy](baseline/POLICY.v2.md), where
   the reference is an Alpha 1 control that runs interleaved with the candidate.
 
 ## Layout
