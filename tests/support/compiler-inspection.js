@@ -204,7 +204,10 @@ export * as targets from '../../packages/compiler/src/targets/index.js';
 // published entry (design note §3.1, §5.3).
 export { createAgentBinding } from '../../packages/compiler/src/agent/binding.js';
 export { candidateScopeOf } from '../../packages/compiler/src/agent/binding.js';
-export { applyCheckedCandidate } from '../../packages/compiler/src/agent/repair/apply.js';
+export {
+  applyCheckedCandidate,
+  applyRetainedRepair,
+} from '../../packages/compiler/src/agent/repair/apply.js';
 export { createSourceWriteAdapter } from '../../packages/compiler/src/agent/repair/source-write-adapter.js';
 export {
   LEXICAL_VERSION,

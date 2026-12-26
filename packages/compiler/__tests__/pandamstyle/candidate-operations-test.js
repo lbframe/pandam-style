@@ -24,6 +24,7 @@ import { observe, sha256 } from './agent-audit-support.js';
 import {
   compiler,
   emptyMutation,
+  hashTree,
   openAgentProject,
   request,
 } from './agent-helpers.js';
@@ -277,7 +278,7 @@ qualifiedTest(
   },
 );
 
-test('repair attempt capacity retains attested failures and releases unproven runs', () => {
+test('repair attempt capacity keeps the failures of the current inputs and releases the others', () => {
   const revision = { projectId: 'p', sessionId: 's', revisionId: 1 };
   const baseline = {
     origin: revision,
@@ -295,12 +296,15 @@ test('repair attempt capacity retains attested failures and releases unproven ru
   };
   const base = { revision, sources: { [page]: 'source' } };
   const ledger = createRepairAttempts();
-  const begin = (changeHash, proof = baseline) =>
-    ledger.begin(proof, { base, changeHash, compilerDigest: 'compiler' });
+  const begin = (changeHash, proof = baseline, compilerDigest = 'compiler') =>
+    ledger.begin(proof, { base, changeHash, compilerDigest });
   const pending = begin('pending');
   expect(begin('pending').reason).toBe('repair-attempt-in-progress');
-  expect(pending.finish('unknown')).toBe(false);
-  expect(begin('pending').finish()).toBe(false);
+  expect(pending.finish()).toBe(false);
+  expect(begin('pending').finish('resolved')).toBe(false);
+  // A completed comparison that cannot place its target is a failure too.
+  expect(begin('unknown').finish('unknown')).toBe(true);
+  expect(begin('unknown').reason).toBe('repair-attempt-repeated');
   expect(begin('edit-0').finish('superseded')).toBe(true);
   const differentChoice = begin('different-choice');
   expect(differentChoice.continuity).toBe('same-cause');
@@ -311,7 +315,7 @@ test('repair attempt capacity retains attested failures and releases unproven ru
   });
   expect(differentCause.continuity).toBe('cause-changed');
   differentCause.finish();
-  for (let index = 1; index < 32; index++)
+  for (let index = 1; index < 31; index++)
     expect(begin(`edit-${index}`).finish('persisting')).toBe(true);
   expect(begin('extra').reason).toBe('repair-attempt-limit');
   expect(begin('edit-0').reason).toBe('repair-attempt-repeated');
@@ -322,6 +326,20 @@ test('repair attempt capacity retains attested failures and releases unproven ru
       entries: [...baseline.entries, baseline.entries[0]],
     }),
   ).toEqual({ continuity: 'unproven' });
+
+  // Other inputs need room. One failure that cannot match them goes, the
+  // oldest first, and the failures of the inputs in use never do.
+  const later = (changeHash) => begin(changeHash, baseline, 'later');
+  const running = later('edit-0');
+  expect(running.continuity).toBe('inputs-changed');
+  expect(begin('edit-0').reason).toBe('repair-attempt-repeated');
+  expect(begin('extra').reason).toBe('repair-attempt-limit');
+  expect(running.finish('persisting')).toBe(true);
+  for (let index = 1; index < 32; index++)
+    expect(later(`edit-${index}`).finish('persisting')).toBe(true);
+  expect(later('extra').reason).toBe('repair-attempt-limit');
+  expect(later('edit-0').reason).toBe('repair-attempt-repeated');
+  expect(begin('edit-0').continuity).toBe('inputs-changed');
 });
 
 qualifiedTest(
@@ -504,7 +522,429 @@ qualifiedTest(
   180_000,
 );
 
-qualifiedTest.each(['source', 'revision', 'dependencies', 'cancelled'])(
+describe('private checked repair apply', () => {
+  // Text outside ASCII before the edit: a proposal counts UTF-16 units, and the
+  // receipt binds UTF-8 bytes.
+  const source =
+    recipeImport +
+    "export const unrelated = 'bad'; // caf\u00e9 \u{1f600}\r\n" +
+    "export const button = r.button({ variant: 'bad' });\n";
+
+  const repaired = source.replace("variant: 'bad'", "variant: 'primary'");
+  const otherSource = 'src/only-recipe.js';
+
+  let project, binding, simulateGrant, revision, candidateId, inputDigest;
+  let scratch, store, journal, adapter, before;
+  let read, readDigest, replaceSource, declarations, declarationEntry;
+
+  beforeEach(async () => {
+    project = await openAgentProject();
+    const initial = await project.revision();
+    expect((await project.session.validate(initial)).ok).toBe(true);
+    await project.session.compile(initial);
+    fs.writeFileSync(project.fixture.src(page), source);
+    await project.session.applyChanges(emptyMutation(initial));
+    revision = await project.revision();
+    expect((await project.session.validate(revision)).ok).toBe(false);
+
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-retained-apply-'));
+    store = path.join(scratch, 'store');
+    fs.mkdirSync(store);
+    journal = path.join(store, 'journal.json');
+    read = (file) => fs.readFileSync(project.fixture.src(file), 'utf8');
+    readDigest = jest.fn((file) => sha256(read(file)));
+    replaceSource = jest.fn((file, bytes) =>
+      fs.writeFileSync(project.fixture.src(file), bytes),
+    );
+    adapter = compiler.createSourceWriteAdapter({
+      file: journal,
+      scope: sha256(project.fixture.project),
+      writerCoverage: 'host-exclusive',
+      readDigest,
+      replaceSource,
+    });
+
+    // Use real workers, with a controllable declaration entry to model fresh
+    // resolution to another dependency graph after the producer has retained.
+    declarationEntry = null;
+    declarations = jest.fn();
+    class ObservingWorker extends Worker {
+      constructor(entry, options) {
+        const { workerData } = options;
+        super(
+          entry,
+          workerData.declare && declarationEntry != null
+            ? {
+                ...options,
+                workerData: { ...workerData, entry: declarationEntry },
+              }
+            : options,
+        );
+        if (workerData.declare) declarations();
+      }
+    }
+
+    const hooks = ownerHooks(project);
+    await hooks.ownCandidateWorkerJobs(() =>
+      createCandidateWorkerJobs({
+        WorkerClass: ObservingWorker,
+        timeoutMs: 90_000,
+      }),
+    );
+    const owner = await bind(project, { timeoutMs: 90_000 });
+    binding = owner.binding;
+    simulateGrant = owner.capability;
+    const prepared = await compiler.prepareDiagnosticRepairProposals(hooks, {
+      revision,
+      index: 0,
+      source,
+    });
+    expect(prepared.status).toBe('prepared');
+    const { proposal } = prepared.proposals.find(
+      ({ value }) => value === 'primary',
+    );
+    const result = await compiler.simulateRepairProposal(
+      binding,
+      proposal,
+      proposal.proposalDigest,
+      { capability: owner.capability },
+    );
+    expect(result).toMatchObject({
+      status: 'simulated',
+      simulation: { verdict: { complete: true, ok: true } },
+      promotion: { status: 'retained' },
+    });
+    // The promotion withholds the input digest. Only the host that owns the
+    // binding can read it, from the record that the promotion names.
+    expect(result.promotion).not.toHaveProperty('inputDigest');
+    candidateId = result.promotion.candidateId;
+    inputDigest = retainedRecord().inputDigest;
+    expect(read(page)).toBe(source);
+    declarations.mockClear();
+    before = footprint();
+  }, 180_000);
+
+  afterEach(async () => {
+    jest.restoreAllMocks();
+    await project?.close();
+    if (scratch != null) fs.rmSync(scratch, { recursive: true, force: true });
+  });
+
+  function retainedRecord() {
+    return compiler
+      .checkedRepairSource(project.session, binding)
+      .resolveCandidate(candidateId);
+  }
+
+  function apply(overrides = {}, host = binding) {
+    return compiler.applyRetainedRepair(
+      { session: project.session, binding: host, adapter },
+      {
+        sequence: 1,
+        candidateId,
+        inputDigest,
+        capability: host.mintCapability({ grants: ['mutate-sources'] }),
+        ...overrides,
+      },
+    );
+  }
+
+  function advance() {
+    return project.session.applyChanges({
+      ...emptyMutation(revision),
+      definition: {
+        ...project.definition(),
+        meta: { description: 'Owner advanced after retention.' },
+      },
+    });
+  }
+
+  // Every file of the project and of the journal's directory. The directory
+  // times also show a temporary file that is already gone.
+  function footprint() {
+    const changedAt = (dir) => fs.statSync(dir, { bigint: true }).mtimeNs;
+    return {
+      project: hashTree(project.fixture.project),
+      store: hashTree(store),
+      times: [store, path.dirname(project.fixture.src(page))].map(changedAt),
+    };
+  }
+
+  function expectNoWrite() {
+    expect(replaceSource).not.toHaveBeenCalled();
+    expect(footprint()).toEqual(before);
+  }
+
+  /** An editor of the host changes the project under the same lease. */
+  async function save(edit) {
+    await adapter.withExclusiveWrite(edit);
+    before = footprint();
+  }
+
+  const activeRevision = () =>
+    ownerHooks(project).candidateRetained((_manager, active) => active);
+
+  qualifiedTest(
+    'applies only the retained edit, then replays for the same binding without revalidation',
+    async () => {
+      const artifacts = hashTree(project.fixture.outDir);
+      const unrelated = read('src/only-recipe.js');
+      const other = project.binding;
+      const blockedWriter = jest.fn();
+      let competingWrite;
+      declarations.mockImplementation(() => {
+        competingWrite = adapter
+          .withExclusiveWrite(blockedWriter)
+          .catch((error) => error);
+      });
+      // The owner and its publication stay as they were while the bytes change.
+      const during = [];
+      replaceSource.mockImplementation((file, bytes) => {
+        fs.writeFileSync(project.fixture.src(file), bytes);
+        during.push(activeRevision(), hashTree(project.fixture.outDir));
+      });
+      const receipt = await apply();
+      expect(receipt).toMatchObject({ status: 'applied', completed: [page] });
+      expect(during).toEqual([revision, artifacts]);
+      expect(declarations).toHaveBeenCalledTimes(1);
+      expect(await competingWrite).toMatchObject({ code: 'EADDRINUSE' });
+      expect(blockedWriter).not.toHaveBeenCalled();
+      expect(replaceSource).toHaveBeenCalledTimes(1);
+      expect(replaceSource).toHaveBeenCalledWith(page, repaired);
+      expect(read(page)).toBe(repaired);
+      const recorded = JSON.parse(fs.readFileSync(journal, 'utf8'));
+      expect(recorded).toMatchObject({
+        phase: 'applied',
+        requestDigest: receipt.requestDigest,
+        entries: [
+          {
+            path: page,
+            before: sha256(source),
+            after: sha256(fs.readFileSync(project.fixture.src(page))),
+          },
+        ],
+      });
+      expect(read('src/only-recipe.js')).toBe(unrelated);
+      expect(hashTree(project.fixture.outDir)).toEqual(artifacts);
+      expect(await project.revision()).toEqual(revision);
+
+      const now = Date.now();
+      jest.spyOn(Date, 'now').mockReturnValue(now + 601_000);
+      expect(retainedRecord()).toBeNull();
+      await expect(apply()).resolves.toEqual(receipt);
+      Date.now.mockRestore();
+      expect(retainedRecord()).not.toBeNull();
+
+      await advance();
+      expect(retainedRecord()).toBeNull();
+      await adapter.withExclusiveWrite(() =>
+        fs.appendFileSync(project.fixture.src(page), '// editor save\n'),
+      );
+      const saved = read(page);
+      const terminal = fs.statSync(journal, { bigint: true });
+      readDigest.mockClear();
+      await expect(apply({}, other)).resolves.toEqual({
+        status: 'request-mismatch',
+      });
+      await expect(apply()).resolves.toEqual(receipt);
+      expect(declarations).toHaveBeenCalledTimes(1);
+      expect(readDigest).not.toHaveBeenCalled();
+      expect(replaceSource).toHaveBeenCalledTimes(1);
+      expect(fs.statSync(journal, { bigint: true }).ino).toBe(terminal.ino);
+      expect(read(page)).toBe(saved);
+    },
+  );
+
+  qualifiedTest(
+    'a request that does not name the retained check of this binding writes nothing',
+    async () => {
+      const refuse = async (reason, overrides, host) => {
+        await expect(apply(overrides, host)).rejects.toMatchObject({ reason });
+        expectNoWrite();
+      };
+      const other = project.binding;
+      await refuse('unknown-candidate', {}, other);
+      await refuse('foreign-binding', {
+        capability: other.mintCapability({ grants: ['mutate-sources'] }),
+      });
+      await refuse('missing-grant', { capability: simulateGrant });
+      await refuse('candidate-mismatch', { inputDigest: sha256('other') });
+      await refuse('candidate-mismatch', { inputDigest: null });
+      await refuse('unknown-candidate', { candidateId: 'missing' });
+      // Neither a copy of the binding nor another session names an owner.
+      for (const host of [
+        { session: project.session, binding: { ...binding } },
+        { session: { ...project.session }, binding },
+      ])
+        await expect(
+          compiler.applyRetainedRepair({ ...host, adapter }, { sequence: 1 }),
+        ).rejects.toMatchObject({ reason: 'foreign-binding' });
+
+      // A candidate that nobody checked, then checked but never retained.
+      const dispatch = (action, input) =>
+        binding.dispatch(request(`candidate.${action}`, input), {
+          capability: simulateGrant,
+        });
+      const candidate = await create(
+        dispatch,
+        revision,
+        retainedRecord().changes,
+      );
+      await refuse('unknown-candidate', { candidateId: candidate.candidateId });
+      expect((await dispatch('check', candidate)).outcome).toBe('success');
+      await refuse('unknown-candidate', { candidateId: candidate.candidateId });
+
+      const now = Date.now();
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(now + 601_000);
+      await refuse('unknown-candidate');
+      clock.mockReturnValue(now);
+      // The record can also expire while the preconditions are read.
+      readDigest.mockImplementationOnce((file) => {
+        clock.mockReturnValue(now + 601_000);
+        return sha256(read(file));
+      });
+      await refuse('unknown-candidate');
+      clock.mockRestore();
+
+      declarations.mockClear();
+      const capability = binding.mintCapability({ grants: ['mutate-sources'] });
+      const waiting = apply({ capability });
+      const disposed = binding.dispose();
+      await expect(waiting).rejects.toMatchObject({ reason: 'revoked' });
+      await disposed;
+      await expect(
+        compiler.applyRetainedRepair(
+          { session: project.session, binding, adapter },
+          { sequence: 1, candidateId, inputDigest, capability },
+        ),
+      ).rejects.toMatchObject({ reason: 'revoked' });
+      expectNoWrite();
+      expect(declarations).not.toHaveBeenCalled();
+    },
+  );
+
+  const drifts = {
+    source: () =>
+      fs.writeFileSync(project.fixture.src(page), source + '// saved\n'),
+    'another source': () =>
+      fs.appendFileSync(project.fixture.src(otherSource), '// saved\n'),
+    // The resolver would now find another file than the one that was checked.
+    'a resolved path': () =>
+      fs.writeFileSync(project.fixture.src('src/new.js'), '// saved\n'),
+    compiler: () => {
+      declarationEntry = path.join(scratch, 'alternate.cjs');
+      fs.writeFileSync(declarationEntry, 'exports.declare = () => {};\n');
+    },
+  };
+  const driftReason = (name) =>
+    name === 'compiler' ? 'compiler-identity-mismatch' : 'base-diverged';
+
+  qualifiedTest.each(Object.keys(drifts))(
+    'refuses a change of %s between the check and the write',
+    async (name) => {
+      await save(drifts[name]);
+      await expect(apply()).rejects.toMatchObject({
+        reason: driftReason(name),
+      });
+      expectNoWrite();
+    },
+  );
+
+  // A writer that ignores the lease is outside the contract of the host. The
+  // checks that follow the last asynchronous read still refuse its change.
+  qualifiedTest.each(Object.keys(drifts))(
+    'refuses a change of %s while the preconditions are read again',
+    async (name) => {
+      const change = () => {
+        drifts[name]();
+        before = footprint();
+      };
+      if (name === 'compiler')
+        readDigest.mockImplementationOnce((file) => {
+          change();
+          return sha256(read(file));
+        });
+      else declarations.mockImplementationOnce(change);
+      await expect(apply()).rejects.toMatchObject({
+        reason: driftReason(name),
+      });
+      expect(declarations).toHaveBeenCalledTimes(1);
+      expectNoWrite();
+    },
+  );
+
+  qualifiedTest(
+    'an owner revision is either refused before the write or waits for its end',
+    async () => {
+      let advanced;
+      declarations.mockImplementationOnce(() => {
+        advanced = advance();
+      });
+      replaceSource.mockImplementationOnce((file, bytes) => {
+        expect(activeRevision()).toEqual(revision);
+        fs.writeFileSync(project.fixture.src(file), bytes);
+      });
+      await expect(apply()).resolves.toMatchObject({ status: 'applied' });
+      await advanced;
+      expect(await project.revision()).not.toEqual(revision);
+    },
+  );
+
+  qualifiedTest(
+    'refuses a retained record after the owner revision advances',
+    async () => {
+      await advance();
+      await expect(apply()).rejects.toMatchObject({
+        reason: 'unknown-candidate',
+      });
+      expectNoWrite();
+      expect(declarations).not.toHaveBeenCalled();
+    },
+  );
+
+  qualifiedTest.each(['before', 'after'])(
+    'recovers an interruption %s replacement without reapplying',
+    async (observed) => {
+      replaceSource.mockImplementationOnce((file, bytes) => {
+        if (observed === 'after')
+          fs.writeFileSync(project.fixture.src(file), bytes);
+        throw new Error('injected interruption');
+      });
+      await expect(apply()).rejects.toThrow('injected interruption');
+      expect(JSON.parse(fs.readFileSync(journal, 'utf8'))).toMatchObject({
+        phase: 'writing',
+        completed: 0,
+        entries: [{ path: page }],
+      });
+      await expect(apply({ sequence: 2 })).resolves.toEqual({
+        status: 'recovery-required',
+      });
+
+      readDigest.mockClear();
+      const bytes = read(page);
+      const receipt = await apply();
+      expect(receipt).toMatchObject({
+        status: 'interrupted',
+        completed: [],
+        inFlight: { path: page, observed },
+      });
+      expect(readDigest.mock.calls).toEqual([[page]]);
+      await expect(apply()).resolves.toEqual(receipt);
+      expect(readDigest.mock.calls).toEqual([[page]]);
+      expect(declarations).toHaveBeenCalledTimes(1);
+      expect(replaceSource).toHaveBeenCalledTimes(1);
+      expect(read(page)).toBe(bytes);
+    },
+  );
+});
+
+qualifiedTest.each([
+  'source',
+  'revision',
+  'dependencies',
+  'cancelled',
+  'discarded',
+])(
   'promotion refuses %s drift after a complete isolated check',
   async (change) => {
     const source =
@@ -519,10 +959,18 @@ qualifiedTest.each(['source', 'revision', 'dependencies', 'cancelled'])(
     const controller = new AbortController();
     const alternative = project.fixture.src('alternate.cjs');
     let advance;
+    let discard;
+    let promoted;
     let declarations = 0;
     class ObservingWorker extends Worker {
       constructor(entry, options) {
         const fresh = options.workerData.declare && ++declarations === 2;
+        // The first declaration starts inside the manager's first operation.
+        if (declarations === 1 && promoted == null)
+          promoted = jest.spyOn(
+            ownerHooks(project).candidateRetained((manager) => manager),
+            'startPromotion',
+          );
         super(
           entry,
           fresh && change === 'dependencies'
@@ -544,6 +992,13 @@ qualifiedTest.each(['source', 'revision', 'dependencies', 'cancelled'])(
             },
           });
         if (change === 'cancelled') controller.abort();
+        if (change === 'discarded')
+          discard = binding.dispatch(
+            request('candidate.discard', {
+              candidateId: promoted.mock.calls[0][0],
+            }),
+            { capability },
+          );
       }
     }
     try {
@@ -573,17 +1028,22 @@ qualifiedTest.each(['source', 'revision', 'dependencies', 'cancelled'])(
         { capability, signal: controller.signal },
       );
       await advance;
+      if (change === 'discarded')
+        expect((await discard).outcome).toBe('success');
       const reason = {
         source: 'base-diverged',
         revision: 'base-revision-advanced',
         dependencies: 'compiler-identity-mismatch',
         cancelled: 'cancelled',
+        discarded: 'unknown-candidate',
       }[change];
       expect(result).toMatchObject({
         status: 'simulated',
         simulation: { verdict: { ok: true, complete: true } },
         promotion: {
-          status: change === 'cancelled' ? 'unavailable' : 'stale',
+          status: ['cancelled', 'discarded'].includes(change)
+            ? 'unavailable'
+            : 'stale',
           reason,
         },
       });
