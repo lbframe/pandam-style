@@ -60,6 +60,24 @@ export function discoveryInputOf(snapshot, scope) {
   };
 }
 
+/**
+ * The only facts of a diagnostic that a task context may use (AG-05.1 §3.5,
+ * rule 3). The projection is made here, before the agent layer reads the list,
+ * so no code, rule, message or candidate reaches an item, a count or a digest.
+ * A position is kept only inside a covered page file.
+ */
+function violationStubs(diagnostics, pageFiles) {
+  const pages = new Set(pageFiles);
+  return diagnostics.map(({ severity, source }, index) => {
+    const stub = { index, severity };
+    if (!pages.has(source?.file)) return stub;
+    stub.file = source.file;
+    for (const field of ['line', 'column'])
+      if (Number.isSafeInteger(source[field])) stub[field] = source[field];
+    return stub;
+  });
+}
+
 // This registry coordinates exclusive output ownership only. It contains no
 // project graph, semantic cache, or session object, and entries are removed by
 // failed initialization or close().
@@ -1692,12 +1710,14 @@ export function createProjectSession(config) {
         observeUsage = false,
         observeImports = false,
         withCompilation = false,
+        withDiagnostics = false,
+        observeDiagnostics = false,
       } = {},
     ) =>
       agentStep(beforeStart, () => {
         requireRevision(expected, operation);
         const { registryDigest } = requireCurrentDesignSystem(operation);
-        if (withFiles || observeUsage || observeImports)
+        if (withFiles || observeUsage || observeImports || observeDiagnostics)
           requireValidated(expected, operation);
         const projection = discoveryInputOf(
           implementation._currentDesignSystemSnapshot(),
@@ -1705,6 +1725,16 @@ export function createProjectSession(config) {
         );
         const pageFiles = withFiles ? implementation._contextPageFiles() : [];
         if (withFiles) projection.files = pageFiles.map(portableFile).sort();
+        // Reads evidence the revision already has, and never validates.
+        if (withDiagnostics || observeDiagnostics)
+          projection.violations =
+            validated != null &&
+            sameRevisionIdentity(validated.revision, revision())
+              ? violationStubs(
+                  currentDocument(0).diagnostics,
+                  implementation._contextPageFiles().map(portableFile),
+                )
+              : null;
         if (observeUsage)
           projection.usageFiles =
             implementation._usageFacts()?.map(({ file, units }) => ({

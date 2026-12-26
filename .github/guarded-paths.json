@@ -34,7 +34,10 @@
       "packages/vite/src/index.js"
     ],
     "private-data": [
+      "packages/compiler/src/agent/context/delta.js",
       "packages/compiler/src/agent/context/identity.js",
+      "packages/compiler/src/agent/context/store.js",
+      "packages/compiler/src/agent/context/violations.js",
       "packages/compiler/src/artifacts/types/design-declarations.js",
       "packages/compiler/src/design-system/registry/**",
       "packages/compiler/src/design-system/semantics/**",

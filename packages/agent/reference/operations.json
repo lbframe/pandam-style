@@ -13,8 +13,8 @@
     "compact": {
       "maxResponseBytes": 262144,
       "recordCeiling": 8192,
-      "floor": 106431,
-      "frameMax": 98239,
+      "floor": 113606,
+      "frameMax": 105414,
       "pageLimit": 20,
       "candidatesPerDiagnostic": 8,
       "affectedEntries": 16
@@ -22,8 +22,8 @@
     "detail": {
       "maxResponseBytes": 2097152,
       "recordCeiling": 65536,
-      "floor": 221119,
-      "frameMax": 155583,
+      "floor": 228294,
+      "frameMax": 162758,
       "pageLimit": 256,
       "candidatesPerDiagnostic": 32,
       "affectedEntries": 64
@@ -2608,6 +2608,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -3277,6 +3278,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -3288,6 +3290,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -3385,6 +3401,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -3405,6 +3423,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -4307,6 +4514,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -4976,6 +5184,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -4987,6 +5196,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -5084,6 +5307,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -5104,6 +5329,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -5551,6 +5965,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -6220,6 +6635,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -6231,6 +6647,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -6328,6 +6758,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -6348,6 +6780,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -6831,6 +7452,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -7500,6 +8122,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -7511,6 +8134,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -7608,6 +8245,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -7628,6 +8267,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -8043,6 +8871,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -8712,6 +9541,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -8723,6 +9553,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -8820,6 +9664,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -8840,6 +9686,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -9830,6 +10865,7 @@
                   "section": {
                     "type": "string",
                     "enum": [
+                      "violation",
                       "contract",
                       "capability",
                       "import",
@@ -9841,6 +10877,20 @@
                   },
                   "subject": {
                     "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "diagnostic": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "diagnostic"
+                        ],
+                        "additionalProperties": false
+                      },
                       {
                         "type": "object",
                         "properties": {
@@ -9938,6 +10988,8 @@
                       "via": {
                         "type": "string",
                         "enum": [
+                          "diagnostic-input",
+                          "scope",
                           "entity-input",
                           "parent",
                           "always",
@@ -9958,6 +11010,195 @@
                 },
                 "required": [
                   "kind",
+                  "section",
+                  "subject",
+                  "selection"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "context-change"
+                  },
+                  "change": {
+                    "type": "string",
+                    "enum": [
+                      "added",
+                      "updated",
+                      "invalidated"
+                    ]
+                  },
+                  "effect": {
+                    "type": "string",
+                    "enum": [
+                      "references",
+                      "metadata",
+                      "behaviour"
+                    ]
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "base": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "section": {
+                    "type": "string",
+                    "enum": [
+                      "violation",
+                      "contract",
+                      "capability",
+                      "import",
+                      "verification",
+                      "guidance",
+                      "example",
+                      "convention"
+                    ]
+                  },
+                  "subject": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "diagnostic": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "diagnostic"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "entity": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "entity"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "step": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "entity": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "example": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "entity",
+                          "example"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "file"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "entity": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "entity"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "selection": {
+                    "type": "object",
+                    "properties": {
+                      "class": {
+                        "type": "string",
+                        "enum": [
+                          "essential",
+                          "supporting"
+                        ]
+                      },
+                      "via": {
+                        "type": "string",
+                        "enum": [
+                          "diagnostic-input",
+                          "scope",
+                          "entity-input",
+                          "parent",
+                          "always",
+                          "file-input",
+                          "file-usage",
+                          "objective",
+                          "of-selected",
+                          "neighbours"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "class",
+                      "via"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "kind",
+                  "change",
+                  "effect",
+                  "index",
                   "section",
                   "subject",
                   "selection"
@@ -11241,6 +12482,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -11910,6 +13152,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -11921,6 +13164,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -12018,6 +13275,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -12038,6 +13297,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -12859,6 +14307,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -13528,6 +14977,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -13539,6 +14989,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -13636,6 +15100,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -13656,6 +15122,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -14275,6 +15930,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -14944,6 +16600,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -14955,6 +16612,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -15052,6 +16723,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -15072,6 +16745,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -15174,7 +17036,7 @@
       "name": "context",
       "status": "implemented",
       "owner": "AG-05.1 #20",
-      "summary": "Returns revision-bound consumer contracts for explicit entities, observed imports and file usage, and lexical objectives, with exact budgets and explicit essential coverage. Examples can include inferred conventions.",
+      "summary": "Returns the violations, consumer contracts, observed imports and file usage of a task at one revision, with exact budgets and explicit essential coverage. With `since`, returns what changed in a context the caller holds, or the whole context when it is no longer retained.",
       "requires": {
         "grant": "consult",
         "binding": "session",
@@ -15576,6 +17438,28 @@
                 },
                 "maxItems": 32
               },
+              "diagnostics": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "index"
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "index"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32
+              },
               "entities": {
                 "type": "array",
                 "items": {
@@ -15827,6 +17711,10 @@
               "examples"
             ]
           },
+          "since": {
+            "type": "string",
+            "format": "sha256"
+          },
           "budget": {
             "type": "object",
             "properties": {
@@ -15897,6 +17785,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -16566,6 +18455,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -16577,6 +18467,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -16674,6 +18578,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -16694,6 +18600,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -16777,7 +18872,7 @@
             "type": "object",
             "properties": {
               "contextVersion": {
-                "const": 4
+                "const": 5
               },
               "level": {
                 "type": "string",
@@ -16854,6 +18949,20 @@
                     ],
                     "additionalProperties": false
                   },
+                  "diagnostics": {
+                    "type": "object",
+                    "properties": {
+                      "given": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 32
+                      }
+                    },
+                    "required": [
+                      "given"
+                    ],
+                    "additionalProperties": false
+                  },
                   "entities": {
                     "type": "object",
                     "properties": {
@@ -16924,6 +19033,7 @@
                 "required": [
                   "files",
                   "regions",
+                  "diagnostics",
                   "entities",
                   "objective"
                 ],
@@ -17046,6 +19156,86 @@
               "sections": {
                 "type": "object",
                 "properties": {
+                  "violation": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "const": "listed"
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "before": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "returned": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "withheld": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "after": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "state",
+                          "total",
+                          "bytes",
+                          "before",
+                          "returned",
+                          "withheld",
+                          "after"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "const": "not-requested"
+                          }
+                        },
+                        "required": [
+                          "state"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "const": "unavailable"
+                          },
+                          "reason": {
+                            "const": "not-validated"
+                          }
+                        },
+                        "required": [
+                          "state",
+                          "reason"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
                   "contract": {
                     "oneOf": [
                       {
@@ -17536,6 +19726,7 @@
                   }
                 },
                 "required": [
+                  "violation",
                   "contract",
                   "capability",
                   "import",
@@ -17545,6 +19736,160 @@
                   "convention"
                 ],
                 "additionalProperties": false
+              },
+              "violations": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "not-validated"
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "listed"
+                      },
+                      "total": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "errors": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "inScope": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "total",
+                      "errors",
+                      "inScope"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "sha256"
+              },
+              "delta": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "not-requested"
+                      }
+                    },
+                    "required": [
+                      "state"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "fresh"
+                      },
+                      "reason": {
+                        "const": "base-unavailable"
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "const": "delta"
+                      },
+                      "base": {
+                        "type": "string",
+                        "format": "sha256"
+                      },
+                      "effect": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "references",
+                          "metadata",
+                          "behaviour"
+                        ]
+                      },
+                      "held": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "total": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "kept": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "added": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "updated": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "invalidated": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "removed": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "state",
+                      "base",
+                      "effect",
+                      "held",
+                      "total",
+                      "kept",
+                      "added",
+                      "updated",
+                      "invalidated",
+                      "removed"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               },
               "budget": {
                 "type": "object",
@@ -17634,6 +19979,9 @@
               "usage",
               "essential",
               "sections",
+              "violations",
+              "cursor",
+              "delta",
               "budget",
               "next"
             ],
@@ -18160,6 +20508,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -18829,6 +21178,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -18840,6 +21190,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -18937,6 +21301,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -18957,6 +21323,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -19401,6 +21956,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -20070,6 +22626,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -20081,6 +22638,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -20178,6 +22749,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -20198,6 +22771,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -20699,6 +23461,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -21368,6 +24131,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -21379,6 +24143,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -21476,6 +24254,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -21496,6 +24276,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"
@@ -25736,6 +28705,7 @@
                   "matches",
                   "usages",
                   "context",
+                  "context-changes",
                   "usage-sites",
                   "shared-definition-impact",
                   "css-capabilities",
@@ -26405,6 +29375,7 @@
                             "section": {
                               "type": "string",
                               "enum": [
+                                "violation",
                                 "contract",
                                 "capability",
                                 "import",
@@ -26416,6 +29387,20 @@
                             },
                             "subject": {
                               "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 {
                                   "type": "object",
                                   "properties": {
@@ -26513,6 +29498,8 @@
                                 "via": {
                                   "type": "string",
                                   "enum": [
+                                    "diagnostic-input",
+                                    "scope",
                                     "entity-input",
                                     "parent",
                                     "always",
@@ -26533,6 +29520,195 @@
                           },
                           "required": [
                             "kind",
+                            "section",
+                            "subject",
+                            "selection"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "context-change"
+                            },
+                            "change": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "updated",
+                                "invalidated"
+                              ]
+                            },
+                            "effect": {
+                              "type": "string",
+                              "enum": [
+                                "references",
+                                "metadata",
+                                "behaviour"
+                              ]
+                            },
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "base": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "section": {
+                              "type": "string",
+                              "enum": [
+                                "violation",
+                                "contract",
+                                "capability",
+                                "import",
+                                "verification",
+                                "guidance",
+                                "example",
+                                "convention"
+                              ]
+                            },
+                            "subject": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "diagnostic": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "diagnostic"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "step": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "step"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "example": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "entity",
+                                    "example"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "file": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "entity": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "file",
+                                    "entity"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
+                            "selection": {
+                              "type": "object",
+                              "properties": {
+                                "class": {
+                                  "type": "string",
+                                  "enum": [
+                                    "essential",
+                                    "supporting"
+                                  ]
+                                },
+                                "via": {
+                                  "type": "string",
+                                  "enum": [
+                                    "diagnostic-input",
+                                    "scope",
+                                    "entity-input",
+                                    "parent",
+                                    "always",
+                                    "file-input",
+                                    "file-usage",
+                                    "objective",
+                                    "of-selected",
+                                    "neighbours"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "class",
+                                "via"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "change",
+                            "effect",
+                            "index",
                             "section",
                             "subject",
                             "selection"

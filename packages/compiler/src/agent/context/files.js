@@ -74,6 +74,13 @@ function mergeRegions(regions) {
   return merged;
 }
 
+/** The resolved files, whole or by line range, that a violation can be in. */
+const scopeOf = (names, files, regions) => ({
+  names,
+  files: [...new Set(files.resolved.map(({ index }) => names[index]))].sort(),
+  regions,
+});
+
 export function resolveFileScope(names, task) {
   const byName = new Map(names.map((name, index) => [name, index]));
   const indexOf = (selector) => {
@@ -90,6 +97,7 @@ export function resolveFileScope(names, task) {
     (region) => region.file,
     indexOf,
   );
+  const ranges = mergeRegions(regions.resolved);
   const canonical = { ...task };
   if (task.files !== undefined) {
     const indexes = [...new Set(files.resolved.map(({ index }) => index))].sort(
@@ -102,7 +110,7 @@ export function resolveFileScope(names, task) {
   }
   if (task.regions !== undefined) {
     canonical.regions = [
-      ...mergeRegions(regions.resolved),
+      ...ranges,
       ...regions.unresolved.map(({ start, end }) => ({
         file: none(),
         start,
@@ -112,6 +120,7 @@ export function resolveFileScope(names, task) {
   }
   return {
     task: canonical,
+    scope: scopeOf(names, files, ranges),
     indexes: [
       ...new Set(
         [...files.resolved, ...regions.resolved].map(({ index }) => index),
