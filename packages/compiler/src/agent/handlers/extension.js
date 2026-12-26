@@ -236,11 +236,11 @@ function vocabularyPage(ctx, entries, requestDigest) {
   };
 }
 
-const MAX_DIAGNOSTICS = 8;
+export const MAX_DIAGNOSTICS = 8;
 
 // The author gets the place and the rule. A message could name what the
 // definition keeps private.
-const diagnosticEntry = ({ code, rule, severity, source }) => ({
+export const diagnosticEntry = ({ code, rule, severity, source }) => ({
   code,
   rule: rule ?? null,
   severity,

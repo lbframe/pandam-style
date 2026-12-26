@@ -175,6 +175,21 @@ function inspect(project, directory, projectIdentity) {
   };
 }
 
+// What an agent can act on. Any other cause stays `install-io-failed`.
+function ioReason({ code, syscall }) {
+  if (code === 'ENOSPC' || code === 'EDQUOT') return 'storage-full';
+  if (code === 'EROFS') return 'project-read-only';
+  const refused = code === 'EACCES' || code === 'EPERM';
+  // The staging file exists already, so only the second name is refused.
+  if (
+    syscall === 'link' &&
+    (refused || code === 'ENOTSUP' || code === 'EMLINK')
+  )
+    return 'hard-links-unavailable';
+  if (!refused) return 'install-io-failed';
+  return syscall === 'open' ? 'project-read-only' : 'project-unreadable';
+}
+
 function inProject(workspace, operation) {
   if (!anchoringAvailable()) throw notSupported('anchoring-unavailable');
   const project = canonicalPath(workspace.projectDir);
@@ -198,7 +213,11 @@ function inProject(workspace, operation) {
     });
   } catch (error) {
     if (error instanceof AgentError) throw error;
-    throw failure('internal-error', AgentCodes.INTERNAL, 'install-io-failed');
+    throw failure(
+      'internal-error',
+      AgentCodes.INTERNAL,
+      fd == null ? 'project-unreadable' : ioReason(error),
+    );
   } finally {
     if (fd != null) fs.closeSync(fd);
   }
@@ -309,6 +328,7 @@ export function installApply({ input, workspace, beforeStart }) {
         throw error;
       }
       let stat = null;
+      let changed = false;
       const ownsTemporary = () => {
         const current = statIfPresent(temporary);
         return (
@@ -324,6 +344,22 @@ export function installApply({ input, workspace, beforeStart }) {
           throw stale();
         if (current.state === 'integrated') return receipt([]);
         beforeStart?.();
+        // The link publishes whatever the name leads to now, so look at it last.
+        const { status, data } = readRegular(
+          temporary,
+          CONFIG.length,
+          noFollow,
+        );
+        changed =
+          !ownsTemporary() ||
+          status !== 'observed' ||
+          sha256(data) !== configDigest;
+        if (changed)
+          throw failure(
+            'constraint-violation',
+            AgentCodes.ACCESS_DENIED,
+            'staging-changed',
+          );
         try {
           // A no-replace link publishes the complete file, even if a different
           // process creates the destination after the last inspection.
@@ -336,7 +372,9 @@ export function installApply({ input, workspace, beforeStart }) {
       } finally {
         try {
           // Without its identity, the exclusive open is what names the file.
-          if (stat == null || ownsTemporary()) fs.unlinkSync(temporary);
+          // Another program wrote what it holds after a change, so that stays.
+          if (!changed && (stat == null || ownsTemporary()))
+            fs.unlinkSync(temporary);
         } finally {
           fs.closeSync(fd);
         }

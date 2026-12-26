@@ -23,6 +23,7 @@ import {
   createCandidateReadSet,
   verifyCandidateEvidence,
 } from '../../project/candidate/read-set.js';
+import { MAX_SOURCE_FILES } from '../schemas.js';
 import {
   candidateScopeOf,
   checkedRepairSource,
@@ -33,15 +34,28 @@ import { SourceStoreError, withDeadline } from './source-write-adapter.js';
 
 // Above the longest identity pass that the default limits of a worker allow.
 const COMPILER_DEADLINE_MS = 60_000;
-const MAX_OPERATION_FILES = 8;
+// The operation that names its files one by one keeps a smaller answer.
+const MAX_REPAIR_FILES = 8;
+const maxFilesOf = (name) =>
+  name === 'migration.apply' ? MAX_SOURCE_FILES : MAX_REPAIR_FILES;
 
 /** Names a request of an operation in the journal, for any owner. */
-export const repairRequestDigest = (candidateId, name = 'repair.apply') =>
-  digestCandidateData([name, candidateId]);
+export const repairRequestDigest = (
+  candidateId,
+  name = 'repair.apply',
+  planDigest = null,
+) =>
+  digestCandidateData([
+    name,
+    candidateId,
+    ...(planDigest == null ? [] : [planDigest]),
+  ]);
 
 // Applies a repair that this binding simulated and retained, or the edit of the
-// definition that it checked: `name` says which. `repair.apply` names the
-// candidate and passes `rev` and `scope`. A private caller passes the
+// definition or the migration plan that it checked: `name` says which.
+// `repair.apply` names the candidate and passes `rev` and `scope`.
+// `migration.apply` passes the digest of its plan, which has the revision, and
+// its own `preflight` compares both. A private caller passes the
 // sequence and the input digest of the record instead, and keeps both to repeat
 // its request.
 export async function applyRetainedRepair(
@@ -88,9 +102,10 @@ export async function applyCheckedCandidate(
     resolveCandidate,
     readCompilerDigest,
     bindingId,
+    preflight,
     name,
   },
-  { sequence, candidateId, inputDigest, capability, rev, scope },
+  { sequence, candidateId, inputDigest, capability, rev, scope, planDigest },
 ) {
   function authorize() {
     const denial = sourceMutationDenial(
@@ -102,7 +117,7 @@ export async function applyCheckedCandidate(
     if (denial != null) throw new CandidateInputError(denial);
   }
   authorize();
-  const operation = rev !== undefined;
+  const operation = rev !== undefined || name === 'migration.apply';
   if (
     typeof candidateId !== 'string' ||
     candidateId.length === 0 ||
@@ -116,7 +131,7 @@ export async function applyCheckedCandidate(
   // The one of the operation must also be found after a crash of the owner. Its
   // digest holds no session, and the journal compares the origin.
   const requestDigest = operation
-    ? repairRequestDigest(candidateId, name)
+    ? repairRequestDigest(candidateId, name, planDigest)
     : digestCandidateData([
         session.projectId,
         session.sessionId,
@@ -132,7 +147,15 @@ export async function applyCheckedCandidate(
         : { sequence, requestDigest },
       async (readDigest) => {
         // The errors of the owner say what is wrong with the revision.
-        if (operation) captureBase(rev);
+        if (preflight != null)
+          preflight({
+            captureBase,
+            capability,
+            candidateId,
+            planDigest,
+            scope,
+          });
+        else if (operation) captureBase(rev);
         const candidate = resolveCandidate(candidateId);
         if (
           candidate == null ||
@@ -184,7 +207,7 @@ export async function applyCheckedCandidate(
         }
         const { rootDir, roots } = decodeCandidateData(current.config);
         // The answer of the operation lists every file.
-        if (operation && prepared.changes.length > MAX_OPERATION_FILES)
+        if (operation && prepared.changes.length > maxFilesOf(name))
           throw new CandidateInputError('unsupported-source-edit');
         for (const change of prepared.changes) {
           if (scope != null && !scope.includes(change.path))
