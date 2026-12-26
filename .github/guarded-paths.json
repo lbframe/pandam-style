@@ -1,12 +1,16 @@
 {
   "guarded": {
     "agent-access": [
+      "packages/agent/src/invocation.js",
+      "packages/agent/src/run.js",
       "packages/compiler/src/agent/binding.js",
       "packages/compiler/src/agent/bridge/**",
       "packages/compiler/src/agent/capabilities.js",
       "packages/compiler/src/agent/dispatch.js",
+      "packages/compiler/src/agent/registry.js",
       "packages/compiler/src/agent/snapshot.js",
       "packages/compiler/src/agent/standalone.js",
+      "packages/compiler/src/agent/workspace.js",
       "packages/next/src/agent-options.js"
     ],
     "source-writes": [
@@ -20,16 +24,22 @@
       "packages/compiler/src/api/output-lease.js",
       "packages/compiler/src/api/project.js",
       "packages/compiler/src/artifacts/publication/**",
+      "packages/compiler/src/project/session/index.js",
       "packages/next/src/coordinator.js",
       "packages/next/src/state.js",
-      "packages/next/src/supervisor.js"
+      "packages/next/src/supervisor.js",
+      "packages/next/src/transport-snapshot.js",
+      "packages/rsbuild/src/index.js",
+      "packages/vite/src/index.js"
     ],
     "private-data": [
-      "packages/compiler/src/design-system/registry/consumer-view.js",
-      "packages/compiler/src/design-system/registry/ingress.js",
-      "packages/compiler/src/design-system/semantics/projections.js",
-      "packages/compiler/src/design-system/semantics/views.js",
-      "packages/compiler/src/project/candidate/**"
+      "packages/compiler/src/agent/context/identity.js",
+      "packages/compiler/src/artifacts/types/design-declarations.js",
+      "packages/compiler/src/design-system/registry/**",
+      "packages/compiler/src/design-system/semantics/**",
+      "packages/compiler/src/project/candidate/**",
+      "packages/compiler/src/protocol/diagnostic-contracts.js",
+      "tools/coverage/publication.mjs"
     ],
     "ci-release": [
       ".github/guarded-paths.json",
