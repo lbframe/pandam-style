@@ -111,7 +111,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 4d669738e732815862460dc609979f0a94abd1a685173739a2a98d4a6f8af98f
+        sha256: 1aebfb93217e58c66c427a27a41d54843ed016f7bb37a15de791e3017d8bcbc9
     - id: generated-design-system-abi-v1-runtime-references
       key: requirement.generated-design-system-abi-v1-runtime-references
       value: implemented
@@ -160,7 +160,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 4438e5f9ca661693701ac659db259dba05609d0e35b0f2c102ded598173ab509
+        sha256: e41152ead36e295832b951bd55c90df509fb3cf22bd5f617b100d6862faa700d
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented

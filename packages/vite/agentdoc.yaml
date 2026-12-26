@@ -90,21 +90,21 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 4438e5f9ca661693701ac659db259dba05609d0e35b0f2c102ded598173ab509
+        sha256: e41152ead36e295832b951bd55c90df509fb3cf22bd5f617b100d6862faa700d
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: fa16a78f8ff0562def8cbbbfcfa401920aea4cff3acfec118c264edcdd406352
+        sha256: bff8309f953d890b95c9fa98fb8dfc4630722b87598ff02841a0e293acfe64be
     - id: compiler-api-vite-owner-bridge
       key: requirement.compiler-api-vite-owner-bridge
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: vite-owner-bridge
-        sha256: 38dcb86e2471aba4655c75aeac4ff18d92413e7388b6b6255f063ff37c9f5c25
+        sha256: 260d882dd0b2f5baddd52075a5fcf90952ca8ed26d17bea7d082dbeebd9bdd41
     - id: compiler-api-dev-owner-watcher-traces
       key: requirement.compiler-api-dev-owner-watcher-traces
       value: implemented
