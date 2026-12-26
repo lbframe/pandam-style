@@ -467,7 +467,7 @@ function strictInputs(rev, generationId, root) {
       address: { kind: 'candidate', index: 0, domain },
       page: { offset: 0, limit: 64 },
     },
-    publish: { rev, candidateDigest: digest },
+    publish: { rev },
     discover: { include: ['owners'] },
     query: { rev, text: 'colors' },
     'query.usages': {
@@ -773,6 +773,11 @@ async function qualifyRegistry(
           auditPlan = await call(request);
           await verifyAuditPlan(root, auditPlan);
         }
+      } else if (name === 'publish') {
+        // The host of this session publishes: it never gives this operation.
+        assert.equal(reply.outcome, 'unsupported-capability', name);
+        assert.equal(reply.failure.reason, 'host-session', name);
+        assert.equal(reply.failure.capability, 'binding:standalone', name);
       } else if (entry.status === 'planned') {
         assert.equal(reply.outcome, 'unsupported-capability', name);
         assert.equal(reply.failure.reason, 'planned', name);

@@ -680,8 +680,10 @@ describe('AG-01.1 schema-generation parity', () => {
             entry.name,
             entry.status === 'planned'
               ? 'planned'
-              : // AG-02.1: a host binding serves no workspace operation.
-                WORKSPACE_OPERATIONS.includes(entry.name)
+              : // AG-02.1: a host binding serves no workspace operation, and
+                // no operation of a standalone session.
+                WORKSPACE_OPERATIONS.includes(entry.name) ||
+                  entry.name === 'publish'
                 ? 'unsupported'
                 : entry.requires.grant == null ||
                     entry.requires.grant === 'consult'

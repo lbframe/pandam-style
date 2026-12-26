@@ -15,7 +15,8 @@
  * argv: <projectDir> <runtimeDir> [open <config>]
  *   `open`: dispatch `session.open` at once and print its envelope first.
  * stdin commands, each with an `id`:
- *   { cmd: 'dispatch', grants, request }  the envelope
+ *   { cmd: 'dispatch', grants, request }  the envelope; with `aborted`, the
+ *                                         request was cancelled before
  *   { cmd: 'subject' }                    the workspace's subject
  *   { cmd: 'stats' }                      `projectServiceResourceStats()`
  *   { cmd: 'dispose' }                    disposes the workspace
@@ -73,8 +74,11 @@ function faultNextRelease(release) {
 }
 
 const COMMANDS = {
-  dispatch: ({ grants, request }) =>
-    workspace.dispatch(request, { capability: capabilityOf(grants) }),
+  dispatch: ({ grants, request, aborted }) =>
+    workspace.dispatch(request, {
+      capability: capabilityOf(grants),
+      signal: aborted === true ? AbortSignal.abort() : undefined,
+    }),
   subject: () => workspace.subject(),
   stats: () => compiler.projectServiceResourceStats(),
   dispose: async () => {

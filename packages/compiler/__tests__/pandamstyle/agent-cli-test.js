@@ -630,7 +630,12 @@ test('pre-session refusals, read-only discovery, explicit attach and bounded std
       'session.open',
       'missing-grant',
     ],
-    [['publish', '--owner', 'standalone'], 22, 'publish', 'planned'],
+    [
+      ['session.apply-changes', '--owner', 'standalone'],
+      22,
+      'session.apply-changes',
+      'planned',
+    ],
     [['unknown', '--owner', 'standalone'], 20, undefined, 'unknown-operation'],
   ];
   for (const [args, code, operation, reason, fields] of cases) {

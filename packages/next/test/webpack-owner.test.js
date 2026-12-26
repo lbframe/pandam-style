@@ -527,7 +527,7 @@ qualification('direct Next webpack owner', () => {
     ).toEqual(['denied-access', 'missing-grant']);
     expect(failure(await dispatch('publish', { rev: revision }))).toEqual([
       'unsupported-capability',
-      'planned',
+      'host-session',
     ]);
     expect(failure(await open())).toEqual(['denied-access', 'owner-present']);
     return revision;

@@ -120,6 +120,47 @@ try {
   fs.renameSync('compiler-unavailable', compiler);
 }
 `,
+  publish: `
+import { spawnSync } from 'node:child_process';
+
+const run = (file, args) =>
+  spawnSync(process.execPath, [path.resolve('node_modules', file), ...args], {
+    cwd: rootDir, encoding: 'utf8',
+  });
+const files = () => Object.fromEntries(fs.readdirSync('valid/generated', { recursive: true })
+  .filter((file) => fs.statSync(path.join('valid/generated', file)).isFile())
+  .map((file) => [file, fs.readFileSync(path.join('valid/generated', file), 'base64')]));
+const clean = () => {
+  for (const name of ['generated', '.generated.pms-state.json'])
+    fs.rmSync(path.join(rootDir, name), { recursive: true, force: true });
+};
+clean();
+const built = run('@pandamstyle/compiler/bin/pms-build.js', ['--config', 'pandamstyle.config.js']);
+assert.equal(built.status, 0, built.stderr);
+const expected = files();
+assert(Object.hasOwn(expected, 'manifest.json'));
+clean();
+// One call, with no host: the envelope has the receipt of what is on disk.
+const { status, stdout, stderr } = run('.bin/pandamstyle-agent', [
+  'publish', '--owner', 'standalone', '--grant', 'publish', '--rev', 'session',
+  '--session-input', '{"config":"pandamstyle.config.js","mode":"standalone"}',
+]);
+assert.equal(stderr, '');
+assert.equal(status, 0, stdout);
+assert.equal(stdout.split('\\n').length, 2);
+const envelope = JSON.parse(stdout);
+assert.equal(envelope.outcome, 'success');
+const state = JSON.parse(fs.readFileSync('valid/.generated.pms-state.json', 'utf8'));
+assert.deepEqual(envelope.result, {
+  generationId: state.generationId,
+  artifactDigest: state.artifactDigest,
+  identities: {
+    revision: state.associationRevisionIdentity,
+    designSystem: envelope.identities.designSystem,
+  },
+});
+assert.deepEqual(files(), expected);
+`,
   standalone: `
 const { assertNoisyStandalone } = await import(process.argv[2]);
 
@@ -371,6 +412,9 @@ export const invalid = (session: ProjectSession) => startOwnerBridge({ session, 
 
 // @ts-expect-error Capacity is a number in the public SDK.
 export const invalidLimit = (session: ProjectSession) => startOwnerBridge({ session, host: 'vite', candidateLimits: { capacity: '1' } });
+
+// @ts-expect-error A host publishes its own project and cannot give this grant.
+export const invalidGrant = (session: ProjectSession) => startOwnerBridge({ session, host: 'vite', grants: ['consult', 'publish'] });
 
 type OwnerLimits = Required<NonNullable<OwnerBridgeOptions['candidateLimits']>>;
 type ReportedLimits = CandidateCreateOutput['limits'];
