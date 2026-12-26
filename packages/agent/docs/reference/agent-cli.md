@@ -43,7 +43,7 @@ example uses the definition of the
 | `--rev` | `session` | Sets `rev` of the input to the current revision of the owner |
 | `--session-input` | JSON object | The input of `session.attach` or `session.open`, for the owner step |
 | `--check` | none | For the audit operations with an explicit owner: validates the revision first |
-| `--grant` | grant, repeatable | `mutate-sources` for `install.apply`, or `materialize-audit` with a standalone owner |
+| `--grant` | grant, repeatable | `mutate-sources` for `install.apply`, or `materialize-audit` and `publish` with a standalone owner |
 | `--view` | `compact`, `detail` | The amount of detail. Default: `compact` |
 | `--max-response-bytes` | integer | The bound of the answer |
 | `--request-id` | string | Comes back in the envelope |
@@ -82,12 +82,49 @@ holds its compiler session.
   ```
 
   It loads the configuration and the definition of the project, and has the
-  grants `consult` and, with `--grant`, `materialize-audit`. It is refused with
+  grants `consult` and, with `--grant`, `materialize-audit` and `publish`. It is
+  refused with
   `owner-present` while a server runs. Its revision ends with the command.
 
 - `none` is the only mode of `discover`, `audit.plan`, `install.plan`,
   `install.apply`, `session.attach` and `session.close`, which run in the
   command itself.
+
+## Build without a host
+
+`publish` writes the generated files of a project that has no development server
+and no bundler integration. It needs a standalone owner and the grant, which you
+ask for in the command. Run `check` first: it has the diagnostics.
+
+```sh
+npx --no-install pandamstyle-agent check --owner standalone --rev session \
+  --session-input '{"config":"<module path>","mode":"standalone"}'
+npx --no-install pandamstyle-agent publish --owner standalone --rev session \
+  --grant publish \
+  --session-input '{"config":"<module path>","mode":"standalone"}'
+```
+
+`result` is the receipt: `generationId`, `artifactDigest` and the `identities` of
+the revision. A second call on an unchanged project gives the same generation and
+digest. A refusal or a failed write keeps the last generation. In a project with a
+host, that host publishes, and `publish` is refused with `host-session`, or with
+`owner-present` for a standalone owner while the host runs.
+
+In a session that you keep open with the SDK, `publish` writes the files that the
+session read when it opened. Open a session again after an edit.
+
+The generated files are those of `pms-build`, byte for byte. To replace that
+command:
+
+| `pms-build --config <file>` | `pandamstyle-agent` |
+| --- | --- |
+| Invalid project: status 1, with `PMS_JSON:` on standard error | `check`: status 21, with the diagnostics in `result.document`. `publish` answers `revision-invalid` and has no diagnostics |
+| Success: status 0, with one line of text | `publish`: status 0, with the receipt |
+| Missing or invalid configuration: status 2, with text | Status 20 for `config-not-found`, 21 for `config-threw`, `config-not-object` or `config-invalid` |
+| Output held by another process: status 1 | Status 23, `output-owned`, or `owner-present` for a running host |
+| Failed write: status 2, with a stack | Status 26, `publication-failed`, with the system code in `context.filesystemCode` |
+| Without `outDir`, writes `dist-pandamstyle` | Without `outDir`, writes `.pandamstyle`, as a host does. Set `outDir: './dist-pandamstyle'` to keep the directory |
+| Takes a configuration from any directory | Takes a configuration inside the project of `--project` |
 
 ## Envelope
 

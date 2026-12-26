@@ -995,7 +995,7 @@
       "owner": 17,
       "removalOwner": 32,
       "agentNeed": "baseline: an agent ran `npx pms-build --config` (1 of 396 run records); docs/reference/compiler-api.md:48-52",
-      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. Publication requires `publish` (#25). After that migration, #32 removes the legacy bin and lib/cli.mjs."
+      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. `publish` (#32) publishes with a standalone owner and returns the receipt. After the migration of its consumers, #32 removes the legacy bin and lib/cli.mjs."
     },
     {
       "id": "CLI-pms-build-usage",
@@ -1025,7 +1025,7 @@
       "function": "Prose key=value summary (observed, exit 0).",
       "owner": 25,
       "removalOwner": 32,
-      "replacement": "A publication receipt requires `publish` (#25). A successful `check` does not provide this receipt."
+      "replacement": "The receipt of `publish` (#32): `pandamstyle-agent publish --owner standalone --grant publish`. A successful `check` does not provide this receipt."
     },
     {
       "id": "CLI-pms-build-stack",

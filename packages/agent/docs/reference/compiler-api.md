@@ -123,8 +123,8 @@ or MCP request changes them.
 - `--owner` is `attach` (the default), `standalone` or `none`. It applies to the
   operations bound to a session. Every other operation runs locally.
 - The server always holds `consult`. `--grant` adds `mutate-sources` in any mode,
-  `materialize-audit` with `attach` or `standalone`, and `simulate`, `run-checks` or
-  `extend-design-system` with `attach`. With `attach`, the owner also applies the
+  `materialize-audit` with `attach` or `standalone`, `publish` with `standalone`, and
+  `simulate`, `run-checks` or `extend-design-system` with `attach`. With `attach`, the owner also applies the
   grants of its own host.
 - `--owner standalone` needs `--session-input` with the configuration to load.
   Each call opens a session, answers and closes it, one call at a time. A
@@ -341,7 +341,9 @@ replace what you hold. A continuation of an older revision is refused with
 
 The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile
-for that config shape. It is not an audit, migration planner, host dev server,
+for that config shape. An agent uses `check` and `publish` instead, which answer
+with one envelope: see
+[build without a host](agent-cli.md#build-without-a-host). It is not an audit, migration planner, host dev server,
 interactive diagnostic repairer or benchmark runner.
 
 ## Diagnostics
