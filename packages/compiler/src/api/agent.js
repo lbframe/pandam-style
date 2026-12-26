@@ -15,6 +15,14 @@ export function startOwnerBridge({
   grants,
   candidateLimits,
   watchRoots,
+  applySources,
 } = {}) {
-  return startBridge({ session, host, grants, candidateLimits, watchRoots });
+  return startBridge({
+    session,
+    host,
+    grants,
+    candidateLimits,
+    watchRoots,
+    applySources,
+  });
 }

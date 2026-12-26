@@ -12,7 +12,10 @@ import {
   CandidateInputError,
   hashCandidateBytes,
 } from '../../project/candidate/identity.js';
-import { requireSourceWriteAccess } from './source-write-adapter.js';
+import {
+  requireSourceWriteAccess,
+  SourceStoreError,
+} from './source-write-adapter.js';
 
 const VERSION = 1;
 const MAX_FILES = 32;
@@ -106,6 +109,28 @@ function prepareCheckedRequest(request) {
   }
 }
 
+// A record of the public operation names the session and the binding that asked,
+// because its request digest must stay the same after the owner restarts.
+function isOrigin(origin) {
+  return (
+    typeof origin?.sessionId === 'string' &&
+    typeof origin.bindingId === 'string'
+  );
+}
+
+function isOutcome(outcome) {
+  const { revision, ok, publication, generationId } = outcome ?? {};
+  return (
+    (revision === null ||
+      (typeof revision?.projectId === 'string' &&
+        typeof revision.sessionId === 'string' &&
+        isSequence(revision.revisionId))) &&
+    (ok === null || typeof ok === 'boolean') &&
+    ['published', 'not-published', 'not-observed'].includes(publication) &&
+    (generationId === null || isSequence(generationId))
+  );
+}
+
 function isState(record, scope) {
   if (
     record?.version !== VERSION ||
@@ -121,6 +146,8 @@ function isState(record, scope) {
   ) {
     return false;
   }
+  if (record.origin !== undefined && !isOrigin(record.origin)) return false;
+  if (record.outcome !== undefined && !isOutcome(record.outcome)) return false;
   const next = record.entries[record.completed];
   switch (record.phase) {
     case 'applied':
@@ -145,6 +172,8 @@ function isState(record, scope) {
 }
 
 function readState(file, scope) {
+  // The parser quotes the text it rejects, so its error stays here.
+  const invalid = () => new SourceStoreError('journal-invalid');
   let fd;
   try {
     fd = fs.openSync(file, 'r');
@@ -156,9 +185,7 @@ function readState(file, scope) {
     // Bound the read even if the journal grows after stat. Its directory and
     // the sibling temporary path belong to the transaction owner.
     const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_JOURNAL_BYTES) {
-      throw new Error('pandamstyle: invalid source transaction journal');
-    }
+    if (!stat.isFile() || stat.size > MAX_JOURNAL_BYTES) throw invalid();
     const buffer = Buffer.alloc(stat.size + 1);
     let bytes = 0;
     while (bytes < buffer.length) {
@@ -166,13 +193,14 @@ function readState(file, scope) {
       if (read === 0) break;
       bytes += read;
     }
-    if (bytes !== stat.size) {
-      throw new Error('pandamstyle: invalid source transaction journal');
+    if (bytes !== stat.size) throw invalid();
+    let record;
+    try {
+      record = JSON.parse(buffer.toString('utf8', 0, bytes));
+    } catch {
+      throw invalid();
     }
-    const record = JSON.parse(buffer.toString('utf8', 0, bytes));
-    if (!isState(record, scope)) {
-      throw new Error('pandamstyle: invalid source transaction journal');
-    }
+    if (!isState(record, scope)) throw invalid();
     return record;
   } finally {
     fs.closeSync(fd);
@@ -195,6 +223,10 @@ function receipt(record) {
           },
         }
       : {}),
+    ...(record.origin === undefined
+      ? {}
+      : { paths: entries.map(({ path }) => path) }),
+    ...(record.outcome === undefined ? {} : { outcome: record.outcome }),
   };
 }
 
@@ -210,8 +242,15 @@ function receipt(record) {
  * interruption on the same filesystem; it does not promise power-loss durability.
  */
 export function createSourceJournal(adapter) {
-  const { journal, scope, readDigest, replaceSource, withExclusiveWrite } =
-    requireSourceWriteAccess(adapter);
+  const {
+    journal,
+    scope,
+    readDigest,
+    identifySource,
+    replaceSource,
+    restoreSource,
+    withExclusiveWrite,
+  } = requireSourceWriteAccess(adapter);
 
   async function observe(path) {
     const digest = await readDigest(path);
@@ -223,6 +262,21 @@ export function createSourceJournal(adapter) {
     return digest;
   }
 
+  // Two names of one file would each get an edit, and the first one is lost.
+  async function requireDistinctFiles(entries) {
+    const names = new Map();
+    for (const { path } of entries) {
+      const file = await identifySource(path);
+      if (typeof file !== 'string' || names.has(file)) {
+        throw new CandidateInputError('unsupported-source-edit', [
+          ...(names.has(file) ? [names.get(file)] : []),
+          path,
+        ]);
+      }
+      names.set(file, path);
+    }
+  }
+
   function save(record) {
     writeJsonAtomic(journal, record);
     return record;
@@ -231,6 +285,7 @@ export function createSourceJournal(adapter) {
   async function recover(record) {
     if (record.phase !== 'writing') return record;
     const { path, before, after } = record.entries[record.completed];
+    await restoreSource(path, before, after);
     const digest = await observe(path);
     let observed = 'different';
     if (digest === before) observed = 'before';
@@ -240,17 +295,35 @@ export function createSourceJournal(adapter) {
   }
 
   function runTransaction(
-    { sequence, requestDigest },
+    { sequence: requested, requestDigest, origin },
     legacy,
     prepare,
     authorize,
   ) {
-    if (!isSequence(sequence) || !isDigest(requestDigest)) {
+    // Without a sequence, the request digest alone tells a repeated request.
+    if (
+      !isDigest(requestDigest) ||
+      (origin === undefined ? !isSequence(requested) : !isOrigin(origin))
+    ) {
       throw new Error('pandamstyle: invalid source transaction request');
     }
     return withExclusiveWrite(async () => {
       authorize?.();
-      const previous = readState(journal, scope);
+      let previous = readState(journal, scope);
+      if (origin !== undefined && previous?.phase === 'writing') {
+        previous = await recover(previous);
+        if (requestDigest !== previous.requestDigest)
+          return { status: 'recovery-required', previous: receipt(previous) };
+      }
+      // Another binding of the session that wrote it gets no receipt. It has no
+      // candidate either, so its request goes on to be refused.
+      const repeated =
+        requestDigest === previous?.requestDigest &&
+        (previous.origin?.sessionId !== origin?.sessionId ||
+          previous.origin?.bindingId === origin?.bindingId);
+      const sequence =
+        requested ??
+        (previous == null ? 1 : previous.sequence + (repeated ? 0 : 1));
       if (sequence === previous?.sequence) {
         if (
           requestDigest !== previous.requestDigest ||
@@ -260,7 +333,10 @@ export function createSourceJournal(adapter) {
         ) {
           return { status: 'request-mismatch' };
         }
-        return receipt(await recover(previous));
+        return {
+          ...receipt(await recover(previous)),
+          ...(origin === undefined ? {} : { replayed: true }),
+        };
       }
       if (sequence !== (previous?.sequence ?? 0) + 1) {
         return { status: 'sequence-mismatch' };
@@ -284,7 +360,9 @@ export function createSourceJournal(adapter) {
         entries,
         completed: 0,
         ...(prepare == null ? {} : { checkedCandidate: true }),
+        ...(origin === undefined ? {} : { origin }),
       };
+      await requireDistinctFiles(entries);
       if (legacy != null) {
         // Legacy transactions retain their conflict receipts. Checked
         // candidates run their entire preflight before writing a record.
@@ -297,16 +375,38 @@ export function createSourceJournal(adapter) {
         }
       }
       authorize?.();
-      for (const { path } of entries) {
-        save({ ...record, phase: 'writing' });
-        if ((await replaceSource(path, contents.get(path))) !== undefined) {
-          throw new Error(
-            'pandamstyle: invalid replacement result from transaction store',
-          );
+      try {
+        for (const { path, before } of entries) {
+          // Another program may not take the lease. Look again just before each
+          // write, and let the store refuse what changed after this look.
+          let conflict = (await observe(path)) !== before;
+          if (!conflict) {
+            save({ ...record, phase: 'writing' });
+            const result = await replaceSource(
+              path,
+              contents.get(path),
+              before,
+            );
+            if (result !== undefined && result !== 'conflict') {
+              throw new Error(
+                'pandamstyle: invalid replacement result from transaction store',
+              );
+            }
+            conflict = result === 'conflict';
+          }
+          if (conflict) {
+            return receipt(
+              save({ ...record, phase: 'conflict', conflictPath: path }),
+            );
+          }
+          record.completed += 1;
         }
-        record.completed += 1;
+        return receipt(save({ ...record, phase: 'applied' }));
+      } catch (error) {
+        // The journal may hold an intent now, so the caller asks it for the state.
+        error.began = true;
+        throw error;
       }
-      return receipt(save({ ...record, phase: 'applied' }));
     });
   }
 
@@ -315,6 +415,19 @@ export function createSourceJournal(adapter) {
       return withExclusiveWrite(async () => {
         const record = readState(journal, scope);
         return record == null ? null : receipt(await recover(record));
+      });
+    },
+    // Adds what the owner did with the written sources, once. A retry gets it.
+    settle({ requestDigest }, outcome) {
+      return withExclusiveWrite(async () => {
+        const record = readState(journal, scope);
+        if (
+          record?.requestDigest !== requestDigest ||
+          record.outcome !== undefined ||
+          !isOutcome(outcome)
+        )
+          return null;
+        return receipt(save({ ...record, outcome }));
       });
     },
     async run(request) {

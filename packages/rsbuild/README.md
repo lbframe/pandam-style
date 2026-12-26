@@ -17,8 +17,14 @@ local owner bridge during dev and production compilation. Agents attach with
 `session.attach` and use the revision issued by that session. The default grant
 is `consult`. Set `agent: false` to disable registration, or set
 `agent: { grants: ['consult', 'materialize-audit'] }` to allow agents to write
-coverage audit artifacts. The host retains control of source changes and
-publication.
+coverage audit artifacts. The host retains control of publication.
+
+A development server also accepts `simulate`, and `mutate-sources` together with
+it. Agents can then apply a repair that the compiler checked. The server
+validates the new revision and publishes it like any saved file. If an earlier
+server stopped during such a write, the adapter logs a JSON warning with
+`pandamstyle: "agent-repair"` and the state of the files. See
+[applying a repair](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#applying-a-repair).
 
 Preview has no owner. A normal stop or completed build withdraws the owner
 before releasing the output lease. A new host session issues a new identity. On

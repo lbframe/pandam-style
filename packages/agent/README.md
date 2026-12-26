@@ -44,9 +44,17 @@ npx --no-install pandamstyle-agent repair.propose --owner attach \
   --rev session --input '{"diagnostics":[0]}'
 ```
 
-The owner must have validated the revision: run `check` first. Neither operation writes a source file, and no operation applies a repair. The
-[reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#repair-proposals)
-states both results.
+The owner must have validated the revision: run `check` first. Neither operation
+writes a source file. `repair.apply` writes the checked edit, on a Vite or
+Rsbuild development server that grants `mutate-sources`:
+
+```sh
+npx --no-install pandamstyle-agent repair.apply --owner attach \
+  --rev session --input '{"proposalId":"<from repair.simulate>"}'
+```
+
+The [reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#repair-proposals)
+states the results and the recovery after a crash.
 
 ## Coverage audit
 

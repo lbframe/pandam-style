@@ -30,7 +30,14 @@
   variant values in a recipe call assigned to a top-level `const` or `let`.
   `repair.simulate` checks one proposal as an isolated candidate
   under the `simulate` grant and keeps a record of it when its target is
-  resolved. No operation applies a repair.
+  resolved.
+- Compiler, Vite and Rsbuild (AG-07.3, #25, #334): `repair.apply` writes the
+  checked edit of a retained simulation, once, and reports the files, the new
+  revision, its verdict and the publication. Only the development servers serve
+  it, and only when the project adds `simulate` and `mutate-sources` to
+  `agent.grants`. The default stays `consult`. An edit made by another program
+  during the write stays. A journal next to the output directory answers a
+  repeated request and tells what a crash left. `publish` stays planned.
 - Compiler (AG-07.1, #318, #331): a candidate that changes a file of the
   design-system definition is refused with `definition-source`.
   `evidenceDigest` is `null` in every candidate receipt, because it could cover

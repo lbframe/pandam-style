@@ -19,6 +19,7 @@ import { createContextStore } from './context/store.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
 import { createRepairOperations } from './repair/operations.js';
+import { createRepairApply } from './repair/source-apply.js';
 import { stringBytes } from './schema.js';
 import { BOUNDS } from './schemas.js';
 import { recordSourceAuthority } from './source-authority.js';
@@ -48,12 +49,16 @@ function checkHostBound(name, value, bound) {
  * Binds a `ProjectSession` for agent use. With `initialize: true` the binding
  * initializes the session once and records a failure as a structured bootstrap
  * failure that every later operation returns (§3.7).
+ *
+ * `applySources` is the step of a development host for `repair.apply`. It is
+ * host code, never a request field, and a binding without it writes no source.
  */
 export async function createAgentBinding({
   session,
   initialize = false,
   limits = {},
   candidateLimits,
+  applySources,
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -79,6 +84,12 @@ export async function createAgentBinding({
   const key = Object.freeze({
     revoked: () => disposed || (bootstrap == null && hooks.closed()),
   });
+  const sources = createRepairApply({
+    session,
+    hooks,
+    bindingOf: () => binding,
+    applySources,
+  });
   const candidateScope = Object.freeze({
     revoked: key.revoked,
     createManager: (getJobs) =>
@@ -91,6 +102,7 @@ export async function createAgentBinding({
     // The dispatch path imports no session code, so the binding supplies the
     // planner and the simulator. Both run for this binding only.
     repair: createRepairOperations(hooks, () => binding),
+    sources,
   });
   // Contexts are retained for this binding only: another owner of the same
   // session has its own store and finds nothing here (AG-05.1 §3.15).
@@ -121,6 +133,8 @@ export async function createAgentBinding({
     }
   }
 
+  // Before any request: a file that a crash left aside gets its name back.
+  const sourceRecovery = sources.available ? await sources.recover() : null;
   const binding = Object.freeze({
     projectId: session.projectId,
     sessionId: session.sessionId,
@@ -138,6 +152,8 @@ export async function createAgentBinding({
     // the session's canonical ones; `revoked()` is the capability state.
     paths: () => ({ rootDir: paths.rootDir, outDir: paths.outDir }),
     revoked: () => key.revoked(),
+    // What the last source transaction of an earlier owner left, or null.
+    sourceRecovery,
   });
   recordSourceAuthority(binding, {
     session,

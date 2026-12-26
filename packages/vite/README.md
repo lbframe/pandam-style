@@ -7,3 +7,15 @@ This package is **PandamStyle Alpha 1** (`0.1.0-alpha.1`); API and behavior may
 evolve before a stable release. Ask your coding agent to install PandamStyle
 using the [canonical install contract](https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md).
 For the product overview, see the [PandamStyle README](https://github.com/lbframe/pandam-style/blob/main/README.md).
+
+## Agent access
+
+The plugin serves its Project Service to local agents during dev and production
+builds, with the `consult` grant. Set `agent: false` to disable it, or list the
+grants in `agent: { grants: [...] }`: `materialize-audit` allows coverage audit
+writes. A development server also accepts `simulate`, and `mutate-sources`
+together with it. Agents can then apply a repair that the compiler checked. The
+server validates the new revision and publishes it like any saved file. If an
+earlier server stopped during such a write, the plugin logs a JSON warning with
+`pandamstyle: "agent-repair"` and the state of the files. See
+[applying a repair](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#applying-a-repair).

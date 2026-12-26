@@ -29,7 +29,19 @@ export type PandamStyleRsbuildOptions = Omit<
   /** Advertise the host session to local agents. Defaults to consult. */
   readonly agent?:
     | false
-    | { readonly grants: readonly ('consult' | 'materialize-audit')[] };
+    | {
+        /**
+         * Must include consult. Only the development server uses simulate, and
+         * mutate-sources, which needs simulate and lets an agent apply a
+         * checked repair to the sources.
+         */
+        readonly grants: readonly (
+          | 'consult'
+          | 'materialize-audit'
+          | 'simulate'
+          | 'mutate-sources'
+        )[];
+      };
   /** Observations only. Callback failures cannot alter compiler decisions. */
   readonly onEvent?: (event: PandamStyleRsbuildEvent) => void;
 };

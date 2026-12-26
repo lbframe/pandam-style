@@ -543,6 +543,17 @@ const BASE_UNSUPPORTED = contract(
 );
 // A continuation carries the scope, so the scope bounds every frame.
 const REPAIR_SCOPE = arr(str(512, { minLength: 1 }), 8);
+// What a source transaction left, file by file.
+const SOURCE_STATE = {
+  state: enumOf(['applied', 'not-applied', 'interrupted']),
+  files: arr(
+    obj({
+      path: str(512),
+      state: enumOf(['written', 'not-written', 'changed', 'missing']),
+    }),
+    8,
+  ),
+};
 const REPAIR_SELECTION = obj({
   diagnostic: int(0),
   alternativeId: { type: 'string', format: 'sha256' },
@@ -1384,32 +1395,94 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'repair.apply',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-07.3 #25',
     summary:
-      'Applies a verified repair proposal inside the declared scope and returns the new revision and a receipt.',
+      'Writes the checked bytes of a proposal that repair.simulate retained, once, on current files inside the source roots. The development server then validates the new revision and publishes it as for any saved source. Returns the files, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.',
     requires: {
       grant: 'mutate-sources',
       binding: 'session',
       revision: 'current',
     },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [
+      { kind: 'reads-sources' },
       { kind: 'writes-sources' },
       { kind: 'session-state', detail: 'advances-revision' },
       { kind: 'session-state', detail: 'revokes-publication-tickets' },
     ],
-    input: obj({ ...PROPOSAL_INPUT, scope: SCOPE }),
-    output: NEW_REVISION_OUTPUT,
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        proposalId: { type: 'string', format: 'uuid' },
+        scope: REPAIR_SCOPE,
+      },
+      ['rev', 'proposalId'],
+    ),
+    output: obj({
+      proposalId: { type: 'string', format: 'uuid' },
+      ...SOURCE_STATE,
+      revision: nullable(REVISION_OUTPUT),
+      verdict: nullable(obj({ ok: bool })),
+      publication: obj({
+        status: enumOf(['published', 'not-published', 'not-observed']),
+        generationId: nullable(int(1)),
+      }),
+      previous: nullable(obj(SOURCE_STATE)),
+      next: arr(obj({ step: str(64) }), 4),
+    }),
     errors: [
-      contract('stale-revision', Codes.STALE_REVISION, ['proposal-stale']),
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-candidate',
+      ]),
+      contract('stale-revision', Codes.STALE_REVISION, [
+        'base-diverged',
+        'compiler-identity-mismatch',
+      ]),
       contract(
         'constraint-violation',
-        null,
-        ['out-of-scope', 'conflict'],
+        AgentCodes.CANDIDATE_REJECTED,
+        [
+          'conflict',
+          'interrupted',
+          'recovery-required',
+          'journal-invalid',
+          'out-of-scope',
+          'outside-source-roots',
+          'unsupported-source-edit',
+          'candidate-incomplete',
+          'candidate-invalid',
+          'candidate-mismatch',
+          'revision-invalid',
+          'not-published',
+          'publication-not-observed',
+        ],
         ['effect:writes-sources'],
       ),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'writer-busy',
+        'source-store-timeout',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'source-apply-unavailable',
+      ]),
+      contract('internal-error', AgentCodes.INTERNAL, [
+        'source-store-failed',
+        'host-unavailable',
+      ]),
     ],
-    retry: NEVER,
+    retry: {
+      idempotent: true,
+      policy: 'safe',
+      evidence:
+        'repair-apply-operation-test.js: a repeated request returns the same receipt and writes nothing',
+    },
   }),
   sessionEntry({
     name: 'extend.request',
