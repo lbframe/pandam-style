@@ -214,6 +214,95 @@ test('MCP discovery projects the local registry also described by the CLI', asyn
   expect(fs.existsSync(runtime)).toBe(false);
 });
 
+// Candidate workers replay the compiler graph of one qualified runtime.
+(process.version === 'v22.22.0' ? test : test.skip)(
+  'the SDK, the CLI and the tool that MCP lists request one repair from the owner',
+  async () => {
+    const file = 'src/page.js';
+    const host = await openHost({
+      bridgeOptions: { grants: ['consult', 'simulate'] },
+      prepare: (fixture) =>
+        fs.writeFileSync(
+          fixture.src(file),
+          "import { recipes as r } from '../generated/design.pandamstyle';\n" +
+            "export const button = r.button({ variant: 'bad' });\n",
+        ),
+    });
+    const { revision: rev } = await host.session.current();
+    await host.session.validate(rev);
+    const before = hashTree(host.project);
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      '--input-type=module',
+      '--eval',
+      `import { loadMcpTools } from ${JSON.stringify(MCP_DISCOVERY)};
+       console.log(JSON.stringify(await loadMcpTools(process.argv[1])));`,
+      host.project,
+    ]);
+    const tools = JSON.parse(stdout);
+    const start = createCli(host.project, host.runtimeDir);
+    const remote = openWorkspace(host);
+    await remote.attach();
+    const owner = await compiler.createAgentBinding({ session: host.session });
+    const capability = owner.mintCapability({
+      grants: ['consult', 'simulate'],
+    });
+
+    // MCP projects definitions only. A call names the tool and sends its input.
+    async function everywhere(name, input, code, reason) {
+      const tool = tools.find((entry) => entry.name === name);
+      expect(compiler.validateSchema(tool.inputSchema, input)).toBeNull();
+      expect(tool.annotations.readOnlyHint).toBe(name === 'repair.propose');
+      const direct = await owner.dispatch(
+        { protocolVersion: 1, operation: tool.name, input },
+        { capability },
+      );
+      const sdk = await remote.dispatch(name, input);
+      const cli = answer(
+        await start([name, '--input', JSON.stringify(input)]).done,
+        code,
+        name,
+        reason,
+      );
+      return { direct, sdk, cli };
+    }
+
+    const proposed = await everywhere(
+      'repair.propose',
+      { rev, diagnostics: [0] },
+      0,
+    );
+    expect(proposed.sdk).toEqual(proposed.direct);
+    expect(proposed.cli).toEqual(proposed.direct);
+    const [{ alternatives }] = proposed.direct.result.page.records;
+    const [{ alternativeId, changeHash }] = alternatives.entries;
+    const input = {
+      rev,
+      selection: { diagnostic: 0, alternativeId },
+      changeHash,
+    };
+    const simulated = await everywhere('repair.simulate', input, 0);
+    // The connections of one bridge share its binding, so they name one
+    // record. The host's own binding keeps another.
+    expect(simulated.cli).toEqual(simulated.sdk);
+    const { proposalId } = simulated.direct.result;
+    expect(simulated.sdk.result.proposalId).not.toBe(proposalId);
+    expect({
+      ...simulated.sdk,
+      result: { ...simulated.sdk.result, proposalId },
+    }).toEqual(simulated.direct);
+    const refused = await everywhere(
+      'repair.simulate',
+      { ...input, changeHash: '0'.repeat(64) },
+      20,
+      'change-mismatch',
+    );
+    expect(refused.sdk).toEqual(refused.direct);
+    expect(refused.cli).toEqual(refused.direct);
+    expect(hashTree(host.project)).toEqual(before);
+    await owner.dispose();
+  },
+);
+
 test('CLI audit planning accepts an empty selection and matches the workspace SDK', async () => {
   const { project } = openProject('valid');
   const runtimeDir = makeRuntimeDir();

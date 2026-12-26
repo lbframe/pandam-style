@@ -19,6 +19,7 @@ import {
 import { verifyTargetProjection } from '../../targets/resolve.js';
 import { createProjectSession } from '../session/index.js';
 import { isLogicalPath, logicalPath } from './base.js';
+import { authorsDesignSystem } from './definition-source.js';
 import { logicalCandidateDiagnostics } from './diagnostics.js';
 import {
   CandidateInputError,
@@ -65,16 +66,41 @@ export function compareRepair(project, legacy, base, baseline, rootDir) {
   return compareRepairDiagnostics(baseline, document, (file) => {
     const absolute = path.resolve(rootDir, file);
     const sourceDigest = project._consumerSourceDigest(absolute);
-    return analysed.has(absolute) && sourceDigest != null
-      ? { present: true, sourceDigest }
-      : null;
+    if (!analysed.has(absolute) || sourceDigest == null) return null;
+    // This project is cold, so a compiled module proves that the edited file
+    // passed every check of its own while another file is still refused.
+    const accepted =
+      project._artifactFor(absolute) != null &&
+      !document.diagnostics.some(
+        ({ severity, source }) =>
+          severity === 'error' && (source.file == null || source.file === file),
+      );
+    return { present: true, sourceDigest, accepted };
   });
+}
+
+// The verdict never covers the definition: the owner holds it as data and keeps
+// the one it has. A change to a file that authors the design system, or to a
+// module that such a file imports, is therefore refused.
+function refuseDefinitionFiles(files) {
+  if (files.length > 0)
+    throw new CandidateInputError('definition-source', files);
 }
 
 // Private qualification entry for module-level and cold project tests.
 export function qualify(
-  { base, captured, file, source, mode, includeOutputs, repairBaseline },
+  {
+    base,
+    captured,
+    changes = [],
+    file,
+    source,
+    mode,
+    includeOutputs,
+    repairBaseline,
+  },
   readSource,
+  versions,
 ) {
   const config = decodeCandidateData(base.config);
   const { rootDir, targets, engineOptions } = config;
@@ -121,6 +147,15 @@ export function qualify(
     throw new CandidateInputError('compiler-identity-mismatch');
   }
   if (mode === 'project') {
+    const authored = (text) =>
+      text != null && authorsDesignSystem(text, base.designSystem.systemId);
+    const changed = changes.map(({ path: name }) => name);
+    refuseDefinitionFiles(
+      changed.filter((name) => {
+        const { before, after } = versions(name);
+        return authored(before) || authored(after);
+      }),
+    );
     const project = createProjectSession(
       { ...config, definition },
       {
@@ -132,6 +167,15 @@ export function qualify(
     try {
       project.applyChanges({ initial: true });
       const { ok } = project.validate();
+      // Validation builds the import graph.
+      const imported = project._importedBy(
+        Object.keys(base.sources)
+          .filter((name) => authored(versions(name).after))
+          .map((name) => path.resolve(rootDir, name)),
+      );
+      refuseDefinitionFiles(
+        changed.filter((name) => imported.has(path.resolve(rootDir, name))),
+      );
       const agentResult = project.agentResult();
       const artifacts = includeOutputs
         ? (project._canonicalArtifactsForCurrentRevision()?.files ?? []).map(

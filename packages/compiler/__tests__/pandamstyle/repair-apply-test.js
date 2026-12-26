@@ -448,7 +448,8 @@ qualifiedTest(
       changeHash,
     });
     expect(receipt.state).toBe('checked');
-    const { compilerDigest, evidenceDigest, payloadDigest } = receipt;
+    const { compilerDigest, payloadDigest } = receipt;
+    const { evidenceDigest } = checked.projectEvidence;
     const pages = {};
     for (const part of ['modules', 'artifact']) {
       const { records, counts } = await send('candidate.read', {

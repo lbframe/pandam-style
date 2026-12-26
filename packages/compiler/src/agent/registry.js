@@ -117,6 +117,7 @@ export const EFFECT_DETAILS = Object.freeze({
     'records-candidate-result',
     'stops-candidate-worker',
     'discards-candidate',
+    'stores-proposal',
   ]),
   'session-state': Object.freeze([
     'records-validation-verdict',
@@ -507,6 +508,8 @@ const candidateFailure = [
   contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
     'candidate-invalid',
     'candidate-incomplete',
+    // The definition is not a candidate input: no verdict covers its files.
+    'definition-source',
   ]),
   contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
     'loader-hooks-unavailable',
@@ -529,6 +532,21 @@ const candidateFailure = [
     'compiler-identity-mismatch',
   ]),
 ];
+const BASE_UNSUPPORTED = contract(
+  'unsupported-capability',
+  AgentCodes.OPERATION_UNSUPPORTED,
+  [
+    'config-not-serializable',
+    'definition-not-serializable',
+    'unsupported-source-path',
+  ],
+);
+// A continuation carries the scope, so the scope bounds every frame.
+const REPAIR_SCOPE = arr(str(512, { minLength: 1 }), 8);
+const REPAIR_SELECTION = obj({
+  diagnostic: int(0),
+  alternativeId: { type: 'string', format: 'sha256' },
+});
 const candidatePath = { type: 'string', format: 'project-relative-path' };
 const candidateChanges = arr(
   oneOf(
@@ -1209,24 +1227,151 @@ const ENTRIES = [
   }),
   sessionEntry({
     name: 'repair.propose',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-07.2 #24',
     summary:
-      'Proposes repairs for the named diagnostics, each verified as an isolated candidate, with a proposal id and digest. Writes nothing.',
+      'Proposes local edits for the named diagnostics of the validated current revision, or states why there is none: ambiguous, unsupported or the consequence of another one. Unverified: starts no worker, creates no candidate and writes nothing.',
     requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [{ kind: 'computes' }, { kind: 'reads-sources' }],
     input: obj(
-      { rev: REVISION_INPUT, diagnostics: arr(int(0), 64), page: PAGE_INPUT },
+      {
+        rev: REVISION_INPUT,
+        diagnostics: arr(int(0), 64),
+        scope: REPAIR_SCOPE,
+        page: PAGE_INPUT,
+      },
       ['rev', 'diagnostics'],
     ),
-    output: obj({ page: AGENT_PAGE }),
+    output: obj({
+      totals: obj({
+        proposed: int(0),
+        ambiguous: int(0),
+        unsupported: int(0),
+        consequence: int(0),
+      }),
+      page: AGENT_PAGE,
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
     errors: [
       ...REVISION_IDENTITY_ERRORS,
       NOT_VALIDATED,
-      contract('constraint-violation', null, ['no-applicable-repair']),
+      DESIGN_SYSTEM_UNAVAILABLE,
+      BASE_UNSUPPORTED,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'index-out-of-range',
+      ]),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'no-applicable-repair',
+      ]),
     ],
     retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'repair.simulate',
+    status: 'implemented',
+    owner: 'AG-07.2 #24',
+    summary:
+      'Checks one proposal of repair.propose as an isolated candidate. Keeps a record of it, under an opaque id, only when the evidence is complete and the target is resolved. States the effect on the other diagnostics and what the check does not establish. Writes no source and publishes nothing.',
+    requires: { grant: 'simulate', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [
+      { kind: 'computes' },
+      { kind: 'reads-sources' },
+      ...EFFECT_DETAILS['candidate-state'].map(candidateEffect),
+    ],
+    input: obj(
+      {
+        rev: REVISION_INPUT,
+        selection: REPAIR_SELECTION,
+        changeHash: candidateDigest,
+        scope: REPAIR_SCOPE,
+      },
+      ['rev', 'selection', 'changeHash'],
+    ),
+    output: obj({
+      proposalId: nullable({ type: 'string', format: 'uuid' }),
+      selection: REPAIR_SELECTION,
+      changeHash: candidateDigest,
+      target: nullable(
+        obj({
+          id: { type: 'string', format: 'sha256' },
+          site: { type: 'string', format: 'sha256' },
+        }),
+      ),
+      verdict: nullable(obj({ ok: bool, complete: bool })),
+      effects: nullable(
+        obj({
+          target: obj({
+            state: enumOf(['resolved', 'unknown', 'persisting', 'superseded']),
+            evidence: str(64),
+          }),
+          other: nullable(
+            obj({
+              resolved: int(0),
+              unknown: int(0),
+              persisting: int(0),
+              superseded: int(0),
+            }),
+          ),
+          revealedOrIntroduced: nullable(
+            obj({
+              total: int(0),
+              entries: arr(
+                obj({
+                  code: str(BOUNDS.code),
+                  continuity: enumOf(['unknown', 'unmatched']),
+                  cause: obj({
+                    class: nullable(str(64)),
+                    confidence: str(32),
+                    alternatives: arr(str(64), 8),
+                  }),
+                }),
+                8,
+              ),
+            }),
+          ),
+        }),
+      ),
+      attempt: nullable(obj({ continuity: str(32), recorded: bool })),
+      decision: constant('caller'),
+      equivalence: constant('none'),
+      notEstablished: arr(str(64), 8),
+      unreleasedCandidate: nullable({ type: 'string', format: 'uuid' }),
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    cancellation: 'in-flight',
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      ...candidateFailure,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-alternative',
+      ]),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'out-of-scope',
+        'target-not-resolved',
+        'repair-attempt-repeated',
+        'ambiguous-diagnostic-evidence',
+        'ambiguous-candidate-evidence',
+        'candidate-not-accepted',
+        'unsupported-source-edit',
+      ]),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'repair-attempt-in-progress',
+        'repair-attempt-limit',
+        'retained-candidate-capacity',
+      ]),
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
+    ],
+    retry: { idempotent: false, policy: 'safe' },
   }),
   sessionEntry({
     name: 'repair.apply',
@@ -1866,6 +2011,7 @@ const REFERENCE_TARGETS = [
   'diagnostics.candidates',
   'diagnostics.affected',
   'records.read',
+  'repair.propose',
   'protocol.operations',
   // AG-02.1 §3.10: `session.open` refers an attachable owner's agent to it.
   'session.attach',

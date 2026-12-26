@@ -192,7 +192,7 @@ qualifiedTest(
       });
       expect(await simulate(proposal)).toMatchObject({
         reason: 'repair-attempt-repeated',
-        next: [{ step: 'choose-candidate' }],
+        next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
         simulation: null,
       });
       expect(await prepare(revision, 0)).toEqual(proposal);
@@ -460,6 +460,9 @@ qualifiedTest(
       const { candidateId } = result.promotion;
       const { receipt } = result.simulation;
       const checked = handoff.resolveCandidate(candidateId);
+      // It covers every source file, and a definition can be one of them.
+      expect(receipt.evidenceDigest).toBeNull();
+      expect(JSON.stringify(result)).not.toContain(checked.evidenceDigest);
       expect(checked).toMatchObject({
         id: candidateId,
         state: 'checked',
@@ -468,7 +471,6 @@ qualifiedTest(
         changes: proposal.changes,
         changeHash: proposal.changeHash,
         compilerDigest: receipt.compilerDigest,
-        evidenceDigest: receipt.evidenceDigest,
         payload: { verdict: { ok: true, complete: true } },
         payloadDigest: receipt.payloadDigest,
       });
@@ -1454,7 +1456,7 @@ qualifiedTest(
             },
             changeHash: proposal.changeHash,
             inputDigest: null,
-            evidenceDigest: checked.result.receipt.evidenceDigest,
+            evidenceDigest: null,
             payloadDigest: checked.result.receipt.payloadDigest,
           },
         },
@@ -2478,7 +2480,7 @@ qualifiedTest(
           receipt: {
             ...good,
             state: 'checked',
-            evidenceDigest: expect.any(String),
+            evidenceDigest: null,
             payloadDigest: expect.any(String),
           },
           verdict: { ok: true, complete: true },

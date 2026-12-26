@@ -17,46 +17,17 @@ import { classifyError, failureDiagnostics } from '../protocol/envelope.js';
 import { capabilityDenial, mintCapability } from './capabilities.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
+import { createRepairOperations } from './repair/operations.js';
 import { stringBytes } from './schema.js';
 import { BOUNDS } from './schemas.js';
+import { recordSourceAuthority } from './source-authority.js';
 
-const sourceAuthorities = new WeakMap();
-
-export function sourceMutationDenial(binding, session, capability) {
-  const authority = sourceAuthorities.get(binding);
-  if (authority == null || authority.session !== session)
-    return 'foreign-binding';
-  // Dispatch can still report a bootstrap failure using its binding key.
-  // That key confers no authority for a private source mutation.
-  if (authority.bootstrapFailed) return 'revoked';
-  return capabilityDenial(capability, authority.key, 'mutate-sources');
-}
-
-// The owner's candidate table keeps one scope for each binding.
-export function candidateScopeOf(binding) {
-  return sourceAuthorities.get(binding)?.candidateScope;
-}
-
-// For the private apply consumer. Resolve synchronously inside its owner
-// step, and observe dependencies afresh while its storage lease is held.
-export function checkedRepairSource(session, binding) {
-  const authority = sourceAuthorities.get(binding);
-  return authority != null && authority.session === session
-    ? authority.repairSource
-    : null;
-}
-
-export async function retainCheckedRepair(
-  binding,
-  candidateId,
-  check,
-  options,
-) {
-  const authority = sourceAuthorities.get(binding);
-  if (authority == null)
-    return { status: 'unavailable', reason: 'foreign-binding' };
-  return authority.retainRepair(candidateId, check, options);
-}
+export {
+  candidateScopeOf,
+  checkedRepairSource,
+  retainCheckedRepair,
+  sourceMutationDenial,
+} from './source-authority.js';
 
 /**
  * AG-01.1 host binding: the only way to mint a capability on a session, and
@@ -116,6 +87,9 @@ export async function createAgentBinding({
       ),
     reasonOf: (error) =>
       error instanceof CandidateInputError ? error.reason : null,
+    // The dispatch path imports no session code, so the binding supplies the
+    // planner and the simulator. Both run for this binding only.
+    repair: createRepairOperations(hooks, () => binding),
   });
   const core = createDispatchCore({
     registry,
@@ -159,7 +133,7 @@ export async function createAgentBinding({
     paths: () => ({ rootDir: paths.rootDir, outDir: paths.outDir }),
     revoked: () => key.revoked(),
   });
-  sourceAuthorities.set(binding, {
+  recordSourceAuthority(binding, {
     session,
     key,
     candidateScope,

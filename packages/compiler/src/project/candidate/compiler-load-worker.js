@@ -86,7 +86,11 @@ try {
     const loaded = loadEntry(entry);
     if (capture != null && workerData.declare === true) loaded.declare();
     if (probe !== undefined)
-      probeResult = loaded.qualify(probe, project?.readSource);
+      probeResult = loaded.qualify(
+        probe,
+        project?.readSource,
+        project?.versions,
+      );
   } finally {
     // An optional dependency may have caught a hook failure.
     hooks.assertIdentity();

@@ -24,7 +24,7 @@ import {
   candidateScopeOf,
   checkedRepairSource,
   sourceMutationDenial,
-} from '../binding.js';
+} from '../source-authority.js';
 import { createSourceJournal } from './source-journal.js';
 
 // Private host entry for a repair that this binding simulated and retained.

@@ -285,11 +285,13 @@ test('only an analysed page of an accepted revision proves a resolved target', a
       analysed = [absolute],
       digest = 'edited',
       identity = {},
+      artifact = null,
     } = {}) =>
       compiler.compareRepair(
         {
           _consumerSourceDigest: (file) => (file === absolute ? digest : null),
           _consumerComparisonCoverage: () => ({ analysed: new Set(analysed) }),
+          _artifactFor: (file) => (file === absolute ? artifact : null),
           _repairDomain: () => null,
           _currentDesignSystemSnapshot: () =>
             identity && { identity: { ...base.designSystem, ...identity } },
@@ -299,6 +301,28 @@ test('only an analysed page of an accepted revision proves a resolved target', a
         repairBaseline(document, 0),
         rootDir,
       ).target;
+
+    // Another file keeps the revision refused, but this one compiled.
+    const elsewhere = {
+      code: 'PMS_COVERAGE_GAP',
+      message: 'gap',
+      severity: 'error',
+      source: { file: path.resolve(rootDir, 'src/other.js') },
+    };
+    const refusal = { ok: false, diagnostics: [elsewhere], artifact: {} };
+    expect(compare(refusal)).toEqual({
+      state: 'resolved',
+      evidence: 'file-accepted',
+    });
+    for (const change of [
+      { artifact: null },
+      { diagnostics: [{ ...elsewhere, source: { file: absolute } }] },
+      { diagnostics: [{ ...elsewhere, source: null }] },
+    ])
+      expect(compare({ ...refusal, ...change })).toEqual({
+        state: 'unknown',
+        evidence: 'revision-not-accepted',
+      });
 
     expect(compare()).toEqual({
       state: 'resolved',
@@ -517,7 +541,7 @@ qualifiedTest(
       });
       expect(await repair.simulate(proposal)).toMatchObject({
         reason: 'repair-attempt-repeated',
-        next: [{ step: 'choose-candidate' }],
+        next: [{ step: 'choose-candidate' }, { step: 'edit-source' }],
         simulation: null,
       });
       expect(runs).toBe(1);

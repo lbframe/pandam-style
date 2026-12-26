@@ -21,6 +21,7 @@ import {
   verifyTargetProjection,
 } from '../../targets/resolve.js';
 import { digestCandidateBase, prepareCandidateChanges } from './base.js';
+import { authorsDesignSystem } from './definition-source.js';
 import { COMPILER_GRAPH_NODE } from './compiler-graph.js';
 import {
   CandidateInputError,
@@ -75,6 +76,18 @@ const reject = (reason) => {
 };
 const failed = (reason) => ({ reason });
 
+// The caller controls the changes, so a sum that also held the definition would
+// measure it: the refusal would move with the length of a private value. The
+// host supplies the definition, and it is not counted here.
+function publicSnapshot({ definition: _definition, ...base }, extra) {
+  const hostSourceOverlays = Object.fromEntries(
+    Object.entries(base.hostSourceOverlays).filter(
+      ([, text]) => !authorsDesignSystem(text, base.designSystem.systemId),
+    ),
+  );
+  return { base: { ...base, hostSourceOverlays }, ...extra };
+}
+
 // All record transitions run in an owner queue step. Waiting for a worker's
 // exit is the caller's responsibility and never holds the owner queue.
 export function createCandidateManager(jobs, limits) {
@@ -120,7 +133,8 @@ export function createCandidateManager(jobs, limits) {
       changeHash: record.changeHash,
       inputDigest: null,
       compilerDigest: record.compilerDigest,
-      evidenceDigest: record.evidenceDigest ?? null,
+      // The evidence covers every source file, and a definition can be one.
+      evidenceDigest: null,
       payloadDigest: record.payloadDigest ?? null,
     };
   }
@@ -162,7 +176,8 @@ export function createCandidateManager(jobs, limits) {
     const prepared = prepareCandidateChanges(base, changes);
     if (
       Object.keys(base.sources).length > 20_000 ||
-      canonicalSize({ base, changes: prepared.changes }) > limits.snapshotBytes
+      canonicalSize(publicSnapshot(base, { changes: prepared.changes })) >
+        limits.snapshotBytes
     )
       reject('snapshot-limit');
     try {
@@ -177,8 +192,9 @@ export function createCandidateManager(jobs, limits) {
       reject('compiler-identity-mismatch');
     }
     if (
-      canonicalSize({ base, changes: prepared.changes, packages }) >
-      limits.snapshotBytes
+      canonicalSize(
+        publicSnapshot(base, { changes: prepared.changes, packages }),
+      ) > limits.snapshotBytes
     )
       reject('snapshot-limit');
     if (graph == null)
@@ -544,7 +560,6 @@ export function createCandidateManager(jobs, limits) {
     if (
       record.state !== 'checked' ||
       record.payload?.verdict.complete !== true ||
-      record.payload.verdict.ok !== true ||
       record.evidence == null
     )
       return ineligible('candidate-not-accepted');
@@ -557,6 +572,7 @@ export function createCandidateManager(jobs, limits) {
       comparison.revealedOrIntroduced.total !== 0
     )
       return ineligible('ambiguous-diagnostic-evidence');
+    // Other diagnostics can remain. The refused verdict stays in the record.
     // baseDigest covers only the declared identities. As in the apply consumer,
     // compare the whole captured base.
     if (

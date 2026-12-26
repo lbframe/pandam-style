@@ -493,6 +493,11 @@ function strictInputs(rev, generationId, root) {
     },
     'css.capabilities': { rev, feature: 'property:padding' },
     'repair.propose': { rev, diagnostics: [] },
+    'repair.simulate': {
+      rev,
+      selection: { diagnostic: 0, alternativeId: digest },
+      changeHash: digest,
+    },
     'repair.apply': { ...proposal, scope: [] },
     'extend.request': { rev, request: extension },
     'extend.propose': {
@@ -726,7 +731,7 @@ async function qualifyRegistry(
         ? (await wire.request(request)).envelope
         : await call(request);
       assert(reply, name);
-      if (name.startsWith('candidate.')) {
+      if (name.startsWith('candidate.') || name === 'repair.simulate') {
         assert(!workspaceOnly.has(name), name);
         assert.equal(entry.status, 'implemented', name);
         assert.equal(entry.requires.binding, 'session', name);
@@ -751,6 +756,12 @@ async function qualifyRegistry(
       ) {
         assert.equal(reply.outcome, 'denied-access', name);
         assert.equal(reply.failure.reason, 'missing-grant', name);
+      } else if (name === 'repair.propose') {
+        // The clean build has no diagnostic to repair.
+        assert.equal(reply.outcome, 'constraint-violation', name);
+        assert.equal(reply.failure.reason, 'no-applicable-repair', name);
+        assert.equal(reply.result.page.total, 0, name);
+        assert.deepEqual(reply.identities, owner.identities, name);
       } else {
         assert.equal(
           reply.outcome,

@@ -59,6 +59,15 @@ addition to the consumer vocabulary. Definition semantics, usage coverage and
 the stated verification still need candidate checks. Apply and publish remain
 planned, along with a validated vocabulary delta.
 
+### Compiler repair proposals
+
+With an attached owner, `repair.propose` offers local edits for diagnostics of
+the validated revision, and says why when it has none. With the `simulate`
+grant, `repair.simulate` checks one of them without touching the sources. Its
+verdict says what the compiler accepts. It does not say that the page looks as
+intended. Then make the edit yourself and check the new revision. See
+[repair proposals](reference/compiler-api.md#repair-proposals).
+
 ## Common categories and local repair
 
 | Category / examples | Constraint | Minimal repair |
