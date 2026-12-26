@@ -117,6 +117,8 @@ async function open(options) {
     scope: hash(project.fixture.project),
     writerCoverage: 'host-exclusive',
     readDigest,
+    identifySource: (file) =>
+      String(fs.statSync(project.fixture.src(file), { bigint: true }).ino),
     replaceSource,
   });
   await retain([
