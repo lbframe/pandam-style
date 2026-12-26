@@ -31,6 +31,7 @@ import {
   envelopeSchema,
   REGISTRY,
   schemaFailureReason,
+  STANDALONE_OPERATIONS,
   WORKSPACE_OPERATIONS,
 } from './registry.js';
 import { validateSchema } from './schema.js';
@@ -134,8 +135,19 @@ export function createDispatchCore({
     }
     views[view] = Object.freeze({ ...base, maxResponseBytes: ceiling });
   }
-  const servedHere = (entry) =>
-    kind !== 'host' || !WORKSPACE_OPERATIONS.includes(entry.name);
+  // Why this binding never serves an operation, as the reason and the
+  // capability of its refusal, or `null`.
+  const notServed = (entry) => {
+    if (kind !== 'host') return null;
+    if (WORKSPACE_OPERATIONS.includes(entry.name))
+      return ['binding', 'binding:workspace'];
+    if (STANDALONE_OPERATIONS.includes(entry.name))
+      return owner?.kind === 'standalone'
+        ? null
+        : ['host-session', 'binding:standalone'];
+    return null;
+  };
+  const servedHere = (entry) => notServed(entry) == null;
   const envelopeSchemas = new Map();
   const envelopeSchemaOf = (entry) => {
     let schema = envelopeSchemas.get(entry.name);
@@ -342,7 +354,8 @@ export function createDispatchCore({
         });
       if (!entry.views.includes(view))
         throw unsupported('view', `view:${view}`);
-      if (!servedHere(entry)) throw unsupported('binding', 'binding:workspace');
+      const refusal = notServed(entry);
+      if (refusal != null) throw unsupported(...refusal);
 
       // (4) The capability, before anything about the payload is revealed.
       const capability = options?.capability;

@@ -63,9 +63,8 @@ export async function runInvocation(
     workspace = createWorkspaceBinding({ projectDir: invocation.projectDir });
     stop?.addEventListener('abort', dispose);
     const grants = ['consult'];
-    if (invocation.standalone) grants.push('load-config');
-    if (invocation.standalone && invocation.materialize)
-      grants.push('materialize-audit');
+    if (invocation.standalone)
+      grants.push('load-config', ...invocation.standaloneGrants);
     if (invocation.install) grants.push('mutate-sources');
     const capability = workspace.mintCapability({ grants });
     const frame = { ...invocation.frame, input: input.value };

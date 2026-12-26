@@ -43,10 +43,12 @@ import {
  * `initialize()` and stops before `session.close()` (I1, I8).
  */
 
-/** Grants a host may give bridge connections (§3.7). */
+/**
+ * Grants a host may give bridge connections (§3.7). `publish` is not one: the
+ * host publishes its own project (AG-02.5 §5.8).
+ */
 export const BRIDGE_GRANTS = Object.freeze([
   'consult',
-  'publish',
   'mutate-sources',
   'extend-design-system',
   'materialize-audit',
@@ -122,7 +124,7 @@ function checkOptions({
     !grants.every((grant) => BRIDGE_GRANTS.includes(grant))
   )
     throw new TypeError(
-      'startOwnerBridge() grants must include consult and may add publish, mutate-sources, extend-design-system, materialize-audit, simulate or run-checks; load-config and manage-session belong to the host.',
+      'startOwnerBridge() grants must include consult and may add mutate-sources, extend-design-system, materialize-audit, simulate or run-checks; publish, load-config and manage-session belong to the host.',
     );
   if (
     !Array.isArray(watchRoots) ||

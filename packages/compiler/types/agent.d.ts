@@ -247,7 +247,6 @@ export type AgentBridgeHost =
 
 export type AgentBridgeGrant =
   | 'consult'
-  | 'publish'
   | 'mutate-sources'
   | 'extend-design-system'
   | 'materialize-audit'

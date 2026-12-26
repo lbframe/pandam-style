@@ -11,7 +11,11 @@ import {
   AUDIT_STEPS,
   OPERATION_BINDINGS,
 } from '@pandamstyle/compiler/agent/client';
-import { INVOCATION_OPTIONS, parseInvocation } from '../invocation.js';
+import {
+  INVOCATION_OPTIONS,
+  parseInvocation,
+  STANDALONE_GRANTS,
+} from '../invocation.js';
 
 // The CLI options that a server fixes for its whole life. The operation, its
 // input and its request id belong to one call.
@@ -37,7 +41,7 @@ const GRANTS = Object.freeze({
     'run-checks',
     'extend-design-system',
   ],
-  standalone: [...WORKSPACE_GRANTS, 'materialize-audit'],
+  standalone: [...WORKSPACE_GRANTS, ...STANDALONE_GRANTS],
 });
 
 /**
@@ -99,8 +103,9 @@ export function invocationOf(launch, operation, inputs) {
   if (owner !== 'none' && Object.hasOwn(inputs, 'rev')) forward(['rev']);
   if (owner !== 'none' && values.check && AUDIT_STEPS.includes(operation))
     args.push('--check');
-  if (owner === 'standalone' && grants.includes('materialize-audit'))
-    args.push('--grant=materialize-audit');
+  if (owner === 'standalone')
+    for (const grant of STANDALONE_GRANTS)
+      if (grants.includes(grant)) args.push(`--grant=${grant}`);
   if (operation === 'install.apply' && grants.includes('mutate-sources'))
     args.push('--grant=mutate-sources');
   return parseInvocation([...args, '--', operation]);

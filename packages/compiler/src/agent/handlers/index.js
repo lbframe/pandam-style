@@ -36,6 +36,7 @@ import {
   diagnosticsCompare,
 } from './lists.js';
 import { protocolOperations } from './operations.js';
+import { publish } from './publish.js';
 import { recordsRead } from './records.js';
 import { repairApply, repairPropose, repairSimulate } from './repair.js';
 import { sessionAttach } from './session-attach.js';
@@ -56,6 +57,7 @@ export const HANDLERS = Object.freeze({
   'session.close': sessionClose,
   discover,
   check,
+  publish,
   'candidate.create': candidateOperation('create'),
   'candidate.check': candidateOperation('check'),
   'candidate.read': candidateOperation('read'),

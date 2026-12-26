@@ -505,6 +505,7 @@ export function recoverPublishedGeneration(outDir) {
  * Read-only accepted-byte handoff owned by the canonical publisher. Bind every
  * requested member, including metadata bytes, to the actual durable receipt.
  * This performs no crash recovery, publication, or semantic reconstruction.
+ * Without `memberFiles` it reads every member of the generation.
  */
 export function readPublishedGenerationMembers(outDir, receipt, memberFiles) {
   const absOut = path.resolve(outDir);
@@ -545,7 +546,7 @@ export function readPublishedGenerationMembers(outDir, receipt, memberFiles) {
   ) {
     mismatch('receipt differs from durable publication records');
   }
-  const members = memberFiles.map((file) => {
+  const members = (memberFiles ?? Object.keys(state.files)).map((file) => {
     if (
       typeof file !== 'string' ||
       file === '' ||

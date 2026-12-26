@@ -393,6 +393,13 @@ export const WORKSPACE_OPERATIONS = Object.freeze([
 ]);
 
 /**
+ * Operations of a standalone session only (AG-02.5 §5.8). A development server
+ * or a build publishes its own project, so a session that a host owns refuses
+ * them with `unsupported-capability: host-session`, whatever the capability.
+ */
+export const STANDALONE_OPERATIONS = Object.freeze(['publish']);
+
+/**
  * AG-02.1 §3.10: `session.attach` and `session.open` replace the workspace's
  * subject. When that subject is a live standalone owner, replacing it closes
  * its session and releases its output lease: effects of `manage-session`
@@ -1164,13 +1171,12 @@ const ENTRIES = [
     retry: SAFE,
   }),
 
-  // ------------------------------------------------------- planned ------
   sessionEntry({
     name: 'publish',
-    status: 'planned',
-    owner: 'AG-07.3 #25',
+    status: 'implemented',
+    owner: 'AG-13.2 #32',
     summary:
-      'Publishes the validated candidate of the exact current revision and returns its publication receipt. A staged coverage document is part of the written generation.',
+      'Publishes the exact current revision of a standalone session, for a project without a host, and returns the receipt. Validates the revision first when it has no verdict. The generation contains the complete coverage document. An unchanged project keeps its generation. A session of a development server or a build refuses it: that host publishes.',
     requires: { grant: 'publish', binding: 'session', revision: 'current' },
     preconditions: [
       { id: 'revision-valid', outcome: 'constraint-violation' },
@@ -1178,26 +1184,34 @@ const ENTRIES = [
     ],
     effects: [
       { kind: 'computes' },
+      { kind: 'reads-sources' },
+      { kind: 'session-state', detail: 'records-validation-verdict' },
       { kind: 'writes-generated' },
       { kind: 'session-state', detail: 'revokes-publication-tickets' },
     ],
-    input: obj({
-      rev: REVISION_INPUT,
-      candidateDigest: { type: 'string', format: 'sha256' },
-    }),
+    input: obj({ rev: REVISION_INPUT }),
     output: obj({
       generationId: int(1),
       artifactDigest: { type: 'string', format: 'hex-digest' },
       identities: RECEIPT_IDENTITIES,
     }),
     errors: [
+      ...REVISION_IDENTITY_ERRORS,
       contract(
         'constraint-violation',
         Codes.INVALID_REVISION,
         ['revision-invalid', 'no-publishable-candidate'],
-        ['precondition:revision-valid', 'effect:writes-generated'],
+        ['precondition:revision-valid'],
       ),
-      contract('stale-revision', Codes.STALE_REVISION, ['candidate-changed']),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'host-session',
+      ]),
+      contract(
+        'internal-error',
+        AgentCodes.INTERNAL,
+        ['publication-failed'],
+        ['effect:writes-generated'],
+      ),
       contract(
         'denied-access',
         Codes.INVALID_REVISION,

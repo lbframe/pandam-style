@@ -8,7 +8,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { acquireProcessOutputLease } from './output-lease.js';
-import { recoverPublishedGeneration } from '../artifacts/publication/transaction.js';
+import {
+  readPublishedGenerationMembers,
+  recoverPublishedGeneration,
+} from '../artifacts/publication/transaction.js';
 import { createProjectSession as createSynchronousSession } from '../project/session/index.js';
 import {
   createProjectIdentity,
@@ -1911,6 +1914,47 @@ export function createProjectSession(config) {
           );
         }
         return implementation._materializeAudit();
+      }),
+    // The one-shot build of `pms-build`, as one queued step: validation, the
+    // coverage document of the generation, publication. Every refusal comes
+    // before the write, and only an error of the write is a `failure`.
+    // A revision that this session published already keeps its generation, and
+    // nothing is written while that generation is whole on the disk.
+    publish: (expected, beforeStart) =>
+      agentStep(beforeStart, async () => {
+        requireRevision(expected, 'publish');
+        if (
+          validated == null ||
+          !sameRevisionIdentity(validated.revision, revision())
+        ) {
+          await validate(revision());
+        }
+        requireValidated(expected, 'publish', true);
+        if (implementation._publicationCandidateDigest() == null) {
+          throw lifecycleError(
+            Codes.INVALID_REVISION,
+            'The validated revision has no publishable artifact candidate.',
+            { reason: 'no-publishable-candidate' },
+          );
+        }
+        if (
+          sameRevisionIdentity(association?.associationRevision, revision())
+        ) {
+          try {
+            readPublishedGenerationMembers(normalized.outDir, association);
+            return { receipt: association };
+          } catch {
+            // Publish again what somebody removed or changed. The coverage
+            // document is still requested.
+          }
+        } else {
+          await requestFullAudit(expected);
+        }
+        try {
+          return { receipt: await compile(expected) };
+        } catch (failure) {
+          return { failure };
+        }
       }),
   });
 

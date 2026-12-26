@@ -2148,14 +2148,13 @@ export type RecordsReadOutput = {
   readonly sha256: string;
 };
 
-/** `publish` (planned, AG-07.3 #25). */
+/** `publish` (implemented, AG-13.2 #32). */
 export type PublishInput = {
   readonly rev: {
     readonly projectId: string;
     readonly sessionId: string;
     readonly revisionId: number;
   };
-  readonly candidateDigest: string;
 };
 export type PublishOutput = {
   readonly generationId: number;
@@ -7040,6 +7039,7 @@ export interface OperationResults {
   readonly 'diagnostics.compare': DiagnosticsCompareOutput;
   readonly 'diagnostics.affected': DiagnosticsAffectedOutput;
   readonly 'records.read': RecordsReadOutput;
+  readonly publish: PublishOutput;
   readonly discover: DiscoverOutput;
   readonly query: QueryOutput;
   readonly 'query.usages': QueryUsagesOutput;
