@@ -3171,13 +3171,13 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: publication
-    sha256: 22a1d3a9fcd4eaad3e2aad9e3d0adf8063561f7f16f2c468de4602514815ea57
+    sha256: 2c815d69c6925949dc30765b70d138665025787f5b1fc10ef1676fbe11bee12c
     disposition: no-implementation-obligation
     reason: "Contribution process requiring a local leak scan before pushing private- or sealed-derived data; existing guards are cited as examples, not new product guarantees."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: review
-    sha256: 343e24bb8553a4431429e9b87aa631387fa8beb930cc336f084db4b900329d10
+    sha256: 8f8b95dad4148d657f7107e091b5f5f8ab88ae06211efe00a7382f548c0b593c
     disposition: no-implementation-obligation
     reason: "Contribution process for independent review severity, round limits and residual-risk authority; it places no obligation on a product component."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
