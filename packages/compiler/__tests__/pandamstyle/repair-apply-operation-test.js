@@ -295,7 +295,14 @@ qualifiedTest('an expired proposal writes nothing', async () => {
     candidateLimits: { idleMs: 1500 },
   });
   const { rev, proposalId } = await simulate('primary', short);
+  const retained = () =>
+    project.session[compiler.AGENT_SESSION_HOOKS].candidateRetained(
+      (manager) => manager.stats().retained,
+    );
+  expect(retained()).toBe(1);
   await new Promise((resolve) => setTimeout(resolve, 2000));
+  // Its record is released by then, not when somebody asks for it.
+  expect(retained()).toBe(0);
   expectRefused(
     await short.call('repair.apply', { rev, proposalId }),
     'invalid-input',

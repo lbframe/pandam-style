@@ -56,6 +56,14 @@ const ownerRequired = (reason) =>
     stage: 'request',
   });
 
+const closeFailed = () =>
+  new AgentError({
+    outcome: 'internal-error',
+    code: AgentCodes.INTERNAL,
+    reason: 'owner-close-failed',
+    stage: 'execution',
+  });
+
 /**
  * The conditional effects of replacing a live standalone owner: its session
  * is closed and its output lease released, under `manage-session` alone
@@ -65,6 +73,9 @@ const RETIREMENT_EFFECTS = Object.freeze([
   'closes-session',
   'releases-output-lease',
 ]);
+
+/** How many replaced sessions a workspace can tell from unknown ones. */
+export const PREVIOUS_SESSIONS = 64;
 
 /** The subject of an authenticated bridge connection (§3.9). */
 function attachedSubject(connection) {
@@ -106,14 +117,14 @@ function standaloneSubject(standalone, registry, key) {
     }
     return own;
   };
-  let closed = false;
+  let closing = null;
   return {
     kind: 'standalone',
     sessionId: standalone.sessionId,
     maxRequestBytes: registry.request.maxRequestBytes,
     // One process, one registry: the workspace describes its own operations.
     forwardsRegistry: false,
-    closed: () => closed,
+    closed: () => closing != null,
     async send(value, options) {
       return {
         envelope: await standalone.binding.dispatch(value, {
@@ -122,10 +133,8 @@ function standaloneSubject(standalone, registry, key) {
         }),
       };
     },
-    async close() {
-      closed = true;
-      await standalone.close();
-    },
+    // One close, and one result for whoever asks again.
+    close: () => (closing ??= standalone.close()),
   };
 }
 
@@ -142,7 +151,15 @@ export function createWorkspaceBinding({
     );
   let disposed = false;
   let subject = null;
-  const previousSessions = new Set();
+  // The sessions this workspace replaced or closed, by id: whether each was
+  // attached or standalone. An older one is unknown again.
+  const previousSessions = new Map();
+  const remember = ({ sessionId, kind }) => {
+    previousSessions.delete(sessionId);
+    previousSessions.set(sessionId, kind);
+    if (previousSessions.size > PREVIOUS_SESSIONS)
+      previousSessions.delete(previousSessions.keys().next().value);
+  };
   const key = Object.freeze({ revoked: () => disposed });
   const runtime = Object.freeze({ runtimeDir, env, tmpdir });
 
@@ -211,12 +228,7 @@ export function createWorkspaceBinding({
         await previous.close();
       } catch {
         await next.close().catch(() => undefined);
-        throw new AgentError({
-          outcome: 'internal-error',
-          code: AgentCodes.INTERNAL,
-          reason: 'owner-close-failed',
-          stage: 'execution',
-        });
+        throw closeFailed();
       }
     }
     if (disposed) {
@@ -227,7 +239,7 @@ export function createWorkspaceBinding({
     subject = next;
     previousSessions.delete(next.sessionId);
     if (previous == null || previous.sessionId === next.sessionId) return null;
-    previousSessions.add(previous.sessionId);
+    remember(previous);
     return previous.sessionId;
   }
 
@@ -269,6 +281,38 @@ export function createWorkspaceBinding({
             previousSessionId,
           },
         };
+      }),
+    /**
+     * `session.close` (AG-10.1): ends the standalone session that this
+     * workspace opened. The subject stays, closed, so that the next owner
+     * retires it. A session behind a bridge belongs to its host.
+     */
+    close: ({ sessionId }) =>
+      exclusive(async () => {
+        const known = subject?.sessionId === sessionId;
+        const kind = known ? subject.kind : previousSessions.get(sessionId);
+        if (kind === 'attached')
+          throw new AgentError({
+            outcome: 'denied-access',
+            code: AgentCodes.ACCESS_DENIED,
+            reason: 'host-session',
+            stage: 'execution',
+          });
+        if (kind == null)
+          throw new AgentError({
+            outcome: 'invalid-input',
+            code: AgentCodes.INVALID_REQUEST,
+            reason: 'unknown-session',
+            stage: 'execution',
+          });
+        if (known) {
+          try {
+            await subject.close();
+          } catch {
+            throw closeFailed();
+          }
+        }
+        return { identities: null, result: { sessionId, closed: true } };
       }),
     /** `session.open` (§3.10): explicit, lease-protected standalone owner. */
     open: (input, { view, maxResponseBytes, grants }) =>

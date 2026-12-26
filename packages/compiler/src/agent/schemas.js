@@ -51,6 +51,15 @@ export const RECORD_LISTS = Object.freeze([
   'vocabulary-changes',
 ]);
 
+/** The hosts that can own a session behind a bridge (AG-02.1). */
+export const HOSTS = Object.freeze([
+  'vite',
+  'rsbuild',
+  'next-webpack',
+  'next-turbopack',
+  'test',
+]);
+
 export const VIEWS = Object.freeze(['compact', 'detail']);
 
 export const str = (maxLength, extra = {}) => ({

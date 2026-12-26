@@ -52,6 +52,7 @@ import {
   DISCOVER_OUTPUT,
   ENTITY_SELECTOR,
   enumOf,
+  HOSTS,
   EXTENSION_DIGEST,
   EXTENSION_REQUEST,
   EXTENSION_REVIEW_REASON,
@@ -383,6 +384,7 @@ const OWNER_REASONS = Object.freeze(['owner-absent', 'owner-closed']);
 export const WORKSPACE_OPERATIONS = Object.freeze([
   'session.attach',
   'session.open',
+  'session.close',
   'discover',
   'audit.plan',
   'install.plan',
@@ -692,7 +694,9 @@ const CANDIDATE_OPERATIONS = [
       NOT_VALIDATED,
       DESIGN_SYSTEM_UNAVAILABLE,
       ...candidateFailure,
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
     ],
+    cancellation: 'in-flight',
     retry: { idempotent: false, policy: 'safe' },
   }),
   ...['check', 'read', 'cancel', 'discard'].map((action) =>
@@ -844,11 +848,27 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      'Reports the bound session: identities, whether it is initialized, and the last committed generation. A binding whose bootstrap failed returns that failure, as every operation does.',
+      'Reports four independent facts of the bound session: its owner, the last checked candidate, the last published generation with the revision that published it, and the current revision with its validity. A binding whose bootstrap failed returns that failure, as every operation does.',
     requires: { grant: 'consult', binding: 'session', revision: 'none' },
     effects: [{ kind: 'reads-registry' }],
     input: obj({}, []),
-    output: obj({ initialized: bool, generationId: nullable(int(0)) }),
+    output: obj({
+      initialized: bool,
+      owner: obj({
+        kind: enumOf(['attached', 'standalone']),
+        host: nullable(enumOf(HOSTS)),
+      }),
+      validity: enumOf(['valid', 'invalid', 'not-validated']),
+      generationId: nullable(int(0)),
+      publishedRevision: nullable(REVISION_OUTPUT),
+      candidate: nullable(
+        obj({
+          candidateId: nullable(candidateId),
+          revision: REVISION_OUTPUT,
+          verdict: obj({ ok: bool, complete: bool }),
+        }),
+      ),
+    }),
     errors: [],
     retry: SAFE,
   }),
@@ -1943,28 +1963,39 @@ const ENTRIES = [
         'agent-standalone-test.js: standalone to attached, with manage-session (the repeated attach)',
     }),
   }),
-  sessionEntry({
+  define({
     name: 'session.close',
-    status: 'planned',
+    status: 'implemented',
     owner: 'AG-10.1 #29',
     summary:
-      'Closes the bound session and releases its output lease. Idempotency is evidenced by a repeat-call test when AG-10.1 implements it; until then it is never retried.',
-    requires: { grant: 'manage-session', binding: 'session', revision: 'none' },
+      'Closes a standalone session that this workspace binding opened, and releases its output lease. A repeated call gives the same answer. The session of a development server or a build belongs to its host and is never closed.',
+    requires: { grant: 'manage-session', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'session-lifecycle', detail: 'closes-session' },
       { kind: 'session-lifecycle', detail: 'releases-output-lease' },
     ],
     input: obj({ sessionId: { type: 'string', format: 'uuid' } }),
-    output: obj({ closed: constant(true) }),
+    output: obj({
+      sessionId: { type: 'string', format: 'uuid' },
+      closed: constant(true),
+    }),
     errors: [
-      contract(
-        'stale-revision',
-        Codes.SESSION_CLOSED,
-        ['session-closed'],
-        ['effect:session-lifecycle'],
-      ),
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['host-session']),
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-session',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'binding',
+      ]),
+      contract('internal-error', AgentCodes.INTERNAL, OWNER_CLOSE_FAILED, [
+        'effect:session-lifecycle',
+      ]),
     ],
-    retry: NEVER,
+    retry: Object.freeze({
+      ...SAFE,
+      evidence:
+        'agent-long-session-test.js: session.close, repeated, gives the same answer',
+    }),
   }),
   sessionEntry({
     name: 'session.apply-changes',
@@ -2164,7 +2195,11 @@ const ENTRIES = [
         ['effect:writes-audit'],
       ),
     ],
-    retry: NEVER,
+    retry: Object.freeze({
+      ...SAFE,
+      evidence:
+        'agent-long-session-test.js: audit.materialize, repeated, writes the same document and gives the same receipt',
+    }),
   }),
   define({
     name: 'install.plan',

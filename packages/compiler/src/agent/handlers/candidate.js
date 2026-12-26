@@ -165,9 +165,21 @@ export function candidateOperation(operation) {
     if (response.value.pending != null) {
       const { pending, finish } = response.value;
       const outcome = await pending;
-      response = await hooks.candidateFinish((revision) =>
-        finish(revision, outcome),
-      );
+      response = await hooks.candidateFinish((revision) => {
+        const created = finish(revision, outcome);
+        if (
+          operation !== 'create' ||
+          signal?.aborted !== true ||
+          created.receipt == null
+        )
+          return created;
+        // Nobody waits for this name any more, so nobody could discard it.
+        const { candidateId } = created.receipt;
+        hooks.candidateRetained((manager) =>
+          manager.operate('discard', { candidateId }, scope, revision),
+        );
+        return { reason: 'cancelled' };
+      });
     }
     const { value, identities } = response;
     if (repairCheck != null) {

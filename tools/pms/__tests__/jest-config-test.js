@@ -303,6 +303,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/source-journal-test.js',
         // AG-08.1 extension requests and proposal handoff.
         'packages/compiler/__tests__/pandamstyle/agent-extension-test.js',
+        // AG-10.1 long sessions: cancel, close, crash recovery and bounds.
+        'packages/compiler/__tests__/pandamstyle/agent-crash-recovery-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-long-run-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-long-session-test.js',
         // AG-11.1 scoped installation and project-declared build.
         'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-migration-test.js',

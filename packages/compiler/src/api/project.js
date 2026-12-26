@@ -1545,12 +1545,27 @@ export function createProjectSession(config) {
         requireInitialized('ownCandidateWorkerJobs');
         return (candidateWorkerJobs ??= create());
       }).then(({ value }) => value),
-    status: (beforeStart) =>
+    status: (beforeStart, scope) =>
       agentStep(beforeStart, () => {
         requireOpen();
+        const generationId = association?.generationId ?? null;
+        const checked =
+          validated != null &&
+          sameRevisionIdentity(validated.revision, revision());
         return {
           initialized,
-          generationId: association?.generationId ?? null,
+          generationId,
+          validity: !checked
+            ? 'not-validated'
+            : validated.ok
+              ? 'valid'
+              : 'invalid',
+          // After a restart this is the revision of the owner that published.
+          publishedRevision:
+            generationId == null
+              ? null
+              : (association.associationRevision ?? null),
+          candidate: candidateManager?.lastCheck(scope) ?? null,
         };
       }),
     check: (expected, options, beforeStart) =>

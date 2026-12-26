@@ -159,7 +159,12 @@ describe('AG-02.1 attached requests reach the host session (AC1)', () => {
 
     const remoteStatus = await remote.dispatch('session.status', {});
     expect(remoteStatus.identities).toEqual(localStatus.identities);
-    expect(remoteStatus.result).toEqual(localStatus.result);
+    // The bridge names its host; a binding made in process has none to name.
+    expect(localStatus.result.owner).toEqual({ kind: 'attached', host: null });
+    expect(remoteStatus.result).toEqual({
+      ...localStatus.result,
+      owner: { kind: 'attached', host: 'test' },
+    });
 
     const rev = localStatus.identities.revision;
     const remoteCheck = await remote.dispatch('check', { rev });

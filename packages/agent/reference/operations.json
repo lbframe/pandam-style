@@ -299,6 +299,13 @@
             "provider-unsupported",
             "compiler-identity-mismatch"
           ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "cancelled"
+          ]
         }
       ],
       "views": [
@@ -306,7 +313,7 @@
         "detail"
       ],
       "pagination": null,
-      "cancellation": "before-start",
+      "cancellation": "in-flight",
       "retry": {
         "idempotent": false,
         "policy": "safe"
@@ -3712,7 +3719,7 @@
       "name": "session.status",
       "status": "implemented",
       "owner": "AG-01.1",
-      "summary": "Reports the bound session: identities, whether it is initialized, and the last committed generation. A binding whose bootstrap failed returns that failure, as every operation does.",
+      "summary": "Reports four independent facts of the bound session: its owner, the last checked candidate, the last published generation with the revision that published it, and the current revision with its validity. A binding whose bootstrap failed returns that failure, as every operation does.",
       "requires": {
         "grant": "consult",
         "binding": "session",
@@ -3889,6 +3896,44 @@
           "initialized": {
             "type": "boolean"
           },
+          "owner": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "attached",
+                  "standalone"
+                ]
+              },
+              "host": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "vite",
+                  "rsbuild",
+                  "next-webpack",
+                  "next-turbopack",
+                  "test"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "host"
+            ],
+            "additionalProperties": false
+          },
+          "validity": {
+            "type": "string",
+            "enum": [
+              "valid",
+              "invalid",
+              "not-validated"
+            ]
+          },
           "generationId": {
             "type": [
               "integer",
@@ -3896,11 +3941,103 @@
             ],
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "publishedRevision": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "candidate": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "candidateId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "revision": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revisionId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "sessionId",
+                  "revisionId"
+                ],
+                "additionalProperties": false
+              },
+              "verdict": {
+                "type": "object",
+                "properties": {
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "complete": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "ok",
+                  "complete"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "candidateId",
+              "revision",
+              "verdict"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "initialized",
-          "generationId"
+          "owner",
+          "validity",
+          "generationId",
+          "publishedRevision",
+          "candidate"
         ],
         "additionalProperties": false
       }
@@ -32432,6 +32569,168 @@
       }
     },
     {
+      "name": "session.close",
+      "status": "implemented",
+      "owner": "AG-10.1 #29",
+      "summary": "Closes a standalone session that this workspace binding opened, and releases its output lease. A repeated call gives the same answer. The session of a development server or a build belongs to its host and is never closed.",
+      "requires": {
+        "grant": "manage-session",
+        "binding": "none",
+        "revision": "none"
+      },
+      "preconditions": [],
+      "effects": [
+        {
+          "kind": "session-lifecycle",
+          "detail": "closes-session"
+        },
+        {
+          "kind": "session-lifecycle",
+          "detail": "releases-output-lease"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "host-session"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "unknown-session"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "binding"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-close-failed"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe",
+        "evidence": "agent-long-session-test.js: session.close, repeated, gives the same answer"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "closed": {
+            "const": true
+          }
+        },
+        "required": [
+          "sessionId",
+          "closed"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "audit.plan",
       "status": "implemented",
       "owner": "AG-11.1 #30",
@@ -35505,8 +35804,9 @@
       "pagination": null,
       "cancellation": "before-start",
       "retry": {
-        "idempotent": false,
-        "policy": "never"
+        "idempotent": true,
+        "policy": "safe",
+        "evidence": "agent-long-session-test.js: audit.materialize, repeated, writes the same document and gives the same receipt"
       },
       "input": {
         "type": "object",

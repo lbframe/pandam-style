@@ -7,12 +7,19 @@
 
 /** `session.status`: the binding is the subject of the request. */
 export async function sessionStatus(ctx) {
-  const { identities, value } = await ctx.hooks.status(ctx.beforeStart);
+  const { identities, value } = await ctx.hooks.status(
+    ctx.beforeStart,
+    ctx.binding.candidateScope,
+  );
   return {
     identities,
     result: {
       initialized: value.initialized,
       generationId: value.generationId,
+      publishedRevision: value.publishedRevision,
+      validity: value.validity,
+      candidate: value.candidate,
+      owner: ctx.binding.owner,
     },
   };
 }

@@ -23,7 +23,8 @@ import {
   rootPrefixOf,
 } from './descriptor.js';
 import {
-  BRIDGE_VERSION,
+  BRIDGE_VERSIONS,
+  CANCEL_VERSION,
   CEILINGS,
   CLIENT_HANDSHAKE_TIMEOUT_MS,
   consumeFrames,
@@ -51,7 +52,7 @@ import {
 const DESCRIPTOR_NAME = /^[0-9a-f]{16}-[0-9a-f]{16}\.json$/;
 
 /** What this client offers and accepts in a negotiation (R2). */
-const OFFERED_BRIDGE_VERSIONS = Object.freeze([BRIDGE_VERSION]);
+const OFFERED_BRIDGE_VERSIONS = BRIDGE_VERSIONS;
 const SUPPORTED_PROTOCOL_VERSIONS = Object.freeze([AGENT_PROTOCOL_VERSION]);
 // The schema `session.attach` itself applies to an `outDir` (§3.9).
 const ATTACH_OUT_DIR =
@@ -382,6 +383,7 @@ function handshake({ handle, name, descriptor, key, agreed }) {
     let state = 'challenge';
     let settled = false;
     let connection = null;
+    let version = null;
     const settle = (error, value) => {
       if (settled) return;
       settled = true;
@@ -397,7 +399,9 @@ function handshake({ handle, name, descriptor, key, agreed }) {
       CLIENT_HANDSHAKE_TIMEOUT_MS,
     );
     socket.once('connect', () =>
-      socket.write(encodeFrame({ t: 'hello', bridge: [BRIDGE_VERSION], cn })),
+      socket.write(
+        encodeFrame({ t: 'hello', bridge: [...OFFERED_BRIDGE_VERSIONS], cn }),
+      ),
     );
     socket.once('error', (error) =>
       settle(
@@ -477,6 +481,7 @@ function handshake({ handle, name, descriptor, key, agreed }) {
             );
             return;
           }
+          version = frame.bridge;
           state = 'ready';
           socket.write(
             encodeFrame({
@@ -502,6 +507,7 @@ function handshake({ handle, name, descriptor, key, agreed }) {
             descriptor,
             ready: frame,
             agreed,
+            version,
           });
           settle(null, connection.api);
           return;
@@ -520,7 +526,7 @@ function handshake({ handle, name, descriptor, key, agreed }) {
   });
 }
 
-function createConnection({ socket, descriptor, ready, agreed }) {
+function createConnection({ socket, descriptor, ready, agreed, version }) {
   let seq = 0;
   let pending = null;
   let closed = false;
@@ -555,7 +561,21 @@ function createConnection({ socket, descriptor, ready, agreed }) {
         return;
       }
       seq += 1;
-      pending = { seq, view, resolve };
+      const current = { seq, view, resolve: settled };
+      // The request is on the wire. The owner decides what a cancellation can
+      // still stop, and its answer says so. An owner of bridge version 1 has no
+      // such frame: it goes on, and the answer is the one of the request.
+      const cancel = () => {
+        if (pending === current && !socket.destroyed)
+          socket.write(encodeFrame({ t: 'cancel', seq: current.seq }));
+      };
+      function settled(value) {
+        signal?.removeEventListener('abort', cancel);
+        resolve(value);
+      }
+      if (version >= CANCEL_VERSION)
+        signal?.addEventListener('abort', cancel, { once: true });
+      pending = current;
       socket.write(frame);
     });
   const api = Object.freeze({

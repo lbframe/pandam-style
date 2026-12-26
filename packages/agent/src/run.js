@@ -33,6 +33,10 @@ const recordsVerdict = ({ outcome, result }) =>
   outcome === 'success' ||
   (outcome === 'constraint-violation' && result?.document?.ok === false);
 
+// The SDK can cancel a request that has left. A command does not: it waits for
+// the answer of what it started, so its signal counts at the dispatch only.
+const atDispatch = (signal) => (signal.aborted ? signal : undefined);
+
 /**
  * Run one invocation. `stop` is an optional AbortSignal for a caller that can
  * abandon a request: it closes the workspace and its connection at once.
@@ -77,7 +81,7 @@ export async function runInvocation(
       if (invocation.bindRevision && isObject(frame.input))
         frame.input = { ...frame.input, rev: step.identities.revision };
     }
-    let requestedSignal = await signal();
+    let requestedSignal = atDispatch(await signal());
     if (invocation.deadline != null)
       deadline = setTimeout(dispose, invocation.deadline);
     if (invocation.check != null) {
@@ -88,7 +92,7 @@ export async function runInvocation(
         { capability, signal: requestedSignal },
       );
       if (!recordsVerdict(checked)) return checked;
-      requestedSignal = await signal();
+      requestedSignal = atDispatch(await signal());
     }
     return workspace.dispatch(frame, { capability, signal: requestedSignal });
   }

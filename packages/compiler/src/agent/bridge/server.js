@@ -12,6 +12,7 @@ import { createAgentBinding } from '../binding.js';
 import { REGISTRY } from '../registry.js';
 import { buildDescriptor, nameOf } from './descriptor.js';
 import {
+  CANCEL_VERSION,
   CEILINGS,
   CONNECTION_LIMIT,
   consumeFrames,
@@ -21,6 +22,7 @@ import {
   LIMIT_CAP,
   parseFrame,
   requestCeiling,
+  selectBridgeVersion,
   validFrame,
 } from './frames.js';
 import { newKey, nonce, proof, sameProof } from './handshake.js';
@@ -200,6 +202,7 @@ async function start(
     definitionFile,
     checks,
     onCheckEvidence,
+    owner: { kind: 'attached', host },
   });
   const status = await binding.dispatch(
     { protocolVersion: 1, operation: 'session.status', input: {} },
@@ -323,26 +326,29 @@ async function start(
       return;
     }
     sockets.add(socket);
-    const controller = new AbortController();
     const sn = nonce();
     let state = 'hello';
     let cn = null;
     let nextSeq = 1;
     let capability = null;
+    let version = null;
+    // The request being served, and the last one that the client gave up on.
+    let active = null;
+    let cancelled = 0;
     const timer = setTimeout(() => {
       if (state !== 'ready') socket.destroy();
     }, HANDSHAKE_DEADLINE_MS);
     socket.once('close', () => {
       sockets.delete(socket);
       clearTimeout(timer);
-      controller.abort();
+      active?.abort();
     });
     socket.on('error', () => socket.destroy());
     const fail = (outcome, reason, seq = null) => {
       if (state === 'closed') return;
       state = 'closed';
       consumer.stop();
-      controller.abort();
+      active?.abort();
       // Flushed, then destroyed: a failed peer frees its slot at once.
       socket.end(encodeFrame({ t: 'error', seq, outcome, reason }), () =>
         socket.destroy(),
@@ -360,16 +366,17 @@ async function start(
         if (
           frame?.t === 'hello' &&
           validFrame('hello', frame) &&
-          !frame.bridge.includes(1)
+          selectBridgeVersion(frame.bridge) == null
         )
           return fail('unsupported-capability', 'protocol-version');
         if (!validFrame('hello', frame)) return handshakeFailure();
         cn = frame.cn;
+        version = selectBridgeVersion(frame.bridge);
         state = 'auth';
         socket.write(
           encodeFrame({
             t: 'challenge',
-            bridge: 1,
+            bridge: version,
             sn,
             sessionId,
             proof: proof(key, 'server', name, cn, sn, sessionId),
@@ -422,10 +429,13 @@ async function start(
       const seq = nextSeq;
       nextSeq += 1;
       if (binding.revoked()) return fail('owner-required', 'owner-closed', seq);
+      active = new AbortController();
+      if (cancelled === seq) active.abort();
       const envelope = await binding.dispatch(frame.request, {
         capability,
-        signal: controller.signal,
+        signal: active.signal,
       });
+      active = null;
       if (socket.destroyed || state !== 'ready') return;
       // The session closed while the request waited: the agent meets an owner
       // that is gone, not an authority decision (§3.10).
@@ -440,7 +450,24 @@ async function start(
       socket.write(encodeFrame({ t: 'response', seq, envelope }));
     }
 
+    // A cancellation can name the request being served, the one just received,
+    // or one whose answer it crossed on the wire. Each request has at most one.
+    function onCancel(body) {
+      const frame = parseFrame(body);
+      if (
+        !validFrame('cancel', frame) ||
+        frame.seq > nextSeq ||
+        frame.seq <= cancelled
+      )
+        return false;
+      cancelled = frame.seq;
+      if (frame.seq === nextSeq - 1) active?.abort();
+      return true;
+    }
+
     const consumer = consumeFrames(socket, {
+      cancelOf: () =>
+        state === 'ready' && version >= CANCEL_VERSION ? onCancel : null,
       ceiling: () =>
         state === 'hello'
           ? CEILINGS.hello

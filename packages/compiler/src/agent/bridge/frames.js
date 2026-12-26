@@ -12,6 +12,7 @@ import {
   arr,
   BOUNDS,
   enumOf,
+  HOSTS,
   IDENTITIES_OUTPUT,
   int,
   MAX_SAFE,
@@ -31,21 +32,22 @@ import {
  * added. The policies below (deadline, connections) are not message sizes.
  */
 
-export const BRIDGE_VERSION = 1;
+/**
+ * Version 2 is version 1 plus the `cancel` frame (AG-10.1). The peers use the
+ * highest version that both offer, so a peer that knows only version 1 never
+ * meets that frame.
+ */
+export const BRIDGE_VERSIONS = Object.freeze([1, 2]);
+export { HOSTS };
+export const CANCEL_VERSION = 2;
+export const selectBridgeVersion = (offered) =>
+  BRIDGE_VERSIONS.findLast((version) => offered.includes(version)) ?? null;
 /** Bridge version 1 bound on the limits an owner may announce. */
 export const LIMIT_CAP = 16777216;
 export const HANDSHAKE_DEADLINE_MS = 2000;
 /** The client's wait for a handshake; a silent endpoint is unreachable. */
 export const CLIENT_HANDSHAKE_TIMEOUT_MS = 5000;
 export const CONNECTION_LIMIT = 32;
-
-export const HOSTS = Object.freeze([
-  'vite',
-  'rsbuild',
-  'next-webpack',
-  'next-turbopack',
-  'test',
-]);
 
 /** The reasons an owner may put in an error frame. */
 export const OWNER_FRAME_REASONS = Object.freeze([
@@ -108,6 +110,9 @@ export const FRAME_SCHEMAS = Object.freeze({
     outcome: enumOf(OUTCOMES.filter((outcome) => outcome !== 'success')),
     reason: enumOf(OWNER_FRAME_REASONS),
   }),
+  // Version 2, client to owner: the client gives up on request `seq`. The
+  // request still gets its one answer.
+  cancel: obj({ t: { const: 'cancel' }, seq: int(1, MAX_SAFE) }),
   descriptor: obj({
     format: { const: 'pandamstyle-owner-descriptor' },
     formatVersion: { const: 1 },
@@ -141,6 +146,7 @@ function derive() {
     auth: maxJsonBytes(FRAME_SCHEMAS.auth),
     ready: maxJsonBytes(FRAME_SCHEMAS.ready),
     error: maxJsonBytes(FRAME_SCHEMAS.error),
+    cancel: maxJsonBytes(FRAME_SCHEMAS.cancel),
     descriptor: maxJsonBytes(FRAME_SCHEMAS.descriptor),
     key: DESCRIPTOR_BOUNDS.key,
     requestWrapper: wrapper('request', 'request'),
@@ -179,8 +185,17 @@ export function encodeFrame(value) {
  * `4 + ceiling()` bytes are retained; a chunk holding more than the current
  * frame is `pipelined-request`, a header over the ceiling `request-too-large`.
  * The connection accepts bytes again only after `onFrame` settled.
+ *
+ * `cancelOf()` returns null, or the reader of `cancel` frames once the
+ * connection has them. Such a frame, and nothing else, may then arrive at any
+ * time: it is read at once, and at most `4 + CEILINGS.cancel` bytes of it are
+ * retained next to the frame being handled. The reader returns false for a
+ * frame that is not a cancellation it accepts.
  */
-export function consumeFrames(socket, { ceiling, onFrame, onViolation }) {
+export function consumeFrames(
+  socket,
+  { ceiling, onFrame, onViolation, cancelOf = () => null },
+) {
   let buffer = Buffer.alloc(0);
   let length = -1;
   let busy = false;
@@ -192,26 +207,7 @@ export function consumeFrames(socket, { ceiling, onFrame, onViolation }) {
     buffer = Buffer.alloc(0);
     onViolation(reason);
   };
-  socket.on('data', (chunk) => {
-    if (stopped || socket.destroyed) return;
-    if (busy) return violate('pipelined-request');
-    let offset = 0;
-    if (length < 0) {
-      const take = Math.min(4 - buffer.length, chunk.length);
-      buffer = Buffer.concat([buffer, chunk.subarray(0, take)]);
-      offset = take;
-      if (buffer.length < 4) return;
-      length = buffer.readUInt32BE(0);
-      if (length > ceiling()) return violate('request-too-large');
-    }
-    const need = 4 + length - buffer.length;
-    if (chunk.length - offset > need) return violate('pipelined-request');
-    buffer = Buffer.concat([buffer, chunk.subarray(offset)]);
-    stats.maxRetained = Math.max(stats.maxRetained, buffer.length);
-    if (buffer.length < 4 + length) return;
-    const body = buffer.subarray(4);
-    buffer = Buffer.alloc(0);
-    length = -1;
+  const handle = (body) => {
     busy = true;
     Promise.resolve()
       .then(() => onFrame(body))
@@ -219,6 +215,38 @@ export function consumeFrames(socket, { ceiling, onFrame, onViolation }) {
       .finally(() => {
         busy = false;
       });
+  };
+  socket.on('data', (chunk) => {
+    let offset = 0;
+    while (offset < chunk.length) {
+      if (stopped || socket.destroyed) return;
+      const cancel = cancelOf();
+      if (busy && cancel == null) return violate('pipelined-request');
+      if (length < 0) {
+        const take = Math.min(4 - buffer.length, chunk.length - offset);
+        buffer = Buffer.concat([buffer, chunk.subarray(offset, offset + take)]);
+        offset += take;
+        if (buffer.length < 4) return;
+        length = buffer.readUInt32BE(0);
+        if (busy && length > CEILINGS.cancel)
+          return violate('pipelined-request');
+        if (length > ceiling()) return violate('request-too-large');
+      }
+      const need = 4 + length - buffer.length;
+      if (cancel == null && chunk.length - offset > need)
+        return violate('pipelined-request');
+      buffer = Buffer.concat([buffer, chunk.subarray(offset, offset + need)]);
+      offset += need;
+      stats.maxRetained = Math.max(stats.maxRetained, buffer.length);
+      if (buffer.length < 4 + length) return;
+      const body = buffer.subarray(4);
+      buffer = Buffer.alloc(0);
+      length = -1;
+      if (cancel != null && body.length <= CEILINGS.cancel && cancel(body))
+        continue;
+      if (busy) return violate('pipelined-request');
+      handle(body);
+    }
   });
   return {
     stats,

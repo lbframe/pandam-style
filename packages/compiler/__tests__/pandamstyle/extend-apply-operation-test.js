@@ -1024,3 +1024,20 @@ export default { a, b: a, c: t('q.r'), [\`k\${px}\`]: \`\${px}px\`, 'x': 1, x: 2
     expect(read(typed, 'design.ts')).toBe(read('export default { b: 1 };'));
   });
 });
+
+test('the owner keeps the last 32 answers for requesters, and no more', async () => {
+  project = await open();
+  const digests = [];
+  for (let index = 0; index < 33; index += 1) {
+    const intent = `Request number ${index}.`;
+    const { requestDigest } = await propose(project, { ...extension, intent });
+    digests.push(requestDigest);
+  }
+  const reasons = [];
+  for (const requestDigest of digests)
+    reasons.push(
+      (await project.ask('extend.result', { requestDigest })).failure?.reason ??
+        null,
+    );
+  expect(reasons).toEqual(['unknown-request', ...Array(32).fill(null)]);
+});
