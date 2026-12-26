@@ -14,15 +14,17 @@ export type PandamStyleOptions = Omit<
     | false
     | {
         /**
-         * Must include consult. Only the development server uses simulate, and
-         * mutate-sources, which needs simulate and lets an agent apply a
-         * checked repair to the sources.
+         * Must include consult. Only the development server uses the last three.
+         * mutate-sources needs simulate, and lets an agent apply a checked repair
+         * to the sources. extend-design-system needs both, and lets an agent apply
+         * a checked edit to the definition file.
          */
         readonly grants: readonly (
           | 'consult'
           | 'materialize-audit'
           | 'simulate'
           | 'mutate-sources'
+          | 'extend-design-system'
         )[];
       };
 };

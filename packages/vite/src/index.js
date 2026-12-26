@@ -29,7 +29,12 @@ const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
 let definitionLoadId = 0;
 
 const BUILD_GRANTS = ['consult', 'materialize-audit'];
-const DEV_GRANTS = [...BUILD_GRANTS, 'simulate', 'mutate-sources'];
+const DEV_GRANTS = [
+  ...BUILD_GRANTS,
+  'simulate',
+  'mutate-sources',
+  'extend-design-system',
+];
 
 function agentGrants(option) {
   if (option === undefined) return ['consult'];
@@ -43,10 +48,12 @@ function agentGrants(option) {
     !option.grants.includes('consult') ||
     [...option.grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
     (option.grants.includes('mutate-sources') &&
-      !option.grants.includes('simulate'))
+      !option.grants.includes('simulate')) ||
+    (option.grants.includes('extend-design-system') &&
+      !option.grants.includes('mutate-sources'))
   ) {
     throw unsupportedConfig(
-      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, or mutate-sources with simulate.',
+      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, mutate-sources with simulate, or extend-design-system with both.',
       { option: 'agent' },
     );
   }
@@ -268,6 +275,8 @@ export function pandamstyle(options = {}) {
   const transformedArtifacts = new Map();
   // The files that repair.apply wrote, each with the owner's comparison.
   const appliedSources = new Map();
+  // The bytes of the definition that extend.apply wrote.
+  let appliedDefinition = null;
   let configuredAt = performance.now();
 
   function enqueue(operation) {
@@ -520,17 +529,48 @@ export function pandamstyle(options = {}) {
     return false;
   }
 
-  // The host step of repair.apply. The queue is held from the write to the
+  // The definition is loaded again, as after a save. Vite has not seen the write
+  // yet, so its own copy of the module goes first. The bytes are read before the
+  // load: a save that comes in between keeps its watcher event.
+  async function editedDefinition() {
+    appliedDefinition = await fsp.readFile(definitionPath);
+    server?.environments?.ssr?.moduleGraph.onFileChange(definitionPath);
+    return loadDefinition(userOptions.definition, root, server);
+  }
+
+  async function definitionAlreadyApplied() {
+    if (appliedDefinition == null) return false;
+    const bytes = await fsp.readFile(definitionPath).catch(() => null);
+    if (bytes?.equals(appliedDefinition)) return true;
+    appliedDefinition = null;
+    return false;
+  }
+
+  // The host step of repair.apply and extend.apply. The queue is held from the write to the
   // publication, so a watcher event of that write waits, then finds it done.
   async function applySources(write) {
     await settlePendingFilesystemChanges();
     return enqueue(async () => {
       const { files, holds } = await write();
       if (files.length === 0) return null;
+      const isDefinition = (file) =>
+        path.resolve(root, file) === definitionPath;
+      const extended = files.some(isDefinition);
       let outcome;
       try {
         outcome = await processMutation(
-          { changed: files, added: [], removed: [], renamed: [] },
+          {
+            // The definition is a source too only when a source root holds it.
+            changed: files.filter(
+              (file) =>
+                !isDefinition(file) ||
+                rootPaths.some((entry) => within(entry, definitionPath)),
+            ),
+            added: [],
+            removed: [],
+            renamed: [],
+            ...(extended ? { definition: await editedDefinition() } : {}),
+          },
           { outcome: 'full-reload' },
         );
       } catch (error) {
@@ -539,8 +579,10 @@ export function pandamstyle(options = {}) {
         repairNotice({ published: false, reason: 'host-fault' });
         throw error;
       }
-      for (const file of files) appliedSources.set(file, holds);
+      for (const file of files)
+        if (!isDefinition(file)) appliedSources.set(file, holds);
       if (outcome.ok) {
+        if (extended) invalidateGeneratedDesignSystem();
         invalidateFiles(outcome.changedModules);
         emitReload();
       }
@@ -951,6 +993,7 @@ export function pandamstyle(options = {}) {
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
         appliedSources.clear();
+        appliedDefinition = null;
         pendingAdded.clear();
         pendingRemoved.clear();
         revision = null;
@@ -1016,6 +1059,10 @@ export function pandamstyle(options = {}) {
                 watchRoots: watchRoots(),
                 ...(bridgeGrants().includes('mutate-sources')
                   ? { applySources }
+                  : {}),
+                ...(definitionPath != null &&
+                bridgeGrants().includes('extend-design-system')
+                  ? { definitionFile: definitionPath }
                   : {}),
               });
               if (bridge.started) {
@@ -1110,7 +1157,10 @@ export function pandamstyle(options = {}) {
   async function handleUpdate(ctx) {
     const file = canonicalFile(path.resolve(ctx.file));
     if (definitionPath != null && file === definitionPath) {
-      await enqueue(() => applyDefinitionChange(ctx));
+      await enqueue(async () => {
+        if (!(await definitionAlreadyApplied()))
+          await applyDefinitionChange(ctx);
+      });
       return [];
     }
     if (

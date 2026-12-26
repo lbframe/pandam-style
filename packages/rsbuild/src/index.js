@@ -185,8 +185,13 @@ function fail(code, message, context = {}) {
 }
 
 const BUILD_GRANTS = ['consult', 'materialize-audit'];
-const DEV_GRANTS = [...BUILD_GRANTS, 'simulate', 'mutate-sources'];
-// How long repair.apply waits for the compilation of its own write.
+const DEV_GRANTS = [
+  ...BUILD_GRANTS,
+  'simulate',
+  'mutate-sources',
+  'extend-design-system',
+];
+// How long an applied edit waits for the compilation of its own write.
 const APPLY_SETTLE_MS = 30_000;
 
 function agentGrants(agent) {
@@ -200,11 +205,13 @@ function agentGrants(agent) {
     !Array.isArray(grants) ||
     !grants.includes('consult') ||
     [...grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
-    (grants.includes('mutate-sources') && !grants.includes('simulate'))
+    (grants.includes('mutate-sources') && !grants.includes('simulate')) ||
+    (grants.includes('extend-design-system') &&
+      !grants.includes('mutate-sources'))
   ) {
     throw fail(
       Codes.UNSUPPORTED_FEATURE,
-      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit, simulate, or mutate-sources with simulate.',
+      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit, simulate, mutate-sources with simulate, or extend-design-system with both.',
     );
   }
   return [...new Set(grants)];
@@ -415,7 +422,7 @@ export function pandamstyle(options = {}) {
         if (round?.ticket) await host.abortPrepared(round.ticket);
         if (round) round.ticket = null;
       }
-      // The host step of repair.apply. The file is pending before the queue is
+      // The host step of repair.apply and extend.apply. The file is pending before the queue is
       // free, so the first compilation after the write takes its revision. A
       // later watcher event then finds the bytes that this revision has.
       async function applySources(write) {
@@ -441,8 +448,13 @@ export function pandamstyle(options = {}) {
             () => request.settle('not-observed'),
             APPLY_SETTLE_MS,
           );
-          for (const file of request.files)
-            pendingFiles.add(path.resolve(root, file));
+          // The next compilation compares the bytes of the definition itself,
+          // which is a source too only when a source root holds it.
+          for (const file of request.files) {
+            const absolute = path.resolve(root, file);
+            if (absolute !== definitionFile || covered(absolute))
+              pendingFiles.add(absolute);
+          }
           for (const item of compilers) item.watching?.invalidate();
         });
         return request.files.length === 0 ? null : outcome;
@@ -539,6 +551,11 @@ export function pandamstyle(options = {}) {
             ...(api.context.action === 'dev' &&
             grants.includes('mutate-sources')
               ? { applySources }
+              : {}),
+            ...(api.context.action === 'dev' &&
+            definitionFile &&
+            grants.includes('extend-design-system')
+              ? { definitionFile }
               : {}),
           });
         } catch {
