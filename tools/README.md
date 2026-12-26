@@ -131,12 +131,42 @@ module export and starts every installed command without arguments, and requires
 the expected answer. A failed stage exits nonzero and
 leaves later stages marked `not-run`. SDK, CLI, MCP, host modes, static CSS,
 CSP, consumer migrations and final release qualification require their own
-evidence. Publication remains blocked.
+evidence. Publication remains blocked. The last stage is the
+[removal gate](#removal-gate).
 
 Run the archive mutation fixtures with
 `node --test tools/pms/__tests__/candidate-archives.test.mjs`. They pack built files, so
 run `yarn build` first. The `static` CI job runs these fixtures, not the command
 above.
+
+## Removal gate
+
+The removal gate (AG-13.3) compares the six packed archives with the
+[surface inventory](../docs/architecture/ag-13.1-surface-inventory.md#11-removal-gate-ag-133),
+in both directions. **AG-12 is blocked while it is open: the command then exits
+nonzero and names each surface.** It is a stage of the package qualification, not a
+separate one:
+
+- `node tools/pms/package-qualification.js --candidate-archives <output-dir>` is the
+  short way to run it.
+- `verify-pms.sh` runs it in the step `package-qualification`, so in the CI job
+  `pandamstyle-packages`, then judges the report again. A missing or open report
+  fails the step.
+
+It prints one line for each entry (decision, what observed it, result) and the
+digests of the archives, and writes `removal-gate.json` with the archives in
+`removal-gate-archives/`. `named-test` means that the gate found the test and did not
+run it. `node tools/pms/removal-gate.js <output-dir>/removal-gate.json` judges a report
+again on the same commit, from these archives: it refuses an archive that changed
+after the report.
+
+When you add a packed file, command, export, dependency or a call that writes a text,
+the gate names it: give it an entry with the evidence that an agent needs it, or do
+not ship it. A migration line that you reword changes in the inventory too.
+
+After `yarn build`, `node --test tools/pms/__tests__/removal-gate.test.mjs` puts one
+fault at a time into an archive and requires that the gate names it. The `static` CI
+job runs it.
 
 ## Qualification browser
 

@@ -30,6 +30,11 @@ const {
   overlayFiles,
   recordViteSurfaces,
 } = require('./packed-surface.js');
+const {
+  formatMatrix,
+  readInventory,
+  runRemovalGate,
+} = require('./removal-gate.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const CORE_DIR = path.join(REPO, 'packages/core');
@@ -803,6 +808,31 @@ function assertInstalledArchives(consumerDir, packages, graph) {
       ]),
     ),
   };
+}
+
+/** The removal gate (AG-13.3) on these archives. It throws while it is open. */
+function closeRemovalGate(
+  checked,
+  { consumerDir, packages, output, testedCommit },
+) {
+  const report = runRemovalGate({
+    packages: Object.fromEntries(
+      Object.entries(packages).map(([name, { first }]) => [name, first]),
+    ),
+    consumerDir,
+    output,
+    testedCommit,
+    checked,
+  });
+  for (const [name, { first }] of Object.entries(packages))
+    assert.equal(
+      report.archives[name].sha256,
+      first.archiveSha256,
+      `${name} archive changed during qualification`,
+    );
+  process.stdout.write(formatMatrix(report));
+  const { gate, blocks, archives, counts, inventory } = report;
+  return { gate, blocks, archives, counts, inventory };
 }
 
 // What each installed command answers when it runs without arguments.
@@ -2816,6 +2846,7 @@ async function runExternalConsumer(
   minimumNodePath,
   packages,
   commandLog,
+  closeGate,
 ) {
   externalFixtureFiles(consumerDir);
   const packageTarballs = Object.values(packages).map(
@@ -2882,6 +2913,12 @@ async function runExternalConsumer(
     'v22.12.0',
   );
   const dependencyGraph = assertNoRepositoryLeak(consumerDir, REPO);
+  const installedArchives = assertInstalledArchives(
+    consumerDir,
+    packages,
+    dependencyGraph,
+  );
+  const removalGate = closeGate();
 
   const cli = runCliMatrix(consumerDir, minimumNodePathInstalled);
   const runtimeMatrix = nodeRuntimeMatrix(
@@ -3035,6 +3072,8 @@ async function runExternalConsumer(
       productionDependencyGraph: dependencyGraph,
     },
     realpaths: dependencyGraph.installedPandamStyleRealpaths,
+    installedArchives,
+    removalGate,
     cli,
     runtimeMatrix,
     experimentalCompatibility,
@@ -3195,6 +3234,7 @@ async function qualifyCandidateArchives(
   consumerDir,
   output,
 ) {
+  const surfaceInventory = readInventory();
   const names = Object.keys(EXPECTED);
   const packages = {};
   const core = '@pandamstyle/core';
@@ -3203,6 +3243,7 @@ async function qualifyCandidateArchives(
     coreRuntimeImports: { status: 'not-run' },
     installedClosure: { status: 'not-run' },
     entryPoints: { status: 'not-run' },
+    removalGate: { status: 'not-run' },
   };
   report.notRun = [
     'SDK, CLI and MCP behavior',
@@ -3295,6 +3336,14 @@ async function qualifyCandidateArchives(
         ),
       ),
     );
+    await check('removalGate', () =>
+      closeRemovalGate(surfaceInventory, {
+        consumerDir,
+        packages,
+        output,
+        testedCommit: report.testedCommit,
+      }),
+    );
   });
 }
 
@@ -3352,8 +3401,7 @@ async function main() {
       report.closure = 'open';
       report.publication = 'blocked';
       report.openInputs = [
-        'Remaining removals and replacements in #32',
-        'Complete inventory coverage, including unresolved decisions and migration',
+        'Complete inventory coverage on the six archives: tools/pms/removal-gate.js',
         'Final release-candidate tarballs and qualification against their exact hashes',
       ];
       report.workspaceDirty = Boolean(
@@ -3381,6 +3429,7 @@ async function main() {
       );
       return;
     }
+    const surfaceInventory = readInventory();
     buildCompiler(commandLog);
 
     const packages = {};
@@ -3487,6 +3536,13 @@ async function main() {
           path.join(consumerDir, 'node_modules/node/bin/node'),
           packages,
           commandLog,
+          () =>
+            closeRemovalGate(surfaceInventory, {
+              consumerDir,
+              packages,
+              output,
+              testedCommit,
+            }),
         );
       },
     );

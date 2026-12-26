@@ -49,14 +49,6 @@ test('records only the probed inventory surfaces and preserves every open row', 
     status: 'unverified',
     decision: 'replace',
   });
-  expect(
-    rows
-      .filter(({ decision }) => decision === 'in-flight')
-      .every(
-        ({ status, reason }) =>
-          status === 'unverified' && reason === 'Inventory decision pending',
-      ),
-  ).toBe(true);
 });
 
 test('distinguishes a stale copied overlay from the unresolved server event', () => {

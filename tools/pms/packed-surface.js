@@ -33,7 +33,9 @@ function inventoryRows(inventory) {
       `invalid or duplicate inventory ID: ${entry?.id}`,
     );
     assert(
-      ['retain', 'remove', 'replace', 'in-flight'].includes(entry.decision),
+      ['retain', 'remove', 'replace', 'not-applicable'].includes(
+        entry.decision,
+      ),
       `unknown inventory decision: ${entry.id}`,
     );
     rows.set(entry.id, {
@@ -41,10 +43,7 @@ function inventoryRows(inventory) {
       decision: entry.decision,
       sourceLocation: entry.location,
       status: 'unverified',
-      reason:
-        entry.decision === 'in-flight'
-          ? 'Inventory decision pending'
-          : 'No observation in this slice',
+      reason: 'No observation in this slice',
     });
   }
   const removed = inventory.entries.find(({ id }) => id === OVERLAY);
