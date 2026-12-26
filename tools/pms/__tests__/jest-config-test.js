@@ -273,6 +273,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
         // AG-02.5 machine CLI process contract.
         'packages/compiler/__tests__/pandamstyle/agent-cli-test.js',
+        // AG-02.6 MCP server and the conformance table of the three surfaces.
+        'packages/compiler/__tests__/pandamstyle/agent-mcp-test.js',
         // AG-09.2 application check evidence and collection.
         'packages/compiler/__tests__/pandamstyle/agent-evidence-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-checks-test.js',

@@ -2,7 +2,7 @@ apiVersion: agentdoc.dev/v1
 kind: Component
 metadata:
   name: agent
-  description: Machine-only CLI and local MCP discovery for the compiler agent protocol.
+  description: Machine-only CLI and stdio MCP server for the compiler agent protocol.
 spec:
   type: cli
   system: pandamstyle
@@ -20,14 +20,14 @@ spec:
       source:
         path: docs/agent-install.md
         section: machine-workflow-for-a-declared-vite-build
-        sha256: 5bf1fb661025c46b37f0ade15066b16cf97f009a3f9d32742d65323b4ced5f0e
+        sha256: 2bb0e1d4fad5dd8b51cbd5ffef46bea9b26c9dfe349fd701afa3eaa4dcaaa78e
     - id: compiler-coverage-audit-plan
       key: requirement.compiler-coverage-audit-plan
       value: implemented
       source:
         path: docs/architecture/ag-11.1-audit-plan.md
         section: plan-and-dispatch-a-coverage-audit
-        sha256: 80d5444c01272a7afdcbb1f300c8f7132f3c405e90644ac116af3a39b917d7e8
+        sha256: b034d8884851a63cf46f76b7c0f6b01838ea10dbcfaf7eac3b2b80301c0b2904
     - id: compiler-api-agent-cli-exit-status
       key: requirement.compiler-api-agent-cli-exit-status
       value: implemented
@@ -35,6 +35,13 @@ spec:
         path: docs/reference/compiler-api.md
         section: agent-cli-exit-status
         sha256: 97e2cabcce85af108aca7c4b156f5377a94e573201a15c9db6e3372b42c5d75b
+    - id: compiler-api-agent-mcp-server
+      key: requirement.compiler-api-agent-mcp-server
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: agent-mcp-server
+        sha256: e7c8fb669ad3e3f2d06c19380aabccfc170095b461e0a690c8b9c6fd4a90cd01
   context:
     docs:
       - packages/agent/README.md

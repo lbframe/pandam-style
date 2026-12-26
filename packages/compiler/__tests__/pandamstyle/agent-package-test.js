@@ -698,7 +698,7 @@ test('the agent transport source gate rejects extra launchers, writers and forbi
     mutate({
       [launcher]:
         sources[launcher] +
-        "\nspawn(process.execPath, [fileURLToPath(new URL('./stage.js', import.meta.url)), ...args], { stdio: ['inherit', 'ignore', 'ignore', 'ipc'] });",
+        "\nspawn(process.execPath, [fileURLToPath(new URL('./stage.js', import.meta.url)), ...args], { stdio: [io.stdin === false ? 'ignore' : 'inherit', 'ignore', 'ignore', 'ipc'] });",
     }),
   ).toThrow(/one stage spawn/);
   expect(
@@ -778,6 +778,27 @@ test('the agent transport source gate rejects extra launchers, writers and forbi
   expect(
     mutate({ 'src/other.js': 'export const text = "console.log node:fs";' }),
   ).not.toThrow();
+  for (const [file, before, after, error] of [
+    [launcher, "=== false ? 'ignore'", "=== false ? 'inherit'", /stage stdio/],
+    ['src/mcp/launch.js', "'--', operation", 'operation', /option terminator/],
+    [
+      'bin/pandamstyle-agent-mcp.js',
+      'process.argv.slice(2)',
+      'process.argv.slice(3)',
+      /original argv/,
+    ],
+    [
+      'bin/pandamstyle-agent-mcp.js',
+      'let records = 0;',
+      'let records = 0; process.stdin.read(1);',
+      /stdin outside the MCP transport/,
+    ],
+    ['lib/mcp-sdk.js', /^/, "import 'node:http';", /unexpected import/],
+  ]) {
+    const changed = sources[file].replace(before, after);
+    expect(changed).not.toBe(sources[file]);
+    expect(mutate({ [file]: changed })).toThrow(error);
+  }
 });
 
 function assertRuntimeGraph(root) {
@@ -945,12 +966,20 @@ testOnLinux(
       expect(agentPack.files.map(({ path }) => path).sort()).toEqual([
         'LICENSE',
         'README.md',
+        'bin/pandamstyle-agent-mcp.js',
         'bin/pandamstyle-agent.js',
+        'bin/streams.js',
+        'lib/mcp-sdk.LICENSES.txt',
+        'lib/mcp-sdk.js',
         'lib/transport-fallback.js',
         'package.json',
         'reference/operations.json',
         'src/cli.js',
         'src/invocation.js',
+        'src/mcp/call.js',
+        'src/mcp/discovery.js',
+        'src/mcp/launch.js',
+        'src/mcp/server.js',
         'src/run.js',
         'src/stage.js',
       ]);
@@ -1008,6 +1037,16 @@ testOnLinux(
           cwd: root,
           timeout: 45000,
         },
+      );
+      // The archive resolves nothing but the compiler: the MCP SDK is in it.
+      execFileSync(
+        process.execPath,
+        [
+          path.join(REPO, 'tools/pms/mcp-packed-call.mjs'),
+          path.join(tooling, 'bin/pandamstyle-agent-mcp.js'),
+          path.join(root, 'valid'),
+        ],
+        { cwd: root, timeout: 30000 },
       );
       const consumers = await runConsumers(base, root);
 

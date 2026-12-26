@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Agent (AG-02.6, #18): the new bin `pandamstyle-agent-mcp` serves the registry
+  operations as MCP tools over stdio. Its launch options fix the project, the
+  owner mode and the grants; the default is `consult` on an attached owner. The
+  package bundles the MCP SDK and installs no third-party dependency.
 - Compiler (AG-07.2, #24): `repair.propose` offers local edits for named
   diagnostics, or a closed reason and next steps. It covers invalid literal
   variant values in a recipe call assigned to a top-level `const` or `let`.

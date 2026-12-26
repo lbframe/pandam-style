@@ -11,7 +11,7 @@ the agent tooling boundary.
 | `@pandamstyle/vite`     | Vite integration with the compiler service                                              | Vite configuration/build process    |
 | `@pandamstyle/next`     | Next.js integration with explicit webpack or Turbopack modes                            | Next.js configuration/build process |
 | `@pandamstyle/rsbuild`  | Rsbuild integration with the compiler service                                           | Rsbuild configuration/build process |
-| `@pandamstyle/agent`    | Machine-only agent CLI                                                                  | Node.js tooling process             |
+| `@pandamstyle/agent`    | Machine-only agent CLI and stdio MCP server                                             | Node.js tooling process             |
 
 Exact host versions and qualified commands are recorded in the
 [installation contract](../agent-install.md). Package peer ranges describe
