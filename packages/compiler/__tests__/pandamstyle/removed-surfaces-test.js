@@ -249,6 +249,32 @@ test('a compile() refusal locates its diagnostics in fields, not in a label', as
   }
 });
 
+test.each([
+  [
+    'bug',
+    [
+      'versions',
+      'host',
+      'operation',
+      'result',
+      'revision',
+      'expected',
+      'reproduction',
+    ],
+  ],
+  ['feature', ['workflow', 'operation', 'evidence', 'behavior']],
+])('the %s form asks for the fields of a machine report', (name, ids) => {
+  const form = fs.readFileSync(
+    path.join(REPO, '.github/ISSUE_TEMPLATE', `${name}.yml`),
+    'utf8',
+  );
+  expect([...form.matchAll(/^ {4}id: (\w+)$/gm)].map(([, id]) => id)).toEqual(
+    ids,
+  );
+  expect(form.match(/required: true/g)).toHaveLength(ids.length);
+  expect(form).not.toMatch(/screenshot/i);
+});
+
 test('the diagnostic text of an error has no renderer of its own', () => {
   expect(compiler.formatDiagnostic).toBeUndefined();
 });
