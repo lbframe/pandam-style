@@ -291,13 +291,11 @@ export function pandamstyle(options = {}) {
   const cssRevisionIndex = new Map();
   let operationTail = Promise.resolve();
   let buildError = null;
-  let firstTransformMs = null;
   const transformedArtifacts = new Map();
   // The files that repair.apply wrote, each with the owner's comparison.
   const appliedSources = new Map();
   // The bytes of the definition that extend.apply wrote.
   let appliedDefinition = null;
-  let configuredAt = performance.now();
 
   function enqueue(operation) {
     const record = owner;
@@ -323,16 +321,6 @@ export function pandamstyle(options = {}) {
     const clientHot = server?.environments?.client?.hot;
     if (clientHot == null) return;
     clientHot.send({ type: 'full-reload' });
-  }
-
-  function publishDiagnostics(result) {
-    emitCustom('pandamstyle:diagnostics', result);
-  }
-
-  async function publishDiagnosticsForRevision(result) {
-    const diagnostics = await owner.session.agentResult(result.revision);
-    publishDiagnostics(diagnostics ?? result);
-    return diagnostics ?? result;
   }
 
   function revisionUrl(target) {
@@ -411,15 +399,8 @@ export function pandamstyle(options = {}) {
     return cssArtifact;
   }
 
-  function sendRevisionObservation(observation) {
-    emitCustom('pandamstyle:revision', observation);
-  }
-
-  async function processMutation(transaction, optionsForUpdate = {}) {
-    const started = performance.now();
-    const before = await currentState();
-    const beforeRevision = before.revision;
-    const beforeGeneration = before.generation?.generationId ?? null;
+  async function processMutation(transaction) {
+    const { revision: beforeRevision } = await currentState();
     const accepted = await owner.session.applyChanges({
       baseRevision: beforeRevision,
       mode: 'watcher',
@@ -437,43 +418,13 @@ export function pandamstyle(options = {}) {
     revision = accepted.revision;
     generatedArtifacts = null;
 
-    const validationStarted = performance.now();
     const result = await owner.session.validate(accepted.revision);
-    const hostValidationMs = performance.now() - validationStarted;
     if (!result.ok) {
       invalidateFiles([...transformedArtifacts.keys()]);
-      await publishDiagnosticsForRevision(result);
-      const current = await owner.session.current();
-      sendRevisionObservation({
-        revisionBefore: beforeRevision,
-        revisionAfter: result.revision,
-        generationBefore: beforeGeneration,
-        generationAfter: current.generation?.generationId ?? null,
-        hostQueueWaitMs: Math.max(0, validationStarted - started),
-        hostValidationMs,
-        projectDiagnosticsMs:
-          result.milestones?.agent_edit_to_diagnostics_ms ??
-          result.milestones?.diagnosticsReadyMs ??
-          null,
-        counters: result.counters ?? accepted.counters ?? {},
-        fullFallback: result.fullFallback === true,
-        fullFallbackReason:
-          result.fullFallbackReason ?? accepted.fullFallbackReason ?? null,
-        mutation: {
-          changed: transaction.changed ?? [],
-          added: transaction.added ?? [],
-          removed: transaction.removed ?? [],
-          renamed: transaction.renamed ?? [],
-        },
-        invalidatedModules: optionsForUpdate.invalidatedModules ?? [],
-        outcome: 'diagnostic',
-      });
       return { result, ok: false, revision: result.revision };
     }
 
-    const compileStarted = performance.now();
     const receipt = await owner.session.compile(result.revision);
-    const hostCompileMs = performance.now() - compileStarted;
     const changedModules = [];
     for (const [file, previous] of transformedArtifacts) {
       try {
@@ -501,35 +452,6 @@ export function pandamstyle(options = {}) {
       }
     }
     await publishCssForRevision(result.revision);
-    await publishDiagnosticsForRevision(result);
-    const current = await owner.session.current();
-    const serviceDiagnosticsMs =
-      result.milestones?.agent_edit_to_diagnostics_ms ??
-      result.milestones?.diagnosticsReadyMs ??
-      null;
-    sendRevisionObservation({
-      revisionBefore: beforeRevision,
-      revisionAfter: result.revision,
-      generationBefore: beforeGeneration,
-      generationAfter: current.generation?.generationId ?? receipt.generationId,
-      hostQueueWaitMs: Math.max(0, validationStarted - started),
-      hostValidationMs,
-      hostCompileMs,
-      projectDiagnosticsMs: serviceDiagnosticsMs,
-      hostCssSettledMs: performance.now() - started,
-      counters: result.counters ?? accepted.counters ?? {},
-      fullFallback: result.fullFallback === true,
-      fullFallbackReason:
-        result.fullFallbackReason ?? accepted.fullFallbackReason ?? null,
-      mutation: {
-        changed: transaction.changed ?? [],
-        added: transaction.added ?? [],
-        removed: transaction.removed ?? [],
-        renamed: transaction.renamed ?? [],
-      },
-      invalidatedModules: optionsForUpdate.invalidatedModules ?? [],
-      outcome: optionsForUpdate.outcome ?? 'hmr',
-    });
     return {
       result,
       ok: true,
@@ -578,21 +500,18 @@ export function pandamstyle(options = {}) {
       const extended = files.some(isDefinition);
       let outcome;
       try {
-        outcome = await processMutation(
-          {
-            // The definition is a source too only when a source root holds it.
-            changed: files.filter(
-              (file) =>
-                !isDefinition(file) ||
-                rootPaths.some((entry) => within(entry, definitionPath)),
-            ),
-            added: [],
-            removed: [],
-            renamed: [],
-            ...(extended ? { definition: await editedDefinition() } : {}),
-          },
-          { outcome: 'full-reload' },
-        );
+        outcome = await processMutation({
+          // The definition is a source too only when a source root holds it.
+          changed: files.filter(
+            (file) =>
+              !isDefinition(file) ||
+              rootPaths.some((entry) => within(entry, definitionPath)),
+          ),
+          added: [],
+          removed: [],
+          renamed: [],
+          ...(extended ? { definition: await editedDefinition() } : {}),
+        });
       } catch (error) {
         // A fault can quote a source, so the log names it and no more. The
         // watcher event of the write is not skipped: it takes the file again.
@@ -620,7 +539,6 @@ export function pandamstyle(options = {}) {
     const result = await owner.session.validate(current.revision);
     revision = result.revision;
     if (!result.ok) {
-      await publishDiagnosticsForRevision(result);
       throw diagnosticsError(result);
     }
     return result;
@@ -664,7 +582,6 @@ export function pandamstyle(options = {}) {
           fileRelative,
         );
       }
-      const mutationStarted = performance.now();
       const mutation = await owner.session.applyChanges({
         baseRevision: current.revision,
         mode: 'watcher',
@@ -676,41 +593,12 @@ export function pandamstyle(options = {}) {
       });
       revision = mutation.revision;
       generatedArtifacts = null;
-      const validationStarted = performance.now();
       const result = await owner.session.validate(mutation.revision);
-      const hostValidationMs = performance.now() - validationStarted;
       if (!result.ok) {
-        await publishDiagnosticsForRevision(result);
         throw diagnosticsError(result);
       }
-      const compileStarted = performance.now();
-      const receipt = await owner.session.compile(result.revision);
-      const hostCompileMs = performance.now() - compileStarted;
+      await owner.session.compile(result.revision);
       await publishCssForRevision(result.revision);
-      await publishDiagnosticsForRevision(result);
-      const currentGeneration = await owner.session.current();
-      const hostCssSettledMs = performance.now() - mutationStarted;
-      sendRevisionObservation({
-        revisionBefore: current.revision,
-        revisionAfter: result.revision,
-        generationBefore: current.generation?.generationId ?? null,
-        generationAfter:
-          currentGeneration.generation?.generationId ?? receipt.generationId,
-        hostQueueWaitMs: Math.max(0, validationStarted - mutationStarted),
-        hostValidationMs,
-        hostCompileMs,
-        projectDiagnosticsMs:
-          result.milestones?.agent_edit_to_diagnostics_ms ??
-          result.milestones?.diagnosticsReadyMs ??
-          null,
-        hostCssSettledMs,
-        counters: result.counters ?? mutation.counters ?? {},
-        fullFallback: result.fullFallback === true,
-        fullFallbackReason:
-          result.fullFallbackReason ?? mutation.fullFallbackReason ?? null,
-        invalidatedModules: [file],
-        outcome: 'full-reload',
-      });
       emitReload();
     }
     throw adapterError(
@@ -772,15 +660,12 @@ export function pandamstyle(options = {}) {
         pairedRemoved.add(oldFiles[0]);
         pairedAdded.add(newFiles[0]);
       }
-      return processMutation(
-        {
-          changed: [],
-          added: added.filter((file) => !pairedAdded.has(file)),
-          removed: removed.filter((file) => !pairedRemoved.has(file)),
-          renamed,
-        },
-        { outcome: 'full-reload' },
-      );
+      return processMutation({
+        changed: [],
+        added: added.filter((file) => !pairedAdded.has(file)),
+        removed: removed.filter((file) => !pairedRemoved.has(file)),
+        renamed,
+      });
     });
     if (outcome?.ok) {
       invalidateFiles(outcome.changedModules);
@@ -856,25 +741,19 @@ export function pandamstyle(options = {}) {
     }, 300);
   }
 
-  async function applyDefinitionChange(ctx) {
+  async function applyDefinitionChange() {
     const definition = await loadDefinition(
       userOptions.definition,
       root,
       server,
     );
-    const outcome = await processMutation(
-      {
-        changed: [],
-        added: [],
-        removed: [],
-        renamed: [],
-        definition,
-      },
-      {
-        outcome: 'full-reload',
-        invalidatedModules: ctx.modules.map((module) => module.id),
-      },
-    );
+    const outcome = await processMutation({
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+      definition,
+    });
     if (outcome.ok) {
       // A design-system revision changes the compiler-owned runtime module and
       // possibly a small set of transformed sources. Invalidating the whole
@@ -1025,7 +904,6 @@ export function pandamstyle(options = {}) {
         revision = null;
         server = null;
         buildError = null;
-        firstTransformMs = null;
         closedSharedBuildEnvironments.clear();
         record.state = 'closed';
         if (owner === record) owner = null;
@@ -1139,7 +1017,6 @@ export function pandamstyle(options = {}) {
         const validation = await validateCurrent();
         await record.session.compile(validation.revision);
         await publishCssForRevision(validation.revision);
-        await publishDiagnosticsForRevision(validation);
       });
       await record.devStart;
     }
@@ -1190,8 +1067,7 @@ export function pandamstyle(options = {}) {
     const file = canonicalFile(path.resolve(ctx.file));
     if (definitionPath != null && file === definitionPath) {
       await enqueue(async () => {
-        if (!(await definitionAlreadyApplied()))
-          await applyDefinitionChange(ctx);
+        if (!(await definitionAlreadyApplied())) await applyDefinitionChange();
       });
       return [];
     }
@@ -1212,23 +1088,16 @@ export function pandamstyle(options = {}) {
       filesystemSource === source
         ? undefined
         : [{ file: fileRelative, source }];
-    const invalidatedModules = ctx.modules.map((module) => module.id);
     const outcome = await enqueue(async () =>
       sourceOverlays === undefined && (await alreadyApplied(fileRelative))
         ? null
-        : processMutation(
-            {
-              changed: [fileRelative],
-              added: [],
-              removed: [],
-              renamed: [],
-              sourceOverlays,
-            },
-            {
-              invalidatedModules,
-              outcome: invalidatedModules.length > 0 ? 'hmr' : 'full-reload',
-            },
-          ),
+        : processMutation({
+            changed: [fileRelative],
+            added: [],
+            removed: [],
+            renamed: [],
+            sourceOverlays,
+          }),
     );
     // repair.apply invalidated its modules and reloaded the page.
     if (outcome == null) return [];
@@ -1295,7 +1164,6 @@ export function pandamstyle(options = {}) {
       if (owner != null && owner.state !== 'pending') throw sessionClosed();
       if (owner != null) await closeProject();
       config = resolvedConfig;
-      configuredAt = performance.now();
       sharedPluginBuild =
         resolvedConfig.command === 'build' &&
         resolvedConfig.builder?.sharedPlugins === true;
@@ -1499,7 +1367,6 @@ export function pandamstyle(options = {}) {
       if (!isSourceId(file)) return null;
       await readyForRequest();
       const fileRelative = path.relative(root, file).split(path.sep).join('/');
-      const transformStarted = performance.now();
       return enqueue(async () => {
         let artifact;
         try {
@@ -1526,22 +1393,6 @@ export function pandamstyle(options = {}) {
             { file: fileRelative },
             fileRelative,
           );
-        }
-        if (firstTransformMs == null) {
-          firstTransformMs = performance.now() - transformStarted;
-          emitCustom('pandamstyle:performance', {
-            metric: 'first-transform',
-            hostMs: firstTransformMs,
-            revision: artifact.revision,
-            file: fileRelative,
-          });
-        }
-        if (config.command === 'serve') {
-          emitCustom('pandamstyle:transform', {
-            file: fileRelative,
-            revision: artifact.revision,
-            sourceDigest: artifact.sourceDigest,
-          });
         }
         return {
           code: artifact.javascript,
@@ -1587,12 +1438,10 @@ export function pandamstyle(options = {}) {
             });
             const result = await owner.session.validate(accepted.revision);
             if (!result.ok) {
-              await publishDiagnosticsForRevision(result);
               return;
             }
             await owner.session.compile(result.revision);
             await publishCssForRevision(result.revision);
-            await publishDiagnosticsForRevision(result);
             invalidateProjectModules();
             emitReload();
           }),
@@ -1605,15 +1454,6 @@ export function pandamstyle(options = {}) {
       devServer.watcher.on('add', onAdd);
       devServer.watcher.on('unlink', onUnlink);
       devServer.watcher.on('error', onWatcherError);
-      const onListening = () => {
-        emitCustom('pandamstyle:performance', {
-          metric: 'cold-dev-server-ready',
-          hostMs: performance.now() - configuredAt,
-          revision,
-        });
-      };
-      devServer.httpServer?.once('listening', onListening);
-
       const middleware = (request, response, next) => {
         const requestUrl = new URL(
           request.url ?? '/',
@@ -1675,7 +1515,6 @@ export function pandamstyle(options = {}) {
       devServer.middlewares.use(middleware);
 
       record.closeWatcher = () => {
-        devServer.httpServer?.off('listening', onListening);
         devServer.watcher.off('add', onAdd);
         devServer.watcher.off('unlink', onUnlink);
         devServer.watcher.off('error', onWatcherError);
@@ -1737,7 +1576,6 @@ export function pandamstyle(options = {}) {
       const current = await currentState();
       const validation = await owner.session.validate(current.revision);
       if (!validation.ok) {
-        await publishDiagnosticsForRevision(validation);
         throw diagnosticsError(validation);
       }
       revision = validation.revision;
