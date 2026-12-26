@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+- **Breaking**, Compiler (AG-13.2, #32): the command `pms-build` is removed, without
+  an alias. `@pandamstyle/compiler` ships no executable. `pandamstyle-agent check`
+  gives the diagnostics and `pandamstyle-agent publish` writes the same files. Both
+  need Linux for a project without a host; on another system, call
+  `createProjectSession`. `docs/reference/agent-cli.md` has the table of each case.
 - Agent and compiler (AG-13.2, #32): `publish` builds a project without a host. One
   call of `pandamstyle-agent`, of the SDK or of the MCP server with a standalone
-  owner and the grant `publish` writes the generation that `pms-build` writes, byte
+  owner and the grant `publish` writes the generation that `pms-build` wrote, byte
   for byte, and returns its receipt. The caller asks for the grant with
   `--grant publish`. An invalid project, a stale revision, an output that another
   process holds and a failed write (`publication-failed`) are coded refusals and
@@ -12,7 +17,7 @@
   answers `unsupported-capability: host-session`. `startOwnerBridge` no longer
   accepts `publish` in `grants`: no operation used it. The planned input
   `candidateDigest` is gone. `docs/reference/agent-cli.md` has the table that
-  replaces `pms-build`, which stays for now.
+  replaces `pms-build`.
 - Breaking, Vite (AG-13.2, #32): the development server no longer sends
   `pandamstyle:diagnostics`, `pandamstyle:revision`, `pandamstyle:transform` and
   `pandamstyle:performance` to the page. An agent reads `session.status` and
@@ -20,8 +25,7 @@
 - Breaking, Next (AG-13.2, #32): `withPandamStyle` refuses `onDiagnostics` with
   `PMS_UNSUPPORTED_FEATURE`. `check` on the attached owner gives the same result.
   `onEvent` stays.
-- Breaking, Compiler (AG-13.2, #32): `formatDiagnostic` is no longer exported, and
-  `pms-build` prints its `PMS_JSON:` document without text lines before it. Read
+- Breaking, Compiler (AG-13.2, #32): `formatDiagnostic` is no longer exported. Read
   the fields of the diagnostics.
 - Breaking, Compiler (AG-13.2, #32): `engineOptions` is a closed list. `debug`,
   `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`,
