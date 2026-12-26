@@ -32,6 +32,7 @@ import {
 } from '../protocol/envelope.js';
 import { compileSchema, maxJsonBytes } from './schema.js';
 import {
+  HOST_FAILURE_REASONS,
   AGENT_PAGE,
   AUDIT_ARTIFACT,
   AUDIT_ARTIFACT_EVIDENCE,
@@ -976,7 +977,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      'Reports four independent facts of the bound session: its owner, the last checked candidate, the last published generation with the revision that published it, and the current revision with its validity. A binding whose bootstrap failed returns that failure, as every operation does.',
+      'Reports independent facts of the bound session: its owner, the last checked candidate, the last published generation with the revision that published it, the current revision with its validity, and `hostFailure`, a watcher refresh that its development host lost. A binding whose bootstrap failed returns that failure, as every operation does.',
     requires: { grant: 'consult', binding: 'session', revision: 'none' },
     effects: [{ kind: 'reads-registry' }],
     input: obj({}, []),
@@ -994,6 +995,14 @@ const ENTRIES = [
           candidateId: nullable(candidateId),
           revision: REVISION_OUTPUT,
           verdict: obj({ ok: bool, complete: bool }),
+        }),
+      ),
+      hostFailure: nullable(
+        obj({
+          code: str(BOUNDS.code),
+          rule: str(64),
+          reason: enumOf(HOST_FAILURE_REASONS),
+          causeCode: nullable(str(BOUNDS.code)),
         }),
       ),
     }),

@@ -126,7 +126,12 @@ import {
   manifestDocumentOf,
   repairDomainOf,
 } from '../../design-system/registry/snapshot';
-import { PmsError, Codes, diagnostic } from '../../protocol/diagnostics';
+import {
+  PmsError,
+  Codes,
+  configRefusal,
+  diagnostic,
+} from '../../protocol/diagnostics';
 import {
   BUILD_REPORT_KIND,
   BUILD_REPORT_SCHEMA_VERSION,
@@ -363,8 +368,11 @@ const AUDIT_POLICIES = Object.freeze(['reference', 'inline']);
 function resolveAuditPolicy(name) {
   if (name == null) return 'reference';
   if (typeof name === 'string' && AUDIT_POLICIES.includes(name)) return name;
-  throw new Error(
-    `pandamstyle: unknown auditPolicy ${JSON.stringify(name)}; expected one of ${AUDIT_POLICIES.join(', ')}.`,
+  throw configRefusal(
+    'auditPolicy',
+    'unknown-value',
+    `unknown auditPolicy; expected one of ${AUDIT_POLICIES.join(', ')}.`,
+    { admitted: [...AUDIT_POLICIES] },
   );
 }
 
@@ -399,8 +407,11 @@ function resolvePublishVariant(name) {
     const trimmed = name.trim();
     if (trimmed === '') return 'session_full_publish';
     if (!PUBLISH_VARIANTS.includes(trimmed)) {
-      throw new Error(
-        `pandamstyle: unknown publishVariant ${JSON.stringify(name)}; expected one of ${PUBLISH_VARIANTS.join(', ')}.`,
+      throw configRefusal(
+        'publishVariant',
+        'unknown-value',
+        `unknown publishVariant; expected one of ${PUBLISH_VARIANTS.join(', ')}.`,
+        { admitted: [...PUBLISH_VARIANTS] },
       );
     }
     return trimmed;
@@ -416,13 +427,25 @@ function resolvePublishVariant(name) {
         : 'session_incremental_publish';
     }
     if (incrementalCss) {
-      throw new Error(
-        'pandamstyle: incrementalCss requires incrementalPublish; incremental CSS without incremental publication has nothing to be incremental about.',
+      throw configRefusal(
+        'publishVariant',
+        'incompatible-values',
+        'incrementalCss requires incrementalPublish; incremental CSS without incremental publication has nothing to be incremental about.',
       );
     }
     return 'session_full_publish';
   }
-  throw new Error('pandamstyle: publishVariant must be a string or an object.');
+  throw configRefusal(
+    'publishVariant',
+    'malformed',
+    'publishVariant must be a string or an object.',
+  );
+}
+
+/** Refuses a policy that no session has, before a revision opens. */
+export function checkSessionPolicies(input) {
+  resolveAuditPolicy(input.auditPolicy);
+  resolvePublishVariant(input.publishVariant);
 }
 
 const publishesDelta = (variant) => variant !== 'session_full_publish';

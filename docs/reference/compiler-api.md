@@ -65,7 +65,7 @@ finishes the request.
 `session.status` returns `owner`, `validity` of the current revision,
 `generationId` with the `publishedRevision` that published it, and the last
 checked `candidate`. After a restart, `publishedRevision` is of the earlier
-session.
+session. `hostFailure` is `null`, or a [refresh that Vite lost](#vite-owner-bridge).
 
 What an owner retains for clients, by default:
 
@@ -192,6 +192,33 @@ The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
 agents use the authenticated bridge to the supervisor's Project Service session.
 Strict publication requires Next's public completion and successful exit.
 
+### Failures of `pandamstyle-next`
+
+A failure of the command is one JSON record, apart from the output of Next. Name
+its file with `--record-file=<path>`: Next never writes there. The path is in the
+project, and it is absent or holds an earlier record, which the command removes
+before it starts. Any other file, a link, a directory and a path outside the
+project are refused with status 40 and stay as they are. Without the option, or
+when the file cannot be written, the record is one line on stderr. The command writes that line
+before Next starts or after Next has closed.
+
+```json form
+{"schemaVersion":1,"kind":"pandamstyle-next-failure","command":"build","stage":"bootstrap","exitCode":41,"code":"PMS_UNSUPPORTED_FEATURE","diagnostics":[{"code":"PMS_UNSUPPORTED_FEATURE","rule":"next.host-contract","context":{"option":"output"}}]}
+```
+
+The example shows some fields of each diagnostic. `context` names the option or
+the package at fault. Paths of the project are relative to it.
+
+| Status | `stage` | Meaning |
+| --- | --- | --- |
+| 40 | `arguments` | The command does not support these arguments |
+| 41 | `bootstrap` | Next is missing or not qualified, the command could not start, or the Next configuration was refused |
+| 42 | `publication` | Next succeeded, and its build was not published |
+| 43 | `cleanup` | The command could not release its resources |
+| 0 | `cleanup` | As above, after a completed publication, which stays valid |
+
+Any other status is the one of Next, and has no record.
+
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.
@@ -210,6 +237,17 @@ checked repair: see [applying a repair](#applying-a-repair). They accept
 `run-checks` too: see [running a declared check](#running-a-declared-check). A build of the same
 configuration serves `consult` and `materialize-audit` only, and refuses the
 rest with `denied-access: missing-grant`. The Next adapters accept none of them.
+
+When the development server of Vite fails to take a saved, added or removed file,
+or to publish it, `session.status` gives a `hostFailure`: `code`
+`PMS_WATCHER_UNAVAILABLE`, `reason` `refresh-failed`, and `causeCode`, the code of
+the cause or `null`. The revision and its validity are then the ones of the last
+files taken. A definition that does not load is such a failure. An invalid page is
+not: read its diagnostics. Correct the cause and save the file again: the field is
+`null` after a refresh that leaves no file behind.
+
+The reason `resync-failed` follows an error of the watcher itself. Events may be
+lost: the field stays until a complete resync, so restart the server.
 
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
@@ -383,6 +421,44 @@ required `incompatible` or `unknown` capability is an error and the revision
 does not publish. In both modes the build report records each profile as
 `passing` or `failing`. A design-system `enhancements` policy turns a covered
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning.
+
+### Expected errors of the SDK
+
+A method of the SDK rejects an expected failure with a `PmsError`. Read
+`error.diagnostics`: the first entry has the `code`, the `rule` and a `context` with
+a closed `reason`. Do not test the class of an error from another entry point, or
+its message.
+
+| Code | Rule | `context` |
+| --- | --- | --- |
+| `PMS_INVALID_CONFIG` | `sdk.configuration` | `field`, and `index` or `admitted`. Reasons: `malformed`, `path-out-of-bounds`, `identity-change`, `unknown-value`, `incompatible-values` |
+| `PMS_INVALID_REQUEST` | `sdk.request` | `operation`, `field`, and `index` or `admitted`. Reasons: `malformed`, `path-out-of-bounds`, `path-not-listed`, `duplicate-path`, `unknown-value` |
+| `PMS_INVALID_OUTPUT` | `publication.output` | Reasons: `invalid-journal`, `not-a-directory`, `artifact-replaces-directory`, `staged-output-changed`, and `filesystem` with `filesystemCode` |
+
+The refused value is never repeated, because it can be a path. A refused
+`applyChanges()` opens no revision, so the caller keeps the one it has.
+After a failed `initialize()`, the session is closed and every later call rejects
+with the diagnostics of that failure.
+
+An error without `diagnostics` is a fault of the compiler or of the host.
+
+#### Migration from alpha 1
+
+- `createProjectSession`, `createHostBridge`, `applyChanges`, `readArtifact`,
+  `readAcceptedArtifact` and `pinAcceptedSnapshot` threw a `TypeError` for a wrong
+  argument. They now throw a `PmsError` with one of the codes above. Replace
+  `instanceof TypeError` with a test of `error.diagnostics?.[0].code`.
+- An unknown `auditPolicy`, a damaged publication journal and an unusable output
+  directory were plain or system errors. They now have a code. The `code` of the
+  system error is `context.filesystemCode`.
+- After a failed `initialize()`, later calls no longer answer `PMS_SESSION_CLOSED`.
+- An agent that opens a session on an unusable output gets
+  `constraint-violation: validation-errors` with `PMS_INVALID_OUTPUT`, in place of
+  `internal-error: unclassified`. A `config-invalid` refusal of the session has a
+  `cause` with the `code`, `rule`, `reason` and `field`.
+- `pandamstyle-next` exited with status 1 and a sentence. It now has
+  [a record and distinct statuses](#failures-of-pandamstyle-next).
+- The refusals of `withPandamStyle` are `PmsError`s. They keep their `code` property.
 
 ### Property policy and CSS capabilities
 

@@ -336,7 +336,8 @@ is known, its content is not checked) or `not-applicable` with the reason in
 | `PMS_TARGET_ENHANCEMENT_DEGRADED` | `target-incompatibility`; ambiguous without a known incompatible engine | none: the declared fallback applies | `report` |
 | `PMS_STALE_REVISION`, `PMS_SUPERSEDED_REVISION`, `PMS_SESSION_CLOSED` | `stale-state` | none | `refresh` |
 | `PMS_INVALID_REVISION` | by `context.reason`: `request`, `authority`, `compiler-capability`, `environment` or `unknown` | none | `fix-request`, `request-capability`, `report` or `refresh` |
-| `PMS_ABI_MISMATCH`, `PMS_UNSAFE_AUDIT_PATH`, other `PMS_GENERATED_ARTIFACT_MISMATCH` | `environment` | none | `report` |
+| `PMS_INVALID_REQUEST`, `PMS_INVALID_CONFIG` of the raw SDK | `request` | none | `fix-request` |
+| `PMS_ABI_MISMATCH`, `PMS_UNSAFE_AUDIT_PATH`, `PMS_INVALID_OUTPUT`, `PMS_WATCHER_UNAVAILABLE`, other `PMS_GENERATED_ARTIFACT_MISMATCH` | `environment` | none | `report` |
 
 No page fix changes a role, a visibility or a grant.
 
@@ -368,6 +369,7 @@ incompatibility.
 | PMS_UNVERIFIED_JSX_SPREAD, PMS_UNVERIFIED_PROPS_SOURCE, PMS_UNVERIFIED_PROVENANCE     | Identity proof required; repair not automatically applicable when provenance cannot be demonstrated                                      |
 | PMS_COVERAGE_GAP                                                                      | Resolve declared source/import/host coverage mismatch; never silently exempt missing source                                              |
 | PMS_STALE_REVISION, PMS_SUPERSEDED_REVISION, PMS_INVALID_REVISION, PMS_SESSION_CLOSED | Lifecycle precondition; fetch current state/new transaction or reopen, no retry against silently substituted revision                    |
+| PMS_INVALID_REQUEST, PMS_INVALID_CONFIG, PMS_INVALID_OUTPUT | Phase `lifecycle` (AG-13.2). An argument, the configuration or the output directory of the raw SDK is refused; `context` has a closed `reason` and names the field, never its value |
 | PMS_ABI_MISMATCH, PMS_GENERATED_ARTIFACT_MISMATCH                                     | Regenerate using supported compiler/core contract; no donor/raw fallback                                                                 |
 | PMS_INVALID_TARGET_CONFIG, PMS_INCOMPATIBLE_TARGET_ENGINE | Phase `targets` (CE-01.1). Deterministic `targets` configuration: replace a clock-dependent or ambient query term, an unknown profile (candidates are the built-in and project profile refs) or an invalid definition, or raise a query that reaches an engine below the minimum floor (`targets.below-minimum`, decision O13). An unannounced or obsolete engine is excluded with a warning; a profile with no announced engine is an error |
 | PMS_TARGET_CAPABILITY_INCOMPATIBLE, PMS_TARGET_CAPABILITY_UNKNOWN | Phase `targets`. A required emitted feature is `incompatible` or only `unknown` on a profile; `context` names feature, profile, per-engine state/reason/floor, property, value, selector, at-rules and conditions. Required page diagnostics carry cause and passing states without a substitution offer. Advisory page diagnostics retain the legacy value or condition alternatives native on every profile. The design-system role receives `declare-enhancement`. Explicit `targets` make these errors. The default profile reports advisory warnings |

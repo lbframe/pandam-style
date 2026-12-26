@@ -58,6 +58,7 @@ function checkHostBound(name, value, bound) {
  * it writes no source. `definitionFile` is the module that the host loads the
  * design system from, and the only file that an extension can edit.
  * `owner` says who holds the session, for `session.status`.
+ * `hostFailure` returns what that host failed to refresh, or `null`.
  * `checks` and `onCheckEvidence` are host configuration too: the checks that
  * `checks.run` can start, and what receives their whole evidence (AG-09.2).
  */
@@ -71,6 +72,7 @@ export async function createAgentBinding({
   checks,
   onCheckEvidence,
   owner = { kind: 'attached', host: null },
+  hostFailure,
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -150,6 +152,7 @@ export async function createAgentBinding({
     candidateScope,
     declaredChecks,
     owner: Object.freeze({ kind: owner.kind, host: owner.host }),
+    hostFailure,
     contextRetention: (identity) => contexts.bind(key, identity),
     bootstrapOf: () => bootstrap,
   });

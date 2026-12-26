@@ -1450,16 +1450,23 @@ describe('gaps and failures that no source edit repairs', () => {
     'PMS_ABI_MISMATCH',
     'PMS_GENERATED_ARTIFACT_MISMATCH',
     'PMS_UNSAFE_AUDIT_PATH',
+    'PMS_INVALID_OUTPUT',
+    'PMS_WATCHER_UNAVAILABLE',
+    'PMS_INVALID_REQUEST',
+    'PMS_INVALID_CONFIG',
   ])('%s offers no repair', (code) => {
     const record = compiler.protocolDiagnostic(
       compiler.diagnostic({ code, phase: 'lifecycle', context: {} }),
       null,
     );
+    const contracts = {
+      PMS_SUPERSEDED_REVISION: { cause: 'stale-state', next: ['refresh'] },
+      PMS_INVALID_REQUEST: { cause: 'request', next: ['fix-request'] },
+      PMS_INVALID_CONFIG: { cause: 'request', next: ['fix-request'] },
+    };
     expectSession(
       record,
-      code === 'PMS_SUPERSEDED_REVISION'
-        ? { cause: 'stale-state', next: ['refresh'] }
-        : { cause: 'environment', next: ['report'] },
+      contracts[code] ?? { cause: 'environment', next: ['report'] },
     );
   });
 });
@@ -1506,8 +1513,11 @@ const OTHER_RULES = [
   'audit.anchored-io',
   'coverage.json',
   'publication.accepted-member',
+  'publication.output',
   'session.accepted-snapshot',
+  'sdk.configuration',
   'session.internal',
+  'sdk.request',
   'session.revision-identity',
 ];
 // Contracts that no compiler run can show, and why.
@@ -1539,7 +1549,7 @@ describe('exhaustiveness', () => {
   test('every rule in the compiler source has a contract', () => {
     const rules = new Set(pairs.map((key) => key.slice(key.indexOf('/') + 1)));
     const written = literals(
-      /'((?:artifact-set|audit|conditions|coverage|definition|metadata|module|patterns|profile|property-domains|provenance|publication|recipe|registry|session|static-resolution|supported-properties|targets|token|visibility)(?:\.[a-z-]+)+)'/g,
+      /'((?:artifact-set|audit|conditions|coverage|definition|metadata|module|patterns|profile|property-domains|provenance|publication|recipe|registry|sdk|session|static-resolution|supported-properties|targets|token|visibility)(?:\.[a-z-]+)+)'/g,
     );
     const operations = compiler.REGISTRY_ENTRIES.map(({ name }) => name);
     expect(

@@ -158,10 +158,57 @@ export const Codes = {
   INVALID_PROPERTY_DOMAIN: 'PMS_INVALID_PROPERTY_DOMAIN',
   // AG-03.1: design-system `meta` the compiler refuses (rules `metadata.*`).
   INVALID_METADATA: 'PMS_INVALID_METADATA',
+  // AG-13.2: expected failures of the raw SDK. `context.reason` is closed.
+  // A session configuration the compiler refuses.
+  INVALID_CONFIG: 'PMS_INVALID_CONFIG',
+  // An argument outside the form of its method. The agent boundary uses the
+  // same code for a request that does not match its schema.
+  INVALID_REQUEST: 'PMS_INVALID_REQUEST',
+  // The output directory or its publication state cannot be used.
+  INVALID_OUTPUT: 'PMS_INVALID_OUTPUT',
+  // A development host did not take a change of its watcher. It is no failure
+  // of a call: `session.status` reports it. The Next coordinator refuses with it.
+  WATCHER_UNAVAILABLE: 'PMS_WATCHER_UNAVAILABLE',
   // AG-01.2: an audit document was not written, because its directory or file
   // is not the one the session pinned, or the write failed.
   UNSAFE_AUDIT_PATH: 'PMS_UNSAFE_AUDIT_PATH',
 };
+
+const refusal = (code, rule, message, context) =>
+  new PmsError([
+    diagnostic({ code, phase: 'lifecycle', rule, message, context }),
+  ]);
+
+/**
+ * Expected refusals of the raw SDK (AG-13.2). They name the field, and its
+ * index in a list, but never repeat the refused value: it can be a path.
+ */
+export const configRefusal = (field, reason, message, context = {}) =>
+  refusal(Codes.INVALID_CONFIG, 'sdk.configuration', message, {
+    reason,
+    field,
+    ...context,
+  });
+
+export const requestRefusal = (
+  operation,
+  field,
+  reason,
+  message,
+  context = {},
+) =>
+  refusal(Codes.INVALID_REQUEST, 'sdk.request', message, {
+    reason,
+    operation,
+    field,
+    ...context,
+  });
+
+export const outputRefusal = (reason, message, context = {}) =>
+  refusal(Codes.INVALID_OUTPUT, 'publication.output', message, {
+    reason,
+    ...context,
+  });
 
 /** Stable single-line rendering of a diagnostic (used by the build report). */
 export function formatDiagnostic(diag) {

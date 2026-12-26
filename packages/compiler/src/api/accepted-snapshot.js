@@ -11,7 +11,13 @@ import { parse } from '@babel/parser';
 import babelTraverse from '@babel/traverse';
 import { validateArtifactSet } from '../artifacts/metadata/artifact-set.js';
 import { readPublishedGenerationMembers } from '../artifacts/publication/transaction.js';
-import { Codes, PmsError, diagnostic } from '../protocol/diagnostics.js';
+import {
+  Codes,
+  PmsError,
+  configRefusal,
+  diagnostic,
+  requestRefusal,
+} from '../protocol/diagnostics.js';
 import { sameRevisionIdentity } from '../protocol/identities.js';
 
 const MEMBER_KINDS = Object.freeze([
@@ -287,7 +293,11 @@ export function captureAcceptedSnapshot({
 export function createAcceptedSnapshotStore({ projectId, sessionId, options }) {
   const enabled = options != null;
   if (enabled && (typeof options !== 'object' || Array.isArray(options))) {
-    throw new TypeError('acceptedSnapshotRetention must be an options object.');
+    throw configRefusal(
+      'acceptedSnapshotRetention',
+      'malformed',
+      'acceptedSnapshotRetention must be an options object.',
+    );
   }
   const limits = {
     maxSnapshots: options?.maxSnapshots ?? 32,
@@ -296,7 +306,9 @@ export function createAcceptedSnapshotStore({ projectId, sessionId, options }) {
   };
   for (const [key, value] of Object.entries(limits)) {
     if (!Number.isSafeInteger(value) || value < 1) {
-      throw new TypeError(
+      throw configRefusal(
+        `acceptedSnapshotRetention.${key}`,
+        'malformed',
         `acceptedSnapshotRetention.${key} must be a positive safe integer.`,
       );
     }
@@ -391,7 +403,10 @@ export function createAcceptedSnapshotStore({ projectId, sessionId, options }) {
         owner.trim() === '' ||
         owner.length > 256
       ) {
-        throw new TypeError(
+        throw requestRefusal(
+          'pinAcceptedSnapshot',
+          'owner',
+          'malformed',
           'An accepted snapshot pin requires a nonempty owner of at most 256 characters.',
         );
       }

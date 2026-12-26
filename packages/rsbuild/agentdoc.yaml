@@ -83,14 +83,14 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 0ace8459a8bf6230ea24377057d434861292c8b9e91b0ef88c6968f3a89edbaa
+        sha256: 44bde9b6a56df9d76041d7ebed2d6bb4c6162a17d43ba745887344037259ce54
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: fa16a78f8ff0562def8cbbbfcfa401920aea4cff3acfec118c264edcdd406352
+        sha256: 822bfaf64053c0ef52babdf0563862c7f2a397da972226289fc7e9a3978a8c2e
     - id: compiler-api-rsbuild-dev-watchfiles-placement
       key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
       value: implemented

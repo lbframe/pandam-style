@@ -819,6 +819,7 @@ function assertStatusPayload(
         mode === 'standalone'
           ? { kind: 'standalone', host: null }
           : { kind: 'attached', host: 'vite' },
+      hostFailure: null,
     },
     `${label}: Project Service status`,
   );

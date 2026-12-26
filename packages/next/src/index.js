@@ -9,12 +9,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { assertReactCompilerQualification } from './react-compiler-contract.js';
-import {
-  armDevStopFence,
-  createOwner,
-  wireCompiler,
-  unsupported,
-} from './state.js';
+import { armDevStopFence, createOwner, wireCompiler } from './state.js';
+import { recordRefusal, unsupported } from './host-error.js';
 import { configureTurbopack } from './turbopack-config.js';
 import { validateTurbopackAgent } from './agent-options.js';
 
@@ -50,6 +46,7 @@ function agentOption(option) {
   ) {
     throw unsupported(
       'Next webpack agent must be false or { grants } with consult and only supported Next webpack grants.',
+      { option: 'agent' },
     );
   }
   return { grants };
@@ -89,16 +86,41 @@ function excludeFromTargetLoaders(config, isStylesheet) {
   }
 }
 
+/** Records a refusal for `pandamstyle-next`, then throws it to Next. */
 export function withPandamStyle(options) {
+  const recorded = (error) => {
+    recordRefusal(error);
+    return error;
+  };
+  let configured;
+  try {
+    configured = configure(options);
+  } catch (error) {
+    throw recorded(error);
+  }
+  return (input) => async (phase, context) => {
+    try {
+      const config = await configured(input)(phase, context);
+      recordRefusal(null);
+      return config;
+    } catch (error) {
+      throw recorded(error);
+    }
+  };
+}
+
+function configure(options) {
   if (!['webpack', 'turbopack'].includes(options?.backend)) {
     throw unsupported(
       'withPandamStyle requires an explicit backend: webpack or turbopack.',
+      { option: 'backend' },
     );
   }
   if (options.backend === 'turbopack') validateTurbopackAgent(options.agent);
   if (options.backend === 'turbopack' && options.publicationMode == null) {
     throw unsupported(
       'TURBOPACK-DEV-SETTLEMENT: Turbopack requires an explicit publicationMode. Select semantic-dev for independent semantic development publication or strict for production.',
+      { option: 'publicationMode' },
     );
   }
   if (
@@ -109,6 +131,7 @@ export function withPandamStyle(options) {
   )
     throw unsupported(
       'semantic-dev requires the explicit Turbopack backend; other publication modes are not qualified.',
+      { option: 'publicationMode' },
     );
   if (
     !Array.isArray(options.roots) ||
@@ -117,12 +140,14 @@ export function withPandamStyle(options) {
   ) {
     throw unsupported(
       'withPandamStyle requires definition and at least one explicit source root.',
+      { option: options.definition == null ? 'definition' : 'roots' },
     );
   }
   const version = require('next/package.json').version;
   if (version !== '16.3.8')
     throw unsupported(
       `Next ${version} is outside the candidate target 16.3.8. This package does not qualify another Next line.`,
+      { package: 'next', found: version, expected: '16.3.8' },
     );
   const userOptions = { ...options, roots: [...options.roots] };
   if (userOptions.backend === 'webpack')
@@ -132,7 +157,9 @@ export function withPandamStyle(options) {
       const config =
         typeof input === 'function' ? await input(phase, context) : input;
       if (config == null || typeof config !== 'object')
-        throw unsupported('Next config must return an object.');
+        throw unsupported('Next config must return an object.', {
+          option: 'config',
+        });
       if (
         config.adapterPath != null ||
         config.experimental?.adapterPath != null ||
@@ -140,6 +167,7 @@ export function withPandamStyle(options) {
       ) {
         throw unsupported(
           'PandamStyle currently requires the Next adapterPath hook. Composition with another deployment adapter must be qualified before use.',
+          { option: 'adapterPath' },
         );
       }
       if (
@@ -150,11 +178,13 @@ export function withPandamStyle(options) {
       ) {
         throw unsupported(
           'This PandamStyle webpack candidate requires in-process compilation. Worker compilation needs a single-owner SDK transport, which is not qualified.',
+          { option: 'experimental' },
         );
       }
       if (config.output != null)
         throw unsupported(
           'PandamStyle currently qualifies the standard Next output mode only. export/standalone need independent final-settlement qualification.',
+          { option: 'output' },
         );
       const reactCompilerEnabled =
         config.reactCompiler === true ||
@@ -195,6 +225,7 @@ export function withPandamStyle(options) {
         ) {
           throw unsupported(
             'Run Next 16.3.8 with --webpack explicitly (next dev --webpack / next build --webpack). Other launch modes are not qualified.',
+            { option: '--webpack' },
           );
         }
       }
@@ -216,6 +247,7 @@ export function withPandamStyle(options) {
           if (result?.then)
             throw unsupported(
               'The public Next webpack callback must be synchronous.',
+              { option: 'webpack' },
             );
           const root = path.resolve(result.context ?? process.cwd());
           owner ??= createOwner(
