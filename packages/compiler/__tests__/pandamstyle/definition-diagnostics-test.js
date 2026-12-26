@@ -653,7 +653,8 @@ test('a definition file reports the compound CSS site without its path or names'
   const result = runBuild(project);
   expect(result.status).toBe(1);
   expect(result.stderr).not.toContain(secret);
-  expect(result.stderr.split('PMS_JSON:')[0]).not.toContain(project);
+  // The document is the whole output, so no text shows the project path.
+  expect(result.stderr).toMatch(/^PMS_JSON:[^\n]*\n$/);
   expect(result.diagnostics).toHaveLength(1);
   // The CLI's existing project identity is the root path.
   const [{ revision, ...record }] = result.diagnostics;

@@ -116,6 +116,11 @@ function configure(options) {
       { option: 'backend' },
     );
   }
+  if (options.onDiagnostics !== undefined)
+    throw unsupported('The onDiagnostics option was removed.', {
+      option: 'onDiagnostics',
+      replacement: 'check',
+    });
   if (options.backend === 'turbopack') validateTurbopackAgent(options.agent);
   if (options.backend === 'turbopack' && options.publicationMode == null) {
     throw unsupported(

@@ -1,10 +1,33 @@
-name: Feature request
-description: If you have a suggestion…
+name: Capability request
+description: Request a capability that an agent workflow needs
 labels: ["enhancement"]
 body:
-  - type: textarea
+  - type: input
+    id: workflow
     attributes:
-      label: Describe the feature request
-      description: Please provide a concise description of the request, potential solutions, and additional context.
+      label: Agent workflow
+      description: The workflow that is blocked, such as installation, audit, composition, repair, extension or migration.
+    validations:
+      required: true
+  - type: input
+    id: operation
+    attributes:
+      label: Operation or API
+      description: The operation, SDK method or host option concerned.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: The envelope or diagnostics that show the limit today, with package versions. Remove private names and paths.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Requested behavior
+      description: The input, the machine-readable result and the refusals that the capability should have.
     validations:
       required: true

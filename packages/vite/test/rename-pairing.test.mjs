@@ -1,0 +1,111 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { registerHooks } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
+
+// The adapter's own session, with a record of the transactions it declares.
+const transactions = [];
+const key = Symbol.for('pandamstyle.test.rename-pairing');
+globalThis[key] = (session) => ({
+  ...session,
+  applyChanges(transaction) {
+    transactions.push(transaction);
+    return session.applyChanges(transaction);
+  },
+});
+const compiler = import.meta.resolve('@pandamstyle/compiler');
+const hook = registerHooks({
+  resolve(specifier, context, next) {
+    return specifier === '@pandamstyle/compiler' &&
+      context.parentURL?.endsWith('/packages/vite/src/index.js')
+      ? {
+          url: `data:text/javascript,${encodeURIComponent(
+            `export * from ${JSON.stringify(compiler)};
+             import { createProjectSession as create } from ${JSON.stringify(compiler)};
+             export const createProjectSession = (config) =>
+               globalThis[Symbol.for('pandamstyle.test.rename-pairing')](create(config));`,
+          )}`,
+          shortCircuit: true,
+        }
+      : next(specifier, context);
+  },
+});
+
+test('a moved file reaches the compiler as one rename, not as a removal and an addition', async (t) => {
+  const { pandamstyle } = await import('../src/index.js');
+  hook.deregister();
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-vite-rename-'));
+  await fs.mkdir(path.join(root, 'src'));
+  await fs.symlink(
+    fileURLToPath(new URL('../../../node_modules', import.meta.url)),
+    path.join(root, 'node_modules'),
+    'dir',
+  );
+  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
+  await fs.writeFile(
+    path.join(root, 'src/Added.js'),
+    "import { create, token } from '../.pandamstyle/design.pandamstyle.js';\nexport const added = create({ root: { color: token('colors.ink') } });\n",
+  );
+  const server = await createServer({
+    configFile: false,
+    root,
+    logLevel: 'silent',
+    server: { host: '127.0.0.1', port: 0, ws: false },
+    plugins: [
+      pandamstyle({
+        definition: {
+          systemId: 'vite-rename@1',
+          tokens: {
+            colors: { ink: { value: '#123456', visibility: 'public' } },
+          },
+        },
+        roots: ['src'],
+        agent: false,
+      }),
+    ],
+  });
+  t.after(async () => {
+    await server.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  await server.listen();
+  await server.transformRequest('/src/Added.js');
+  transactions.length = 0;
+  await fs.rename(
+    path.join(root, 'src/Added.js'),
+    path.join(root, 'src/Renamed.js'),
+  );
+  const deadline = Date.now() + 8000;
+  while (transactions.length === 0) {
+    assert.ok(Date.now() < deadline, 'timed out waiting for the rename');
+    await delay(20);
+  }
+  assert.deepEqual(
+    transactions.map(({ changed, added, removed, renamed }) => ({
+      changed,
+      added,
+      removed,
+      renamed,
+    })),
+    [
+      {
+        changed: [],
+        added: [],
+        removed: [],
+        renamed: [{ from: 'src/Added.js', to: 'src/Renamed.js' }],
+      },
+    ],
+  );
+});

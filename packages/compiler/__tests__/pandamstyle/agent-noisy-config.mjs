@@ -122,6 +122,6 @@ export default async function config() {
     definition: '../_shared/design.pms.config.mjs',
     roots: ['src'],
     outDir: 'generated',
-    engineOptions: { propertyValidationMode: 'warn' },
+    engineOptions: { propertyValidationMode: 'silent' },
   };
 }

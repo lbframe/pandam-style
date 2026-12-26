@@ -110,7 +110,6 @@ export {
   Codes,
   PmsError,
   diagnostic,
-  formatDiagnostic,
 } from '../../packages/compiler/src/protocol/diagnostics.js';
 export {
   buildAgentResult,

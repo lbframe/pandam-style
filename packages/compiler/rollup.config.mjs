@@ -31,7 +31,6 @@ const external = [
   '@babel/types',
   '@babel/core',
   '@babel/parser',
-  '@babel/helper-module-imports',
   '@babel/preset-react',
   '@babel/preset-typescript',
   '@pandamstyle/core',

@@ -47,11 +47,14 @@ import {
   kindOfAddress,
 } from '../design-system/semantics/schema.js';
 import { enforcementOf } from '../targets/project.js';
+import { checkEngineOptions } from './engine-options.js';
 import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
   generatedImportsFor,
 } from './accepted-snapshot.js';
+
+export { refusedEngineOption } from './engine-options.js';
 
 // The agent layer's private access to a session (AG-01.1). The symbol is not
 // exported from `api/index.js`, so no published entry can reach the hooks.
@@ -223,7 +226,9 @@ function resolveConfig(config = {}) {
     outDir,
     roots,
     definition,
-    engineOptions: snapshotInput(config.engineOptions ?? {}),
+    engineOptions: checkEngineOptions(
+      snapshotInput(config.engineOptions ?? {}),
+    ),
     // CE-01.1: browser targets, plain data; absent means the default profile
     // in advisory mode.
     targets: config.targets == null ? null : snapshotInput(config.targets),
@@ -300,7 +305,11 @@ function resolveConfigChanges(changes, normalized) {
     ...(definition === undefined ? {} : { definition }),
     ...(changes.engineOptions === undefined
       ? {}
-      : { engineOptions: snapshotInput(changes.engineOptions) }),
+      : {
+          engineOptions: checkEngineOptions(
+            snapshotInput(changes.engineOptions),
+          ),
+        }),
     ...(changes.targets === undefined
       ? {}
       : {

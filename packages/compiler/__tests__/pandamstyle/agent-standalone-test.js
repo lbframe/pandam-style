@@ -1241,6 +1241,15 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
       'long-id.config.mjs',
       `export default ${JSON.stringify({ ...base, projectId: 'p'.repeat(1025) })};\n`,
     );
+    for (const [name, option] of [
+      ['removed-option', 'debug'],
+      ['unknown-option', 'SECRET-TEXT'],
+    ])
+      write(
+        project,
+        `${name}.config.mjs`,
+        `export default ${JSON.stringify({ ...base, engineOptions: { [option]: true } })};\n`,
+      );
     write(
       project,
       'no-definition.config.mjs',
@@ -1366,8 +1375,44 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
         'config',
         'TypeError',
       ],
+      [
+        'removed-option.config.mjs',
+        'constraint-violation',
+        'config-invalid',
+        'config',
+        'Error',
+        {
+          code: 'PMS_UNSUPPORTED_FEATURE',
+          rule: 'project.engine-options',
+          reason: 'removed',
+          field: 'engineOptions',
+        },
+        { option: 'debug' },
+      ],
+      // A name that the compiler does not know is project text.
+      [
+        'unknown-option.config.mjs',
+        'constraint-violation',
+        'config-invalid',
+        'config',
+        'Error',
+        {
+          code: 'PMS_UNSUPPORTED_FEATURE',
+          rule: 'project.engine-options',
+          reason: 'unknown',
+          field: 'engineOptions',
+        },
+      ],
     ];
-    for (const [config, outcome, reason, part, errorClass, cause] of cases) {
+    for (const [
+      config,
+      outcome,
+      reason,
+      part,
+      errorClass,
+      cause,
+      extra = {},
+    ] of cases) {
       const answer = await tooling.open(config);
       expect([config, ...failureOf(answer)]).toEqual([config, outcome, reason]);
       expect([config, answer.failure.stage]).toEqual([config, 'bootstrap']);
@@ -1376,6 +1421,7 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
         {
           reason,
           part,
+          ...extra,
           ...(errorClass == null ? {} : { errorClass }),
           ...(cause == null ? {} : { cause }),
         },

@@ -1,36 +1,59 @@
-name: Bug report
-description: File a bug report
+name: Defect report
+description: Report a defect with the machine output that shows it
 labels: ["bug"]
 body:
   - type: textarea
+    id: versions
     attributes:
-      label: Describe the issue
-      description: Please provide a concise description of what you're experiencing. Providing screenshots is also helpful.
+      label: Package versions
+      description: The installed `@pandamstyle/*` versions, as JSON (`npm ls --json`, without private packages).
+      render: json
     validations:
       required: true
   - type: textarea
+    id: host
     attributes:
-      label: Expected behavior
-      description: Please provide a concise description of what you expected to happen.
+      label: Host tuple
+      description: Node, operating system, host and bundler with exact versions, and the command that ran.
+      placeholder: '{ "node": "22.22.0", "os": "linux-x64", "host": "vite@8.3.1", "command": "vite build" }'
+      render: json
+    validations:
+      required: true
+  - type: input
+    id: operation
+    attributes:
+      label: Operation
+      description: The agent operation, SDK method or host phase that failed.
+      placeholder: check
     validations:
       required: true
   - type: textarea
+    id: result
     attributes:
-      label: Steps to reproduce
-      description: Please describe the precise steps needed to reproduce the behavior.
-      placeholder: |
-        Mention package versions and environment (platform, browser, etc)...
-        1. ...
-        2. ...
+      label: Envelope or diagnostics
+      description: The complete agent envelope, or the `diagnostics` of the `PmsError`. Remove private names and paths.
+      render: json
     validations:
       required: true
   - type: textarea
+    id: revision
     attributes:
-      label: Test case
-      description: Please provide a reduced test case that reproduces the issue.
+      label: Revision identity
+      description: "`projectId`, `sessionId` and `revisionId` of the result, or `null` when the failure came before a revision."
+      render: json
     validations:
-      required: false
+      required: true
   - type: textarea
+    id: expected
     attributes:
-      label: Additional comments
-      description: You're welcome to provide additional context and proposed solutions.
+      label: Expected result
+      description: The outcome, code or artifact that the documented contract gives, with the page that states it.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: The smallest definition, source and command sequence that gives the result above.
+    validations:
+      required: true

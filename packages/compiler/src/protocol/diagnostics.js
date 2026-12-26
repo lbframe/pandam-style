@@ -209,10 +209,3 @@ export const outputRefusal = (reason, message, context = {}) =>
     reason,
     ...context,
   });
-
-/** Stable single-line rendering of a diagnostic (used by the build report). */
-export function formatDiagnostic(diag) {
-  const loc = renderLocation(diag);
-  const rule = diag.rule ? ` [${diag.rule}]` : '';
-  return `${diag.code}${rule}: ${diag.message}${loc}`;
-}

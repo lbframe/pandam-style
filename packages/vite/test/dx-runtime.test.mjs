@@ -12,6 +12,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
 import { pandamstyle } from '../src/index.js';
 
 test('real Vite graph transforms and updates imported sources outside roots and serves exact CSS maps', async (t) => {
@@ -37,6 +38,14 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   ].join('\n');
   const file = path.join(root, 'shared/styles.js');
   await fs.writeFile(file, source);
+  const runtime = await fs.mkdtemp(path.join(os.tmpdir(), 'pms15d-run-'));
+  const previousRuntime = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = runtime;
+  t.after(async () => {
+    if (previousRuntime === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = previousRuntime;
+    await fs.rm(runtime, { recursive: true, force: true });
+  });
   const plugin = pandamstyle({
     definition: {
       systemId: 'dx@1',
@@ -89,6 +98,13 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     await server.close();
     await fs.rm(root, { recursive: true, force: true });
   });
+  const events = [];
+  const hot = server.environments.client.hot;
+  const send = hot.send.bind(hot);
+  hot.send = (event, ...args) => {
+    events.push({ event, data: args[0] });
+    return send(event, ...args);
+  };
   await server.listen();
   await server.transformRequest('/semantic/page.js');
   const transformed = await server.transformRequest('/shared/styles.js');
@@ -121,13 +137,6 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   const modules = [
     ...server.environments.client.moduleGraph.getModulesByFile(file),
   ];
-  const events = [];
-  const hot = server.environments.client.hot;
-  const send = hot.send.bind(hot);
-  hot.send = (event, ...args) => {
-    events.push({ event, data: args[0] });
-    return send(event, ...args);
-  };
   const changed = source;
   const updateSource = async (nextSource, previousTransform) => {
     await fs.writeFile(file, nextSource);
@@ -170,6 +179,19 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     `${cssUpdate.revision.sessionId}-${cssUpdate.revision.revisionId}`,
   );
   const validCss = await validCssResponse.text();
+  const workspace = inspection.createWorkspaceBinding({
+    projectDir: root,
+    runtimeDir: path.join(runtime, 'pandamstyle'),
+  });
+  t.after(() => workspace.dispose());
+  const capability = workspace.mintCapability({ grants: ['consult'] });
+  const dispatch = (operation, input) =>
+    workspace.dispatch(
+      { protocolVersion: 1, operation, input },
+      { capability },
+    );
+  await dispatch('session.attach', { protocolVersions: [1] });
+  const beforeInvalid = await dispatch('session.status', {});
   const invalidCursor = events.length;
   const invalid = tokenEdit.replace('colors.accent', 'colors.missing');
   await fs.writeFile(file, invalid);
@@ -184,21 +206,29 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     [],
   );
   const invalidEvents = events.slice(invalidCursor);
-  const diagnostics = invalidEvents.find(
-    ({ event }) => event === 'pandamstyle:diagnostics',
-  ).data;
+  // The agent reads the refusal from the owner; the page receives nothing.
+  const afterInvalid = await dispatch('session.status', {});
+  const checked = await dispatch('check', {
+    rev: afterInvalid.identities.revision,
+  });
+  const diagnostics = checked.result.document;
   assert.equal(diagnostics.documentKind, 'pandamstyle-diagnostics-result');
   assert.equal(diagnostics.schemaVersion, 1);
   assert.equal(diagnostics.ok, false);
   assert.ok(
     diagnostics.diagnostics.some(({ code }) => code === 'PMS_UNKNOWN_TOKEN'),
   );
-  const observation = invalidEvents.find(
-    ({ event }) => event === 'pandamstyle:revision',
-  ).data;
-  assert.equal(observation.outcome, 'diagnostic');
-  assert.deepEqual(diagnostics.revision, observation.revisionAfter);
-  assert.equal(observation.generationAfter, observation.generationBefore);
+  assert.equal(afterInvalid.result.validity, 'invalid');
+  assert.deepEqual(diagnostics.revision, afterInvalid.identities.revision);
+  assert.equal(
+    afterInvalid.identities.revision.revisionId,
+    beforeInvalid.identities.revision.revisionId + 1,
+  );
+  assert.equal(
+    afterInvalid.result.generationId,
+    beforeInvalid.result.generationId,
+  );
+  assert.deepEqual(invalidEvents, []);
   assert.equal(
     invalidEvents.some(({ event }) => event === 'pandamstyle:css-update'),
     false,
@@ -225,6 +255,18 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   assert.match(
     (await server.transformRequest('/shared/styles.js')).code,
     /__pmsProps/,
+  );
+  // The page gets the CSS revision and Vite's own messages, and no feed of
+  // diagnostics or observations.
+  assert.deepEqual(
+    [
+      ...new Set(
+        events
+          .filter(({ event }) => typeof event === 'string')
+          .map(({ event }) => event),
+      ),
+    ],
+    ['pandamstyle:css-update'],
   );
   const output = path.join(root, '.generated.pms-staging/fake.js');
   assert.equal(
