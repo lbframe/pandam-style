@@ -35,7 +35,8 @@ const recordsVerdict = ({ outcome, result }) =>
 
 // The SDK can cancel a request that has left. A command does not: it waits for
 // the answer of what it started, so its signal counts at the dispatch only.
-const atDispatch = (signal) => (signal.aborted ? signal : undefined);
+const atDispatch = (signal) =>
+  signal.aborted ? signal : new AbortController().signal;
 
 /**
  * Run one invocation. `stop` is an optional AbortSignal for a caller that can
