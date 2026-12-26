@@ -375,6 +375,33 @@ describe('P3: a refusal writes nothing and keeps the last generation', () => {
     expect(hashTree(project)).toEqual(before);
   });
 
+  test('a request that is cancelled while it waits for the session', async () => {
+    const host = await openHost({ bridge: false });
+    const before = hashTree(host.project);
+    const binding = await compiler.createAgentBinding({
+      session: host.session,
+      owner: { kind: 'standalone', host: null },
+    });
+    const capability = binding.mintCapability({ grants: ['publish'] });
+    const { revision: rev } = await host.session.current();
+    const request = {
+      protocolVersion: 1,
+      operation: 'publish',
+      input: { rev },
+    };
+    const controller = new AbortController();
+    const waiting = binding.dispatch(request, {
+      capability,
+      signal: controller.signal,
+    });
+    controller.abort();
+    expect(failureOf(await waiting)).toEqual(['cancelled', 'before-start']);
+    expect(hashTree(host.project)).toEqual(before);
+    expect((await binding.dispatch(request, { capability })).outcome).toBe(
+      'success',
+    );
+  });
+
   test('an output that another owner holds', async () => {
     const { project, runtime } = await published();
     edit(project, 'src/page.js', "'spacing.sm'", "'spacing.md'");
