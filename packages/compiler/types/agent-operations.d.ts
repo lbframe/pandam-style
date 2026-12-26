@@ -1245,11 +1245,18 @@ export type DiagnosticsCompareInput = {
       readonly site: string;
       readonly code: string;
       readonly rule: string;
-      readonly anchor: 'structural' | 'position' | 'private-entity';
-      readonly scope: {
-        readonly kind: 'file';
-        readonly file: string;
-      };
+      readonly anchor: 'structural' | 'position' | 'entity' | 'private-entity';
+      readonly scope:
+        | {
+            readonly kind: 'file';
+            readonly file: string;
+          }
+        | {
+            readonly kind: 'definition';
+          }
+        | {
+            readonly kind: 'configuration';
+          };
       readonly sourceDigest: string | null;
     }>;
   };

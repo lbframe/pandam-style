@@ -847,7 +847,8 @@ function forkEvaluate(nodePath, ctx) {
   return evaluateStaticExpression(nodePath, ctx.state);
 }
 
-function nonStatic(ctx, nodePath, reason) {
+/** `problem` is the closed class of `reason`, which is prose. */
+function nonStatic(ctx, nodePath, problem, reason) {
   pushDiag(
     ctx,
     diagnostic({
@@ -859,7 +860,7 @@ function nonStatic(ctx, nodePath, reason) {
         'constant, or a token reference.',
       source: locationOf(nodePath, ctx),
       rule: 'static-resolution',
-      context: { reason: reason ?? null },
+      context: { problem, reason: reason ?? null },
     }),
   );
   return FAIL;
@@ -871,7 +872,7 @@ function nonStatic(ctx, nodePath, reason) {
  */
 export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
   if (nodePath == null || nodePath.node == null) {
-    return nonStatic(ctx, ctx.state.file.path, 'missing');
+    return nonStatic(ctx, ctx.state.file.path, 'missing-value', 'missing');
   }
 
   // `x as any`, `x satisfies T`, `x!`, `(x)`: transparent folding.
@@ -889,7 +890,12 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
   if (isTokenHelperCall(nodePath, ctx)) {
     const args = nodePath.get('arguments');
     if (args.length !== 1) {
-      return nonStatic(ctx, nodePath, 'token() takes exactly one argument');
+      return nonStatic(
+        ctx,
+        nodePath,
+        'argument-count',
+        'token() takes exactly one argument',
+      );
     }
     const argRes = forkEvaluate(args[0], ctx);
     if (
@@ -897,7 +903,12 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
       typeof argRes.value !== 'string' ||
       argRes.value === ''
     ) {
-      return nonStatic(ctx, args[0], 'token() expects a static token path');
+      return nonStatic(
+        ctx,
+        args[0],
+        'token-path-not-static',
+        'token() expects a static token path',
+      );
     }
     if (origin != null) ctx.origins.set(origin, locationOf(args[0], ctx));
     addSemanticUnit(ctx, `token:${argRes.value}`, nodePath);
@@ -921,17 +932,32 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
     if (objectValue === FAIL) return FAIL;
     const prop = staticPropertyName(nodePath);
     if (prop == null) {
-      return nonStatic(ctx, nodePath, 'computed member key is not resolvable');
+      return nonStatic(
+        ctx,
+        nodePath,
+        'computed-member',
+        'computed member key is not resolvable',
+      );
     }
     if (
       objectValue === null ||
       typeof objectValue !== 'object' ||
       Array.isArray(objectValue)
     ) {
-      return nonStatic(ctx, nodePath, 'member access on a non-object value');
+      return nonStatic(
+        ctx,
+        nodePath,
+        'member-of-non-object',
+        'member access on a non-object value',
+      );
     }
     if (!Object.prototype.hasOwnProperty.call(objectValue, prop)) {
-      return nonStatic(ctx, nodePath, `property "${prop}" is not defined`);
+      return nonStatic(
+        ctx,
+        nodePath,
+        'undefined-property',
+        `property "${prop}" is not defined`,
+      );
     }
     if (origin != null) ctx.origins.set(origin, locationOf(nodePath, ctx));
     return objectValue[prop];
@@ -964,7 +990,12 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
     const binding = nodePath.scope?.getBinding(name);
     if (binding != null) {
       if (binding.constantViolations.length > 0) {
-        return nonStatic(ctx, nodePath, `binding "${name}" is reassigned`);
+        return nonStatic(
+          ctx,
+          nodePath,
+          'reassigned-binding',
+          `binding "${name}" is reassigned`,
+        );
       }
       const bp = binding.path;
       if (
@@ -974,7 +1005,12 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
       ) {
         const init = bp.get('init');
         if (init == null || init.node == null) {
-          return nonStatic(ctx, nodePath, `"${name}" is not initialized`);
+          return nonStatic(
+            ctx,
+            nodePath,
+            'uninitialized-binding',
+            `"${name}" is not initialized`,
+          );
         }
         return evaluateValue(init, ctx, origin, 'value');
       }
@@ -983,7 +1019,12 @@ export function evaluateValue(nodePath, ctx, origin = null, mode = 'value') {
 
   const res = forkEvaluate(nodePath, ctx);
   if (!res.confident) {
-    return nonStatic(ctx, nodePath, res.reason ?? 'expression is not constant');
+    return nonStatic(
+      ctx,
+      nodePath,
+      'unsupported-expression',
+      res.reason ?? 'expression is not constant',
+    );
   }
   if (origin != null) ctx.origins.set(origin, locationOf(nodePath, ctx));
   return res.value;
@@ -1021,6 +1062,7 @@ function evaluateObject(nodePath, ctx, origin, mode = 'declaration') {
       return nonStatic(
         ctx,
         prop,
+        'object-method',
         'object methods are not accepted in a declaration',
       );
     }
@@ -1031,6 +1073,7 @@ function evaluateObject(nodePath, ctx, origin, mode = 'declaration') {
         return nonStatic(
           ctx,
           prop,
+          'spread-not-object',
           'the spread does not produce a declaration object',
         );
       }
@@ -1040,7 +1083,7 @@ function evaluateObject(nodePath, ctx, origin, mode = 'declaration') {
       continue;
     }
     if (!prop.isObjectProperty()) {
-      return nonStatic(ctx, prop, 'unsupported property form');
+      return nonStatic(ctx, prop, 'property-form', 'unsupported property form');
     }
     const key = staticKeyName(prop, ctx);
     if (!key.ok) {
@@ -1048,6 +1091,7 @@ function evaluateObject(nodePath, ctx, origin, mode = 'declaration') {
         return nonStatic(
           ctx,
           prop.get('key'),
+          'computed-key',
           'property key is not resolvable',
         );
       }

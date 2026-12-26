@@ -399,7 +399,7 @@ test('warm SDK, check views and indexed reads share safe definition evidence and
           },
         ],
         candidates: [],
-        identity: null,
+        identity: { anchor: 'private-entity', scope: { kind: 'definition' } },
       });
       expect(entry.candidatesQuery).toEqual({});
       expect(JSON.stringify(check)).not.toMatch(/definitionSentinel|#123456/);
@@ -601,7 +601,7 @@ test('recipe CSS failures preserve the warm verdict and the same record in both 
           candidates: [],
           candidatesTotal: 0,
           candidatesQuery: {},
-          identity: null,
+          identity: { anchor: 'private-entity', scope: { kind: 'definition' } },
           relations: [],
         });
         const read = await readRecord(

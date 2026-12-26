@@ -519,7 +519,7 @@ test('missing vocabulary, unknown theme and invalid definition retain distinct f
             code: conditionCode,
             rule: 'definition.conditions.shape',
             role: 'design-system',
-            identity: null,
+            identity: { anchor: 'entity', scope: { kind: 'definition' } },
             fixes: [
               {
                 kind: 'edit-design-system-definition',

@@ -560,9 +560,9 @@ describe('Phase 6 + 7 canonical service reconciliation', () => {
       const repair = result.diagnostics.find(
         (diag) => diag.code === 'PMS_FORBIDDEN_VALUE',
       );
-      expect(repair.candidates.map((v) => v.tokenId)).toEqual([
-        'spacing.onlyB',
-        'spacing.z',
+      expect(repair.expected.domain.entries).toEqual([
+        { value: 'spacing.onlyB' },
+        { value: 'spacing.z' },
       ]);
       expect(JSON.stringify(repair.repair)).not.toMatch(
         /secretSpace|spacing\.a/,

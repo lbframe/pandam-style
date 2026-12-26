@@ -495,7 +495,7 @@ describe('public check after failed bootstrap', () => {
               token: null,
             },
             revision: rev,
-            identity: null,
+            identity: { anchor: 'entity', scope: { kind: 'definition' } },
             cause: {
               class: 'definition',
               confidence: 'established',
@@ -506,7 +506,7 @@ describe('public check after failed bootstrap', () => {
                 kind: 'edit-design-system-definition',
                 applicability: 'not-applicable',
                 target: { entity: { theme: 'dark' }, field: 'tokens' },
-                prerequisites: [],
+                prerequisites: ['role:design-system'],
                 unavailable: 'requires-design-system-role',
               },
             ],

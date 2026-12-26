@@ -856,11 +856,20 @@ const ENTRIES = [
               site: { type: 'string', format: 'sha256' },
               code: str(96),
               rule: str(128),
-              anchor: enumOf(['structural', 'position', 'private-entity']),
-              scope: obj({
-                kind: constant('file'),
-                file: str(1024, { minLength: 1 }),
-              }),
+              anchor: enumOf([
+                'structural',
+                'position',
+                'entity',
+                'private-entity',
+              ]),
+              scope: oneOf(
+                obj({
+                  kind: constant('file'),
+                  file: str(1024, { minLength: 1 }),
+                }),
+                obj({ kind: constant('definition') }),
+                obj({ kind: constant('configuration') }),
+              ),
               sourceDigest: nullable({ type: 'string', format: 'sha256' }),
             }),
             256,

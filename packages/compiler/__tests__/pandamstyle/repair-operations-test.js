@@ -313,8 +313,8 @@ test('an unresolved import of a page asks for no design-system change', async ()
       {
         rule: 'coverage.local-imports',
         status: 'unsupported',
-        reason: 'no-validated-fix',
-        next: [{ step: 'inspect-source' }],
+        reason: 'fix-is-placeholder',
+        next: [{ step: 'edit-source' }],
       },
     ]);
   } finally {
