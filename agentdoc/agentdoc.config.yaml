@@ -358,7 +358,7 @@ reviewedOverrides:
       - path: tools/pms/checkout-identity.mjs
         sha256: b9b417f1978c7b6266b25a87ba53755c3fc50cb08875e0161225f256e16c3dc2
       - path: tools/pms/agent-conformance.mjs
-        sha256: b1091eb78f7898143cf0c7567c10934c2aabf1aec72464a2f9c19b917c93a504
+        sha256: 7245467dbf9be081087d64a59d57f4f79ecbd2f3c1dba6ccbb2f5043f90e69d2
       - path: tools/pms/agent-conformance-requirements.mjs
         sha256: 34720d017590662242684f68c1bc50bea5c7617e6aab06481c9d4f9a9ad2cff6
       - path: tools/pms/__tests__/candidate-archives.test.mjs

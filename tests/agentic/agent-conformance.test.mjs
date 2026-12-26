@@ -60,16 +60,18 @@ for (const { suite, describes } of LOCAL_CHECKS)
 
 const REFERENCE_NAMES = [
   'the reference matches the local registry detail for every implemented operation',
+  'each workflow names implemented operations with their grants, effects and inputs',
   'rejects a missing operation',
   'rejects an extra operation',
   'rejects a schema limit',
   'rejects an error reason',
+  'rejects a workflow step',
   'rejects a request limit',
   'rejects a compact view limit',
   'rejects a detail view limit',
   'regeneration is byte-stable and check rejects missing or altered references without writing',
 ];
-const referenceTests = { names: REFERENCE_NAMES, passed: 9 };
+const referenceTests = { names: REFERENCE_NAMES, passed: REFERENCE_NAMES.length };
 
 test('requires every frozen plan lot exactly once and rejects a changed plan', () => {
   assert.equal(checkPlan(plan).path, PLAN);
@@ -478,7 +480,7 @@ test('counts the reference tests that ran, not the exit code of their command', 
     writeFileSync(file, source);
     return run([...command, ...flags, file], { capture: true });
   };
-  const complete = { names: REFERENCE_NAMES, passed: 9 };
+  const complete = { names: REFERENCE_NAMES, passed: REFERENCE_NAMES.length };
   const absent = /missing or unexpected reference test/;
   const passing = inner.map((name) => `await t.test(${name}, ${pass});`);
   try {
