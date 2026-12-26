@@ -778,7 +778,11 @@ async function qualifyRegistry(
         // This host keeps no request: nobody holds the extension grant.
         assert.equal(reply.outcome, 'invalid-input', name);
         assert.equal(reply.failure.reason, 'unknown-request', name);
-        assert.deepEqual(reply.identities.projectId, rev.projectId, name);
+        assert.equal(
+          reply.identities.projectId,
+          owner.identities.projectId,
+          name,
+        );
       } else if (name === 'repair.propose') {
         // The clean build has no diagnostic to repair.
         assert.equal(reply.outcome, 'constraint-violation', name);
