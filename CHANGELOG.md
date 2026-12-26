@@ -82,6 +82,18 @@
 - Compiler (AG-10.1, #29): validating an unchanged valid revision again keeps
   its prepared publication ticket. An invalid or failed validation still
   revokes it.
+- Compiler (AG-10.1, #29): a client can cancel one request and keep its
+  connection, with a `cancel` frame of bridge version 2. Peers of version 1 are
+  served as before. A `candidate.create` whose requester cancelled or left keeps
+  no candidate.
+- Compiler (AG-10.1, #29): `session.status` also returns the owner, the validity
+  of the current revision, the revision that published the last generation and the
+  last checked candidate. The new `session.close` ends a standalone session that
+  the same workspace opened, under `manage-session`. It refuses a session of a
+  host. `audit.materialize` is declared safe to repeat.
+- Compiler (AG-10.1, #29): the record of a simulation or of an extension check is
+  released when it expires. A workspace remembers its last 64 replaced sessions;
+  a revision of an older one is `foreign-identity`.
 - Compiler (AG-11.1, #30): `audit.plan` lists the coverage audit steps with
   their grant, effects and preconditions. The smallest accepted
   `maxResponseBytes` follows the largest answer of the registry and rises with

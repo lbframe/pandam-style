@@ -560,7 +560,35 @@ export type ProtocolOperationsOutput = {
 export type SessionStatusInput = Record<string, never>;
 export type SessionStatusOutput = {
   readonly initialized: boolean;
+  readonly owner: {
+    readonly kind: 'attached' | 'standalone';
+    readonly host:
+      | 'vite'
+      | 'rsbuild'
+      | 'next-webpack'
+      | 'next-turbopack'
+      | 'test'
+      | null;
+  };
+  readonly validity: 'valid' | 'invalid' | 'not-validated';
   readonly generationId: number | null;
+  readonly publishedRevision: {
+    readonly projectId: string;
+    readonly sessionId: string;
+    readonly revisionId: number;
+  } | null;
+  readonly candidate: {
+    readonly candidateId: string | null;
+    readonly revision: {
+      readonly projectId: string;
+      readonly sessionId: string;
+      readonly revisionId: number;
+    };
+    readonly verdict: {
+      readonly ok: boolean;
+      readonly complete: boolean;
+    };
+  } | null;
 };
 
 /** `check` (implemented, AG-01.1). */
@@ -6083,11 +6111,12 @@ export type SessionAttachOutput = {
   readonly previousSessionId: string | null;
 };
 
-/** `session.close` (planned, AG-10.1 #29). */
+/** `session.close` (implemented, AG-10.1 #29). */
 export type SessionCloseInput = {
   readonly sessionId: string;
 };
 export type SessionCloseOutput = {
+  readonly sessionId: string;
   readonly closed: true;
 };
 
@@ -7030,6 +7059,7 @@ export interface OperationResults {
   readonly 'extend.result': ExtendResultOutput;
   readonly 'session.open': SessionOpenOutput;
   readonly 'session.attach': SessionAttachOutput;
+  readonly 'session.close': SessionCloseOutput;
   readonly 'audit.plan': AuditPlanOutput;
   readonly 'audit.read': AuditReadOutput;
   readonly 'audit.read.evidence': AuditReadEvidenceOutput;

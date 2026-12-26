@@ -239,7 +239,8 @@ describe('AG-02.1 dead and restarted owners (AC4, targeted verification)', () =>
     expect(await remote.dispatch('session.status', {})).toMatchObject({
       outcome: 'success',
       identities: { revision: currentRev },
-      result: status.result,
+      // The retained generation stays. Only the current revision is invalid.
+      result: { ...status.result, validity: 'invalid' },
     });
     expect(readTree(fixture.outDir)).toEqual(generated);
     expect(fs.readFileSync(page, 'utf8')).toBe(edited);

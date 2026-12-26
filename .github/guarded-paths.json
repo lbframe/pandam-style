@@ -10,6 +10,7 @@
       "packages/compiler/src/agent/capabilities.js",
       "packages/compiler/src/agent/dispatch.js",
       "packages/compiler/src/agent/handlers/extension.js",
+      "packages/compiler/src/agent/handlers/session-close.js",
       "packages/compiler/src/agent/registry.js",
       "packages/compiler/src/agent/snapshot.js",
       "packages/compiler/src/agent/standalone.js",

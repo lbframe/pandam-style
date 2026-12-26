@@ -39,6 +39,7 @@ import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
 import { repairApply, repairPropose, repairSimulate } from './repair.js';
 import { sessionAttach } from './session-attach.js';
+import { sessionClose } from './session-close.js';
 import { sessionOpen } from './session-open.js';
 import { sessionStatus } from './status.js';
 
@@ -52,6 +53,7 @@ export const HANDLERS = Object.freeze({
   'session.status': sessionStatus,
   'session.attach': sessionAttach,
   'session.open': sessionOpen,
+  'session.close': sessionClose,
   discover,
   check,
   'candidate.create': candidateOperation('create'),

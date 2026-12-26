@@ -29,6 +29,7 @@ const {
   handshake,
   makeRuntimeDir,
   onCleanup,
+  negotiatingOwner,
   openHost,
   openWorkspace,
   rawAuthenticated,
@@ -386,7 +387,7 @@ describe('AG-02.1 authority and requests over the bridge (AC2, A5)', () => {
       'protocol-version',
     ]);
     expectDeclared(requested);
-    rewriteDescriptor(host, (value) => ({ ...value, bridgeVersions: [2] }));
+    rewriteDescriptor(host, (value) => ({ ...value, bridgeVersions: [3] }));
     const advertised = await remote.attach();
     expect(failureOf(advertised)).toEqual([
       'unsupported-capability',
@@ -394,7 +395,7 @@ describe('AG-02.1 authority and requests over the bridge (AC2, A5)', () => {
     ]);
     const raw = rawClient(entryPath(host.runtimeDir, host.bridge.name, 'sock'));
     await raw.connected;
-    raw.send({ t: 'hello', bridge: [2], cn: handshake.nonce() });
+    raw.send({ t: 'hello', bridge: [3], cn: handshake.nonce() });
     expect(await raw.next(1)).toEqual({
       t: 'error',
       seq: null,
@@ -463,110 +464,9 @@ describe('AG-02.1 sequence and connection bounds (AC2, A14, A16)', () => {
   });
 });
 
-/**
- * An owner stand-in at a real bridge's endpoint, holding its real key: every
- * proof is valid, and `script` chooses what the owner selects or announces.
- */
-async function negotiatingOwner(host, script) {
-  const { runtimeDir } = host;
-  const { name } = host.bridge;
-  const descriptor = readDescriptorFile(runtimeDir, name);
-  const keyText = fs.readFileSync(entryPath(runtimeDir, name, 'key'), 'latin1');
-  const key = { text: keyText, bytes: Buffer.from(keyText, 'base64') };
-  await host.bridge.close();
-  host.bridge = null;
-  fs.writeFileSync(entryPath(runtimeDir, name, 'key'), keyText, {
-    mode: 0o600,
-  });
-  fs.writeFileSync(
-    entryPath(runtimeDir, name, 'json'),
-    JSON.stringify(descriptor),
-    { mode: 0o600 },
-  );
-  const seen = { auth: false, requests: 0, closed: false };
-  const server = net.createServer((socket) => {
-    let buffer = Buffer.alloc(0);
-    let state = 'hello';
-    let cn = null;
-    const sn = handshake.nonce();
-    socket.on('error', () => {});
-    socket.on('close', () => (seen.closed = true));
-    socket.on('data', (chunk) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      while (
-        buffer.length >= 4 &&
-        buffer.length >= 4 + buffer.readUInt32BE(0)
-      ) {
-        const frame = JSON.parse(
-          buffer.subarray(4, 4 + buffer.readUInt32BE(0)).toString('utf8'),
-        );
-        buffer = buffer.subarray(4 + buffer.readUInt32BE(0));
-        if (state === 'hello') {
-          cn = frame.cn;
-          state = 'auth';
-          socket.write(
-            frames.encodeFrame({
-              t: 'challenge',
-              bridge: script.bridge ?? 1,
-              sn,
-              sessionId: descriptor.sessionId,
-              proof: handshake.proof(
-                key,
-                'server',
-                name,
-                cn,
-                sn,
-                descriptor.sessionId,
-              ),
-            }),
-          );
-        } else if (state === 'auth') {
-          seen.auth = true;
-          state = 'ready';
-          socket.write(
-            frames.encodeFrame({
-              t: 'ready',
-              identities: {
-                projectId: descriptor.projectId,
-                sessionId: descriptor.sessionId,
-                ...(script.identities ?? {}),
-              },
-              grants: ['consult'],
-              limits: {
-                maxRequestBytes: 65536,
-                compact: 262144,
-                detail: 2097152,
-                ...(script.limits ?? {}),
-              },
-            }),
-          );
-        } else {
-          seen.requests += 1;
-          socket.write(
-            frames.encodeFrame({
-              t: 'response',
-              seq: frame.seq,
-              envelope: {
-                protocol: 'pandamstyle-agent',
-                protocolVersion: script.protocolVersion ?? 1,
-                outcome: 'success',
-              },
-            }),
-          );
-        }
-      }
-    });
-  });
-  await new Promise((resolve) =>
-    server.listen(entryPath(runtimeDir, name, 'sock'), resolve),
-  );
-  onCleanup(() => new Promise((resolve) => server.close(resolve)));
-  return { descriptor, seen };
-}
-
 describe('AG-02.1 negotiated values are among those offered (fix round 1, R2)', () => {
   test('a bridge version the client did not offer is refused before any proof is sent', async () => {
-    for (const bridge of [2, 1024]) {
+    for (const bridge of [3, 1024]) {
       const host = await openHost();
       const { seen } = await negotiatingOwner(host, { bridge });
       const attach = await openWorkspace(host).attach();

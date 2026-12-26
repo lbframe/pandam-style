@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  BRIDGE_VERSION,
+  BRIDGE_VERSIONS,
   CEILINGS,
   DESCRIPTOR_BOUNDS,
   validFrame,
@@ -78,7 +78,7 @@ export function buildDescriptor({
   return {
     format: 'pandamstyle-owner-descriptor',
     formatVersion: 1,
-    bridgeVersions: [BRIDGE_VERSION],
+    bridgeVersions: [...BRIDGE_VERSIONS],
     protocolVersions: [AGENT_PROTOCOL_VERSION],
     projectId,
     sessionId,

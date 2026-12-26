@@ -45,6 +45,45 @@ withdrawn before acquiring a listener, the promise can resolve with reason
 before closing the session, even after withdrawal. Close attempts every bridge
 release step before reporting a cleanup failure.
 
+### Long sessions
+
+An owner serves one request of each connection at a time, in the order of
+arrival. To cancel a request, abort the `signal` given to `dispatch`: the
+connection stays, and the request gets its one answer, `cancelled` or the result
+that it already had. An owner of an earlier release does not know the frame. It
+finishes the request.
+
+`session.status` returns `owner`, `validity` of the current revision,
+`generationId` with the `publishedRevision` that published it, and the last
+checked `candidate`. After a restart, `publishedRevision` is of the earlier
+session.
+
+What an owner retains for clients, by default:
+
+| Retained | Bound | Lifetime |
+| --- | --- | --- |
+| Candidates | 4 for each owner | 10 minutes after the last transition |
+| Records of `repair.simulate` and `extend.check` | 4 for each owner, together | 10 minutes, and only for their revision |
+| Contexts for `since` | 64, and 1 MiB | the owner |
+| Extension answers | 32 | the owner |
+| Source receipt | 1 for each project, on disk | the next write |
+
+`session.close` with `{ sessionId }` ends a standalone session that the same
+workspace opened. It needs the grant `manage-session`, and a repeated call gives
+the same answer. The session of a development server or of a build is
+`denied-access: host-session`.
+
+After a crash of the owner, attach again and repeat the same `repair.apply` or
+`extend.apply`: the answer is the receipt of the first one, and nothing is
+written twice. A revision of the earlier session is refused.
+
+A source that changed on disk without `applyChanges` does not change the current
+revision. `validate()` and the commit are then about the declared bytes. Declare
+the change to get a revision that has it. The
+[design note](../architecture/ag-10.1-long-sessions.md) has the test of each case.
+
+### Application evidence
+
 `createApplicationCheckCollector({ session, checks, authorize, executor })`
 lets a host collect application evidence for an accepted snapshot. The host
 supplies the declared checks, task authorization and executor. A collection

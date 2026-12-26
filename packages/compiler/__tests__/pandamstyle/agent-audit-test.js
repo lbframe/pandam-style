@@ -1346,9 +1346,10 @@ describe('registry and protocol', () => {
     expect(byName['audit.materialize'].requires.grant).toBe(
       'materialize-audit',
     );
-    expect(byName['audit.materialize'].retry).toEqual({
-      idempotent: false,
-      policy: 'never',
+    expect(byName['audit.materialize'].retry).toMatchObject({
+      idempotent: true,
+      policy: 'safe',
+      evidence: expect.stringContaining('audit.materialize, repeated'),
     });
     // J2: no entry declares staging.
     for (const entry of REGISTRY.entries)
