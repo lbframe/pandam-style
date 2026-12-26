@@ -487,6 +487,10 @@ export function compareDiagnostics(
     }
     if (accepted && present)
       return { index, state: 'resolved', evidence: 'revision-accepted' };
+    // Only the repair comparison supplies this proof: the file compiled in a
+    // cold project whose revision other files still keep refused.
+    if (refused == null && present && proof.accepted === true)
+      return { index, state: 'resolved', evidence: 'file-accepted' };
     if (refused != null) return unknown(refused);
     if (!available) return unknown('design-system-unavailable');
     if (
