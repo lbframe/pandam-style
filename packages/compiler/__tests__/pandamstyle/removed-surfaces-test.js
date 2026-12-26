@@ -182,12 +182,29 @@ describe('engine options', () => {
     ['propertyValidationMode', 'warn', 'invalid-value'],
     ['styleResolution', 'last-wins', 'invalid-value'],
     ['classNamePrefix', '1 {', 'invalid-value'],
+    ['classNamePrefix', '', 'invalid-value'],
+    ['classNamePrefix', '-ds', 'invalid-value'],
     ['enableMediaQueryOrder', 'yes', 'invalid-value'],
     ['maxRelayDepth', -1, 'invalid-value'],
   ])('%s: %p is refused by name (%s)', (option, value, reason) => {
     expect(refused(() => open(fixture, { [option]: value }))).toEqual([
       [option, reason],
     ]);
+  });
+
+  test.each([
+    ['classNamePrefix', '', /letter or `_`/],
+    ['maxRelayDepth', -1, /integer, 0 or more/],
+  ])('the refusal of %s states the accepted form', (option, value, form) => {
+    let error = null;
+    try {
+      open(fixture, { [option]: value });
+    } catch (reason) {
+      error = reason;
+    }
+    const [{ message, context }] = error.diagnostics;
+    expect(context.acceptedForm).toMatch(form);
+    expect(message).toContain(context.acceptedForm);
   });
 
   test('every refused option is named', () => {
@@ -266,7 +283,7 @@ test('a compile() refusal locates its diagnostics in fields, not in a label', as
     expect(error.diagnostics[0]).toMatchObject({
       code: 'PMS_UNKNOWN_TOKEN',
       source: {
-        file: fs.realpathSync(fixture.src('src/absent.js')),
+        file: 'src/absent.js',
         line: 2,
         column: expect.any(Number),
       },
@@ -275,6 +292,131 @@ test('a compile() refusal locates its diagnostics in fields, not in a label', as
     await project.close();
     await fixture.session.close();
   }
+});
+
+// The root README is the landing page of the product owner.
+test('no README of a package holds an instruction for a person to delegate', () => {
+  const readmes = PACKAGES.map((name) => `packages/${name}/README.md`).filter(
+    (file) => fs.existsSync(path.join(REPO, file)),
+  );
+  expect(readmes.length).toBeGreaterThan(3);
+  for (const file of readmes)
+    expect(fs.readFileSync(path.join(REPO, file), 'utf8')).not.toMatch(
+      /your coding\s+agent/i,
+    );
+});
+
+describe('a refusal of the source of an import', () => {
+  const HELPERS = "import '../generated/design.pandamstyle';";
+  /** The diagnostics of `compile()` and of `check`, for one added file. */
+  async function refusals(text, name = 'src/added.js') {
+    const fixture = openProject('valid');
+    const added = path.join(path.dirname(fixture.src('src/x')), '..', name);
+    fs.writeFileSync(added, text);
+    const project = fixture.openPublicSession({ projectId: 'imports' });
+    try {
+      const { revision } = await project.initialize();
+      const error = await project.compile(revision).then(
+        () => null,
+        (reason) => reason,
+      );
+      const check = await project.agentResult(revision);
+      const root = path.dirname(path.dirname(added));
+      for (const value of [error.diagnostics, error.message, check])
+        for (const directory of [root, fs.realpathSync(root)])
+          expect(JSON.stringify(value)).not.toContain(directory);
+      expect(check.diagnostics).toEqual(error.diagnostics);
+      return error.diagnostics;
+    } finally {
+      await project.close();
+      await fixture.session.close();
+    }
+  }
+
+  test.each([
+    ['an unresolved import', "import './absent.js';", 'coverage.local-imports'],
+    [
+      'a computed dynamic import',
+      "const name = 'a'; import('./' + name);",
+      'coverage.local-imports',
+    ],
+    [
+      'an unresolved dynamic import',
+      "import('./absent.js');",
+      'coverage.local-imports',
+    ],
+    [
+      'an unresolved require',
+      "require('./absent.js');",
+      'coverage.local-imports',
+    ],
+    [
+      'an unresolved export',
+      "export * from './absent.js';",
+      'coverage.local-imports',
+    ],
+    ['a stylesheet', "import './a.css';", 'profile.closed.style-channel'],
+    [
+      'a forbidden package',
+      "import '@stylexjs/stylex';",
+      'profile.closed.imports',
+    ],
+    [
+      'a missing helper',
+      "import { absent } from '../generated/design.pandamstyle';",
+      'module.forwarding',
+    ],
+  ])(
+    '%s has its file and line through compile() and check',
+    async (_name, statement, rule) => {
+      const [diagnostic, ...others] = await refusals(
+        `${HELPERS}\n${statement}\n`,
+      );
+      expect(others).toEqual([]);
+      expect(diagnostic).toMatchObject({
+        rule,
+        source: { file: 'src/added.js', line: 2 },
+        location: { file: 'src/added.js', line: 2 },
+        affectedRegion: { file: 'src/added.js' },
+      });
+    },
+  );
+
+  // AG-13.1, appendix B.4: with and without color.
+  test.each([
+    ['a JSX namespace', 'src/added.js', 'export const n = <foo:bar />;', 19],
+    ['a redeclaration', 'src/added.js', 'let dup = 1; let dup = 2;', 18],
+    ['`export =`', 'src/added.ts', 'const v = 1; export = v;', 14],
+  ])(
+    '%s that Babel refuses is a coded diagnostic without a frame',
+    async (_name, file, statement, column) => {
+      const color = process.env.FORCE_COLOR;
+      try {
+        for (const value of [undefined, '1']) {
+          if (value === undefined) delete process.env.FORCE_COLOR;
+          else process.env.FORCE_COLOR = value;
+          const [diagnostic, ...others] = await refusals(
+            `${HELPERS}\n${statement}\n`,
+            file,
+          );
+          expect(others).toEqual([]);
+          expect(diagnostic).toMatchObject({
+            code: 'PMS_COVERAGE_GAP',
+            rule: 'coverage.source-syntax',
+            source: { file, line: 2, column },
+          });
+          expect(diagnostic.message).toMatch(
+            /^Unsupported syntax in covered file \S+: \S/,
+          );
+          expect(diagnostic.message).not.toMatch(/\n|\d \|/);
+          expect(diagnostic.message).not.toContain('\u001b');
+        }
+      } finally {
+        if (color === undefined) delete process.env.FORCE_COLOR;
+        else process.env.FORCE_COLOR = color;
+      }
+    },
+  );
 });
 
 test.each([

@@ -18,6 +18,21 @@
   accepts `publish` in `grants`: no operation used it. The planned input
   `candidateDigest` is gone. `docs/reference/agent-cli.md` has the table that
   replaces `pms-build`.
+- Rsbuild and Next (AG-13.2, #32): `hostFailure` of `session.status` also reports
+  what these development hosts did not take or serve. The new reasons are
+  `host-compilation`, `mixed-host-revisions`, `superseded-host-compilation`,
+  `publication` and `reload-transport`. After its watcher refused a change, a Next
+  host discovers all sources again at its next refresh. See
+  [host failures](docs/reference/compiler-api.md#host-failures).
+- Breaking, Compiler (AG-13.2, #32, #401): `compile()` throws the diagnostics that
+  `agentResult()` gives: `source.file` is a path in the project, no longer an
+  absolute one. An unresolved or dynamic import has its line, and its message has no
+  absolute path.
+- Breaking, Compiler (AG-13.2, #32): a syntax that Babel refuses is
+  `PMS_COVERAGE_GAP` with the rule `coverage.source-syntax`, a file, a line and a
+  column, no longer `PMS_SESSION_INTERNAL` with a code frame.
+- Compiler (#401): the refusal of a `classNamePrefix` or a `maxRelayDepth` gives the
+  accepted form in `context.acceptedForm`.
 - Breaking, Vite (AG-13.2, #32): the development server no longer sends
   `pandamstyle:diagnostics`, `pandamstyle:revision`, `pandamstyle:transform` and
   `pandamstyle:performance` to the page. An agent reads `session.status` and

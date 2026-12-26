@@ -65,10 +65,15 @@ export const MAX_SOURCE_FILES = 32;
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
 
-/** Why a development host lost a refresh (AG-13.2). */
+/** What a development host lost, or refused to serve (AG-13.2). */
 export const HOST_FAILURE_REASONS = Object.freeze([
   'refresh-failed',
   'resync-failed',
+  'host-compilation',
+  'mixed-host-revisions',
+  'superseded-host-compilation',
+  'publication',
+  'reload-transport',
 ]);
 
 export const str = (maxLength, extra = {}) => ({

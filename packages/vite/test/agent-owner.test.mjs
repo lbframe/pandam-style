@@ -2163,3 +2163,36 @@ test(
     }
   },
 );
+
+for (const [name, statement] of [
+  ['an unresolved import', "import './absent.js';"],
+  ['a computed dynamic import', "const name = 'a'; import('./' + name);"],
+])
+  test(`${name} has its file and line in Vite`, linux, async (t) => {
+    const f = await fixture(t);
+    const server = await createServer(f.config);
+    try {
+      await server.listen();
+      await cssRevision(server);
+      await f.attach();
+      const before = (await f.request('session.status', {})).result;
+      const line = source.split('\n').length + 1;
+      await watcherReady();
+      await fs.writeFile(f.file, `${source}\n${statement}\n`);
+      const { identities, result } = await until(async () => {
+        const response = await f.request('session.status', {});
+        return response.result.validity === 'invalid' && response;
+      });
+      const checked = await f.request('check', { rev: identities.revision });
+      const [diagnostic, ...others] = checked.result.document.diagnostics;
+      assert.deepEqual(others, []);
+      assert.deepEqual(
+        [diagnostic.source.file, diagnostic.source.line],
+        [path.relative(f.root, f.file), line],
+      );
+      assert.equal(result.hostFailure, null);
+      assert.equal(result.generationId, before.generationId);
+    } finally {
+      await server.close();
+    }
+  });

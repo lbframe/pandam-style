@@ -294,6 +294,109 @@ describe('P3: a refusal writes nothing and keeps the last generation', () => {
     expect(hashTree(project)).toEqual(before);
   });
 
+  // `compile()` and `check` give these the same diagnostics, and `publish` must
+  // refuse them as an invalid project before it reaches the output.
+  describe.each([
+    ['an unresolved import', "import './absent.js';", 'coverage.local-imports'],
+    [
+      'a computed dynamic import',
+      "const name = 'a'; import('./' + name);",
+      'coverage.local-imports',
+    ],
+    ['a syntax error', 'const = 1;', 'coverage.source-syntax'],
+  ])('%s', (_, statement, rule) => {
+    /** Adds the statement, and returns its line. */
+    const breakPage = (project) => {
+      const file = path.join(project, 'src/page.js');
+      const source = fs.readFileSync(file, 'utf8');
+      fs.writeFileSync(file, `${source}\n${statement}\n`);
+      return source.split('\n').length + 1;
+    };
+    const expectDiagnostics = (checked, line) =>
+      expect(checked.result.document.diagnostics).toMatchObject([
+        {
+          code: 'PMS_COVERAGE_GAP',
+          rule,
+          source: { file: 'src/page.js', line },
+        },
+      ]);
+    const invalid = ['constraint-violation', 'revision-invalid'];
+
+    test('in a new process', async () => {
+      const { project, runtime } = await published();
+      const line = breakPage(project);
+      const before = hashTree(project);
+      const { status, envelope } = await publish(project, runtime);
+      expect(status).toBe(21);
+      expect(failureOf(envelope)).toEqual(invalid);
+      expect(envelope.references).toEqual([
+        expect.objectContaining({ operation: 'check' }),
+      ]);
+      const checked = await agent(project, runtime, ['check', ...STANDALONE]);
+      expectDiagnostics(checked.envelope, line);
+      expect(hashTree(project)).toEqual(before);
+    });
+
+    test('in an open session, and an unusable output is refused after it', async () => {
+      const host = await openHost({ bridge: false });
+      const { project, session } = host;
+      const page = read(project, 'src/page.js');
+      const binding = await compiler.createAgentBinding({
+        session,
+        owner: { kind: 'standalone', host: null },
+      });
+      const capability = binding.mintCapability({
+        grants: ['consult', 'publish'],
+      });
+      const ask = async (operation) => {
+        const { revision: rev } = await session.current();
+        return binding.dispatch(
+          { protocolVersion: 1, operation, input: { rev } },
+          { capability },
+        );
+      };
+      const change = async () =>
+        session.applyChanges({
+          baseRevision: (await session.current()).revision,
+          mode: 'verified-explicit',
+          changed: ['src/page.js'],
+          added: [],
+          removed: [],
+          renamed: [],
+        });
+      expect((await ask('publish')).outcome).toBe('success');
+      const { generation } = await session.current();
+
+      const line = breakPage(project);
+      await change();
+      const output = path.join(project, 'generated');
+      fs.rmSync(output, { recursive: true });
+      fs.writeFileSync(output, 'x');
+      const before = hashTree(project);
+      const refused = await ask('publish');
+      expectDeclared(refused);
+      expect(failureOf(refused)).toEqual(invalid);
+      expect(refused.references).toEqual([
+        expect.objectContaining({ operation: 'check' }),
+      ]);
+      expectDiagnostics(await ask('check'), line);
+      expect(hashTree(project)).toEqual(before);
+
+      // The valid page meets the refusal of the output.
+      fs.writeFileSync(
+        path.join(project, 'src/page.js'),
+        page.replace("'spacing.sm'", "'spacing.md'"),
+      );
+      await change();
+      const failed = await ask('publish');
+      expect(failureOf(failed)).toEqual([
+        'internal-error',
+        'publication-failed',
+      ]);
+      expect((await session.current()).generation).toEqual(generation);
+    });
+  });
+
   test('a session without the grant, and check with it', async () => {
     const { project, runtime } = open();
     const before = hashTree(project);
