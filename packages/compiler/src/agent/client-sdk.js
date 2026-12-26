@@ -7,8 +7,7 @@
 
 import { classifyError } from '../protocol/envelope.js';
 import { createDispatchCore, requestError } from './dispatch.js';
-import { REGISTRY, REQUEST_FAILURE_REASONS } from './registry.js';
-import { AUDIT_STEPS } from './schemas.js';
+import { AUDIT_STEPS, REGISTRY, REQUEST_FAILURE_REASONS } from './registry.js';
 import { snapshotRequest } from './snapshot.js';
 
 export {

@@ -87,6 +87,23 @@ Only the verdict `pass` is a `success`. `check` is another operation: the
 compiler's own validation. See
 [running a declared check](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#running-a-declared-check).
 
+## Migration and measurement
+
+A Vite or Rsbuild development server that grants `simulate` and `mutate-sources`
+checks a batch of edits that the agent wrote, then writes it once. The input can
+come from stdin:
+
+```sh
+npx --no-install pandamstyle-agent migration.plan --owner attach \
+  --rev session --input -
+npx --no-install pandamstyle-agent migration.apply --owner attach --input -
+npx --no-install pandamstyle-agent measurement.collect --owner attach \
+  --rev session --input '{"metrics":["compiler-cost","artifact-size","gaps"]}'
+```
+
+`measurement.collect` runs nothing. See the
+[migration contract](https://github.com/lbframe/pandam-style/blob/main/docs/agent-migration.md#machine-workflow).
+
 ## Coverage audit
 
 Start with `audit.plan`, then select an owner explicitly. For `audit.read`,

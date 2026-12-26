@@ -71,8 +71,8 @@ export async function restoreInterruptedSource(paths) {
 }
 
 /**
- * The compiler side of `repair.apply` and `extend.apply` for one binding. `applySources` is the
- * host's own step: it calls `write` in its queue, then takes the new revision,
+ * The compiler side of `repair.apply`, `extend.apply` and `migration.apply` for
+ * one binding. `applySources` is the host's own step: it calls `write` in its queue, then takes the new revision,
  * validates it and publishes it as it does for a saved source. So the write and
  * the watcher events that it causes give one revision.
  */
@@ -114,7 +114,7 @@ export function createRepairApply({ session, hooks, bindingOf, applySources }) {
   }
 
   async function run(
-    { rev, proposalId, scope },
+    { rev, proposalId, scope, planDigest },
     { capability, beforeStart },
     name = 'repair.apply',
   ) {
@@ -134,10 +134,14 @@ export function createRepairApply({ session, hooks, bindingOf, applySources }) {
         journal = createSourceJournal(adapter);
         receipt = await applyRetainedRepair(
           { session, binding: bindingOf(), adapter },
-          { rev, candidateId: proposalId, scope, capability },
+          { rev, candidateId: proposalId, scope, planDigest, capability },
           name,
         ).catch((error) =>
-          stateAfter(journal, repairRequestDigest(proposalId, name), error),
+          stateAfter(
+            journal,
+            repairRequestDigest(proposalId, name, planDigest),
+            error,
+          ),
         );
       } catch (error) {
         failure = error;

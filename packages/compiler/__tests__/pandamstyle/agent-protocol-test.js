@@ -1024,6 +1024,16 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
           rev,
           entity: { kind: 'address', address: { token: 'spacing.sm' } },
         },
+        'measurement.collect': {
+          rev,
+          metrics: [
+            'compiler-cost',
+            'tool-cost',
+            'artifact-size',
+            'diagnostics',
+            'gaps',
+          ],
+        },
         describe: { rev, entity: { kind: 'index', index: 0 } },
         impact: {
           rev,

@@ -9,10 +9,9 @@ import { createHash } from 'node:crypto';
 import { sameRevisionIdentity } from '../../protocol/identities.js';
 import { capabilityDenial } from '../capabilities.js';
 import { validateSchema } from '../schema.js';
-import { obj, str } from '../schemas.js';
+import { MAX_SOURCE_FILES, obj, str } from '../schemas.js';
 
-// Keep the handoff within the source journal's file and content limits.
-const MAX_FILES = 32;
+// Keep the handoff within the source journal's content limit.
 const MAX_CONTENT_BYTES = 1024 * 1024;
 const pathSchema = { type: 'string', format: 'project-relative-path' };
 const digestSchema = { type: 'string', format: 'sha256' };
@@ -40,7 +39,7 @@ function scopeSet(scope) {
   if (
     !Array.isArray(scope) ||
     scope.length === 0 ||
-    scope.length > MAX_FILES ||
+    scope.length > MAX_SOURCE_FILES ||
     !Array.from(scope).every(logicalPath)
   ) {
     return null;
@@ -89,9 +88,9 @@ export function prepareMigrationBatch(base, declaration, request) {
   const { changes, gaps } = declaration;
   if (
     !Array.isArray(changes) ||
-    changes.length > MAX_FILES ||
+    changes.length > MAX_SOURCE_FILES ||
     !Array.isArray(gaps) ||
-    gaps.length > MAX_FILES
+    gaps.length > MAX_SOURCE_FILES
   ) {
     return refused('invalid-batch');
   }
@@ -139,7 +138,9 @@ export function prepareMigrationBatch(base, declaration, request) {
       fromVersion,
       toVersion,
       revision,
-      designSystem,
+      // An agent reads this digest, and the registry digest covers private
+      // declarations. The preflight compares that one itself.
+      systemId,
       [...allowed].sort(),
       entries.map(({ path, expectedSha256, content }) => [
         path,

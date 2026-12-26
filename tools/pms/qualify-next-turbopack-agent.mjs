@@ -555,11 +555,14 @@ function strictInputs(rev, generationId, root) {
     'install.plan': { host: 'next-turbopack', mode: 'build' },
     'install.apply': { ...plan, planId: candidateId },
     'migration.plan': {
-      fromVersion: '0.1.0-alpha.1',
-      toVersion: '0.1.0',
+      rev,
+      fromVersion: 'none',
+      toVersion: '0.1.0-alpha.1',
       scope: [],
+      changes: [],
+      gaps: [],
     },
-    'migration.apply': plan,
+    'migration.apply': { ...plan, planId: candidateId },
     'measurement.collect': { rev, metrics: ['compiler-cost'] },
   };
 }
@@ -659,6 +662,7 @@ async function verifyAuditPlan(root, reply) {
   const { files, ...configuration } = discovery['config-files'];
   assert.deepEqual(configuration, {
     label: 'observed',
+    reason: null,
     interpreted: false,
     absenceProvesNoConfig: false,
   });
@@ -750,7 +754,11 @@ async function qualifyRegistry(
         ? (await wire.request(request)).envelope
         : await call(request);
       assert(reply, name);
-      if (name.startsWith('candidate.') || name === 'repair.simulate') {
+      if (
+        name.startsWith('candidate.') ||
+        name === 'repair.simulate' ||
+        name === 'migration.plan'
+      ) {
         assert(!workspaceOnly.has(name), name);
         assert.equal(entry.status, 'implemented', name);
         assert.equal(entry.requires.binding, 'session', name);
@@ -834,6 +842,21 @@ async function qualifyRegistry(
           await verifyImpact(root, reply);
         }
         if (name === 'css.capabilities') verifyCssCapabilities(input, reply);
+        if (name === 'measurement.collect') {
+          const { measurements, application } = reply.result;
+          assert.deepEqual(
+            measurements.map(({ metric, name: value }) => [metric, value]),
+            [
+              ['compiler-cost', 'analysis'],
+              ['compiler-cost', 'to-diagnostics'],
+              ['compiler-cost', 'to-publication'],
+            ],
+            name,
+          );
+          // The host grants no check, so nothing speaks for the application.
+          assert.equal(application.status, 'unmeasured', name);
+          assert.equal(application.reason, 'missing-grant', name);
+        }
         if (name === 'query.usages') {
           usageEntity = await verifyUsageEntity(call, input, reply);
           const { support, state, page } = reply.result;

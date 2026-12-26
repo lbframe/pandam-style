@@ -234,6 +234,8 @@ export async function repairSimulate(ctx) {
 // reason -> [outcome, step]. A reason that is not here is a fault.
 const applyRefusals = {
   'unknown-candidate': ['invalid-input', 'propose-again'],
+  'unknown-plan': ['invalid-input', 'propose-again'],
+  'plan-stale': ['stale-revision', 'refresh-diagnostics'],
   'base-diverged': ['stale-revision', 'refresh-diagnostics'],
   'compiler-identity-mismatch': ['stale-revision', 'propose-again'],
   'candidate-incomplete': ['constraint-violation', 'propose-again'],

@@ -273,8 +273,8 @@ export interface OwnerBridgeOptions {
     readonly idleMs?: number;
   };
   /**
-   * The development host's step for `repair.apply` and `extend.apply`, which
-   * need the `mutate-sources` grant. The host calls `write` once in its own queue, then
+   * The development host's step for `repair.apply`, `extend.apply` and
+   * `migration.apply`, which need the `mutate-sources` grant. The host calls `write` once in its own queue, then
    * takes the new revision of `files`, validates it and publishes it. `holds`
    * says whether the current revision has the bytes that are on disk, so the
    * host can skip the watcher event of that write. Without this step the owner

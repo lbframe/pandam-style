@@ -343,6 +343,17 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
     expect(() => createRegistry([...entries, clone(entries[2])])).toThrow(
       /duplicate name/,
     );
+    // `audit.plan` could name such a step, and its own output would refuse it.
+    const later = {
+      ...clone(entries.find(({ name }) => name === 'audit.compute')),
+      name: 'audit.later',
+    };
+    expect(() =>
+      createRegistry([...entries, later], {
+        ...AGENT_HANDLERS,
+        'audit.later': async () => ({}),
+      }),
+    ).toThrow(/an audit step belongs to AUDIT_OPERATIONS/);
   });
 });
 

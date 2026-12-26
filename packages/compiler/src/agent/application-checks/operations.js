@@ -34,6 +34,8 @@ export function createDeclaredChecks({
   );
   const secret = randomBytes(32);
   const closing = new AbortController();
+  // The last run of each check, for measurement.collect: closed fields only.
+  const runs = new Map();
   let active = null;
 
   async function run({ checkId, revision }, { capability, signal }) {
@@ -51,6 +53,7 @@ export function createDeclaredChecks({
     if (active != null)
       return withoutEvidence({ checkId, kind, reason: 'check-busy' });
 
+    const started = performance.now();
     const requestSignal = AbortSignal.any(
       signal == null ? [closing.signal] : [closing.signal, signal],
     );
@@ -77,16 +80,27 @@ export function createDeclaredChecks({
       });
     active = turn;
     const result = await collecting;
+    const elapsedUs = Math.round((performance.now() - started) * 1000);
     await settle(turn);
     if (closing.signal.aborted)
       return withoutEvidence({ checkId, kind, reason: 'revoked' });
     if (result.status === 'collected') report(checkId, result);
-    return projectCheckResult({
+    const projected = projectCheckResult({
       checkId,
       kind,
       result,
       ended: executor.ended(),
     });
+    runs.set(checkId, {
+      checkId,
+      kind,
+      verdict: projected.verdict,
+      reason: projected.reason,
+      revision,
+      generationId: projected.identities?.generationId ?? null,
+      elapsedUs,
+    });
+    return projected;
   }
 
   // The host's own code gets the record. The agent never learns of its errors.
@@ -106,6 +120,7 @@ export function createDeclaredChecks({
   return Object.freeze({
     list: () => [...declared.values()].map(({ id, kind }) => ({ id, kind })),
     run,
+    runs: () => [...runs.values()],
     /** Ends the running check, and waits for its processes. */
     async close() {
       closing.abort();

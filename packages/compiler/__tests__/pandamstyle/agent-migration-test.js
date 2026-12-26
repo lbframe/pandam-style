@@ -315,3 +315,20 @@ test('the preflight reads the base of its own revision in the owner step', async
   await expect(preflight()).rejects.toThrow('PMS_STALE_REVISION');
   expect(hashTree(host.fixture.project)).toEqual(before);
 });
+
+test('the digest that an agent reads does not follow the private registry', () => {
+  const { planDigest } = prepareMigrationBatch(base, declaration, request);
+  const other = {
+    ...base,
+    designSystem: { ...base.designSystem, registryDigest: 'a'.repeat(64) },
+  };
+  const plan = prepareMigrationBatch(other, declaration, request);
+  expect(plan.planDigest).toBe(planDigest);
+  // The apply still compares it.
+  expect(
+    preflightMigrationApply(
+      { bindingKey, capability: mutate, plan, captureBase: () => base },
+      { planDigest, scope: [page] },
+    ),
+  ).toEqual({ state: 'refused', reason: 'plan-stale' });
+});

@@ -13,8 +13,8 @@
     "compact": {
       "maxResponseBytes": 262144,
       "recordCeiling": 8192,
-      "floor": 114026,
-      "frameMax": 105834,
+      "floor": 121660,
+      "frameMax": 113468,
       "pageLimit": 20,
       "candidatesPerDiagnostic": 8,
       "affectedEntries": 16
@@ -22,8 +22,8 @@
     "detail": {
       "maxResponseBytes": 2097152,
       "recordCeiling": 65536,
-      "floor": 228714,
-      "frameMax": 163178,
+      "floor": 236348,
+      "frameMax": 170812,
       "pageLimit": 256,
       "candidatesPerDiagnostic": 32,
       "affectedEntries": 64
@@ -11609,7 +11609,20 @@
             "type": "object",
             "properties": {
               "label": {
-                "const": "observed"
+                "type": "string",
+                "enum": [
+                  "observed",
+                  "unknown"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "project-unreadable"
+                ]
               },
               "interpreted": {
                 "const": false
@@ -11671,6 +11684,7 @@
             },
             "required": [
               "label",
+              "reason",
               "interpreted",
               "files"
             ],
@@ -25771,7 +25785,7 @@
                   ],
                   "additionalProperties": false
                 },
-                "maxItems": 8
+                "maxItems": 32
               }
             },
             "required": [
@@ -30202,7 +30216,7 @@
                   ],
                   "additionalProperties": false
                 },
-                "maxItems": 8
+                "maxItems": 32
               }
             },
             "required": [
@@ -32570,7 +32584,20 @@
                 "type": "object",
                 "properties": {
                   "label": {
-                    "const": "observed"
+                    "type": "string",
+                    "enum": [
+                      "observed",
+                      "unknown"
+                    ]
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "project-unreadable"
+                    ]
                   },
                   "interpreted": {
                     "const": false
@@ -32635,6 +32662,7 @@
                 },
                 "required": [
                   "label",
+                  "reason",
                   "interpreted",
                   "files",
                   "absenceProvesNoConfig"
@@ -35772,7 +35800,8 @@
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
-            "install-io-failed"
+            "install-io-failed",
+            "project-unreadable"
           ]
         }
       ],
@@ -36030,7 +36059,8 @@
           "code": "PMS_ACCESS_DENIED",
           "reasons": [
             "out-of-scope",
-            "staging-occupied"
+            "staging-occupied",
+            "staging-changed"
           ]
         },
         {
@@ -36045,7 +36075,11 @@
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
-            "install-io-failed"
+            "install-io-failed",
+            "project-unreadable",
+            "project-read-only",
+            "storage-full",
+            "hard-links-unavailable"
           ]
         }
       ],
@@ -36129,6 +36163,2072 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "migration.plan",
+      "status": "implemented",
+      "owner": "AG-11.1 #30",
+      "summary": "Checks a migration batch that the caller wrote as an isolated candidate: edits by position on the validated current revision, and gaps, each with a short reason. Keeps a plan, under an opaque id and a digest, only when the result is valid. Refuses a version pair that the package does not declare. Writes no source and publishes nothing.",
+      "requires": {
+        "grant": "simulate",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-validated",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "design-system-current",
+          "outcome": "constraint-violation"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "computes"
+        },
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "candidate-state",
+          "detail": "creates-candidate"
+        },
+        {
+          "kind": "candidate-state",
+          "detail": "runs-candidate-worker"
+        },
+        {
+          "kind": "candidate-state",
+          "detail": "records-candidate-result"
+        },
+        {
+          "kind": "candidate-state",
+          "detail": "stops-candidate-worker"
+        },
+        {
+          "kind": "candidate-state",
+          "detail": "discards-candidate"
+        },
+        {
+          "kind": "candidate-state",
+          "detail": "stores-proposal"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "design-system-unavailable"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "unknown-candidate",
+            "change-mismatch",
+            "already-checked",
+            "invalid-changes",
+            "invalid-change-path",
+            "invalid-edits",
+            "no-result",
+            "index-out-of-range"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "base-revision-advanced",
+            "base-diverged"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "candidate-invalid",
+            "candidate-incomplete",
+            "definition-source"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "loader-hooks-unavailable",
+            "config-not-serializable",
+            "definition-not-serializable",
+            "unsupported-source-path"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "candidate-capacity",
+            "check-concurrency",
+            "time-limit",
+            "memory-limit",
+            "snapshot-limit",
+            "result-limit"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "worker-crashed",
+            "isolation-violation",
+            "provider-unsupported",
+            "compiler-identity-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "invalid-batch"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "out-of-scope",
+            "uncovered-source",
+            "unresolved-source",
+            "unsupported-source-edit",
+            "ambiguous-candidate-evidence",
+            "candidate-mismatch",
+            "candidate-not-accepted"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "source-precondition"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "retained-candidate-capacity"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "version-pair"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "cancelled"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "in-flight",
+      "retry": {
+        "idempotent": false,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "fromVersion": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "toVersion": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 512,
+              "minLength": 1
+            },
+            "maxItems": 32
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "format": "project-relative-path"
+                },
+                "expectedSha256": {
+                  "type": "string",
+                  "format": "sha256"
+                },
+                "edits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "start": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "text": {
+                        "type": "string",
+                        "maxLength": 262144
+                      }
+                    },
+                    "required": [
+                      "start",
+                      "end",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 512
+                }
+              },
+              "required": [
+                "path",
+                "expectedSha256",
+                "edits"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 32
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "minLength": 1
+                },
+                "declaration": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "path",
+                "declaration",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "rev",
+          "fromVersion",
+          "toVersion",
+          "scope",
+          "changes",
+          "gaps"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "checked",
+              "no-edits",
+              "refused"
+            ]
+          },
+          "planId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "planDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "sha256"
+          },
+          "baseRevision": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "fromVersion": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "toVersion": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "before": {
+                  "type": "string",
+                  "format": "sha256"
+                },
+                "after": {
+                  "type": "string",
+                  "format": "sha256"
+                }
+              },
+              "required": [
+                "path",
+                "before",
+                "after"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 32
+          },
+          "gaps": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "total",
+              "entries"
+            ],
+            "additionalProperties": false
+          },
+          "verdict": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "complete": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ok",
+              "complete"
+            ],
+            "additionalProperties": false
+          },
+          "diagnostics": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "format": "record"
+                },
+                "maxItems": 8
+              }
+            },
+            "required": [
+              "total",
+              "entries"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "step"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "state",
+          "planId",
+          "planDigest",
+          "baseRevision",
+          "fromVersion",
+          "toVersion",
+          "files",
+          "gaps",
+          "verdict",
+          "diagnostics",
+          "next"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "migration.apply",
+      "status": "implemented",
+      "owner": "AG-11.1 #30",
+      "summary": "Writes the checked edits of a plan that migration.plan kept, once, on current files inside the declared scope and the source roots. The development server then validates the new revision and publishes it as for any saved source. Returns the files, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.",
+      "requires": {
+        "grant": "mutate-sources",
+        "binding": "session",
+        "revision": "none"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "revision-validated",
+          "outcome": "invalid-input"
+        },
+        {
+          "id": "design-system-current",
+          "outcome": "constraint-violation"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "reads-sources"
+        },
+        {
+          "kind": "writes-sources"
+        },
+        {
+          "kind": "session-state",
+          "detail": "advances-revision"
+        },
+        {
+          "kind": "session-state",
+          "detail": "revokes-publication-tickets"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-validated"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "design-system-unavailable"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "unknown-candidate"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "base-diverged",
+            "compiler-identity-mismatch"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "conflict",
+            "interrupted",
+            "recovery-required",
+            "journal-invalid",
+            "out-of-scope",
+            "outside-source-roots",
+            "unsupported-source-edit",
+            "candidate-incomplete",
+            "candidate-invalid",
+            "candidate-mismatch",
+            "revision-invalid",
+            "not-published",
+            "publication-not-observed"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "writer-busy",
+            "source-store-timeout"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "source-apply-unavailable"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "source-store-failed",
+            "host-unavailable"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "unknown-plan"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "plan-stale"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe",
+        "evidence": "migration-operation-test.js: a repeated request returns the same receipt and writes nothing"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "planDigest": {
+            "type": "string",
+            "format": "sha256"
+          },
+          "scope": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 512,
+              "minLength": 1
+            },
+            "maxItems": 32
+          }
+        },
+        "required": [
+          "planId",
+          "planDigest",
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "not-applied",
+              "interrupted"
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "written",
+                    "not-written",
+                    "changed",
+                    "missing"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 32
+          },
+          "revision": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "verdict": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "ok"
+            ],
+            "additionalProperties": false
+          },
+          "publication": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "published",
+                  "not-published",
+                  "not-observed"
+                ]
+              },
+              "generationId": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "status",
+              "generationId"
+            ],
+            "additionalProperties": false
+          },
+          "previous": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "applied",
+                  "not-applied",
+                  "interrupted"
+                ]
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "maxLength": 512
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "written",
+                        "not-written",
+                        "changed",
+                        "missing"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "state"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "state",
+              "files"
+            ],
+            "additionalProperties": false
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "step"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 4
+          }
+        },
+        "required": [
+          "planId",
+          "state",
+          "files",
+          "revision",
+          "verdict",
+          "publication",
+          "previous",
+          "next"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "measurement.collect",
+      "status": "implemented",
+      "owner": "AG-11.1 #30",
+      "summary": "Collects what the owner already recorded about a revision: compiler time, time of the declared checks, sizes of the last publication, diagnostics and gaps of the last migration plan. Each value has its unit, source and revision, or a reason why it is unmeasured. Verdicts of checks.run are in a separate field. Runs nothing and estimates nothing.",
+      "requires": {
+        "grant": "consult",
+        "binding": "session",
+        "revision": "current"
+      },
+      "preconditions": [
+        {
+          "id": "session-initialized",
+          "outcome": "invalid-input"
+        }
+      ],
+      "effects": [
+        {
+          "kind": "reads-registry"
+        },
+        {
+          "kind": "computes"
+        }
+      ],
+      "errors": [
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "request-too-large",
+            "too-deep",
+            "string-too-long",
+            "array-too-long",
+            "cycle",
+            "accessor",
+            "non-enumerable",
+            "symbol-key",
+            "proxy",
+            "non-plain-object",
+            "sparse-array",
+            "unsupported-value",
+            "non-finite-number",
+            "schema-type",
+            "schema-required",
+            "schema-additional-properties",
+            "schema-enum",
+            "schema-const",
+            "schema-one-of",
+            "schema-format",
+            "schema-minimum",
+            "schema-maximum",
+            "schema-min-length",
+            "schema-max-length",
+            "schema-max-items",
+            "response-floor",
+            "response-ceiling"
+          ]
+        },
+        {
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
+          "reasons": [
+            "view",
+            "protocol-version"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "unclassified",
+            "output-schema-violation",
+            "unbounded-failure-record",
+            "response-over-ceiling"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_ACCESS_DENIED",
+          "reasons": [
+            "no-capability",
+            "unknown-capability",
+            "foreign-binding",
+            "revoked",
+            "missing-grant"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "before-start"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized",
+            "already-initialized"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_SESSION_CLOSED",
+          "reasons": [
+            "session-closed"
+          ]
+        },
+        {
+          "outcome": "denied-access",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "output-owned"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": null,
+          "reasons": [
+            "validation-errors"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_SESSION_INTERNAL",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_ABI_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_GENERATED_ARTIFACT_MISMATCH",
+          "reasons": [
+            "compiler-fault"
+          ]
+        },
+        {
+          "outcome": "owner-required",
+          "code": "PMS_OWNER_REQUIRED",
+          "reasons": [
+            "owner-absent",
+            "owner-closed"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
+          ]
+        },
+        {
+          "outcome": "internal-error",
+          "code": "PMS_INTERNAL",
+          "reasons": [
+            "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "revision-mismatch"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "malformed-identity",
+            "foreign-identity"
+          ]
+        }
+      ],
+      "views": [
+        "compact",
+        "detail"
+      ],
+      "pagination": null,
+      "cancellation": "before-start",
+      "retry": {
+        "idempotent": true,
+        "policy": "safe"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "rev": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "maxLength": 1024
+              },
+              "sessionId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "revisionId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "projectId",
+              "sessionId",
+              "revisionId"
+            ],
+            "additionalProperties": false
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "compiler-cost",
+                "tool-cost",
+                "artifact-size",
+                "diagnostics",
+                "gaps"
+              ]
+            },
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "rev",
+          "metrics"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "measurements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "enum": [
+                    "compiler-cost",
+                    "tool-cost",
+                    "artifact-size",
+                    "diagnostics",
+                    "gaps"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "enum": [
+                    "analysis",
+                    "to-diagnostics",
+                    "to-publication",
+                    "declared-checks",
+                    "css",
+                    "js",
+                    "types",
+                    "metadata",
+                    "errors",
+                    "warnings",
+                    "declarations",
+                    "files"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "us",
+                    "bytes",
+                    "count"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "measured",
+                    "unmeasured"
+                  ]
+                },
+                "value": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "not-validated",
+                    "not-recorded",
+                    "not-published",
+                    "private-evidence",
+                    "no-migration-plan",
+                    "no-check-evidence",
+                    "no-check-verdict",
+                    "stale-check-evidence",
+                    "missing-grant"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "session-clock",
+                    "checks.run",
+                    "last-publication",
+                    "validation",
+                    "migration.plan"
+                  ]
+                },
+                "revision": {
+                  "type": "object",
+                  "properties": {
+                    "projectId": {
+                      "type": "string",
+                      "maxLength": 1024
+                    },
+                    "sessionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revisionId": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "projectId",
+                    "sessionId",
+                    "revisionId"
+                  ],
+                  "additionalProperties": false
+                },
+                "generationId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "metric",
+                "name",
+                "unit",
+                "status",
+                "value",
+                "reason",
+                "source",
+                "revision",
+                "generationId"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 12
+          },
+          "application": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "measured",
+                  "unmeasured"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "not-validated",
+                  "not-recorded",
+                  "not-published",
+                  "private-evidence",
+                  "no-migration-plan",
+                  "no-check-evidence",
+                  "no-check-verdict",
+                  "stale-check-evidence",
+                  "missing-grant"
+                ]
+              },
+              "source": {
+                "const": "checks.run"
+              },
+              "revision": {
+                "type": "object",
+                "properties": {
+                  "projectId": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "sessionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revisionId": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "projectId",
+                  "sessionId",
+                  "revisionId"
+                ],
+                "additionalProperties": false
+              },
+              "checks": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "checkId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "compilation",
+                        "typecheck",
+                        "dom",
+                        "accessibility",
+                        "screenshot",
+                        "visual-comparison",
+                        "behavior"
+                      ]
+                    },
+                    "verdict": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "pass",
+                        "fail"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "check-not-declared",
+                        "checks-not-configured",
+                        "check-busy",
+                        "stale-revision",
+                        "accepted-snapshot-unavailable",
+                        "check-inputs-unverified",
+                        "check-deadline",
+                        "cancelled",
+                        "revoked",
+                        "tool-missing",
+                        "tool-start-failed",
+                        "tool-terminated",
+                        "report-missing",
+                        "report-invalid",
+                        "artifact-missing",
+                        "report-not-completed",
+                        "contradictory-report",
+                        "no-verdict",
+                        "stale-generation",
+                        "stale-inputs",
+                        "stale-environment",
+                        "evidence-unverified",
+                        "check-failed"
+                      ]
+                    },
+                    "generationId": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "checkId",
+                    "kind",
+                    "verdict",
+                    "reason",
+                    "generationId"
+                  ],
+                  "additionalProperties": false
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "status",
+              "reason",
+              "source",
+              "revision",
+              "checks"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "measurements",
+          "application"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "workflows": [
+    {
+      "name": "installation",
+      "guide": "docs/agent-install.md",
+      "inputs": [
+        "host",
+        "mode",
+        "planId",
+        "planDigest",
+        "scope"
+      ],
+      "prerequisites": [
+        "A Vite build on Linux, with the exact packages in package.json, package-lock.json and node_modules.",
+        "An existing design.pandamstyle.config.mjs, src/pandamstyle directory and build script."
+      ],
+      "sequence": [
+        {
+          "operation": "discover",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "reads-generated",
+            "computes",
+            "reads-owner-descriptors"
+          ],
+          "purpose": "States the hosts, versions and configuration files, without loading any."
+        },
+        {
+          "operation": "install.plan",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes"
+          ],
+          "purpose": "Names the missing prerequisite, or the file to create."
+        },
+        {
+          "operation": "install.apply",
+          "grants": [
+            "mutate-sources"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes",
+            "writes-sources"
+          ],
+          "purpose": "Creates the file of the reviewed plan. It replaces nothing."
+        }
+      ],
+      "writes": [
+        "vite.config.mjs",
+        "The staging file that the plan names"
+      ],
+      "success": [
+        "install.plan answers integrated.",
+        "The build that the project declares, run by the agent under its own authorization, publishes the artifacts."
+      ],
+      "failures": [
+        {
+          "when": "unconfigured, or unsupported-capability",
+          "recovery": "Report the reason. Provide the prerequisite only if asked."
+        },
+        {
+          "when": "plan-stale, staging-occupied or staging-changed",
+          "recovery": "Inspect the files, then plan again."
+        },
+        {
+          "when": "interrupted",
+          "recovery": "Send the same request again, or plan again. The configuration is absent or complete."
+        }
+      ]
+    },
+    {
+      "name": "audit",
+      "guide": "docs/agent-audit.md",
+      "inputs": [
+        "rev",
+        "steps",
+        "expectedGenerationId"
+      ],
+      "prerequisites": [
+        "A development server or an authorized standalone session."
+      ],
+      "sequence": [
+        {
+          "operation": "audit.plan",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "reads-owner-descriptors",
+            "reads-registry",
+            "computes"
+          ],
+          "purpose": "States the owners and the steps, and connects to none."
+        },
+        {
+          "operation": "session.attach",
+          "grants": [
+            "consult",
+            "manage-session"
+          ],
+          "effects": [
+            "reads-owner-descriptors",
+            "session-state:binds-client",
+            "session-lifecycle:closes-session",
+            "session-lifecycle:releases-output-lease"
+          ],
+          "purpose": "Binds the development server that owns the project. manage-session is needed only to replace a standalone owner."
+        },
+        {
+          "operation": "check",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes",
+            "session-state:records-validation-verdict"
+          ],
+          "purpose": "Records the verdict. An invalid revision can be audited too."
+        },
+        {
+          "operation": "audit.compute",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "computes"
+          ],
+          "purpose": "Gives the coverage, and an unknown entry for each file that was not analysed."
+        },
+        {
+          "operation": "audit.read.evidence",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-generated",
+            "computes"
+          ],
+          "purpose": "States each stored audit report."
+        },
+        {
+          "operation": "audit.materialize",
+          "grants": [
+            "materialize-audit"
+          ],
+          "effects": [
+            "computes",
+            "writes-audit"
+          ],
+          "purpose": "Optional. Writes the report of a valid revision."
+        }
+      ],
+      "writes": [
+        "The audit directory, by audit.materialize only"
+      ],
+      "success": [
+        "audit.compute answers for the revision that check named."
+      ],
+      "failures": [
+        {
+          "when": "An invalid revision",
+          "recovery": "Read the unknown entries and the limitations. audit.materialize needs a valid revision."
+        },
+        {
+          "when": "unsupportedSteps, or unsupported-capability",
+          "recovery": "Report the step as not done."
+        },
+        {
+          "when": "stale-revision",
+          "recovery": "Read session.status, then start again from check."
+        }
+      ]
+    },
+    {
+      "name": "migration",
+      "guide": "docs/agent-migration.md",
+      "inputs": [
+        "rev",
+        "fromVersion",
+        "toVersion",
+        "scope",
+        "changes",
+        "gaps"
+      ],
+      "prerequisites": [
+        "A Vite or Rsbuild development server whose agent.grants hold simulate and mutate-sources.",
+        "Edits and gaps written by the agent, on files inside the source roots."
+      ],
+      "sequence": [
+        {
+          "operation": "session.attach",
+          "grants": [
+            "consult",
+            "manage-session"
+          ],
+          "effects": [
+            "reads-owner-descriptors",
+            "session-state:binds-client",
+            "session-lifecycle:closes-session",
+            "session-lifecycle:releases-output-lease"
+          ],
+          "purpose": "Binds the development server that owns the project. manage-session is needed only to replace a standalone owner."
+        },
+        {
+          "operation": "check",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes",
+            "session-state:records-validation-verdict"
+          ],
+          "purpose": "Gives the revision and the baseline diagnostics."
+        },
+        {
+          "operation": "migration.plan",
+          "grants": [
+            "simulate"
+          ],
+          "effects": [
+            "computes",
+            "reads-sources",
+            "candidate-state:creates-candidate",
+            "candidate-state:runs-candidate-worker",
+            "candidate-state:records-candidate-result",
+            "candidate-state:stops-candidate-worker",
+            "candidate-state:discards-candidate",
+            "candidate-state:stores-proposal"
+          ],
+          "purpose": "Checks one batch and keeps it only when it is valid."
+        },
+        {
+          "operation": "migration.apply",
+          "grants": [
+            "mutate-sources"
+          ],
+          "effects": [
+            "reads-sources",
+            "writes-sources",
+            "session-state:advances-revision",
+            "session-state:revokes-publication-tickets"
+          ],
+          "purpose": "Writes the files of the plan, once."
+        },
+        {
+          "operation": "checks.run",
+          "grants": [
+            "run-checks"
+          ],
+          "effects": [
+            "reads-sources",
+            "reads-generated",
+            "executes-check"
+          ],
+          "purpose": "Optional. Runs a check that the project declares, on the new revision."
+        }
+      ],
+      "writes": [
+        "The files that the plan edits, inside the scope of the request"
+      ],
+      "success": [
+        "migration.apply answers success: the new revision is valid and published.",
+        "The verdict pass of a declared check, for the kind of that check."
+      ],
+      "failures": [
+        {
+          "when": "candidate-invalid",
+          "recovery": "Correct the edits from the diagnostics, then plan again."
+        },
+        {
+          "when": "plan-stale, base-diverged or conflict",
+          "recovery": "Read the files again. The edits of other programs stayed. Plan again."
+        },
+        {
+          "when": "interrupted or recovery-required",
+          "recovery": "Review each file by its state. A repeated request writes nothing. Plan a new batch for the rest."
+        },
+        {
+          "when": "A declaration that the vocabulary cannot express",
+          "recovery": "Keep the file in its old styling and give the gap with a short reason. extend.request asks for a new word."
+        }
+      ]
+    },
+    {
+      "name": "measurement",
+      "guide": "docs/agent-benchmark.md",
+      "inputs": [
+        "rev",
+        "metrics"
+      ],
+      "prerequisites": [
+        "An owner that stays open: each value comes from its memory."
+      ],
+      "sequence": [
+        {
+          "operation": "session.attach",
+          "grants": [
+            "consult",
+            "manage-session"
+          ],
+          "effects": [
+            "reads-owner-descriptors",
+            "session-state:binds-client",
+            "session-lifecycle:closes-session",
+            "session-lifecycle:releases-output-lease"
+          ],
+          "purpose": "Binds the development server that owns the project. manage-session is needed only to replace a standalone owner."
+        },
+        {
+          "operation": "check",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-sources",
+            "computes",
+            "session-state:records-validation-verdict"
+          ],
+          "purpose": "Records the diagnostics that are counted."
+        },
+        {
+          "operation": "measurement.collect",
+          "grants": [
+            "consult"
+          ],
+          "effects": [
+            "reads-registry",
+            "computes"
+          ],
+          "purpose": "Collect once before a change and once after it, and compare the values by name."
+        }
+      ],
+      "writes": [],
+      "success": [
+        "Each value is measured, or unmeasured with a reason."
+      ],
+      "failures": [
+        {
+          "when": "unmeasured",
+          "recovery": "Report the reason. Do not replace the value."
+        },
+        {
+          "when": "stale-revision",
+          "recovery": "Read the current revision and collect again."
+        }
+      ]
     }
   ]
 }

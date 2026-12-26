@@ -12,12 +12,10 @@ import {
   logicalPath,
   withDefinitionSource,
 } from '../../project/candidate/base.js';
-import {
-  CandidateInputError,
-  digestCandidateData,
-} from '../../project/candidate/identity.js';
+import { CandidateInputError } from '../../project/candidate/identity.js';
 import { sameRevisionIdentity } from '../../protocol/identities.js';
-import { candidateScopeOf, retainCheckedRepair } from '../source-authority.js';
+import { checkIsolated } from '../repair/isolated-check.js';
+import { retainCheckedRepair } from '../source-authority.js';
 
 const MAX_RESULTS = 32;
 // Each count reads the usage index of the revision in a step of its own.
@@ -59,21 +57,6 @@ export function createExtensionOperations({
   // The identities of the checks, for the answers of extend.apply.
   const checks = new Map();
 
-  // One step of the owner, then the wait for its worker outside of it.
-  async function run(beforeStart, start) {
-    const { value } = await hooks.candidateStart(beforeStart, start);
-    let result = value;
-    if (value?.pending != null) {
-      const outcome = await value.pending;
-      result = (
-        await hooks.candidateFinish((revision) =>
-          value.finish(revision, outcome),
-        )
-      ).value;
-    }
-    return result;
-  }
-
   async function withUsages(rev, entries, beforeStart) {
     const sorted = [...entries].sort(
       (left, right) => ORDER.indexOf(left.change) - ORDER.indexOf(right.change),
@@ -105,29 +88,10 @@ export function createExtensionOperations({
 
   async function inspect(
     { rev, edit, requestDigest, proposalDigest, target },
-    { candidateId, changeHash },
-    base,
+    { base, candidateId, check, checked: answer },
     { capability, beforeStart, signal },
   ) {
-    const scope = candidateScopeOf(bindingOf());
-    const extension = { requestDigest, proposalDigest };
-    const check = {
-      extension,
-      proposal: { proposalDigest, changeHash },
-      capturedBaseDigest: digestCandidateData(base),
-    };
-    const { reason, payload, definitionCheck } = await run(null, (owner) =>
-      owner
-        .manager(scope, false)
-        .operate(
-          'check',
-          { candidateId, changeHash },
-          scope,
-          owner.revision,
-          signal,
-          check,
-        ),
-    );
+    const { reason, payload, definitionCheck } = answer;
     if (definitionCheck == null || payload == null) refuse(reason);
     const { version: _version, sha256, vocabulary } = definitionCheck;
     const checked = {
@@ -163,30 +127,23 @@ export function createExtensionOperations({
     if (file == null) refuse('definition-unavailable');
     const { rev, edit, requestDigest } = input;
     if (edit.path !== file) refuse('not-definition-file');
-    const scope = candidateScopeOf(bindingOf());
-    let base;
-    const created = await run(options.beforeStart, (owner) => {
-      base = withDefinitionSource(owner.capture(rev), {
-        path: file,
-        sha256: edit.expectedSha256,
-      });
-      return owner
-        .manager(scope, true)
-        .startCreate(base, [{ kind: 'edit', ...edit }], scope);
-    });
-    if (created.reason != null) refuse(created.reason);
-    const { candidateId } = created.receipt;
-    let checked;
-    try {
-      checked = await inspect(input, created.receipt, base, options);
-    } finally {
-      // The record that extend.apply takes is a separate one.
-      await run(null, (owner) =>
-        owner
-          .manager(scope, false)
-          ?.operate('discard', { candidateId }, scope, owner.revision),
-      ).catch(() => {});
-    }
+    const checked = await checkIsolated(
+      { ...options, hooks, binding: bindingOf() },
+      {
+        capture: (owner) => ({
+          base: withDefinitionSource(owner.capture(rev), {
+            path: file,
+            sha256: edit.expectedSha256,
+          }),
+          proposalDigest: input.proposalDigest,
+        }),
+        changes: [{ kind: 'edit', ...edit }],
+        kind: {
+          extension: { requestDigest, proposalDigest: input.proposalDigest },
+        },
+      },
+      (isolated) => inspect(input, isolated, options),
+    );
     if (checked.checkId != null) remember(checks, checked.checkId, checked);
     // An evicted answer has no decision to add to, and nobody waits for it.
     const known = results.get(requestDigest);

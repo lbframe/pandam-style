@@ -253,11 +253,19 @@ without replacing an existing file. The receipt gives the written path,
 content SHA-256, and plan digest. A stale plan, missing scope, or occupied
 staging path requires inspection. On interruption, plan again to observe
 current state. An explicitly repeated, still-current request whose final bytes
-already match returns `already-integrated` with an empty write receipt.
+already match returns `already-integrated` with an empty write receipt. When an
+input changed since the plan, the repeated request is stale.
+
+A failure of the file system has its own reason: `project-unreadable`,
+`project-read-only`, `storage-full` or `hard-links-unavailable`. Any other one is
+`install-io-failed`.
 
 The config is a new file, so this write uses neither the source journal nor
 the exclusive source writer lease of the compiler. Its guarantees are:
 
+- **Staging file.** Apply reads the staging file again just before it gets its
+  final name. Other bytes, or another file under that name, answer
+  `staging-changed`. The file stays, and no config is published.
 - **Forced termination.** `vite.config.mjs` is either absent or complete. A
   process killed before publication can leave the plan's staging file. Nothing
   proves who wrote that file, so it stays for inspection, the same plan answers
@@ -267,7 +275,7 @@ the exclusive source writer lease of the compiler. Its guarantees are:
   the interruption. Neither this write nor the journal promises durability
   after a power loss.
 - **Second writer.** Two applies can run together. One publishes. The other
-  answers `stale-revision`, `staging-occupied` or `already-integrated`, and
+  answers `stale-revision`, `staging-occupied`, `staging-changed` or `already-integrated`, and
   replaces nothing. There is no busy answer.
 - **Changes during the call.** Apply repeats the inspection after writing the
   staging file. A change that another program makes to `package.json`, the
