@@ -14,11 +14,23 @@ generate/change
 → compile again
 ```
 
-Use the [narrow reference index](reference/README.md) for API questions. Do not
+Use the [narrow reference index](reference/README.md) for API questions, and
+[agent-extend](agent-extend.md) for a missing word of the design system. Do not
 rewrite a component or design system when a local token, property, condition,
 variant or import correction is enough.
 
 ## Read the diagnostic
+
+A running development server takes a saved file as a new revision:
+
+```sh
+npx --no-install pandamstyle-agent check --rev session
+```
+
+A server that was started on a project with an error stops, and its log has the
+diagnostics. Read them with a
+[standalone owner](reference/agent-cli.md#owner-modes), correct the source, then
+start the server.
 
 Prefer the structured diagnostic over parsing its message alone. Inspect
 `code`, `phase`, `rule`, `source` location, `context`, `expected`,
@@ -37,61 +49,26 @@ Prefer the structured diagnostic over parsing its message alone. Inspect
 - `next` is the step to take, and `identity` is what `diagnostics.compare`
   takes to follow a diagnostic across revisions.
 
-Candidate lists can be truncated; query the
-available project tooling if it supports candidate lookup, otherwise use the
-design-system definition as authority. Diagnostic `autofix` is `null`; do not
-claim compiler autofix.
+A candidate list can be truncated: `candidatesQuery` is the input of
+`diagnostics.candidates`, which gives the rest. `autofix` is always `null`.
 
-### Design-system extension requests
+This page gives `PMS_FORBIDDEN_VALUE`, because `color` takes a token:
 
-Use the operation schemas from `protocol.operations` in the detail view.
-With a host-issued `consult` capability, send `extend.request` for the
-current revision. Include the intent, missing concept, affected project-relative
-paths, alternatives examined, gap type, proposed addition and checks to run.
-Paths and descriptions are caller claims. The operation reads the current
-consumer vocabulary, including whether the proposed address exists or its
-required parent is available. Private addresses have the same treatment as
-unknown addresses. The result contains `requestDigest` and a decision with
-`status: "ready"` or `status: "unresolved"` and a reason.
+```js error:PMS_FORBIDDEN_VALUE
+import { create } from '../.pandamstyle/design.pandamstyle.js';
 
-Keep the original request, its digest and the envelope identities together
-when handing it to a design-system agent. This preserves the alternatives in an
-unresolved handoff. The agent calls `extend.propose` with the same revision,
-request and digest under the host-issued `extend-design-system` capability.
-It must supply a reason to leave a ready request unresolved, or pass
-`unresolvedReason: null` to propose it. The compiler rechecks the request in
-the current snapshot and keeps requests with unresolved findings in that state.
-The receipt binds the request content to the revision, design-system and
-discovery identities of the envelope. Request text, metadata and receipt digests confer no authority.
-The digest links content across calls and carries no proof of a prior
-invocation. After a revision change, repeat `extend.request` with the new
-context.
+export const styles = create({ note: { color: '#172033' } });
+```
 
-A `proposed` result has `verification: "pending"`. It describes an intended
-addition to the consumer vocabulary. The owner keeps each decision of
-`extend.propose` in memory.
+The minimal repair is the public token with that meaning:
 
-On a Vite or Rsbuild development server that grants `simulate`, `mutate-sources`
-and `extend-design-system`, the design-system agent goes on with the same
-request:
+```js
+import { create, token } from '../.pandamstyle/design.pandamstyle.js';
 
-1. Write the edit of the definition file yourself: ranges of the current text,
-   with its SHA-256. The compiler invents no name and no value.
-2. Send it with `extend.check`. Nothing is written. Read `verdict`,
-   `diagnostics`, and `page`, which states each removed, changed and added entry
-   of the public vocabulary with the sites that use it. A removal that breaks a
-   page has no `checkId`.
-3. Send the `checkId` with `extend.apply`. Read `state`, `verdict` and
-   `publication`, and follow `next`.
-
-The agent that asked calls `extend.result` with its `requestDigest`, under
-`consult`. It gets the decision with its reason and alternatives, and later the
-new revision, the generation and the change of the vocabulary. With
-`status: "applied"`, take a new context and use the new word. With
-`status: "stale"`, the definition or the sources changed first: send
-`extend.request` again. `publish` remains planned. The accepted form of a
-definition and every reason are in the
-[reference](reference/compiler-api.md#extending-the-design-system).
+export const styles = create({
+  note: { color: token('colors.text.primary') },
+});
+```
 
 ### Compiler repair proposals
 
@@ -104,6 +81,18 @@ Rsbuild development server that grants `mutate-sources` also serves
 `repair.apply`, which writes the checked edit, validates it and publishes it.
 Read `state`, `verdict` and `publication` in its answer, and follow `next`. See
 [repair proposals](reference/compiler-api.md#repair-proposals).
+
+```sh
+npx --no-install pandamstyle-agent repair.propose --rev session \
+  --input '{"diagnostics":[0]}'
+npx --no-install pandamstyle-agent repair.simulate --rev session \
+  --input '{"selection":{"diagnostic":0,"alternativeId":"<from repair.propose>"},"changeHash":"<from repair.propose>"}'
+npx --no-install pandamstyle-agent repair.apply --rev session \
+  --input '{"proposalId":"<from repair.simulate>"}'
+```
+
+`diagnostics` holds indexes of the last `check`, and `selection` one alternative
+that you chose from `alternatives.entries`.
 
 ## Common categories and local repair
 
@@ -119,7 +108,7 @@ stay yours to edit.
 | Property domains: `PMS_INVALID_PROPERTY_DOMAIN` | A design-system `propertyDomains` entry is outside the compiler's standard domain, malformed plain data (rules `malformed`, `malformed-entry`, `unknown-member`, `empty`, `malformed-member`, `malformed-value`, `duplicate`), or removes a value a pattern emits. Through the public API, a value that is not plain data (function, `Map`, prototyped object, accessor, symbol key) is reported earlier as `PMS_INVALID_DEFINITION`, rule `definition.shape`. | Author decision: correct the definition entry named by `context.property` and `rule`. Never edit `propertyDomains` to make page code compile. |
 | Condition: `PMS_UNKNOWN_CONDITION` | Responsive/state name is not declared. | Correct to an existing declared condition; only add a condition through an authorized design-system change. |
 | Recipe: `PMS_INVALID_VARIANT_KEY`, `PMS_INVALID_VARIANT_VALUE`, `PMS_INVALID_RECIPE_SLOT`, `PMS_AMBIGUOUS_RECIPE_COMPOUND` | Unknown axis/value/slot or duplicate compound predicate. | Select an admitted value/slot or repair the recipe definition with the exact finite domain and predicate intended. Preserve declaration order where it affects precedence. |
-| Pattern: `PMS_UNKNOWN_PATTERN`, `PMS_INVALID_PATTERN_PARAMETER` | `context.problem` identifies the rejected name, call shape, parameter, value or responsive map. | Apply a `valid-choice` at the diagnosed source value. For a placeholder, use `next` and any public `expected.domain`, then validate the completed edit. [Diagnostic protocol](architecture/diagnostics-protocol-v1.md#field-semantics) |
+| Pattern: `PMS_UNKNOWN_PATTERN`, `PMS_INVALID_PATTERN_PARAMETER` | `context.problem` identifies the rejected name, call shape, parameter, value or responsive map. | Apply a `valid-choice` at the diagnosed source value. For a placeholder, use `next` and any public `expected.domain`, then validate the completed edit. |
 | Static/provenance: `PMS_NON_STATIC_VALUE`, `PMS_UNVERIFIED_PROPS_SOURCE`, `PMS_UNVERIFIED_PROVENANCE`, `PMS_FORBIDDEN_IMPORT` | Compiler cannot prove a finite source value or trusted generated reference. | Replace only the dynamic expression with a static local constant or generated module import when semantics match. Do not cast, alias around, or conceal uncertainty. |
 | Coverage/role: `PMS_COVERAGE_GAP`, `PMS_ROLE_VIOLATION`, `PMS_FORBIDDEN_STYLE_CHANNEL`, `PMS_UNVERIFIED_JSX_SPREAD` | Source is outside declared roots or uses an unverified style channel/spread. | Correct the bounded root/import/known `props()` spread if evidence supports it. Otherwise leave it out of PandamStyle and report it. |
 | Runtime selection: `PMS_INVALID_VARIANT_KEY`, `PMS_INVALID_VARIANT_VALUE`, `PMS_ABI_MISMATCH` | A finite selector received an invalid selection or generated/runtime ABI mismatch. | Correct the selected axis/value or rebuild through the qualified host so source and generated artifacts agree. Do not patch generated runtime data. |
@@ -143,8 +132,8 @@ The code list is representative, not exhaustive. The compiler's diagnostic
 
 If the diagnostic has no precise candidate or the repair changes design-system
 semantics, inspect the exact source and definition. If intent remains ambiguous,
-stop that change, report the constraint and ask for the missing design-system
-decision. Preserve the last valid generated state and continue only independent
+stop that change, report the constraint and
+[ask for the missing design-system decision](agent-extend.md). Preserve the last valid generated state and continue only independent
 repairs.
 
 ## Completion report

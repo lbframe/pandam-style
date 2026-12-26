@@ -69,28 +69,31 @@ edits and the gaps. The compiler checks them, and never proposes an edit, a
 mapping, a token or a command. The project names the grants in its host
 configuration:
 
-```js
+```js fragment:host
 pandamstyle({
-  // ...
   agent: { grants: ['consult', 'simulate', 'mutate-sources'] },
 });
 ```
 
 1. Run `check` for the revision and its diagnostics, and `measurement.collect`
    for the values before the batch.
-2. Send `migration.plan`. It writes nothing:
+2. Send `migration.plan` with `--input -`. It writes nothing:
 
-   ```json
+   ```json input:migration.plan
    {
-     "rev": { "projectId": "...", "sessionId": "...", "revisionId": 1 },
+     "rev": {
+       "projectId": "<from check>",
+       "sessionId": "<from check>",
+       "revisionId": 1
+     },
      "fromVersion": "none",
      "toVersion": "0.1.0-alpha.1",
      "scope": ["src/filter.js", "src/legacy.css"],
      "changes": [
        {
          "path": "src/filter.js",
-         "expectedSha256": "<SHA-256 of the file that you read>",
-         "edits": [{ "start": 0, "end": 40, "text": "..." }]
+         "expectedSha256": "<sha256 of the text that you read>",
+         "edits": [{ "start": 0, "end": 40, "text": "<new text>" }]
        }
      ],
      "gaps": [
@@ -115,6 +118,13 @@ pandamstyle({
 5. Run the checks that the project declares, with `checks.run`, and
    `measurement.collect` again.
 
+```sh
+npx --no-install pandamstyle-agent migration.plan --input -
+npx --no-install pandamstyle-agent migration.apply --input '{"planId":"<from migration.plan>","planDigest":"<from migration.plan>","scope":["src/filter.js"]}'
+npx --no-install pandamstyle-agent checks.run --rev session \
+  --input '{"checkId":"<from checks.list>"}'
+```
+
 `toVersion` is the version of the installed compiler, and `none` means that the
 files do not use PandamStyle yet. This is the only pair that the package
 declares. Any other one is refused with `version-pair`: no migration between two
@@ -132,10 +142,10 @@ refused with `unresolved-source`. `extend.request` can ask for the missing word.
 | `interrupted`, `recovery-required`        | Read `files` or `previous`. Nothing is completed or undone for you. Plan a batch for the rest     |
 | `source-apply-unavailable`                | This host cannot write. Edit the files yourself and follow the batch procedure below              |
 
-A repeated request returns the same receipt and writes nothing. The
-[workflow note](architecture/ag-11.1-operational-workflows.md) has every reason,
-and [applying a repair](reference/compiler-api.md#applying-a-repair) covers the
-write and the recovery after a crash. On Next, in a build, or without the grants,
+A repeated request returns the same receipt and writes nothing.
+[Applying a repair](reference/compiler-api.md#applying-a-repair) has the other
+reasons and the write, and [agent-recover](agent-recover.md) the recovery after a
+crash. On Next, in a build, or without the grants,
 use the batch procedure below.
 
 ## Review-required changes
@@ -211,8 +221,7 @@ design question.
 ## CSS transformation stage (CE-01.2 behavior change)
 
 Since CE-01.2 the compiler applies one proven rewrite to every emitted rule
-before `styles.css`, its source map and the artifact digests are produced
-([design note](architecture/ce-01.2-transformation-stage.md)): a
+before `styles.css`, its source map and the artifact digests are produced: a
 `user-select` declaration is emitted as
 `-webkit-user-select:<value>;user-select:<value>`. The rewrite takes no target
 input, so the CSS bytes do not depend on `targets`. A design system that uses

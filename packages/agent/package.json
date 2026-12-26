@@ -26,7 +26,9 @@
     "lib/mcp-sdk.js",
     "lib/transport-fallback.js",
     "src",
-    "reference/operations.json",
+    "docs",
+    "reference",
+    "skills",
     "LICENSE",
     "README.md"
   ],

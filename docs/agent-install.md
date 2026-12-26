@@ -34,9 +34,9 @@ permission to widen a peer range.
 | Supported and compatibility-qualified for production build (separate strict mode) | Next.js `16.3.8` with Turbopack | `@pandamstyle/next` | Set `publicationMode: 'strict'`; run `pandamstyle-next build --turbopack`. |
 | Supported and compatibility-qualified | Rsbuild `2.2.11` / Rspack `2.2.8` | `@pandamstyle/rsbuild` | Register `pandamstyle({ definition, roots })` in Rsbuild plugins. |
 
-This table is the Alpha 1 compatibility contract. The [package architecture](architecture/package-architecture-v1.md),
-[public API](architecture/public-api-v0.1.md), and [diagnostics protocol](architecture/diagnostics-protocol-v1.md)
-describe the package boundaries and behavior. Package manifests declare peer
+This table is the Alpha 1 compatibility contract. The
+[API reference](reference/compiler-api.md) describes the packages and the
+diagnostics. Package manifests declare peer
 ranges for installation; they do not qualify additional host versions or modes.
 
 Check the installed Node version against each package's declared `engines`
@@ -59,10 +59,10 @@ edits and report the mismatch.
    as direct dependencies. `core` is imported by generated runtime output;
    `compiler/config` is imported by a design-system definition. Add them
    directly so Plug'n'Play and non-hoisting package managers can resolve them.
-   For [machine-readable validation](#expected-checks), also add
-   `@pandamstyle/agent` as a direct dev dependency at the exact installed
-   version of `@pandamstyle/compiler`. This package provides the local
-   `pandamstyle-agent` binary. If the matching package is unavailable, report
+   Also add `@pandamstyle/agent` as a direct dev dependency at the exact
+   installed version of `@pandamstyle/compiler`. It has the `pandamstyle-agent`
+   binary for [machine-readable validation](#expected-checks), and these guides
+   at the installed version. If the matching package is unavailable, report
    that check as unavailable and continue the host checks.
 3. Add the host package integration to the existing config without replacing
    unrelated plugins or config callbacks. Create a design-system definition
@@ -82,23 +82,21 @@ edits and report the mismatch.
 For npm, the direct dependency form is:
 
 ```sh
-npm install @pandamstyle/core@alpha
-npm install --save-dev @pandamstyle/compiler@alpha @pandamstyle/vite@alpha
+npm install --save-exact @pandamstyle/core@0.1.0-alpha.1
+npm install --save-dev --save-exact @pandamstyle/compiler@0.1.0-alpha.1 \
+  @pandamstyle/vite@0.1.0-alpha.1 @pandamstyle/agent@0.1.0-alpha.1
 ```
 
-For example, when the resolved compiler version is `0.1.0-alpha.1`, install
-the validation CLI with `npm install --save-dev --save-exact @pandamstyle/agent@0.1.0-alpha.1`.
-
-During Alpha 1, use `@alpha` for core, compiler and the host package or pin
-all three to `0.1.0-alpha.1`. Keep the CLI pin aligned with the compiler
-whenever the lockfile changes. Do not rely on bare package
+The versions are exact, because `install.plan` accepts no range. The tag `@alpha`
+gives the current Alpha release: with it, keep `--save-exact`, and give the four
+packages one version. Keep them on one version whenever the lockfile changes. Do not rely on bare package
 requests or treat npm's `latest` tag as the stable PandamStyle channel. The
 first stable PandamStyle release will make `latest` authoritative for stable
 installation.
 
 Replace `@pandamstyle/vite` with `@pandamstyle/next` or
 `@pandamstyle/rsbuild` for the detected host. Use the equivalent `pnpm add`,
-`yarn add`, or `bun add` operation while preserving the repository's package
+`yarn add`, or `bun add` operation, with its option for exact versions, while preserving the repository's package
 manager and lockfile. If the Alpha tag is not available, stop and report the
 registry/version mismatch; do not silently install a stable or local workspace
 copy.
@@ -194,14 +192,12 @@ an unsupported backend just to see whether it happens to work.
 
 For a machine-readable validation result, use the project's local
 `pandamstyle-agent` binary when the selected release includes
-`@pandamstyle/agent` with the matching compiler version. Run these commands
-through the project's package manager from the project root. Inspect the
-registry first, then check the current revision of an existing Linux host
-that grants `consult`.
+`@pandamstyle/agent` with the matching compiler version. With the development
+server running, check its current revision from the project root. This needs Linux
+and the grant `consult`, which is the default.
 
 ```sh
-pandamstyle-agent protocol.operations --view detail
-pandamstyle-agent check --owner attach --rev session
+npx --no-install pandamstyle-agent check --owner attach --rev session
 ```
 
 Read `operation` and `outcome` from the JSON envelope on stdout. If
@@ -210,7 +206,7 @@ second owner. For a `check` response, keep the revision and diagnostics with
 the result. Use this path instead of parsing `pms-build` output for validation.
 Keep the host build and dev checks above. Validation alone proves neither
 publication nor application behavior. See the
-[CLI contract](architecture/ag-02.5-sdk-cli.md#5-the-cli-surface) for exit
+[CLI reference](reference/agent-cli.md) for exit
 statuses and owner selection.
 
 If the project has no safe dev smoke path, report that as unverified. Do not
@@ -241,11 +237,13 @@ After inspecting the plan, invoke `install.apply` with its `planId`,
 write and the staging file. A missing or an additional path is refused with
 `out-of-scope`. The workspace
 requires explicit `mutate-sources` authority. With the CLI, run these as
-separate commands and supply the reviewed apply input as JSON on stdin.
+separate commands.
 
 ```sh
-pandamstyle-agent install.plan --input '{"host":"vite","mode":"build"}'
-pandamstyle-agent install.apply --grant mutate-sources --input -
+npx --no-install pandamstyle-agent install.plan \
+  --input '{"host":"vite","mode":"build"}'
+npx --no-install pandamstyle-agent install.apply --grant mutate-sources \
+  --input '{"planId":"<from install.plan>","planDigest":"<from install.plan>","scope":["vite.config.mjs","<staging file from install.plan>"]}'
 ```
 
 Apply rechecks the installation inputs and publishes the complete config

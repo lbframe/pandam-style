@@ -53,7 +53,7 @@ the whole map.
 Declare recipes in the system definition and select from the generated
 `recipes` namespace:
 
-```js
+```js fragment:page
 const button = recipes.button({ tone: 'primary', size: 'md' });
 const buttonProps = props(button);
 ```
@@ -71,7 +71,7 @@ For a slot recipe, `base`, every variant branch and each compound's `css` map
 contains slot names whose values are declaration objects. Missing slots mean
 empty styles. Unknown slot names fail. Usage returns a typed map:
 
-```js
+```js fragment:page
 const card = recipes.card({ size: 'md' });
 const cardRoot = props(card.root, themes.light);
 const cardLabel = props(card.label);
@@ -79,14 +79,23 @@ const cardLabel = props(card.label);
 
 A compound looks like:
 
-```js
-compoundVariants: [
-  {
-    tone: 'quiet',
-    size: ['sm', 'md'],
-    css: { root: { opacity: 0.8 } },
+```js fragment:definition
+recipes: {
+  notice: {
+    slots: ['root'],
+    variants: {
+      tone: { plain: {}, quiet: {} },
+      size: { sm: {}, md: {}, lg: {} },
+    },
+    compoundVariants: [
+      {
+        tone: 'quiet',
+        size: ['sm', 'md'],
+        css: { root: { opacity: 0.8 } },
+      },
+    ],
   },
-]
+},
 ```
 
 The selected recipe must match every predicate axis. Values in one array are
@@ -114,7 +123,7 @@ and registered conditions. Maps must be nonempty and static; both `base` and
 parameters. A spacing value must be a reference such as
 `token('spacing.md')`:
 
-```js
+```js fragment:page
 const columns = patterns.grid({
   columns: { base: 1, wide: 3 },
   gap: token('spacing.md'),
@@ -126,14 +135,12 @@ For a system-owned recipe definition, `patternStyles()` is available from
 `@pandamstyle/compiler/config` and returns constrained declaration data that
 the system compiler validates. It is not a consumer runtime escape hatch:
 
-```js
-import { patternStyles, token } from '@pandamstyle/compiler/config';
-
-const recipes = {
-  card: {
+```js fragment:definition
+recipes: {
+  toolbar: {
     base: patternStyles('stack', { gap: token('spacing.sm') }),
   },
-};
+},
 ```
 
 Use the generated `patterns.*` API in consumer modules. Use `patternStyles()`
@@ -143,7 +150,7 @@ only while defining system-owned recipe styles.
 
 Compose a named theme reference alongside styles, recipes or patterns:
 
-```js
+```js fragment:page
 const themedPanel = props(themes.dark, styles.panel, patterns.box({
   padding: token('spacing.md'),
 }));

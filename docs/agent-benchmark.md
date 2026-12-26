@@ -6,6 +6,19 @@ Choose one mode and label it in the report. PandamStyle has no general
 project-benchmark command. Use project scripts and available measurement tools;
 do not invent a command or fabricate results.
 
+For a project that uses PandamStyle, `measurement.collect` returns what the
+running server recorded, and runs nothing. Collect once before a change and once
+after it. An `unmeasured` value keeps its reason:
+
+```sh
+npx --no-install pandamstyle-agent check --rev session
+npx --no-install pandamstyle-agent measurement.collect --rev session \
+  --input '{"metrics":["compiler-cost","artifact-size","diagnostics","gaps"]}'
+```
+
+The metrics are in the
+[compiler reference](reference/compiler-api.md#migrating-and-measuring).
+
 | Mode | Work performed | Result label |
 | --- | --- | --- |
 | Quick estimate | Read cheap project descriptors and select comparable qualified reference cells. Execute no build, edit or user workload. | `estimated; no workload executed; not measured` |
@@ -33,7 +46,7 @@ a predicted latency range for the audited project.
 
 Minimum output:
 
-```yaml
+```yaml form
 mode: quick-estimate
 estimate:
   workloadFit: near | smaller | larger | unknown
