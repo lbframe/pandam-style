@@ -19,6 +19,7 @@ import {
   recordDuration,
   withParseOwner,
 } from '../../observability/metrics';
+import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
 
 // Babel presets ship as CommonJS; normalize the interop shape once.
 const tsPreset = presetTypeScript?.default ?? presetTypeScript;
@@ -66,6 +67,54 @@ export function resolveBabelTargets() {
   }
 }
 
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+const FRAME_LINE = /^\s*>?\s*\d+ \|/;
+
+/**
+ * A syntax that Babel refuses is an error of the source, not of the compiler.
+ * Babel writes the absolute path and a code frame in the message. Only the
+ * sentence stays there, and the position goes into fields. An error without a
+ * position is a fault of a plugin: it is returned as it is.
+ */
+function sourceSyntaxFailure(error, quoted, filename, sourceFileName) {
+  if (
+    Array.isArray(error?.diagnostics) ||
+    !['BABEL_PARSE_ERROR', 'BABEL_TRANSFORM_ERROR'].includes(error?.code)
+  )
+    return error;
+  const lines = String(error.message).replace(ANSI, '').split('\n');
+  let line = error.loc?.line ?? null;
+  let column = error.loc == null ? null : error.loc.column + 1;
+  const marked = lines.findIndex((text) => /^>\s*\d+ \|/.test(text));
+  if (line == null && marked !== -1) {
+    line = Number(/\d+/.exec(lines[marked])[0]);
+    const caret = /^(\s*\| )(\s*)\^/.exec(lines[marked + 1] ?? '');
+    column = caret == null ? null : caret[2].length + 1;
+  }
+  if (line == null) return error;
+  const frame = lines.findIndex((text) => FRAME_LINE.test(text));
+  const detail = (frame === -1 ? lines : lines.slice(0, frame))
+    .join(' ')
+    .replaceAll(`${quoted}: `, '')
+    .trim();
+  return new PmsError([
+    diagnostic({
+      code: Codes.COVERAGE_GAP,
+      phase: 'coverage',
+      message: `Unsupported syntax in covered file ${sourceFileName}: ${detail}`,
+      source: { file: filename, line, column, role: 'page' },
+      rule: 'coverage.source-syntax',
+      context: {
+        from: filename,
+        form: 'syntax',
+        line,
+        column,
+        reasonCode: error.reasonCode ?? null,
+      },
+    }),
+  ]);
+}
+
 /** Runs both Babel passes for one source module. */
 export function compileFile(
   code,
@@ -92,30 +141,41 @@ export function compileFile(
     babelTargets == null
       ? {}
       : { targets: babelTargets.targets, browserslistConfigFile: false };
+  // Pass 2 reads a renamed file, which its errors quote.
+  const jsxFilename = filename.replace(/\.tsx?$/, '.jsx');
+  const located = (quoted, transform) => {
+    try {
+      return transform();
+    } catch (error) {
+      throw sourceSyntaxFailure(error, quoted, filename, sourceFileName);
+    }
+  };
   const observers = (pass) =>
     observeTargets == null
       ? []
       : [() => ({ pre: (file) => observeTargets(pass, file.opts.targets) })];
   const pass1Start = perfNow();
   const pass1 = withParseOwner('babel:pass1', () =>
-    babel.transformSync(code, {
-      filename,
-      ast: true,
-      sourceMaps: true,
-      sourceFileName,
-      babelrc: false,
-      configFile: false,
-      ...targetOptions,
-      sourceType: 'module',
-      parserOpts: { plugins: ['jsx', 'typescript'] },
-      plugins: [
-        [
-          pandamstyleBabelPlugin,
-          { designSystem, role: 'page', engineOptions: ownedEngineOptions },
+    located(filename, () =>
+      babel.transformSync(code, {
+        filename,
+        ast: true,
+        sourceMaps: true,
+        sourceFileName,
+        babelrc: false,
+        configFile: false,
+        ...targetOptions,
+        sourceType: 'module',
+        parserOpts: { plugins: ['jsx', 'typescript'] },
+        plugins: [
+          [
+            pandamstyleBabelPlugin,
+            { designSystem, role: 'page', engineOptions: ownedEngineOptions },
+          ],
+          ...observers(1),
         ],
-        ...observers(1),
-      ],
-    }),
+      }),
+    ),
   );
   recordParse(filename, 'babel:pass1', perfNow() - pass1Start);
   count('parse_calls');
@@ -132,20 +192,22 @@ export function compileFile(
   // second time. The nodes retain authored locations; using the original code
   // as generator input maps pass 2 directly to the source file.
   const pass2 = withParseOwner('babel:pass2', () =>
-    babel.transformFromAstSync(pass1.ast, code, {
-      filename: filename.replace(/\.tsx?$/, '.jsx'),
-      sourceMaps: true,
-      sourceFileName,
-      babelrc: false,
-      configFile: false,
-      ...targetOptions,
-      sourceType: 'module',
-      plugins: observers(2),
-      presets: [
-        [tsPreset, { allExtensions: true, isTSX: true }],
-        [reactPreset, { runtime: 'automatic', development: false }],
-      ],
-    }),
+    located(jsxFilename, () =>
+      babel.transformFromAstSync(pass1.ast, code, {
+        filename: jsxFilename,
+        sourceMaps: true,
+        sourceFileName,
+        babelrc: false,
+        configFile: false,
+        ...targetOptions,
+        sourceType: 'module',
+        plugins: observers(2),
+        presets: [
+          [tsPreset, { allExtensions: true, isTSX: true }],
+          [reactPreset, { runtime: 'automatic', development: false }],
+        ],
+      }),
+    ),
   );
   recordDuration('babel_pass2_ast_ms', perfNow() - pass2Start);
   count('pass2_ast_calls');

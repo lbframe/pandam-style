@@ -65,7 +65,7 @@ finishes the request.
 `session.status` returns `owner`, `validity` of the current revision,
 `generationId` with the `publishedRevision` that published it, and the last
 checked `candidate`. After a restart, `publishedRevision` is of the earlier
-session. `hostFailure` is `null`, or a [refresh that Vite lost](#vite-owner-bridge).
+session. `hostFailure` is `null`, or [what the host did not serve](#host-failures).
 
 What an owner retains for clients, by default:
 
@@ -239,15 +239,36 @@ configuration serves `consult` and `materialize-audit` only, and refuses the
 rest with `denied-access: missing-grant`. The Next adapters accept none of them.
 
 When the development server of Vite fails to take a saved, added or removed file,
-or to publish it, `session.status` gives a `hostFailure`: `code`
-`PMS_WATCHER_UNAVAILABLE`, `reason` `refresh-failed`, and `causeCode`, the code of
-the cause or `null`. The revision and its validity are then the ones of the last
+or to publish it, `session.status` gives a [`hostFailure`](#host-failures) with
+the `reason` `refresh-failed`. The revision and its validity are then the ones of the last
 files taken. A definition that does not load is such a failure. An invalid page is
 not: read its diagnostics. Correct the cause and save the file again: the field is
 `null` after a refresh that leaves no file behind.
 
 The reason `resync-failed` follows an error of the watcher itself. Events may be
 lost: the field stays until a complete resync, so restart the server.
+
+### Host failures
+
+The development owners of Vite, Rsbuild and Next report in `hostFailure` of
+`session.status` what they lost or did not serve. Its `code` is
+`PMS_WATCHER_UNAVAILABLE`, its `rule` names the host (`vite.watcher-refresh`,
+`rsbuild.compilation` or `next.compilation`), and `causeCode` is the code of the
+cause or `null`. The served generation stays the last accepted one. The field is
+`null` again when the host has served the state that it refused.
+
+| `reason` | Hosts | Meaning and repair |
+| --- | --- | --- |
+| `refresh-failed` | All | The host did not take a file, for example a definition that does not load. Correct it and save it again. |
+| `resync-failed` | Vite, Next Turbopack | A watcher failed, so events may be lost. Restart the server. |
+| `host-compilation` | Rsbuild, Next webpack | The revision is valid, but the bundler refused the compilation, for example for a package that is absent. Read the output of the bundler. |
+| `mixed-host-revisions` | Rsbuild, Next webpack | The compilers of the host ended on different revisions. Save a page or the definition again. |
+| `superseded-host-compilation` | Rsbuild | A newer compilation replaced this one, and then died. Save the page again. |
+| `publication` | Rsbuild, Next | The host could not publish the revision, or Next Turbopack could not give it to its loaders. Correct what `causeCode` names, such as the output directory, and save again. |
+| `reload-transport` | Rsbuild | The revision is published, but the page was not told to reload. A later reload clears it. |
+
+An invalid revision is no host failure: `check` gives its diagnostics. A
+compilation that the next one replaces is not one either.
 
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
@@ -408,7 +429,9 @@ A removed option is refused with `PMS_UNSUPPORTED_FEATURE`, and
 `enableMediaQueryOrder`, `maxRelayDepth`, `propertyValidationMode` and
 `styleResolution`. `createProjectSession` and `applyChanges` refuse any other
 name (`context.reason` is `removed` or `unknown`) and any other value
-(`invalid-value`), with the rule `project.engine-options`.
+(`invalid-value`), with the rule `project.engine-options`. A `classNamePrefix` is
+a letter or `_`, then letters, digits, `_` or `-`. A `maxRelayDepth` is an
+integer, 0 or more. Their refusal gives this form in `context.acceptedForm`.
 
 ## Diagnostics
 

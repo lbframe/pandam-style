@@ -11,7 +11,13 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { Codes, createProjectSession, PmsError } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
-import { hostError, unsupported } from './host-error.js';
+import {
+  hostError,
+  hostFailure,
+  isSuperseded,
+  publicCode,
+  unsupported,
+} from './host-error.js';
 
 // Service handle routing, not a graph or semantic cache. Unsupported worker
 // topology is rejected at configuration; all access uses public SDK methods.
@@ -98,6 +104,41 @@ async function loadDefinition(owner) {
   return definition;
 }
 
+// The errors that only repeat the diagnostics of an invalid revision.
+const invalidRevisions = new WeakSet();
+
+// What a development owner did not serve. An attached agent reads it in
+// `session.status`. The owner itself starts the compilation that settles a
+// superseded one, and `check` gives the diagnostics of an invalid revision.
+function refused(owner, reason, error) {
+  if (!owner.dev || owner.closeRequested) return;
+  if (isSuperseded(error) || invalidRevisions.has(error)) return;
+  owner.failure = hostFailure(reason, error);
+}
+
+// webpack tells a compiler of a change some milliseconds after another one.
+const MIXED_DELAY_MS = 1000;
+
+// Every compiler has ended without an error, on different revisions, and none
+// was told to start again: no compiler settles the current revision.
+function isMixed(owner) {
+  const records = [...owner.compilers.values()];
+  return (
+    records.every((item) => item.done && !item.errors && !item.awaited) &&
+    records.some((item) => !same(item.revision, owner.revision))
+  );
+}
+
+function observeMixed(owner) {
+  clearTimeout(owner.mixedTimer);
+  if (!isMixed(owner)) return;
+  owner.mixedTimer = setTimeout(() => {
+    if (owner.failure == null && isMixed(owner))
+      refused(owner, 'mixed-host-revisions');
+  }, MIXED_DELAY_MS);
+  owner.mixedTimer.unref();
+}
+
 async function validate(owner) {
   const current = await owner.project.current();
   owner.revision = current.revision;
@@ -111,7 +152,11 @@ async function validate(owner) {
     fullFallbackReason: result.fullFallbackReason,
   });
   owner.generated = null;
-  if (!result.ok) throw new PmsError(protocol.diagnostics);
+  if (!result.ok) {
+    const error = new PmsError(protocol.diagnostics);
+    invalidRevisions.add(error);
+    throw error;
+  }
   owner.validatedRevision = current.revision;
 }
 
@@ -143,6 +188,7 @@ async function acquire(owner) {
   owner.watcher = await owner.project.watch({
     debounceMs: 30,
     onError(error) {
+      if (owner.dev) owner.watchFailure = hostFailure('refresh-failed', error);
       event(owner, 'watcher-error', { code: error.code ?? null });
     },
   });
@@ -158,6 +204,7 @@ async function startAgent(owner) {
       session: owner.project,
       host: 'next-webpack',
       grants: owner.options.agent.grants,
+      hostFailure: () => owner.failure ?? owner.watchFailure,
       watchRoots: [
         owner.distDir,
         owner.outDir,
@@ -205,9 +252,44 @@ async function initialize(owner) {
   }
 }
 
+// The service drops a transaction of its watcher that it cannot apply. If the
+// full discovery fails too, the failure stays and the host goes on as before.
+async function resynchronize(owner) {
+  if (owner.watchFailure == null) return;
+  try {
+    const current = await owner.project.current();
+    await owner.project.applyChanges({
+      baseRevision: current.revision,
+      mode: 'full-discovery',
+      forceFullDiscovery: true,
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+    });
+    // The next publication serves the files that were lost.
+    owner.failure ??= owner.watchFailure;
+    owner.watchFailure = null;
+  } catch {
+    // The recorded failure stays.
+  }
+}
+
 async function refresh(owner) {
   await initialize(owner);
+  try {
+    await refreshInputs(owner);
+    owner.refreshFailed = false;
+  } catch (error) {
+    owner.refreshFailed = !invalidRevisions.has(error);
+    refused(owner, 'refresh-failed', error);
+    throw error;
+  }
+}
+
+async function refreshInputs(owner) {
   await owner.watcher.flush();
+  await resynchronize(owner);
   if (owner.definitionPath != null) {
     const hash = digest(fs.readFileSync(owner.definitionPath));
     if (hash !== owner.definitionDigest) {
@@ -301,6 +383,7 @@ async function publish(owner) {
 async function close(owner) {
   if (owner.state === 'closed') return;
   owner.state = 'closing';
+  clearTimeout(owner.mixedTimer);
   const errors = [];
   for (const release of [
     () => abort(owner),
@@ -393,6 +476,10 @@ export function createOwner(root, options, dev, distDir) {
     validatedRevision: null,
     publishedRevision: null,
     generated: null,
+    failure: null,
+    watchFailure: null,
+    refreshFailed: false,
+    mixedTimer: null,
     state: 'pending',
     closeRequested: false,
     primaries: null,
@@ -402,9 +489,24 @@ export function createOwner(root, options, dev, distDir) {
   return owner;
 }
 
+// webpack wraps what a loader threw.
+function compilationRefused(owner, errors) {
+  const causes = errors.map((item) => item?.error ?? item);
+  if (
+    owner.refreshFailed ||
+    causes.some((error) => invalidRevisions.has(error) || isSuperseded(error))
+  )
+    return;
+  const cause = causes.find((error) => publicCode(error) != null);
+  refused(owner, 'host-compilation', cause);
+}
+
 export function wireCompiler(owner, compiler) {
-  const record = { revision: null, done: false, errors: false };
+  const record = { revision: null, done: false, errors: false, awaited: false };
   owner.compilers.set(compiler, record);
+  compiler.hooks.invalid.tap('PandamStyle', () => {
+    record.awaited = true;
+  });
   compiler.hooks.beforeCompile.tapPromise('PandamStyle', () =>
     enqueue(owner, async () => {
       record.done = false;
@@ -433,12 +535,14 @@ export function wireCompiler(owner, compiler) {
     enqueue(owner, async () => {
       if (owner.closeRequested || owner.state === 'closed') return;
       record.done = true;
+      record.awaited = false;
       record.errors = stats.hasErrors();
       event(owner, 'compilation-done', {
         compiler: compiler.name,
         errors: record.errors,
       });
       if (record.errors) {
+        compilationRefused(owner, stats.compilation.errors);
         await abort(owner);
         return;
       }
@@ -450,10 +554,13 @@ export function wireCompiler(owner, compiler) {
         (item) =>
           item.done && !item.errors && same(item.revision, owner.revision),
       );
+      observeMixed(owner);
       if (settled) {
         try {
           await publish(owner);
+          owner.failure = null;
         } catch (error) {
+          refused(owner, 'publication', error);
           // A publication failure is a recoverable dev compilation error. A
           // rejected done hook would close Next's multi-compiler watcher.
           record.errors = true;

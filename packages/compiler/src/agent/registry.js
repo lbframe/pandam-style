@@ -984,7 +984,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-01.1',
     summary:
-      'Reports independent facts of the bound session: its owner, the last checked candidate, the last published generation with the revision that published it, the current revision with its validity, and `hostFailure`, a watcher refresh that its development host lost. A binding whose bootstrap failed returns that failure, as every operation does.',
+      'Reports independent facts of the bound session: its owner, the last checked candidate, the last published generation with the revision that published it, the current revision with its validity, and `hostFailure`, what its development host lost or refused to serve. A binding whose bootstrap failed returns that failure, as every operation does.',
     requires: { grant: 'consult', binding: 'session', revision: 'none' },
     effects: [{ kind: 'reads-registry' }],
     input: obj({}, []),

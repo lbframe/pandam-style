@@ -9,15 +9,21 @@ import { Codes, diagnostic, PmsError } from '../protocol/diagnostics.js';
 
 const BOOLEAN = [true, false];
 
-/** The accepted values of each option, or a test for them. */
+/** The accepted values of each option, or their form and a test for it. */
 const ENGINE_OPTIONS = Object.freeze({
-  classNamePrefix: (value) =>
-    typeof value === 'string' && /^[A-Za-z_][\w-]*$/.test(value),
+  classNamePrefix: {
+    form: 'a letter or `_`, then letters, digits, `_` or `-`',
+    test: (value) =>
+      typeof value === 'string' && /^[A-Za-z_][\w-]*$/.test(value),
+  },
   enableFontSizePxToRem: BOOLEAN,
   enableLegacyValueFlipping: BOOLEAN,
   enableLogicalStylesPolyfill: BOOLEAN,
   enableMediaQueryOrder: BOOLEAN,
-  maxRelayDepth: (value) => Number.isSafeInteger(value) && value >= 0,
+  maxRelayDepth: {
+    form: 'an integer, 0 or more',
+    test: (value) => Number.isSafeInteger(value) && value >= 0,
+  },
   propertyValidationMode: ['throw', 'silent'],
   styleResolution: [
     'application-order',
@@ -35,7 +41,7 @@ const REMOVED_OPTIONS = Object.freeze([
   'useLegacyClassnamesSort',
 ]);
 
-function refusal(option, reason, admitted) {
+function refusal(option, reason, admitted, acceptedForm = null) {
   return diagnostic({
     code: Codes.UNSUPPORTED_FEATURE,
     phase: 'configuration',
@@ -43,8 +49,15 @@ function refusal(option, reason, admitted) {
     message:
       option == null
         ? '`engineOptions` must be an object.'
-        : `Engine option ${option} is refused: ${reason}.`,
-    context: { reason, field: 'engineOptions', option, admitted },
+        : `Engine option ${option} is refused: ${reason}.` +
+          (acceptedForm == null ? '' : ` It accepts ${acceptedForm}.`),
+    context: {
+      reason,
+      field: 'engineOptions',
+      option,
+      admitted,
+      ...(acceptedForm == null ? {} : { acceptedForm }),
+    },
   });
 }
 
@@ -68,14 +81,11 @@ export function checkEngineOptions(options) {
     }
     const admitted = ENGINE_OPTIONS[key];
     if (value === undefined) continue;
-    if (Array.isArray(admitted) ? !admitted.includes(value) : !admitted(value))
-      refused.push(
-        refusal(
-          name,
-          'invalid-value',
-          Array.isArray(admitted) ? [...admitted] : null,
-        ),
-      );
+    if (Array.isArray(admitted)) {
+      if (!admitted.includes(value))
+        refused.push(refusal(name, 'invalid-value', [...admitted]));
+    } else if (!admitted.test(value))
+      refused.push(refusal(name, 'invalid-value', null, admitted.form));
   }
   if (refused.length > 0) throw new PmsError(refused);
   return options;

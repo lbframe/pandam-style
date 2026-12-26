@@ -184,6 +184,14 @@ function fail(code, message, context = {}) {
   ]);
 }
 
+const STALE = ['PMS_STALE_REVISION', 'PMS_STALE_PUBLICATION'];
+
+/** The code of a failure, without the text or the path of a system error. */
+function publicCode(error) {
+  const code = error?.diagnostics?.[0]?.code ?? error?.code;
+  return typeof code === 'string' && /^PMS_[A-Z_]+$/.test(code) ? code : null;
+}
+
 const BUILD_GRANTS = ['consult', 'materialize-audit'];
 const DEV_GRANTS = [
   ...BUILD_GRANTS,
@@ -413,6 +421,45 @@ export function pandamstyle(options = {}) {
           /* observation callbacks have no authority */
         }
       };
+      // What the development host refused, for `session.status`. A publication
+      // answers for a refused compilation. Only a sent reload answers for a
+      // reload that was not.
+      let compilationFailure = null;
+      let reloadFailure = null;
+      // A supersession that a newer compilation can still settle. It becomes a
+      // failure only when that compilation dies.
+      let supersession = null;
+      // A newer compilation that the watcher announced or that has started.
+      let awaited = false;
+      const failureRecord = (reason, causeCode) =>
+        Object.freeze({
+          code: Codes.WATCHER_UNAVAILABLE,
+          rule: 'rsbuild.compilation',
+          reason,
+          causeCode,
+        });
+      const isSuperseded = (failure) =>
+        failure?.reason === 'superseded-host-compilation' ||
+        STALE.includes(failure?.causeCode);
+      const compilationRefused = (reason, causeCode = null) => {
+        if (api.context.action !== 'dev' || isClosing()) return;
+        const failure = failureRecord(reason, causeCode);
+        if (awaited && isSuperseded(failure)) supersession = failure;
+        // A newer state says nothing about the one that failed before it.
+        else if (isSuperseded(failure)) compilationFailure ??= failure;
+        else compilationFailure = failure;
+      };
+      const compilationEnded = () => {
+        supersession = null;
+        awaited = pendingFiles.size > 0 || pendingDiscovery;
+      };
+      const compilationDied = (error) => {
+        awaited = false;
+        compilationFailure ??= supersession;
+        supersession = null;
+        if (compilationFailure === null)
+          compilationRefused('host-compilation', publicCode(error));
+      };
       const enqueue = (operation) => {
         const result = queue.then(() => {
           assertOpen();
@@ -421,6 +468,20 @@ export function pandamstyle(options = {}) {
         queue = result.catch(() => {});
         return result;
       };
+      // Rspack keeps only the text of what a transform or an asset hook throws:
+      // the round keeps the code.
+      const inRound = (item, operation) =>
+        enqueue(operation).catch((error) => {
+          const target =
+            compilationRounds.get(item) ??
+            environmentRounds.get(item.environment?.name);
+          if (target)
+            target.refusal ??= {
+              reason: 'host-compilation',
+              causeCode: publicCode(error),
+            };
+          throw error;
+        });
       const relative = (file) =>
         path.relative(root, file).split(path.sep).join('/');
       const isLocal = (file) =>
@@ -587,6 +648,7 @@ export function pandamstyle(options = {}) {
                 ? grants
                 : grants.filter((grant) => BUILD_GRANTS.includes(grant)),
             watchRoots,
+            hostFailure: () => compilationFailure ?? reloadFailure,
             ...(api.context.action === 'dev' &&
             grants.includes('mutate-sources')
               ? { applySources }
@@ -759,6 +821,7 @@ export function pandamstyle(options = {}) {
             definitionBytes,
             definitionChanged: nextDefinition !== undefined,
             reloadSent: false,
+            refusal: null,
           };
           applyStarted();
           emit('revision', {
@@ -836,10 +899,13 @@ export function pandamstyle(options = {}) {
           ) {
             await abort();
             applySettled(target, 'not-published');
+            compilationEnded();
+            compilationRefused('mixed-host-revisions');
             emit('rejected', { reason: 'mixed-host-revisions' });
             return;
           }
           if (target !== round) {
+            compilationRefused('superseded-host-compilation');
             emit('rejected', { reason: 'superseded-host-compilation' });
             return;
           }
@@ -851,6 +917,17 @@ export function pandamstyle(options = {}) {
           if (!stats || stats.hasErrors()) {
             await abort();
             applySettled(target, 'not-published');
+
+            compilationEnded();
+            // `check` gives the diagnostics of an invalid revision.
+            if (target.validation.ok)
+              compilationRefused(
+                target.refusal?.reason ?? 'host-compilation',
+                target.refusal?.causeCode,
+              );
+            // An invalid revision answers for the ones that it superseded.
+            else if (isSuperseded(compilationFailure))
+              compilationFailure = null;
             emit('rejected', {
               reason: 'rspack-compilation',
               diagnostics: round.diagnostics,
@@ -885,6 +962,8 @@ export function pandamstyle(options = {}) {
             const ticket = round.ticket;
             const receipt = await host.commitPrepared(ticket);
             round.ticket = null;
+            compilationFailure = null;
+            compilationEnded();
             applySettled(target, 'published', receipt.generationId);
             lastSet = round.set;
             for (const file of loadedInputs.keys())
@@ -924,6 +1003,7 @@ export function pandamstyle(options = {}) {
                   for (const environment of Object.values(devEnvironments))
                     environment.hot.send('full-reload');
                   target.reloadSent = true;
+                  reloadFailure = null;
                   emit('reload', {
                     revision: target.revision,
                     generation: receipt.generationId,
@@ -932,18 +1012,27 @@ export function pandamstyle(options = {}) {
                     hostMs: performance.now() - target.started,
                   });
                 }).catch((error) => {
-                  if (!isClosing())
-                    emit('rejected', {
-                      revision: target.revision,
-                      reason: 'reload-transport',
-                      message: error.message,
-                    });
+                  if (isClosing()) return;
+                  const causeCode = publicCode(error);
+                  // The awaited compilation sends its own reload.
+                  if (!awaited || !STALE.includes(causeCode))
+                    reloadFailure = failureRecord(
+                      'reload-transport',
+                      causeCode,
+                    );
+                  emit('rejected', {
+                    revision: target.revision,
+                    reason: 'reload-transport',
+                    message: error.message,
+                  });
                 });
               }, 100);
             }
           } catch (error) {
             await abort();
             applySettled(target, 'not-published');
+            compilationEnded();
+            compilationRefused('publication', publicCode(error));
             emit('rejected', { reason: 'publication', message: error.message });
             if (api.context.action !== 'dev') throw error;
           }
@@ -999,6 +1088,7 @@ export function pandamstyle(options = {}) {
             compiler.hooks.beforeRun.tapPromise(NAME, commit);
             compiler.hooks.watchRun.tapPromise(NAME, commit);
             compiler.hooks.thisCompilation.tap(NAME, (compilation) => {
+              awaited = true;
               compilationRounds.set(compilation, round);
               environmentRounds.set(environment.name, round);
               compilation.hooks.finishModules.tap(NAME, (modules) => {
@@ -1030,7 +1120,8 @@ export function pandamstyle(options = {}) {
                 }
               }
             });
-            compiler.hooks.failed.tap(NAME, () => {
+            compiler.hooks.failed.tap(NAME, (error) => {
+              compilationDied(error);
               void enqueue(abort).catch(() => {});
             });
             compiler.hooks.shutdown.tapPromise(NAME, close);
@@ -1074,6 +1165,7 @@ export function pandamstyle(options = {}) {
             const owned = covered(file) || observedFiles.has(file);
             if (!owned && file !== definitionFile && !pendingDiscovery) return;
             if (owned) pendingFiles.add(file);
+            awaited = true;
             clearTimeout(watchTimer);
             watchTimer = setTimeout(() => {
               if (!isClosing())
@@ -1189,7 +1281,19 @@ export function pandamstyle(options = {}) {
         }
       }
       api.onBeforeBuild({ order: 'post', handler: begin });
-      api.onBeforeDevCompile({ order: 'post', handler: begin });
+      api.onBeforeDevCompile({
+        order: 'post',
+        handler: async () => {
+          try {
+            await begin();
+            // Each compilation of a round tells its own cause.
+            round.refusal = null;
+          } catch (error) {
+            compilationRefused('refresh-failed', publicCode(error));
+            throw error;
+          }
+        },
+      });
       api.transform(
         { test: (file) => canonical(file) === cssFile, order: 'pre' },
         (context) =>
@@ -1216,7 +1320,7 @@ export function pandamstyle(options = {}) {
           }),
       );
       api.transform({ test: SOURCE, order: 'pre' }, async (context) =>
-        enqueue(async () => {
+        inRound(context, async () => {
           const target = environmentRounds.get(context.environment.name);
           const file = canonical(context.resourcePath);
           if (file === designFile) {
@@ -1264,6 +1368,12 @@ export function pandamstyle(options = {}) {
             artifact.sourceDigest !== digest(context.code) ||
             !sameRevision(artifact.revision, target.revision)
           ) {
+            // An edit after the start of the round: the watcher announces it.
+            if (artifact.sourceDigest !== digest(await fsp.readFile(file)))
+              target.refusal = {
+                reason: 'superseded-host-compilation',
+                causeCode: null,
+              };
             throw fail(
               Codes.COVERAGE_GAP,
               'Host source bytes differ from the exact compilation revision; source-transform ordering or a concurrent edit must be repaired.',
@@ -1305,7 +1415,7 @@ export function pandamstyle(options = {}) {
         markStylesheetAssetsMinimized(compilation, cssFile);
       });
       api.processAssets({ stage: 'report' }, async ({ compilation, sources }) =>
-        enqueue(async () => {
+        inRound(compilation, async () => {
           if (compilationRounds.get(compilation) !== round) {
             compilation.errors.push(
               fail(
@@ -1332,7 +1442,15 @@ export function pandamstyle(options = {}) {
             new sources.RawSource(css.content),
           );
           if (!round.ticket)
-            round.ticket = await host.preparePublication(round.revision);
+            try {
+              round.ticket = await host.preparePublication(round.revision);
+            } catch (error) {
+              round.refusal = {
+                reason: 'publication',
+                causeCode: publicCode(error),
+              };
+              throw error;
+            }
         }),
       );
       api.onAfterBuild({ order: 'post', handler: settle });

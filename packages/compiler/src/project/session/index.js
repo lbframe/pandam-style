@@ -2720,13 +2720,16 @@ export function createProjectSession(config, isolatedInputs) {
       state.inputsPending = false;
 
       if (closure.unresolved.length > 0) {
+        // A message is a public field too: it holds no absolute path.
+        const projectPath = (file) =>
+          path.relative(state.config.rootDir, file).split(path.sep).join('/');
         throw new PmsError(
           closure.unresolved.map((u) =>
             u.form === 'syntax'
               ? diagnostic({
                   code: Codes.COVERAGE_GAP,
                   phase: 'coverage',
-                  message: `Syntax error in covered file ${u.from}. Fix the parse error before compiling this revision.`,
+                  message: `Syntax error in covered file ${projectPath(u.from)}. Fix the parse error before compiling this revision.`,
                   source: {
                     file: u.from,
                     line: u.line ?? null,
@@ -2746,9 +2749,9 @@ export function createProjectSession(config, isolatedInputs) {
                   phase: 'coverage',
                   message:
                     `Unresolved local ${u.form ?? 'import'} "${u.request}" from ` +
-                    `covered file ${u.from}. P0 requires a static module graph, so ` +
+                    `covered file ${projectPath(u.from)}. P0 requires a static module graph, so ` +
                     'an unresolved edge is a coverage gap, not a skipped file.',
-                  source: u.from,
+                  source: { file: u.from, line: u.line ?? null },
                   rule: 'coverage.local-imports',
                   context: {
                     request: u.request,

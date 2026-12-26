@@ -1357,6 +1357,150 @@ qualification('direct Next webpack owner', () => {
     expect(failure(await attach())).toEqual(outcome.absent);
   });
 
+  // AG-13.2: each cause is repaired before the next one, in one host.
+  test('the refusals of a dev host are states that an attached agent reads', async () => {
+    const definitionText = fs.readFileSync(
+      path.join(project.root, 'definition.mjs'),
+      'utf8',
+    );
+    const client = (display, extra = '') => `
+'use client';
+import { create, props } from '../.pandamstyle/design.js';
+${extra}
+const styles = create({ box: { display: '${display}' } });
+export default function Client() { return <p {...props(styles.box)}>owner fixture</p>; }
+`;
+    const writeClient = (text) => project.write('app/client.jsx', text);
+    writeClient(client('block'));
+    const host = await start('dev');
+    const port = await host.ready();
+    const page = await fetch(`http://127.0.0.1:${port}`);
+    expect(page.status).toBe(200);
+    await page.text();
+    await host.wait('committed');
+    expect((await attach()).outcome).toBe('success');
+    const status = async () => {
+      const response = await dispatch('session.status');
+      expect(response.outcome).toBe('success');
+      return response;
+    };
+    const until = async (reason) => {
+      let result;
+      for (let tries = 0; tries < 800; tries += 1) {
+        ({ result } = await status());
+        if ((result.hostFailure?.reason ?? null) === reason) return result;
+        await delay(25);
+      }
+      throw new Error(`no ${reason}: ${JSON.stringify(result)}`);
+    };
+    let served = await until(null);
+    expect(served.generationId).toBeGreaterThan(0);
+    const refusal = async (cause, reason, causeCode) => {
+      cause();
+      const refused = await until(reason);
+      expect(refused.hostFailure).toEqual({
+        code: 'PMS_WATCHER_UNAVAILABLE',
+        rule: 'next.compilation',
+        reason,
+        causeCode,
+      });
+      expect(refused.generationId).toBe(served.generationId);
+      expect(JSON.stringify(refused)).not.toContain('SECRET');
+    };
+    const repaired = async (repair) => {
+      repair();
+      const result = await until(null);
+      expect(result.validity).toBe('valid');
+      expect(result.generationId).toBeGreaterThan(served.generationId);
+      served = result;
+    };
+
+    await refusal(
+      () => project.write('definition.mjs', 'export default { SECRET'),
+      'refresh-failed',
+      null,
+    );
+    // A saved page does not take the definition.
+    writeClient(client('grid'));
+    await delay(1500);
+    expect((await status()).result.hostFailure?.reason).toBe('refresh-failed');
+    await repaired(() => project.write('definition.mjs', definitionText));
+
+    const saved = path.join(project.tmp, 'saved');
+    await refusal(
+      () => {
+        fs.renameSync(project.out, saved);
+        fs.writeFileSync(project.out, '');
+        writeClient(client('flex'));
+      },
+      'publication',
+      'PMS_INVALID_OUTPUT',
+    );
+    await repaired(() => {
+      fs.rmSync(project.out);
+      fs.renameSync(saved, project.out);
+      writeClient(client('inline-block'));
+    });
+
+    await refusal(
+      () =>
+        project.write(
+          'app/client.jsx',
+          client('grid', "import 'absent-package';"),
+        ),
+      'host-compilation',
+      null,
+    );
+    await repaired(() => writeClient(client('grid')));
+
+    // The service refuses the path of the link, and the page with it.
+    const outside = path.join(project.tmp, 'outside.js');
+    fs.writeFileSync(outside, 'export const outside = 1;\n');
+    await refusal(
+      () => {
+        writeClient(client('grid'));
+        fs.symlinkSync(outside, path.join(project.root, 'app/link.js'));
+      },
+      'refresh-failed',
+      'PMS_INVALID_REQUEST',
+    );
+    await repaired(() => {
+      fs.rmSync(path.join(project.root, 'app/link.js'));
+      writeClient(client('inline-flex'));
+    });
+
+    // `check` gives an invalid page, so it is no failure of the host.
+    for (const statement of [
+      "import './absent.js';",
+      "const name = 'a'; import('./' + name);",
+    ]) {
+      writeClient(client('grid', statement));
+      let current;
+      for (let tries = 0; tries < 800; tries += 1) {
+        current = await status();
+        if (current.result.validity === 'invalid') break;
+        await delay(25);
+      }
+      const checked = await dispatch('check', {
+        rev: current.identities.revision,
+      });
+      expect(checked.result.document.diagnostics).toMatchObject([
+        { source: { file: 'app/client.jsx', line: 4 } },
+      ]);
+      await delay(500);
+      const after = (await status()).result;
+      expect(after.hostFailure).toBeNull();
+      expect(after.generationId).toBe(served.generationId);
+      writeClient(client('block', `// ${statement}`));
+      const published = await host.wait(
+        'committed',
+        ({ receipt }) => receipt.generationId > after.generationId,
+      );
+      served = (await status()).result;
+      expect(served.generationId).toBe(published.receipt.generationId);
+    }
+  });
+
   test('an observer fault after registration unwinds the endpoint and permits a fresh build', async () => {
     const faulty = await start('build', {
       label: 'observer',

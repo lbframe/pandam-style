@@ -16,6 +16,7 @@ import {
   createTransportStore,
   transportError,
 } from './transport-snapshot.js';
+import { hostFailure } from './host-error.js';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const same = (a, b) =>
@@ -214,6 +215,12 @@ export async function createCoordinator(
   let transportRecoveries = 0;
   let refusalWatch = null;
   let statusFailure = null;
+  // What an attached agent reads in `session.status`. Only the status `ready`
+  // clears the first one: the host then serves the current revision. The next
+  // two are watcher events that were lost, until a complete resync.
+  let servingFailure = null;
+  let sourceWatchFailure = null;
+  let definitionWatchFailure = null;
   let definitionDigest;
   const definitionPath =
     typeof options.definition === 'string'
@@ -299,7 +306,10 @@ export async function createCoordinator(
       error: error == null ? null : errorDetails(error),
     };
     const text = JSON.stringify(value);
-    if (text === statusText) return;
+    if (text === statusText) {
+      if (state === 'ready') servingFailure = null;
+      return;
+    }
     try {
       await atomicJSON(statusFile, value);
     } catch (failure) {
@@ -307,6 +317,7 @@ export async function createCoordinator(
       throw failure;
     }
     statusText = text;
+    if (state === 'ready') servingFailure = null;
     // The refusal ends only when the host can read that it has ended.
     if (recovered) {
       transportRefused = false;
@@ -347,6 +358,7 @@ export async function createCoordinator(
     // An evaluation can already hold this refusal, so it stands at once, even
     // if the status that announces it cannot be written.
     transportRefused = true;
+    servingFailure = hostFailure('publication', error);
     if (
       command !== 'dev' ||
       closing ||
@@ -520,6 +532,7 @@ export async function createCoordinator(
       definitionDigest = hash;
       error.details = { ...error.details, revision: observed.revision };
       definitionError = error;
+      servingFailure = hostFailure('refresh-failed', error);
       invalidRevision = null;
       emit('revision-accepted', { inputOwner: 'coordinator-definition-input' });
       emit('definition-input-error', {
@@ -542,8 +555,27 @@ export async function createCoordinator(
       definitionInput: { file: definitionPath, digest: definitionDigest },
     });
   }
+  // The service drops a transaction of its watcher that it cannot apply. If the
+  // full discovery fails too, the failure stays and the host goes on as before.
+  async function resynchronize() {
+    if (sourceWatchFailure == null) return;
+    try {
+      const current = await project.current();
+      await project.applyChanges({
+        ...mutation(current.revision),
+        mode: 'full-discovery',
+        forceFullDiscovery: true,
+      });
+      // The status `ready` ends it: the files that were lost are then served.
+      servingFailure ??= sourceWatchFailure;
+      sourceWatchFailure = null;
+    } catch {
+      /* the recorded failure stays */
+    }
+  }
   async function flushInputs() {
     await watcher.flush();
+    await resynchronize();
     await synchronizeDefinition();
     await reconcileObservedInputs();
     revision = (await project.current()).revision;
@@ -750,6 +782,7 @@ export async function createCoordinator(
       debounceMs: 30,
       onRevision: acceptedRevision,
       onError(error) {
+        sourceWatchFailure = hostFailure('refresh-failed', error);
         emit('watcher-error', { error: errorDetails(error) });
         schedule();
       },
@@ -773,6 +806,7 @@ export async function createCoordinator(
         },
       );
       definitionWatcher.on('error', (error) => {
+        definitionWatchFailure = hostFailure('resync-failed', error);
         emit('definition-watch-error', { error: errorDetails(error) });
         schedule();
       });
@@ -824,6 +858,8 @@ export async function createCoordinator(
             session: project,
             host: 'next-turbopack',
             grants: ['consult'],
+            hostFailure: () =>
+              servingFailure ?? sourceWatchFailure ?? definitionWatchFailure,
             watchRoots: [
               nextDir,
               ...roots,

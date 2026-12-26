@@ -166,8 +166,8 @@ export const Codes = {
   INVALID_REQUEST: 'PMS_INVALID_REQUEST',
   // The output directory or its publication state cannot be used.
   INVALID_OUTPUT: 'PMS_INVALID_OUTPUT',
-  // A development host did not take a change of its watcher. It is no failure
-  // of a call: `session.status` reports it. The Next coordinator refuses with it.
+  // A development host did not take a change, or did not serve it. It is no
+  // failure of a call: `session.status` reports it. The Next coordinator refuses with it.
   WATCHER_UNAVAILABLE: 'PMS_WATCHER_UNAVAILABLE',
   // AG-01.2: an audit document was not written, because its directory or file
   // is not the one the session pinned, or the write failed.

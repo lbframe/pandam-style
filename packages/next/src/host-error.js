@@ -34,6 +34,26 @@ export function hostError(code, rule, message, context = {}) {
 export const unsupported = (message, context) =>
   hostError(Codes.UNSUPPORTED_FEATURE, 'next.host-contract', message, context);
 
+const STALE = [Codes.STALE_REVISION, 'PMS_STALE_PUBLICATION'];
+
+/** The code of a failure, without the text or the path of a system error. */
+export function publicCode(error) {
+  const code = error?.code ?? error?.diagnostics?.[0]?.code;
+  return typeof code === 'string' && /^PMS_[A-Z_]+$/.test(code) ? code : null;
+}
+
+/** A newer compilation follows it: it is no failure of the host. */
+export const isSuperseded = (error) => STALE.includes(publicCode(error));
+
+/** What a development host did not serve, for `session.status`. */
+export const hostFailure = (reason, error = null) =>
+  Object.freeze({
+    code: Codes.WATCHER_UNAVAILABLE,
+    rule: 'next.compilation',
+    reason,
+    causeCode: publicCode(error),
+  });
+
 /** The diagnostics of any failure. A fault without a code keeps no text. */
 export function failureDiagnostics(error) {
   if (Array.isArray(error?.diagnostics) && error.diagnostics.length > 0)
