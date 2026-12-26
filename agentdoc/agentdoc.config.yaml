@@ -2927,7 +2927,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: fd37cc7a20765c7c23a8c2b9e01114af1293668d208254dc4075da76a39ab24e
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: c7638193ffa53d2de50fa39a3c9818ea84c1ec196c75712b7db406e20bb2af4e
+        sha256: 71081518e79a0734ac5fd5a697b31eab75cca1b86e10cb7d1872e442121316b7
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: e8b94368a9041fa0ef936dc6ff643ae5ffb69db6f6f0b8c2ba7f98c81953eedf
       - path: packages/vite/test/owner-build-child.mjs
@@ -2940,7 +2940,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, output lease ownership, build or dev rollback or the process fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: c7638193ffa53d2de50fa39a3c9818ea84c1ec196c75712b7db406e20bb2af4e
+        sha256: 71081518e79a0734ac5fd5a697b31eab75cca1b86e10cb7d1872e442121316b7
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -2949,7 +2949,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: c7638193ffa53d2de50fa39a3c9818ea84c1ec196c75712b7db406e20bb2af4e
+        sha256: 71081518e79a0734ac5fd5a697b31eab75cca1b86e10cb7d1872e442121316b7
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -2960,7 +2960,7 @@ reviewedOverrides:
       - path: packages/vite/src/index.js
         sha256: 254d2afd322e19c6986f8b13f3c0b06e0e592e02c51b0ca036d343ef2315d0a3
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: c7638193ffa53d2de50fa39a3c9818ea84c1ec196c75712b7db406e20bb2af4e
+        sha256: 71081518e79a0734ac5fd5a697b31eab75cca1b86e10cb7d1872e442121316b7
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -2969,7 +2969,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: c7638193ffa53d2de50fa39a3c9818ea84c1ec196c75712b7db406e20bb2af4e
+        sha256: 71081518e79a0734ac5fd5a697b31eab75cca1b86e10cb7d1872e442121316b7
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types

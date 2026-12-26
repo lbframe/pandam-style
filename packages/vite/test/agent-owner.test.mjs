@@ -252,6 +252,10 @@ function wrapViteAgentEntry(
   });
 }
 
+// The watcher of Vite drops a change of a path that comes less than 50 ms after
+// the change before, so a file that was just saved is not saved again at once.
+const watcherReady = () => delay(200);
+
 async function until(predicate, describeTimeout) {
   const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
@@ -2087,8 +2091,12 @@ test(
       // A file that is taken later does not answer for the lost events.
       await repairOutput();
       const before = await cssRevision(server);
+      await watcherReady();
       await fs.writeFile(added, 'export const added = 2;\n');
-      await until(async () => (await cssRevision(server)) !== before);
+      await until(
+        async () =>
+          (await cssRevision(server)).revisionId !== before.revisionId,
+      );
       assert.equal((await hostFailure()).reason, 'resync-failed');
       server.watcher.emit('error', new Error('again'));
       await until(async () => (await hostFailure()) === null);
@@ -2099,6 +2107,7 @@ test(
       assert.deepEqual(await until(hostFailure), record('refresh-failed'));
       // The next publication holds that page too.
       await repairOutput();
+      await watcherReady();
       await fs.writeFile(added, 'export const added = 3;\n');
       await until(async () => (await hostFailure()) === null);
     } finally {
@@ -2140,9 +2149,13 @@ test(
 
       // A page and a full resync do not load the definition.
       await fs.writeFile(f.file, source + '\n// saved\n');
-      await until(async () => (await cssRevision(server)) !== before);
+      await until(
+        async () =>
+          (await cssRevision(server)).revisionId !== before.revisionId,
+      );
       assert.notEqual((await status()).hostFailure, null);
 
+      await watcherReady();
       await fs.writeFile(file, text + '// corrected\n');
       await until(async () => (await status()).hostFailure === null);
     } finally {
