@@ -666,8 +666,9 @@ is still free. A save made before, between or after these steps therefore stays,
 and the answer is `conflict`. For that moment the path does not exist. One case
 stays open: a program that keeps the file open across the replacement, and
 writes later, writes into the removed file. A file with a second hard link, a
-symbolic link, or a file on another filesystem than the output directory is
-refused with `unsupported-source-edit`.
+symbolic link, a file on another filesystem than the output directory, or a
+project on a filesystem without hard links (such as exFAT) is refused with
+`unsupported-source-edit`.
 
 **Recovery.** The transaction is not atomic across files, and it does not promise
 durability after a power loss. It has a journal in

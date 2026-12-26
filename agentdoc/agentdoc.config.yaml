@@ -624,13 +624,13 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/repair/source-apply.js
         sha256: 8195bf6e97441e940ad4c51f3bd454342ac4f09227a4bfdedca5053ebe8c27d7
       - path: packages/compiler/src/agent/repair/source-disk.js
-        sha256: feba7109824e8ae4bbbbce79fcdd9b0c61ded46104610096633a943336f97cfa
+        sha256: fb04d02098529df3647796c107aadc3dfa9e7bc2683507e4e8b8dd8c8d198e63
       - path: packages/compiler/src/agent/handlers/repair.js
         sha256: 183978dbdf48dc6bb39b740d5641bd98753b347acfdc5c0f92a1aff980906cff
       - path: packages/compiler/src/api/agent.js
         sha256: 637a11db030e0f27aadc657665c99849c0b814742255f877907d3e68ef0bf403
       - path: packages/compiler/__tests__/pandamstyle/source-disk-test.js
-        sha256: 11a48316e29ac1e4feb57747a8cb448d931d0aff00fa03c6c414fac12fb7ed15
+        sha256: 95127bfa56def0af58f891fc8d39f16de82e7329e7cc92f93e631a3f87973704
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-operation-test.js
         sha256: 1eec1cca1d3bfded8e05db35fd4b10f94b69a8e8a97c9a6fd5f3cfaf21740f16
   - fact: requirement-satisfaction

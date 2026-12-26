@@ -17,6 +17,7 @@ import {
   sourceStoreDirectory,
 } from '../../src/agent/repair/source-disk';
 import { createSourceJournal } from '../../src/agent/repair/source-journal';
+import { requireSourceWriteAccess } from '../../src/agent/repair/source-write-adapter';
 import { hashCandidateBytes as hash } from '../../src/project/candidate/identity';
 
 const MUTATIONS = [
@@ -70,6 +71,10 @@ const at = (name) => path.join(rootDir, name);
 const read = (name) => real.readFileSync(at(name), 'utf8');
 const journal = (create = true) =>
   createSourceJournal(openSourceDisk({ rootDir, outDir }, { create }));
+const requireDisk = () =>
+  requireSourceWriteAccess(
+    openSourceDisk({ rootDir, outDir }, { create: false }),
+  );
 const store = () => real.readdirSync(sourceStoreDirectory(outDir)).sort();
 
 /** One write that dies at step `last`. Null when it ends before that step. */
@@ -99,6 +104,17 @@ async function saveAt(at_, save) {
   const { status } = await journal().run(request([PAGE]));
   normal();
   return { status, steps: count() };
+}
+
+/** The first link that names `target`, after the one that tests the store. */
+function onLinkTo(target, act) {
+  let done = false;
+  mocked.linkSync.mockImplementation((from, to) => {
+    real.linkSync(from, to);
+    if (to !== target || done) return;
+    done = true;
+    act();
+  });
 }
 
 /** Calls `act(step)` before each mutation of the store, counted from 1. */
@@ -185,8 +201,7 @@ test.each(Object.keys(saves))(
 test('text written through an open descriptor after the check comes back', async () => {
   const fd = real.openSync(at(PAGE), 'r+');
   try {
-    mocked.linkSync.mockImplementationOnce((...args) => {
-      real.linkSync(...args);
+    onLinkTo(at(PAGE), () => {
       real.ftruncateSync(fd, 0);
       real.writeSync(fd, USER, 0);
     });
@@ -211,9 +226,11 @@ test('a save just before the rename keeps the new text off the path for good', a
   expect(await journal().run(request([PAGE]))).toMatchObject({
     status: 'conflict',
   });
-  // The only link gives the save its name back.
+  // The only link to the path gives the save its name back.
   expect(
-    mocked.linkSync.mock.calls.map(([from]) => path.basename(from)),
+    mocked.linkSync.mock.calls
+      .filter(([, to]) => to === target)
+      .map(([from]) => path.basename(from)),
   ).toEqual(['held']);
   expect(read(PAGE)).toBe(USER);
 });
@@ -222,8 +239,7 @@ test('a save over the new file wins against older text in the removed one', asyn
   const target = at(PAGE);
   const fd = real.openSync(target, 'r+');
   try {
-    mocked.linkSync.mockImplementationOnce((...args) => {
-      real.linkSync(...args);
+    onLinkTo(target, () => {
       real.writeSync(fd, 'older', 0);
       saves['through a rename'](target);
     });
@@ -276,6 +292,72 @@ test('the death of the process at any step leaves a known state, and nothing is 
     'interrupted',
     'none',
   ]);
+});
+
+const refuseLinks = (refused) =>
+  mocked.linkSync.mockImplementation((from, to) => {
+    if (refused(from, to))
+      throw Object.assign(new Error('no link'), { code: 'EPERM' });
+    return real.linkSync(from, to);
+  });
+
+const saveBeforeRename = () =>
+  mocked.renameSync.mockImplementation((from, to) => {
+    if (from === at(PAGE)) real.writeFileSync(from, USER);
+    return real.renameSync(from, to);
+  });
+
+test('a filesystem without hard links is refused before a source moves', async () => {
+  refuseLinks(() => true);
+  mocked.renameSync.mockClear();
+  await expect(journal().run(request([PAGE]))).rejects.toMatchObject({
+    reason: 'unsupported-source-edit',
+  });
+  expect(mocked.renameSync).not.toHaveBeenCalled();
+  expect(read(PAGE)).toBe(BEFORE);
+  expect(store()).toEqual([]);
+});
+
+test('a source gets its name back when the system refuses its link', async () => {
+  const target = at(PAGE);
+  // The new file cannot take the name, and neither can the old one.
+  refuseLinks((from, to) => to === target);
+  await expect(journal().run(request([PAGE]))).rejects.toMatchObject({
+    reason: 'source-store-failed',
+  });
+  expect(read(PAGE)).toBe(BEFORE);
+  expect(store()).toEqual(['journal.json']);
+
+  // The same after a save just before the rename.
+  reset();
+  refuseLinks((from) => path.basename(from) === 'held');
+  saveBeforeRename();
+  expect(await journal().run(request([PAGE]))).toMatchObject({
+    status: 'conflict',
+  });
+  expect(read(PAGE)).toBe(USER);
+
+  // A newer save at that name still wins.
+  reset();
+  refuseLinks((from) => {
+    if (path.basename(from) !== 'held') return false;
+    real.writeFileSync(at(PAGE), 'newer');
+    return true;
+  });
+  saveBeforeRename();
+  expect(await journal().run(request([PAGE]))).toMatchObject({
+    status: 'conflict',
+  });
+  expect(read(PAGE)).toBe('newer');
+
+  // And when the next owner ends a write that a crash cut.
+  reset();
+  await journal().run(request([OTHER]));
+  real.renameSync(at(PAGE), path.join(sourceStoreDirectory(outDir), 'held'));
+  refuseLinks((from) => path.basename(from) === 'held');
+  await requireDisk().restoreSource(PAGE, hash(BEFORE), hash(AFTER));
+  expect(read(PAGE)).toBe(BEFORE);
+  expect(store()).toEqual(['journal.json']);
 });
 
 test('refuses a second name of the file, and a held file that no journal explains', async () => {

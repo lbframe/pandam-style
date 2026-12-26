@@ -20,12 +20,17 @@ function has(file) {
 }
 
 // Gives a file its name back, unless the name was taken in the meantime. A
-// link never replaces: what a program saved there since is newer.
+// link never replaces: what a program saved there since is newer. When the
+// system refuses the link, a rename does it: a source must not stay without its
+// name.
 function giveBack(place, target) {
   try {
     fs.linkSync(place, target);
   } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
+    if (error.code !== 'EEXIST' && !has(target)) {
+      fs.renameSync(place, target);
+      return;
+    }
   }
   fs.unlinkSync(place);
 }
@@ -69,6 +74,7 @@ export function openSourceDisk({ rootDir, outDir }, { create }) {
   const next = path.join(directory, 'next');
   const held = path.join(directory, 'held');
   const late = path.join(directory, 'late');
+  const probe = path.join(directory, 'probe');
 
   const resolve = (name) => {
     const target = path.join(rootDir, ...name.split('/'));
@@ -78,6 +84,23 @@ export function openSourceDisk({ rootDir, outDir }, { create }) {
       throw new Error('pandamstyle: a source path resolves elsewhere');
     return target;
   };
+
+  // Some filesystems, such as exFAT, have no hard links. That must be known
+  // before a source moves.
+  function canLink() {
+    fs.rmSync(next, { force: true });
+    fs.rmSync(probe, { force: true });
+    fs.writeFileSync(next, '', { flag: 'wx', mode: 0o600 });
+    try {
+      fs.linkSync(next, probe);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      fs.rmSync(next, { force: true });
+      fs.rmSync(probe, { force: true });
+    }
+  }
 
   // Ends a replacement: true when the new file has the name. A program that had
   // the old file open can have written into it after the check. Its text wins.
@@ -116,7 +139,8 @@ export function openSourceDisk({ rootDir, outDir }, { create }) {
       // another filesystem cannot be renamed into the store.
       return entry?.isFile() &&
         entry.nlink === 1n &&
-        entry.dev === BigInt(store.dev)
+        entry.dev === BigInt(store.dev) &&
+        canLink()
         ? `${entry.dev}:${entry.ino}`
         : null;
     },
