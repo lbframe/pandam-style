@@ -27,21 +27,21 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: ce5d2258ee0fee0dddce98609e1c4d9a4973cb60407482b6b56c9cd8b5ec0726
+        sha256: 2f4bf60a174317445d4284c6739974fe9f3a7c9dfe405340f061ed45e5141c9a
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
       source:
         path: docs/agent-use.md
         section: choose-a-primitive
-        sha256: e6dbc0673daf99d353fcc44dda0813f7a018b50ce6cd5ac111197c5a73f7bfce
+        sha256: ee44f415364864bc9b0bc31d795fd808a1971f7d3c05f11fe8ca90c1bf956980
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
       source:
         path: docs/agent-use.md
         section: composition-contract
-        sha256: 3322c049d3e679a64e4444b497b6adc12002757c8b4b82135e7c72d6b94344fc
+        sha256: d4fac96e3ff28522834b4273c7e3643b165be900b275794ba6f934cac66069fb
     - id: agent-use-responsive-behavior-and-finite-selection
       key: requirement.agent-use-responsive-behavior-and-finite-selection
       value: implemented
@@ -153,21 +153,21 @@ spec:
       source:
         path: docs/reference/authoring.md
         section: recipes-slots-and-compounds
-        sha256: 8fa0dc87f90a65f3d9ffce54c4b3921a5d11e2db1d47a1950bae35e3ea969c8f
+        sha256: 74b6475086e8c5835991ed9b5e60754b35e12301d83d0625f93bb6d7e80a5f4b
     - id: compiler-api-public-package-exports
       key: requirement.compiler-api-public-package-exports
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 7def37bcead3304ea9e4e27ad49af40c32f02df43cbea1f320d0feaed5e1c126
+        sha256: 202a93a6b188e43a717caff0e999401174a0e2bae73daa67bc01806d321f25d3
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: b8d6616e78c38137c138bf1c34cc661d5b03914d8af50e7a8d9d8112f5f78292
+        sha256: 8e8598971d2647a19c9b06ad0be40d01cfe9ac0f91a295338489a6cc62aabadb
     - id: design-system-recipe-definitions
       key: requirement.design-system-recipe-definitions
       value: implemented

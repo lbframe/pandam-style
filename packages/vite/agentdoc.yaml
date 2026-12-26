@@ -27,14 +27,14 @@ spec:
       source:
         path: docs/agent-install.md
         section: qualified-hosts
-        sha256: a957989db3fe729fd9f27758218cf4271d89f97d7e964aa6fb015c8e995befcc
+        sha256: fe0b0de14d66cdbc1001c01209d7a8cb98fccdf27ae770819f8353cd2272452f
     - id: agent-install-allowed-actions
       key: requirement.agent-install-allowed-actions
       value: implemented
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: 84e8b8d3815c958b783592fbe302292e19f06645db78fd4370bbc23f1e20b329
+        sha256: ca1684aa8c4629dbfd2b32f9644c55790c9fc34ab9aeff3ca535dfe5e1e6b6cc
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -90,35 +90,35 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 7def37bcead3304ea9e4e27ad49af40c32f02df43cbea1f320d0feaed5e1c126
+        sha256: 202a93a6b188e43a717caff0e999401174a0e2bae73daa67bc01806d321f25d3
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: f93561fea56924f5328ea7bf2cd9ac1f75c0d826e693281a351bb120d1a14a02
+        sha256: fa16a78f8ff0562def8cbbbfcfa401920aea4cff3acfec118c264edcdd406352
     - id: compiler-api-vite-owner-bridge
       key: requirement.compiler-api-vite-owner-bridge
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: vite-owner-bridge
-        sha256: b74775cc69bfbde39473964a7006e935a0222dfdb529c720ef3683bef6ca54be
+        sha256: 38dcb86e2471aba4655c75aeac4ff18d92413e7388b6b6255f063ff37c9f5c25
     - id: compiler-api-dev-owner-watcher-traces
       key: requirement.compiler-api-dev-owner-watcher-traces
       value: implemented
       source:
-        path: docs/reference/compiler-api.md
+        path: docs/architecture/host-owner-evidence.md
         section: dev-owner-watcher-traces
-        sha256: ad27cb9f61d5d05b7fe9da36b3d587f08214b608aa4b279969fb8d9801ee5184
+        sha256: 3a19ffdb84ef9bde9befa9734dbfeda6cb498414bcd31013bef353376c057529
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: b8d6616e78c38137c138bf1c34cc661d5b03914d8af50e7a8d9d8112f5f78292
+        sha256: 8e8598971d2647a19c9b06ad0be40d01cfe9ac0f91a295338489a6cc62aabadb
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented
