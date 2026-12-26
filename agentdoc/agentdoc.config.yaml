@@ -699,7 +699,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/transform.js
         sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
+        sha256: f40a77456f6b819a0d7812fa4e13149e67fb8f87752a4f175e661b40de1d54d4
       - path: packages/compiler/src/design-system/recipes/validate.js
         sha256: 63dfc483f1a230d05c60a741fda1baa67cc3d6c229a00615d6c4533fed33b32a
       - path: packages/compiler/src/design-system/recipes/compile.js
@@ -1589,7 +1589,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
         sha256: 9a759df9029169ab894b5597a11ba92b9236dce9cce63fb3ad301004a73387fa
       - path: packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js
-        sha256: 25bd620950e9810652e8cd944c3bdc9b33b8eb88e88538680b2f27e94ebefdeb
+        sha256: f7eaeb575850036cc7209a3be7a87fd41287a38d07211aaf5cd307cfc487dbcb
       - path: packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js
         sha256: 33745e0b551178aea3f20eeac57224b54f39d98c0bded1ce480e005177edf216
   - fact: requirement-satisfaction
@@ -1829,7 +1829,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
+        sha256: f40a77456f6b819a0d7812fa4e13149e67fb8f87752a4f175e661b40de1d54d4
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
         sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
@@ -1860,9 +1860,9 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js
-        sha256: 950a879332a0650d9ad275e598d0a42fb62cbe146fffe018b9b96761ef39e341
+        sha256: 0ed32e4f4295125eee9d41a6ce1dff274a015e03593e6abed4f641de549041a3
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
+        sha256: f40a77456f6b819a0d7812fa4e13149e67fb8f87752a4f175e661b40de1d54d4
       - path: packages/compiler/src/design-system/registry/diagnostics.js
         sha256: c374d2abbb5bc4ff24855dd7a516dafdbbc2276b5153101afa3a361af966b4b2
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
@@ -3004,7 +3004,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/semantics/projections.js
         sha256: bc83c2d95535c96fd423e83b15ed2b9747184e87a60b3a22f661e448f8b47aec
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
+        sha256: f40a77456f6b819a0d7812fa4e13149e67fb8f87752a4f175e661b40de1d54d4
       - path: packages/compiler/src/project/session/index.js
         sha256: 4bf45b29e978b91baeb25838e38589f69f1fb4238dd43498f9e9c512d5f8ea0e
       - path: packages/compiler/src/api/project.js

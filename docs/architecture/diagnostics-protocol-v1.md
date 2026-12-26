@@ -176,7 +176,9 @@ definition diagnostic has the scope `definition` or `configuration` and no
 source digest. Its anchor is `entity` for a public declaration, a property, a
 feature or a target profile, and `private-entity` when the record refers to a
 private declaration, which is never matched across revisions. It covers only
-what the record shows. Compare within
+what the record shows. A record that does not say which slot, variant, override
+or list entry is at fault has a null identity: two such violations look the
+same, and the repair of one would be reported about the other. Compare within
 the owning project and consume the current record's fixes on every revision.
 
 `diagnostics.compare` accepts a caller-supplied baseline and returns one record

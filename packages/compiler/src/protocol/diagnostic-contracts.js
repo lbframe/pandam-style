@@ -944,6 +944,20 @@ const hasPrivateReference = (value) =>
   (value.visibility === 'private' ||
     Object.values(value).some(hasPrivateReference));
 
+// These rules can fail at several places of one entity, and their records name
+// none of them: the name of a slot, a variant or an override can be private.
+// Two such violations look the same, so none of them has an identity.
+const UNPLACED_RULES = [
+  /^definition\.recipes\.(?!(?:jsx|slots|compounds-shape)$)/,
+  /^definition\.tokens\.(?:empty-segment|duplicate|shape)$/,
+  /^definition\.themes\.unknown-override$/,
+  /^property-domains\.malformed-value$/,
+];
+
+// A position in a list or a map: removing an earlier entry moves the others.
+const hasPosition = ({ field }) =>
+  Array.isArray(field) && field.some((step) => typeof step !== 'string');
+
 // The digests cover the public context only, which the record already shows.
 // The ordinal of a private entity moves with the other private entities, so
 // its anchor is never matched across revisions.
@@ -972,7 +986,12 @@ function definitionIdentity({ code, rule, context }, { scope: kind }) {
             ? { profile: context.profile ?? context.ref }
             : null);
   // Without a place, two violations could not be told apart.
-  if (place == null) return null;
+  if (
+    place == null ||
+    hasPosition(context) ||
+    UNPLACED_RULES.some((unplaced) => unplaced.test(rule))
+  )
+    return null;
   const anchor = hasPrivateReference(context) ? 'private-entity' : 'entity';
   const scope = { kind };
   const site = recordInfo([1, scope, 'design-system', anchor, place]).sha256;

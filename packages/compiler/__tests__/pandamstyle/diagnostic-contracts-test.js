@@ -906,6 +906,26 @@ const withContainer = (def) => {
   def.recipes.probe = { base: { _stuck: { display: 'flex' } } };
 };
 
+// The records of these rules do not say which slot, variant, override or list
+// entry is at fault. Each rule of a recipe is one, except the three that state a
+// fact of the whole recipe.
+const NO_PLACE = [
+  'definition.themes.unknown-override',
+  'property-domains.malformed-value',
+  'metadata.unknown-field',
+  'metadata.unknown-child',
+  'metadata.unknown-reference',
+  'metadata.private-reference',
+  'metadata.self-reference',
+  'metadata.reference-kind',
+  'metadata.invalid-example',
+];
+const WHOLE_RECIPE = ['jsx', 'slots', 'compounds-shape'];
+const namesNoPlace = (rule) =>
+  NO_PLACE.includes(rule) ||
+  (rule.startsWith('definition.recipes.') &&
+    !WHOLE_RECIPE.includes(rule.slice('definition.recipes.'.length)));
+
 describe('the contract of each definition and configuration rule', () => {
   let project;
   let accepted;
@@ -998,10 +1018,12 @@ describe('the contract of each definition and configuration rule', () => {
     const { identity, context } = record;
     if (identity == null) {
       // Nothing in the record tells two such violations apart.
+      if (namesNoPlace(record.rule)) return;
       expect(context.entity ?? null).toBeNull();
       expect(context).not.toHaveProperty('feature');
       return;
     }
+    expect(namesNoPlace(record.rule)).toBe(false);
     expect(identity).toMatchObject({
       scope: {
         kind: key.includes('ENHANCEMENT') ? 'configuration' : 'definition',
@@ -1167,6 +1189,62 @@ describe('the contract of each definition and configuration rule', () => {
     await apply(null);
     expect(await match()).toMatchObject({ evidence: 'revision-accepted' });
   });
+
+  const raw = { padding: '3px' };
+  const sizes = (sm, md) => recipe({ variants: { size: { sm, md } } });
+  test.each([
+    ['a variant of a recipe', sizes(raw, raw), sizes({}, raw)],
+    [
+      'an axis of a recipe',
+      recipe({ variants: { size: { sm: raw }, tone: { calm: raw } } }),
+      recipe({ variants: { size: { sm: {} }, tone: { calm: raw } } }),
+    ],
+    [
+      'a slot of a recipe',
+      recipe({ slots: ['a', 'b'], base: { a: raw, b: raw } }),
+      recipe({ slots: ['a', 'b'], base: { a: {}, b: raw } }),
+    ],
+    [
+      'a property of a style',
+      recipe({ base: { padding: '3px', margin: '3px' } }),
+      recipe({ base: { margin: '3px' } }),
+    ],
+    [
+      'a compound of a recipe',
+      recipe({ ...axis, compoundVariants: [{ css: {} }, { css: raw }] }),
+      recipe({ ...axis, compoundVariants: [{ css: raw }] }),
+    ],
+    [
+      'an unknown override of a theme',
+      theme('probe', {
+        tokens: { spacing: { gone: { value: '1px' }, lost: { value: '1px' } } },
+      }),
+      theme('probe', { tokens: { spacing: { lost: { value: '1px' } } } }),
+    ],
+    [
+      'a malformed value of a property domain',
+      domains({ width: { values: [{}, []] } }),
+      domains({ width: { values: [[]] } }),
+    ],
+    [
+      'an unknown field of metadata',
+      about({ grants: ['all'], trusted: true }),
+      about({ trusted: true }),
+    ],
+  ])(
+    'the repair of %s is never taken for the violation that remains',
+    async (_name, both, one) => {
+      const first = (await apply(both)).result.document.diagnostics;
+      const left = (await apply(one)).result.document.diagnostics;
+      expect(first.length).toBeGreaterThan(0);
+      expect(left.length).toBeGreaterThan(0);
+      const key = ({ code, rule }) => `${code}/${rule}`;
+      expect(first.map(key)).toContain(key(left[0]));
+      // An identity here would say `persisting` about the repaired one.
+      for (const record of [...first, ...left])
+        expect(record.identity).toBeNull();
+    },
+  );
 
   test('a warning that disappears while a page fails is not resolved', async () => {
     const key =

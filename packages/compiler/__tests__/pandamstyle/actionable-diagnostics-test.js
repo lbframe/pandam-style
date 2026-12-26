@@ -495,7 +495,7 @@ describe('public check after failed bootstrap', () => {
               token: null,
             },
             revision: rev,
-            identity: { anchor: 'entity', scope: { kind: 'definition' } },
+            identity: null,
             cause: {
               class: 'definition',
               confidence: 'established',

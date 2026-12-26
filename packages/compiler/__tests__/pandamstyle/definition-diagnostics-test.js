@@ -601,7 +601,7 @@ test('recipe CSS failures preserve the warm verdict and the same record in both 
           candidates: [],
           candidatesTotal: 0,
           candidatesQuery: {},
-          identity: { anchor: 'private-entity', scope: { kind: 'definition' } },
+          identity: null,
           relations: [],
         });
         const read = await readRecord(
