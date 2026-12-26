@@ -581,7 +581,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "The v1 envelope carries bounded lists, structured repairs and revisions. The private edit builder checks parser sites against captured digests and accepts only compiler-attested choices or equivalents. The private apply consumer excludes host writers and checks verdict, base, digests, read set, compiler identity and capability before the journal starts. Tests cover refusal, contention, recovery, replay and real worker evidence. Temporary simulation and retained records are reviewed in the next entry. Joining them to apply, host qualification and public repair operations remain planned."
+    reason: "The v1 envelope carries bounded lists, structured repairs and revisions. The private edit builder checks parser sites against captured digests and accepts only compiler-attested choices or equivalents. The private apply consumer excludes host writers and checks verdict, base, digests, read set, compiler identity and capability before the journal starts. One private entry supplies the record that the same binding retained and scopes the receipt to it. Tests cover refusal, contention, recovery and replay. Host qualification, public operations and publication remain planned."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -601,18 +601,18 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/source-journal-test.js
         sha256: 07fa7bf1ddb4196d7e5b8525141befebc6a3badfc22c89c1f1781153c3864275
       - path: packages/compiler/src/agent/binding.js
-        sha256: ed35bc5de116c7f7457eb56587f5daa35a885ebe06f55de48d70d7c4826b16ed
+        sha256: 1b64111e1fe3dee70930a097b7445d521f35fa0aa065d1d281815a4f980f3546
       - path: packages/compiler/src/agent/repair/apply.js
-        sha256: fc10802dd6c2500b137d4ff5eab0b66a3fd503a721d117c67e57a325cc3f12b8
+        sha256: 531fabb9f21c5359784370db269372c153ad68866c71d8133f85bb67ae71fc3e
       - path: packages/compiler/__tests__/pandamstyle/repair-apply-test.js
-        sha256: ec240b1753006dbcfd2363db435662ec43ac0816d574790cc1b84b56c6f4f392
+        sha256: 5c17517c194639a6c3126b2578df55681ec0cb22ac7813be9f503dbc8ecf9054
       - path: packages/compiler/src/agent/repair/simulation.js
         sha256: 2be2cef19ce8b59c0e0a85340593cf49fff1a8f9f0cf95567b7318c50aebb593
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
     value: implemented
-    reason: "The private selector offers only choices attested by the diagnostic, as one literal edit at its site. A target is resolved only by an accepted, complete check that analysed its file. The binding ledger refuses repeated attested failures for equal inputs. Retention rechecks revision, base, read evidence and compiler identity, then keeps an immutable record that expires with its binding, revision or time. Results carry no digest over private declarations. Visual intent stays unverified. Simulation writes no source and publishes nothing. Registered repair operations remain planned."
+    reason: "The private selector offers only choices attested by the diagnostic, as one literal edit at its site. A target is resolved only by an accepted, complete check that analysed its file. The bounded binding ledger refuses failed or unplaced attempts for equal inputs. Retention rechecks revision, base, read evidence and compiler identity, then keeps an immutable record that expires with its binding, revision or time. Results carry no digest over private declarations. Tests apply a retained record with real workers. Registered repair operations remain planned."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/agent/repair/diagnostic-proposals.js
@@ -620,23 +620,23 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/repair/comparison.js
         sha256: f7aa0a8a438cc6a9b61effed96a92abde5bf84d10eb053ba3cb0c511566482be
       - path: packages/compiler/src/agent/repair/attempts.js
-        sha256: 766965fb5a6d8908c846cb3dcc5a66882df23264134e0a8a755d1ec99cdc576b
+        sha256: 063d41b57dfb1b423a1ba62bf70604bde7082844cb04d2b87e35b4fd2f6bd862
       - path: packages/compiler/src/agent/repair/simulation.js
         sha256: 2be2cef19ce8b59c0e0a85340593cf49fff1a8f9f0cf95567b7318c50aebb593
       - path: packages/compiler/src/agent/binding.js
-        sha256: ed35bc5de116c7f7457eb56587f5daa35a885ebe06f55de48d70d7c4826b16ed
+        sha256: 1b64111e1fe3dee70930a097b7445d521f35fa0aa065d1d281815a4f980f3546
       - path: packages/compiler/src/agent/dispatch.js
         sha256: 5d742f0d5f09155df348a2a1798c363ea8b4a7d27e5173889665fdea30458584
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a476752ef3f4bd1495ada782ce68ce9836006593e5c91b9e9a065515e259a2e4
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: 99138dfb52a4c76782f3ef0c37c58f495b0761bcaed4b8d7c5913e1541981768
+        sha256: fdc2ec86bc00c5f835f072e4378fa8124b811d82f67dc7fe4e23e3d4d6b76463
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: dab435c1c79de6c8afeb58977f89aa88ec740800e1ec51ffeebe4e320073d095
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 1025f8b85c0c92f44bd563f070575cb609fcbc984a9e379467508bea922748b2
+        sha256: 7e91edfa34fac97a6123a6eb5999814cf21c7b701e633861c4e630cbc7f412e9
       - path: packages/compiler/__tests__/pandamstyle/verified-repairs-test.js
-        sha256: 01f5ace16590db8085e88d24b0e5d145efb7789990b5a6e3ee07ea98c68935fe
+        sha256: 860da5c1dc4478b0d8be4250b7005db34e8bf9f17e7b62c67b8be0a84e3fd982
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.agent-repair-read-the-diagnostic
@@ -1406,7 +1406,7 @@ reviewedOverrides:
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: dab435c1c79de6c8afeb58977f89aa88ec740800e1ec51ffeebe4e320073d095
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js
-        sha256: 1025f8b85c0c92f44bd563f070575cb609fcbc984a9e379467508bea922748b2
+        sha256: 7e91edfa34fac97a6123a6eb5999814cf21c7b701e633861c4e630cbc7f412e9
       - path: packages/compiler/src/project/candidate/compiler-graph.js
         sha256: 8afd42f9b13fbdaac8867270f7d37356e46d63f65fe99f559582cc7d0c47f5f4
       - path: packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js
@@ -1431,7 +1431,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/transactional-generation-test.js
         sha256: b962bf01f58b6ea6ab1b62240cbbeaa472665b1b01245731a70d88baffd81a3f
       - path: packages/compiler/src/project/candidate/manager.js
-        sha256: 99138dfb52a4c76782f3ef0c37c58f495b0761bcaed4b8d7c5913e1541981768
+        sha256: fdc2ec86bc00c5f835f072e4378fa8124b811d82f67dc7fe4e23e3d4d6b76463
       - path: packages/compiler/src/project/candidate/worker-jobs.js
         sha256: 44c0efd2033cfbc4c6c85e4d56c8201213acec78f537b30a9027112305bf5e3f
       - path: packages/compiler/src/project/candidate/evidence-worker.js
@@ -2620,7 +2620,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/bridge/server.js
         sha256: 7bf4f6138d06f64a918f740f200c29995ba656d7ea789ef99dce0ffa8a6db62c
       - path: packages/compiler/src/agent/binding.js
-        sha256: ed35bc5de116c7f7457eb56587f5daa35a885ebe06f55de48d70d7c4826b16ed
+        sha256: 1b64111e1fe3dee70930a097b7445d521f35fa0aa065d1d281815a4f980f3546
       - path: packages/compiler/src/api/project.js
         sha256: 2780db2b0ff49f3f9429bb9458b791ff034dc34b27ee468da4546e6c3d0cd5aa
       - path: packages/compiler/src/agent/handlers/candidate.js

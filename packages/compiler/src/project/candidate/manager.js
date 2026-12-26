@@ -559,9 +559,8 @@ export function createCandidateManager(jobs, limits) {
       return ineligible('ambiguous-diagnostic-evidence');
     // baseDigest covers only the declared identities. As in the apply consumer,
     // compare the whole captured base.
-    const recordedBaseDigest = digestCandidateData(record.base);
     if (
-      capturedBaseDigest !== recordedBaseDigest ||
+      capturedBaseDigest !== digestCandidateData(record.base) ||
       proposal.changeHash !== record.changeHash ||
       digestCandidateData(record.evidence) !== record.evidenceDigest
     )
@@ -584,15 +583,17 @@ export function createCandidateManager(jobs, limits) {
         if (closed || scope.revoked()) reject('session-closed');
         if (!sameRevisionIdentity(record.base.revision, revision))
           reject('base-revision-advanced');
-        if (table.get(id) !== record || record.state !== 'checked')
-          reject('unknown-candidate');
+        // A discard or the idle limit can drop the candidate while the worker
+        // runs. A checked record leaves that state only when the revision moves.
+        if (table.get(id) !== record) reject('unknown-candidate');
         if (identity.reason != null) reject(identity.reason);
         if (identity.digest !== record.compilerDigest)
           reject('compiler-identity-mismatch');
-        const base = capture(record.base.revision);
-        if (digestCandidateData(base) !== recordedBaseDigest)
-          reject('base-diverged');
-        const { rootDir } = decodeCandidateData(base.config);
+        // The capture requires a validated owner. Its content is fixed by the
+        // revision compared above, and the apply consumer compares it again.
+        const { rootDir } = decodeCandidateData(
+          capture(record.base.revision).config,
+        );
         const verified = verifyCandidateEvidence(rootDir, record.evidence, fs);
         if (!verified.verified) reject(verified.reason);
 

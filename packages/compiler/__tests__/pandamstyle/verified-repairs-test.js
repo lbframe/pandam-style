@@ -493,6 +493,41 @@ qualifiedTest(
 );
 
 qualifiedTest(
+  'an edit whose target stays unknown runs once until its inputs change',
+  async () => {
+    // The second error keeps the revision refused, whatever the first becomes.
+    const source =
+      badButton + "export const other = r.button({ variant: 'worse' });\n";
+    const repair = await openRepair({ source });
+    let runs = 0;
+    const state = {
+      check(start) {
+        runs += 1;
+        return start();
+      },
+    };
+    try {
+      await interceptChecks(repair, state);
+      const proposal = repair.propose('primary');
+      expect(await repair.simulate(proposal)).toMatchObject({
+        status: 'refused',
+        reason: 'candidate-invalid',
+        attempt: { continuity: 'first-attempt', recorded: true },
+        effects: { simulated: { target: { state: 'unknown' } } },
+      });
+      expect(await repair.simulate(proposal)).toMatchObject({
+        reason: 'repair-attempt-repeated',
+        next: [{ step: 'choose-candidate' }],
+        simulation: null,
+      });
+      expect(runs).toBe(1);
+    } finally {
+      await repair.project.close();
+    }
+  },
+);
+
+qualifiedTest(
   'a resolved target and a retained repair need complete, unambiguous evidence',
   async () => {
     const repair = await openRepair();
