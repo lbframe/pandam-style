@@ -396,7 +396,7 @@ A removed option is refused with `PMS_UNSUPPORTED_FEATURE`, and
 | Vite event `pandamstyle:revision` | `session.status` for the revision, its validity and the generation; `check` for the fallback; `measurement.collect` for the compiler time. The page still receives `pandamstyle:css-update`. |
 | Vite events `pandamstyle:transform` and `pandamstyle:performance` | A Vite plugin reads `meta.pandamstyle` (`revision`, `sourceDigest`) of the module. The host timings have no replacement. |
 | `onDiagnostics` of `withPandamStyle` | `check` on the attached owner. |
-| `pms-build` (breaking) | `check` for the diagnostics and `publish` for the files, on Linux. See [the table of each case](agent-cli.md#build-without-a-host). On another system, call `createProjectSession`, then `validate`, `requestFullAudit` and `compile`. |
+| `pms-build --config <file>` (breaking) | `check` for the diagnostics and `publish` for the files, on Linux. See [the table of each case](agent-cli.md#build-without-a-host). On another system, call `createProjectSession`, then `validate`, `requestFullAudit` and `compile`. |
 | `formatDiagnostic` | The fields of each diagnostic, in `PmsError.diagnostics` or `check`. |
 | Engine options `debug`, `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`, `useLegacyClassnamesSort` | None. Remove them from `engineOptions`. |
 | `propertyValidationMode: 'warn'` | `'throw'` to refuse a shorthand that the engine cannot expand, or `'silent'` (default) to drop it. |
