@@ -228,7 +228,14 @@ const step = (name) => ({ step: name });
 
 const LOT_REVIEW =
   'The exit criteria of a lot also need its independent review, recorded with AG-12-final-review (#35).';
-const REMOVAL_GATE = 'The removal gate of #33 is not merged.';
+/** The whole removal gate is closed, and it observed these entries packed. */
+const gate = (...entries) => ({ gate: entries });
+
+const ALIAS =
+  'The gate does not see a text written through an alias of `console` or `process.stderr`.';
+const NAMED_TESTS =
+  'The gate only finds the tests that 46 entries name: it does not run them.';
+const RELEASE = 'The tarballs of the release do not exist yet (#36).';
 
 /**
  * The proofs of the open rows, by row. A row with `missing` stays open: its
@@ -384,7 +391,10 @@ export const PROOFS = {
     missing:
       'The final candidate, its review and its evaluation: #35, #36 and #37 close them.',
   },
-  'AG-13': { missing: REMOVAL_GATE },
+  'AG-13': {
+    proofs: [gate()],
+    missing: `${ALIAS} ${NAMED_TESTS} ${RELEASE} ${LOT_REVIEW}`,
+  },
 
   'requirement:delivery-1': {
     missing:
@@ -434,7 +444,10 @@ export const PROOFS = {
     missing:
       'No deterministic check can replace it: the thresholds of AG-00 are about runs of models, with a budget (#36).',
   },
-  'requirement:delivery-6': { missing: REMOVAL_GATE },
+  'requirement:delivery-6': {
+    proofs: [gate()],
+    missing: `${ALIAS} ${NAMED_TESTS} ${RELEASE}`,
+  },
   'requirement:delivery-7': {
     missing:
       'The delivery tarballs do not exist yet: see AG-12-final-qualification (#37).',
@@ -567,11 +580,49 @@ export const PROOFS = {
       ),
     ],
   },
-  'requirement:AG-13-1': { missing: REMOVAL_GATE },
-  'requirement:AG-13-2': { missing: REMOVAL_GATE },
-  'requirement:AG-13-3': { missing: REMOVAL_GATE },
-  'requirement:AG-13-4': { missing: REMOVAL_GATE },
-  'requirement:AG-13-5': { missing: REMOVAL_GATE },
+  'requirement:AG-13-1': {
+    proofs: [
+      gate(
+        'HOST-vite-overlay',
+        'HOST-vite-diagnostics-event',
+        'HOST-vite-observation-events',
+      ),
+    ],
+  },
+  'requirement:AG-13-2': {
+    proofs: [
+      gate(
+        'CLI-pms-build',
+        'CLI-pms-build-usage',
+        'CLI-pms-build-mixed',
+        'CLI-pms-build-success',
+        'PKG-compiler-cli-bundle',
+      ),
+    ],
+    missing: `${ALIAS} CLI-pms-build-stack names a test that the gate does not run.`,
+  },
+  'requirement:AG-13-3': {
+    proofs: [gate()],
+    missing:
+      'The eight entries of these errors (`ERR-*`) name tests that the gate does not run. Reading them and naming their titles here would close this.',
+  },
+  'requirement:AG-13-4': {
+    proofs: [
+      gate(
+        'EXP-formatDiagnostic',
+        'OPT-engine-debug',
+        'OPT-engine-warn',
+        'OPT-engine-ltr-comments',
+        'OPT-engine-passthrough',
+        'DEP-helper-module-imports',
+      ),
+    ],
+  },
+  'requirement:AG-13-5': {
+    proofs: [gate('DOC-formatDiagnostic-reference', 'DOC-package-readmes')],
+    missing:
+      'The gate searches the packed pages for known texts. That no other manual instruction remains needs a reading of the pages, and DOC-issue-templates names a test that the gate does not run.',
+  },
   'requirement:AG-02-1': {
     proofs: [
       // Starts `next` itself: one owner for client, server and edge.
@@ -902,8 +953,11 @@ export const PROOFS = {
     missing:
       'The scripted trials pass from the packed packages: see the workflow rows. The runs of independent agents are external, because they need a model: #31 records them, and no check of the CI repeats them.',
   },
-  'AG-13.3-packed-closure': { missing: REMOVAL_GATE },
-  'AG-13-final-tarballs': { missing: REMOVAL_GATE },
+  'AG-13.3-packed-closure': {
+    proofs: [gate()],
+    missing: `${ALIAS} ${NAMED_TESTS}`,
+  },
+  'AG-13-final-tarballs': { missing: RELEASE },
   'AG-02-transport-parity': {
     proofs: [
       compiler(

@@ -416,6 +416,12 @@ export function suiteTitles(suite, repo = REPO) {
     );
 }
 
+/** The inventory entries that the removal gate reads in the packed archives. */
+export const observedEntries = (inventoryBytes) =>
+  JSON.parse(inventoryBytes)
+    .entries.filter(({ check }) => check?.by === 'archive')
+    .map(({ id }) => id);
+
 const escapePattern = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 
 /** Judges the finished rows against the plan and the registry they must cover. */
@@ -643,6 +649,7 @@ function checkConformance(outputDir, identity) {
     ...mappingProblems(attached, {
       titlesOf: suiteTitles,
       steps: Object.keys(stepContracts.STEP_CONTRACTS),
+      observed: observedEntries(read(INVENTORY)),
     }),
   );
   assert.deepEqual(problems, [], 'the mapping of the proofs is not complete');

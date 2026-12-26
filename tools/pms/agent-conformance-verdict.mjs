@@ -6,13 +6,23 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countByStatus, judgeRows } from './agent-conformance-proofs.mjs';
+import {
+  countByStatus,
+  judgeRows,
+  readGate,
+} from './agent-conformance-proofs.mjs';
+import stepGroups from './step-groups.js';
 import testResults from './test-results.js';
 
 const { TEST_RUNS, readTests } = testResults;
+const GATE_STEP = 'package-qualification';
+const { STEP_GROUPS } = stepGroups;
+const GATE_GROUP = Object.keys(STEP_GROUPS).find((group) =>
+  STEP_GROUPS[group].includes(GATE_STEP),
+);
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 /**
@@ -54,7 +64,17 @@ export function verdict(matrix, summary, groupsDir) {
     }
   }
   const steps = sameSources ? summary.steps : {};
-  const judged = judgeRows(matrix.rows, { suites, steps });
+  const packages = summary.groups[GATE_GROUP]?.evidence;
+  const gateFile =
+    packages && join(groupsDir, packages, GATE_STEP, 'removal-gate.json');
+  const gate = readGate(
+    sameSources && gateFile && existsSync(gateFile) ? readJson(gateFile) : null,
+    {
+      testedCommit: matrix.testedCommit,
+      inventorySha256: matrix.packedSurface.inventory.sha256,
+    },
+  );
+  const judged = judgeRows(matrix.rows, { suites, steps, gate });
   problems.push(...judged.problems);
   const { rows } = judged;
   const open = rows.filter(({ status }) => status !== 'passed');

@@ -20,6 +20,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  observedEntries,
   planRequirements,
   suiteTitles,
 } from '../../tools/pms/agent-conformance.mjs';
@@ -47,6 +48,10 @@ const { TEST_RUNS, resultsFile } = require('../../tools/pms/test-results.js');
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const steps = Object.keys(STEP_CONTRACTS);
+const inventory = readFileSync(
+  join(REPO, 'docs/architecture/ag-13.1-surface-inventory.v1.json'),
+);
+const observed = observedEntries(inventory);
 const { operations } = JSON.parse(
   readFileSync(join(REPO, 'packages/agent/reference/operations.json'), 'utf8'),
 );
@@ -125,7 +130,7 @@ test('each open row has a proof, an unsupported reason or a stated gap', () => {
 });
 
 test('each proof names a suite, a title or a step that exists', () => {
-  assert.deepEqual(mappingProblems(rows, { titlesOf, steps }), []);
+  assert.deepEqual(mappingProblems(rows, { titlesOf, steps, observed }), []);
   const ownerless = [row('mode:ownerless')];
   const [{ suite, path }] = ownerless[0].proofs;
   // The suite is deleted, or no recorded run has it.
@@ -156,6 +161,20 @@ test('each proof names a suite, a title or a step that exists', () => {
       steps: steps.filter((name) => name !== 'next-qualification'),
     }),
     ['requirement:AG-02-2: there is no step next-qualification'],
+  );
+  // An entry that names a test is not one that the gate observes.
+  const [{ id: named }] = JSON.parse(inventory).entries.filter(
+    ({ check }) => check.by === 'test',
+  );
+  assert.deepEqual(
+    mappingProblems([{ id: 'x', proofs: [{ gate: [named, 'absent'] }] }], {
+      titlesOf,
+      steps,
+      observed,
+    }),
+    [named, 'absent'].map(
+      (entry) => `x: the removal gate observes no entry ${entry}`,
+    ),
   );
   assert.deepEqual(
     mappingProblems([{ id: 'x', proofs: [{ suite, path: [] }] }], {
@@ -244,9 +263,19 @@ function evidence(directory) {
           : 'pandamstyle';
       tests[run].push([suite, [...path, 'a test'], 'passed']);
     }
+  const digest = 'd'.repeat(64);
+  const gate = {
+    documentKind: 'pandamstyle-removal-gate-v1',
+    testedCommit: identity.testedCommit,
+    inventory: { sha256: digest },
+    gate: 'closed',
+    failures: [],
+    rows: observed.map((id) => ({ id, result: 'passed' })),
+  };
   const matrix = {
     documentKind: 'pandamstyle-agentic-proof-matrix',
     ...identity,
+    packedSurface: { inventory: { sha256: digest } },
     rows,
   };
   const summary = {
@@ -271,11 +300,17 @@ function evidence(directory) {
     matrix,
     summary,
     tests,
+    gate,
     run() {
       rmSync(directory, { recursive: true, force: true });
       const at = (name) => join(directory, name);
       write(at('matrix/proof-matrix.json'), matrix);
       write(at('joined/summary.json'), summary);
+      if (gate.documentKind)
+        write(
+          at('groups/packages/package-qualification/removal-gate.json'),
+          gate,
+        );
       for (const [run, group] of Object.entries(TEST_RUNS))
         if (tests[run] != null)
           write(resultsFile(at(`groups/${group}`), run), {
@@ -397,6 +432,46 @@ test('the verdict comes from the results of the same commit, and names the row o
           (summary.steps['next-qualification'].verification.verdict = 'failed'),
         'requirement:AG-02-2: step next-qualification is failed',
         'requirement:AG-02-2',
+      ],
+      ...[
+        ['is absent', (gate) => delete gate.documentKind, 'absent'],
+        [
+          'is of another commit',
+          (gate) => (gate.testedCommit = 'c'.repeat(40)),
+          `of another commit, ${'c'.repeat(40)}`,
+        ],
+        [
+          'is of another inventory',
+          (gate) => (gate.inventory.sha256 = 'c'.repeat(64)),
+          'of another surface inventory',
+        ],
+        [
+          'is open',
+          (gate) => Object.assign(gate, { gate: 'open', failures: ['a: b'] }),
+          'open: a: b',
+        ],
+        [
+          'says closed and lists a failure',
+          (gate) => gate.failures.push('a: b'),
+          'open: a: b',
+        ],
+      ].flatMap(([label, change, problem]) =>
+        // The step of the gate is verified in each case.
+        ['requirement:AG-13-1', 'AG-13'].map((id) => [
+          `the removal gate ${label}`,
+          ({ gate }) => change(gate),
+          `${id}: the removal gate is ${problem}`,
+          id,
+        ]),
+      ),
+      [
+        'the gate only names a test for a mapped entry',
+        ({ gate }) => {
+          gate.rows.find(({ id }) => id === 'HOST-vite-overlay').result =
+            'named-test';
+        },
+        'requirement:AG-13-1: the removal gate says named-test of HOST-vite-overlay',
+        'requirement:AG-13-1',
       ],
       [
         'a mapped step is absent',

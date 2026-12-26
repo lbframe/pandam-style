@@ -15,16 +15,21 @@ import { PROOFS } from './agent-conformance-requirements.mjs';
 /**
  * What the proof matrix says of a proof, and how it is judged.
  *
- * A proof is `{suite, path}`, the tests of a suite below a path of titles, or
- * `{step}`, a verification step of `step-contracts.js`. The `static` CI job
+ * A proof is `{suite, path}`, the tests of a suite below a path of titles,
+ * `{step}`, a verification step of `step-contracts.js`, or `{gate}`, entries that
+ * the removal gate observed in the packed archives, once it is closed. The `static` CI job
  * checks that each one exists. The verdict needs the results of the other jobs,
  * so `agent-conformance-verdict.mjs` takes it in the final job, where nothing is
  * installed: this module has no dependency.
  */
 const OPERATIONS_FILE = 'tools/pms/agent-conformance-operations.mjs';
 
-export const proofName = ({ suite, path, step }) =>
-  step ? `step ${step}` : [suite, ...path].join(' > ');
+export const proofName = ({ suite, path, step, gate }) =>
+  gate
+    ? ['removal gate', gate.join(', ')].filter(Boolean).join(': ')
+    : step
+      ? `step ${step}`
+      : [suite, ...path].join(' > ');
 
 const refusalName = (of, reason) => `${of} ${reason}`;
 const effectName = ({ kind, detail, grant }) =>
@@ -190,15 +195,20 @@ export function attachProofs(rows, contracts, table = PROOFS) {
 /**
  * Checks early that each proof names something that exists. `titlesOf` gives
  * the titles in the source of a suite, or null when no recorded run has it. A
- * title that the source computes is checked only by the verdict.
+ * title that the source computes is checked only by the verdict. `observed` has
+ * the entries of the surface inventory that the removal gate reads in an archive.
  */
-export function mappingProblems(rows, { titlesOf, steps }) {
+export function mappingProblems(rows, { titlesOf, steps, observed }) {
   return rows.flatMap(({ id, proofs = [] }) =>
     proofs.flatMap((proof) => {
       if (proof.step)
         return steps.includes(proof.step)
           ? []
           : [`${id}: there is no step ${proof.step}`];
+      if (proof.gate)
+        return proof.gate
+          .filter((entry) => !observed.includes(entry))
+          .map((entry) => `${id}: the removal gate observes no entry ${entry}`);
       const titles = titlesOf(proof.suite);
       if (titles == null)
         return [`${id}: no recorded run has the suite ${proof.suite}`];
@@ -215,9 +225,43 @@ export function mappingProblems(rows, { titlesOf, steps }) {
   );
 }
 
+/**
+ * What `removal-gate.json` proves for this commit and inventory: its rows by
+ * entry, or the reason why it proves nothing. The step that writes it can pass
+ * or fail for other reasons, so the gate is read here.
+ */
+export function readGate(report, { testedCommit, inventorySha256 }) {
+  if (report?.documentKind !== 'pandamstyle-removal-gate-v1')
+    return { problem: 'absent' };
+  if (report.testedCommit !== testedCommit)
+    return { problem: `of another commit, ${report.testedCommit}` };
+  if (report.inventory?.sha256 !== inventorySha256)
+    return { problem: 'of another surface inventory' };
+  if (report.gate !== 'closed' || report.failures?.length !== 0)
+    return {
+      problem: `open: ${report.failures?.[0] ?? 'no list of failures'}`,
+    };
+  return { rows: new Map(report.rows.map((row) => [row.id, row])) };
+}
+
 /** The verdict on one proof, from the results of this commit only. */
-export function judgeProof(proof, { suites, steps }) {
+export function judgeProof(
+  proof,
+  { suites, steps, gate = { problem: 'absent' } },
+) {
   const name = proofName(proof);
+  if (proof.gate) {
+    if (gate.problem) return { problem: `the removal gate is ${gate.problem}` };
+    // A test that the gate names is not a test that it ran.
+    const bad = proof.gate.find(
+      (entry) => gate.rows.get(entry)?.result !== 'passed',
+    );
+    return bad
+      ? {
+          problem: `the removal gate says ${gate.rows.get(bad)?.result ?? 'nothing'} of ${bad}`,
+        }
+      : { evidence: { gate: 'closed', entries: proof.gate } };
+  }
   if (proof.step) {
     const verdict = steps[proof.step]?.verification?.verdict;
     return verdict === 'verified'

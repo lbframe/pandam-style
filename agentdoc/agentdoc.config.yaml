@@ -427,15 +427,15 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/agent-conformance.mjs
-        sha256: b9d09837f0a2b9ac0bf869e80d6f9598ed5c1f996a7b7f59c9c78b4225dc7b59
+        sha256: ae2bfbb719a709edca213c04b67e9918ef4b93e2eeed9808b8bc682b966316b1
       - path: tools/pms/agent-conformance-requirements.mjs
-        sha256: 3c4ec428c32caeb72bf585dd3c0f122a499c126d1d77e2581ba1502082c3cf1b
+        sha256: c1dbf46496ee0d4c80780f77499c4f75b7fd203552469bda5f1a17207c48e715
       - path: tools/pms/agent-conformance-operations.mjs
         sha256: 5560f4591ddbf413411234d8ecad3889360c8e8bfc5f198efdeada243e91c896
       - path: tools/pms/agent-conformance-proofs.mjs
-        sha256: afa7df49c27cdf2c1d6d76ebd61606bb8b805fa59bc87fdd8543eb22b954a33b
+        sha256: 6f207dc32ba4b6bd2b7678f286f261337e50f0f3a52f3fb19e4700a4724b58a2
       - path: tools/pms/agent-conformance-verdict.mjs
-        sha256: 9b7e170f2261645cf030604e8b0e0d8f43b8867db11a68830e1a0e281091739f
+        sha256: 388e861f78cc9921c0b9f7647a84a4c72ba585199925db4e37a525e1cb8e0e95
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification

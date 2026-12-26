@@ -101,12 +101,13 @@ The rows come from three places:
 - The compiler registry gives every `operation:*` row, with its declared effects
   and refusals.
 - The requirements file names the local checks, the checks that #34 asks for by
-  name, and the evidence still expected from #33, the final tarballs, provider
+  name, and the evidence still expected from the final tarballs, provider
   evaluations and independent review.
 
 Each open row names its proofs, says why a cell is unsupported, or says what is
-missing. A proof is a block of tests in a suite, or a verification step. Those
-of the operations are in
+missing. A proof is a block of tests in a suite, a verification step, or entries
+that the [removal gate](#removal-gate) observed in the archives. Those of the
+operations are in
 [`agent-conformance-operations.mjs`](pms/agent-conformance-operations.mjs), by
 declared refusal and effect, and the others in `PROOFS`, in the requirements
 file. The `static` job checks this mapping early. It fails, and names the row,
@@ -120,7 +121,9 @@ The verdict needs the results of the other jobs. The compiler steps,
 each test in `tests/<run>.json`, in their evidence. The `pandamstyle` job joins
 the evidence of one commit, run and attempt, then
 `node tools/pms/agent-conformance-verdict.mjs <matrix> <groups> <joined>` writes
-`proof-verdict.json` beside the joined summary:
+`proof-verdict.json` beside the joined summary. It reads `removal-gate.json` itself:
+the gate has to be closed, for this commit and this inventory, whatever the result
+of its step. An entry that only names a test proves nothing here.
 
 | Status                          | Meaning                                                   |
 | ------------------------------- | --------------------------------------------------------- |
