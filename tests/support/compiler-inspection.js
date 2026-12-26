@@ -54,6 +54,8 @@ export {
   withDesignSystemCssIdentity,
 } from '../../packages/compiler/src/artifacts/metadata/artifact-set.js';
 export { buildDesignSystem } from '../../packages/compiler/src/design-system/registry/build-system.js';
+export { readDefinitionModule } from '../../packages/compiler/src/project/candidate/definition-module.js';
+export { publicVocabularyDelta } from '../../packages/compiler/src/design-system/semantics/vocabulary-delta.js';
 export { definitionFingerprints } from '../../packages/compiler/src/design-system/semantics/fingerprints.js';
 export {
   candidateDomainOf,

@@ -329,6 +329,11 @@ export function createCandidateManager(jobs, limits) {
           sha256: null,
         })),
       };
+      // Never served as it is: the version covers private declarations.
+      if (message.probeResult.definitionCheck != null)
+        record.definitionCheck = JSON.parse(
+          plainJson(message.probeResult.definitionCheck),
+        );
       // Like the payload, the worker's portable read evidence must live in
       // the owner realm before a consumer checks its typed digest.
       record.evidence = JSON.parse(plainJson(message.projectEvidence.evidence));
@@ -371,6 +376,8 @@ export function createCandidateManager(jobs, limits) {
         run.attempt.finish?.(checked.repairComparison?.target.state) ?? false;
       checked.repairAttempt = { continuity: run.attempt.continuity, recorded };
     }
+    if (record.definitionCheck != null)
+      checked.definitionCheck = record.definitionCheck;
     if (run.repairCheck != null) {
       record.repairProof = {
         check: run.repairCheck,
@@ -534,9 +541,13 @@ export function createCandidateManager(jobs, limits) {
     );
   }
 
-  function resolveRetained(id, scope, current) {
+  // The record of an extension is unknown to a repair, and the reverse: each
+  // operation has its own grant.
+  function resolveRetained(id, scope, current, extension = false) {
     const item = retained.get(id);
-    return item?.scope === scope && isRetained(item, current)
+    return item?.scope === scope &&
+      isRetained(item, current) &&
+      (item.record.extension != null) === extension
       ? item.record
       : null;
   }
@@ -551,7 +562,7 @@ export function createCandidateManager(jobs, limits) {
       reject('unknown-candidate');
     observe(record, current);
     if (record.state === 'stale') reject(record.failure);
-    const { proposal, capturedBaseDigest } = check;
+    const { proposal, capturedBaseDigest, extension = null } = check;
     const { comparison, continuity } = record.repairProof;
     const ineligible = (reason) => ({
       pending: null,
@@ -563,7 +574,11 @@ export function createCandidateManager(jobs, limits) {
       record.evidence == null
     )
       return ineligible('candidate-not-accepted');
-    if (
+    // An extension has no diagnostic to resolve: the whole verdict counts.
+    if (extension != null) {
+      if (record.payload.verdict.ok !== true)
+        return ineligible('candidate-not-accepted');
+    } else if (
       continuity == null ||
       continuity === 'unproven' ||
       comparison?.target.state !== 'resolved' ||
@@ -654,6 +669,9 @@ export function createCandidateManager(jobs, limits) {
           payloadDigest: record.payloadDigest,
           modulesDigest: record.modulesDigest,
           payload: record.payload,
+          ...(extension == null
+            ? {}
+            : { extension, definitionCheck: record.definitionCheck }),
         });
         retained.set(checked.id, {
           record: checked,

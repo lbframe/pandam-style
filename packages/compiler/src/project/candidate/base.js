@@ -91,6 +91,27 @@ export function captureCandidateBase({
   });
 }
 
+/**
+ * The base of a definition candidate (AG-07.1 §3.13): the file that the host
+ * names as the definition joins the declared sources. From there its digest is
+ * in the evidence and in every check before a write, like that of any source.
+ */
+export function withDefinitionSource(base, definitionSource) {
+  if (definitionSource == null) return base;
+  const { path: file, sha256 } = definitionSource;
+  if (Object.hasOwn(base.sources, file) && base.sources[file] !== sha256)
+    throw new CandidateInputError('base-diverged', [file]);
+  const sources = sortedRecord(
+    Object.entries({ ...base.sources, [file]: sha256 }),
+  );
+  return Object.freeze({
+    ...base,
+    sources,
+    sourcesDigest: digestCandidateData([sources, base.hostSourceOverlays]),
+    definitionSource: Object.freeze({ path: file, sha256 }),
+  });
+}
+
 // AG-07.1 §3.4 binds the compiler to the base, before any changes. Only the
 // declared identities belong to the digest, not the private storage shape.
 export function digestCandidateBase(base, compilerDigest) {
