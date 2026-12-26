@@ -1584,9 +1584,12 @@ qualification('direct Next webpack owner', () => {
       expect(afterEdit.hash).toMatch(/\S/);
       expect(afterEdit.hash).not.toBe(sync.hash);
       expect(afterEdit.errors).toEqual([]);
-      // A client-only build can carry the same hash as the later build that
-      // follows the App Router refresh. Observe the latter in publish order
-      // and require receipt of every outstanding broadcast on this socket.
+      // The edit ends with the App Router refresh. Next compiles the client and
+      // the server in either order. Client first, it builds the client again
+      // and publishes that build after the refresh; server first, one round is
+      // enough and no build follows the refresh. In both orders the edit is
+      // over when a build answers the last `building`. Require receipt of every
+      // outstanding broadcast on this socket.
       let quietSince;
       let beforeAudit;
       let beforeAuditMessages;
@@ -1609,21 +1612,18 @@ qualification('direct Next webpack owner', () => {
           const published = editEvents.filter(
             (event) => event.type === 'hmr-published',
           );
-          const refresh = published.findIndex(
-            (event) => event.messageType === 'serverComponentChanges',
-          );
-          const finishingBuild = published
-            .slice(refresh + 1)
-            .find((event) => event.messageType === 'built');
+          const lastSequence = (type) =>
+            published.findLast((event) => event.messageType === type)
+              ?.fixtureSequence;
           const received = new Map(
             messages
               .slice(beforeEditMessages)
               .map((message) => [message.fixtureSequence, message]),
           );
           completedBuild =
-            refresh >= 0 &&
-            finishingBuild &&
-            received.get(finishingBuild.fixtureSequence);
+            lastSequence('serverComponentChanges') != null &&
+            lastSequence('built') > lastSequence('building') &&
+            received.get(lastSequence('built'));
           quietSince =
             running.size === 0 &&
             completedBuild &&
