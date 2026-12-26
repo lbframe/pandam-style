@@ -62,7 +62,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: read-the-diagnostic
-        sha256: 8f92f46259beb88e979bf5a95ecd9d058753657d1994d16374837bfe024a72b2
+        sha256: 3fd027618d928b07d79d56fe457626abc6e2bc7e69b5135bf93c7f62bae48b87
     - id: agent-repair-common-categories-and-local-repair
       key: requirement.agent-repair-common-categories-and-local-repair
       value: implemented
@@ -237,21 +237,21 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: field-semantics
-        sha256: 631d2114a385dadb0988dc1819cb0589f6e44fb99a8a0a7981a2904d7ede2957
+        sha256: 382256465427a1e436c6e90f43452272da3e4dbe965279d702cf0dcb287d90a6
     - id: diagnostics-protocol-v1-stable-code-families-and-repairs
       key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
       value: implemented
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 8cea2ebe336f3c0dff311c7fb64bdde2573d2b41218a62cff3a8f5294fd25b7f
+        sha256: 4d669738e732815862460dc609979f0a94abd1a685173739a2a98d4a6f8af98f
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: audit-and-protocol-evolution
-        sha256: b5369a1979f08dd9631bbe2648e89dd8aa455935f4dc90b88098d4e2758d0cb7
+        sha256: f72b561eddcb76980dc8c8f831215125bd1a4d1d9a75d000f7e0e819ab94ada9
     - id: generated-design-system-abi-v1-generated-artifacts
       key: requirement.generated-design-system-abi-v1-generated-artifacts
       value: implemented

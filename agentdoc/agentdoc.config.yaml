@@ -69,7 +69,7 @@ reviewedOverrides:
     reviewWhen: "When the audit planner, SDK preparation, workspace routing, audit operations or normative workflow changes."
     evidence:
       - path: packages/compiler/src/agent/registry.js
-        sha256: cdcaf9cf0a926e07abc8516d78175d5c43da2affbea636d40ef40953f59be40b
+        sha256: 4780cbaa7094218ecb9261a7f39748f611cf179c5a02561ed6328b1db8773dc0
       - path: packages/agent/src/invocation.js
         sha256: 0b3b36026b5b686b18ee35b18ccf3b9cd861fa790c9b30ddaeafeb8908aa208f
       - path: packages/agent/src/cli.js
@@ -120,11 +120,11 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.constraints-generated-artifacts-and-execution
@@ -398,11 +398,11 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.product-compilation-and-repair
@@ -419,7 +419,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/design-system/registry/snapshot.js
@@ -591,7 +591,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/api/project.js
@@ -655,7 +655,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/extension.js
         sha256: 3d2f0efe4d40c6e559971231b7acee18eeb479a0c9769cb07250c80a8c4bd7f1
       - path: packages/compiler/src/agent/registry.js
-        sha256: cdcaf9cf0a926e07abc8516d78175d5c43da2affbea636d40ef40953f59be40b
+        sha256: 4780cbaa7094218ecb9261a7f39748f611cf179c5a02561ed6328b1db8773dc0
       - path: packages/compiler/src/agent/schemas.js
         sha256: 1dea271414a5f35780dcfffde5421f6ca6c663741b893f1102f01333eac54ca9
       - path: packages/compiler/src/api/project.js
@@ -670,7 +670,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/design-system/policy/descriptors.js
         sha256: 45c4071b1488e6fa77ffc6fbfbe2d1e9693bd1851f779596703b6442c439e563
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -678,9 +678,9 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: 725a65d47ab8a3075e27ddb801665d97feb9532633c00a78cd37266678ee3862
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 187cbab8b414b5f74135a89e306f31e013a9f09a4da34e0657219c17705d1a53
+        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
       - path: packages/compiler/src/design-system/recipes/validate.js
         sha256: 63dfc483f1a230d05c60a741fda1baa67cc3d6c229a00615d6c4533fed33b32a
       - path: packages/compiler/src/design-system/recipes/compile.js
@@ -690,7 +690,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: d72e3193d9eb3d5c4a8cce4d394439b926467322ed200680e63883b17365019b
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
   - fact: requirement-satisfaction
@@ -728,7 +728,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: 725a65d47ab8a3075e27ddb801665d97feb9532633c00a78cd37266678ee3862
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/design-system/recipes/validate.js
         sha256: 63dfc483f1a230d05c60a741fda1baa67cc3d6c229a00615d6c4533fed33b32a
       - path: packages/compiler/src/design-system/recipes/compile.js
@@ -740,7 +740,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/api/config.js
         sha256: 0c7de47b3737b2d3803fb42fa3b30d9e0192e9f6838356002a2379febcf8fe01
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
@@ -774,7 +774,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
@@ -786,9 +786,9 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/recipes/compile.js
         sha256: 465d2967d9371b5ed6de98edd8c95b68886fa5bd8ca7f3b01a8da426078b87ad
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/design-system/registry/snapshot.js
         sha256: 4cdcb84e8d54e6d765060579153243c65400a1af5a1038b6aede84a1aefc4938
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
@@ -840,11 +840,11 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/__tests__/pandamstyle/phase-15a-recipes-test.js
         sha256: 292da10c9a8b825b0d32b0918b3fe461287d086696aed24d12512b895df484f3
       - path: packages/compiler/src/design-system/registry/snapshot.js
@@ -884,17 +884,17 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: d13d30ad00757aa42cc26b81ea448fd6f59fd417a4cbbc86b507aff56600f7e5
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: 725a65d47ab8a3075e27ddb801665d97feb9532633c00a78cd37266678ee3862
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
         sha256: 55e45e5cd94c18d98df23891a5c5a600f10254fa80a6bdfe0ac3c3b62d5031c5
       - path: packages/compiler/src/api/config.js
@@ -917,7 +917,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/host.js
         sha256: 52f26c38cd7e987d3735867acaeac1b2d259e7e37c00579efbaa5cc2199bad45
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/types/config.d.ts
         sha256: 6e01c0a74e0256a48323a7988a9cde04205556635d29213cd27d52718745f4b8
       - path: packages/compiler/types/host.d.ts
@@ -990,7 +990,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/host.js
         sha256: 52f26c38cd7e987d3735867acaeac1b2d259e7e37c00579efbaa5cc2199bad45
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/types/config.d.ts
         sha256: 6e01c0a74e0256a48323a7988a9cde04205556635d29213cd27d52718745f4b8
       - path: packages/compiler/types/host.d.ts
@@ -1158,7 +1158,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: 725a65d47ab8a3075e27ddb801665d97feb9532633c00a78cd37266678ee3862
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/design-system/themes/lowering.js
@@ -1166,7 +1166,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/__tests__/pandamstyle/phase-15a-recipes-test.js
         sha256: 292da10c9a8b825b0d32b0918b3fe461287d086696aed24d12512b895df484f3
       - path: packages/compiler/src/api/config.js
@@ -1210,7 +1210,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: 725a65d47ab8a3075e27ddb801665d97feb9532633c00a78cd37266678ee3862
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/design-system/themes/lowering.js
@@ -1218,7 +1218,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/__tests__/pandamstyle/phase-15a-recipes-test.js
         sha256: 292da10c9a8b825b0d32b0918b3fe461287d086696aed24d12512b895df484f3
       - path: packages/compiler/src/api/config.js
@@ -1269,13 +1269,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
         sha256: 55e45e5cd94c18d98df23891a5c5a600f10254fa80a6bdfe0ac3c3b62d5031c5
   - fact: requirement-satisfaction
@@ -1286,13 +1286,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
         sha256: 55e45e5cd94c18d98df23891a5c5a600f10254fa80a6bdfe0ac3c3b62d5031c5
   - fact: requirement-satisfaction
@@ -1541,7 +1541,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/protocol/diagnostics.js
@@ -1549,7 +1549,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: d72e3193d9eb3d5c4a8cce4d394439b926467322ed200680e63883b17365019b
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.adr0008-consequences-and-acceptance-evidence
@@ -1558,7 +1558,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/protocol/diagnostics.js
@@ -1566,11 +1566,11 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: d72e3193d9eb3d5c4a8cce4d394439b926467322ed200680e63883b17365019b
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-evidence.md
         sha256: 9a759df9029169ab894b5597a11ba92b9236dce9cce63fb3ad301004a73387fa
       - path: packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js
-        sha256: 9ae97d2b4a96f36f97dad680571b8954039acfd5d6614e3e487a0a9329db2a2f
+        sha256: 25bd620950e9810652e8cd944c3bdc9b33b8eb88e88538680b2f27e94ebefdeb
       - path: packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js
         sha256: 33745e0b551178aea3f20eeac57224b54f39d98c0bded1ce480e005177edf216
   - fact: requirement-satisfaction
@@ -1780,7 +1780,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/protocol/diagnostics.js
@@ -1788,7 +1788,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: d72e3193d9eb3d5c4a8cce4d394439b926467322ed200680e63883b17365019b
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-field-semantics
@@ -1797,38 +1797,40 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 187cbab8b414b5f74135a89e306f31e013a9f09a4da34e0657219c17705d1a53
+        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/api/project.js
         sha256: d72e3193d9eb3d5c4a8cce4d394439b926467322ed200680e63883b17365019b
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js
         sha256: 638fd28bdc1b0780f1f9efdd89894dacb294baa9c0591bb66933ba4f564f5e39
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js
-        sha256: 4164fabba92dc1d6e5ccb2c40c68a54d715be9a1d07a3f1926b707baf7a8e806
+        sha256: f7af9c4c08672721b9239bcc0c85194c5864c325096b5a29dfe103e1dff13fd7
       - path: packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js
-        sha256: 8ee809bcf6dafc130d74eabeb4b12f3b067f5d50475b0a9342d26b0869747e20
+        sha256: c06808399b1af128b3c38c28d888d9a9c03b774b542496b5f2df8ecc0456feda
       - path: packages/compiler/__tests__/pandamstyle/agent-paging-test.js
-        sha256: cc87e7ff6142b2a118a44d4d0df6cf0d0336de2c42956268debafdf299fd8346
+        sha256: 7c3567a022c558a5680c19c6d38aa6cec258eb82e5311b3e8d2a6a8866d507a2
       - path: packages/compiler/__tests__/pandamstyle/property-domains-test.js
         sha256: 1c90aea3781a3d422bbc8629cab58eed6ca8d3b023309ccaa897f2158047784a
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
     value: implemented
-    reason: "Source review finds the v1 envelope builder, bounded lists, structured repairs, stable codes and revision fields. Definition producers construct bounded references before projection. Pattern producers use a closed reason for name, arity, argument and parameter failures. The CLI and author API fixtures assert their machine fields."
+    reason: "Source review finds the v1 envelope builder, bounded lists, structured repairs, stable codes and revision fields. Definition producers construct bounded references before projection. Pattern producers use a closed reason for name, arity, argument and parameter failures. The CLI and author API fixtures assert their machine fields. The contract suite reads the public codes and rules from the source and runs the compiler for the page and definition rules."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
+      - path: packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js
+        sha256: 950a879332a0650d9ad275e598d0a42fb62cbe146fffe018b9b96761ef39e341
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 187cbab8b414b5f74135a89e306f31e013a9f09a4da34e0657219c17705d1a53
+        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
       - path: packages/compiler/src/design-system/registry/diagnostics.js
         sha256: c374d2abbb5bc4ff24855dd7a516dafdbbc2276b5153101afa3a361af966b4b2
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
@@ -1838,7 +1840,7 @@ reviewedOverrides:
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: d13d30ad00757aa42cc26b81ea448fd6f59fd417a4cbbc86b507aff56600f7e5
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/protocol/diagnostics.js
@@ -1846,7 +1848,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: d72e3193d9eb3d5c4a8cce4d394439b926467322ed200680e63883b17365019b
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.diagnostics-protocol-v1-stable-code-families-and-repairs
@@ -1890,7 +1892,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/audit.js
         sha256: 722e942aceb359ca81a1225069567a294ed7cd9784fa82169a399f6791df83c0
       - path: packages/compiler/src/agent/registry.js
-        sha256: cdcaf9cf0a926e07abc8516d78175d5c43da2affbea636d40ef40953f59be40b
+        sha256: 4780cbaa7094218ecb9261a7f39748f611cf179c5a02561ed6328b1db8773dc0
       - path: packages/compiler/src/agent/schemas.js
         sha256: 1dea271414a5f35780dcfffde5421f6ca6c663741b893f1102f01333eac54ca9
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-test.js
@@ -2284,11 +2286,11 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/design-system/registry/snapshot.js
         sha256: 4cdcb84e8d54e6d765060579153243c65400a1af5a1038b6aede84a1aefc4938
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
@@ -2311,7 +2313,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/host.js
         sha256: 52f26c38cd7e987d3735867acaeac1b2d259e7e37c00579efbaa5cc2199bad45
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/types/config.d.ts
         sha256: 6e01c0a74e0256a48323a7988a9cde04205556635d29213cd27d52718745f4b8
       - path: packages/compiler/types/host.d.ts
@@ -2386,7 +2388,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/project/session/index.js
@@ -2402,7 +2404,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics.js
         sha256: 92ebce1c64e9d1c58f78b12233d4412c14ddb681df7e0603c363fc6b9bcd1730
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.semantic-oracle-v1-cases-and-expectations
@@ -2426,11 +2428,11 @@ reviewedOverrides:
       - path: packages/compiler/src/project/graph/resolution.js
         sha256: d768586712e616b7b558adf76331f19e1c1f1aeadfb01c46c68f55ce8940be34
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/project/session/index.js
         sha256: dbc73d41f752c92087bf48d0bd1cb8b17c1703f5fca0b0c142addf2768c2619a
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
         sha256: 55e45e5cd94c18d98df23891a5c5a600f10254fa80a6bdfe0ac3c3b62d5031c5
       - path: packages/compiler/__tests__/pandamstyle/forwarding-semantics-test.js
@@ -2445,11 +2447,11 @@ reviewedOverrides:
       - path: packages/compiler/src/project/graph/resolution.js
         sha256: d768586712e616b7b558adf76331f19e1c1f1aeadfb01c46c68f55ce8940be34
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/project/session/index.js
         sha256: dbc73d41f752c92087bf48d0bd1cb8b17c1703f5fca0b0c142addf2768c2619a
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
         sha256: 55e45e5cd94c18d98df23891a5c5a600f10254fa80a6bdfe0ac3c3b62d5031c5
       - path: packages/compiler/__tests__/pandamstyle/forwarding-semantics-test.js
@@ -2464,11 +2466,11 @@ reviewedOverrides:
       - path: packages/compiler/src/project/graph/resolution.js
         sha256: d768586712e616b7b558adf76331f19e1c1f1aeadfb01c46c68f55ce8940be34
       - path: packages/compiler/src/frontend/babel/evaluate.js
-        sha256: 4ee2963564e393d0cf0628e71a94c60a0323f8ea743997cde0a03a9102839db6
+        sha256: 5ca3cfff6090e1e4ebebfde17ed468109a6f2097a880d5c8dd16c3d97ec284de
       - path: packages/compiler/src/project/session/index.js
         sha256: dbc73d41f752c92087bf48d0bd1cb8b17c1703f5fca0b0c142addf2768c2619a
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/artifacts/javascript/design-module.js
         sha256: 55e45e5cd94c18d98df23891a5c5a600f10254fa80a6bdfe0ac3c3b62d5031c5
       - path: packages/compiler/__tests__/pandamstyle/forwarding-semantics-test.js
@@ -2489,11 +2491,11 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.authoring-props-composition
@@ -2559,7 +2561,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/patterns/compile.js
         sha256: 725a65d47ab8a3075e27ddb801665d97feb9532633c00a78cd37266678ee3862
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/api/config.js
         sha256: 0c7de47b3737b2d3803fb42fa3b30d9e0192e9f6838356002a2379febcf8fe01
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
@@ -2613,7 +2615,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/host.js
         sha256: 52f26c38cd7e987d3735867acaeac1b2d259e7e37c00579efbaa5cc2199bad45
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/types/config.d.ts
         sha256: 6e01c0a74e0256a48323a7988a9cde04205556635d29213cd27d52718745f4b8
       - path: packages/compiler/types/host.d.ts
@@ -2857,7 +2859,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/host.js
         sha256: 52f26c38cd7e987d3735867acaeac1b2d259e7e37c00579efbaa5cc2199bad45
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
   - fact: requirement-satisfaction
     subject: component:pandamstyle/core
     key: requirement.compiler-api-compiler-project-service
@@ -2918,7 +2920,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
-        sha256: 0d66d1c77bce1f46e1a37e402a399feadd22f2620b835349be1530551cba080b
+        sha256: a86fa9a7fb840b9917961140c38c702ddd3e262518ed9557b8381a6c75946c09
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 65809c01d4b1173af58c0b31c277dd187015b3bc6ebc90774f001e66af3bfc98
       - path: packages/compiler/src/protocol/diagnostics.js
@@ -2926,7 +2928,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/project.js
         sha256: d72e3193d9eb3d5c4a8cce4d394439b926467322ed200680e63883b17365019b
       - path: packages/compiler/types/index.d.ts
-        sha256: 6df52a61e29e8db261e087c6cac739dd22b8f2bbf62a1ef666e1455de9bbdcdf
+        sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
       - path: packages/compiler/src/targets/project.js
         sha256: 3a19faabf9e80c39da0cd1eec4b53b082478526a8c5f567d19805c23b28430d4
       - path: packages/compiler/src/targets/evaluate.js
@@ -2934,11 +2936,11 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/targets-project-test.js
         sha256: fc4921a55784bea7a1594962f35d6e381c9dbb17e751abbf1c324f14f722f350
       - path: packages/compiler/src/agent/registry.js
-        sha256: cdcaf9cf0a926e07abc8516d78175d5c43da2affbea636d40ef40953f59be40b
+        sha256: 4780cbaa7094218ecb9261a7f39748f611cf179c5a02561ed6328b1db8773dc0
       - path: packages/compiler/src/agent/handlers/impact.js
         sha256: 5a70905f43b036ecd635deca3ebfd30852a8cb3cff8a195c22ec73575d5e31dd
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/project/session/index.js
         sha256: dbc73d41f752c92087bf48d0bd1cb8b17c1703f5fca0b0c142addf2768c2619a
   - fact: requirement-satisfaction
@@ -2957,7 +2959,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/semantics/projections.js
         sha256: bc83c2d95535c96fd423e83b15ed2b9747184e87a60b3a22f661e448f8b47aec
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
-        sha256: 187cbab8b414b5f74135a89e306f31e013a9f09a4da34e0657219c17705d1a53
+        sha256: 0a2b5ce6cac004572c7c5ee89c78ac9fecd8d01b6785c9b3e429889c1bb47ff0
       - path: packages/compiler/src/project/session/index.js
         sha256: dbc73d41f752c92087bf48d0bd1cb8b17c1703f5fca0b0c142addf2768c2619a
       - path: packages/compiler/src/api/project.js
@@ -2999,11 +3001,11 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
       - path: packages/compiler/src/design-system/registry/snapshot.js
         sha256: 4cdcb84e8d54e6d765060579153243c65400a1af5a1038b6aede84a1aefc4938
       - path: packages/compiler/src/artifacts/metadata/artifact-set.js
@@ -3028,11 +3030,11 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/frontend/babel/plugin.js
         sha256: b105a8aad0116422114c956ee0db67dda517bf129f9d1f95fe089d58492c994c
       - path: packages/compiler/src/semantics/provenance/index.js
-        sha256: a1b89cefb0d9dab0ff8615c054c2a6cccb557a66b676a407bef0798b72860e74
+        sha256: a0907488bc619aca09076ab8f9bb0f5b1cdcbf32f9a0c14fe41b3d657dfee85c
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.design-system-themes
@@ -3131,7 +3133,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/index.js
         sha256: feb92cca431b4788fa97c0da1bf59011466d36927d4d0a661d1e79cc1cd65505
       - path: packages/compiler/src/frontend/babel/transform.js
-        sha256: 551704604d21c6bb630efe28f662afac718eab969990e90bf4139728fa9543f4
+        sha256: ffd10628d3f7280b977e6a7388cdde36586b1c0009f0570c9db492251283bd21
       - path: packages/compiler/src/project/session/index.js
         sha256: dbc73d41f752c92087bf48d0bd1cb8b17c1703f5fca0b0c142addf2768c2619a
       - path: packages/compiler/src/protocol/identities.js
