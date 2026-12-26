@@ -84,8 +84,9 @@ mistakes. The reference run is the one of the CI, from a fresh checkout.
    The `NODE_OPTIONS` of the caller are ignored, because they can filter tests.
 3. It runs the registry, protocol, freshness and audit suites. A skipped test, a
    missing suite or a named block of tests that did not run is an error.
-4. It writes `proof-matrix.json` beside `report.json`, with the commit, tree, plan
-   digest, registry and reference digests, and packed report digest.
+4. It checks that each proof the matrix names exists, then writes
+   `proof-matrix.json` beside `report.json`, with the commit, tree, plan digest,
+   registry and reference digests, and packed report digest.
 
 The rows come from three places:
 
@@ -93,21 +94,59 @@ The rows come from three places:
   each lot. The lots, workflows and host modes in
   [`agent-conformance-requirements.mjs`](pms/agent-conformance-requirements.mjs)
   must match the terms of the plan, each exactly once.
-- The compiler registry gives every `operation:*` row. Adding an operation needs
-  no edit here; the message for an outdated distributed reference names the
-  command that regenerates it. An implemented operation is `proof-required`.
-- The requirements file names the local checks and the evidence still expected
-  from #29, #31, #33, the final tarballs, CSP and runtime, provider evaluations
-  and independent review.
+- The compiler registry gives every `operation:*` row, with its declared effects
+  and refusals.
+- The requirements file names the local checks, the checks that #34 asks for by
+  name, and the evidence still expected from #33, the final tarballs, provider
+  evaluations and independent review.
 
-Only the local checks, the reference and the two Vite rows can be `passed`. The
-command exits zero when its checks pass, even if the matrix is `blocked`. Add
-`--require-complete` to exit nonzero while any row is open. `publication` is
-always `blocked`: the matrix never allows a release.
+Each open row names its proofs, says why a cell is unsupported, or says what is
+missing. A proof is a block of tests in a suite, or a verification step. Those
+of the operations are in
+[`agent-conformance-operations.mjs`](pms/agent-conformance-operations.mjs), by
+declared refusal and effect, and the others in `PROOFS`, in the requirements
+file. The `static` job checks this mapping early. It fails, and names the row,
+for a suite or a title that no longer exists, a new operation, and a new
+refusal, reason or effect that has neither a test nor a recorded gap. When an
+operation changes, name a test that asserts the reason in the answer of this
+operation, or add the reason to `gaps`.
 
-The `static` CI job runs both commands. It keeps the report, the conformance
-result and the matrix together, in an artifact the `pandamstyle` verdict job does
-not collect. To run the matrix locally, use a user other than root and a short
+The verdict needs the results of the other jobs. The compiler steps,
+`verify-dx-runtime.mjs` and the webpack owner suite write the result of
+each test in `tests/<run>.json`, in their evidence. The `pandamstyle` job joins
+the evidence of one commit, run and attempt, then
+`node tools/pms/agent-conformance-verdict.mjs <matrix> <groups> <joined>` writes
+`proof-verdict.json` beside the joined summary:
+
+| Status                          | Meaning                                                   |
+| ------------------------------- | --------------------------------------------------------- |
+| `passed`                        | Every named proof passed for this commit, and none misses |
+| `proof-required`                | `missing` says what no proof covers yet                   |
+| `external-evidence-unavailable` | `missing` says why no check of the CI can replace it      |
+| `unsupported`                   | The host does not have this mode, for the stated reason   |
+| `planned`                       | The registry does not implement the operation             |
+| `failed`                        | A named proof did not pass, or left no result             |
+
+`awaiting-results` is only in the matrix of the `static` job: the mapping is
+complete and the verdict is still to be taken. A test that is absent, renamed,
+skipped or failed, evidence that is missing or comes from another commit, and a
+row without a result make the command fail. An open row does not: the matrix is
+then `blocked`. Only the local checks, the reference and the two Vite rows get
+their result in the `static` job, where `--require-complete` exits nonzero while
+any row is open. `publication` is always `blocked`: the matrix never allows a
+release.
+
+The deterministic suites run under [`provider-guard.js`](pms/provider-guard.js).
+It removes the credentials of the known model providers from the environment,
+and refuses a connection of the test process that leaves the machine. Child
+processes get no credential, but their connections are not watched. Start
+`provider-isolation-test.js` alone with
+`node --require ./tools/pms/provider-guard.js node_modules/jest/bin/jest.js`.
+Provider evaluations are separate commands with a budget.
+
+The `static` CI job keeps the report, the conformance result and the matrix
+together, in an artifact that `join-groups.js` does not collect and that the
+verdict reads. To run the matrix locally, use a user other than root and a short
 `TMPDIR` such as `$(mktemp -d /var/tmp/pm.XXXXXXXX)`: the audit suite creates a
 Unix socket and unreadable files.
 

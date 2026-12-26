@@ -396,7 +396,7 @@ reviewedOverrides:
     subject: component:pandamstyle/tooling
     key: requirement.constraints-provenance-and-qualification
     value: implemented
-    reason: "The packed surface check packs core, compiler and Vite, installs them outside the workspace and observes the delivered Vite client. The AG-12.1 step of the static CI job checks that report against the tested commit and joins it with the frozen plan and compiler suites in a proof matrix that stays blocked while a requirement is open. The AG-12.3 archive mode binds six packed manifests, the core runtime boundary and installed files to archive digests. Final tarball evidence stays unavailable and publication blocked. These pins corroborate configured checks, not their execution."
+    reason: "The packed surface check packs core, compiler and Vite, installs them outside the workspace and observes the delivered Vite client. The static CI job checks that report against the tested commit, and that each row of the proof matrix names a proof that exists, an unsupported reason or a gap. The final job judges the rows from the results that the other jobs recorded for the same commit. The AG-12.3 archive mode binds six packed manifests and installed files to archive digests. Publication stays blocked. These pins corroborate configured checks, not their execution."
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
@@ -410,9 +410,15 @@ reviewedOverrides:
       - path: tools/pms/checkout-identity.mjs
         sha256: b9b417f1978c7b6266b25a87ba53755c3fc50cb08875e0161225f256e16c3dc2
       - path: tools/pms/agent-conformance.mjs
-        sha256: 7245467dbf9be081087d64a59d57f4f79ecbd2f3c1dba6ccbb2f5043f90e69d2
+        sha256: d0a63be3a5c25b268e03e1abbbc0279f55f22d0c0e5e8ba7da83cd4f7573dce4
       - path: tools/pms/agent-conformance-requirements.mjs
-        sha256: 34720d017590662242684f68c1bc50bea5c7617e6aab06481c9d4f9a9ad2cff6
+        sha256: 13b92fb677d6f873470c9632095e959ea29300d092888dfd66cba2e50411ff20
+      - path: tools/pms/agent-conformance-operations.mjs
+        sha256: 5560f4591ddbf413411234d8ecad3889360c8e8bfc5f198efdeada243e91c896
+      - path: tools/pms/agent-conformance-proofs.mjs
+        sha256: afa7df49c27cdf2c1d6d76ebd61606bb8b805fa59bc87fdd8543eb22b954a33b
+      - path: tools/pms/agent-conformance-verdict.mjs
+        sha256: 9b7e170f2261645cf030604e8b0e0d8f43b8867db11a68830e1a0e281091739f
       - path: tools/pms/__tests__/candidate-archives.test.mjs
         sha256: dcf57e054cdfa772db2a0c1b56dff437d0a2ccc3973e33fb508c9f226f0dcdd4
   - fact: requirement-satisfaction
@@ -433,7 +439,7 @@ reviewedOverrides:
       - path: tools/pms/step-contracts.js
         sha256: 1e02edf7922b096f80d60bb9bbfc7d64db2dd23b99d8c91d07e8afbd521291bf
       - path: tools/pms/qualify-next.mjs
-        sha256: eacc977f2cbf49d3f3f31181098856613db24f4ec7627278feeb000cb9d50532
+        sha256: fa575493eeb4a2608a21a26f3f79de62e000c7e489da14be82353197570156a3
       - path: tools/pms/next-agent-report.js
         sha256: 1961a20fbe9e31d0e3ede1b075d923608b6beaebef658b073ffa2153dd75a09d
       - path: tools/pms/qualify-next-semantic-dev.mjs
