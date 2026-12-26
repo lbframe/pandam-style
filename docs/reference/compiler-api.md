@@ -103,6 +103,12 @@ Set `agent: false` to skip registration or use
 `agent: { grants: ['consult', 'materialize-audit'] }` to allow audit writes.
 Vite excludes the compiler's audit directory from its watcher.
 
+The development servers of Vite and Rsbuild also accept `simulate`, and
+`mutate-sources` together with `simulate`. With both, an agent can apply a
+checked repair: see [applying a repair](#applying-a-repair). A build of the same
+configuration serves `consult` and `materialize-audit` only, and refuses the
+rest with `denied-access: missing-grant`. The Next adapters accept neither.
+
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
 completed build removes the owner.
@@ -487,8 +493,9 @@ outside the consumer projection changes no record, count or limitation.
 ### Repair proposals
 
 `repair.propose` and `repair.simulate` are agent operations. An owner serves the
-first one under `consult` and the second one under `simulate`. No operation
-applies a repair: the caller edits its source and checks the new revision.
+first one under `consult` and the second one under `simulate`. Neither writes a
+source. The caller makes the edit itself and checks the new revision, or sends
+the record of the simulation to [`repair.apply`](#applying-a-repair).
 
 `repair.propose` takes the validated current revision and the indexes of up to
 64 diagnostics. It answers one entry for each of them. A `status` other than
@@ -530,7 +537,8 @@ and discards the candidate. The result has these fields:
   alone. The target is then `unknown` and `next` is `edit-source`: no other
   alternative can show more, and the caller corrects both errors in its source.
 - `notEstablished` lists what the check does not prove, such as visual intent.
-- `next` says what to do.
+- `next` says what to do: `apply-proposal` when this capability and this host can
+  apply the record, and `edit-source` when they cannot.
 
 The record belongs to the binding that asked for it. It ends when the revision
 advances, after the idle limit or with the binding. No operation reads it, and
@@ -542,6 +550,82 @@ only narrows: a diagnostic outside it is refused with `out-of-scope`.
 
 A candidate cannot change a file that the design-system definition comes from.
 See [the change contract](../architecture/ag-07.1-isolated-candidates.md#34-immutable-inputs).
+
+### Applying a repair
+
+`repair.apply` writes the edit that `repair.simulate` checked. Only the
+development servers of Vite and Rsbuild serve it, when the project names the
+grants in its configuration:
+
+```js
+pandamstyle({
+  // ...
+  agent: { grants: ['consult', 'simulate', 'mutate-sources'] },
+});
+```
+
+The input is `rev`, `proposalId` and an optional `scope`. The owner takes the
+edit from its own record, so a request carries no text and no digest. Before it
+writes, it compares the revision, every source, the compiler and what the check
+read. The files must be inside the source roots and at most 8. Then the server
+takes the new revision, validates it and publishes it, as for a saved file. An
+invalid revision publishes nothing, and the last valid generation stays.
+
+| Field         | Content                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `state`       | `applied`, `not-applied` or `interrupted`: what the sources held when the write ended.        |
+| `files`       | Each path with `written`, `not-written`, `changed` (other content is there) or `missing`.     |
+| `revision`    | The new revision, or `null`.                                                                  |
+| `verdict`     | `{ ok }` for that revision, or `null`.                                                        |
+| `publication` | `status`: `published`, `not-published` or `not-observed`, and the `generationId`.             |
+| `previous`    | The state of an earlier transaction that a crash cut. Set with `recovery-required` only.      |
+| `next`        | What to do.                                                                                   |
+
+The outcome is `success` only when the new revision is valid and published. Each
+refusal has a closed `reason`:
+
+| Reason                                                  | Next step                      | Meaning                                                                                    |
+| ------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------ |
+| `revision-mismatch`, `base-diverged`                    | `refresh-diagnostics`          | The revision or a source changed since the check. Nothing was written.                     |
+| `unknown-candidate`                                     | `propose-again`                | The record expired, or belongs to another session or binding.                              |
+| `out-of-scope`, `outside-source-roots`                  | `widen-scope`, `edit-source`   | The edit is outside the scope of the request, or outside the source roots.                 |
+| `candidate-invalid`                                     | `propose-again`                | The simulation left another file with an error.                                            |
+| `conflict`                                              | `refresh-diagnostics`          | A file changed during the write. Its content stayed, and nothing else was written.         |
+| `interrupted`                                           | `review-files`                 | Some files were written and others not. `files` says which.                                |
+| `revision-invalid`                                      | `inspect-diagnostic`           | The edit is on disk and the new revision has an error.                                     |
+| `not-published`                                         | `inspect-host`                 | The revision is valid, but the compilation of the host failed.                             |
+| `publication-not-observed`                              | `check-revision`               | The edit is on disk. The owner did not see the end of the publication.                     |
+| `recovery-required`                                     | `review-files`                 | `previous` tells what an earlier write left. Send the request again to go on.              |
+| `journal-invalid`                                       | `remove-source-journal`        | See below.                                                                                 |
+| `writer-busy`, `host-unavailable`, `source-store-timeout`, `source-store-failed` | `retry-later` or `review-files` | The store or the host could not serve the request. `state` says whether a write could have started. |
+
+A repeated request has the same receipt and writes nothing, also after a later
+edit of the file. The store keeps one receipt: the next applied repair replaces
+it.
+
+**Edits of other programs.** No editor has to cooperate. The owner renames the
+file away before it looks at it, and gives the new file its name only if the name
+is still free. A save made before, between or after these steps therefore stays,
+and the answer is `conflict`. For that moment the path does not exist. One case
+stays open: a program that keeps the file open across the replacement, and
+writes later, writes into the removed file. A file with a second hard link, a
+symbolic link, or a file on another filesystem than the output directory is
+refused with `unsupported-source-edit`.
+
+**Recovery.** The transaction is not atomic across files, and it does not promise
+durability after a power loss. It has a journal in
+`.<output directory>.pms-source/`, next to the output directory. With the default
+output that is `..pandamstyle.pms-source/`. Do not commit it. It holds paths,
+digests and identities, and no source text. When the process dies during a
+write, the next development server puts back a file that lost its name, records
+what each path holds, and logs one JSON line with `pandamstyle: 'agent-repair'`.
+It completes and undoes nothing. The same `proposalId` then answers with that
+state, from any later session.
+
+A journal that cannot be read, or that was written for another project
+directory, blocks `repair.apply` with `journal-invalid`. To free it, stop the
+server, look at the sources, and delete the directory. If it has a file named
+`held`, that is a source that lost its name during a write: put it back first.
 
 ## Generated artifacts
 

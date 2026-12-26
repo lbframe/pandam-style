@@ -201,6 +201,42 @@ test('text written through an open descriptor after the check comes back', async
   expect(store()).toEqual(['journal.json']);
 });
 
+test('a save just before the rename keeps the new text off the path for good', async () => {
+  const target = at(PAGE);
+  mocked.renameSync.mockImplementation((from, to) => {
+    if (from === target) real.writeFileSync(target, USER);
+    return real.renameSync(from, to);
+  });
+  mocked.linkSync.mockClear();
+  expect(await journal().run(request([PAGE]))).toMatchObject({
+    status: 'conflict',
+  });
+  // The only link gives the save its name back.
+  expect(
+    mocked.linkSync.mock.calls.map(([from]) => path.basename(from)),
+  ).toEqual(['held']);
+  expect(read(PAGE)).toBe(USER);
+});
+
+test('a save over the new file wins against older text in the removed one', async () => {
+  const target = at(PAGE);
+  const fd = real.openSync(target, 'r+');
+  try {
+    mocked.linkSync.mockImplementationOnce((...args) => {
+      real.linkSync(...args);
+      real.writeSync(fd, 'older', 0);
+      saves['through a rename'](target);
+    });
+    expect(await journal().run(request([PAGE]))).toMatchObject({
+      status: 'conflict',
+    });
+  } finally {
+    real.closeSync(fd);
+  }
+  expect(read(PAGE)).toBe(USER);
+  expect(store()).toEqual(['journal.json']);
+});
+
 test('the death of the process at any step leaves a known state, and nothing is written twice', async () => {
   const seen = new Set();
   for (let last = 1; await dieAt(last, [PAGE, OTHER]); last += 1) {
