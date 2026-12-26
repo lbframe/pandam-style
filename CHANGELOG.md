@@ -48,6 +48,9 @@
   removed. A refused option gives `PMS_UNSUPPORTED_FEATURE` with its name, also
   through `session.open` when it is a removed one. The direct dependency on
   `@babel/helper-module-imports`, which nothing used, is gone.
+- Documentation (AG-13.2, #32): the root README keeps its banner and its block
+  "Install with your agent", by decision of the product owner. No entry of the
+  surface inventory waits for a removal.
 - Documentation (AG-13.2, #32): `docs/reference/compiler-api.md` gives the
   replacement of each removed surface. The issue forms ask for package versions,
   the host tuple, the operation, the envelope and the revision.

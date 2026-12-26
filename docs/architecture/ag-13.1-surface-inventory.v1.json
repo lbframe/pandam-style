@@ -15,19 +15,19 @@
   },
   "counts": {
     "total": 137,
-    "retain": 99,
+    "retain": 101,
     "retainByClass": {
       "agent": 86,
       "upstream-transitive": 5,
       "legal": 2,
-      "contributor": 6
+      "contributor": 8
     },
-    "remove": 8,
-    "replace": 22,
+    "remove": 7,
+    "replace": 21,
     "inFlight": 8,
     "removal": {
       "closed": 28,
-      "open": 2
+      "open": 0
     }
   },
   "observed": {
@@ -1847,30 +1847,23 @@
     },
     {
       "id": "DOC-readme-banner",
-      "decision": "remove",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "README banner image and `assets/pandamstyle-alpha1-banner.webp`",
       "location": "README.md:1; assets/",
       "function": "Decorative image.",
-      "owner": 32,
-      "replacement": "None needed.",
-      "removal": {
-        "status": "open",
-        "evidence": "The banner and the landing page belong to the product owner."
-      }
+      "workflow": "landing page of the repository, which belongs to the product owner",
+      "evidence": "The product owner decided on 2026-12-26 that the root `README.md` keeps its banner: the landing page of the repository is not a part of an installed package. https://github.com/lbframe/pandam-style/issues/32#issuecomment-8097482680 Decision changed by #32: section 10."
     },
     {
       "id": "DOC-readme-human",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "README human-addressed sections: \"Install with your agent\" (\"Paste this into your coding agent\"), \"Start here\" prompts, \"Why PandamStyle\", \"Alpha status\" feedback note",
       "location": "README.md:12-47,64-82",
       "function": "Instructions for a person to delegate to an agent, and marketing text.",
-      "owner": 31,
-      "removalOwner": 32,
-      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". The banner and \"Install with your agent\" are unchanged.",
-      "removal": {
-        "status": "open",
-        "evidence": "AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". \"Install with your agent\" is part of the landing page, which belongs to the product owner."
-      }
+      "workflow": "landing page of the repository, which belongs to the product owner",
+      "evidence": "The product owner decided on 2026-12-26 that the root `README.md` keeps the block \"Install with your agent\" with the text to paste: the landing page of the repository is not a part of an installed package. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". https://github.com/lbframe/pandam-style/issues/32#issuecomment-8097482680 Decision changed by #32: section 10."
     },
     {
       "id": "DOC-package-readmes",
