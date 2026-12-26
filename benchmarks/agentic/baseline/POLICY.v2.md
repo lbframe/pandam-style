@@ -3,7 +3,7 @@
 Status: **accepted on 2026-12-26, after two independent reviews of
 [#420](https://github.com/lbframe/pandam-style/pull/420). No candidate result
 has been observed.** The second review found one more fault, in how a run ends
-after an attempt was lost. Its correction was read by the coordinator, not by a
+after an attempt was lost. Its correction is read by the coordinator, not by a
 third review.
 
 Version 1 stays as it is, with its gates and its records. This document says
