@@ -566,7 +566,7 @@ else
     qualify_next_turbopack next-turbopack-node24 24.21.0
 fi
 # Experimental: failed rows are recorded and fail nothing. A lane that did not
-# start fails this step.
+# start, or whose candidate check failed, fails this step.
 if is_filtered_out "next-turbopack-node26"; then
   skip_step "next-turbopack-node26" "not selected by PMS_ONLY_STEPS"
 else
