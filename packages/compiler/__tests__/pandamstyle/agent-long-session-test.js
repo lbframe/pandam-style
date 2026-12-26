@@ -375,6 +375,7 @@ qualifiedTest(
       generationId: null,
       publishedRevision: null,
       candidate: null,
+      hostFailure: null,
     });
     await host.session.compile(rev);
     const { result } = await client.dispatch('candidate.create', {
@@ -395,6 +396,7 @@ qualifiedTest(
         revision: rev,
         verdict: { ok: true, complete: true },
       },
+      hostFailure: null,
     };
     expect(await status()).toEqual(published);
 

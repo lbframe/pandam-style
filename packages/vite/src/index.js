@@ -120,6 +120,12 @@ function firstDiagnosticCode(error) {
     : error?.code;
 }
 
+/** The code of an expected failure, or `null` for a fault. */
+const publicCode = (error) => {
+  const code = firstDiagnosticCode(error);
+  return typeof code === 'string' && code.startsWith('PMS_') ? code : null;
+};
+
 function adapterError(code, message, rule, context = {}, source = null) {
   const diagnostic = {
     code,
@@ -849,9 +855,7 @@ export function pandamstyle(options = {}) {
     pendingTimer = setTimeout(() => {
       pendingTimer = null;
       pendingFilesystemOperation = applyPendingFilesystemChanges().catch(
-        (error) => {
-          server?.config?.logger?.error(error?.stack ?? String(error));
-        },
+        (error) => refreshFailed(record, 'refresh-failed', error),
       );
     }, 300);
   }
@@ -958,6 +962,27 @@ export function pandamstyle(options = {}) {
           .map((directory) => path.resolve(root, directory)),
       ),
     ];
+  }
+
+  // A refresh that failed outside a request has no caller to throw to. An
+  // attached agent reads the record in `session.status`. It stays until a full
+  // resync succeeds, because the failed one may have lost file events.
+  function refreshFailed(record, reason, error) {
+    if (record !== owner || record.closeRequested) return;
+    const { code } = (record.hostFailure = Object.freeze({
+      code: Codes.WATCHER_UNAVAILABLE,
+      rule: 'vite.watcher-refresh',
+      reason,
+      causeCode: publicCode(error),
+    }));
+    config.logger.error(
+      JSON.stringify({
+        pandamstyle: 'watcher',
+        code,
+        reason,
+        causeCode: record.hostFailure.causeCode,
+      }),
+    );
   }
 
   function repairNotice(detail) {
@@ -1083,6 +1108,7 @@ export function pandamstyle(options = {}) {
                 host: 'vite',
                 grants: bridgeGrants(),
                 watchRoots: watchRoots(),
+                hostFailure: () => record.hostFailure ?? null,
                 ...(bridgeGrants().includes('mutate-sources')
                   ? { applySources }
                   : {}),
@@ -1572,7 +1598,7 @@ export function pandamstyle(options = {}) {
 
       const onAdd = (file) => queueFilesystemEvent('add', file);
       const onUnlink = (file) => queueFilesystemEvent('unlink', file);
-      const onWatcherError = (error) => {
+      const onWatcherError = () => {
         void afterCommit(record, () =>
           enqueue(async () => {
             const current = await currentState();
@@ -1586,6 +1612,8 @@ export function pandamstyle(options = {}) {
               forceFullDiscovery: true,
             });
             const result = await owner.session.validate(accepted.revision);
+            // Every file was read again, whatever the verdict on them.
+            record.hostFailure = null;
             if (!result.ok) {
               await publishDiagnosticsForRevision(result);
               return;
@@ -1593,14 +1621,11 @@ export function pandamstyle(options = {}) {
             await owner.session.compile(result.revision);
             await publishCssForRevision(result.revision);
             await publishDiagnosticsForRevision(result);
-            invalidateProjectModules();
+            invalidateGeneratedDesignSystem();
+            invalidateFiles([...transformedArtifacts.keys()]);
             emitReload();
           }),
-        ).catch((failure) => {
-          devServer.config.logger.error(
-            `PandamStyle watcher resync failed after ${String(error)}: ${failure?.stack ?? String(failure)}`,
-          );
-        });
+        ).catch((error) => refreshFailed(record, 'resync-failed', error));
       };
       devServer.watcher.on('add', onAdd);
       devServer.watcher.on('unlink', onUnlink);

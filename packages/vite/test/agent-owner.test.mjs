@@ -2012,3 +2012,82 @@ server: { host: '127.0.0.1', port: 0, ws: false } };`,
     await idle(f);
   },
 );
+
+// AG-13.2: a refresh that fails outside a request has no caller. The attached
+// agent reads it as state; a line of the terminal is not its only trace.
+test(
+  'a failed watcher refresh is a coded state that an attached agent reads',
+  linux,
+  async (t) => {
+    const f = await fixture(t);
+    const lines = [];
+    const quiet = () => {};
+    f.config.customLogger = {
+      hasWarned: false,
+      info: quiet,
+      warn: quiet,
+      warnOnce: quiet,
+      clearScreen: quiet,
+      hasErrorLogged: () => false,
+      error: (line) => lines.push(line),
+    };
+    const server = await createServer(f.config);
+    try {
+      await server.listen();
+      await cssRevision(server);
+      await f.attach();
+      const hostFailure = async () => {
+        const response = await f.request('session.status', {});
+        assert.equal(response.outcome, 'success');
+        return response.result.hostFailure;
+      };
+      assert.equal(await hostFailure(), null);
+      const saved = path.join(f.directory, 'saved');
+      const breakOutput = async () => {
+        await fs.rename(f.outDir, saved);
+        await fs.writeFile(f.outDir, '');
+      };
+      const repairOutput = async () => {
+        await fs.rm(f.outDir);
+        await fs.rename(saved, f.outDir);
+      };
+      const record = (reason) => ({
+        code: 'PMS_WATCHER_UNAVAILABLE',
+        rule: 'vite.watcher-refresh',
+        reason,
+        causeCode: 'PMS_INVALID_OUTPUT',
+      });
+
+      await breakOutput();
+      const added = path.join(f.root, 'src/added.js');
+      await fs.writeFile(added, 'export const added = 1;\n');
+      server.watcher.emit('add', added);
+      assert.deepEqual(await until(hostFailure), record('refresh-failed'));
+
+      server.watcher.emit('error', new Error('SECRET watcher text'));
+      assert.deepEqual(
+        await until(async () => {
+          const value = await hostFailure();
+          return value?.reason === 'resync-failed' && value;
+        }),
+        record('resync-failed'),
+      );
+      // Each line of the log is that record, and quotes no text or path.
+      assert.deepEqual(
+        lines.map((line) => JSON.parse(line)),
+        ['refresh-failed', 'resync-failed'].map((reason) => ({
+          pandamstyle: 'watcher',
+          code: 'PMS_WATCHER_UNAVAILABLE',
+          reason,
+          causeCode: 'PMS_INVALID_OUTPUT',
+        })),
+      );
+
+      await repairOutput();
+      server.watcher.emit('error', new Error('again'));
+      await until(async () => (await hostFailure()) === null);
+    } finally {
+      await server.close();
+    }
+  },
+);
