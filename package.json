@@ -16,6 +16,7 @@
     "test": "./verify-pms.sh",
     "bench:agentic:validate": "node benchmarks/agentic/bin/pms-agentic.mjs validate && node benchmarks/agentic/bin/pms-agentic.mjs heldout guard",
     "bench:agentic:gates": "node benchmarks/agentic/baseline/bin/gates.mjs",
+    "bench:agentic:qualify": "node benchmarks/agentic/qualification/bin/qualify.mjs",
     "bench:agentic:install": "yarn --cwd benchmarks/agentic/dom install --frozen-lockfile --non-interactive",
     "bench:agentic:test": "node --test benchmarks/agentic/__tests__/*.test.mjs",
     "bench:agentic:runner:test": "node --test --test-concurrency=1 benchmarks/agentic/runner/__tests__/*.test.mjs",
