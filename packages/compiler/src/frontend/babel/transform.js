@@ -320,6 +320,7 @@ function transformCreateCall(callPath, ctx, ds) {
       'create() expects a single static declaration object.',
       callPath,
       'static-resolution',
+      { problem: 'argument-count' },
     );
     return;
   }
@@ -336,6 +337,7 @@ function transformCreateCall(callPath, ctx, ds) {
           'Unresolvable style namespace (object method).',
           prop,
           'static-resolution',
+          { problem: 'object-method' },
         );
         continue;
       }
@@ -372,6 +374,7 @@ function transformCreateCall(callPath, ctx, ds) {
         "create()'s argument must be a declaration object.",
         argPath,
         'static-resolution',
+        { problem: 'argument-type' },
       );
       return;
     }
@@ -392,6 +395,7 @@ function transformCreateCall(callPath, ctx, ds) {
         `A style namespace cannot be named "${nsName}" (an Object.prototype member).`,
         argPath,
         'static-resolution.prototype-name',
+        { namespace: nsName },
       );
       return;
     }
@@ -468,6 +472,7 @@ function checkPatternInputs(argumentPath, ctx) {
       `Pattern parameters must be static constants (${reason}). Use an immutable literal or local constant.`,
       path,
       'patterns.static-input',
+      { problem: 'mutable-input' },
     );
   };
   const inspectBinding = (binding) => {
@@ -833,7 +838,7 @@ function transformRecipeCall(callPath, ctx, ds) {
       'A recipe selector takes at most one selection object.',
       callPath,
       'static-resolution',
-      { recipeId },
+      { problem: 'argument-count', recipeId },
     );
     return;
   }
@@ -1012,6 +1017,7 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
       'token() takes exactly one argument.',
       callPath,
       'token.usage',
+      { problem: 'argument-count' },
     );
     return;
   }
@@ -1024,6 +1030,7 @@ function lowerHoistedTokenCall(callPath, ctx, ds) {
       'token() expects a static token path.',
       callPath,
       'token.usage',
+      { problem: 'argument-type' },
     );
     return;
   }
@@ -1075,6 +1082,7 @@ export function transformUsage({ path, ctx, ds, programPath }) {
       'A pattern name must be static. Choose stack, inline, center, grid or box.',
       callee,
       'patterns.static-name',
+      { problem: 'dynamic-name' },
     );
     return;
   }
