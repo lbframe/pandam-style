@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 134,
-    "retain": 93,
+    "total": 135,
+    "retain": 94,
     "retainByClass": {
-      "agent": 81,
+      "agent": 82,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -937,6 +937,16 @@
       "evidence": "agent-package-test.js pins the packed payload and starts the packed executable"
     },
     {
+      "id": "PKG-agent-resources",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/agent` `skills/`, `docs/` and `reference/alpha1-reference.json`",
+      "location": "packages/agent/skills; packages/agent/docs; packages/agent/reference",
+      "function": "Ships the skill, the task guides and the reference pages as generated copies of the sources of the same version.",
+      "workflow": "all consumer workflows, from the packages alone",
+      "evidence": "tools/agent/documentation.test.mjs refuses a stale copy, a broken link and a wrong command, input or example; tools/agent/trials.test.mjs uses the packed CLI outside the workspace"
+    },
+    {
       "id": "CLI-pandamstyle-agent",
       "decision": "retain",
       "class": "agent",
@@ -1055,7 +1065,7 @@
       "location": "packages/compiler/types/index.d.ts:19",
       "function": "Emit rules inside `@layer` blocks.",
       "workflow": "installation next to existing CSS (cascade ordering)",
-      "evidence": "test: 11 test/tool files; docs/architecture/ce-01.1-browser-targets.md:77. Gap: not in agent docs and in no corpus task; AG-11.2 (#31) documents it or AG-13.2 (#32) removes it"
+      "evidence": "test: 11 test/tool files; docs/architecture/ce-01.1-browser-targets.md:77. Documented for agents in docs/reference/compiler-api.md, section host-option-types (AG-11.2, #31). In no corpus task"
     },
     {
       "id": "OPT-engine-debug",
@@ -1678,7 +1688,7 @@
       "id": "DOC-agent-contracts",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/agent-{use,install,audit,migration,benchmark,repair}.md`",
+      "surface": "`docs/agent-{use,install,audit,migration,benchmark,repair,extend,recover}.md`",
       "location": "docs/",
       "function": "Task contracts for consumer agents.",
       "workflow": "all consumer workflows",
@@ -1688,7 +1698,7 @@
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,authoring,compiler-api,design-system}.md`",
+      "surface": "`docs/reference/{README,agent-cli,authoring,compiler-api,design-system}.md`",
       "location": "docs/reference/",
       "function": "API and authoring reference.",
       "workflow": "composition, repair, design-system extension",
@@ -1711,7 +1721,7 @@
       "location": ".agents/skills/pandamstyle/",
       "function": "Intent router for consumer agents.",
       "workflow": "all consumer workflows",
-      "evidence": "README.md:101; owned by AG-11.2 (#31)"
+      "evidence": "packed as skills/pandamstyle/SKILL.md; tools/agent/documentation.test.mjs checks its routes, tools/agent/trials.test.mjs runs one scripted trial of each workflow"
     },
     {
       "id": "DOC-alpha1-reference",
@@ -1750,7 +1760,7 @@
       "function": "Instructions for a person to delegate to an agent, and marketing text.",
       "owner": 31,
       "removalOwner": 32,
-      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision."
+      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". The banner and \"Install with your agent\" are unchanged."
     },
     {
       "id": "DOC-package-readmes",
@@ -1760,7 +1770,7 @@
       "function": "Human-addressed install instruction inside the tarballs.",
       "owner": 31,
       "removalOwner": 32,
-      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained."
+      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained. Delivered by AG-11.2 (#31): the line is gone, and each README names the installed @pandamstyle/agent."
     },
     {
       "id": "DOC-package-readmes-rest",

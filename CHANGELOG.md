@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Agent (AG-11.2, #31): `@pandamstyle/agent` ships the PandamStyle skill, the eight
+  task guides and the reference pages, at the version of the compiler that it
+  pins. The README names `skills/pandamstyle/SKILL.md` as the entry point, and the
+  READMEs of the other packages name that package. No packed page links to a
+  branch of this repository. The guides for the extension of a design system and
+  for the recovery after an interruption are new pages, `docs/agent-extend.md` and
+  `docs/agent-recover.md`, and `docs/reference/agent-cli.md` states the options, the
+  owner modes and the exit statuses.
+- Agent (AG-11.2, #31): `workflows` in `reference/operations.json` also describes
+  `composition`, `repair`, `extension` and `recovery`.
+- Documentation (AG-11.2, #31): the installation guide pins exact versions, as
+  `install.plan` requires. The repair and audit guides say that a development
+  server does not start on a project with an error, and how to read its
+  diagnostics then.
 - Compiler (AG-07.2, #24): `repair.propose` and `repair.simulate` also cover
   condition names, listed values of a property or of a pattern parameter, token
   paths and recipe slots, where the call that holds them is the whole value of a
