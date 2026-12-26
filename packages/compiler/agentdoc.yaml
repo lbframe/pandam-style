@@ -69,7 +69,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: 73911e852ce94912ee54ffb9978c41ec45532dc2be9a26424112c49f8a3fd246
+        sha256: ce5d2258ee0fee0dddce98609e1c4d9a4973cb60407482b6b56c9cd8b5ec0726
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: 143c3b481e74b820795a237d3577efec27ce77a813ee32db4e1acd9fed94caa2
+        sha256: 1c9854122351e82e95ee20d67467353133b6c6610d02a2c46ab7b2ea2b410e80
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented

@@ -593,18 +593,36 @@ the record of the simulation to [`repair.apply`](#applying-a-repair).
 | `unsupported` | The compiler has no edit for this diagnostic. `reason` says why.       |
 | `consequence` | Another diagnostic causes this one. No diagnostic reports a cause yet. |
 
-One repair class is proposed: an invalid variant value in a page, when the
-recipe call is the whole initial value of a top-level `const` or `let`, as in
-`const a = r.button({ variant: 'bad' })`. The value is a string literal, and the
-only argument is an object with plain keys and no spread. In any other place,
-such as `props(r.button({ … }))`, JSX or a conditional expression, the entry is
-`unsupported: no-safe-anchor`.
+These classes of a page are proposed. The kind is the `choice.kind` of each
+alternative.
 
-The alternatives are the declared values that the diagnostic attests, at most 8
-of them. `alternatives.total` and `truncated` describe the complete list. Each
-alternative has an `alternativeId`, the exact `edits` of `source.path` in UTF-16
-offsets, and a `changeHash`. `decision` is `caller`: the compiler never prefers
-one value. When no entry is `proposed`, the outcome is
+| Kind                | Diagnostic                                                                                        | Edited text                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `variant-value`     | An invalid value in a recipe call                                                                 | The string literal                                                                             |
+| `condition-key`     | An unknown condition in `create()` or in a pattern                                                | The key. A block keeps its `_`, a value map has none. A name that is no identifier gets quotes |
+| `declaration-value` | A literal outside the listed values of a property                                                 | The literal, also before `as const`                                                            |
+| `pattern-argument`  | A literal outside the values of a pattern parameter                                               | The literal, also before `as const`                                                            |
+| `token-path`        | An unknown token or one of another category, in a `token()` call of a declaration or of a pattern | The path literal. The call and its import stay                                                 |
+| `slot-name`         | An undeclared slot, in an argument of `props()`                                                   | The member name                                                                                |
+
+The call (`create()`, the pattern, the recipe, or `props()` for a slot) must be
+the whole initial value of a top-level `const` or `let`, as in
+`const a = r.button({ variant: 'bad' })`. In any other place, such as a function,
+JSX or a conditional expression, the entry is `unsupported: no-safe-anchor`.
+
+The compiler records the edited node when it raises the diagnostic, and only when
+the call itself holds it. A value behind a constant, a spread, a computed key, a
+cast other than `as const` or a local alias of `token` has no such record. Its
+entry is `unsupported: fix-is-placeholder`. The same reason applies to a literal
+where a token is required, because the edit also needs an import and a call, and
+to a forbidden import: the compiler validates no removal of an import.
+
+The alternatives are the values that the diagnostic attests, at most 8 of them.
+The validators of that place accept each one. `alternatives.total` and
+`truncated` describe the complete list. Each alternative has an `alternativeId`,
+the exact `edits` of `source.path` in UTF-16 offsets, and a `changeHash`.
+`decision` is `caller`: the compiler never prefers one value, and two tokens with
+one declared value are two choices. When no entry is `proposed`, the outcome is
 `constraint-violation: no-applicable-repair`, with the entries.
 
 `repair.simulate` takes `rev`, `selection: { diagnostic, alternativeId }` and the
