@@ -158,9 +158,6 @@ export const Codes = {
   INVALID_PROPERTY_DOMAIN: 'PMS_INVALID_PROPERTY_DOMAIN',
   // AG-03.1: design-system `meta` the compiler refuses (rules `metadata.*`).
   INVALID_METADATA: 'PMS_INVALID_METADATA',
-  // AG-01.2: an audit document was not written, because its directory or file
-  // is not the one the session pinned, or the write failed.
-  UNSAFE_AUDIT_PATH: 'PMS_UNSAFE_AUDIT_PATH',
   // AG-13.2: expected failures of the raw SDK. `context.reason` is closed.
   // A session configuration the compiler refuses.
   INVALID_CONFIG: 'PMS_INVALID_CONFIG',
@@ -172,6 +169,9 @@ export const Codes = {
   // A development host did not take a change of its watcher. It is no failure
   // of a call: `session.status` reports it. The Next coordinator refuses with it.
   WATCHER_UNAVAILABLE: 'PMS_WATCHER_UNAVAILABLE',
+  // AG-01.2: an audit document was not written, because its directory or file
+  // is not the one the session pinned, or the write failed.
+  UNSAFE_AUDIT_PATH: 'PMS_UNSAFE_AUDIT_PATH',
 };
 
 const refusal = (code, rule, message, context) =>

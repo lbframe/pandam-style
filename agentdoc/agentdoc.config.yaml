@@ -798,7 +798,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/recipes/compile.js
         sha256: 465d2967d9371b5ed6de98edd8c95b68886fa5bd8ca7f3b01a8da426078b87ad
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/src/api/project.js
         sha256: 189f839e9a4f17305e9076e70b68058ef7f75e3f4d57ed7c44f0b29e6abe627d
       - path: packages/compiler/types/index.d.ts
@@ -1657,7 +1657,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 242b716a9090488e229efdce4ed0da96fdc71d02d7b2d6b41f8c2c08a495544f
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/src/api/project.js
         sha256: 189f839e9a4f17305e9076e70b68058ef7f75e3f4d57ed7c44f0b29e6abe627d
       - path: packages/compiler/types/index.d.ts
@@ -1674,7 +1674,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 242b716a9090488e229efdce4ed0da96fdc71d02d7b2d6b41f8c2c08a495544f
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/src/api/project.js
         sha256: 189f839e9a4f17305e9076e70b68058ef7f75e3f4d57ed7c44f0b29e6abe627d
       - path: packages/compiler/types/index.d.ts
@@ -1915,7 +1915,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 242b716a9090488e229efdce4ed0da96fdc71d02d7b2d6b41f8c2c08a495544f
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/src/api/project.js
         sha256: 189f839e9a4f17305e9076e70b68058ef7f75e3f4d57ed7c44f0b29e6abe627d
       - path: packages/compiler/types/index.d.ts
@@ -1977,7 +1977,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 242b716a9090488e229efdce4ed0da96fdc71d02d7b2d6b41f8c2c08a495544f
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/src/api/project.js
         sha256: 189f839e9a4f17305e9076e70b68058ef7f75e3f4d57ed7c44f0b29e6abe627d
       - path: packages/compiler/types/index.d.ts
@@ -2535,7 +2535,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
         sha256: 6e89883b93fba899c530e89c7ba36ad7f7b5002c43f3e817167da9bea30dddc3
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/types/index.d.ts
         sha256: af571ed927e7940f992b9edb7d6d9237df339f900d263987792968989b743d16
   - fact: requirement-satisfaction
@@ -3125,7 +3125,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result.js
         sha256: 242b716a9090488e229efdce4ed0da96fdc71d02d7b2d6b41f8c2c08a495544f
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/src/api/project.js
         sha256: 189f839e9a4f17305e9076e70b68058ef7f75e3f4d57ed7c44f0b29e6abe627d
       - path: packages/compiler/types/index.d.ts
@@ -3175,7 +3175,7 @@ reviewedOverrides:
     reviewWhen: "When a public method, its validation, a publication failure or the list of internal errors changes."
     evidence:
       - path: packages/compiler/src/protocol/diagnostics.js
-        sha256: f541dd20179e3dac333ec6a5a68d264ae2cf9e7f52e2ce018351fc2101e4abaa
+        sha256: 88db7302b12235b476f748258192a468b7008c9b182e452ad5c236b0d373e20d
       - path: packages/compiler/src/api/project.js
         sha256: 189f839e9a4f17305e9076e70b68058ef7f75e3f4d57ed7c44f0b29e6abe627d
       - path: packages/compiler/src/artifacts/publication/transaction.js
