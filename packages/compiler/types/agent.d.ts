@@ -233,8 +233,8 @@ export interface OwnerBridgeOptions {
     readonly idleMs?: number;
   };
   /**
-   * The development host's step for `repair.apply`, which needs the
-   * `mutate-sources` grant. The host calls `write` once in its own queue, then
+   * The development host's step for `repair.apply` and `extend.apply`, which
+   * need the `mutate-sources` grant. The host calls `write` once in its own queue, then
    * takes the new revision of `files`, validates it and publishes it. `holds`
    * says whether the current revision has the bytes that are on disk, so the
    * host can skip the watcher event of that write. Without this step the owner
@@ -243,6 +243,12 @@ export interface OwnerBridgeOptions {
   readonly applySources?: (
     write: () => Promise<AppliedSources>,
   ) => Promise<AppliedSourcesOutcome | null>;
+  /**
+   * Absolute path of the module that the host loads the definition from, and the
+   * only file that `extend.check` and `extend.apply` can edit. When
+   * `applySources` gets it back in `files`, the host loads the definition again.
+   */
+  readonly definitionFile?: string;
   /** Absolute host watch roots to keep separate from the runtime directory. */
   readonly watchRoots?: readonly string[];
 }

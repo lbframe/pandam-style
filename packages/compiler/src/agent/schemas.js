@@ -48,6 +48,7 @@ export const RECORD_LISTS = Object.freeze([
   'shared-definition-impact',
   'css-capabilities',
   'repairs',
+  'vocabulary-changes',
 ]);
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
@@ -216,6 +217,15 @@ export const EXTENSION_UNRESOLVED = obj({
   ]),
   reviewReason: EXTENSION_REVIEW_REASON,
 });
+/** The public vocabulary only: no name, value or count of a private entry. */
+export const EXTENSION_VOCABULARY = nullable(
+  obj({
+    status: enumOf(['same', 'changed']),
+    added: int(0),
+    changed: int(0),
+    removed: int(0),
+  }),
+);
 
 export const CONTEXT_SECTIONS = Object.freeze([
   'violation',

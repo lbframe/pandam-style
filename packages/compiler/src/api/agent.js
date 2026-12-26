@@ -16,6 +16,7 @@ export function startOwnerBridge({
   candidateLimits,
   watchRoots,
   applySources,
+  definitionFile,
 } = {}) {
   return startBridge({
     session,
@@ -24,5 +25,6 @@ export function startOwnerBridge({
     candidateLimits,
     watchRoots,
     applySources,
+    definitionFile,
   });
 }

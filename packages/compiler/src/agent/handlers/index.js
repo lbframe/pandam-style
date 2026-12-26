@@ -18,7 +18,13 @@ import { candidateOperation } from './candidate.js';
 import { cssCapabilities } from './css-capabilities.js';
 import { describe } from './describe.js';
 import { auditPlan, discover } from './discover.js';
-import { extensionPropose, extensionRequest } from './extension.js';
+import {
+  extensionApply,
+  extensionCheck,
+  extensionPropose,
+  extensionRequest,
+  extensionResult,
+} from './extension.js';
 import { impact } from './impact.js';
 import { installApply, installPlan } from './install.js';
 import {
@@ -70,6 +76,9 @@ export const HANDLERS = Object.freeze({
   'audit.materialize': auditMaterialize,
   'extend.request': extensionRequest,
   'extend.propose': extensionPropose,
+  'extend.check': extensionCheck,
+  'extend.apply': extensionApply,
+  'extend.result': extensionResult,
   'install.plan': installPlan,
   'install.apply': installApply,
 });

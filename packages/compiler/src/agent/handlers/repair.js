@@ -272,7 +272,10 @@ function applyRefusal(error) {
   const { reason } = error;
   if (Object.hasOwn(applyRefusals, reason ?? '')) {
     const [outcome, step] = applyRefusals[reason];
-    return { classified: applyFailure(outcome, reason), step };
+    return {
+      classified: applyFailure(outcome, reason),
+      step,
+    };
   }
   // An error of the owner about the revision has its own classification, and
   // any other one becomes an internal error without its text.
@@ -292,6 +295,9 @@ function applied({ state, outcome }) {
     return ['constraint-violation', 'interrupted', 'review-files'];
   if (outcome.ok === false)
     return ['constraint-violation', 'revision-invalid', 'inspect-diagnostic'];
+  // Only extend.apply looks: the host loaded another definition than the check.
+  if (outcome.definitionDiffers === true)
+    return ['constraint-violation', 'definition-differs', 'check-revision'];
   if (outcome.publication === 'published')
     return [null, null, 'check-revision'];
   return outcome.publication === 'not-published'
@@ -300,19 +306,18 @@ function applied({ state, outcome }) {
 }
 
 /**
- * `repair.apply`: writes the checked bytes of a retained simulation, once, and
- * reports what the development host made of them. Every answer after the
- * capability check has a state of the sources and a next step.
+ * Writes checked bytes through `run`, once, and reports what the development
+ * host made of them. Every answer after the capability check has a state of the
+ * sources and a next step. `steps` renames the steps of another operation.
  */
-export async function repairApply(ctx) {
+export async function applyChecked(ctx, run, steps = {}) {
   const { sources } = ctx.binding.candidateScope;
-  const { proposalId } = ctx.input;
   let report;
   try {
     if (!sources.available)
       report = { error: { reason: 'source-apply-unavailable' } };
     else
-      report = await sources.run(ctx.input, {
+      report = await run({
         beforeStart: ctx.beforeStart,
         capability: ctx.capability,
       });
@@ -332,7 +337,6 @@ export async function repairApply(ctx) {
       refused?.classified ??
       (outcome == null ? undefined : applyFailure(outcome, reason)),
     result: {
-      proposalId,
       state:
         report.state ??
         (report.error.began === true ? 'interrupted' : 'not-applied'),
@@ -344,7 +348,19 @@ export async function repairApply(ctx) {
         generationId: generationId ?? null,
       },
       previous: report.previous ?? null,
-      next: [{ step }],
+      next: [{ step: steps[step] ?? step }],
     },
+  };
+}
+
+/** `repair.apply`: writes the checked bytes of a retained simulation. */
+export async function repairApply(ctx) {
+  const { sources } = ctx.binding.candidateScope;
+  const answer = await applyChecked(ctx, (options) =>
+    sources.run(ctx.input, options),
+  );
+  return {
+    ...answer,
+    result: { proposalId: ctx.input.proposalId, ...answer.result },
   };
 }

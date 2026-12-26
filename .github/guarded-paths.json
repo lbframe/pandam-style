@@ -8,6 +8,7 @@
       "packages/compiler/src/agent/bridge/**",
       "packages/compiler/src/agent/capabilities.js",
       "packages/compiler/src/agent/dispatch.js",
+      "packages/compiler/src/agent/handlers/extension.js",
       "packages/compiler/src/agent/registry.js",
       "packages/compiler/src/agent/snapshot.js",
       "packages/compiler/src/agent/standalone.js",
@@ -15,6 +16,7 @@
       "packages/next/src/agent-options.js"
     ],
     "source-writes": [
+      "packages/compiler/src/agent/extension/**",
       "packages/compiler/src/agent/handlers/install.js",
       "packages/compiler/src/agent/migration/**",
       "packages/compiler/src/agent/repair/**",

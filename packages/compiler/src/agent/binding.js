@@ -18,6 +18,7 @@ import { capabilityDenial, mintCapability } from './capabilities.js';
 import { createContextStore } from './context/store.js';
 import { createDispatchCore } from './dispatch.js';
 import { REGISTRY } from './registry.js';
+import { createExtensionOperations } from './extension/operations.js';
 import { createRepairOperations } from './repair/operations.js';
 import { createRepairApply } from './repair/source-apply.js';
 import { stringBytes } from './schema.js';
@@ -50,8 +51,10 @@ function checkHostBound(name, value, bound) {
  * initializes the session once and records a failure as a structured bootstrap
  * failure that every later operation returns (§3.7).
  *
- * `applySources` is the step of a development host for `repair.apply`. It is
- * host code, never a request field, and a binding without it writes no source.
+ * `applySources` is the step of a development host for `repair.apply` and
+ * `extend.apply`. It is host code, never a request field, and a binding without
+ * it writes no source. `definitionFile` is the module that the host loads the
+ * design system from, and the only file that an extension can edit.
  */
 export async function createAgentBinding({
   session,
@@ -59,6 +62,7 @@ export async function createAgentBinding({
   limits = {},
   candidateLimits,
   applySources,
+  definitionFile,
   registry = REGISTRY,
 } = {}) {
   const hooks = session?.[AGENT_SESSION_HOOKS];
@@ -90,6 +94,12 @@ export async function createAgentBinding({
     bindingOf: () => binding,
     applySources,
   });
+  const extension = createExtensionOperations({
+    hooks,
+    bindingOf: () => binding,
+    sources,
+    definitionFile,
+  });
   const candidateScope = Object.freeze({
     revoked: key.revoked,
     createManager: (getJobs) =>
@@ -103,6 +113,7 @@ export async function createAgentBinding({
     // planner and the simulator. Both run for this binding only.
     repair: createRepairOperations(hooks, () => binding),
     sources,
+    extension,
   });
   // Contexts are retained for this binding only: another owner of the same
   // session has its own store and finds nothing here (AG-05.1 §3.15).
@@ -146,6 +157,7 @@ export async function createAgentBinding({
     dispose() {
       disposed = true;
       contexts.clear();
+      extension.clear();
       return hooks.disposeCandidateScope(candidateScope);
     },
     // AG-02.1: what the owner bridge needs from its own binding. The paths are
@@ -173,6 +185,14 @@ export async function createAgentBinding({
         const current = await observer?.readCompilerIdentity();
         return key.revoked() ? null : (current?.digest ?? null);
       },
+    }),
+    extensionSource: Object.freeze({
+      resolveCandidate: (id) =>
+        hooks.candidateRetained(
+          (manager, revision) =>
+            manager?.resolveRetained(id, candidateScope, revision, true) ??
+            null,
+        ),
     }),
     async retainRepair(id, check, { capability, signal }) {
       function authorize() {

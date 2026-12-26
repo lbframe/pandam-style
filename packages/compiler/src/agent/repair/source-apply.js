@@ -9,6 +9,7 @@ import { CandidateInputError } from '../../project/candidate/identity.js';
 import { classifyError } from '../../protocol/envelope.js';
 import { applyRetainedRepair, repairRequestDigest } from './apply.js';
 import { openSourceDisk } from './source-disk.js';
+import { checkedRepairSource } from '../source-authority.js';
 import { createSourceJournal } from './source-journal.js';
 import { SourceStoreError } from './source-write-adapter.js';
 
@@ -55,7 +56,7 @@ export function sourceState(receipt) {
 }
 
 /**
- * The compiler side of `repair.apply` for one binding. `applySources` is the
+ * The compiler side of `repair.apply` and `extend.apply` for one binding. `applySources` is the
  * host's own step: it calls `write` in its queue, then takes the new revision,
  * validates it and publishes it as it does for a saved source. So the write and
  * the watcher events that it causes give one revision.
@@ -75,19 +76,39 @@ export function createRepairApply({ session, hooks, bindingOf, applySources }) {
   const holds = (file) => hooks.sourceCurrent(file);
 
   // After a failure that could follow a write, only the journal knows.
-  async function stateAfter(journal, proposalId, error) {
+  async function stateAfter(journal, requestDigest, error) {
     if (error?.began !== true) throw error;
     const receipt = await journal.recover().catch(() => {
       throw error;
     });
-    if (receipt?.requestDigest === repairRequestDigest(proposalId))
-      return receipt;
+    if (receipt?.requestDigest === requestDigest) return receipt;
     // The intent never reached the journal, so no source was touched.
     error.began = false;
     throw error;
   }
 
-  async function run({ rev, proposalId, scope }, { capability, beforeStart }) {
+  // The host has loaded the edited definition itself. Is it the checked one?
+  // Null when a later revision is current already.
+  async function definitionDiffers(expected, revision) {
+    try {
+      const { definitionVersion } = await hooks.candidateBase(revision);
+      return definitionVersion !== expected;
+    } catch {
+      return null;
+    }
+  }
+
+  async function run(
+    { rev, proposalId, scope },
+    { capability, beforeStart },
+    name = 'repair.apply',
+  ) {
+    const checked =
+      name === 'extend.apply'
+        ? checkedRepairSource(session, bindingOf(), name).resolveCandidate(
+            proposalId,
+          )
+        : null;
     let receipt = null;
     let failure = null;
     let journal = null;
@@ -99,7 +120,10 @@ export function createRepairApply({ session, hooks, bindingOf, applySources }) {
         receipt = await applyRetainedRepair(
           { session, binding: bindingOf(), adapter },
           { rev, candidateId: proposalId, scope, capability },
-        ).catch((error) => stateAfter(journal, proposalId, error));
+          name,
+        ).catch((error) =>
+          stateAfter(journal, repairRequestDigest(proposalId, name), error),
+        );
       } catch (error) {
         failure = error;
       }
@@ -128,6 +152,14 @@ export function createRepairApply({ session, hooks, bindingOf, applySources }) {
     // The host ended, or is not ready, and never called `write`.
     if (receipt?.paths === undefined)
       throw new CandidateInputError('host-unavailable');
+    if (receipt.replayed !== true && observed?.ok && checked != null)
+      observed = {
+        ...observed,
+        definitionDiffers: await definitionDiffers(
+          checked.definitionCheck.version,
+          observed.revision,
+        ),
+      };
     if (receipt.replayed !== true)
       receipt =
         (await journal
