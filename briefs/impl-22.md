@@ -2,7 +2,7 @@ Repository lbframe/pandam-style, one bounded task: give every public diagnostic 
 
 START
 First command: `echo "effort=$CLAUDE_EFFORT"; date -u`. Keep that value for the report and go on whatever it is.
-Create the branch `claude/22-diagnostic-contracts` from `main` at 395cede88c30c5c035df63d13b7b60d79ce585ff.
+Create the branch `claude/22-diagnostic-contracts` from `main` at 24ba25bb3fa105a57cfe05d5f941cdf8844f4bf9.
 
 FACTS
 The design is `docs/architecture/ag-06.1-actionable-diagnostics.md`: §3.2 for the contract table, §3.4 to §3.7 for causes, fixes and identities, §4 for the inventory, §6 for the tests. `packages/compiler/src/protocol/diagnostic-contracts.js` holds the table. A read-only check of `main` counted 46 public codes, of which 30 have no entry there: count them again yourself. A code without an entry reaches the agent without cause, fix or identity. Example: `padding: '3px'` in a page.
@@ -10,6 +10,8 @@ The issue text and its delivery conditions are in `briefs/tickets-b.md` on the b
 Decisions of the coordinator:
 - Generated files and `build-report.json` keep `registryDigest`. Their boundary is the file permission of the host, as `docs/architecture/diagnostics-protocol-v1.md` already says. Close question 12 of the design note with that answer.
 - Host adapter errors (family E of the design) stay outside this task.
+- `context` (since #374) gives a violation as index, severity and position only. Keep it so: a code, rule or message in it is another task.
+- Pull request #376 (`repair.apply`) is open and changes `registry.js`, `repair/*` and `operations.json`: stay out of `repair/` except where a contract needs `edits.js`.
 
 GOAL
 1. Each public code that a source file or a design-system definition can produce has a contract: cause class with its confidence, expected domain, fixes with their applicability, prerequisites, next step and identity. Start with what a page author meets most: values, tokens, properties, conditions, recipes and patterns.
