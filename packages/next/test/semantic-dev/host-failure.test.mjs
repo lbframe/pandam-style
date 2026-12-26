@@ -28,6 +28,12 @@ import {
 const { createWorkspaceBinding } = createRequire(import.meta.url)(
   '../../../../.pms-test-support/compiler-inspection.cjs',
 );
+const STALE = ['PMS_STALE_REVISION', 'PMS_STALE_PUBLICATION'];
+const isInvalid = ({ result }) => result.validity === 'invalid';
+const syntaxError = ({ diagnostics }) =>
+  diagnostics?.length === 1 &&
+  diagnostics[0].rule === 'coverage.source-syntax' &&
+  diagnostics[0].source.file === 'semantic/page.js';
 const linux = { skip: process.platform !== 'linux', timeout: 30000 };
 const failure = (reason, causeCode) => ({
   code: 'PMS_WATCHER_UNAVAILABLE',
@@ -61,13 +67,30 @@ async function start(t, overrides = {}, prepare) {
   });
   cleanups.push(() => workspace.dispose());
   const capability = workspace.mintCapability({ grants: ['consult'] });
-  const call = async (operation, input, outcome = 'success') => {
-    const response = await workspace.dispatch(
+  const dispatch = (operation, input) =>
+    workspace.dispatch(
       { protocolVersion: 1, operation, input },
       { capability },
     );
-    assert.equal(response.outcome, outcome, JSON.stringify(response));
+  const call = async (operation, input) => {
+    const response = await dispatch(operation, input);
+    assert.equal(response.outcome, 'success', JSON.stringify(response));
     return response;
+  };
+  // `check` of an invalid page. A late watcher event can make the revision of
+  // the status stale before `check` reads it.
+  const checked = async () => {
+    for (const end = Date.now() + 8000; ; await delay(5)) {
+      const { identities } = await call('session.status', {});
+      const response = await dispatch('check', { rev: identities.revision });
+      if (response.outcome === 'stale-revision' && Date.now() < end) continue;
+      assert.equal(
+        response.outcome,
+        'constraint-violation',
+        JSON.stringify(response),
+      );
+      return response.result;
+    }
   };
   await call('session.attach', { protocolVersions: [1] });
   const read = async () => (await call('session.status', {})).result;
@@ -80,9 +103,39 @@ async function start(t, overrides = {}, prepare) {
   };
   const first = await until(null);
   const save = (text) => fs.writeFileSync(item.file('semantic/page.js'), text);
-  // A loader request, which takes the page from the disk.
-  const settle = () => owner.transform(request(owner, item));
-  return { item, owner, call, read, until, first, save, settle };
+  // A loader request, which takes the page from the disk. The host asks again
+  // when a late watcher event superseded the revision of the request.
+  const settle = async () => {
+    for (const end = Date.now() + 8000; ; await delay(5))
+      try {
+        return await owner.transform(request(owner, item));
+      } catch (error) {
+        const code = error.code ?? error.diagnostics?.[0]?.code;
+        if (!STALE.includes(code) || Date.now() > end) throw error;
+      }
+  };
+  // The watcher can report a save after the request that read it. Waits for the
+  // state that the test needs, and requires the same failure until then.
+  const during = async (reason, reached) => {
+    for (const end = Date.now() + 8000; Date.now() < end; await delay(5)) {
+      const response = await call('session.status', {});
+      assert.equal(response.result.hostFailure?.reason ?? null, reason);
+      if (reached(response)) return response;
+    }
+    return assert.fail(`not reached: ${JSON.stringify(await read())}`);
+  };
+  return {
+    item,
+    owner,
+    call,
+    read,
+    until,
+    first,
+    save,
+    settle,
+    during,
+    checked,
+  };
 }
 
 test(
@@ -103,8 +156,15 @@ test(
     assert(!JSON.stringify(refused).includes('SECRET'));
     assert.equal(refused.generationId, h.first.generationId);
     // A saved page does not take the definition.
+    const { identities } = await h.call('session.status', {});
     h.save(source('accent'));
-    await assert.rejects(h.settle());
+    await h.during(
+      'refresh-failed',
+      (response) =>
+        response.identities.revision.revisionId >
+        identities.revision.revisionId,
+    );
+    await assert.rejects(h.settle(), { code: 'PMS_INVALID_DEFINITION' });
     assert.equal((await h.read()).hostFailure?.reason, 'refresh-failed');
     assert.deepEqual(canonical(h.item), before);
     fs.writeFileSync(
@@ -133,10 +193,9 @@ test(
     assert.equal(refused.generationId, h.first.generationId);
     // `check` gives an invalid page. It is not served, so the failure stays.
     h.save('const = ;\n');
-    await assert.rejects(h.settle());
-    const invalid = await h.read();
-    assert.equal(invalid.validity, 'invalid');
-    assert.equal(invalid.hostFailure?.reason, 'publication');
+    await h.during('publication', isInvalid);
+    await assert.rejects(h.settle(), syntaxError);
+    await h.during('publication', isInvalid);
     fs.rmSync(h.item.file('generated'));
     fs.renameSync(saved, h.item.file('generated'));
     h.save(source('accent'));
@@ -155,7 +214,7 @@ test(
     const { mode } = fs.statSync(stylesCSS);
     fs.chmodSync(stylesCSS, 0o600);
     fs.writeFileSync(stylesCSS, 'corruption');
-    await assert.rejects(h.settle());
+    await assert.rejects(h.settle(), { code: 'PMS_TRANSPORT_CORRUPT' });
     const refused = await h.until('publication');
     assert.deepEqual(
       refused.hostFailure,
@@ -213,12 +272,8 @@ test(
     seen.push((await h.read()).hostFailure);
     assert.deepEqual(seen.filter(Boolean), []);
     h.save('const = ;\n');
-    await assert.rejects(h.settle());
-    const invalid = await h.read();
-    assert.deepEqual(
-      [invalid.validity, invalid.hostFailure],
-      ['invalid', null],
-    );
+    await assert.rejects(h.settle(), syntaxError);
+    await h.during(null, isInvalid);
   },
 );
 
@@ -259,12 +314,7 @@ for (const [name, statement] of [
         others.length === 0 && at.file === 'semantic/page.js' && at.line === 4
       );
     });
-    const { identities } = await h.call('session.status', {});
-    const { result } = await h.call(
-      'check',
-      { rev: identities.revision },
-      'constraint-violation',
-    );
+    const result = await h.checked();
     const [{ source: at }] = result.document.diagnostics;
     assert.deepEqual([at.file, at.line], ['semantic/page.js', 4]);
     assert.equal((await h.read()).generationId, h.first.generationId);
