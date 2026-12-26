@@ -6,22 +6,22 @@
  */
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleanCheckoutIdentity } from './checkout-identity.mjs';
 import packedSurface from './packed-surface.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
-const INVENTORY = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
-const PACKAGE_NAMES = [
+export const INVENTORY = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
+export const PACKAGE_NAMES = [
   '@pandamstyle/core',
   '@pandamstyle/compiler',
   '@pandamstyle/vite',
 ];
 const VITE = '@pandamstyle/vite';
-const EXPECTED_PASSES = ['HOST-vite-client-css', 'HOST-vite-overlay'];
+export const EXPECTED_PASSES = ['HOST-vite-client-css', 'HOST-vite-overlay'];
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 export function checkPackedSurfaceReport(
@@ -155,23 +155,23 @@ export function checkPackedSurfaceReport(
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   assert.equal(
     process.argv.length,
     3,
     'usage: packed-surface-conformance.mjs <report.json>',
   );
-  const git = (...args) =>
-    execFileSync('git', args, { cwd: REPO, encoding: 'utf8' }).trim();
-  assert.equal(
-    git('status', '--porcelain'),
-    '',
+  const { commit, tree } = cleanCheckoutIdentity(
+    REPO,
     'validator requires a clean checkout',
   );
   const reportBytes = readFileSync(process.argv[2]);
   const result = checkPackedSurfaceReport(JSON.parse(reportBytes), {
-    commit: git('rev-parse', 'HEAD'),
-    tree: git('rev-parse', 'HEAD^{tree}'),
+    commit,
+    tree,
     inventoryBytes: readFileSync(join(REPO, INVENTORY)),
   });
   process.stdout.write(
