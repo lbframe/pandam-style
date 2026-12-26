@@ -570,6 +570,11 @@ function verifyContext(input, reply) {
     Buffer.byteLength(inspection.canonicalJson(page.records)) - 2,
   );
   assert.ok(summary.budget.bytes.used <= input.budget.bytes);
+  assert.equal(summary.violations.state, 'listed');
+  assert.equal(summary.violations.errors, 0);
+  assert.equal(summary.violations.inScope, 0);
+  assert.equal(summary.cursor === null, reply.page.truncated);
+  assert.deepEqual(summary.delta, { state: 'not-requested' });
 }
 
 async function verifyUsageEntity(call, input, reply) {

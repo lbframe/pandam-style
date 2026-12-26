@@ -43,6 +43,7 @@ export const RECORD_LISTS = Object.freeze([
   'matches',
   'usages',
   'context',
+  'context-changes',
   'usage-sites',
   'shared-definition-impact',
   'css-capabilities',
@@ -217,6 +218,7 @@ export const EXTENSION_UNRESOLVED = obj({
 });
 
 export const CONTEXT_SECTIONS = Object.freeze([
+  'violation',
   'contract',
   'capability',
   'import',
@@ -226,6 +228,8 @@ export const CONTEXT_SECTIONS = Object.freeze([
   'convention',
 ]);
 export const CONTEXT_VIAS = Object.freeze([
+  'diagnostic-input',
+  'scope',
   'entity-input',
   'parent',
   'always',
@@ -234,6 +238,18 @@ export const CONTEXT_VIAS = Object.freeze([
   'objective',
   'of-selected',
   'neighbours',
+]);
+/** What a delta says of an item, and what kind of change caused it. */
+export const CONTEXT_CHANGES = Object.freeze([
+  'added',
+  'updated',
+  'invalidated',
+  'removed',
+]);
+export const CONTEXT_EFFECTS = Object.freeze([
+  'references',
+  'metadata',
+  'behaviour',
 ]);
 export const CONTEXT_LEVELS = Object.freeze([
   'summary',
@@ -331,6 +347,22 @@ export const QUERY_SUMMARY = obj({
   ),
 });
 
+const CONTEXT_ITEM = {
+  section: enumOf(CONTEXT_SECTIONS),
+  subject: oneOf(
+    obj({ diagnostic: int(0) }),
+    obj({ entity: int(0) }),
+    obj({ step: int(0) }),
+    obj({ entity: int(0), example: int(0) }),
+    obj({ file: int(0) }),
+    obj({ file: int(0), entity: int(0) }),
+  ),
+  selection: obj({
+    class: enumOf(['essential', 'supporting']),
+    via: enumOf(CONTEXT_VIAS),
+  }),
+};
+
 export const RECORD_ADDRESS = oneOf(
   obj({ kind: constant('diagnostic'), index: int(0) }),
   obj({
@@ -350,21 +382,20 @@ export const RECORD_ADDRESS = oneOf(
     'kind',
     'index',
   ]),
-  obj({
-    kind: constant('context-item'),
-    section: enumOf(CONTEXT_SECTIONS),
-    subject: oneOf(
-      obj({ entity: int(0) }),
-      obj({ step: int(0) }),
-      obj({ entity: int(0), example: int(0) }),
-      obj({ file: int(0) }),
-      obj({ file: int(0), entity: int(0) }),
-    ),
-    selection: obj({
-      class: enumOf(['essential', 'supporting']),
-      via: enumOf(CONTEXT_VIAS),
-    }),
-  }),
+  obj({ kind: constant('context-item'), ...CONTEXT_ITEM }),
+  // One change of a delta. `base` is absent from an added item. A removal
+  // holds no item, so it always fits a page and needs no address.
+  obj(
+    {
+      kind: constant('context-change'),
+      change: enumOf(CONTEXT_CHANGES.filter((change) => change !== 'removed')),
+      effect: enumOf(CONTEXT_EFFECTS),
+      index: int(0),
+      base: int(0),
+      ...CONTEXT_ITEM,
+    },
+    ['kind', 'change', 'effect', 'index', ...Object.keys(CONTEXT_ITEM)],
+  ),
 );
 
 export const IMPACT_SCOPE = enumOf([
