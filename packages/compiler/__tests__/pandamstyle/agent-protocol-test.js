@@ -1018,6 +1018,8 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
           domain: { kind: 'category-index', index: 0 },
         },
         'diagnostics.affected': { rev },
+        // A valid revision has nothing to repair, and the answer says so.
+        'repair.propose': { rev, diagnostics: [] },
         'diagnostics.compare': { rev, baseline: { origin: rev, entries: [] } },
         'extend.request': {
           rev,
@@ -1051,7 +1053,9 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
             entry.status === 'planned' ||
             compiler.WORKSPACE_OPERATIONS.includes(entry.name)
               ? 'unsupported-capability'
-              : 'success',
+              : entry.name === 'repair.propose'
+                ? 'constraint-violation'
+                : 'success',
           ]);
           if (entry.name === 'query' || entry.name === 'query.usages')
             expect(response.result.page.total).toBeGreaterThan(0);

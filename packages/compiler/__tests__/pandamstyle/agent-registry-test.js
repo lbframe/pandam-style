@@ -60,6 +60,7 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
       'context',
       'check',
       'repair.propose',
+      'repair.simulate',
       'repair.apply',
       'extend.request',
       'extend.propose',
