@@ -705,8 +705,8 @@ write, the next development server puts back a file that lost its name, records
 what each path holds, and logs one JSON line with `pandamstyle: 'agent-repair'`.
 It puts the definition back before it loads it. When another text took the name
 before that start, the file is kept in the same directory as `kept-<id>`: compare
-the two, then delete it. It completes and undoes nothing. The same `proposalId` then answers with that
-state, from any later session.
+the two, then delete it. It completes and undoes nothing. The same `proposalId`
+then answers with that state, from any later session.
 
 A journal that cannot be read, or that was written for another project
 directory, blocks `repair.apply` with `journal-invalid`. To free it, stop the
