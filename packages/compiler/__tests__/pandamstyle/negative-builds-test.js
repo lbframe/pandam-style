@@ -285,13 +285,14 @@ describe('PMS_FORBIDDEN_VALUE diagnostic content', () => {
   });
 
   test('lists only admissible public candidates', () => {
-    expect(diag.candidates.map((candidate) => candidate.tokenId)).toEqual(
+    const listed = diag.expected.domain.entries.map(({ value }) => value);
+    expect(listed).toEqual(
       expect.arrayContaining(['spacing.md', 'spacing.lg']),
     );
-    // No private primitive may be offered as a candidate.
-    expect(diag.candidates.map((candidate) => candidate.tokenId)).not.toContain(
-      'colors.blue.500',
-    );
+    // No private primitive may be offered, and nothing checked the listed
+    // tokens at the site, so none is a validated candidate.
+    expect(listed).not.toContain('colors.blue.500');
+    expect(diag.candidates).toEqual([]);
   });
 
   test('keeps autofix null: 17px is not a proven visual equivalent of 16px', () => {

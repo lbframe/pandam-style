@@ -271,6 +271,9 @@ export * as bridgeDescriptor from '../../packages/compiler/src/agent/bridge/desc
 export * as bridgeRuntimeDir from '../../packages/compiler/src/agent/bridge/runtime-dir.js';
 export * as bridgeHandshake from '../../packages/compiler/src/agent/bridge/handshake.js';
 export { WORKSPACE_OPERATIONS } from '../../packages/compiler/src/agent/registry.js';
+// AG-06.1: the contract table and the projection of one diagnostic.
+export { diagnosticContractKeys } from '../../packages/compiler/src/protocol/diagnostic-contracts.js';
+export { protocolDiagnostic } from '../../packages/compiler/src/protocol/diagnostics-result-v1.js';
 export {
   AgentCodes,
   canonicalJson,

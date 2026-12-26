@@ -253,7 +253,11 @@ export function provenanceOf(nodePath, ctx, seen = new Set()) {
         return {
           ...UNKNOWN('recipe slots require a static named access'),
           code: Codes.NON_STATIC_VALUE,
-          context: { recipeId: base.recipe, admitted: base.slots },
+          context: {
+            problem: 'dynamic-slot',
+            recipeId: base.recipe,
+            admitted: base.slots,
+          },
         };
       if (!base.slots.includes(prop))
         return {

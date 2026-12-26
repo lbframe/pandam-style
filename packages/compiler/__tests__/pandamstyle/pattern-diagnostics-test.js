@@ -513,7 +513,7 @@ test('unsupported responsive CSS cannot produce a valid choice under declared ta
   );
 });
 
-test('dynamic parameter values and names stay evaluation failures', async () => {
+test('dynamic parameter values and names stay ambiguous evaluation failures', async () => {
   await withPage(
     'export function first(count) { return patterns.grid({columns: count}); }\n' +
       'export function second(name) { return patterns[name]({}); }',
@@ -523,7 +523,21 @@ test('dynamic parameter values and names stay evaluation failures', async () => 
         'PMS_NON_STATIC_VALUE',
         'PMS_NON_STATIC_VALUE',
       ]);
-      expect(records.every(({ fixes }) => fixes == null)).toBe(true);
+      expect(records.map(({ cause }) => cause.reason)).toEqual([
+        'unsupported-expression',
+        'dynamic-name',
+      ]);
+      for (const record of records) {
+        expect(record).toMatchObject({
+          cause: {
+            class: null,
+            confidence: 'ambiguous',
+            alternatives: ['composition', 'compiler-capability'],
+          },
+          fixes: [{ kind: 'make-static', applicability: 'placeholder' }],
+          candidates: [],
+        });
+      }
     },
   );
 });

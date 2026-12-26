@@ -506,7 +506,7 @@ describe('public check after failed bootstrap', () => {
                 kind: 'edit-design-system-definition',
                 applicability: 'not-applicable',
                 target: { entity: { theme: 'dark' }, field: 'tokens' },
-                prerequisites: [],
+                prerequisites: ['role:design-system'],
                 unavailable: 'requires-design-system-role',
               },
             ],

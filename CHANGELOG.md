@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Compiler (AG-06.1, #22): every code of `Codes` has a machine contract:
+  `cause`, `fixes`, `next` and `identity`. In v1 records a refused value that
+  needs a token now lists the tokens in `expected.domain` and has no
+  `candidates`, as an unknown token already had. `repair.kind` changes to
+  `make-static` or `use-static-arguments` for `PMS_NON_STATIC_VALUE`, to
+  `rename-property` or `unknown` for an unsupported property, to
+  `remove-authority-key` or `remove-the-import` for `PMS_ROLE_VIOLATION`, to
+  `pass-compiled-reference` and `keep-inside-helpers` for unverified provenance.
+  `PMS_NON_STATIC_VALUE` gains a closed `context.problem`. No verdict changes.
+- Compiler (AG-06.1, #22): diagnostics of the definition and of the target
+  configuration have an identity, and `diagnostics.compare` accepts the scopes
+  `definition` and `configuration` and the anchor `entity`.
 - Compiler (AG-05.1, #20): `context` version 5 accepts `diagnostics` in a task
   and returns a `violation` section and `summary.violations`. A violation that
   does not fit a page is stated by the split outcome, never dropped.
