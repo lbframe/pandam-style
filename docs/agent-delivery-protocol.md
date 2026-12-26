@@ -15,25 +15,26 @@ class, and the absence of a severity and exit contract.
 ## Implementation
 
 1. **No scope added during fix rounds.** A tool, checker or capability that is
-   not required by the issue's acceptance criteria becomes a follow-up issue.
-   It is never added as part of a fix.
+   not required by the issue's acceptance criteria becomes a follow-up issue. It
+   is never added as part of a fix.
 2. **Design note before implementation** when the task has a privacy, security
    or adversarial-oracle surface. The note covers the threat model, the
-   invariants that hold by construction and exactly what is published. It gets
-   a short review before code is written. A brief never prescribes a concrete
+   invariants that hold by construction and exactly what is published. It gets a
+   short review before code is written. A brief never prescribes a concrete
    mechanism without checking it against that threat model.
 3. **Execute, don't infer.** No expectation, baseline or claimed diagnostic is
    committed unless it was observed by running it. A claim made only by reading
    source must be labeled unverified.
 
-   This rule never requires decrypting a sealed dataset, such as the AG
-   held-out set. For sealed data, observation goes through digests, manifests
-   and checks that need no passphrase. Decryption stays limited to the uses
-   listed in that dataset's access policy.
-4. **Self-review before handoff.** For each acceptance criterion and
-   invariant, the implementer enumerates the failure classes that could make
-   the delivery wrong. Each class is covered by class-level tests or mutations,
-   not only by the reproduction that revealed it.
+   This rule never requires decrypting a sealed dataset, such as the AG held-out
+   set. For sealed data, observation goes through digests, manifests and checks
+   that need no passphrase. Decryption stays limited to the uses listed in that
+   dataset's access policy.
+
+4. **Self-review before handoff.** For each acceptance criterion and invariant,
+   the implementer enumerates the failure classes that could make the delivery
+   wrong. Each class is covered by class-level tests or mutations, not only by
+   the reproduction that revealed it.
 
 ## Review
 
@@ -46,24 +47,25 @@ class, and the absence of a severity and exit contract.
    - `block` needs all three: the defect is demonstrated, this change introduces
      it, and the product is 5 or more.
    - Below 5 the finding is an issue, and the code stays as it is.
-   - A severity of 8 or more (privacy, security, data loss, money, production) is
-     always corrected, even when it is rare. It blocks when this change introduces
-     it. Otherwise it gets its own issue and its own fix.
+   - A severity of 8 or more (privacy, security, data loss, money, production)
+     always reaches 5, even when it is rare. When this change did not introduce
+     the defect, it gets its own issue and its own fix, and that fix is always
+     made.
    - Neither the reviewer nor the author works on rare or future cases that
      nobody asked about.
    - For a blocking finding, the reviewer names its class and lists the other
      instances found.
 6. **Round limit.** At most two reviews.
    - The first review is full.
-   - The second one answers "fixed" or "not fixed" for each blocking finding, and
-     says what the fixes broke. Any other new observation becomes an issue and
-     never blocks.
+   - The second one answers "fixed" or "not fixed" for each blocking finding,
+     and says what the fixes broke. Any other new observation becomes an issue
+     and never blocks.
    - There is no third review, and another reviewer or model does not reset the
      count. A finding that is still not fixed is corrected by the author and
      checked by the orchestrator, or the pull request is parked with the reason.
-   - A blocking finding that stays uncorrected can be accepted as a residual risk
-     only by the user, or by an orchestrator the user has explicitly delegated
-     that decision to.
+   - A blocking finding that stays uncorrected can be accepted as a residual
+     risk only by the user, or by an orchestrator the user has explicitly
+     delegated that decision to.
 7. **Fixes close the class.** A fix is accepted when it closes the class of
    failure, with class-level tests, not only the reproduction. An instance whose
    own product is below 5 does not extend the fix.
@@ -74,17 +76,17 @@ class, and the absence of a severity and exit contract.
 
 ## Publication
 
-9. **Local leak scan before the first push.** Any branch containing data
-   derived from a private or sealed source is scanned locally before its first
-   push. Pushing a branch to this public repository publishes its commits;
-   deleting the branch afterwards does not make them unreachable by SHA.
-   Existing guards include the CE-00.2 publication gate
-   (`tools/coverage/publication.mjs`) and the AG held-out guard
+9. **Local leak scan before the first push.** Any branch containing data derived
+   from a private or sealed source is scanned locally before its first push.
+   Pushing a branch to this public repository publishes its commits; deleting
+   the branch afterwards does not make them unreachable by SHA. Existing guards
+   include the CE-00.2 publication gate (`tools/coverage/publication.mjs`) and
+   the AG held-out guard
    (`node benchmarks/agentic/bin/pms-agentic.mjs heldout guard`).
 
 ## Reviewer briefs
 
-When briefing reviewers on adversarial oracles or checks, describe the review
-in terms of scoring correctness: false acceptances and false rejections.
-Avoid sandbox-escape wording, which has triggered provider safety filters on
-otherwise legitimate review tasks.
+When briefing reviewers on adversarial oracles or checks, describe the review in
+terms of scoring correctness: false acceptances and false rejections. Avoid
+sandbox-escape wording, which has triggered provider safety filters on otherwise
+legitimate review tasks.

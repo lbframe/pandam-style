@@ -3165,25 +3165,25 @@ reviewedOverrides:
 normativeCoverage:
   - path: docs/agent-delivery-protocol.md
     section: implementation
-    sha256: ab51a3bfeeb216ae9c88a1f8b03c38d1b88c195377ff3c1ec64d62d612e1b401
+    sha256: 1749f71dc17a705ce28e02cae1ce16ebea66391251964f232e98fe8a7ad9d8d8
     disposition: no-implementation-obligation
     reason: "Contribution process for delegated implementation work (scope, design notes, executed evidence, self-review); it places no obligation on a product component."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: publication
-    sha256: 2c815d69c6925949dc30765b70d138665025787f5b1fc10ef1676fbe11bee12c
+    sha256: d51c186ee4f23da155d9016d0a9bec46ecfb9155e37155614083a4e02e6b1080
     disposition: no-implementation-obligation
     reason: "Contribution process requiring a local leak scan before pushing private- or sealed-derived data; existing guards are cited as examples, not new product guarantees."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: review
-    sha256: 8f8b95dad4148d657f7107e091b5f5f8ab88ae06211efe00a7382f548c0b593c
+    sha256: d00553c9095ef74041369c97b014cd2c0f36e87d4cd71ebff696195172c22937
     disposition: no-implementation-obligation
     reason: "Contribution process for independent review severity, round limits and residual-risk authority; it places no obligation on a product component."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: reviewer-briefs
-    sha256: 328164ea0be9f5301d38f72b48a5823303d9ae52758fd05586d75194076a47f2
+    sha256: 8f49098cb9c05170a98d57d227b83a7ec501d48094bdeea79c71471153990050
     disposition: no-implementation-obligation
     reason: "Wording guidance for reviewer briefs; it places no obligation on a product component."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
