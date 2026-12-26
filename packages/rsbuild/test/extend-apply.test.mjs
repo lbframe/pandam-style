@@ -45,6 +45,9 @@ async function open(t, { grants = EXTENSION_GRANTS, mode, ...rest } = {}) {
 const published = ({ root }) =>
   fs.readFile(path.join(root, '.pandamstyle/styles.css'), 'utf8');
 
+// The definition alone publishes the value. A page that uses it has a rule too.
+const usesFailure = /(--[\w-]+):(?:#ff0000|red)[;}][^]*\{color:var\(\1\)\}/;
+
 test(
   'one agent asks for a token, another one extends the definition, the first one uses it',
   linux,
@@ -86,14 +89,23 @@ test(
     const read = await readExtension(consumer, asked.requestDigest);
     assert.deepEqual(read.revision, result.revision);
     await fs.writeFile(fixture.sourceFile, extensionSource('failure'));
-    await waitFor(
-      async () => /#ff0000|red/.test(await published(fixture)),
-      'the page with the new token',
-    );
-    const checked = await consumer('check', {
-      rev: (await consumer('session.status')).identities.revision,
-    });
+    // A save can give more than one revision. A check that comes too late for
+    // its revision asks for a refresh, so it starts again from the status.
+    const checked = await waitFor(async () => {
+      const { identities, result: status } = await consumer('session.status');
+      const { revision: rev } = identities;
+      if (
+        status.publishedRevision?.revisionId !== rev.revisionId ||
+        !usesFailure.test(await published(fixture))
+      )
+        return false;
+      const response = await consumer('check', { rev });
+      return response.outcome !== 'stale-revision' && response;
+    }, 'a check of the page with the new token');
     assert.equal(checked.outcome, 'success', JSON.stringify(checked));
+    assert.ok(
+      checked.identities.revision.revisionId > result.revision.revisionId,
+    );
 
     const again = await author('extend.apply', input);
     assert.deepEqual(receiptOf(again), receiptOf(applied));

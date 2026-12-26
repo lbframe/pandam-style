@@ -1858,9 +1858,9 @@ reviewedOverrides:
       - path: packages/rsbuild/test/owner-kill.test.mjs
         sha256: c136476dad11c8dd22b569340ae8e4804a711b8cad50ff19c42f7fd3d00e94b3
       - path: packages/rsbuild/test/repair-apply.test.mjs
-        sha256: 2f4a8049bc257857293e9d2d016aba50f04143111a59e4cdc876f54e80d16a06
+        sha256: 5d37e6959ad0a52a19486cde4b0e70d8113c96773a5d7076146d26a213525b6a
       - path: packages/rsbuild/test/extend-apply.test.mjs
-        sha256: 2e1c743e6c6a2bf295455a9230eec6d6ed533c1a1d5662bd87d0d87985bb7f04
+        sha256: 1759ea530cb547ec9d31be01bb429f767cbacadd82c10a307448d8ceb1f16de4
   - fact: requirement-satisfaction
     subject: component:pandamstyle/rsbuild
     key: requirement.adr0010-consequences-and-acceptance-evidence
@@ -1873,7 +1873,7 @@ reviewedOverrides:
       - path: packages/rsbuild/types/index.d.ts
         sha256: 0681b454b85d075537ff188c876c4671cb68b448ebba39d69caebd3f2bc8e4ee
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
+        sha256: de1c03665aad9f7af857d22dd69bb4a4f1e69e620b558d28b71b8c683f883f20
       - path: packages/rsbuild/test/owner-dev-child.mjs
         sha256: 6c8e23c948b553869971776292271ed3d12805b2bbf72b6a809a4e2cad1dd416
       - path: packages/rsbuild/test/owner-build.test.mjs
@@ -1892,7 +1892,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, Rspack startup and shutdown, output lease ownership or the process fixture changes."
     evidence:
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
+        sha256: de1c03665aad9f7af857d22dd69bb4a4f1e69e620b558d28b71b8c683f883f20
       - path: packages/rsbuild/test/owner-build.test.mjs
         sha256: 7d48e81177e23daca402ef32a2dee4c4b66dbd173206b103e237f8d0f18ef548
       - path: packages/rsbuild/test/owner-fixture.mjs
@@ -1907,7 +1907,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 264aac3687b56adbe06a252fa553eaf5f0e587520a68b93974817dedd011bce5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
+        sha256: de1c03665aad9f7af857d22dd69bb4a4f1e69e620b558d28b71b8c683f883f20
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: 67eae2755d7ac6147b1a601e51c92676dbc092081db65f3c3b40a65a88dfc9b8
   - fact: requirement-satisfaction
@@ -1920,7 +1920,7 @@ reviewedOverrides:
       - path: packages/rsbuild/src/index.js
         sha256: 264aac3687b56adbe06a252fa553eaf5f0e587520a68b93974817dedd011bce5
       - path: packages/rsbuild/test/owner-dev.test.mjs
-        sha256: 90f1f0001fa69f16316b919bd0443dc957b50b36f7b49e092a882a754c4ccc42
+        sha256: de1c03665aad9f7af857d22dd69bb4a4f1e69e620b558d28b71b8c683f883f20
       - path: packages/rsbuild/test/owner-fixture.mjs
         sha256: 67eae2755d7ac6147b1a601e51c92676dbc092081db65f3c3b40a65a88dfc9b8
   - fact: requirement-satisfaction
@@ -2958,7 +2958,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/vite/test/declared-checks.test.mjs
-        sha256: a921583e358b36c8a6f6a5da16bc84fefdef356a8fd89739acc7789a50620160
+        sha256: f55ef035e3a6e0347ce3fae25f56ca47528aa55543493d44c4e0f48946254dd8
       - path: packages/vite/src/index.js
         sha256: 2d3c44adc2c902c8bff31432ed7d94d9fc2eebfd3a6df741790c4587d5f7ed0a
       - path: packages/vite/types/index.d.ts
@@ -2966,9 +2966,9 @@ reviewedOverrides:
       - path: packages/vite/test/owner-kill.test.mjs
         sha256: 5584ef3332dc2c4c2396204711f91e210ef2ea27f829b71eda86105f6ae082e9
       - path: packages/vite/test/repair-apply.test.mjs
-        sha256: 0b7608a50c37fe4daf3adbd831005e86e639dca7dc0451b0a0cc959ba086677b
+        sha256: 46c5665a470b6b77bbb331404ec023d4b28fdf3e7d5e2b8ef230bf657c4c70b3
       - path: packages/vite/test/extend-apply.test.mjs
-        sha256: 4abc9f19e90fbf9e8f5f8b927ab646eb912973d7476e207873d57276df4aeff6
+        sha256: c78fd55e05cdc7710c1335d8d3db393275d4d5870be8554cbf2c57659b891953
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -2981,7 +2981,7 @@ reviewedOverrides:
       - path: packages/vite/types/index.d.ts
         sha256: fd37cc7a20765c7c23a8c2b9e01114af1293668d208254dc4075da76a39ab24e
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 7a756f59927c1cc85449f2c21fd6d79436debcbfec92f6bf96d66ae181c6d1fd
+        sha256: 08782469e0137934d348edca682d94aa4cdb8a1310cadcd963072677c40ee587
       - path: packages/vite/test/owner-dev-child.mjs
         sha256: e8b94368a9041fa0ef936dc6ff643ae5ffb69db6f6f0b8c2ba7f98c81953eedf
       - path: packages/vite/test/owner-build-child.mjs
@@ -2994,7 +2994,7 @@ reviewedOverrides:
     reviewWhen: "When definition loading, output lease ownership, build or dev rollback or the process fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 7a756f59927c1cc85449f2c21fd6d79436debcbfec92f6bf96d66ae181c6d1fd
+        sha256: 08782469e0137934d348edca682d94aa4cdb8a1310cadcd963072677c40ee587
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -3003,7 +3003,7 @@ reviewedOverrides:
     reviewWhen: "When the Q6 CLI fixture teardown or child process handling changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 7a756f59927c1cc85449f2c21fd6d79436debcbfec92f6bf96d66ae181c6d1fd
+        sha256: 08782469e0137934d348edca682d94aa4cdb8a1310cadcd963072677c40ee587
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-vite-owner-bridge
@@ -3014,7 +3014,7 @@ reviewedOverrides:
       - path: packages/vite/src/index.js
         sha256: 2d3c44adc2c902c8bff31432ed7d94d9fc2eebfd3a6df741790c4587d5f7ed0a
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 7a756f59927c1cc85449f2c21fd6d79436debcbfec92f6bf96d66ae181c6d1fd
+        sha256: 08782469e0137934d348edca682d94aa4cdb8a1310cadcd963072677c40ee587
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-dev-owner-watcher-traces
@@ -3023,7 +3023,7 @@ reviewedOverrides:
     reviewWhen: "When the dev watcher, bridge lifecycle or trace fixture changes."
     evidence:
       - path: packages/vite/test/agent-owner.test.mjs
-        sha256: 7a756f59927c1cc85449f2c21fd6d79436debcbfec92f6bf96d66ae181c6d1fd
+        sha256: 08782469e0137934d348edca682d94aa4cdb8a1310cadcd963072677c40ee587
   - fact: requirement-satisfaction
     subject: component:pandamstyle/next
     key: requirement.compiler-api-host-option-types

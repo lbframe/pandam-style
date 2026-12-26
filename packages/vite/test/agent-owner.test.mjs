@@ -2178,7 +2178,8 @@ for (const [name, statement] of [
       const before = (await f.request('session.status', {})).result;
       const line = source.split('\n').length + 1;
       await watcherReady();
-      await fs.writeFile(f.file, `${source}\n${statement}\n`);
+      // At once: the host, in this process, never reads half of a page.
+      fsSync.writeFileSync(f.file, `${source}\n${statement}\n`);
       const { identities, result } = await until(async () => {
         const response = await f.request('session.status', {});
         return response.result.validity === 'invalid' && response;
