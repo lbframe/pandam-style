@@ -30,6 +30,9 @@ const {
   openWorkspace,
   startChildOwner,
 } = require('./agent-bridge-support');
+const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
 const { openProject, readTree } = require('./session-helpers');
 
 jest.setTimeout(240000);
@@ -50,9 +53,7 @@ function canonicalOutDir(fixture) {
 }
 
 const candidateProcessTest =
-  process.platform === 'linux' && process.version === 'v22.22.0'
-    ? test
-    : test.skip;
+  process.platform === 'linux' && hasLoaderHooks() ? test : test.skip;
 
 candidateProcessTest.each(['SIGTERM', 'SIGKILL'])(
   '%s stops a live candidate check and releases its process resources',

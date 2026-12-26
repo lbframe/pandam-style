@@ -22,13 +22,13 @@ import {
 } from '../../targets/resolve.js';
 import { digestCandidateBase, prepareCandidateChanges } from './base.js';
 import { authorsDesignSystem } from './definition-source.js';
-import { COMPILER_GRAPH_NODE } from './compiler-graph.js';
 import {
   CandidateInputError,
   decodeCandidateData,
   digestCandidateData,
   hashCandidateBytes,
 } from './identity.js';
+import { hasLoaderHooks } from './loader-proof.js';
 import { verifyCandidateEvidence } from './read-set.js';
 
 const worker = fileURLToPath(
@@ -178,8 +178,7 @@ export function createCandidateManager(jobs, limits) {
 
   function startCreate(base, changes, scope) {
     if (closed || scope.revoked()) reject('session-closed');
-    if (process.version !== COMPILER_GRAPH_NODE)
-      reject('loader-hooks-unavailable');
+    if (!hasLoaderHooks()) reject('loader-hooks-unavailable');
     if (table.size + reservations.size >= limits.capacity)
       reject('candidate-capacity');
     const prepared = prepareCandidateChanges(base, changes);

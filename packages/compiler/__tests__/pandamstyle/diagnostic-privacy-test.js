@@ -18,6 +18,9 @@ const {
   openAgentProject,
   request,
 } = require('./agent-helpers');
+const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
 const { openProject } = require('./session-helpers');
 const { evaluateDefinitionText } = require('./pms-helpers');
 const { auditDirOf, hashTree, sha256 } = require('./agent-audit-support');
@@ -203,8 +206,7 @@ test('publication retains its attestation while the consultation omits artifact 
   }
 });
 
-// Candidate workers replay the compiler graph of one qualified runtime.
-const candidateTest = process.version === 'v22.22.0' ? test : test.skip;
+const candidateTest = hasLoaderHooks() ? test : test.skip;
 
 async function simulate(tokenValue, input) {
   const session = sharedFixture.openPublicSession({

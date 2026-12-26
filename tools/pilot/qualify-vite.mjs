@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { createServer as createNetServer } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createRequire } from 'node:module';
@@ -205,81 +206,126 @@ async function runHostBridgeLoaderBuild(filename, bridgeSource) {
   };
 }
 
-function nextRevision(events, fromIndex, timeoutMs = 15000) {
-  return new Promise((resolve, reject) => {
-    const started = Date.now();
-    const poll = () => {
-      const found = events
-        .slice(fromIndex)
-        .find(
-          (event) =>
-            event.type === 'custom' && event.event === 'pandamstyle:revision',
-        );
-      if (found != null) return resolve(found.data);
-      if (Date.now() - started > timeoutMs) {
-        return reject(
-          new Error('timed out waiting for a Project Service revision event'),
-        );
-      }
-      setTimeout(poll, 20);
-    };
-    poll();
-  });
+// The agent client of the installed compiler, attached to a development server.
+async function connectOwner(root) {
+  const { createWorkspaceBinding } = await import(
+    pathToFileURL(
+      path.join(
+        appRoot,
+        'node_modules/@pandamstyle/compiler/lib/agent-client.mjs',
+      ),
+    ).href
+  );
+  const workspace = createWorkspaceBinding({ projectDir: root });
+  const capability = workspace.mintCapability({ grants: ['consult'] });
+  const dispatch = (operation, input) =>
+    workspace.dispatch(
+      { protocolVersion: 1, operation, input },
+      { capability },
+    );
+  const attached = await dispatch('session.attach', { protocolVersions: [1] });
+  assert.equal(attached.outcome, 'success', JSON.stringify(attached));
+  return {
+    dispatch,
+    dispose: () => workspace.dispose(),
+    async status() {
+      const { outcome, identities, result } = await dispatch(
+        'session.status',
+        {},
+      );
+      assert.equal(outcome, 'success', JSON.stringify(identities));
+      return {
+        revision: identities.revision,
+        validity: result.validity,
+        generationId: result.generationId,
+      };
+    },
+    async check(rev) {
+      const checked = await dispatch('check', { rev });
+      // A newer revision came in between.
+      if (checked.failure?.reason === 'revision-mismatch') return null;
+      assert.ok(checked.result?.document, JSON.stringify(checked.failure));
+      return checked.result.document;
+    },
+  };
 }
 
-function nextDiagnostic(events, fromIndex, timeoutMs = 15000) {
-  return new Promise((resolve, reject) => {
-    const started = Date.now();
-    const poll = () => {
-      const found = events
-        .slice(fromIndex)
-        .find(
-          (event) =>
-            event.type === 'custom' &&
-            event.event === 'pandamstyle:diagnostics' &&
-            event.data?.ok === false,
-        );
-      if (found != null) return resolve(found.data);
-      if (Date.now() - started > timeoutMs) {
-        return reject(
-          new Error('timed out waiting for structured PandamStyle diagnostics'),
-        );
-      }
-      setTimeout(poll, 20);
-    };
-    poll();
-  });
+// The revision, the generation and the page messages before a change.
+async function mark(owner, events) {
+  return { ...(await owner.status()), cursor: events.length };
 }
 
-function nextTransform(events, fromIndex, file, timeoutMs = 15000) {
-  const sequence = (globalThis.__PMS_VITE_TRANSFORM_WAITS__ ?? 0) + 1;
-  globalThis.__PMS_VITE_TRANSFORM_WAITS__ = sequence;
-  if (process.env.PMS_VITE_QUALIFY_VERBOSE === '1') {
-    console.log(`waiting for transform #${sequence}: ${file}`);
+// The settled revision after `before`: still the current one after the page got
+// its messages, and invalid, or valid with its CSS update received by the page.
+// The owner states the revision, its validity and the generation; the page
+// messages state how the change was delivered.
+async function nextRevision(owner, events, before, timeoutMs = 15000) {
+  const started = Date.now();
+  let after;
+  let document = null;
+  while (document == null) {
+    if (Date.now() - started > timeoutMs)
+      throw new Error('timed out waiting for a Project Service revision');
+    after = await owner.status();
+    const { revision, validity } = after;
+    const settled =
+      revision.revisionId > before.revision.revisionId &&
+      (validity === 'invalid' ||
+        (validity === 'valid' &&
+          cssRevisions(events).some(
+            (styled) =>
+              styled.sessionId === revision.sessionId &&
+              styled.revisionId === revision.revisionId,
+          )));
+    if (settled) {
+      await waitForSettledMessages();
+      document = await owner.check(revision);
+    } else await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  return new Promise((resolve, reject) => {
-    const started = Date.now();
-    const poll = () => {
-      const found = events
-        .slice(fromIndex)
-        .find(
-          (event) =>
-            event.type === 'custom' &&
-            event.event === 'pandamstyle:transform' &&
-            event.data?.file === file,
-        );
-      if (found != null) return resolve(found.data);
-      if (Date.now() - started > timeoutMs) {
-        return reject(
-          new Error(
-            `timed out waiting for transform #${sequence} (${file}); received ${JSON.stringify(events.slice(fromIndex).map((event) => ({ type: event.type, event: event.event, file: event.data?.file })))}`,
-          ),
-        );
-      }
-      setTimeout(poll, 20);
-    };
-    poll();
-  });
+  assert.deepEqual(document.revision, after.revision);
+  assert.equal(document.ok, after.validity === 'valid');
+  return {
+    revisionBefore: before.revision,
+    revisionAfter: after.revision,
+    generationBefore: before.generationId,
+    generationAfter: after.generationId,
+    // Vite names the file of its own reloads. The plugin reload names none.
+    outcome: !document.ok
+      ? 'diagnostic'
+      : events
+            .slice(before.cursor)
+            .some(
+              (event) =>
+                event.type === 'full-reload' &&
+                event.path == null &&
+                event.triggeredBy == null,
+            )
+        ? 'full-reload'
+        : 'hmr',
+    fullFallback: document.incremental.fullFallback,
+    fullFallbackReason: document.incremental.reason,
+    document,
+  };
+}
+
+// The revisions of the CSS updates that the page received, in order.
+function cssRevisions(events) {
+  return events
+    .filter(
+      (event) =>
+        event.type === 'custom' && event.event === 'pandamstyle:css-update',
+    )
+    .map((event) => event.data.revision);
+}
+
+// The compiler revision and source digest that the plugin attached to the
+// module of this transform.
+async function transformed(environment, url) {
+  const module = await environment.moduleGraph.getModuleByUrl(url);
+  const facts = environment.pluginContainer.getModuleInfo(module.id)?.meta
+    ?.pandamstyle;
+  assert.ok(facts?.revision, `Vite holds no compiler artifact for ${url}`);
+  return facts;
 }
 
 async function startDevServer(root = appRoot) {
@@ -466,6 +512,7 @@ function classifyDelivery(events, fromIndex, cssUpdate = null, outcome = null) {
 }
 
 async function mutateAndRecord({
+  owner,
   port,
   events,
   label,
@@ -473,10 +520,10 @@ async function mutateAndRecord({
   checkCss,
   expectedOutcome,
 }) {
-  const cursor = events.length;
+  const before = await mark(owner, events);
+  const { cursor } = before;
   await mutation();
-  const observation = await nextRevision(events, cursor);
-  await waitForSettledMessages();
+  const observation = await nextRevision(owner, events, before);
   const cssUpdate =
     observation.outcome === 'diagnostic'
       ? null
@@ -516,23 +563,7 @@ async function mutateAndRecord({
     try {
       checkCss(css);
     } catch (error) {
-      console.error(
-        JSON.stringify(
-          {
-            label,
-            observation,
-            diagnostics: events
-              .slice(cursor)
-              .filter(
-                (event) =>
-                  event.type === 'custom' &&
-                  event.event === 'pandamstyle:diagnostics',
-              ),
-          },
-          null,
-          2,
-        ),
-      );
+      console.error(JSON.stringify({ label, observation }, null, 2));
       throw error;
     }
   }
@@ -544,19 +575,11 @@ async function mutateAndRecord({
     revisionAfter: observation.revisionAfter,
     generationBefore: observation.generationBefore,
     generationAfter: observation.generationAfter,
-    invalidatedModules: observation.invalidatedModules,
-    mutation: observation.mutation,
     outcome: observation.outcome,
-    counters: observation.counters,
     fullFallback: observation.fullFallback,
     fullFallbackReason: observation.fullFallbackReason,
     cssUpdate: cssUpdate?.data ?? null,
     servedCssRevision: cssResponse.revision,
-    hostQueueWaitMs: observation.hostQueueWaitMs,
-    hostValidationMs: observation.hostValidationMs,
-    projectDiagnosticsMs: observation.projectDiagnosticsMs,
-    hostCompileMs: observation.hostCompileMs,
-    hostCssSettledMs: observation.hostCssSettledMs,
     cssDigest: digest(css),
     delivery,
     hmrMessages: delivery.messages,
@@ -568,20 +591,18 @@ async function runDevQualification() {
   const { server, port, readyMs } = await startDevServer();
   const events = [];
   let socket;
+  let owner;
   let serverClosed = false;
   let initialSessionId = null;
   try {
-    // Observe before the first request: serving index.html pre-transforms its
-    // module graph, App.jsx included, and a transform event sent before the
-    // socket connects is lost (#143).
     socket = await connectHmr(port, events);
-    const clientTransformCursor = events.length;
     const htmlResponse = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(htmlResponse.status, 200);
     const html = await htmlResponse.text();
     assert.match(html, /data-pandamstyle/);
     assert.match(html, /html-proxy/);
     initialSessionId = sessionIdFromHtml(html);
+    owner = await connectOwner(appRoot);
     const htmlProxy = await server.environments.client.transformRequest(
       '/index.html?html-proxy&index=0.js',
     );
@@ -590,30 +611,29 @@ async function runDevQualification() {
       'the Vite HTML proxy omitted the PandamStyle HMR client',
     );
     const transformStarted = performance.now();
-    const transformed =
+    const appModule =
       await server.environments.client.transformRequest('/src/pages/App.jsx');
     const firstTransformMs = performance.now() - transformStarted;
     assert.ok(
-      transformed?.code.includes('__pmsProps'),
+      appModule?.code.includes('__pmsProps'),
       'Vite did not use the compiler-owned module artifact',
     );
     assert.ok(
-      transformed.code.includes('jsx-runtime') ||
-        transformed.code.includes('const _jsx'),
+      appModule.code.includes('jsx-runtime') ||
+        appModule.code.includes('const _jsx'),
       'the downstream React transform did not run after PandamStyle',
     );
-    const clientArtifact = await nextTransform(
-      events,
-      clientTransformCursor,
-      'src/pages/App.jsx',
+    const clientArtifact = await transformed(
+      server.environments.client,
+      '/src/pages/App.jsx',
     );
     report.dev.push({
       label: 'client environment first transform',
       environment: 'client',
       revision: clientArtifact.revision,
       sourceDigest: clientArtifact.sourceDigest,
-      outputDigest: digest(transformed.code),
-      sourceMap: sourceMapEvidence(transformed.map),
+      outputDigest: digest(appModule.code),
+      sourceMap: sourceMapEvidence(appModule.map),
       pluginOrdering: {
         pandamstyleBeforeReact: true,
         evidence:
@@ -629,17 +649,15 @@ async function runDevQualification() {
         await server.environments.client.transformRequest(moduleId);
       assert.ok(moduleResponse?.code, `Vite did not transform ${moduleId}`);
     }
-    const ssrTransformCursor = events.length;
     const ssrTransformed =
       await server.environments.ssr.transformRequest('/src/pages/App.jsx');
     assert.ok(
       ssrTransformed?.code.includes('pandamstyle-style-ref'),
       'the Vite SSR environment did not use the compiler-owned module artifact',
     );
-    const ssrArtifact = await nextTransform(
-      events,
-      ssrTransformCursor,
-      'src/pages/App.jsx',
+    const ssrArtifact = await transformed(
+      server.environments.ssr,
+      '/src/pages/App.jsx',
     );
     report.dev.push({
       label: 'SSR environment transform',
@@ -666,7 +684,7 @@ async function runDevQualification() {
     assert.notEqual(afterGap, oldApp, 'the style edit must change the fixture');
 
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'one-file style edit and existing atom edit',
@@ -685,7 +703,7 @@ async function runDevQualification() {
       'the new atom edit must change the fixture',
     );
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'new atom',
@@ -697,7 +715,7 @@ async function runDevQualification() {
     const beforeImportEdit = await read('src/pages/App.jsx');
     const importCss = await cssAt(port);
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'import edit',
@@ -710,7 +728,7 @@ async function runDevQualification() {
       expectedOutcome: 'hmr',
     });
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'import edit restore',
@@ -725,27 +743,21 @@ async function runDevQualification() {
       "rowGap: token('spacing.lg')",
     );
     assert.notEqual(raceSourceAfter, raceSourceBefore);
-    const raceCursor = events.length;
+    const beforeRace = await mark(owner, events);
+    const { cursor: raceCursor } = beforeRace;
+    const raceUrl = `/src/pages/App.jsx?phase8-race=${Date.now()}`;
     globalThis.__PMS_VITE_DELAY_APP_TRANSFORM_ENTERED__ = false;
     const previousDelay = process.env.PMS_VITE_DELAY_APP_TRANSFORM;
     process.env.PMS_VITE_DELAY_APP_TRANSFORM = '1';
     let pendingTransform;
-    let racedArtifactPromise;
     try {
-      pendingTransform = server.environments.client.transformRequest(
-        `/src/pages/App.jsx?phase8-race=${Date.now()}`,
-      );
-      racedArtifactPromise = nextTransform(
-        events,
-        raceCursor,
-        'src/pages/App.jsx',
-      );
+      pendingTransform = server.environments.client.transformRequest(raceUrl);
       await waitFor(
         () => globalThis.__PMS_VITE_DELAY_APP_TRANSFORM_ENTERED__ === true,
         'the delayed Vite transform hook',
       );
       await write('src/pages/App.jsx', raceSourceAfter);
-      await nextRevision(events, raceCursor);
+      await nextRevision(owner, events, beforeRace);
       await pendingTransform;
     } finally {
       if (previousDelay == null)
@@ -753,7 +765,10 @@ async function runDevQualification() {
       else process.env.PMS_VITE_DELAY_APP_TRANSFORM = previousDelay;
     }
     await waitForSettledMessages();
-    const racedArtifact = await racedArtifactPromise;
+    const racedArtifact = await transformed(
+      server.environments.client,
+      raceUrl,
+    );
     assert.ok(
       racedArtifact?.revision,
       'the Vite transform omitted its revision',
@@ -772,14 +787,11 @@ async function runDevQualification() {
       'the in-flight transform was paired with CSS from another revision',
     );
 
-    const settledTransformCursor = events.length;
-    await server.environments.client.transformRequest(
-      `/src/pages/App.jsx?phase8-race-settled=${Date.now()}`,
-    );
-    const settledTransform = await nextTransform(
-      events,
-      settledTransformCursor,
-      'src/pages/App.jsx',
+    const settledUrl = `/src/pages/App.jsx?phase8-race-settled=${Date.now()}`;
+    await server.environments.client.transformRequest(settledUrl);
+    const settledTransform = await transformed(
+      server.environments.client,
+      settledUrl,
     );
     assert.equal(
       settledTransform.sourceDigest,
@@ -808,13 +820,7 @@ async function runDevQualification() {
       servedCssRevision: racedCss.revision,
       settledSourceDigest: settledTransform.sourceDigest,
       settledCssRevision: settledCss.revision,
-      revisionEvents: events
-        .slice(raceCursor)
-        .filter(
-          (event) =>
-            event.type === 'custom' && event.event === 'pandamstyle:revision',
-        )
-        .map((event) => event.data),
+      cssRevisions: cssRevisions(events.slice(raceCursor)),
       outcome: 'serialized',
       delivery: classifyDelivery(events, raceCursor, null, 'serialized'),
     });
@@ -827,35 +833,28 @@ async function runDevQualification() {
       ),
     );
     assert.ok(burstSources.every((source) => source !== burstBase));
-    const burstCursor = events.length;
+    const beforeBurst = await mark(owner, events);
+    const { cursor: burstCursor } = beforeBurst;
     for (const source of burstSources) {
       await write('src/pages/App.jsx', source);
     }
-    await nextRevision(events, burstCursor);
+    await nextRevision(owner, events, beforeBurst);
     await new Promise((resolve) => setTimeout(resolve, 300));
-    const burstObservations = events
-      .slice(burstCursor)
-      .filter(
-        (event) =>
-          event.type === 'custom' && event.event === 'pandamstyle:revision',
-      )
-      .map((event) => event.data);
-    assert.ok(burstObservations.length > 0);
-    for (let index = 1; index < burstObservations.length; index += 1) {
+    const burstRevisions = cssRevisions(events.slice(burstCursor));
+    assert.ok(burstRevisions.length > 0);
+    for (let index = 1; index < burstRevisions.length; index += 1) {
       assert.ok(
-        burstObservations[index].revisionAfter.revisionId >
-          burstObservations[index - 1].revisionAfter.revisionId,
+        burstRevisions[index].revisionId > burstRevisions[index - 1].revisionId,
         'rapid edits produced non-monotonic Project Service revisions',
       );
     }
-    const burstTransformCursor = events.length;
-    await server.environments.client.transformRequest(
-      `/src/pages/App.jsx?phase8-burst=${Date.now()}`,
-    );
-    const burstTransform = await nextTransform(
-      events,
-      burstTransformCursor,
-      'src/pages/App.jsx',
+    const afterBurst = await owner.status();
+    assert.deepEqual(burstRevisions.at(-1), afterBurst.revision);
+    const burstUrl = `/src/pages/App.jsx?phase8-burst=${Date.now()}`;
+    await server.environments.client.transformRequest(burstUrl);
+    const burstTransform = await transformed(
+      server.environments.client,
+      burstUrl,
     );
     assert.equal(
       burstTransform.sourceDigest,
@@ -874,15 +873,9 @@ async function runDevQualification() {
     assert.match(burstCss.content, /row-gap:var\(--[a-z0-9]+\)/);
     report.dev.push({
       label: 'rapid edit burst',
-      revisions: burstObservations.map((observation) => ({
-        revisionBefore: observation.revisionBefore,
-        revisionAfter: observation.revisionAfter,
-        generationBefore: observation.generationBefore,
-        generationAfter: observation.generationAfter,
-        outcome: observation.outcome,
-        counters: observation.counters,
-        fullFallback: observation.fullFallback,
-      })),
+      revisionBefore: beforeBurst.revision,
+      revisions: burstRevisions,
+      generationAfter: afterBurst.generationId,
       finalSourceDigest: burstTransform.sourceDigest,
       finalCssRevision: burstCss.revision,
       finalCssDigest: digest(burstCss.content),
@@ -895,7 +888,7 @@ async function runDevQualification() {
       '',
     ].join('\n');
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'module add',
@@ -911,7 +904,7 @@ async function runDevQualification() {
     ].join('\n');
     const sharedRuleCount = (css) => css.match(/padding-inline:/g)?.length ?? 0;
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'shared rule owner A added',
@@ -920,7 +913,7 @@ async function runDevQualification() {
       expectedOutcome: 'full-reload',
     });
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'shared rule owner B added',
@@ -929,7 +922,7 @@ async function runDevQualification() {
       expectedOutcome: 'full-reload',
     });
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'shared rule owner A removed',
@@ -938,7 +931,7 @@ async function runDevQualification() {
       expectedOutcome: 'full-reload',
     });
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'last shared rule owner removed',
@@ -950,7 +943,7 @@ async function runDevQualification() {
     const appBeforeDependentRename = await read('src/pages/App.jsx');
     const appWithAddedImport = `import { added } from './Added.jsx';\n${appBeforeDependentRename}`;
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'dependent module import added',
@@ -962,7 +955,8 @@ async function runDevQualification() {
       './Added.jsx',
       './Renamed.jsx',
     );
-    const renameCursor = events.length;
+    const beforeRename = await mark(owner, events);
+    const { cursor: renameCursor } = beforeRename;
     await Promise.all([
       fs.rename(
         path.join(appRoot, 'src/pages/Added.jsx'),
@@ -970,54 +964,18 @@ async function runDevQualification() {
       ),
       write('src/pages/App.jsx', appWithRenamedImport),
     ]);
-    try {
-      await waitFor(
-        () =>
-          events
-            .slice(renameCursor)
-            .some(
-              (event) =>
-                event.type === 'custom' &&
-                event.event === 'pandamstyle:revision' &&
-                event.data?.mutation?.renamed?.some(
-                  (move) =>
-                    move.from === 'src/pages/Added.jsx' &&
-                    move.to === 'src/pages/Renamed.jsx',
-                ),
-            ),
-        'the paired rename mutation and dependent edit',
-      );
-    } catch (error) {
-      console.error(
-        'rename race events:',
-        JSON.stringify(events.slice(renameCursor)),
-      );
-      throw error;
-    }
+    // The rename and the dependent edit settle in one order or the other. The
+    // adapter pairs the two paths of the rename:
+    // packages/vite/test/rename-pairing.test.mjs.
+    await nextRevision(owner, events, beforeRename);
     await new Promise((resolve) => setTimeout(resolve, 350));
-    const renameObservations = events
-      .slice(renameCursor)
-      .filter(
-        (event) =>
-          event.type === 'custom' && event.event === 'pandamstyle:revision',
-      )
-      .map((event) => event.data);
-    const renameObservation = renameObservations.find((observation) =>
-      observation.mutation?.renamed?.some(
-        (move) =>
-          move.from === 'src/pages/Added.jsx' &&
-          move.to === 'src/pages/Renamed.jsx',
-      ),
-    );
-    assert.ok(renameObservation);
-    const renamedTransformCursor = events.length;
-    await server.environments.client.transformRequest(
-      `/src/pages/App.jsx?phase8-rename=${Date.now()}`,
-    );
-    const renamedDependentTransform = await nextTransform(
-      events,
-      renamedTransformCursor,
-      'src/pages/App.jsx',
+    const afterRename = await owner.status();
+    assert.equal(afterRename.validity, 'valid');
+    const renamedUrl = `/src/pages/App.jsx?phase8-rename=${Date.now()}`;
+    await server.environments.client.transformRequest(renamedUrl);
+    const renamedDependentTransform = await transformed(
+      server.environments.client,
+      renamedUrl,
     );
     assert.equal(
       renamedDependentTransform.sourceDigest,
@@ -1036,7 +994,8 @@ async function runDevQualification() {
     assert.match(renamedCss.content, /margin-right/);
     report.dev.push({
       label: 'module rename with dependent import edit',
-      revisions: renameObservations,
+      revisionBefore: beforeRename.revision,
+      revisions: cssRevisions(events.slice(renameCursor)),
       finalTransformRevision: renamedRevision,
       finalSourceDigest: renamedDependentTransform.sourceDigest,
       finalCssRevision: renamedCss.revision,
@@ -1045,7 +1004,7 @@ async function runDevQualification() {
     });
 
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'dependent import restore',
@@ -1055,7 +1014,7 @@ async function runDevQualification() {
     });
 
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'module delete',
@@ -1067,7 +1026,8 @@ async function runDevQualification() {
     const appBeforeInvalid = await read('src/pages/App.jsx');
     const validCss = await cssAt(port);
     const validArtifacts = await digestTree(path.join(appRoot, '.pandamstyle'));
-    const invalidCursor = events.length;
+    const beforeInvalid = await mark(owner, events);
+    const { cursor: invalidCursor } = beforeInvalid;
     const lastValidCssUpdate = events
       .slice(0, invalidCursor)
       .filter(
@@ -1077,9 +1037,8 @@ async function runDevQualification() {
       .at(-1);
     assert.ok(lastValidCssUpdate);
     await write('src/pages/App.jsx', invalidGapSource(appBeforeInvalid));
-    const invalidDiagnostics = await nextDiagnostic(events, invalidCursor);
-    const invalidObservation = await nextRevision(events, invalidCursor);
-    await waitForSettledMessages();
+    const invalidObservation = await nextRevision(owner, events, beforeInvalid);
+    const invalidDiagnostics = invalidObservation.document;
     assert.equal(
       invalidDiagnostics.documentKind,
       'pandamstyle-diagnostics-result',
@@ -1135,7 +1094,7 @@ async function runDevQualification() {
     });
 
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'invalid to repair',
@@ -1146,7 +1105,7 @@ async function runDevQualification() {
 
     const originalBridge = await read('src/pages/bridge.js');
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'named re-export to star re-export',
@@ -1155,7 +1114,7 @@ async function runDevQualification() {
       checkCss: (css) => assert.match(css, /gap/),
     });
     await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'unresolved import diagnostic',
@@ -1163,13 +1122,16 @@ async function runDevQualification() {
         write('src/pages/forward.js', "export * from './missing.js';\n"),
       expectedOutcome: 'diagnostic',
     });
-    const bridgeRestoreCursor = events.length;
+    const beforeBridgeRestore = await mark(owner, events);
     await write('src/pages/bridge.js', originalBridge);
-    const bridgeRestore = await nextRevision(events, bridgeRestoreCursor);
-    await waitForSettledMessages();
+    const bridgeRestore = await nextRevision(
+      owner,
+      events,
+      beforeBridgeRestore,
+    );
     assert.equal(bridgeRestore.outcome, 'diagnostic');
     const resolvedNegativeImport = await mutateAndRecord({
-      server,
+      owner,
       port,
       events,
       label: 'previously unresolved import becomes resolvable after module add',
@@ -1181,9 +1143,12 @@ async function runDevQualification() {
       checkCss: (css) => assert.match(css, /gap/),
       expectedOutcome: 'full-reload',
     });
-    assert.ok(
-      resolvedNegativeImport.observation.counters
-        .negativeResolutionsInvalidated > 0,
+    // The new file alone repaired the import, without a full rebuild, so the
+    // compiler invalidated the negative resolution that it held.
+    assert.ok(resolvedNegativeImport.observation.document.ok);
+    assert.equal(
+      resolvedNegativeImport.observation.fullFallback,
+      false,
       'adding the missing target did not invalidate the negative resolution',
     );
     report.dev.push({
@@ -1194,7 +1159,6 @@ async function runDevQualification() {
       generationAfter: resolvedNegativeImport.observation.generationAfter,
       outcome: resolvedNegativeImport.observation.outcome,
       delivery: resolvedNegativeImport.delivery,
-      counters: resolvedNegativeImport.observation.counters,
       fullFallback: resolvedNegativeImport.observation.fullFallback,
     });
 
@@ -1216,10 +1180,10 @@ async function runDevQualification() {
       const designDigestBefore = JSON.parse(
         await read('.pandamstyle/manifest.json'),
       ).registryDigest;
-      const cursor = events.length;
+      const before = await mark(owner, events);
+      const { cursor } = before;
       await fs.writeFile(definitionPath, nextDefinition, 'utf8');
-      const observation = await nextRevision(events, cursor);
-      await waitForSettledMessages();
+      const observation = await nextRevision(owner, events, before);
       const designDigestAfter = JSON.parse(
         await read('.pandamstyle/manifest.json'),
       ).registryDigest;
@@ -1247,16 +1211,10 @@ async function runDevQualification() {
         observation.generationBefore + 1,
       );
       assert.equal(observation.fullFallbackReason, null);
-      assert.equal(observation.counters.fullFallback, 0);
-      assert.equal(
-        events
-          .slice(cursor)
-          .filter(
-            (event) =>
-              event.type === 'custom' && event.event === 'pandamstyle:revision',
-          ).length,
-        1,
-      );
+      assert.equal(observation.fullFallback, false);
+      assert.deepEqual(cssRevisions(events.slice(cursor)), [
+        observation.revisionAfter,
+      ]);
       const canonical = await canonicalArtifacts(appRoot);
       const metadata = JSON.parse(canonical['artifacts.json']);
       for (const item of Object.values(metadata.artifacts)) {
@@ -1274,13 +1232,7 @@ async function runDevQualification() {
         registryDigestAfter: designDigestAfter,
         fullFallback: observation.fullFallback,
         fullFallbackReason: observation.fullFallbackReason,
-        counters: observation.counters,
-        hostQueueWaitMs: observation.hostQueueWaitMs,
-        hostValidationMs: observation.hostValidationMs,
-        projectDiagnosticsMs: observation.projectDiagnosticsMs,
-        hostCompileMs: observation.hostCompileMs,
         cssDigest: digest(css),
-        hostCssSettledMs: observation.hostCssSettledMs,
         delivery: classifyDelivery(events, cursor, null, observation.outcome),
       });
       currentDefinition = nextDefinition;
@@ -1326,10 +1278,10 @@ async function runDevQualification() {
       ),
     );
 
+    const beforeRestore = await mark(owner, events);
+    const { cursor: restoreCursor } = beforeRestore;
     await fs.writeFile(definitionPath, definitionBefore, 'utf8');
-    const restoreCursor = events.length;
-    const restoredDesign = await nextRevision(events, restoreCursor);
-    await waitForSettledMessages();
+    const restoredDesign = await nextRevision(owner, events, beforeRestore);
     assert.equal(restoredDesign.outcome, 'full-reload');
     report.dev.push({
       label: 'design-system definition restored',
@@ -1351,10 +1303,10 @@ async function runDevQualification() {
     let closeResults;
     const closeStarted = performance.now();
     const closeCursor = events.length;
+    const closingUrl = `/src/pages/App.jsx?phase8-close-pending=${Date.now()}`;
     try {
-      closingTransform = server.environments.client.transformRequest(
-        `/src/pages/App.jsx?phase8-close-pending=${Date.now()}`,
-      );
+      closingTransform =
+        server.environments.client.transformRequest(closingUrl);
       await waitFor(
         () => globalThis.__PMS_VITE_DELAY_APP_TRANSFORM_ENTERED__ === true,
         'the delayed Vite transform before server close',
@@ -1372,11 +1324,9 @@ async function runDevQualification() {
     assert.equal(closeResults[1].status, 'fulfilled');
     let closeSettlement;
     if (closeResults[0].status === 'fulfilled') {
-      const closeArtifact = await nextTransform(
-        events,
-        closeCursor,
-        'src/pages/App.jsx',
-        1000,
+      const closeArtifact = await transformed(
+        server.environments.client,
+        closingUrl,
       );
       closeSettlement = {
         result: 'completed-before-close',
@@ -1402,13 +1352,16 @@ async function runDevQualification() {
         .slice(closeCursor)
         .some(
           (event) =>
-            event.type === 'custom' &&
-            ['pandamstyle:revision', 'pandamstyle:css-update'].includes(
-              event.event,
-            ),
+            event.type === 'custom' && event.event === 'pandamstyle:css-update',
         ),
       false,
-      'the closed Project Service continued emitting revision or CSS events',
+      'the closed Project Service continued emitting CSS events',
+    );
+    const closedStatus = await owner.dispatch('session.status', {});
+    assert.equal(
+      closedStatus.outcome,
+      'owner-required',
+      'the closed Project Service continued serving its agent',
     );
     report.dev.push({
       label: 'server close with transform pending',
@@ -1426,10 +1379,6 @@ async function runDevQualification() {
       firstTransformMs,
       initialCssDigest: digest(initialCss),
       matrixRows: report.dev.length,
-      revisionEvents: events.filter(
-        (event) =>
-          event.type === 'custom' && event.event === 'pandamstyle:revision',
-      ).length,
       hmrUpdates: events.filter((event) => event.type === 'update').length,
       fullReloads: events.filter((event) => event.type === 'full-reload')
         .length,
@@ -1441,6 +1390,7 @@ async function runDevQualification() {
     };
   } finally {
     socket?.close();
+    await owner?.dispose();
     if (!serverClosed) await server.close();
   }
   return initialSessionId;
@@ -1605,6 +1555,8 @@ async function runIsolationQualification() {
   const second = await startDevServer(secondRoot);
   const firstEvents = [];
   const secondEvents = [];
+  let firstOwner;
+  let secondOwner;
   let firstSocket;
   let secondSocket;
   try {
@@ -1614,11 +1566,13 @@ async function runIsolationQualification() {
       [first.server, appRoot],
       [second.server, secondRoot],
     ]) {
-      const transformed =
+      const appModule =
         await server.environments.client.transformRequest('/src/pages/App.jsx');
-      assert.ok(transformed?.code.includes('__pmsProps'));
+      assert.ok(appModule?.code.includes('__pmsProps'));
       assert.ok(await fs.stat(path.join(root, 'src/pages/App.jsx')));
     }
+    firstOwner = await connectOwner(appRoot);
+    secondOwner = await connectOwner(secondRoot);
     const firstManifest = JSON.parse(
       await fs.readFile(
         path.join(appRoot, '.pandamstyle/manifest.json'),
@@ -1643,30 +1597,25 @@ async function runIsolationQualification() {
     const validApp = await read('src/pages/App.jsx');
     const validFirstCss = firstCss;
     const validSecondCss = secondCss;
-    const invalidCursor = firstEvents.length;
+    const beforeInvalid = await mark(firstOwner, firstEvents);
+    const secondBefore = await secondOwner.status();
     const secondCursor = secondEvents.length;
     await write('src/pages/App.jsx', invalidGapSource(validApp));
-    const diagnostics = await nextDiagnostic(firstEvents, invalidCursor);
-    const invalidObservation = await nextRevision(firstEvents, invalidCursor);
-    await waitForSettledMessages();
+    const invalidObservation = await nextRevision(
+      firstOwner,
+      firstEvents,
+      beforeInvalid,
+    );
+    const diagnostics = invalidObservation.document;
     assert.equal(diagnostics.documentKind, 'pandamstyle-diagnostics-result');
     assert.equal(invalidObservation.outcome, 'diagnostic');
     assert.equal(await cssAt(first.port), validFirstCss);
     assert.equal(await cssAt(second.port), validSecondCss);
-    assert.equal(
-      secondEvents
-        .slice(secondCursor)
-        .filter(
-          (event) =>
-            event.type === 'custom' && event.event === 'pandamstyle:revision',
-        ).length,
-      0,
-    );
+    assert.deepEqual(await secondOwner.status(), secondBefore);
 
-    const repairCursor = firstEvents.length;
+    const beforeRepair = await mark(firstOwner, firstEvents);
     await write('src/pages/App.jsx', validApp);
-    const repaired = await nextRevision(firstEvents, repairCursor);
-    await waitForSettledMessages();
+    const repaired = await nextRevision(firstOwner, firstEvents, beforeRepair);
     assert.equal(repaired.outcome, 'hmr');
     assert.equal(await cssAt(second.port), validSecondCss);
     report.isolation = {
@@ -1688,6 +1637,7 @@ async function runIsolationQualification() {
   } finally {
     firstSocket?.close();
     secondSocket?.close();
+    await Promise.all([firstOwner?.dispose(), secondOwner?.dispose()]);
     await Promise.all([first.server.close(), second.server.close()]);
     await fs.rm(secondRoot, {
       recursive: true,
@@ -1961,6 +1911,19 @@ async function runProductionQualification() {
 }
 
 async function main() {
+  // The runtime directory of the agent bridge, outside the watched trees.
+  const runtimeDir = await fs.mkdtemp(
+    path.join(os.tmpdir(), 'pms-vite-qualify-'),
+  );
+  process.env.XDG_RUNTIME_DIR = runtimeDir;
+  try {
+    await qualify();
+  } finally {
+    await fs.rm(runtimeDir, { recursive: true, force: true });
+  }
+}
+
+async function qualify() {
   await resetQualificationApp();
   const sessionIdBeforeReopen = await runDevQualification();
   await runServerRestart();

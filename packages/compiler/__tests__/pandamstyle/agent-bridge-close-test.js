@@ -22,6 +22,9 @@ const {
   rawClient,
   startChildOwner,
 } = require('./agent-bridge-support');
+const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
 const { openProject } = require('./session-helpers');
 const {
   createCandidateWorkerJobs,
@@ -64,7 +67,7 @@ function within(promise, ms = 1000) {
 const linux = process.platform === 'linux' ? describe : describe.skip;
 
 linux('AG-02.2 owner bridge release', () => {
-  const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+  const qualifiedTest = hasLoaderHooks() ? test : test.skip;
   qualifiedTest(
     'KA waits for candidate disposal and collects an asynchronous failure',
     async () => {

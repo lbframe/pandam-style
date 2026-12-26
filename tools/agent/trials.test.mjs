@@ -17,6 +17,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import * as nodeModule from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before, describe } from 'node:test';
@@ -39,11 +40,12 @@ const FILTER = 'src/pandamstyle/filter.js';
 const DEFINITION = 'design.pandamstyle.config.mjs';
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 const linux = { skip: process.platform !== 'linux', timeout: 120000 };
-// These four check a candidate, which needs the qualified Node.
+// These four check a candidate, which needs Node's loader hooks.
 const CANDIDATES = ['extension', 'migration', 'recovery', 'repair'];
 const optionsOf = (workflow) =>
-  CANDIDATES.includes(workflow) && process.version !== 'v22.22.0'
-    ? { ...linux, skip: 'candidates run on Node 22.22.0 only' }
+  CANDIDATES.includes(workflow) &&
+  typeof nodeModule.registerHooks !== 'function'
+    ? { ...linux, skip: 'candidates need module.registerHooks' }
     : linux;
 
 let root;

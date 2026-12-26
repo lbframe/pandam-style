@@ -8,7 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createProjectSession, formatDiagnostic } from './index.js';
+import { createProjectSession } from './index.js';
 
 function parseArgs(argv) {
   const out = {};
@@ -30,18 +30,7 @@ async function loadModule(file) {
   return Object.hasOwn(namespace, 'default') ? namespace.default : namespace;
 }
 
-function printDiagnostics(diagnostics, format = formatDiagnostic) {
-  for (const diagnostic of diagnostics) {
-    process.stderr.write(
-      `${format({
-        ...diagnostic,
-        location:
-          diagnostic.source != null && typeof diagnostic.source === 'object'
-            ? diagnostic.source
-            : diagnostic.location,
-      })}\n`,
-    );
-  }
+function printDiagnostics(diagnostics) {
   process.stderr.write(
     `PMS_JSON:${JSON.stringify({ ok: false, diagnostics })}\n`,
   );

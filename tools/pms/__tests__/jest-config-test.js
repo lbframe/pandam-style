@@ -220,6 +220,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-loader-proof-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-operations-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-target-data-test.js',
         'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
@@ -301,6 +302,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-apply-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-classes-test.js',
+        'packages/compiler/__tests__/pandamstyle/sdk-errors-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-operations-test.js',
         'packages/compiler/__tests__/pandamstyle/source-disk-test.js',
         'packages/compiler/__tests__/pandamstyle/source-journal-test.js',
@@ -313,6 +315,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-11.1 scoped installation and project-declared build.
         'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-migration-test.js',
+        // AG-13.2 removed surfaces.
+        'packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js',
         // AG-11.1 migration and measurement operations.
         'packages/compiler/__tests__/pandamstyle/migration-operation-test.js',
       ].sort(),

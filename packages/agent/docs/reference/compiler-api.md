@@ -11,7 +11,7 @@ The current package manifests define these public entry points:
 | Package entry | Public exports / purpose |
 | --- | --- |
 | `@pandamstyle/core` | `ABI_VERSION`, `assertAbi`, `props`, `defineRecipeSelector`, `PmsSelectionError`; public runtime types from `src/types.ts`. |
-| `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, `formatDiagnostic`, diagnostic protocol constants. |
+| `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
 | `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `declareApplicationChecks`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
@@ -38,10 +38,13 @@ started again on the same session then uses the new limits and retains the
 session revision.
 
 The candidate operations, `repair.simulate`, `extend.check` and `migration.plan`
-run the compiler a second time in a worker. That needs an owner on Node 22.22.0
-exactly. On another version the answer is
-`unsupported-capability: loader-hooks-unavailable`, and nothing is written. The
-other operations run on each version that `engines` allows.
+run the compiler a second time in a worker that serves recorded bytes through
+Node's loader hooks. That needs an owner on Node 22.15 or later in the 22.x
+line, or on a 24.x or 26.x release. Each worker first proves that the hooks of
+its Node version control what is loaded. If the hooks are absent or the proof
+fails, the answer is `unsupported-capability: loader-hooks-unavailable`, and
+nothing is written. The other operations run on each version that `engines`
+allows.
 
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
@@ -62,7 +65,7 @@ finishes the request.
 `session.status` returns `owner`, `validity` of the current revision,
 `generationId` with the `publishedRevision` that published it, and the last
 checked `candidate`. After a restart, `publishedRevision` is of the earlier
-session.
+session. `hostFailure` is `null`, or a [refresh that Vite lost](#vite-owner-bridge).
 
 What an owner retains for clients, by default:
 
@@ -189,6 +192,33 @@ The supervised Next Turbopack commands accept `agent: { grants: ['consult'] }`
 agents use the authenticated bridge to the supervisor's Project Service session.
 Strict publication requires Next's public completion and successful exit.
 
+### Failures of `pandamstyle-next`
+
+A failure of the command is one JSON record, apart from the output of Next. Name
+its file with `--record-file=<path>`: Next never writes there. The path is in the
+project, and it is absent or holds an earlier record, which the command removes
+before it starts. Any other file, a link, a directory and a path outside the
+project are refused with status 40 and stay as they are. Without the option, or
+when the file cannot be written, the record is one line on stderr. The command writes that line
+before Next starts or after Next has closed.
+
+```json form
+{"schemaVersion":1,"kind":"pandamstyle-next-failure","command":"build","stage":"bootstrap","exitCode":41,"code":"PMS_UNSUPPORTED_FEATURE","diagnostics":[{"code":"PMS_UNSUPPORTED_FEATURE","rule":"next.host-contract","context":{"option":"output"}}]}
+```
+
+The example shows some fields of each diagnostic. `context` names the option or
+the package at fault. Paths of the project are relative to it.
+
+| Status | `stage` | Meaning |
+| --- | --- | --- |
+| 40 | `arguments` | The command does not support these arguments |
+| 41 | `bootstrap` | Next is missing or not qualified, the command could not start, or the Next configuration was refused |
+| 42 | `publication` | Next succeeded, and its build was not published |
+| 43 | `cleanup` | The command could not release its resources |
+| 0 | `cleanup` | As above, after a completed publication, which stays valid |
+
+Any other status is the one of Next, and has no record.
+
 The adapters are not generic postcss plugins and do not establish support for
 other frameworks or bundlers. Do not expose internal `ProjectConfig` options as
 host-supported without confirming the adapter type and host contract.
@@ -207,6 +237,17 @@ checked repair: see [applying a repair](#applying-a-repair). They accept
 `run-checks` too: see [running a declared check](#running-a-declared-check). A build of the same
 configuration serves `consult` and `materialize-audit` only, and refuses the
 rest with `denied-access: missing-grant`. The Next adapters accept none of them.
+
+When the development server of Vite fails to take a saved, added or removed file,
+or to publish it, `session.status` gives a `hostFailure`: `code`
+`PMS_WATCHER_UNAVAILABLE`, `reason` `refresh-failed`, and `causeCode`, the code of
+the cause or `null`. The revision and its validity are then the ones of the last
+files taken. A definition that does not load is such a failure. An invalid page is
+not: read its diagnostics. Correct the cause and save the file again: the field is
+`null` after a refresh that leaves no file behind.
+
+The reason `resync-failed` follows an error of the watcher itself. Events may be
+lost: the field stays until a complete resync, so restart the server.
 
 The owner appears after the host commits its session. Preview holds no owner,
 and middleware mode waits for a request after server startup. A normally
@@ -346,15 +387,37 @@ with one envelope: see
 [build without a host](agent-cli.md#build-without-a-host). It is not an audit, migration planner, host dev server,
 interactive diagnostic repairer or benchmark runner.
 
+### Migrating from removed surfaces
+
+These surfaces served a person or the tests of this repository. No alias stays.
+A removed option is refused with `PMS_UNSUPPORTED_FEATURE`, and
+`context.option` names it.
+
+| Removed | Replacement |
+| --- | --- |
+| Vite page overlay and the event `pandamstyle:diagnostics` | `check` on the attached owner. |
+| Vite event `pandamstyle:revision` | `session.status` for the revision, its validity and the generation; `check` for the fallback; `measurement.collect` for the compiler time. The page still receives `pandamstyle:css-update`. |
+| Vite events `pandamstyle:transform` and `pandamstyle:performance` | A Vite plugin reads `meta.pandamstyle` (`revision`, `sourceDigest`) of the module. The host timings have no replacement. |
+| `onDiagnostics` of `withPandamStyle` | `check` on the attached owner. |
+| `formatDiagnostic`, and the text lines of `pms-build` before `PMS_JSON:` | The fields of each diagnostic, in `PmsError.diagnostics`, `check` or the `PMS_JSON:` document. |
+| Engine options `debug`, `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`, `useLegacyClassnamesSort` | None. Remove them from `engineOptions`. |
+| `propertyValidationMode: 'warn'` | `'throw'` to refuse a shorthand that the engine cannot expand, or `'silent'` (default) to drop it. |
+
+`engineOptions` accepts `classNamePrefix`, `enableFontSizePxToRem`,
+`enableLegacyValueFlipping`, `enableLogicalStylesPolyfill`,
+`enableMediaQueryOrder`, `maxRelayDepth`, `propertyValidationMode` and
+`styleResolution`. `createProjectSession` and `applyChanges` refuse any other
+name (`context.reason` is `removed` or `unknown`) and any other value
+(`invalid-value`), with the rule `project.engine-options`.
+
 ## Diagnostics
 
 Compiler diagnostics use a structured schema with `code`, `severity`, `phase`,
 `rule`, `message`, `source`, `context`, `expected`, candidate metadata, repair
 metadata, affected region, coverage and revision. `autofix` is `null`. Use the
 reported source and finite expected/candidate domain as repair authority.
-`PmsError.diagnostics` exposes structured diagnostics; `formatDiagnostic`
-renders a human-readable line. See [agent-repair](../agent-repair.md) for the
-local repair loop.
+`PmsError.diagnostics` exposes structured diagnostics. See
+[agent-repair](../agent-repair.md) for the local repair loop.
 
 Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
 `PMS_INVALID_TOKEN_CATEGORY`, `PMS_FORBIDDEN_VALUE`,
@@ -382,6 +445,45 @@ required `incompatible` or `unknown` capability is an error and the revision
 does not publish. In both modes the build report records each profile as
 `passing` or `failing`. A design-system `enhancements` policy turns a covered
 finding into a `PMS_TARGET_ENHANCEMENT_DEGRADED` warning.
+
+### Expected errors of the SDK
+
+A method of the SDK rejects an expected failure with a `PmsError`. Read
+`error.diagnostics`: the first entry has the `code`, the `rule` and a `context` with
+a closed `reason`. Do not test the class of an error from another entry point, or
+its message.
+
+| Code | Rule | `context` |
+| --- | --- | --- |
+| `PMS_INVALID_CONFIG` | `sdk.configuration` | `field`, and `index` or `admitted`. Reasons: `malformed`, `path-out-of-bounds`, `identity-change`, `unknown-value`, `incompatible-values` |
+| `PMS_UNSUPPORTED_FEATURE` | `project.engine-options` | `field` is `engineOptions`, `option`, and `admitted`. Reasons: `removed`, `unknown`, `invalid-value`, `not-an-object`. One diagnostic for each option |
+| `PMS_INVALID_REQUEST` | `sdk.request` | `operation`, `field`, and `index` or `admitted`. Reasons: `malformed`, `path-out-of-bounds`, `path-not-listed`, `duplicate-path`, `unknown-value` |
+| `PMS_INVALID_OUTPUT` | `publication.output` | Reasons: `invalid-journal`, `not-a-directory`, `artifact-replaces-directory`, `staged-output-changed`, and `filesystem` with `filesystemCode` |
+
+The refused value is never repeated, because it can be a path. A refused
+`applyChanges()` opens no revision, so the caller keeps the one it has.
+After a failed `initialize()`, the session is closed and every later call rejects
+with the diagnostics of that failure.
+
+An error without `diagnostics` is a fault of the compiler or of the host.
+
+#### Migration from alpha 1
+
+- `createProjectSession`, `createHostBridge`, `applyChanges`, `readArtifact`,
+  `readAcceptedArtifact` and `pinAcceptedSnapshot` threw a `TypeError` for a wrong
+  argument. They now throw a `PmsError` with one of the codes above. Replace
+  `instanceof TypeError` with a test of `error.diagnostics?.[0].code`.
+- An unknown `auditPolicy`, a damaged publication journal and an unusable output
+  directory were plain or system errors. They now have a code. The `code` of the
+  system error is `context.filesystemCode`.
+- After a failed `initialize()`, later calls no longer answer `PMS_SESSION_CLOSED`.
+- An agent that opens a session on an unusable output gets
+  `constraint-violation: validation-errors` with `PMS_INVALID_OUTPUT`, in place of
+  `internal-error: unclassified`. A `config-invalid` refusal of the session has a
+  `cause` with the `code`, `rule`, `reason` and `field`.
+- `pandamstyle-next` exited with status 1 and a sentence. It now has
+  [a record and distinct statuses](#failures-of-pandamstyle-next).
+- The refusals of `withPandamStyle` are `PmsError`s. They keep their `code` property.
 
 ### Property policy and CSS capabilities
 

@@ -21,6 +21,7 @@ export function startOwnerBridge({
   definitionFile,
   checks,
   onCheckEvidence,
+  hostFailure,
 } = {}) {
   return startBridge({
     session,
@@ -32,5 +33,6 @@ export function startOwnerBridge({
     definitionFile,
     checks,
     onCheckEvidence,
+    hostFailure,
   });
 }

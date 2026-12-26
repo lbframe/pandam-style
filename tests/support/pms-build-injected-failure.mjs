@@ -9,10 +9,7 @@
 // production CLI deliberately has no failure-injection switch.
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import {
-  createProjectSession,
-  formatDiagnostic,
-} from '../../packages/compiler/lib/index.mjs';
+import { createProjectSession } from '../../packages/compiler/lib/index.mjs';
 
 async function loadModule(file) {
   const namespace = await import(pathToFileURL(file).href);
@@ -27,7 +24,6 @@ function reportFailure(error) {
     message: `Injected failure inside publication: ${error?.message ?? error}`,
     source: null,
   };
-  process.stderr.write(`${formatDiagnostic(diagnostic)}\n`);
   process.stderr.write(
     `PMS_JSON:${JSON.stringify({ ok: false, diagnostics: [diagnostic] })}\n`,
   );
@@ -58,11 +54,6 @@ async function main() {
     const initial = await project.initialize();
     const result = await project.validate(initial.revision);
     if (!result.ok) {
-      for (const diagnostic of result.agentResult?.diagnostics ?? []) {
-        process.stderr.write(
-          `${formatDiagnostic({ ...diagnostic, location: diagnostic.source })}\n`,
-        );
-      }
       process.stderr.write(`PMS_JSON:${JSON.stringify(result.agentResult)}\n`);
       process.exitCode = 1;
     } else {

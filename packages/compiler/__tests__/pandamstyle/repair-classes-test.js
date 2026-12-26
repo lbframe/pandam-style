@@ -15,11 +15,11 @@
 import fs from 'node:fs';
 import { observe, sha256 } from './agent-audit-support.js';
 import { emptyMutation, openAgentProject, request } from './agent-helpers.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 
 jest.setTimeout(90_000);
 
-// The candidate worker qualifies one Node version (compiler-graph.js).
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const page = 'src/page.tsx';
 const PRIVATE = 'repairProbe';
 const header =

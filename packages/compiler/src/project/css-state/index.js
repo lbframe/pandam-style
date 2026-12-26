@@ -113,11 +113,10 @@ function sameRules(a, b) {
 
 /**
  * @param config the aggregator's own config object, passed straight through so
- *        the two cannot disagree about layers, legacy classname order, RTL
- *        comments or legacy layer disabling.
+ *        the two cannot disagree about layers.
  */
 export function createCssState(config) {
-  const compare = createRuleComparator(config);
+  const compare = createRuleComparator();
   const transform = transformRuleEntry;
 
   /** className -> record. */

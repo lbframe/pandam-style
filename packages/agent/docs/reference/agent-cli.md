@@ -120,9 +120,10 @@ command:
 | --- | --- |
 | Invalid project: status 1, with `PMS_JSON:` on standard error | `check`: status 21, with the diagnostics in `result.document`. `publish` answers `revision-invalid` and has no diagnostics |
 | Success: status 0, with one line of text | `publish`: status 0, with the receipt |
-| Missing or invalid configuration: status 2, with text | Status 20 for `config-not-found`, 21 for `config-threw`, `config-not-object` or `config-invalid` |
+| Missing or invalid configuration: status 2, with text, or 1, with `PMS_JSON:` | Status 20 for `config-not-found`, 21 for `config-threw`, `config-not-object` or `config-invalid` |
 | Output held by another process: status 1 | Status 23, `output-owned`, or `owner-present` for a running host |
-| Failed write: status 2, with a stack | Status 26, `publication-failed`, with the system code in `context.filesystemCode` |
+| Failed write: status 1, with `PMS_JSON:`, or 2, with a stack | Status 26, `publication-failed`, with `outputReason` and the system code `filesystemCode` in `context` |
+| Output that cannot be opened, or a damaged journal: status 1, with `PMS_JSON:` | Status 21, `validation-errors` of `session.open`, with `PMS_INVALID_OUTPUT`, as for `check` |
 | Without `outDir`, writes `dist-pandamstyle` | Without `outDir`, writes `.pandamstyle`, as a host does. Set `outDir: './dist-pandamstyle'` to keep the directory |
 | Takes a configuration from any directory | Takes a configuration inside the project of `--project` |
 

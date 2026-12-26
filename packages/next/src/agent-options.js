@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import transport from './transport-client.cjs';
+import { unsupported } from './host-error.js';
 
 export function validateTurbopackAgent(agent) {
   if (agent === undefined || agent === false) return;
@@ -19,8 +19,8 @@ export function validateTurbopackAgent(agent) {
     agent.grants[0] === 'consult'
   )
     return;
-  throw transport.transportError(
-    'PMS_UNSUPPORTED_FEATURE',
+  throw unsupported(
     "Turbopack agent must be false or { grants: ['consult'] }.",
+    { option: 'agent' },
   );
 }

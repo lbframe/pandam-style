@@ -589,6 +589,12 @@ export type SessionStatusOutput = {
       readonly complete: boolean;
     };
   } | null;
+  readonly hostFailure: {
+    readonly code: string;
+    readonly rule: string;
+    readonly reason: 'refresh-failed' | 'resync-failed';
+    readonly causeCode: string | null;
+  } | null;
 };
 
 /** `check` (implemented, AG-01.1). */

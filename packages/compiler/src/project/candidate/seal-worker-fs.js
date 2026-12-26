@@ -19,12 +19,21 @@ export function sealWorkerFilesystem(loaderRead, projectReads) {
     violated = true;
     throw new Error('isolation-violation');
   };
+  // From Node 24, some entries are accessors without a setter
+  // (`fs.Utf8Stream`), so an assignment would throw.
+  const replace = (namespace, name, value) =>
+    Object.defineProperty(namespace, name, {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value,
+    });
   for (const namespace of [fs, fs.promises]) {
     for (const name of Object.keys(namespace)) {
       const original = namespace[name];
       if (typeof original !== 'function') continue;
       if (namespace !== fs) {
-        namespace[name] = refuse;
+        replace(namespace, name, refuse);
         continue;
       }
       const guard =
@@ -38,7 +47,7 @@ export function sealWorkerFilesystem(loaderRead, projectReads) {
       const guarded = guard(original);
       if (typeof original.native === 'function')
         guarded.native = guard(original.native);
-      namespace[name] = guarded;
+      replace(namespace, name, guarded);
     }
   }
   syncBuiltinESMExports();

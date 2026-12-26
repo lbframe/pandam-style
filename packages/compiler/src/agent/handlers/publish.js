@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { Codes } from '../../protocol/diagnostics.js';
 import {
   AgentCodes,
   AgentError,
@@ -13,18 +14,24 @@ import {
 
 /**
  * The write itself failed, and the publisher put the last generation back. The
- * message of the error can name a private path, so only a system code leaves.
+ * message of a system error can name a private path, so only its code leaves.
+ * The project is valid: the refusal of an output (`PMS_INVALID_OUTPUT`) is not a
+ * validation error here, and its closed reason leaves as `outputReason`.
  */
-const publicationFailed = (error) =>
-  new AgentError({
+function publicationFailed(error) {
+  const refusal = error?.diagnostics?.[0]?.context;
+  const code = refusal == null ? error?.code : refusal.filesystemCode;
+  return new AgentError({
     outcome: 'internal-error',
     code: AgentCodes.INTERNAL,
     reason: 'publication-failed',
     stage: 'execution',
     context: {
-      filesystemCode: /^E[A-Z0-9]{1,31}$/.test(error?.code) ? error.code : null,
+      outputReason: refusal?.reason ?? null,
+      filesystemCode: /^E[A-Z0-9]{1,31}$/.test(code) ? code : null,
     },
   });
+}
 
 /**
  * `publish` (AG-02.5 §5.8): the one-shot build of a project without a host.
@@ -46,7 +53,8 @@ export async function publish(ctx) {
   const { identities, value } = step;
   if (value.failure != null) {
     // A fault that has a contract of its own keeps it.
-    throw classifyError(value.failure).reason === 'unclassified'
+    throw value.failure.diagnostics?.[0]?.code === Codes.INVALID_OUTPUT ||
+      classifyError(value.failure).reason === 'unclassified'
       ? publicationFailed(value.failure)
       : value.failure;
   }

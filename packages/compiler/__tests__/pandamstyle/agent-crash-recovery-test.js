@@ -22,11 +22,13 @@ const os = require('os');
 const path = require('path');
 const { compiler, hashTree, request } = require('./agent-helpers');
 const { openProject } = require('./session-helpers');
+const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
 
 jest.setTimeout(180000);
 
-// The candidate worker qualifies one Node version (compiler-graph.js).
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const PAGE = 'src/page.js';
 const GRANTS = ['consult', 'simulate', 'mutate-sources'];
 const text = (variant, extra = '') =>

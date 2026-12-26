@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRepairAttempts } from '../../src/agent/repair/attempts.js';
 import { repairBaseline } from '../../src/agent/repair/comparison.js';
+import { hasLoaderHooks } from '../../src/project/candidate/loader-proof.js';
 import { createCandidateWorkerJobs } from '../../src/project/candidate/worker-jobs.js';
 import { sha256 } from './agent-audit-support.js';
 import {
@@ -20,7 +21,7 @@ import {
 
 jest.setTimeout(90_000);
 
-const qualifiedTest = process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedTest = hasLoaderHooks() ? test : test.skip;
 const page = 'src/page.js';
 const recipeImport =
   "import { create, recipes as r } from '../generated/design.pandamstyle';\n";

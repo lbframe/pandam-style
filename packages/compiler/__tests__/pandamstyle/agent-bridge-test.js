@@ -17,6 +17,9 @@ const fs = require('fs');
 const path = require('path');
 const { createHash } = require('node:crypto');
 const {
+  hasLoaderHooks,
+} = require('../../src/project/candidate/loader-proof.js');
+const {
   cleanup,
   compiler,
   descriptorModule,
@@ -38,8 +41,7 @@ afterEach(cleanup);
 
 const COMPILER = path.resolve(__dirname, '../..');
 
-const qualifiedCandidateTest =
-  process.version === 'v22.22.0' ? test : test.skip;
+const qualifiedCandidateTest = hasLoaderHooks() ? test : test.skip;
 qualifiedCandidateTest(
   'only the owner can grant simulation over the bridge',
   async () => {

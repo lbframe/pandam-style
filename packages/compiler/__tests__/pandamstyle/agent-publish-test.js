@@ -32,6 +32,7 @@ const {
 } = require('./agent-bridge-support');
 const { startDriver } = require('./agent-standalone-support');
 const { BUILD_BIN, freshCopyOf } = require('./pms-helpers');
+const { openProject } = require('./session-helpers');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const CLI = path.join(REPO, 'packages/agent/bin/pandamstyle-agent.js');
@@ -469,6 +470,7 @@ describe('P3: a refusal writes nothing and keeps the last generation', () => {
     ]);
     expect(envelope.diagnostics[0].context).toEqual({
       reason: 'publication-failed',
+      outputReason: null,
       filesystemCode: 'ENOSPC',
     });
     expect(JSON.stringify(envelope)).not.toContain('synthetic-private-text');
@@ -477,6 +479,144 @@ describe('P3: a refusal writes nothing and keeps the last generation', () => {
     fs.writeFileSync(path.join(project, CONFIG), config);
     expect((await publish(project, runtime)).envelope.result).toMatchObject({
       generationId: 2,
+    });
+  });
+
+  test.each([
+    [
+      'a system error of the publisher',
+      (project) => {
+        edit(project, 'src/page.js', "'spacing.sm'", "'spacing.md'");
+        edit(
+          project,
+          CONFIG,
+          "  outDir: './generated',\n",
+          `  outDir: './generated',
+  publishFailAt: (point) => {
+    if (point === 'before-manifest')
+      require('fs').readFileSync('/synthetic-private-text/file');
+  },\n`,
+        );
+      },
+      { outputReason: 'filesystem', filesystemCode: 'ENOENT' },
+    ],
+    [
+      'an output path that is a file',
+      (project) => {
+        fs.rmSync(path.join(project, 'generated'), { recursive: true });
+        fs.writeFileSync(path.join(project, 'generated'), 'x');
+      },
+      { outputReason: 'not-a-directory', filesystemCode: null },
+    ],
+  ])(
+    '%s is a failed publication, not an invalid project',
+    async (_, prepare, context) => {
+      const { project, runtime } = await published();
+      prepare(project);
+      const before = hashTree(project);
+      const { status, envelope } = await publish(project, runtime);
+      expect(status).toBe(26);
+      expect(failureOf(envelope)).toEqual([
+        'internal-error',
+        'publication-failed',
+      ]);
+      expect(envelope.failure.stage).toBe('execution');
+      expect(envelope.diagnostics).toHaveLength(1);
+      expect(envelope.diagnostics[0].context).toEqual({
+        reason: 'publication-failed',
+        ...context,
+      });
+      expect(JSON.stringify(envelope.diagnostics)).not.toContain('synthetic');
+      expect(JSON.stringify(envelope.diagnostics)).not.toContain(project);
+      expect(hashTree(project)).toEqual(before);
+    },
+  );
+
+  test.each([
+    [
+      'a damaged journal',
+      (project) =>
+        fs.writeFileSync(
+          path.join(project, '.generated.pms-state.pending.json'),
+          '{',
+        ),
+      { reason: 'invalid-journal' },
+    ],
+    [
+      'an output below a file',
+      (project) =>
+        edit(project, CONFIG, "'./generated'", "'./package.json/out'"),
+      { reason: 'filesystem', filesystemCode: 'ENOTDIR' },
+    ],
+  ])(
+    '%s refuses the session, for publish as for check',
+    async (_, prepare, context) => {
+      const { project, runtime } = await published();
+      prepare(project);
+      const before = hashTree(project);
+      const answers = [
+        await publish(project, runtime),
+        await agent(project, runtime, ['check', ...STANDALONE]),
+      ];
+      for (const { status, envelope } of answers) {
+        expect(status).toBe(21);
+        expect(envelope.operation).toBe('session.open');
+        expect(failureOf(envelope)).toEqual([
+          'constraint-violation',
+          'validation-errors',
+        ]);
+        expect(envelope.failure.stage).toBe('bootstrap');
+        expect(envelope.diagnostics.map((entry) => entry.code)).toEqual([
+          'PMS_INVALID_OUTPUT',
+        ]);
+        expect(envelope.diagnostics[0].context).toEqual(context);
+        expect(JSON.stringify(envelope.diagnostics)).not.toContain(project);
+      }
+      expect(hashTree(project)).toEqual(before);
+    },
+  );
+
+  test('a session whose initialize() failed gives publish the refusal of check', async () => {
+    const fixture = openProject('valid');
+    fs.writeFileSync(
+      path.join(fixture.project, '.out.pms-state.pending.json'),
+      '{',
+    );
+    const session = fixture.openPublicSession({ outDir: 'out' });
+    onCleanup(() => session.close());
+    const binding = await compiler.createAgentBinding({
+      session,
+      initialize: true,
+      owner: { kind: 'standalone', host: null },
+    });
+    const capability = binding.mintCapability({
+      grants: ['consult', 'publish'],
+    });
+    const rev = {
+      projectId: session.projectId,
+      sessionId: session.sessionId,
+      revisionId: 1,
+    };
+    const ask = async (operation) => {
+      const envelope = await binding.dispatch(
+        { protocolVersion: 1, operation, input: { rev } },
+        { capability },
+      );
+      expect(envelope.operation).toBe(operation);
+      return { ...envelope, operation: null, limits: null };
+    };
+    const checked = await ask('check');
+    expect(checked.failure.stage).toBe('bootstrap');
+    expect(checked.diagnostics[0].context).toEqual({
+      reason: 'invalid-journal',
+    });
+    for (let call = 0; call < 2; call += 1)
+      expect(await ask('publish')).toEqual(checked);
+    // The hook below the binding keeps the same cause.
+    await expect(
+      session[compiler.AGENT_SESSION_HOOKS].publish(rev),
+    ).rejects.toMatchObject({
+      diagnostics: [{ code: 'PMS_INVALID_OUTPUT' }],
     });
   });
 });

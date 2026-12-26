@@ -10,12 +10,12 @@ import { createRequire } from 'node:module';
 import { parentPort, workerData } from 'node:worker_threads';
 import { createCompilerLoadLedger } from './compiler-identity.js';
 import {
-  COMPILER_GRAPH_NODE,
   captureCompilerGraph,
   installCompilerGraph,
 } from './compiler-graph.js';
 import { CandidateInputError } from './identity.js';
 import { installCandidateLoaderHooks } from './loader-hooks.js';
+import { proveLoaderHooks } from './loader-proof.js';
 import { captureObserverIO } from './observer-io.js';
 import { createCandidateProjectView } from './project-view.js';
 import { sealWorkerFilesystem } from './seal-worker-fs.js';
@@ -45,11 +45,7 @@ let hooks;
 let violated = () => false;
 try {
   const { entry, declared, captureGraph, graph, expectedDigest } = workerData;
-  if (
-    (captureGraph || graph != null) &&
-    process.version !== COMPILER_GRAPH_NODE
-  )
-    throw new CandidateInputError('compiler-graph-runtime-unqualified');
+  proveLoaderHooks();
   const ledger = graph == null ? createCompilerLoadLedger({ declared }) : null;
   const capture = captureGraph ? captureCompilerGraph() : null;
   const loadEntry = createRequire(import.meta.url);

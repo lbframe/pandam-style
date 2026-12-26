@@ -1241,6 +1241,15 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
       'long-id.config.mjs',
       `export default ${JSON.stringify({ ...base, projectId: 'p'.repeat(1025) })};\n`,
     );
+    for (const [name, option] of [
+      ['removed-option', 'debug'],
+      ['unknown-option', 'SECRET-TEXT'],
+    ])
+      write(
+        project,
+        `${name}.config.mjs`,
+        `export default ${JSON.stringify({ ...base, engineOptions: { [option]: true } })};\n`,
+      );
     write(
       project,
       'no-definition.config.mjs',
@@ -1351,7 +1360,13 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
         'constraint-violation',
         'config-invalid',
         'config',
-        'TypeError',
+        'Error',
+        {
+          code: 'PMS_INVALID_CONFIG',
+          rule: 'sdk.configuration',
+          reason: 'path-out-of-bounds',
+          field: 'roots',
+        },
       ],
       [
         'long-id.config.mjs',
@@ -1360,14 +1375,56 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
         'config',
         'TypeError',
       ],
+      [
+        'removed-option.config.mjs',
+        'constraint-violation',
+        'config-invalid',
+        'config',
+        'Error',
+        {
+          code: 'PMS_UNSUPPORTED_FEATURE',
+          rule: 'project.engine-options',
+          reason: 'removed',
+          field: 'engineOptions',
+        },
+        { option: 'debug' },
+      ],
+      // A name that the compiler does not know is project text.
+      [
+        'unknown-option.config.mjs',
+        'constraint-violation',
+        'config-invalid',
+        'config',
+        'Error',
+        {
+          code: 'PMS_UNSUPPORTED_FEATURE',
+          rule: 'project.engine-options',
+          reason: 'unknown',
+          field: 'engineOptions',
+        },
+      ],
     ];
-    for (const [config, outcome, reason, part, errorClass] of cases) {
+    for (const [
+      config,
+      outcome,
+      reason,
+      part,
+      errorClass,
+      cause,
+      extra = {},
+    ] of cases) {
       const answer = await tooling.open(config);
       expect([config, ...failureOf(answer)]).toEqual([config, outcome, reason]);
       expect([config, answer.failure.stage]).toEqual([config, 'bootstrap']);
       expect([config, answer.diagnostics[0].context]).toEqual([
         config,
-        { reason, part, ...(errorClass == null ? {} : { errorClass }) },
+        {
+          reason,
+          part,
+          ...extra,
+          ...(errorClass == null ? {} : { errorClass }),
+          ...(cause == null ? {} : { cause }),
+        },
       ]);
       expect([config, answer.diagnostics[0].code]).toEqual([
         config,
@@ -1409,7 +1466,16 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     const tooling = await startDriver(project, runtimeDir);
     const before = hashTree(project);
     const cold = await tooling.open('no-start.config.mjs');
-    expect(failureOf(cold)).toEqual(['internal-error', 'unclassified']);
+    const refused = ['constraint-violation', 'validation-errors'];
+    expect(failureOf(cold)).toEqual(refused);
+    expect(
+      cold.diagnostics.map(({ code, context }) => [code, context]),
+    ).toEqual([
+      [
+        'PMS_INVALID_OUTPUT',
+        { reason: 'filesystem', filesystemCode: 'ENOTDIR' },
+      ],
+    ]);
     expect(cold.failure.stage).toBe('bootstrap');
     expect(cold.identities.revision).toBeUndefined();
     expect(cold.references).toEqual([]);
@@ -1429,7 +1495,7 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
     const hot = await tooling.open('no-start.config.mjs', {
       grants: REPLACE_GRANTS,
     });
-    expect(failureOf(hot)).toEqual(['internal-error', 'unclassified']);
+    expect(failureOf(hot)).toEqual(refused);
     expect(hot.identities.sessionId).not.toBe(opened.identities.sessionId);
     expect(await tooling.subject()).toEqual(subject);
     expect([leaseNames(out), leaseNames(failedOut)]).toEqual([1, 0]);
@@ -1926,6 +1992,7 @@ process.stdout.write(JSON.stringify({ created, steps, loaded, control }));`;
       'node:util',
       '../api/project.js',
       '../protocol/envelope.js',
+      '../protocol/diagnostics.js',
       './binding.js',
       './bridge/runtime-dir.js',
     ]);

@@ -62,7 +62,7 @@ spec:
       source:
         path: docs/reference/agent-cli.md
         section: build-without-a-host
-        sha256: 65042fc48d961786442ae298a38bb64b91fd671713fba4d2d75362f54869327c
+        sha256: f01b11bb6b6fd960bc651f20bcd1a6af5c1b72cf664d7061ea015d8950c05cdc
     - id: agent-cli-envelope
       key: requirement.agent-cli-envelope
       value: implemented

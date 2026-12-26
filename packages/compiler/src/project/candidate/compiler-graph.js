@@ -14,10 +14,10 @@ import {
   hashCandidateBytes,
   sortedRecord,
 } from './identity.js';
+import { bindResolvedFiles, requestKind } from './loader-proof.js';
 
 const MAX_SOURCE_BYTES = 16 * 1024 * 1024;
 const MAX_GRAPH_ENTRIES = 20_000;
-export const COMPILER_GRAPH_NODE = 'v22.22.0';
 const REPLAYABLE_FORMATS = new Set([undefined, 'module', 'commonjs', 'json']);
 
 export function captureCompilerGraph() {
@@ -76,8 +76,6 @@ export function captureCompilerGraph() {
 // The expected digest is retained independently by the job owner. Replay
 // never delegates a project-dependent request to the native resolver/loader.
 export function installCompilerGraph(graph, expectedDigest) {
-  if (typeof module.registerHooks !== 'function')
-    throw new CandidateInputError('loader-hooks-unavailable');
   const { record, routes, sources } = graph;
   if (
     record.node !== process.version ||
@@ -95,7 +93,7 @@ export function installCompilerGraph(graph, expectedDigest) {
   }
   const registration = module.registerHooks({
     resolve(request, { parentURL = null, conditions }) {
-      const kind = conditions.includes('require') ? 'require' : 'import';
+      const kind = requestKind(conditions);
       const key = compilerRequestKey(parentURL, kind, request);
       if (!Object.hasOwn(routes, key)) reject('undeclared-load');
       const route = routes[key];
@@ -128,11 +126,18 @@ export function installCompilerGraph(graph, expectedDigest) {
       return { format, source, shortCircuit: true };
     },
   });
+  const release = bindResolvedFiles(
+    (url) => Object.hasOwn(record.files, url),
+    () => reject('undeclared-load'),
+  );
   return Object.freeze({
     assertIdentity() {
       if (firstMismatch != null) throw firstMismatch;
     },
     loadedFiles: () => loadedFiles,
-    close: () => registration.deregister(),
+    close() {
+      release();
+      registration.deregister();
+    },
   });
 }

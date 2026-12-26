@@ -25,12 +25,22 @@ const { PROTOCOL_VERSION, MAX_MESSAGE_BYTES, transportError } = transport;
 
 export async function resolveInstalledNext(root) {
   const consumerRequire = createRequire(path.join(root, 'package.json'));
-  const manifestFile = consumerRequire.resolve('next/package.json');
+  let manifestFile;
+  try {
+    manifestFile = consumerRequire.resolve('next/package.json');
+  } catch {
+    throw transportError(
+      'PMS_UNSUPPORTED_FEATURE',
+      'Next is not installed for this project.',
+      { package: 'next', found: null, expected: '16.3.8' },
+    );
+  }
   const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
   if (manifest.version !== '16.3.8')
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       `Next ${manifest.version} is outside the exact qualified target 16.3.8.`,
+      { package: 'next', found: manifest.version, expected: '16.3.8' },
     );
   const entry =
     typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.next;

@@ -926,6 +926,11 @@ const sessionContracts = new Map([
   ['PMS_ABI_MISMATCH', reportEnvironment],
   ['PMS_GENERATED_ARTIFACT_MISMATCH', reportEnvironment],
   ['PMS_UNSAFE_AUDIT_PATH', reportEnvironment],
+  // The arguments of the raw SDK, the session configuration among them.
+  ['PMS_INVALID_REQUEST', correctRequest],
+  ['PMS_INVALID_CONFIG', correctRequest],
+  ['PMS_INVALID_OUTPUT', reportEnvironment],
+  ['PMS_WATCHER_UNAVAILABLE', reportEnvironment],
 ]);
 
 /** Every contract of the compiler, for the tests that prove it exhaustive. */

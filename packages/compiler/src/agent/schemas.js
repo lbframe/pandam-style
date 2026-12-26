@@ -65,6 +65,12 @@ export const MAX_SOURCE_FILES = 32;
 
 export const VIEWS = Object.freeze(['compact', 'detail']);
 
+/** Why a development host lost a refresh (AG-13.2). */
+export const HOST_FAILURE_REASONS = Object.freeze([
+  'refresh-failed',
+  'resync-failed',
+]);
+
 export const str = (maxLength, extra = {}) => ({
   type: 'string',
   maxLength,

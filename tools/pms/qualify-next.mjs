@@ -281,7 +281,7 @@ import path from 'node:path';
 import { withPandamStyle } from '@pandamstyle/next';
 const log = (event) => fs.appendFileSync(path.join(process.cwd(), 'host-events.jsonl'), JSON.stringify({ ...event, observedAt: Date.now() }) + '\\n');
 export default withPandamStyle({ backend: 'webpack', definition: './definition.mjs', roots: ['./app'], outDir: './.pandamstyle',
-  onEvent: log, onDiagnostics: result => log({ type: 'structured-diagnostics', result }) })(async () => ({
+  onEvent: log })(async () => ({
   experimental: { cpus: 2 }, images: { unoptimized: true }, reactCompiler: false,
   async headers() { return [{ source: '/:path*', headers: [{ key: 'x-config-composed', value: 'yes' }] }]; },
   webpack(config) { config.resolve.alias['fixture-config-preserved'] = path.join(process.cwd(), 'app/shared.jsx');
@@ -439,6 +439,7 @@ withPandamStyle({ ...semanticDev, publicationMode: 'automatic' });
           'packages/next/test/semantic-dev/protocol.test.mjs',
           'packages/next/test/semantic-dev/loader.test.mjs',
           'packages/next/test/semantic-dev/source-map.test.mjs',
+          'packages/next/test/semantic-dev/host-errors.test.mjs',
         ],
         `native-host-${label}`,
       );
@@ -1261,10 +1262,7 @@ export async function load(url, context, nextLoad) {
         assert.deepEqual(await canonical(), previous);
         const diagnostics = (await readEvents())
           .slice(eventCount)
-          .filter(
-            (event) =>
-              event.type === 'structured-diagnostics' && !event.result.ok,
-          );
+          .filter((event) => event.type === 'diagnostics' && !event.result.ok);
         assert(diagnostics.length > 0, `${name}: structured protocol missing`);
         await write(app, sourceFile, valid);
         await until(

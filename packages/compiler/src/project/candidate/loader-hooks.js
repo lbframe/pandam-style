@@ -7,12 +7,12 @@
 
 import * as module from 'node:module';
 import { CandidateInputError } from './identity.js';
+import { bindResolvedFiles, requestKind } from './loader-proof.js';
 
 // Keep the bracket synchronous and limited to the default loader step. A
 // module's own top-level reads occur after this step and are not loader reads.
 export function installCandidateLoaderHooks(ledger, capture) {
-  if (typeof module.registerHooks !== 'function')
-    throw new CandidateInputError('loader-hooks-unavailable');
+  const resolved = new Set();
   let depth = 0;
   let firstMismatch;
   const bind = (record) => {
@@ -34,7 +34,7 @@ export function installCandidateLoaderHooks(ledger, capture) {
   const registration = module.registerHooks({
     resolve(request, context, next) {
       const { parentURL = null, conditions } = context;
-      const kind = conditions.includes('require') ? 'require' : 'import';
+      const kind = requestKind(conditions);
       let result;
       try {
         result = step(next, request, context);
@@ -66,6 +66,7 @@ export function installCandidateLoaderHooks(ledger, capture) {
               : { ...result.importAttributes },
         });
       });
+      resolved.add(result.url);
       return result;
     },
     load(url, context, next) {
@@ -87,11 +88,15 @@ export function installCandidateLoaderHooks(ledger, capture) {
       return result;
     },
   });
+  const release = bindResolvedFiles((url) => resolved.has(url));
   return Object.freeze({
     inDefaultStep: () => depth > 0,
     assertIdentity() {
       if (firstMismatch != null) throw firstMismatch;
     },
-    close: () => registration.deregister(),
+    close() {
+      release();
+      registration.deregister();
+    },
   });
 }
