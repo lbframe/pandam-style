@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Breaking, Vite (AG-13.2, #32): the development server no longer sends
+  `pandamstyle:diagnostics`, `pandamstyle:revision`, `pandamstyle:transform` and
+  `pandamstyle:performance` to the page. An agent reads `session.status` and
+  `check` on the attached owner. `pandamstyle:css-update` stays.
+- Breaking, Next (AG-13.2, #32): `withPandamStyle` refuses `onDiagnostics` with
+  `PMS_UNSUPPORTED_FEATURE`. `check` on the attached owner gives the same result.
+  `onEvent` stays.
+- Breaking, Compiler (AG-13.2, #32): `formatDiagnostic` is no longer exported, and
+  `pms-build` prints its `PMS_JSON:` document without text lines before it. Read
+  the fields of the diagnostics.
+- Breaking, Compiler (AG-13.2, #32): `engineOptions` is a closed list. `debug`,
+  `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`,
+  `useLegacyClassnamesSort` and the value `'warn'` of `propertyValidationMode` are
+  removed. A refused option gives `PMS_UNSUPPORTED_FEATURE` with its name, also
+  through `session.open` when it is a removed one. The direct dependency on
+  `@babel/helper-module-imports`, which nothing used, is gone.
+- Documentation (AG-13.2, #32): `docs/reference/compiler-api.md` gives the
+  replacement of each removed surface. The issue forms ask for package versions,
+  the host tuple, the operation, the envelope and the revision.
 - Agent (AG-11.2, #31): `@pandamstyle/agent` ships the PandamStyle skill, the eight
   task guides and the reference pages, at the version of the compiler that it
   pins. The README names `skills/pandamstyle/SKILL.md` as the entry point, and the
@@ -130,10 +149,9 @@
 - Agent (AG-11.1, #30): the packaged operation reference has `workflows`, which
   describes installation, audit, migration and measurement as data.
 - Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
-  overlay in the page. Agents and qualification tools that read diagnostics
-  should consume the structured `pandamstyle:diagnostics` event during Vite
-  development. SDK callers that catch a `PmsError` can read its `diagnostics`
-  field. Revision-bound CSS updates still use `pandamstyle:css-update`.
+  overlay in the page. SDK callers that catch a `PmsError` can read its
+  `diagnostics` field. Revision-bound CSS updates still use
+  `pandamstyle:css-update`.
 - Compiler (AG-03.2, #13) projects public metadata into the manifest file,
   the type-only `PmsSemantics` export and the revision-bound agent `describe`
   operation. Discovery has a separate content digest. CSS and embedded

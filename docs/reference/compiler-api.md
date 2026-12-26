@@ -11,7 +11,7 @@ The current package manifests define these public entry points:
 | Package entry | Public exports / purpose |
 | --- | --- |
 | `@pandamstyle/core` | `ABI_VERSION`, `assertAbi`, `props`, `defineRecipeSelector`, `PmsSelectionError`; public runtime types from `src/types.ts`. |
-| `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, `formatDiagnostic`, diagnostic protocol constants. |
+| `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
 | `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `declareApplicationChecks`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
@@ -251,6 +251,29 @@ default build published earlier, discovery still reports that earlier
 generation and publisher. Read members at the configured path to verify the
 custom output.
 
+## Migrating from removed surfaces
+
+These surfaces served a person or the tests of this repository. No alias stays.
+A removed option is refused with `PMS_UNSUPPORTED_FEATURE`, and
+`context.option` names it.
+
+| Removed | Replacement |
+| --- | --- |
+| Vite page overlay and the event `pandamstyle:diagnostics` | `check` on the attached owner. |
+| Vite event `pandamstyle:revision` | `session.status` for the revision, its validity and the generation; `check` for the fallback; `measurement.collect` for the compiler time. The page still receives `pandamstyle:css-update`. |
+| Vite events `pandamstyle:transform` and `pandamstyle:performance` | A Vite plugin reads `meta.pandamstyle` (`revision`, `sourceDigest`) of the module. The host timings have no replacement. |
+| `onDiagnostics` of `withPandamStyle` | `check` on the attached owner. |
+| `formatDiagnostic`, and the text lines of `pms-build` before `PMS_JSON:` | The fields of each diagnostic, in `PmsError.diagnostics`, `check` or the `PMS_JSON:` document. |
+| Engine options `debug`, `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`, `useLegacyClassnamesSort` | None. Remove them from `engineOptions`. |
+| `propertyValidationMode: 'warn'` | `'throw'` to refuse a shorthand that the engine cannot expand, or `'silent'` (default) to drop it. |
+
+`engineOptions` accepts `classNamePrefix`, `enableFontSizePxToRem`,
+`enableLegacyValueFlipping`, `enableLogicalStylesPolyfill`,
+`enableMediaQueryOrder`, `maxRelayDepth`, `propertyValidationMode` and
+`styleResolution`. `createProjectSession` and `applyChanges` refuse any other
+name (`context.reason` is `removed` or `unknown`) and any other value
+(`invalid-value`), with the rule `project.engine-options`.
+
 ## Compiler Project Service
 
 `createProjectSession` is a programmatic compiler SDK, not a project discovery,
@@ -350,9 +373,8 @@ Compiler diagnostics use a structured schema with `code`, `severity`, `phase`,
 `rule`, `message`, `source`, `context`, `expected`, candidate metadata, repair
 metadata, affected region, coverage and revision. `autofix` is `null`. Use the
 reported source and finite expected/candidate domain as repair authority.
-`PmsError.diagnostics` exposes structured diagnostics; `formatDiagnostic`
-renders a human-readable line. See [agent-repair](../agent-repair.md) for the
-local repair loop.
+`PmsError.diagnostics` exposes structured diagnostics. See
+[agent-repair](../agent-repair.md) for the local repair loop.
 
 Examples of current error codes include `PMS_UNKNOWN_TOKEN`,
 `PMS_INVALID_TOKEN_CATEGORY`, `PMS_FORBIDDEN_VALUE`,

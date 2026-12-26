@@ -9,6 +9,10 @@
     "replace": "A machine replacement is delivered first by `owner`, then the surface is deleted by `removalOwner` in the documented breaking release.",
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
+  "removalStatus": {
+    "closed": "The surface is gone, or its removal condition is met; `evidence` names the test.",
+    "open": "The surface stays; `evidence` states what its removal waits for."
+  },
   "counts": {
     "total": 135,
     "retain": 94,
@@ -20,7 +24,11 @@
     },
     "remove": 8,
     "replace": 25,
-    "inFlight": 8
+    "inFlight": 8,
+    "removal": {
+      "closed": 12,
+      "open": 12
+    }
   },
   "observed": {
     "command": "yarn build && (cd packages/<name> && npm pack --dry-run --json)",
@@ -635,7 +643,11 @@
       "function": "A second full compiler bundle that only adds `runCli`; 36% of the unpacked package.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "The AG-02.5 CLI imports the SDK instead of re-bundling it. Remove after `pms-build` is replaced (CLI-pms-build)."
+      "replacement": "The AG-02.5 CLI imports the SDK instead of re-bundling it. Remove after `pms-build` is replaced (CLI-pms-build).",
+      "removal": {
+        "status": "open",
+        "evidence": "`bin/pms-build.js` imports it. Kept with CLI-pms-build."
+      }
     },
     {
       "id": "PKG-compiler-config-host",
@@ -784,7 +796,11 @@
       "location": "packages/compiler/src/protocol/diagnostics.js:147-152; types/index.d.ts:444; docs/reference/compiler-api.md:14,60-61",
       "function": "Renders one diagnostic as `CODE [rule]: message (file:line:col)`; the reference calls it \"a human-readable line\".",
       "owner": 32,
-      "replacement": "None needed: every caller already has the structured diagnostic it formats (`agentResult().diagnostics`, `PmsError.diagnostics`). Breaking export removal, recorded in the AG-12.4 changelog (#37). Only in-repo callers: cli.js:11, tests/support/pms-build-injected-failure.mjs:14, compiler-inspection.js:80, package-qualification.js:958."
+      "replacement": "None needed: every caller already has the structured diagnostic it formats (`agentResult().diagnostics`, `PmsError.diagnostics`). Breaking export removal, recorded in the AG-12.4 changelog (#37). Only in-repo callers: cli.js:11, tests/support/pms-build-injected-failure.mjs:14, compiler-inspection.js:80, package-qualification.js:958.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The export, its type and the function are gone, and `pms-build` prints no text line. `removed-surfaces-test.js` pins the exports of the entry; `negative-builds-test.js` accepts one `PMS_JSON:` line only."
+      }
     },
     {
       "id": "EXP-compiler-config",
@@ -995,7 +1011,11 @@
       "owner": 17,
       "removalOwner": 32,
       "agentNeed": "baseline: an agent ran `npx pms-build --config` (1 of 396 run records); docs/reference/compiler-api.md:48-52",
-      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. Publication requires `publish` (#25). After that migration, #32 removes the legacy bin and lib/cli.mjs."
+      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. Publication requires `publish` (#25). After that migration, #32 removes the legacy bin and lib/cli.mjs.",
+      "removal": {
+        "status": "open",
+        "evidence": "The registry has no available `publish`: its entry is `planned`, and `pandamstyle-agent` cannot publish without a host. This is the replacement that CLI-pms-build names. `pms-build` is the only packaged command that publishes for a project with no host. The SDK publishes and gives a receipt (`compile()`), but a caller must write the script."
+      }
     },
     {
       "id": "CLI-pms-build-usage",
@@ -1005,7 +1025,11 @@
       "function": "Exit 2 with prose on stderr (observed: no-config and missing-config probes).",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "Structured bootstrap failures (AG-01.1 §3.7) in the AG-02.5 envelope."
+      "replacement": "Structured bootstrap failures (AG-01.1 §3.7) in the AG-02.5 envelope.",
+      "removal": {
+        "status": "open",
+        "evidence": "Kept with CLI-pms-build."
+      }
     },
     {
       "id": "CLI-pms-build-mixed",
@@ -1015,7 +1039,11 @@
       "function": "Mixed prose/JSON channel, no revision or design-system identity (observed, exit 1).",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "One machine envelope per call; no prefix line, no text lines."
+      "replacement": "One machine envelope per call; no prefix line, no text lines.",
+      "removal": {
+        "status": "open",
+        "evidence": "The text lines are removed; the `PMS_JSON:` document alone stays. The prefix and the missing revision identity stay with CLI-pms-build."
+      }
     },
     {
       "id": "CLI-pms-build-success",
@@ -1025,7 +1053,11 @@
       "function": "Prose key=value summary (observed, exit 0).",
       "owner": 25,
       "removalOwner": 32,
-      "replacement": "A publication receipt requires `publish` (#25). A successful `check` does not provide this receipt."
+      "replacement": "A publication receipt requires `publish` (#25). A successful `check` does not provide this receipt.",
+      "removal": {
+        "status": "open",
+        "evidence": "The registry has no available `publish`: its entry is `planned`, and `pandamstyle-agent` cannot publish without a host. This is the replacement that CLI-pms-build names. `check` gives no publication receipt."
+      }
     },
     {
       "id": "CLI-pms-build-stack",
@@ -1035,7 +1067,11 @@
       "function": "Internal failures exposed only as stack traces.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "`internal-error` in the envelope. CLI fault records on stderr are bounded JSON with redacted frames. A missing SDK produces `sdk-load-failed` with an empty frame list."
+      "replacement": "`internal-error` in the envelope. CLI fault records on stderr are bounded JSON with redacted frames. A missing SDK produces `sdk-load-failed` with an empty frame list.",
+      "removal": {
+        "status": "open",
+        "evidence": "Kept with CLI-pms-build."
+      }
     },
     {
       "id": "CLI-pandamstyle-next",
@@ -1074,7 +1110,11 @@
       "location": "packages/compiler/src/engine/atomic/create-set.js:88-94; engine/ordering/defaults.js:14,19",
       "function": "Readable style-ref keys (`display-k1xSpc` instead of `k1xSpc`, observed).",
       "owner": 32,
-      "replacement": "None needed (EVAL-readable-names): no agent evidence; diagnostics carry source locations and AG-09.1 (#27) adds usage provenance."
+      "replacement": "None needed (EVAL-readable-names): no agent evidence; diagnostics carry source locations and AG-09.1 (#27) adds usage provenance.",
+      "removal": {
+        "status": "closed",
+        "evidence": "`debug` and `enableMinifiedKeys` are gone from the engine and refused by name. `removed-surfaces-test.js`."
+      }
     },
     {
       "id": "OPT-engine-warn",
@@ -1083,7 +1123,11 @@
       "location": "packages/compiler/src/engine/atomic/preprocess-rules/index.js:57-61",
       "function": "Writes `console.warn(\"[stylex] …\")` and drops the property.",
       "owner": 32,
-      "replacement": "None needed: `throw` and `silent` remain; a dropped property must be a diagnostic, not a console line (AG-06.1, #22). Reachability: `engineOptions` is passed through unvalidated (api/project.js:106, frontend/babel/compile-file.js:34) (source, unverified)."
+      "replacement": "None needed: `throw` and `silent` remain; a dropped property must be a diagnostic, not a console line (AG-06.1, #22). Reachability: `engineOptions` is passed through unvalidated (api/project.js:106, frontend/babel/compile-file.js:34) (source, unverified).",
+      "removal": {
+        "status": "closed",
+        "evidence": "The engine writes nothing to the console. The value `warn` is refused by name. `removed-surfaces-test.js`; `property-descriptors-test.js` keeps `throw` and `silent`."
+      }
     },
     {
       "id": "OPT-engine-ltr-comments",
@@ -1092,7 +1136,11 @@
       "location": "packages/compiler/src/engine/ordering/rules.js:550-590",
       "function": "Emits `/* @ltr begin */ … /* @rtl end */` comments instead of `html[dir]` selectors (donor post-processing convention).",
       "owner": 32,
-      "replacement": "None needed: no consumer in the repository (0 test or tool references); the selector form is the supported output."
+      "replacement": "None needed: no consumer in the repository (0 test or tool references); the selector form is the supported output.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The option and the comments are gone from the engine; the option is refused by name. `removed-surfaces-test.js`."
+      }
     },
     {
       "id": "OPT-engine-passthrough",
@@ -1102,7 +1150,11 @@
       "function": "Unvalidated donor (StyleX) engine options passed through public config.",
       "owner": 32,
       "removalOwner": 32,
-      "replacement": "Replace the open `Record` with a validated allowlist of options that have agent or semantic evidence; the rest are removed. None appears in agent docs or the corpus (`git grep`, Appendix A.4); semantic keys need core-evolution sign-off before removal."
+      "replacement": "Replace the open `Record` with a validated allowlist of options that have agent or semantic evidence; the rest are removed. None appears in agent docs or the corpus (`git grep`, Appendix A.4); semantic keys need core-evolution sign-off before removal.",
+      "removal": {
+        "status": "closed",
+        "evidence": "`packages/compiler/src/api/engine-options.js` accepts eight names and their values, and refuses the rest with `PMS_UNSUPPORTED_FEATURE`. `legacyDisableLayers` and `useLegacyClassnamesSort` are removed: no public configuration reached them. The semantic keys `classNamePrefix`, `enableFontSizePxToRem`, `enableLegacyValueFlipping`, `enableLogicalStylesPolyfill`, `enableMediaQueryOrder` and `styleResolution` stay, because their removal needs core-evolution sign-off; `maxRelayDepth` and `propertyValidationMode` stay too. `removed-surfaces-test.js`."
+      }
     },
     {
       "id": "OPT-audit-policy",
@@ -1153,7 +1205,11 @@
       "owner": 14,
       "removalOwner": 32,
       "agentNeed": "An agent process cannot receive an in-process callback; today only qualification tooling consumes them (tools/pilot/qualify-rsbuild*.mjs, tools/pms/qualify-next-semantic-dev.mjs, checkpoint-host-compatibility.mjs, packages/next/test/*).",
-      "replacement": "Owner bridge observation and diagnostics operations: Rsbuild #14, Next webpack #15, Next Turbopack #16. Migrate the tooling, then remove the options."
+      "replacement": "Owner bridge observation and diagnostics operations: Rsbuild #14, Next webpack #15, Next Turbopack #16. Migrate the tooling, then remove the options.",
+      "removal": {
+        "status": "open",
+        "evidence": "`onDiagnostics` of `@pandamstyle/next` is removed and refused by name: `check` replaces it. `onEvent` stays in both packages: no registry operation reports the settlement, the reload or the refusal of a host compilation. For Rsbuild, the refusals `mixed-host-revisions`, `superseded-host-compilation` and `reload-transport`, and `publication` in development, have no other trace."
+      }
     },
     {
       "id": "OPT-next-modes",
@@ -1182,7 +1238,11 @@
       "location": "packages/vite/src/index.js:165,172-197,202",
       "function": "Fixed full-viewport red box (`#4c1010`, max z-index, monospace) listing `code: message` lines.",
       "owner": 32,
-      "replacement": "None needed for removal: the overlay is a lossy projection of a structured payload. The agent channel for dev-time diagnostics is the owner bridge (#14). No dependency serves only the overlay (it uses DOM APIs only)."
+      "replacement": "None needed for removal: the overlay is a lossy projection of a structured payload. The agent channel for dev-time diagnostics is the owner bridge (#14). No dependency serves only the overlay (it uses DOM APIs only).",
+      "removal": {
+        "status": "closed",
+        "evidence": "No package source has the element, its styles or its listener. `removed-surfaces-test.js` searches the sources; `tools/pms/packed-surface.js` checks the packed client."
+      }
     },
     {
       "id": "HOST-vite-diagnostics-event",
@@ -1193,7 +1253,11 @@
       "owner": 14,
       "removalOwner": 32,
       "agentNeed": "Its only product consumer is the overlay; qualify-vite.mjs:238,528 observes it.",
-      "replacement": "Diagnostics through the attached Vite owner (#14). Migrate qualify-vite.mjs, then remove the event so no dormant display feed remains."
+      "replacement": "Diagnostics through the attached Vite owner (#14). Migrate qualify-vite.mjs, then remove the event so no dormant display feed remains.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The event is not sent. An agent reads the refusal with `check` on the attached owner: `packages/vite/test/dx-runtime.test.mjs` reads it there and accepts no other event than `pandamstyle:css-update`. `removed-surfaces-test.js` searches the sources."
+      }
     },
     {
       "id": "HOST-vite-observation-events",
@@ -1204,7 +1268,11 @@
       "owner": 14,
       "removalOwner": 32,
       "agentNeed": "Consumed only by tools/pilot/qualify-vite.mjs (17 references).",
-      "replacement": "Owner bridge status and observation operations (#14); qualification migrates first."
+      "replacement": "Owner bridge status and observation operations (#14); qualification migrates first.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The three events are not sent. `session.status` gives the revision, its validity and the generation, `check` the fallback, and `meta.pandamstyle` of the Vite module the transformed revision and source digest. `tools/pilot/qualify-vite.mjs` and four suites of `packages/vite/test` read them there; `rename-pairing.test.mjs` keeps the proof that a move is one rename. The host timings of the events have no replacement and no reader."
+      }
     },
     {
       "id": "HOST-vite-reload",
@@ -1275,7 +1343,11 @@
       "owner": 15,
       "removalOwner": 32,
       "agentNeed": "packages/next/test/webpack-owner.test.js uses the start and close events to check registration and withdrawal while the host holds the lease.",
-      "replacement": "Migrate the observer with `OPT-host-callbacks`. Agents use `discover` and `session.attach` to check owner availability."
+      "replacement": "Migrate the observer with `OPT-host-callbacks`. Agents use `discover` and `session.attach` to check owner availability.",
+      "removal": {
+        "status": "open",
+        "evidence": "It is a record of `onEvent`, which stays (OPT-host-callbacks)."
+      }
     },
     {
       "id": "HOST-next-webpack-bridge-warning",
@@ -1401,7 +1473,11 @@
       "function": "Observed (Appendix B.3): the file is only in a display label, while `agentResult()` for the same revision returns `source.file: \"src/page.js\"`. The machine view exists because \"a human wants the sentence\" (diagnostics-result.js:368).",
       "owner": 22,
       "removalOwner": 32,
-      "replacement": "Every error path returns the machine diagnostic view (`machineDiagnostic`) through the AG-01.1 envelope; the label-only location is removed in the breaking release."
+      "replacement": "Every error path returns the machine diagnostic view (`machineDiagnostic`) through the AG-01.1 envelope; the label-only location is removed in the breaking release.",
+      "removal": {
+        "status": "closed",
+        "evidence": "`compile()` failures give `source.file`, `line` and `column`; the label is no longer the only location. `removed-surfaces-test.js` reads them."
+      }
     },
     {
       "id": "ERR-transportError",
@@ -1509,7 +1585,11 @@
       "function": "Declared but imported nowhere: 0 matches in `src/` and in every built `lib/*.mjs` (Appendix A.2).",
       "owner": 32,
       "replacement": "None needed (dead). The package stays in the install closure through `@babel/core` → `@babel/helper-module-transforms` and is also covered there (DEP-T-babel-internals). Open PR #124 bumps it to `^8.0.0`.",
-      "covers": ["@babel/helper-module-imports"]
+      "covers": ["@babel/helper-module-imports"],
+      "removal": {
+        "status": "closed",
+        "evidence": "The declaration and the Rollup external are gone. `removed-surfaces-test.js` requires that each package names each of its dependencies in its code."
+      }
     },
     {
       "id": "DEP-compiler-css",
@@ -1711,7 +1791,11 @@
       "location": "docs/reference/compiler-api.md:14,60-61",
       "function": "Documents the human formatter.",
       "owner": 32,
-      "replacement": "Removed with EXP-formatDiagnostic."
+      "replacement": "Removed with EXP-formatDiagnostic.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The reference names the export only in its migration table."
+      }
     },
     {
       "id": "DOC-skill",
@@ -1750,7 +1834,11 @@
       "location": "README.md:1; assets/",
       "function": "Decorative image.",
       "owner": 32,
-      "replacement": "None needed."
+      "replacement": "None needed.",
+      "removal": {
+        "status": "open",
+        "evidence": "The banner and the landing page belong to the product owner."
+      }
     },
     {
       "id": "DOC-readme-human",
@@ -1840,7 +1928,11 @@
       "function": "Human issue forms.",
       "owner": 32,
       "removalOwner": 32,
-      "replacement": "Structured report fields an agent can fill: package versions, host tuple, operation, envelope or diagnostics JSON, revision identity."
+      "replacement": "Structured report fields an agent can fill: package versions, host tuple, operation, envelope or diagnostics JSON, revision identity.",
+      "removal": {
+        "status": "closed",
+        "evidence": "Both forms ask for structured fields: package versions, host tuple, operation, envelope or diagnostics JSON and revision identity. `removed-surfaces-test.js`."
+      }
     },
     {
       "id": "WF-ci",
@@ -1870,7 +1962,11 @@
       "function": "Assertions bound to the mixed CLI output.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "Assert on the AG-02.5 envelope."
+      "replacement": "Assert on the AG-02.5 envelope.",
+      "removal": {
+        "status": "open",
+        "evidence": "They prove the behavior of a command that stays (CLI-pms-build)."
+      }
     },
     {
       "id": "TST-tools-cli-output",
@@ -1880,7 +1976,11 @@
       "function": "Reimplements or parses `formatDiagnostic` + `PMS_JSON:`; pins `formatDiagnostic` in the export list.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "Envelope parsing; the export pin drops `formatDiagnostic` with EXP-formatDiagnostic."
+      "replacement": "Envelope parsing; the export pin drops `formatDiagnostic` with EXP-formatDiagnostic.",
+      "removal": {
+        "status": "open",
+        "evidence": "The export pin and the text renderer are gone. The `PMS_JSON:` readers stay with CLI-pms-build."
+      }
     },
     {
       "id": "TST-host-observers",
@@ -1890,7 +1990,11 @@
       "function": "Reads `pandamstyle:*` events, `onEvent`, `onDiagnostics`.",
       "owner": 14,
       "removalOwner": 32,
-      "replacement": "Owner bridge operations (#14, #15, #16) before HOST-vite-diagnostics-event, HOST-vite-observation-events and OPT-host-callbacks are removed."
+      "replacement": "Owner bridge operations (#14, #15, #16) before HOST-vite-diagnostics-event, HOST-vite-observation-events and OPT-host-callbacks are removed.",
+      "removal": {
+        "status": "open",
+        "evidence": "The Vite qualification and suites read the owner, and no tool reads `onDiagnostics`. The Rsbuild and Next tools still read `onEvent` (OPT-host-callbacks)."
+      }
     },
     {
       "id": "EVAL-types",
