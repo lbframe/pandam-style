@@ -1,0 +1,8 @@
+.legacy-filter {
+  display: flex;
+  gap: 8px;
+}
+
+.legacy-divider {
+  border-style: dashed;
+}
