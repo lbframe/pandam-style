@@ -33,6 +33,7 @@ const DEV_GRANTS = [
   ...BUILD_GRANTS,
   'simulate',
   'mutate-sources',
+  'extend-design-system',
   'run-checks',
 ];
 const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
@@ -52,10 +53,12 @@ function agentGrants(option) {
     [...option.grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
     (option.grants.includes('mutate-sources') &&
       !option.grants.includes('simulate')) ||
+    (option.grants.includes('extend-design-system') &&
+      !option.grants.includes('mutate-sources')) ||
     !['undefined', 'function'].includes(typeof option.onCheckEvidence)
   ) {
     throw unsupportedConfig(
-      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, mutate-sources with simulate, or run-checks, and optionally checks and an onCheckEvidence function.',
+      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, mutate-sources with simulate, extend-design-system with both, or run-checks, and optionally checks and an onCheckEvidence function.',
       { option: 'agent' },
     );
   }
@@ -163,6 +166,20 @@ function asBaseUrl(base, file) {
 
 function findGeneratedFile(set, kind) {
   return set?.files?.find((entry) => entry.kind === kind) ?? null;
+}
+
+// An earlier server can have died while it replaced this file for extend.apply.
+async function readDefinition(file, paths) {
+  try {
+    return await fsp.readFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const { restoreInterruptedSource } = await import(
+      '@pandamstyle/compiler/agent'
+    );
+    await restoreInterruptedSource(paths);
+    return fsp.readFile(file);
+  }
 }
 
 async function loadDefinition(option, root, server = null) {
@@ -278,6 +295,8 @@ export function pandamstyle(options = {}) {
   const transformedArtifacts = new Map();
   // The files that repair.apply wrote, each with the owner's comparison.
   const appliedSources = new Map();
+  // The bytes of the definition that extend.apply wrote.
+  let appliedDefinition = null;
   let configuredAt = performance.now();
 
   function enqueue(operation) {
@@ -530,17 +549,48 @@ export function pandamstyle(options = {}) {
     return false;
   }
 
-  // The host step of repair.apply. The queue is held from the write to the
+  // The definition is loaded again, as after a save. Vite has not seen the write
+  // yet, so its own copy of the module goes first. The bytes are read before the
+  // load: a save that comes in between keeps its watcher event.
+  async function editedDefinition() {
+    appliedDefinition = await fsp.readFile(definitionPath);
+    server?.environments?.ssr?.moduleGraph.onFileChange(definitionPath);
+    return loadDefinition(userOptions.definition, root, server);
+  }
+
+  async function definitionAlreadyApplied() {
+    if (appliedDefinition == null) return false;
+    const bytes = await fsp.readFile(definitionPath).catch(() => null);
+    if (bytes?.equals(appliedDefinition)) return true;
+    appliedDefinition = null;
+    return false;
+  }
+
+  // The host step of repair.apply and extend.apply. The queue is held from the write to the
   // publication, so a watcher event of that write waits, then finds it done.
   async function applySources(write) {
     await settlePendingFilesystemChanges();
     return enqueue(async () => {
       const { files, holds } = await write();
       if (files.length === 0) return null;
+      const isDefinition = (file) =>
+        path.resolve(root, file) === definitionPath;
+      const extended = files.some(isDefinition);
       let outcome;
       try {
         outcome = await processMutation(
-          { changed: files, added: [], removed: [], renamed: [] },
+          {
+            // The definition is a source too only when a source root holds it.
+            changed: files.filter(
+              (file) =>
+                !isDefinition(file) ||
+                rootPaths.some((entry) => within(entry, definitionPath)),
+            ),
+            added: [],
+            removed: [],
+            renamed: [],
+            ...(extended ? { definition: await editedDefinition() } : {}),
+          },
           { outcome: 'full-reload' },
         );
       } catch (error) {
@@ -549,8 +599,10 @@ export function pandamstyle(options = {}) {
         repairNotice({ published: false, reason: 'host-fault' });
         throw error;
       }
-      for (const file of files) appliedSources.set(file, holds);
+      for (const file of files)
+        if (!isDefinition(file)) appliedSources.set(file, holds);
       if (outcome.ok) {
+        if (extended) invalidateGeneratedDesignSystem();
         invalidateFiles(outcome.changedModules);
         emitReload();
       }
@@ -967,6 +1019,7 @@ export function pandamstyle(options = {}) {
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
         appliedSources.clear();
+        appliedDefinition = null;
         pendingAdded.clear();
         pendingRemoved.clear();
         revision = null;
@@ -1032,6 +1085,10 @@ export function pandamstyle(options = {}) {
                 watchRoots: watchRoots(),
                 ...(bridgeGrants().includes('mutate-sources')
                   ? { applySources }
+                  : {}),
+                ...(definitionPath != null &&
+                bridgeGrants().includes('extend-design-system')
+                  ? { definitionFile: definitionPath }
                   : {}),
                 ...(servesChecks()
                   ? {
@@ -1132,7 +1189,10 @@ export function pandamstyle(options = {}) {
   async function handleUpdate(ctx) {
     const file = canonicalFile(path.resolve(ctx.file));
     if (definitionPath != null && file === definitionPath) {
-      await enqueue(() => applyDefinitionChange(ctx));
+      await enqueue(async () => {
+        if (!(await definitionAlreadyApplied()))
+          await applyDefinitionChange(ctx);
+      });
       return [];
     }
     if (
@@ -1329,7 +1389,12 @@ export function pandamstyle(options = {}) {
       }
 
       const definitionBytes =
-        definitionPath == null ? null : await fsp.readFile(definitionPath);
+        definitionPath == null
+          ? null
+          : await readDefinition(definitionPath, {
+              rootDir: root,
+              outDir: compilerOutDir,
+            });
       const session = newSession(
         await loadDefinition(userOptions.definition, root),
       );

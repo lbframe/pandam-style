@@ -11,6 +11,7 @@ import { compareRepairDiagnostics } from '../../agent/repair/comparison.js';
 import { buildDesignSystem } from '../../design-system/registry/build-system.js';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints.js';
 import { entityRecordsOf } from '../../design-system/semantics/projections.js';
+import { publicVocabularyDelta } from '../../design-system/semantics/vocabulary-delta.js';
 import { compileFile } from '../../frontend/babel/compile-file.js';
 import {
   buildDiagnosticsResult,
@@ -19,6 +20,7 @@ import {
 import { verifyTargetProjection } from '../../targets/resolve.js';
 import { createProjectSession } from '../session/index.js';
 import { isLogicalPath, logicalPath } from './base.js';
+import { readDefinitionModule } from './definition-module.js';
 import { authorsDesignSystem } from './definition-source.js';
 import { logicalCandidateDiagnostics } from './diagnostics.js';
 import {
@@ -87,6 +89,23 @@ function refuseDefinitionFiles(files) {
     throw new CandidateInputError('definition-source', files);
 }
 
+// The definition that the changed file writes, read as data. The current text
+// must give the definition of the owner, or this reading proves nothing about
+// what the host will load.
+function changedDefinition(base, rootDir, versions, readSource) {
+  const { path: file } = base.definitionSource;
+  // This read counts the change as seen.
+  readSource(path.resolve(rootDir, file));
+  const { before, after } = versions(file);
+  const current = readDefinitionModule(before, file);
+  if (definitionFingerprints(current).version !== base.definitionVersion)
+    throw new CandidateInputError('definition-differs', [file]);
+  return {
+    value: readDefinitionModule(after, file),
+    sha256: hashCandidateBytes(after),
+  };
+}
+
 // Private qualification entry for module-level and cold project tests.
 export function qualify(
   {
@@ -150,14 +169,21 @@ export function qualify(
     const authored = (text) =>
       text != null && authorsDesignSystem(text, base.designSystem.systemId);
     const changed = changes.map(({ path: name }) => name);
+    // Only a base that names the definition file has a verdict about it.
+    const isDefinition = (name) => name === base.definitionSource?.path;
     refuseDefinitionFiles(
       changed.filter((name) => {
+        if (isDefinition(name)) return false;
         const { before, after } = versions(name);
         return authored(before) || authored(after);
       }),
     );
+    const next =
+      base.definitionSource == null
+        ? { value: definition }
+        : changedDefinition(base, rootDir, versions, readSource);
     const project = createProjectSession(
-      { ...config, definition },
+      { ...config, definition: next.value },
       {
         targetResolution: resolution,
         babelTargets: base.babelTargets,
@@ -174,8 +200,12 @@ export function qualify(
           .map((name) => path.resolve(rootDir, name)),
       );
       refuseDefinitionFiles(
-        changed.filter((name) => imported.has(path.resolve(rootDir, name))),
+        changed.filter(
+          (name) =>
+            !isDefinition(name) && imported.has(path.resolve(rootDir, name)),
+        ),
       );
+      const snapshot = project._currentDesignSystemSnapshot();
       const agentResult = project.agentResult();
       const artifacts = includeOutputs
         ? (project._canonicalArtifactsForCurrentRevision()?.files ?? []).map(
@@ -209,6 +239,18 @@ export function qualify(
         : [];
       return {
         ok,
+        ...(base.definitionSource == null
+          ? {}
+          : {
+              definitionCheck: {
+                version: definitionFingerprints(next.value).version,
+                sha256: next.sha256,
+                vocabulary:
+                  snapshot == null
+                    ? null
+                    : publicVocabularyDelta(designSystem.snapshot, snapshot),
+              },
+            }),
         ...(repairBaseline == null
           ? {}
           : {
@@ -224,8 +266,8 @@ export function qualify(
           projectDiagnostics(agentResult.diagnostics, null, {
             rootDir,
             repairDomain: (query) => project._repairDomain(query),
-            entities: () =>
-              entityRecordsOf(project._currentDesignSystemSnapshot()),
+            entities:
+              snapshot == null ? undefined : () => entityRecordsOf(snapshot),
             sourceDigestOf: (name) =>
               project._consumerSourceDigest(path.resolve(rootDir, name)),
           }),

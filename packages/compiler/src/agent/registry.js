@@ -56,6 +56,7 @@ import {
   EXTENSION_REQUEST,
   EXTENSION_REVIEW_REASON,
   EXTENSION_UNRESOLVED,
+  EXTENSION_VOCABULARY,
   IDENTITIES_OUTPUT,
   IMPACT_SCOPE,
   int,
@@ -441,11 +442,6 @@ const RECEIPT_IDENTITIES = obj({
 });
 
 const SCOPE = arr({ type: 'string', format: 'project-relative-path' }, 512);
-const PROPOSAL_INPUT = {
-  rev: REVISION_INPUT,
-  proposalId: str(128),
-  proposalDigest: { type: 'string', format: 'sha256' },
-};
 const NEW_REVISION_OUTPUT = obj({
   revision: REVISION_OUTPUT,
   receipt: obj({
@@ -561,12 +557,71 @@ const SOURCE_STATE = {
     8,
   ),
 };
+const SOURCE_RECEIPT = {
+  ...SOURCE_STATE,
+  revision: nullable(REVISION_OUTPUT),
+  verdict: nullable(obj({ ok: bool })),
+  publication: obj({
+    status: enumOf(['published', 'not-published', 'not-observed']),
+    generationId: nullable(int(1)),
+  }),
+  previous: nullable(obj(SOURCE_STATE)),
+  next: arr(obj({ step: str(64) }), 4),
+};
+const SOURCE_APPLY_ERRORS = [
+  ...REVISION_IDENTITY_ERRORS,
+  NOT_VALIDATED,
+  DESIGN_SYSTEM_UNAVAILABLE,
+  contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-candidate']),
+  contract('stale-revision', Codes.STALE_REVISION, [
+    'base-diverged',
+    'compiler-identity-mismatch',
+  ]),
+  contract(
+    'constraint-violation',
+    AgentCodes.CANDIDATE_REJECTED,
+    [
+      'conflict',
+      'interrupted',
+      'recovery-required',
+      'journal-invalid',
+      'out-of-scope',
+      'outside-source-roots',
+      'unsupported-source-edit',
+      'candidate-incomplete',
+      'candidate-invalid',
+      'candidate-mismatch',
+      'revision-invalid',
+      'not-published',
+      'publication-not-observed',
+    ],
+    ['effect:writes-sources'],
+  ),
+  contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+    'writer-busy',
+    'source-store-timeout',
+  ]),
+  contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+    'source-apply-unavailable',
+  ]),
+  contract('internal-error', AgentCodes.INTERNAL, [
+    'source-store-failed',
+    'host-unavailable',
+  ]),
+];
 const CHECK_OUTPUT = nullable(obj({ bytes: int(0), truncated: bool }));
 const REPAIR_SELECTION = obj({
   diagnostic: int(0),
   alternativeId: { type: 'string', format: 'sha256' },
 });
 const candidatePath = { type: 'string', format: 'project-relative-path' };
+// The digests of the file are for the grant that edits it. They cover private
+// values, so extend.result has none.
+const EXTENSION_FILE = obj({
+  path: candidatePath,
+  before: candidateDigest,
+  after: candidateDigest,
+});
 const candidateChanges = arr(
   oneOf(
     obj({ kind: constant('create'), path: candidatePath, text: str(262144) }),
@@ -1432,59 +1487,9 @@ const ENTRIES = [
     ),
     output: obj({
       proposalId: { type: 'string', format: 'uuid' },
-      ...SOURCE_STATE,
-      revision: nullable(REVISION_OUTPUT),
-      verdict: nullable(obj({ ok: bool })),
-      publication: obj({
-        status: enumOf(['published', 'not-published', 'not-observed']),
-        generationId: nullable(int(1)),
-      }),
-      previous: nullable(obj(SOURCE_STATE)),
-      next: arr(obj({ step: str(64) }), 4),
+      ...SOURCE_RECEIPT,
     }),
-    errors: [
-      ...REVISION_IDENTITY_ERRORS,
-      NOT_VALIDATED,
-      DESIGN_SYSTEM_UNAVAILABLE,
-      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
-        'unknown-candidate',
-      ]),
-      contract('stale-revision', Codes.STALE_REVISION, [
-        'base-diverged',
-        'compiler-identity-mismatch',
-      ]),
-      contract(
-        'constraint-violation',
-        AgentCodes.CANDIDATE_REJECTED,
-        [
-          'conflict',
-          'interrupted',
-          'recovery-required',
-          'journal-invalid',
-          'out-of-scope',
-          'outside-source-roots',
-          'unsupported-source-edit',
-          'candidate-incomplete',
-          'candidate-invalid',
-          'candidate-mismatch',
-          'revision-invalid',
-          'not-published',
-          'publication-not-observed',
-        ],
-        ['effect:writes-sources'],
-      ),
-      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
-        'writer-busy',
-        'source-store-timeout',
-      ]),
-      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
-        'source-apply-unavailable',
-      ]),
-      contract('internal-error', AgentCodes.INTERNAL, [
-        'source-store-failed',
-        'host-unavailable',
-      ]),
-    ],
+    errors: SOURCE_APPLY_ERRORS,
     retry: {
       idempotent: true,
       policy: 'safe',
@@ -1651,33 +1656,174 @@ const ENTRIES = [
     retry: SAFE,
   }),
   sessionEntry({
-    name: 'extend.apply',
-    status: 'planned',
+    name: 'extend.check',
+    status: 'implemented',
     owner: 'AG-08.1 #26',
     summary:
-      'Applies an extension proposal to the definition module only, and returns the new revision and a receipt.',
+      'Checks an edit of the definition file for a proposed extension as an isolated candidate, which reads the new definition as data. States the public vocabulary that it adds, changes and removes with the sites that use it, and the verdict of every page. Keeps a record, under an opaque id, only when the result is valid and declares the requested target. Writes no source and publishes nothing.',
     requires: {
       grant: 'extend-design-system',
       binding: 'session',
       revision: 'current',
     },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
     effects: [
-      { kind: 'writes-sources' },
+      { kind: 'computes' },
+      { kind: 'reads-registry' },
+      { kind: 'reads-sources' },
+      ...EFFECT_DETAILS['candidate-state'].map((detail) => ({
+        ...candidateEffect(detail),
+        grant: 'simulate',
+      })),
+    ],
+    input: obj({
+      rev: REVISION_INPUT,
+      request: EXTENSION_REQUEST,
+      requestDigest: EXTENSION_DIGEST,
+      proposalDigest: EXTENSION_DIGEST,
+      edit: obj({
+        path: candidatePath,
+        expectedSha256: candidateDigest,
+        edits: arr(obj({ start: int(0), end: int(0), text: str(262144) }), 512),
+      }),
+    }),
+    output: obj({
+      checkId: nullable({ type: 'string', format: 'uuid' }),
+      requestDigest: EXTENSION_DIGEST,
+      proposalDigest: EXTENSION_DIGEST,
+      baseRevision: REVISION_OUTPUT,
+      definition: EXTENSION_FILE,
+      verdict: obj({ ok: bool }),
+      diagnostics: obj({ total: int(0), entries: arr(RECORD, 8) }),
+      vocabulary: EXTENSION_VOCABULARY,
+      page: AGENT_PAGE,
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    cancellation: 'in-flight',
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      ...candidateFailure,
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['missing-grant']),
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'extension-request-mismatch',
+        'extension-proposal-mismatch',
+        'unknown-proposal',
+        'not-definition-file',
+      ]),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'request-unresolved',
+        'definition-not-static',
+        'definition-differs',
+        'target-not-declared',
+        'unsupported-source-edit',
+        'ambiguous-candidate-evidence',
+        'candidate-mismatch',
+      ]),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'retained-candidate-capacity',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'definition-unavailable',
+      ]),
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
+    ],
+    retry: { idempotent: false, policy: 'safe' },
+  }),
+  sessionEntry({
+    name: 'extend.apply',
+    status: 'implemented',
+    owner: 'AG-08.1 #26',
+    summary:
+      'Writes the edit of the definition that extend.check found valid, once, on the current file. The development server then loads the definition, validates the new revision and publishes it as for any saved source. Returns the linked identities, the file, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.',
+    requires: {
+      grant: 'extend-design-system',
+      binding: 'session',
+      revision: 'current',
+    },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'writes-sources', grant: 'mutate-sources' },
       { kind: 'session-state', detail: 'advances-revision' },
       { kind: 'session-state', detail: 'revokes-publication-tickets' },
     ],
-    input: obj(PROPOSAL_INPUT),
-    output: NEW_REVISION_OUTPUT,
+    input: obj({
+      rev: REVISION_INPUT,
+      checkId: { type: 'string', format: 'uuid' },
+    }),
+    output: obj({
+      checkId: { type: 'string', format: 'uuid' },
+      requestDigest: nullable(EXTENSION_DIGEST),
+      proposalDigest: nullable(EXTENSION_DIGEST),
+      baseRevision: nullable(REVISION_OUTPUT),
+      definition: nullable(EXTENSION_FILE),
+      vocabulary: EXTENSION_VOCABULARY,
+      ...SOURCE_RECEIPT,
+    }),
     errors: [
-      contract('stale-revision', Codes.STALE_REVISION, ['proposal-stale']),
-      contract(
-        'constraint-violation',
-        null,
-        ['conflict'],
-        ['effect:writes-sources'],
-      ),
+      ...SOURCE_APPLY_ERRORS,
+      contract('denied-access', AgentCodes.ACCESS_DENIED, ['missing-grant']),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'definition-differs',
+      ]),
     ],
-    retry: NEVER,
+    retry: {
+      idempotent: true,
+      policy: 'safe',
+      evidence:
+        'extend-apply-operation-test.js: a repeated request returns the same receipt and writes nothing',
+    },
+  }),
+  sessionEntry({
+    name: 'extend.result',
+    status: 'implemented',
+    owner: 'AG-08.1 #26',
+    summary:
+      'Returns what became of an extension request, by the digest that extend.request gave: the decision with its reason and alternatives, then the check, the new revision, the publication and the change of the public vocabulary. The owner keeps the last 32 requests in memory.',
+    requires: { grant: 'consult', binding: 'session', revision: 'none' },
+    effects: [{ kind: 'reads-registry' }],
+    input: obj({ requestDigest: EXTENSION_DIGEST, page: PAGE_INPUT }, [
+      'requestDigest',
+    ]),
+    output: obj({
+      requestDigest: EXTENSION_DIGEST,
+      proposalDigest: nullable(EXTENSION_DIGEST),
+      status: enumOf([
+        'unresolved',
+        'proposed',
+        'check-refused',
+        'checked',
+        'applied',
+        'not-applied',
+        'interrupted',
+        'stale',
+      ]),
+      reason: nullable(str(BOUNDS.reason)),
+      reviewReason: EXTENSION_REVIEW_REASON,
+      alternatives: arr(RECORD, 8),
+      baseRevision: REVISION_OUTPUT,
+      revision: nullable(REVISION_OUTPUT),
+      verdict: nullable(obj({ ok: bool })),
+      publication: nullable(SOURCE_RECEIPT.publication),
+      vocabulary: EXTENSION_VOCABULARY,
+      page: AGENT_PAGE,
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, [
+        'unknown-request',
+      ]),
+    ],
+    retry: SAFE,
   }),
   define({
     name: 'session.open',
@@ -2199,6 +2345,7 @@ const REFERENCE_TARGETS = [
   'diagnostics.affected',
   'records.read',
   'repair.propose',
+  'extend.result',
   'protocol.operations',
   // AG-02.1 §3.10: `session.open` refers an attachable owner's agent to it.
   'session.attach',

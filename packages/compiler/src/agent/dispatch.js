@@ -415,12 +415,16 @@ export function createDispatchCore({
         hooks: entry.requires.binding === 'session' ? hooks : null,
         beforeStart,
         // Only these check the capability of the request again: the simulation
-        // dispatches candidate operations of its own, the source journal looks
-        // at the authority just before its first write, and a declared check
-        // looks at it before each step of the host.
-        capability: ['repair.simulate', 'repair.apply', 'checks.run'].includes(
-          entry.name,
-        )
+        // and the check of an extension retain a record of their own, the source
+        // journal looks at the authority just before its first write, and a
+        // declared check looks at it before each step of the host.
+        capability: [
+          'repair.simulate',
+          'repair.apply',
+          'extend.check',
+          'extend.apply',
+          'checks.run',
+        ].includes(entry.name)
           ? capability
           : null,
         signal: entry.cancellation === 'in-flight' ? signal : undefined,

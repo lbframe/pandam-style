@@ -360,6 +360,34 @@ test('a source gets its name back when the system refuses its link', async () =>
   expect(store()).toEqual(['journal.json']);
 });
 
+test('a held file whose name was taken since is kept, unless it is the same text', async () => {
+  const cut = async (text) => {
+    reset();
+    await journal().run(request([OTHER]));
+    real.writeFileSync(at(PAGE), USER);
+    real.renameSync(at(PAGE), path.join(sourceStoreDirectory(outDir), 'held'));
+    real.writeFileSync(at(PAGE), text);
+    await requireDisk().restoreSource(PAGE, hash(USER), hash(AFTER));
+    expect(read(PAGE)).toBe(text);
+    return store().filter((name) => name !== 'journal.json');
+  };
+  const [kept, ...others] = await cut(BEFORE);
+  expect(others).toEqual([]);
+  expect(kept).toMatch(/^kept-/);
+  expect(
+    real.readFileSync(path.join(sourceStoreDirectory(outDir), kept), 'utf8'),
+  ).toBe(USER);
+  // It does not stop the next write.
+  const second = {
+    ...request([PAGE]),
+    sequence: 2,
+    requestDigest: hash('second request'),
+  };
+  expect(await journal().run(second)).toMatchObject({ status: 'applied' });
+  expect(store()).toEqual(['journal.json', kept]);
+  expect(await cut(USER)).toEqual([]);
+});
+
 test('refuses a second name of the file, and a held file that no journal explains', async () => {
   real.linkSync(at(PAGE), at('src/copy.js'));
   await expect(journal().run(request([PAGE]))).rejects.toMatchObject({

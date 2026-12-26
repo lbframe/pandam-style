@@ -160,7 +160,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 7113c07503f854b4d50884cf7ead680d810faffb7aef40716a8e2fed58b705bb
+        sha256: 9b16115c99dbb1601f7ec40198a912085e0efeb863172340068d005b7c255182
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented

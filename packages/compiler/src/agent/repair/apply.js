@@ -12,6 +12,7 @@ import {
   digestCandidateBase,
   logicalPath,
   prepareCandidateChanges,
+  withDefinitionSource,
 } from '../../project/candidate/base.js';
 import {
   CandidateInputError,
@@ -34,22 +35,30 @@ import { SourceStoreError, withDeadline } from './source-write-adapter.js';
 const COMPILER_DEADLINE_MS = 60_000;
 const MAX_OPERATION_FILES = 8;
 
-/** Names a request of `repair.apply` in the journal, for any owner. */
-export const repairRequestDigest = (candidateId) =>
-  digestCandidateData(['repair.apply', candidateId]);
+/** Names a request of an operation in the journal, for any owner. */
+export const repairRequestDigest = (candidateId, name = 'repair.apply') =>
+  digestCandidateData([name, candidateId]);
 
-// Applies a repair that this binding simulated and retained. `repair.apply`
-// names the candidate and passes `rev` and `scope`. A private caller passes the
+// Applies a repair that this binding simulated and retained, or the edit of the
+// definition that it checked: `name` says which. `repair.apply` names the
+// candidate and passes `rev` and `scope`. A private caller passes the
 // sequence and the input digest of the record instead, and keeps both to repeat
 // its request.
 export async function applyRetainedRepair(
   { session, binding, adapter },
   request,
+  name = 'repair.apply',
 ) {
   // A session or binding without a source has no authority either, and
   // applyCheckedCandidate refuses it before it uses these readers.
   return applyCheckedCandidate(
-    { session, binding, adapter, ...checkedRepairSource(session, binding) },
+    {
+      session,
+      binding,
+      adapter,
+      ...checkedRepairSource(session, binding, name),
+      name,
+    },
     request,
   );
 }
@@ -79,11 +88,17 @@ export async function applyCheckedCandidate(
     resolveCandidate,
     readCompilerDigest,
     bindingId,
+    name,
   },
   { sequence, candidateId, inputDigest, capability, rev, scope },
 ) {
   function authorize() {
-    const denial = sourceMutationDenial(binding, session, capability);
+    const denial = sourceMutationDenial(
+      binding,
+      session,
+      capability,
+      name === 'extend.apply' ? ['extend-design-system'] : [],
+    );
     if (denial != null) throw new CandidateInputError(denial);
   }
   authorize();
@@ -101,7 +116,7 @@ export async function applyCheckedCandidate(
   // The one of the operation must also be found after a crash of the owner. Its
   // digest holds no session, and the journal compares the origin.
   const requestDigest = operation
-    ? repairRequestDigest(candidateId)
+    ? repairRequestDigest(candidateId, name)
     : digestCandidateData([
         session.projectId,
         session.sessionId,
@@ -148,7 +163,13 @@ export async function applyCheckedCandidate(
           throw new CandidateInputError('candidate-mismatch');
         }
 
-        const current = captureBase(base.revision);
+        // The base of an extension names the definition file as a source. The
+        // digest of that file is read from the disk below, with the others.
+        const { definitionSource } = base;
+        const current = withDefinitionSource(
+          captureBase(base.revision),
+          definitionSource,
+        );
         // baseDigest covers only the declared identities. Compare the whole
         // captured base so that no other field can differ from the check.
         if (digestCandidateData(current) !== digestCandidateData(base))
@@ -169,7 +190,10 @@ export async function applyCheckedCandidate(
           if (scope != null && !scope.includes(change.path))
             throw new CandidateInputError('out-of-scope', [change.path]);
           const file = path.resolve(rootDir, change.path);
-          if (!roots.some((root) => logicalPath(root, file) !== null))
+          if (
+            change.path !== definitionSource?.path &&
+            !roots.some((root) => logicalPath(root, file) !== null)
+          )
             throw new CandidateInputError('outside-source-roots', [
               change.path,
             ]);

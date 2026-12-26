@@ -1255,7 +1255,7 @@ assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes',
 assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'patternStyles', 'token']);
 assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createHostBridge']);
 const agentExports = Object.keys(agentApi).sort();
-assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'declareApplicationChecks', 'startOwnerBridge']);
+assert.deepEqual(agentExports, ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.equal(compiler.COMPILER_ABI_VERSION, core.ABI_VERSION);
 
 const resolved = {};
@@ -2506,7 +2506,7 @@ import * as adapter from '@pandamstyle/vite';
 import definition from './design-system.mjs';
 assert.deepEqual(Object.keys(adapter).sort(), ['default', 'pandamstyle']);
 assert.equal(adapter.default, adapter.pandamstyle);
-assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'declareApplicationChecks', 'startOwnerBridge']);
+assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'declareApplicationChecks', 'restoreInterruptedSource', 'startOwnerBridge']);
 assert.equal(typeof agent.startOwnerBridge, 'function');
 for (const specifier of ['@pandamstyle/compiler/lib/agent.mjs', '@pandamstyle/compiler/agent/internal']) {
   await assert.rejects(import(specifier), error => error.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED');

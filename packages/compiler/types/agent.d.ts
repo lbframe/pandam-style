@@ -273,8 +273,8 @@ export interface OwnerBridgeOptions {
     readonly idleMs?: number;
   };
   /**
-   * The development host's step for `repair.apply`, which needs the
-   * `mutate-sources` grant. The host calls `write` once in its own queue, then
+   * The development host's step for `repair.apply` and `extend.apply`, which
+   * need the `mutate-sources` grant. The host calls `write` once in its own queue, then
    * takes the new revision of `files`, validates it and publishes it. `holds`
    * says whether the current revision has the bytes that are on disk, so the
    * host can skip the watcher event of that write. Without this step the owner
@@ -283,6 +283,12 @@ export interface OwnerBridgeOptions {
   readonly applySources?: (
     write: () => Promise<AppliedSources>,
   ) => Promise<AppliedSourcesOutcome | null>;
+  /**
+   * Absolute path of the module that the host loads the definition from, and the
+   * only file that `extend.check` and `extend.apply` can edit. When
+   * `applySources` gets it back in `files`, the host loads the definition again.
+   */
+  readonly definitionFile?: string;
   /**
    * The project-declared checks that `checks.run` can start, which needs the
    * `run-checks` grant and accepted snapshot retention on the session. An agent
@@ -342,6 +348,16 @@ export interface OwnerBridgeStart extends Promise<OwnerBridgeResult> {
   /** Remove this registration's entries and prevent further advertisement. */
   withdraw(): void;
 }
+
+/**
+ * Puts back a source file that is missing because the server that replaced it
+ * was killed. A host calls it when its definition file is not there, before it
+ * reads the file again. Does nothing when no write was cut. Never rejects.
+ */
+export function restoreInterruptedSource(paths: {
+  readonly rootDir: string;
+  readonly outDir: string;
+}): Promise<void>;
 
 /** Advertise an initialized session using the Linux owner bridge. */
 export function startOwnerBridge(options: OwnerBridgeOptions): OwnerBridgeStart;

@@ -107,6 +107,7 @@ function checkOptions({
   grants,
   watchRoots,
   applySources,
+  definitionFile,
   onCheckEvidence,
 }) {
   if (session == null || typeof session !== 'object')
@@ -130,6 +131,13 @@ function checkOptions({
     throw new TypeError('startOwnerBridge() watchRoots are absolute paths.');
   if (applySources !== undefined && typeof applySources !== 'function')
     throw new TypeError('startOwnerBridge() applySources is a function.');
+  if (
+    definitionFile !== undefined &&
+    (typeof definitionFile !== 'string' || !definitionFile.startsWith('/'))
+  )
+    throw new TypeError(
+      'startOwnerBridge() definitionFile is an absolute path.',
+    );
   if (onCheckEvidence !== undefined && typeof onCheckEvidence !== 'function')
     throw new TypeError('startOwnerBridge() onCheckEvidence is a function.');
 }
@@ -165,6 +173,7 @@ async function start(
     registry = REGISTRY,
     candidateLimits,
     applySources,
+    definitionFile,
     checks,
     onCheckEvidence,
   } = {},
@@ -176,6 +185,7 @@ async function start(
     grants,
     watchRoots,
     applySources,
+    definitionFile,
     onCheckEvidence,
   });
   if (!anchoringAvailable())
@@ -187,6 +197,7 @@ async function start(
     registry,
     candidateLimits,
     applySources,
+    definitionFile,
     checks,
     onCheckEvidence,
   });

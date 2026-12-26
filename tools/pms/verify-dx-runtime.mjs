@@ -34,11 +34,13 @@ for (const args of [
     'packages/vite/test/dx-runtime.test.mjs',
     'packages/vite/test/agent-owner.test.mjs',
     'packages/vite/test/repair-apply.test.mjs',
+    'packages/vite/test/extend-apply.test.mjs',
     'packages/vite/test/declared-checks.test.mjs',
     'packages/rsbuild/test/dx-runtime.test.mjs',
     'packages/rsbuild/test/owner-build.test.mjs',
     'packages/rsbuild/test/owner-dev.test.mjs',
     'packages/rsbuild/test/repair-apply.test.mjs',
+    'packages/rsbuild/test/extend-apply.test.mjs',
     'packages/rsbuild/test/declared-checks.test.mjs',
   ],
 ]) {

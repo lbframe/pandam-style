@@ -445,7 +445,6 @@ function strictInputs(rev, generationId, root) {
   const domain = { kind: 'category', category: 'colors' };
   const digest = '0'.repeat(64);
   const candidateId = '00000000-0000-4000-8000-000000000001';
-  const proposal = { rev, proposalId: 'qualification', proposalDigest: digest };
   const plan = { planId: 'qualification', planDigest: digest, scope: [] };
   const extension = {
     intent: 'qualification',
@@ -508,7 +507,19 @@ function strictInputs(rev, generationId, root) {
       requestDigest: digest,
       unresolvedReason: null,
     },
-    'extend.apply': proposal,
+    'extend.check': {
+      rev,
+      request: extension,
+      requestDigest: digest,
+      proposalDigest: digest,
+      edit: {
+        path: 'design.config.mjs',
+        expectedSha256: digest,
+        edits: [{ start: 0, end: 0, text: '' }],
+      },
+    },
+    'extend.apply': { rev, checkId: candidateId },
+    'extend.result': { requestDigest: digest },
     'session.open': { config: 'next.config.mjs', mode: 'standalone' },
     'session.attach': {
       protocolVersions: [1],
@@ -767,6 +778,15 @@ async function qualifyRegistry(
       ) {
         assert.equal(reply.outcome, 'denied-access', name);
         assert.equal(reply.failure.reason, 'missing-grant', name);
+      } else if (name === 'extend.result') {
+        // This host keeps no request: nobody holds the extension grant.
+        assert.equal(reply.outcome, 'invalid-input', name);
+        assert.equal(reply.failure.reason, 'unknown-request', name);
+        assert.equal(
+          reply.identities.projectId,
+          owner.identities.projectId,
+          name,
+        );
       } else if (name === 'repair.propose') {
         // The clean build has no diagnostic to repair.
         assert.equal(reply.outcome, 'constraint-violation', name);

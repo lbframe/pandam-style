@@ -158,10 +158,14 @@ test('request metadata, copied grants and a receipt cannot confer proposal autho
       })
     ).failure.reason,
   ).toBe('extension-request-mismatch');
-  for (const operation of ['extend.apply', 'publish']) {
+  for (const [operation, outcome, reason] of [
+    ['extend.check', 'denied-access', 'missing-grant'],
+    ['extend.apply', 'denied-access', 'missing-grant'],
+    ['publish', 'unsupported-capability', 'planned'],
+  ]) {
     const response = await project.dispatch(operation, {});
-    expect(response.outcome).toBe('unsupported-capability');
-    expect(response.failure.reason).toBe('planned');
+    expect(response.outcome).toBe(outcome);
+    expect(response.failure.reason).toBe(reason);
   }
 });
 

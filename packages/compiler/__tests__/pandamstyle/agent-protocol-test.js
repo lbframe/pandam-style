@@ -990,6 +990,28 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
           entry.requires.grant == null || entry.requires.grant === 'consult',
       );
       expect(consultations.length).toBeGreaterThan(10);
+      // An answer that `extend.result` can read, kept by the owner in memory.
+      const request = {
+        intent: 'Clarify the intended spacing.',
+        missingConcept: 'The spacing level for a status.',
+        affectedUsages: ['src/page.js'],
+        alternatives: ['The existing spacing values were considered.'],
+        gapType: 'ambiguous',
+        proposal: null,
+        expectedVerification: ['Review the spacing at narrow widths.'],
+      };
+      const asked = await project.dispatch('extend.request', { rev, request });
+      const { requestDigest } = asked.result;
+      await project.dispatch(
+        'extend.propose',
+        { rev, request, requestDigest, unresolvedReason: null },
+        {},
+        {
+          capability: project.binding.mintCapability({
+            grants: ['extend-design-system'],
+          }),
+        },
+      );
       const inputs = {
         'protocol.operations': {},
         'session.status': {},
@@ -1021,18 +1043,8 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
         // A valid revision has nothing to repair, and the answer says so.
         'repair.propose': { rev, diagnostics: [] },
         'diagnostics.compare': { rev, baseline: { origin: rev, entries: [] } },
-        'extend.request': {
-          rev,
-          request: {
-            intent: 'Clarify the intended spacing.',
-            missingConcept: 'The spacing level for a status.',
-            affectedUsages: ['src/page.js'],
-            alternatives: ['The existing spacing values were considered.'],
-            gapType: 'ambiguous',
-            proposal: null,
-            expectedVerification: ['Review the spacing at narrow widths.'],
-          },
-        },
+        'extend.request': { rev, request },
+        'extend.result': { requestDigest },
         'records.read': {
           rev,
           address: { kind: 'affected', index: 0 },

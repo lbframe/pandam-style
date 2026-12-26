@@ -63,15 +63,35 @@ It must supply a reason to leave a ready request unresolved, or pass
 the current snapshot and keeps requests with unresolved findings in that state.
 The receipt binds the request content to the revision, design-system and
 discovery identities of the envelope. Request text, metadata and receipt digests confer no authority.
-The digest links content across calls. It carries no proof of a prior invocation
-and there is no server-side request history. After a revision change, repeat
-`extend.request` with the new context.
+The digest links content across calls and carries no proof of a prior
+invocation. After a revision change, repeat `extend.request` with the new
+context.
 
-These operations read the registry and compute receipts in memory. A
-`proposed` result has `verification: "pending"`. It describes an intended
-addition to the consumer vocabulary. Definition semantics, usage coverage and
-the stated verification still need candidate checks. `extend.apply` and
-`publish` remain planned, along with a validated vocabulary delta.
+A `proposed` result has `verification: "pending"`. It describes an intended
+addition to the consumer vocabulary. The owner keeps each decision of
+`extend.propose` in memory.
+
+On a Vite or Rsbuild development server that grants `simulate`, `mutate-sources`
+and `extend-design-system`, the design-system agent goes on with the same
+request:
+
+1. Write the edit of the definition file yourself: ranges of the current text,
+   with its SHA-256. The compiler invents no name and no value.
+2. Send it with `extend.check`. Nothing is written. Read `verdict`,
+   `diagnostics`, and `page`, which states each removed, changed and added entry
+   of the public vocabulary with the sites that use it. A removal that breaks a
+   page has no `checkId`.
+3. Send the `checkId` with `extend.apply`. Read `state`, `verdict` and
+   `publication`, and follow `next`.
+
+The agent that asked calls `extend.result` with its `requestDigest`, under
+`consult`. It gets the decision with its reason and alternatives, and later the
+new revision, the generation and the change of the vocabulary. With
+`status: "applied"`, take a new context and use the new word. With
+`status: "stale"`, the definition or the sources changed first: send
+`extend.request` again. `publish` remains planned. The accepted form of a
+definition and every reason are in the
+[reference](reference/compiler-api.md#extending-the-design-system).
 
 ### Compiler repair proposals
 

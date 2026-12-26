@@ -62,7 +62,7 @@ spec:
       source:
         path: docs/agent-repair.md
         section: read-the-diagnostic
-        sha256: cc25e103239a7b2ac2e65b19ae29697708b14e944973fa23235bc8c938d9d5c2
+        sha256: 9711b481627bc0f6202cc4bcddf1dcbcfe6bb33d23b0e3fca1bd24d30759b2f9
     - id: agent-repair-common-categories-and-local-repair
       key: requirement.agent-repair-common-categories-and-local-repair
       value: implemented
@@ -398,7 +398,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 7113c07503f854b4d50884cf7ead680d810faffb7aef40716a8e2fed58b705bb
+        sha256: 9b16115c99dbb1601f7ec40198a912085e0efeb863172340068d005b7c255182
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: 57ab1f3db206a217a67ff97479b8a81356304447916aee6ca646a0fb74e12bf3
+        sha256: 143c3b481e74b820795a237d3577efec27ce77a813ee32db4e1acd9fed94caa2
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented

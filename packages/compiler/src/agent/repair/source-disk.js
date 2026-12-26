@@ -5,6 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -60,7 +61,8 @@ export function sourceStoreDirectory(outDir) {
  *
  * Every step is synchronous, so only the death of the process can cut it. The
  * path is then missing and its file is `held`, in the store directory.
- * restoreSource puts it back, and the journal calls it before it observes.
+ * restoreSource puts it back, and the journal calls it before it observes. When
+ * the name is taken by then, the held file stays there as `kept-<id>`.
  *
  * Returns null when `create` is false and no transaction was ever recorded.
  */
@@ -169,8 +171,11 @@ export function openSourceDisk({ rootDir, outDir }, { create }) {
     restoreSource(name, before, after) {
       if (has(held)) {
         const target = resolve(name);
-        if (has(target)) settle(target, before, after);
-        else giveBack(held, target);
+        if (!has(target)) giveBack(held, target);
+        else if (digestOf(target) === after) settle(target, before, after);
+        else if (digestOf(target) === digestOf(held)) fs.unlinkSync(held);
+        // Another text took the name since. What is held may exist nowhere else.
+        else fs.renameSync(held, path.join(directory, `kept-${randomUUID()}`));
       }
       fs.rmSync(next, { force: true });
     },
