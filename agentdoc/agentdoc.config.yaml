@@ -3177,7 +3177,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: review
-    sha256: d00553c9095ef74041369c97b014cd2c0f36e87d4cd71ebff696195172c22937
+    sha256: 6b9a24608b5578f5af0be7de28c0060a50bc490aed3e62c3c1364234c88be28d
     disposition: no-implementation-obligation
     reason: "Contribution process for independent review severity, round limits and residual-risk authority; it places no obligation on a product component."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

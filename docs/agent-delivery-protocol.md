@@ -45,7 +45,7 @@ class, and the absence of a severity and exit contract.
      states both and their product.
    - `block` needs all three: the defect is demonstrated, this change introduces
      it, and the product is 5 or more.
-   - Below 5 the finding is an issue, and the code stays as it is.
+   - Every other finding is an issue, and this change leaves that code as it is.
    - A severity of 8 or more (privacy, security, data loss, money, production)
      always reaches 5, even when it is rare. When this change did not introduce
      the defect, it gets its own issue and its own fix, and that fix is always
@@ -57,21 +57,22 @@ class, and the absence of a severity and exit contract.
 6. **Round limit.** At most two reviews.
    - The first review is full.
    - The second one answers "fixed" or "not fixed" for each blocking finding,
-     and says what the fixes broke. Any other new observation becomes an issue
-     and never blocks.
+     and says what the fixes broke. Such a break blocks when it meets rule 5.
+     Any other new observation becomes an issue and never blocks.
    - There is no third review, and another reviewer or model does not reset the
      count. A finding that is still not fixed is corrected by the author and
      checked by the orchestrator, or the pull request is parked with the reason.
    - A blocking finding that stays uncorrected can be accepted as a residual
-     risk only by the user, or by an orchestrator the user has explicitly
-     delegated that decision to.
+     risk only by the user. Below severity 8, an orchestrator the user has
+     explicitly delegated that decision to can accept it too.
 7. **Fixes close the class.** A fix is accepted when it closes the class of
    failure, with class-level tests, not only the reproduction. An instance whose
    own product is below 5 does not extend the fix.
 8. **Merge a tested head.** The merged head contains the current `main`, and its
    checks passed on that exact commit. A merge of `main` without a conflict
-   (`git show --remerge-diff` prints nothing) keeps the review. A resolution by
-   hand of code is new code; refreshed evidence hashes of the catalogue are not.
+   (`git show --remerge-diff` prints nothing) keeps the review. The orchestrator
+   checks a resolution of code by hand, which is new code. Refreshed evidence
+   hashes of the catalogue are not.
 
 ## Publication
 
