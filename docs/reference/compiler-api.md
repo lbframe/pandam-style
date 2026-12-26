@@ -14,7 +14,7 @@ The current package manifests define these public entry points:
 | `@pandamstyle/compiler` | `createProjectSession`, `PmsError`, `Codes`, `formatDiagnostic`, diagnostic protocol constants. |
 | `@pandamstyle/compiler/config` | `defineConfig`, `token`, `patternStyles`, and their types. |
 | `@pandamstyle/compiler/host` | `createHostBridge` and host bridge types. |
-| `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `startOwnerBridge`, and their types. |
+| `@pandamstyle/compiler/agent` | Host-only Node entry with `createApplicationCheckCollector`, `restoreInterruptedSource`, `startOwnerBridge`, and their types. |
 | `@pandamstyle/compiler/agent/client` | `createWorkspaceBinding`, protocol and routing data, transport failure helpers, and generated operation types. |
 | `@pandamstyle/vite` | `pandamstyle(options)` Vite plugin. |
 | `@pandamstyle/next` | `withPandamStyle(options)` Next config wrapper; package also exports `@pandamstyle/next/adapter`, `/loader`, and `/turbopack-loader`. |
@@ -703,7 +703,9 @@ output that is `..pandamstyle.pms-source/`. Do not commit it. It holds paths,
 digests and identities, and no source text. When the process dies during a
 write, the next development server puts back a file that lost its name, records
 what each path holds, and logs one JSON line with `pandamstyle: 'agent-repair'`.
-It completes and undoes nothing. The same `proposalId` then answers with that
+It puts the definition back before it loads it. When another text took the name
+before that start, the file is kept in the same directory as `kept-<id>`: compare
+the two, then delete it. It completes and undoes nothing. The same `proposalId` then answers with that
 state, from any later session.
 
 A journal that cannot be read, or that was written for another project

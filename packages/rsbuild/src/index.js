@@ -301,9 +301,23 @@ export function pandamstyle(options = {}) {
         );
       }
       let definitionBytes = null;
+      // An earlier server can have died while it replaced this file for
+      // extend.apply.
+      async function readDefinition() {
+        try {
+          return await fsp.readFile(definitionFile, 'utf8');
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          const { restoreInterruptedSource } = await import(
+            '@pandamstyle/compiler/agent'
+          );
+          await restoreInterruptedSource({ rootDir: root, outDir: output });
+          return fsp.readFile(definitionFile, 'utf8');
+        }
+      }
       async function loadDefinition(bytes) {
         if (definitionFile === null) return input.definition;
-        bytes ??= await fsp.readFile(definitionFile, 'utf8');
+        bytes ??= await readDefinition();
         const url = pathToFileURL(definitionFile);
         url.searchParams.set('pms', digest(bytes));
         const loaded = await import(url.href);

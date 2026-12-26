@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   askForToken,
   checkExtension,
+  cutLastExtension,
   definitionName,
   EXTENSION_GRANTS,
   extensionDefinition,
@@ -110,6 +111,37 @@ test(
       'the next save of the definition',
     );
     assert.ok(kinds(run, 'revision').length > seen);
+  },
+);
+
+test(
+  'a server killed during the write of the definition can start again',
+  linux,
+  async (t) => {
+    const { fixture, definition, run, connect } = await open(t);
+    const { server } = await run.instance.startDevServer();
+    await waitFor(() => kinds(run, 'settled').length, 'the first compilation');
+    await delay(500);
+    const asked = await askForToken(connect());
+    const author = connect();
+    const input = await checkExtension(author, fixture.root, asked);
+    assert.equal((await author('extend.apply', input)).outcome, 'success');
+    await server.close();
+    await cutLastExtension(fixture.root, extensionDefinition());
+
+    const next = await host(fixture, 'development', {
+      options: {
+        definition: definitionName,
+        agent: { grants: EXTENSION_GRANTS },
+      },
+    });
+    fixture.cleanups.push(next.restoreSignals);
+    const restarted = await next.instance.startDevServer();
+    fixture.cleanups.push(() => restarted.server.close());
+    await waitFor(() => kinds(next, 'settled').length, 'the compilation');
+    assert.equal(await fs.readFile(definition, 'utf8'), extensionDefinition());
+    assert.match(await published(fixture), /#123456/);
+    assert.deepEqual(await storeEntries(fixture.root), ['journal.json']);
   },
 );
 

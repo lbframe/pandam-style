@@ -8,6 +8,7 @@
 import { startOwnerBridge as startBridge } from '../agent/bridge/server.js';
 
 export { createApplicationCheckCollector } from '../agent/checks.js';
+export { restoreInterruptedSource } from '../agent/repair/source-apply.js';
 
 export function startOwnerBridge({
   session,

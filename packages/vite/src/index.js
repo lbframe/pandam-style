@@ -163,6 +163,20 @@ function findGeneratedFile(set, kind) {
   return set?.files?.find((entry) => entry.kind === kind) ?? null;
 }
 
+// An earlier server can have died while it replaced this file for extend.apply.
+async function readDefinition(file, paths) {
+  try {
+    return await fsp.readFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const { restoreInterruptedSource } = await import(
+      '@pandamstyle/compiler/agent'
+    );
+    await restoreInterruptedSource(paths);
+    return fsp.readFile(file);
+  }
+}
+
 async function loadDefinition(option, root, server = null) {
   if (option != null && typeof option === 'object') return option;
   if (typeof option !== 'string' || option === '') {
@@ -1346,7 +1360,12 @@ export function pandamstyle(options = {}) {
       cssRoutePath = new URL(cssUrl, 'http://pandamstyle.invalid').pathname;
 
       const definitionBytes =
-        definitionPath == null ? null : await fsp.readFile(definitionPath);
+        definitionPath == null
+          ? null
+          : await readDefinition(definitionPath, {
+              rootDir: root,
+              outDir: compilerOutDir,
+            });
       const session = newSession(
         await loadDefinition(userOptions.definition, root),
       );

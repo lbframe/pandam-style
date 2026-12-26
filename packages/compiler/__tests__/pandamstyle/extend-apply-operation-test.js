@@ -863,6 +863,17 @@ qualifiedTest(
     fs.renameSync(project.definitionFile, path.join(store, 'next'));
     fs.writeFileSync(path.join(store, 'held'), definitionText);
     await project.session.close();
+    // The host needs the file before it has a session, so before a binding.
+    const paths = {
+      rootDir: project.root,
+      outDir: path.join(project.root, '.pandamstyle'),
+    };
+    await compiler.restoreInterruptedSource(paths);
+    expect(project.read()).toBe(definitionText);
+    expect(fs.readdirSync(store)).toEqual(['journal.json']);
+    // Nothing to do, and a store that cannot be read: the host goes on.
+    await compiler.restoreInterruptedSource(paths);
+    await compiler.restoreInterruptedSource({ ...paths, outDir: 'absent' });
 
     const next = compiler.createPublicProjectSession({
       projectId: 'extension',

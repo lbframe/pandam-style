@@ -10,10 +10,10 @@
     "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
   },
   "counts": {
-    "total": 133,
-    "retain": 92,
+    "total": 134,
+    "retain": 93,
     "retainByClass": {
-      "agent": 80,
+      "agent": 81,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -825,6 +825,16 @@
       "function": "Host only. Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot. Absent from the bridge, the CLI, the MCP projection and the operation registry.",
       "workflow": "obtain revision-bound application evidence through the host",
       "evidence": "tools/pms/package-qualification.js asserts the exact installed agent entry exports and collects against an accepted snapshot through an in-process fixture executor"
+    },
+    {
+      "id": "EXP-compiler-source-recovery",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent`: `restoreInterruptedSource`",
+      "location": "packages/compiler/src/api/agent.js",
+      "function": "Host only. Put back a source file that a killed server left without its name during a checked write. Absent from the bridge, the CLI, the MCP projection and the operation registry.",
+      "workflow": "start a development server again after a cut definition edit",
+      "evidence": "packages/vite/test/extend-apply.test.mjs and packages/rsbuild/test/extend-apply.test.mjs start a server on the disk that a kill leaves; source-disk-test.js covers a name that was taken since"
     },
     {
       "id": "EXP-compiler-agent-cleanup",

@@ -301,5 +301,15 @@ export interface OwnerBridgeStart extends Promise<OwnerBridgeResult> {
   withdraw(): void;
 }
 
+/**
+ * Puts back a source file that is missing because the server that replaced it
+ * was killed. A host calls it when its definition file is not there, before it
+ * reads the file again. Does nothing when no write was cut. Never rejects.
+ */
+export function restoreInterruptedSource(paths: {
+  readonly rootDir: string;
+  readonly outDir: string;
+}): Promise<void>;
+
 /** Advertise an initialized session using the Linux owner bridge. */
 export function startOwnerBridge(options: OwnerBridgeOptions): OwnerBridgeStart;

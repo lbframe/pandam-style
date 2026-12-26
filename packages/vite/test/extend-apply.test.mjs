@@ -17,6 +17,7 @@ import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
 import {
   askForToken,
   checkExtension,
+  cutLastExtension,
   definitionName,
   EXTENSION_GRANTS,
   extensionDefinition,
@@ -212,6 +213,43 @@ test(
     assert.equal(applied.outcome, 'success', JSON.stringify(applied));
   },
 );
+
+test(
+  'a server killed during the write of the definition can start again',
+  linux,
+  async (t) => {
+    const project = await open(t);
+    const { server } = await project.start();
+    const asked = await askForToken(project.connect());
+    const author = project.connect();
+    const input = await checkExtension(author, project.root, asked);
+    assert.equal((await author('extend.apply', input)).outcome, 'success');
+    await server.close();
+    await cutLastExtension(project.root, extensionDefinition());
+
+    const { css } = await project.start();
+    assert.equal(
+      await fs.readFile(project.definition, 'utf8'),
+      extensionDefinition(),
+    );
+    assert.match(await css(), /#123456/);
+    assert.deepEqual(await storeEntries(project.root), ['journal.json']);
+    // The new owner can extend it.
+    const next = await askForToken(project.connect());
+    const again = project.connect();
+    const applied = await again(
+      'extend.apply',
+      await checkExtension(again, project.root, next),
+    );
+    assert.equal(applied.outcome, 'success', JSON.stringify(applied));
+  },
+);
+
+test('a definition that no write removed is still an error', async (t) => {
+  const project = await open(t);
+  await fs.rm(project.definition);
+  await assert.rejects(createServer(project.config), { code: 'ENOENT' });
+});
 
 test('the extension grant needs both other grants', () => {
   const grant = (...grants) => pandamstyle({ agent: { grants } });

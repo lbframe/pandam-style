@@ -56,6 +56,21 @@ export function sourceState(receipt) {
 }
 
 /**
+ * Puts back the file that a crash left without its name. A host calls it when
+ * its definition is missing: it cannot load it, so it has no binding yet. The
+ * journal then holds what the next binding reports. Never throws: the host
+ * reads the file again and has its own error for a file that is not there.
+ */
+export async function restoreInterruptedSource(paths) {
+  try {
+    const adapter = openSourceDisk(paths, { create: false });
+    if (adapter != null) await createSourceJournal(adapter).recover();
+  } catch {
+    // Another owner holds the store, or the store cannot be read.
+  }
+}
+
+/**
  * The compiler side of `repair.apply` and `extend.apply` for one binding. `applySources` is the
  * host's own step: it calls `write` in its queue, then takes the new revision,
  * validates it and publishes it as it does for a saved source. So the write and

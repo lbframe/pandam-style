@@ -110,6 +110,24 @@ export async function checkExtension(author, root, { rev, requestDigest }) {
   return { rev, checkId: checked.result.checkId };
 }
 
+/**
+ * The disk when the server dies in `extend.apply`, between the two names of the
+ * definition. Call it once an apply has succeeded and its server is closed.
+ */
+export async function cutLastExtension(root, before) {
+  const store = path.join(root, '..pandamstyle.pms-source');
+  const file = path.join(store, 'journal.json');
+  const { outcome: _outcome, ...record } = JSON.parse(
+    await fs.readFile(file, 'utf8'),
+  );
+  await fs.writeFile(
+    file,
+    JSON.stringify({ ...record, phase: 'writing', completed: 0 }),
+  );
+  await fs.rename(path.join(root, definitionName), path.join(store, 'next'));
+  await fs.writeFile(path.join(store, 'held'), before);
+}
+
 /** What the first agent reads once the second one is done. */
 export async function readExtension(consumer, requestDigest) {
   const { result, identities } = succeeded(
