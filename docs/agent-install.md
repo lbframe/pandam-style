@@ -283,8 +283,9 @@ Run the reported build script only after authorizing execution of the project's
 config. The Vite adapter then uses the existing Project Service to validate
 the definition and publish artifacts. The install receipt records a config
 write. Build output and compiler artifacts provide separate evidence. The
-workspace SDK, CLI and MCP discovery share the registry schema. No MCP server
-or call transport exists yet.
+workspace SDK, CLI and [MCP server](reference/compiler-api.md#agent-mcp-server)
+share the registry schema. The server offers `install.apply` only when it was
+launched with `--grant mutate-sources`.
 
 ## Stop conditions
 

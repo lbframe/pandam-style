@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Agent (AG-02.6, #18): the new bin `pandamstyle-agent-mcp` serves the registry
+  operations as MCP tools over stdio. Its launch options fix the project, the
+  owner mode and the grants; the default is `consult` on an attached owner. The
+  package bundles the MCP SDK and installs no third-party dependency.
 - Compiler (AG-07.2, #24, #331): `candidate.read` returns `null` for the
   `codeSha256` and `mapSha256` of every module. They could follow the value of a
   private token, and `payloadDigest` with them.
