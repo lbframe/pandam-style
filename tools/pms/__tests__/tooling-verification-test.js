@@ -65,6 +65,8 @@ beforeAll(() => {
     'run-summary.js',
     'run-tooling-tests.js',
     'run-compiler-tests.js',
+    'provider-guard.js',
+    'test-results.js',
     'module-imports.js',
   ]) {
     write(
@@ -234,7 +236,7 @@ if (pandamstyle) {
   const inBand = args.includes('--runInBand');
   const names = args.slice(args.indexOf('--runTestsByPath') + 1);
   fs.writeFileSync(args[args.indexOf('--outputFile') + 1], JSON.stringify({
-    testResults: (mode === 'compiler-incomplete' ? names.slice(1) : names).map(name => ({name})) }));
+    testResults: (mode === 'compiler-incomplete' ? names.slice(1) : names).map(name => ({name, assertionResults: []})) }));
   if (mode === 'compiler-fails' && !inBand) process.exit(2);
   if (mode === 'compiler-in-band-fails' && inBand) process.exit(2);
   const tests = inBand ? 47 : 500;

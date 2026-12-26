@@ -41,6 +41,7 @@ const {
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const config = require(path.join(REPO_ROOT, 'jest.config.js'));
+const { DX_SUITES } = require('../test-results');
 const semanticConfig = require(
   path.join(REPO_ROOT, 'tools/semantic-oracle/jest.config.js'),
 );
@@ -247,6 +248,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-protocol-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-reachability-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-registry-test.js',
+        // AG-12.1 refusals of every operation, static CSS and no provider.
+        'packages/compiler/__tests__/pandamstyle/agent-shared-refusals-test.js',
+        'packages/compiler/__tests__/pandamstyle/provider-isolation-test.js',
+        'packages/compiler/__tests__/pandamstyle/static-css-csp-test.js',
         // CE-01.2 transformation stage.
         'packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js',
@@ -424,9 +429,9 @@ describe('host node:test suites are run by CI', () => {
       'utf8',
     );
     expect(suites.length).toBeGreaterThan(0);
-    expect(suites.filter((suite) => !runner.includes(`'${suite}'`))).toEqual(
-      [],
-    );
+    // The list is beside the recorder of the results, and the runner takes it.
+    expect(runner).toContain('    ...DX_SUITES,\n');
+    expect(suites.filter((suite) => !DX_SUITES.includes(suite))).toEqual([]);
   });
 
   test('a pandamstyle group job in CI runs verify-dx-runtime.mjs', () => {
@@ -439,7 +444,7 @@ describe('host node:test suites are run by CI', () => {
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     expect(workflow.slice(start, end)).toMatch(
-      /\n\s+- run: node tools\/pms\/verify-dx-runtime\.mjs\n/,
+      /\n\s+- run: node tools\/pms\/verify-dx-runtime\.mjs evidence\/native\n/,
     );
   });
 });
