@@ -26,6 +26,34 @@ export const archiveSha256 = 'c'.repeat(64);
 export const clientSha256 = 'd'.repeat(64);
 export const surfaceIds = ['HOST-vite-client-css', 'HOST-vite-overlay'];
 
+const inventoryDigest = '9'.repeat(64);
+const digests = {
+  '@pandamstyle/core': 'e'.repeat(64),
+  '@pandamstyle/compiler': 'f'.repeat(64),
+  [vite]: archiveSha256,
+};
+const client = {
+  clientSha256,
+  listeners: ['pandamstyle:css-update'],
+  packedOverlayFiles: [],
+  clientOverlayMarker: false,
+  drawn: [],
+  accepted: true,
+  selector: 'link[data-pandamstyle]',
+  beforeHref: '',
+  afterHref: '/__pandamstyle.css?pms=ag-13.3-7',
+};
+/** What the files beside that report hold. */
+export const files = {
+  packages: Object.fromEntries(
+    Object.entries(digests).map(([name, digest]) => [
+      name,
+      { archiveSha256: digest, inventoryDigest },
+    ]),
+  ),
+  client,
+};
+
 /** A complete report of a packed surface run that passed. */
 export function fixture() {
   const rows = packedSurface.inventoryRows(JSON.parse(inventoryBytes));
@@ -52,11 +80,12 @@ export function fixture() {
       sha256: createHash('sha256').update(inventoryBytes).digest('hex'),
     },
     rows,
-    packages: {
-      '@pandamstyle/core': { archiveSha256: 'e'.repeat(64) },
-      '@pandamstyle/compiler': { archiveSha256: 'f'.repeat(64) },
-      [vite]: { archiveSha256 },
-    },
+    packages: Object.fromEntries(
+      Object.entries(digests).map(([name, digest]) => [
+        name,
+        { archiveSha256: digest, installedInventoryDigest: inventoryDigest },
+      ]),
+    ),
     toolchain: { node },
     commandLog: [
       'build-compiler',
@@ -75,15 +104,8 @@ export function fixture() {
       viteClient: {
         package: vite,
         archiveSha256,
-        clientSha256,
         runtime: { node, realpath },
-        listeners: ['pandamstyle:css-update'],
-        packedOverlayFiles: [],
-        clientOverlayMarker: false,
-        accepted: true,
-        selector: 'link[data-pandamstyle]',
-        beforeHref: '',
-        afterHref: '/__pandamstyle.css?pms=ag-13.3-7',
+        ...structuredClone(client),
       },
     },
   };

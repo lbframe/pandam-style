@@ -13,6 +13,7 @@ const path = require('node:path');
 const inventory = require('../../../docs/architecture/ag-13.1-surface-inventory.v1.json');
 const {
   inventoryRows,
+  observeViteClient,
   overlayFiles,
   recordViteSurfaces,
 } = require('../packed-surface');
@@ -24,6 +25,7 @@ const goodObservation = {
   clientSha256: 'b'.repeat(64),
   packedOverlayFiles: [],
   clientOverlayMarker: false,
+  drawn: [],
   listeners: ['pandamstyle:css-update'],
   accepted: true,
   selector: 'link[data-pandamstyle]',
@@ -91,6 +93,11 @@ test.each([
     { listeners: ['pandamstyle:css-update', 'pandamstyle:diagnostics'] },
     removed,
   ],
+  [
+    'overlay under another name',
+    { drawn: ['document.createElement'] },
+    removed,
+  ],
   ['CSS listener absent', { listeners: [] }, retained],
   [
     'wrong revision',
@@ -121,6 +128,7 @@ test.each([
   ['client identity', { clientSha256: undefined }],
   ['listener list', { listeners: 'pandamstyle:css-update' }],
   ['packed overlay file list', { packedOverlayFiles: '' }],
+  ['record of what the client drew', { drawn: undefined }],
   ['client overlay verdict', { clientOverlayMarker: undefined }],
 ])('refuses a missing %s before passing either row', (_description, defect) => {
   const rows = inventoryRows(inventory);
@@ -209,4 +217,68 @@ test.each([
       counts: { ...inventory.counts, total: entries.length },
     }),
   ).toThrow(reason);
+});
+
+describe('what the Vite client draws', () => {
+  const plugin = fs.readFileSync(
+    path.join(__dirname, '../../../packages/vite/src/index.js'),
+    'utf8',
+  );
+  const client =
+    /^function clientModuleSource\(cssUrl\) \{\n {2}return `([\s\S]*?\n)`;\n\}$/m
+      .exec(plugin)[1]
+      .replace('${JSON.stringify(cssUrl)}', '"/__pandamstyle.css"');
+  const drawnBy = (addition) => observeViteClient(client + addition).drawn;
+
+  test('nothing: it only changes the stylesheet link', () => {
+    expect(observeViteClient(client)).toEqual({
+      accepted: true,
+      selector: 'link[data-pandamstyle]',
+      beforeHref: '',
+      afterHref: '/__pandamstyle.css?pms=ag-13.3-7',
+      listeners: ['pandamstyle:css-update'],
+      drawn: [],
+    });
+  });
+
+  const draw = "document.body.append(document.createElement('aside'))";
+  test.each([
+    ['at load', `${draw};`],
+    [
+      'from a revision event',
+      `import.meta.hot.on('pandamstyle:revision', () => ${draw});`,
+    ],
+    [
+      'from an event with any name',
+      `import.meta.hot.on('other', (event) => { if (event.diagnostics) ${draw}; });`,
+    ],
+    ['after a delay', `setTimeout(() => ${draw}, 1);`],
+  ])('an element %s', (_name, addition) => {
+    expect(drawnBy(addition)).toEqual(
+      expect.arrayContaining(['document.createElement', 'document.body']),
+    );
+  });
+
+  test.each([
+    ["window.alert('refused');", 'window.alert'],
+    ["alert('refused');", 'alert()'],
+    ["console.error('refused');", 'console.error'],
+    ["document.title = 'refused';", 'document.title ='],
+    [
+      "document.querySelector('#app').textContent = 'refused';",
+      'document.querySelector("#app")',
+    ],
+    [
+      "document.querySelector('link[data-pandamstyle]').after('refused');",
+      'link.after',
+    ],
+  ])('%s', (addition, trace) => {
+    expect(drawnBy(addition)).toContain(trace);
+  });
+
+  test('a client that needs another global does not pass', () => {
+    expect(() => drawnBy('new HTMLElement();')).toThrow(
+      'the Vite client did not run',
+    );
+  });
 });

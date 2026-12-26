@@ -50,20 +50,24 @@ after installing workspace dependencies. The command builds the compiler,
 packs core, compiler and Vite, and exercises the installed Vite client in a
 temporary consumer with a browserless DOM and HMR fixture. `report.json` records
 SHA-256 digests for the [AG-13.1 inventory](../docs/architecture/ag-13.1-surface-inventory.v1.json),
-the archives and the observed client, plus inventory entries that still need
-proof. The command exits nonzero if a required
-input or observation is missing, the overlay is present, or CSS HMR no longer
-applies the revision. AG-13.3 remains open and publication remains blocked until
-the remaining AG-13.2 work and qualification of the final tarballs.
+the archives and the observed client, plus the entries that this run does not
+observe. The archives and the client stay beside the report. The command exits
+nonzero if a required
+input or observation is missing, the client draws something, or CSS HMR no longer
+applies the revision. It covers three packages: the [removal gate](#removal-gate)
+covers the inventory, and publication remains blocked until qualification of the
+final tarballs.
 
-The overlay check looks for the names and the listener of the removed overlay;
-it does not detect an overlay under other names.
+[`pms/vite-client-probe.mjs`](pms/vite-client-probe.mjs) runs the client in a page
+that has the stylesheet link only, sends each event that it listens to, and records
+every other use of the page, under any name, during 50 ms. It does not see a client
+that waits longer, or that draws only for a payload that the probe does not send.
 
 `node tools/pms/packed-surface-conformance.mjs <output-dir>/report.json` judges
 such a report from a clean checkout. It checks the report against the current
-commit, tree and inventory, then recomputes the two Vite verdicts from the
-recorded observations. The archive and client digests are those the producer
-declared. The final tarball row uses `external-evidence-unavailable` while the
+commit, tree and inventory. From the archives beside the report, it recomputes
+their digests, the digest of the installed files, the client, what the client draws
+and the search for the old overlay, and refuses a report that differs. The final tarball row uses `external-evidence-unavailable` while the
 two locally observed rows use `passed`.
 
 ## Agent conformance proof matrix
