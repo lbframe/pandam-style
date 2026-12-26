@@ -251,29 +251,6 @@ default build published earlier, discovery still reports that earlier
 generation and publisher. Read members at the configured path to verify the
 custom output.
 
-## Migrating from removed surfaces
-
-These surfaces served a person or the tests of this repository. No alias stays.
-A removed option is refused with `PMS_UNSUPPORTED_FEATURE`, and
-`context.option` names it.
-
-| Removed | Replacement |
-| --- | --- |
-| Vite page overlay and the event `pandamstyle:diagnostics` | `check` on the attached owner. |
-| Vite event `pandamstyle:revision` | `session.status` for the revision, its validity and the generation; `check` for the fallback; `measurement.collect` for the compiler time. The page still receives `pandamstyle:css-update`. |
-| Vite events `pandamstyle:transform` and `pandamstyle:performance` | A Vite plugin reads `meta.pandamstyle` (`revision`, `sourceDigest`) of the module. The host timings have no replacement. |
-| `onDiagnostics` of `withPandamStyle` | `check` on the attached owner. |
-| `formatDiagnostic`, and the text lines of `pms-build` before `PMS_JSON:` | The fields of each diagnostic, in `PmsError.diagnostics`, `check` or the `PMS_JSON:` document. |
-| Engine options `debug`, `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`, `useLegacyClassnamesSort` | None. Remove them from `engineOptions`. |
-| `propertyValidationMode: 'warn'` | `'throw'` to refuse a shorthand that the engine cannot expand, or `'silent'` (default) to drop it. |
-
-`engineOptions` accepts `classNamePrefix`, `enableFontSizePxToRem`,
-`enableLegacyValueFlipping`, `enableLogicalStylesPolyfill`,
-`enableMediaQueryOrder`, `maxRelayDepth`, `propertyValidationMode` and
-`styleResolution`. `createProjectSession` and `applyChanges` refuse any other
-name (`context.reason` is `removed` or `unknown`) and any other value
-(`invalid-value`), with the rule `project.engine-options`.
-
 ## Compiler Project Service
 
 `createProjectSession` is a programmatic compiler SDK, not a project discovery,
@@ -366,6 +343,29 @@ The only packaged executable in the compiler manifest is `pms-build`, invoked
 as `pms-build --config <build-config-module>`. It performs a one-shot compile
 for that config shape. It is not an audit, migration planner, host dev server,
 interactive diagnostic repairer or benchmark runner.
+
+### Migrating from removed surfaces
+
+These surfaces served a person or the tests of this repository. No alias stays.
+A removed option is refused with `PMS_UNSUPPORTED_FEATURE`, and
+`context.option` names it.
+
+| Removed | Replacement |
+| --- | --- |
+| Vite page overlay and the event `pandamstyle:diagnostics` | `check` on the attached owner. |
+| Vite event `pandamstyle:revision` | `session.status` for the revision, its validity and the generation; `check` for the fallback; `measurement.collect` for the compiler time. The page still receives `pandamstyle:css-update`. |
+| Vite events `pandamstyle:transform` and `pandamstyle:performance` | A Vite plugin reads `meta.pandamstyle` (`revision`, `sourceDigest`) of the module. The host timings have no replacement. |
+| `onDiagnostics` of `withPandamStyle` | `check` on the attached owner. |
+| `formatDiagnostic`, and the text lines of `pms-build` before `PMS_JSON:` | The fields of each diagnostic, in `PmsError.diagnostics`, `check` or the `PMS_JSON:` document. |
+| Engine options `debug`, `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`, `useLegacyClassnamesSort` | None. Remove them from `engineOptions`. |
+| `propertyValidationMode: 'warn'` | `'throw'` to refuse a shorthand that the engine cannot expand, or `'silent'` (default) to drop it. |
+
+`engineOptions` accepts `classNamePrefix`, `enableFontSizePxToRem`,
+`enableLegacyValueFlipping`, `enableLogicalStylesPolyfill`,
+`enableMediaQueryOrder`, `maxRelayDepth`, `propertyValidationMode` and
+`styleResolution`. `createProjectSession` and `applyChanges` refuse any other
+name (`context.reason` is `removed` or `unknown`) and any other value
+(`invalid-value`), with the rule `project.engine-options`.
 
 ## Diagnostics
 
