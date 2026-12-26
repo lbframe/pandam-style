@@ -15,7 +15,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { tmpDir } from './helpers.mjs';
-import { armDifferences, bindControl } from '../../qualification/arms.mjs';
+import {
+  ALPHA1_MANIFEST,
+  armDifferences,
+  bindControl,
+} from '../../qualification/arms.mjs';
 import {
   bindCandidate,
   packCandidate,
@@ -204,11 +208,19 @@ test('a candidate packed from a modified checkout, or not packed, is refused', (
   assert.throws(pack, /is not a passed/);
 });
 
-test('the control is Alpha 1 by the digest of its manifest: another store is refused', () => {
-  const store = tmpDir('not-alpha1');
+test('the control is bound from the archives of Alpha 1: other bytes under their names are refused', () => {
+  const storeCopy = tmpDir('not-alpha1');
+  const bind = () =>
+    bindControl({ storeCopy, originalStore: tmpDir('original') });
+  assert.throws(bind, /missing artifact packages\/registry\/pandamstyle-core/);
+  for (const p of readJson(ALPHA1_MANIFEST).packages) {
+    const file = path.join(storeCopy, p.registry.file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'another build');
+  }
   assert.throws(
-    () => bindControl({ storeCopy: store, originalStore: tmpDir('original') }),
-    /missing artifact packages\/registry\/pandamstyle-core/,
+    bind,
+    /sha256 mismatch for packages\/registry\/pandamstyle-core/,
   );
 });
 
