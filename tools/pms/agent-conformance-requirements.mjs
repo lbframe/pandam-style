@@ -284,14 +284,14 @@ export const PROOFS = {
     proofs: [
       compiler(
         'agent-discovery-relevance-test.js',
-        'evaluate the independently pinned discovery corpus',
+        'checks manifest, judgments, fixtures and lexical epoch before reporting a synthetic result',
       ),
       compiler(
         'agent-discovery-test.js',
         'lexical OR, best-hit costs, whole-name equality and tie order are deterministic',
       ),
     ],
-    missing: `Relevance on reserved queries: the pinned corpus is public. ${LOT_REVIEW}`,
+    missing: `Relevance on the reserved queries: their evaluation runs only where the private manifest is given, and the CI does not have it. ${LOT_REVIEW}`,
   },
   'AG-05': {
     proofs: [

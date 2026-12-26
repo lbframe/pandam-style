@@ -267,7 +267,8 @@ per group: a job named `pandamstyle-<group>` reads its `PMS_ONLY_STEPS` there.
 Every group also runs `install` and `build`. A group run is incomplete by
 itself.
 
-The `pandamstyle` job gives the only verdict.
+The `pandamstyle` job gives the only verdict. It also needs the `static` job, for
+the agent proof matrix only: the result of that job does not change this one.
 [`pms/join-groups.js`](pms/join-groups.js) joins the uploaded evidence into one
 step table, and [`pms/run-summary.js`](pms/run-summary.js) judges it with the
 code that writes the summary of a local run. The job passes only if:

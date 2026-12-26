@@ -402,7 +402,7 @@ describe('the root jest configuration is not a broad ignore', () => {
 
 /**
  * Host suites run under `node --test`, outside Jest discovery: each must be
- * listed by `tools/pms/verify-dx-runtime.mjs`, and CI must run that script, or
+ * in the list that `tools/pms/verify-dx-runtime.mjs` runs, and CI must run it, or
  * a host suite (the Vite and Rsbuild `targets` forwarding) is never executed.
  */
 describe('host node:test suites are run by CI', () => {
