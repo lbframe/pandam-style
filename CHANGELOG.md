@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Compiler (AG-05.1, #20): `context` version 5 accepts `diagnostics` in a task
+  and returns a `violation` section and `summary.violations`. A violation that
+  does not fit a page is stated by the split outcome, never dropped.
+- Compiler (AG-05.2, #21): `context` accepts `since`, the `summary.cursor` of a
+  context the caller holds, and returns what changed since then. When the owner
+  no longer has that context, the answer is the whole one and says so. The
+  smallest accepted `maxResponseBytes` rises with the new answer.
 - Compiler (AG-07.2, #24): `repair.propose` offers local edits for named
   diagnostics, or a closed reason and next steps. It covers invalid literal
   variant values in a recipe call assigned to a top-level `const` or `let`.
