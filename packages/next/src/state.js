@@ -9,8 +9,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { createProjectSession, PmsError } from '@pandamstyle/compiler';
+import { Codes, createProjectSession, PmsError } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
+import { hostError, unsupported } from './host-error.js';
 
 // Service handle routing, not a graph or semantic cache. Unsupported worker
 // topology is rejected at configuration; all access uses public SDK methods.
@@ -33,12 +34,6 @@ const within = (parent, file) => {
       !path.isAbsolute(relative))
   );
 };
-
-export function unsupported(message) {
-  const error = new Error(message);
-  error.code = 'PMS_UNSUPPORTED_FEATURE';
-  return error;
-}
 
 function event(owner, type, details = {}) {
   owner.options.onEvent?.(
@@ -530,11 +525,12 @@ export async function transportSource({
       ) {
         for (const compiler of owner.compilers.keys())
           compiler.watching?.invalidate();
-        const error = new Error(
-          'PMS_STALE_REVISION: generated webpack resource belongs to another artifact set.',
+        throw hostError(
+          Codes.STALE_REVISION,
+          'next.source-revision',
+          'The generated webpack resource belongs to another artifact set.',
+          { reason: 'artifact-set-replaced', kind },
         );
-        error.code = 'PMS_STALE_REVISION';
-        throw error;
       }
       event(owner, 'generated-transport', {
         kind,
@@ -559,8 +555,11 @@ export async function transportSource({
     let artifact = await owner.host.readArtifact(owner.revision, relative);
     if (artifact.sourceDigest !== digest(source)) {
       if (!owner.dev)
-        throw new Error(
-          `PMS_COVERAGE_GAP: Next source differs from the validated artifact: ${relative}. Put PandamStyle before other source transforms.`,
+        throw hostError(
+          Codes.COVERAGE_GAP,
+          'next.source-provenance',
+          `Next source differs from the validated artifact: ${relative}. Put PandamStyle before other source transforms.`,
+          { reason: 'source-transformed', file: relative },
         );
       // A queued webpack module may still contain pre-edit text. It is not
       // evidence for a newer service revision and must never become an overlay.
@@ -568,11 +567,12 @@ export async function transportSource({
       if (digest(diskSource) !== digest(source)) {
         for (const compiler of owner.compilers.keys())
           compiler.watching?.invalidate();
-        const error = new Error(
-          `PMS_STALE_REVISION: webpack input is superseded on disk: ${relative}.`,
+        throw hostError(
+          Codes.STALE_REVISION,
+          'next.source-revision',
+          `The webpack input is superseded on disk: ${relative}.`,
+          { reason: 'source-superseded', file: relative },
         );
-        error.code = 'PMS_STALE_REVISION';
-        throw error;
       }
       const changed = await owner.project.applyChanges({
         baseRevision: owner.revision,
@@ -631,8 +631,11 @@ export async function finishProduction(root) {
       await owner.watcher.flush();
       const current = await owner.project.current();
       if (!same(current.revision, owner.revision))
-        throw new Error(
-          'PMS_STALE_REVISION: source changed during the Next production build.',
+        throw hostError(
+          Codes.STALE_REVISION,
+          'next.production-settlement',
+          'A source changed during the Next production build.',
+          { reason: 'source-changed' },
         );
       if (
         ![...owner.compilers.values()].every(
@@ -640,8 +643,11 @@ export async function finishProduction(root) {
             item.done && !item.errors && same(item.revision, owner.revision),
         )
       ) {
-        throw new Error(
-          'PMS_INVALID_REVISION: Next compilers did not settle on one service revision.',
+        throw hostError(
+          Codes.INVALID_REVISION,
+          'next.production-settlement',
+          'The Next compilers did not settle on one service revision.',
+          { reason: 'compilers-not-settled' },
         );
       }
       await publish(owner);

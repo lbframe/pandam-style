@@ -5,13 +5,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { unsupported as unsupportedFeature } from './host-error.js';
+
 const QUALIFIED_CONFIGURATION = 'next-16.3.8-react-19.3.0';
 
-function unsupported(message) {
-  const error = new Error(message);
-  error.code = 'PMS_UNSUPPORTED_FEATURE';
-  return error;
-}
+const unsupported = (message, context = {}) =>
+  unsupportedFeature(message, {
+    option: 'reactCompilerQualification',
+    ...context,
+  });
 
 /**
  * React Compiler admission is an explicit pin, not a promise across Next or
@@ -64,6 +66,11 @@ export function assertReactCompilerQualification(
     if (installedVersions[name] !== version) {
       throw unsupported(
         `React Compiler qualification "${QUALIFIED_CONFIGURATION}" requires Next ${expected.next}, React ${expected.react} and ReactDOM ${expected.reactDom} (found ${name} ${installedVersions[name] ?? 'unavailable'}).`,
+        {
+          package: name,
+          found: installedVersions[name] ?? null,
+          expected: version,
+        },
       );
     }
   }
