@@ -12,7 +12,6 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -22,84 +21,15 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import packedSurface from '../../tools/pms/packed-surface.js';
 import { checkPackedSurfaceReport } from '../../tools/pms/packed-surface-conformance.mjs';
-
-const inventoryPath = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
-const inventoryBytes = readFileSync(
-  new URL(`../../${inventoryPath}`, import.meta.url),
-);
-const expected = {
-  commit: 'a'.repeat(40),
-  tree: 'b'.repeat(40),
-  inventoryBytes,
-};
-const vite = '@pandamstyle/vite';
-const realpath = '/external/consumer/node_modules/@pandamstyle/vite';
-const node = 'v22.22.0';
-const archiveSha256 = 'c'.repeat(64);
-const clientSha256 = 'd'.repeat(64);
-const surfaceIds = ['HOST-vite-client-css', 'HOST-vite-overlay'];
-
-function fixture() {
-  const rows = packedSurface.inventoryRows(JSON.parse(inventoryBytes));
-  for (const id of surfaceIds) {
-    Object.assign(
-      rows.find((row) => row.id === id),
-      {
-        status: 'passed',
-        reason: null,
-        observation: 'viteClient',
-      },
-    );
-  }
-  return {
-    documentKind: 'pandamstyle-packed-surface-slice-v1',
-    status: 'passed',
-    testedCommit: expected.commit,
-    testedTree: expected.tree,
-    workspaceDirty: false,
-    closure: 'open',
-    publication: 'blocked',
-    inventory: {
-      path: inventoryPath,
-      sha256: createHash('sha256').update(inventoryBytes).digest('hex'),
-    },
-    rows,
-    packages: {
-      '@pandamstyle/core': { archiveSha256: 'e'.repeat(64) },
-      '@pandamstyle/compiler': { archiveSha256: 'f'.repeat(64) },
-      [vite]: { archiveSha256 },
-    },
-    toolchain: { node },
-    commandLog: [
-      'build-compiler',
-      'npm-pack-@pandamstyle/core-first',
-      'npm-pack-@pandamstyle/compiler-first',
-      'npm-pack-@pandamstyle/vite-first',
-      'external-install-packed-surface',
-      `external-vite-${node}`,
-    ].map((name) => ({ name, exitCode: 0 })),
-    installedDependencyGraph: {
-      complete: true,
-      repositoryPathLeakage: [],
-      installedPandamStyleRealpaths: { [vite]: realpath },
-    },
-    observations: {
-      viteClient: {
-        package: vite,
-        archiveSha256,
-        clientSha256,
-        runtime: { node, realpath },
-        listeners: ['pandamstyle:css-update'],
-        packedOverlayFiles: [],
-        clientOverlayMarker: false,
-        accepted: true,
-        selector: 'link[data-pandamstyle]',
-        beforeHref: '',
-        afterHref: '/__pandamstyle.css?pms=ag-13.3-7',
-      },
-    },
-  };
-}
+import {
+  archiveSha256,
+  clientSha256,
+  expected,
+  fixture,
+  inventoryPath,
+  surfaceIds,
+  vite,
+} from './packed-surface-fixture.mjs';
 
 test('reports two observed passes and keeps final artifact evidence unavailable', () => {
   const report = fixture();
@@ -340,7 +270,12 @@ test('the command judges the report against its own clean checkout', () => {
   try {
     const checkout = join(root, 'checkout');
     const script = 'tools/pms/packed-surface-conformance.mjs';
-    for (const file of [script, 'tools/pms/packed-surface.js', inventoryPath]) {
+    for (const file of [
+      script,
+      'tools/pms/checkout-identity.mjs',
+      'tools/pms/packed-surface.js',
+      inventoryPath,
+    ]) {
       mkdirSync(dirname(join(checkout, file)), { recursive: true });
       copyFileSync(
         fileURLToPath(new URL(`../../${file}`, import.meta.url)),

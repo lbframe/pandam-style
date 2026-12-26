@@ -33,6 +33,9 @@ extend-ignore-re = [
   # CE-01.1 generated compat data and caveat reviews key BCD notes by a
   # 16-hex digest (`"t":"…"`, `"note": "…"`); only that exact field shape.
   '"(?:t|note)": ?"[0-9a-f]{16}"',
+  # The term of the French agentic plan that the proof matrix must match
+  # (tools/pms/agent-conformance-requirements.mjs).
+  "\\['measurement', 'mesure'\\]",
 ]
 
 [default.extend-identifiers]

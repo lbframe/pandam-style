@@ -49,9 +49,16 @@ jobs:
         if: ${{ !cancelled() }}
         id: packed-vite
         run: |
-          node --test tests/agentic/packed-surface-conformance.test.mjs
+          # The audit fixture creates a pathname Unix socket below TMPDIR.
+          scratch=$(mktemp -d /var/tmp/pm.XXXXXXXX)
+          trap 'rm -rf -- "$scratch"' EXIT
+          export TMPDIR="$scratch"
+          node --test tests/agentic/*.test.mjs
           proof_dir=$(mktemp -d "$RUNNER_TEMP/pms-packed-vite.XXXXXXXX")
-          node tools/pms/package-qualification.js --packed-surface "$proof_dir"
+          # Runs the packed surface qualification itself, in this directory.
+          node tools/pms/agent-conformance.mjs "$proof_dir"
+          # These fixtures pack files that the qualification above has built.
+          node --test tools/pms/__tests__/candidate-archives.test.mjs
           node tools/pms/packed-surface-conformance.mjs "$proof_dir/report.json" > "$proof_dir/conformance.json"
           echo "proof-dir=$proof_dir" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
