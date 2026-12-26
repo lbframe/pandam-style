@@ -18,6 +18,7 @@ export const DIVERGENCES = {
   },
   'an error reason': ({ operations }) =>
     operations[0].errors[0].reasons.push('absent-reason'),
+  'a workflow step': ({ workflows }) => workflows[0].sequence.pop(),
   'a request limit': ({ limits }) => {
     limits.request.maxRequestBytes += 1;
   },

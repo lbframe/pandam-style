@@ -22,6 +22,7 @@ import {
   collectOperationReference,
   referenceBytes,
 } from './operation-catalog.mjs';
+import { withWorkflows } from './workflows.mjs';
 
 const projectDir = resolve('project');
 
@@ -155,7 +156,7 @@ async function checkInstalledReference() {
       ),
     );
     assert(
-      packaged.equals(referenceBytes(reference)),
+      packaged.equals(referenceBytes(withWorkflows(reference))),
       'Installed operation reference differs from discovery schemas or metadata.',
     );
 
