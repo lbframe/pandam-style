@@ -222,7 +222,8 @@ describe.each(CASES)(
 
     test('the failure is the expected policy code, not a crash', () => {
       expect(result.codes).toContain(expectedCode);
-      expect(result.stderr).toContain('PMS_JSON:');
+      // One document, and no text rendering of its diagnostics.
+      expect(result.stderr).toMatch(/^PMS_JSON:[^\n]*\n$/);
       expect(result.stderr).not.toContain('unexpected build error');
     });
 

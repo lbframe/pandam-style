@@ -40,9 +40,6 @@ type LayerConfig =
 
 type CSSRulesOptions = $ReadOnly<{
   useLayers?: LayerConfig,
-  enableLTRRTLComments?: boolean,
-  legacyDisableLayers?: boolean,
-  useLegacyClassnamesSort?: boolean,
   __pmsPerfPhase?: <T>(name: string, work: () => T) => T,
   ...
 }>;
@@ -272,11 +269,6 @@ function processStylexRulesInner(
 ): string {
   const rawConfig =
     typeof config === 'boolean' ? { useLayers: config } : (config ?? {});
-  // `enableLTRRTLComments` and `legacyDisableLayers` are read inside
-  // `transformRuleEntry`, which the full aggregator now shares with the
-  // incremental one, so they are not destructured here any more.
-  const { useLegacyClassnamesSort = false } = rawConfig;
-
   const rawUseLayers = rawConfig.useLayers ?? false;
   const useLayers = rawUseLayers !== false;
   const layersBefore =
@@ -387,36 +379,32 @@ function processStylexRulesInner(
         })
         .sort(
           (
-            [classname1, { ltr: rule1 }, firstPriority]: [string, any, number],
-            [classname2, { ltr: rule2 }, secondPriority]: [string, any, number],
+            [, { ltr: rule1 }, firstPriority]: [string, any, number],
+            [, { ltr: rule2 }, secondPriority]: [string, any, number],
           ) => {
             const priorityComparison = firstPriority - secondPriority;
             if (priorityComparison !== 0) return priorityComparison;
 
-            if (useLegacyClassnamesSort) {
-              return classname1.localeCompare(classname2);
-            } else {
-              const nameComparison = declaredPropertyName(rule1).localeCompare(
-                declaredPropertyName(rule2),
-              );
-              if (nameComparison !== 0) return nameComparison;
+            const nameComparison = declaredPropertyName(rule1).localeCompare(
+              declaredPropertyName(rule2),
+            );
+            if (nameComparison !== 0) return nameComparison;
 
-              // Only rules for the same property compete in the cascade, so the
-              // breakpoint order applies within a property, after it. Ordering by
-              // width first would decide some pairs by width and others by
-              // declaration text, which is not a consistent ordering.
-              const mqComparison = compareWidthSortKeys(
-                getWidthSortKey(rule1),
-                getWidthSortKey(rule2),
-              );
-              if (mqComparison !== 0) return mqComparison;
+            // Only rules for the same property compete in the cascade, so the
+            // breakpoint order applies within a property, after it. Ordering by
+            // width first would decide some pairs by width and others by
+            // declaration text, which is not a consistent ordering.
+            const mqComparison = compareWidthSortKeys(
+              getWidthSortKey(rule1),
+              getWidthSortKey(rule2),
+            );
+            if (mqComparison !== 0) return mqComparison;
 
-              const property1 = rule1.slice(rule1.lastIndexOf('{'));
-              const property2 = rule2.slice(rule2.lastIndexOf('{'));
-              const propertyComparison = property1.localeCompare(property2);
-              if (propertyComparison !== 0) return propertyComparison;
-              return rule1.localeCompare(rule2);
-            }
+            const property1 = rule1.slice(rule1.lastIndexOf('{'));
+            const property2 = rule2.slice(rule2.lastIndexOf('{'));
+            const propertyComparison = property1.localeCompare(property2);
+            if (propertyComparison !== 0) return propertyComparison;
+            return rule1.localeCompare(rule2);
           },
         ),
   );
@@ -493,11 +481,7 @@ function processStylexRulesInner(
   return logicalFloatVars + header + collectedCSS;
 }
 
-function createRuleComparator(
-  config?: CSSRulesConfig,
-): (first: Rule, second: Rule) => number {
-  const { useLegacyClassnamesSort = false } =
-    typeof config === 'boolean' ? {} : (config ?? {});
+function createRuleComparator(): (first: Rule, second: Rule) => number {
   const widthSortKeys: Map<string, WidthSortKey | null> = new Map();
   const getWidthSortKey = (rule: string): WidthSortKey | null => {
     if (rule[0] !== '@') {
@@ -514,15 +498,12 @@ function createRuleComparator(
     return key;
   };
   return (
-    [classname1, { ltr: rule1 }, firstPriority]: Rule,
-    [classname2, { ltr: rule2 }, secondPriority]: Rule,
+    [, { ltr: rule1 }, firstPriority]: Rule,
+    [, { ltr: rule2 }, secondPriority]: Rule,
   ): number => {
     const priorityComparison = firstPriority - secondPriority;
     if (priorityComparison !== 0) return priorityComparison;
 
-    if (useLegacyClassnamesSort) {
-      return classname1.localeCompare(classname2);
-    }
     const nameComparison = declaredPropertyName(rule1).localeCompare(
       declaredPropertyName(rule2),
     );
@@ -548,8 +529,6 @@ function transformRuleEntry(
   index: number,
   config?: CSSRulesConfig,
 ): Array<string> {
-  const { enableLTRRTLComments = false, legacyDisableLayers = false } =
-    typeof config === 'boolean' ? {} : (config ?? {});
   const rawUseLayers =
     typeof config === 'boolean' ? config : ((config ?? {}).useLayers ?? false);
   const useLayers = rawUseLayers !== false;
@@ -564,7 +543,7 @@ function transformRuleEntry(
   let ltrRule = ltr,
     rtlRule = rtl;
 
-  if (!useLayers && !legacyDisableLayers) {
+  if (!useLayers) {
     ltrRule = addSpecificityLevel(ltrRule, index);
     rtlRule = rtlRule && addSpecificityLevel(rtlRule, index);
   }
@@ -585,15 +564,10 @@ function transformRuleEntry(
   }
 
   return rtlRule
-    ? enableLTRRTLComments
-      ? [
-          `/* @ltr begin */${ltrRule}/* @ltr end */`,
-          `/* @rtl begin */${rtlRule}/* @rtl end */`,
-        ]
-      : [
-          addAncestorSelector(ltrRule, "html:not([dir='rtl'])"),
-          addAncestorSelector(rtlRule, "html[dir='rtl']"),
-        ]
+    ? [
+        addAncestorSelector(ltrRule, "html:not([dir='rtl'])"),
+        addAncestorSelector(rtlRule, "html[dir='rtl']"),
+      ]
     : [ltrRule];
 }
 

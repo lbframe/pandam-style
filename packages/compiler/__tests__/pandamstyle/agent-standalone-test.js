@@ -1241,6 +1241,15 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
       'long-id.config.mjs',
       `export default ${JSON.stringify({ ...base, projectId: 'p'.repeat(1025) })};\n`,
     );
+    for (const [name, option] of [
+      ['removed-option', 'debug'],
+      ['unknown-option', 'SECRET-TEXT'],
+    ])
+      write(
+        project,
+        `${name}.config.mjs`,
+        `export default ${JSON.stringify({ ...base, engineOptions: { [option]: true } })};\n`,
+      );
     write(
       project,
       'no-definition.config.mjs',
@@ -1360,14 +1369,42 @@ describe('AG-02.1 session.open: configuration is loaded under task authority, an
         'config',
         'TypeError',
       ],
+      [
+        'removed-option.config.mjs',
+        'constraint-violation',
+        'config-invalid',
+        'config',
+        'Error',
+        { option: 'debug' },
+      ],
+      // A name that the compiler does not know is project text.
+      [
+        'unknown-option.config.mjs',
+        'constraint-violation',
+        'config-invalid',
+        'config',
+        'Error',
+      ],
     ];
-    for (const [config, outcome, reason, part, errorClass] of cases) {
+    for (const [
+      config,
+      outcome,
+      reason,
+      part,
+      errorClass,
+      extra = {},
+    ] of cases) {
       const answer = await tooling.open(config);
       expect([config, ...failureOf(answer)]).toEqual([config, outcome, reason]);
       expect([config, answer.failure.stage]).toEqual([config, 'bootstrap']);
       expect([config, answer.diagnostics[0].context]).toEqual([
         config,
-        { reason, part, ...(errorClass == null ? {} : { errorClass }) },
+        {
+          reason,
+          part,
+          ...extra,
+          ...(errorClass == null ? {} : { errorClass }),
+        },
       ]);
       expect([config, answer.diagnostics[0].code]).toEqual([
         config,

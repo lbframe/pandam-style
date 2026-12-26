@@ -57,9 +57,6 @@ export default function flatMapExpandedShorthands(
       const validationMode = options.propertyValidationMode ?? 'silent';
       if (validationMode === 'throw') {
         throw error;
-      } else if (validationMode === 'warn') {
-        console.warn(`[stylex] ${error.message}`);
-        return [];
       } else {
         // silent mode - skip the property without any output
         return [];

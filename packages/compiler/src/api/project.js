@@ -37,6 +37,7 @@ import {
   kindOfAddress,
 } from '../design-system/semantics/schema.js';
 import { enforcementOf } from '../targets/project.js';
+import { checkEngineOptions } from './engine-options.js';
 import {
   captureAcceptedSnapshot,
   createAcceptedSnapshotStore,
@@ -184,7 +185,9 @@ function resolveConfig(config = {}) {
     outDir,
     roots,
     definition,
-    engineOptions: snapshotInput(config.engineOptions ?? {}),
+    engineOptions: checkEngineOptions(
+      snapshotInput(config.engineOptions ?? {}),
+    ),
     // CE-01.1: browser targets, plain data; absent means the default profile
     // in advisory mode.
     targets: config.targets == null ? null : snapshotInput(config.targets),
@@ -260,7 +263,11 @@ function resolveConfigChanges(changes, normalized) {
     ...(definition === undefined ? {} : { definition }),
     ...(changes.engineOptions === undefined
       ? {}
-      : { engineOptions: snapshotInput(changes.engineOptions) }),
+      : {
+          engineOptions: checkEngineOptions(
+            snapshotInput(changes.engineOptions),
+          ),
+        }),
     ...(changes.targets === undefined
       ? {}
       : {

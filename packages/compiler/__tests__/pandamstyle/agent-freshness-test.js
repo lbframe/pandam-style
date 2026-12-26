@@ -361,7 +361,7 @@ describe('AG-01.1 design-system freshness (I9)', () => {
       const original = await identityOf(project);
       await step(
         project,
-        { config: { engineOptions: { dev: false } } },
+        { config: { engineOptions: { enableFontSizePxToRem: true } } },
         {
           current: {
             systemId: original.systemId,
