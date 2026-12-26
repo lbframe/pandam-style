@@ -104,7 +104,6 @@ async function validate(owner) {
   if (same(owner.validatedRevision, current.revision)) return;
   const result = await owner.project.validate(current.revision);
   const protocol = await owner.project.agentResult(result.revision);
-  owner.options.onDiagnostics?.(protocol);
   event(owner, 'diagnostics', {
     result: protocol,
     counters: result.counters,

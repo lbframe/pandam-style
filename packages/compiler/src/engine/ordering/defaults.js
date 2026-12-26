@@ -11,12 +11,10 @@
 
 export const defaultOptions = Object.freeze({
   classNamePrefix: 'x',
-  debug: false,
   enableFontSizePxToRem: false,
   enableLegacyValueFlipping: false,
   enableLogicalStylesPolyfill: false,
   enableMediaQueryOrder: true,
-  enableMinifiedKeys: true,
   propertyValidationMode: 'silent',
   styleResolution: 'property-specificity',
 });

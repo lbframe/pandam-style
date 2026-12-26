@@ -25,6 +25,7 @@ import {
   simulateRepair,
   storeEntries,
 } from '../../../tools/pms/dev-repair.mjs';
+import { observeRevisions } from './owner-revisions.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const linux = { skip: process.platform !== 'linux', timeout: 60000 };
@@ -86,7 +87,6 @@ async function open(t, { grants = REPAIR_GRANTS, plugins = [] } = {}) {
       ...plugins,
     ],
   };
-  const observations = [];
   const connect = () => {
     const workspace = inspection.createWorkspaceBinding({
       projectDir: root,
@@ -104,12 +104,7 @@ async function open(t, { grants = REPAIR_GRANTS, plugins = [] } = {}) {
     const server = await createServer(config);
     t.after(() => server.close());
     await server.listen();
-    const { hot } = server.environments.client;
-    const send = hot.send.bind(hot);
-    hot.send = (event, data) => {
-      if (event === 'pandamstyle:revision') observations.push(data);
-      return send(event, data);
-    };
+    project.revisions = observeRevisions(server, connect);
     const css = async () => {
       const { port } = server.httpServer.address();
       const response = await fetch(
@@ -121,7 +116,8 @@ async function open(t, { grants = REPAIR_GRANTS, plugins = [] } = {}) {
     await server.transformRequest(`/${repairFile}`);
     return { server, css };
   }
-  return { root, file, config, messages, observations, connect, start };
+  const project = { root, file, config, messages, connect, start };
+  return project;
 }
 
 const published = ({ root }) =>
@@ -129,12 +125,13 @@ const published = ({ root }) =>
 
 /** Saves an invalid value as an editor does, and waits for its revision. */
 async function breakPage(project, display) {
-  const before = project.observations.length;
+  const before = await project.revisions.current();
   await fs.writeFile(project.file, repairSource('absent', display));
-  await until(
-    () => project.observations.at(before)?.outcome === 'diagnostic',
+  const broken = await project.revisions.settledAfter(
+    before.revisionId,
     'the diagnostic revision',
   );
+  assert.equal(broken.validity, 'invalid');
   // Let a late event of the same save show up before the test counts.
   await delay(200);
 }
@@ -150,7 +147,7 @@ test(
     assert.equal(displayOf(await css()), 'block');
     const dispatch = project.connect();
     const { rev, proposalId } = await simulateRepair(dispatch);
-    const seen = project.observations.length;
+    const seen = await project.revisions.current();
     const applied = await dispatch('repair.apply', { rev, proposalId });
     assert.equal(applied.outcome, 'success', JSON.stringify(applied));
     const { result } = applied;
@@ -172,7 +169,10 @@ test(
     assert.equal(displayOf(await published(project)), 'flex');
     // The watcher sees the write after the operation has ended.
     await delay(700);
-    assert.equal(project.observations.length, seen + 1);
+    assert.equal(
+      (await project.revisions.current()).revisionId,
+      seen.revisionId + 1,
+    );
     assert.deepEqual(
       (await dispatch('session.status', {})).identities.revision,
       result.revision,
@@ -190,16 +190,19 @@ test(
       bytes.ino,
     );
     await delay(300);
-    assert.equal(project.observations.length, seen + 1);
+    assert.equal(
+      (await project.revisions.current()).revisionId,
+      seen.revisionId + 1,
+    );
     assert.deepEqual(await storeEntries(project.root), ['journal.json']);
 
     // The next save of the same file is a normal one, back and forth. Vite's
     // watcher merges two saves that come within 50 ms.
     for (const display of ['grid', 'flex']) {
-      const count = project.observations.length;
+      const last = await project.revisions.current();
       await fs.writeFile(project.file, repairSource('secondary', display));
-      await until(
-        () => project.observations.length > count,
+      await project.revisions.settledAfter(
+        last.revisionId,
         `the revision of ${display}`,
       );
       assert.equal(displayOf(await css()), display);
@@ -240,12 +243,13 @@ document.body.className = props(styles.box).className;
       const { css: served } = await project.start();
       const before = await served();
       assert.doesNotMatch(before, css);
-      const count = project.observations.length;
+      const valid = await project.revisions.current();
       await fs.writeFile(project.file, sourceOf(wrong));
-      await until(
-        () => project.observations.at(count)?.outcome === 'diagnostic',
+      const refused = await project.revisions.settledAfter(
+        valid.revisionId,
         'the diagnostic revision',
       );
+      assert.equal(refused.validity, 'invalid');
       await delay(200);
       assert.equal(await served(), before);
       const dispatch = project.connect();
@@ -455,10 +459,11 @@ test(
     );
     const seen = `${project.messages.join()}${JSON.stringify(applied)}`;
     assert.doesNotMatch(seen, /secretColor/);
-    await until(
-      () => project.observations.at(-1)?.outcome !== 'diagnostic',
+    const taken = await project.revisions.settledAfter(
+      rev.revisionId + 1,
       'the revision of the watcher event',
     );
+    assert.equal(taken.validity, 'valid');
     assert.equal(displayOf(await css()), 'flex');
     assert.deepEqual(
       receiptOf(await dispatch('repair.apply', { rev, proposalId })),

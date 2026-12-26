@@ -423,7 +423,7 @@ describe('R5: metadata diagnostics never show a private identity', () => {
     const diagnostics = failures(definition);
     expect(diagnostics.length).toBeGreaterThanOrEqual(9);
     expectSafe(JSON.stringify(diagnostics));
-    expectSafe(diagnostics.map((d) => compiler.formatDiagnostic(d)).join('\n'));
+    expectSafe(new compiler.PmsError(diagnostics).message);
     const kinds = new Set();
     for (const d of diagnostics) {
       expect(d.code).toBe('PMS_INVALID_METADATA');

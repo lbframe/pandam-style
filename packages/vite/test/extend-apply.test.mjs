@@ -26,18 +26,10 @@ import {
   readExtension,
 } from '../../../tools/pms/dev-extension.mjs';
 import { receiptOf, storeEntries } from '../../../tools/pms/dev-repair.mjs';
+import { observeRevisions } from './owner-revisions.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const linux = { skip: process.platform !== 'linux', timeout: 60000 };
-
-async function until(read, description) {
-  const deadline = Date.now() + 8000;
-  while (Date.now() < deadline) {
-    if (await read()) return;
-    await delay(20);
-  }
-  assert.fail(`timed out waiting for ${description}`);
-}
 
 async function open(t, { grants = EXTENSION_GRANTS, plugins = [] } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-vite-ext-'));
@@ -82,7 +74,6 @@ async function open(t, { grants = EXTENSION_GRANTS, plugins = [] } = {}) {
       ...plugins,
     ],
   };
-  const observations = [];
   // The owner decides with the grants of its host, for each client.
   const connect = () => {
     const workspace = inspection.createWorkspaceBinding({
@@ -101,12 +92,7 @@ async function open(t, { grants = EXTENSION_GRANTS, plugins = [] } = {}) {
     const server = await createServer(config);
     t.after(() => server.close());
     await server.listen();
-    const { hot } = server.environments.client;
-    const send = hot.send.bind(hot);
-    hot.send = (event, data) => {
-      if (event === 'pandamstyle:revision') observations.push(data);
-      return send(event, data);
-    };
+    project.revisions = observeRevisions(server, connect);
     const css = async () => {
       const { port } = server.httpServer.address();
       return (await fetch(`http://127.0.0.1:${port}/__pandamstyle.css`)).text();
@@ -114,7 +100,8 @@ async function open(t, { grants = EXTENSION_GRANTS, plugins = [] } = {}) {
     await css();
     return { server, css };
   }
-  return { root, definition, page, config, observations, connect, start };
+  const project = { root, definition, page, config, connect, start };
+  return project;
 }
 
 test(
@@ -123,11 +110,14 @@ test(
   async (t) => {
     const project = await open(t);
     const { css } = await project.start();
+    const { revisionId: first } = await project.revisions.current();
     const consumer = project.connect();
     const author = project.connect();
     const asked = await askForToken(consumer);
     const input = await checkExtension(author, project.root, asked);
-    assert.equal(project.observations.length, 0);
+    const revisionId = async () =>
+      (await project.revisions.current()).revisionId;
+    assert.equal(await revisionId(), first);
 
     const applied = await author('extend.apply', input);
     assert.equal(applied.outcome, 'success', JSON.stringify(applied));
@@ -150,16 +140,18 @@ test(
     );
     // The watcher sees the write after the operation has ended.
     await delay(700);
-    assert.equal(project.observations.length, 1);
+    assert.equal(await revisionId(), first + 1);
 
     const read = await readExtension(consumer, asked.requestDigest);
     assert.deepEqual(read.revision, result.revision);
     await fs.writeFile(project.page, extensionSource('failure'));
-    await until(
-      () => project.observations.length === 2,
-      'the revision of the page',
+    assert.deepEqual(
+      await project.revisions.settledAfter(
+        first + 1,
+        'the revision of the page',
+      ),
+      { revisionId: first + 2, validity: 'valid' },
     );
-    assert.equal(project.observations[1].outcome === 'diagnostic', false);
     assert.match(await css(), /#ff0000|red/);
     const checked = await consumer('check', {
       rev: (await consumer('session.status', {})).identities.revision,
@@ -177,9 +169,14 @@ test(
         project.definition,
         extensionDefinition(["failure: '#ff0000'", `ink: '${value}'`]),
       );
-      await until(
-        () => project.observations.length === 3 + index,
-        `the definition with ${value}`,
+      assert.equal(
+        (
+          await project.revisions.settledAfter(
+            first + 2 + index,
+            `the definition with ${value}`,
+          )
+        ).revisionId,
+        first + 3 + index,
       );
     }
   },

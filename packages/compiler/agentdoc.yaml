@@ -398,21 +398,21 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: 44bde9b6a56df9d76041d7ebed2d6bb4c6162a17d43ba745887344037259ce54
+        sha256: 7695afeece189758aefb1146958ac1d7173d05e7676b9f355040609a95e61346
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: 8e8598971d2647a19c9b06ad0be40d01cfe9ac0f91a295338489a6cc62aabadb
+        sha256: 770566c949e8e2e9cff9825d225c92ae474ec7511d9932e9dff156cd81ae853b
     - id: compiler-api-diagnostics
       key: requirement.compiler-api-diagnostics
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: 1b58a907baabf916977b58f615ec77e7ef794654accaae3b199644e061591bba
+        sha256: 2c03060b263fd89f4a1badb06593935f0f827accf5ffce53bb1b0065c113f7a8
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented

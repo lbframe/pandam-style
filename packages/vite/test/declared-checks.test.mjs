@@ -33,6 +33,7 @@ import {
   repairSource,
   simulateRepair,
 } from '../../../tools/pms/dev-repair.mjs';
+import { observeRevisions } from './owner-revisions.mjs';
 import { pandamstyle } from '../src/index.js';
 
 const linux = { skip: process.platform !== 'linux', timeout: 60000 };
@@ -97,12 +98,10 @@ async function open(t, { agent, source = repairSource('primary'), port = 0 }) {
       }),
     ],
   };
-  const observations = [];
-  return {
+  const project = {
     root,
     file,
     config,
-    observations,
     connect() {
       const workspace = inspection.createWorkspaceBinding({
         projectDir: root,
@@ -121,18 +120,14 @@ async function open(t, { agent, source = repairSource('primary'), port = 0 }) {
       const server = await createServer(config);
       t.after(() => server.close());
       await server.listen();
-      const { hot } = server.environments.client;
-      const send = hot.send.bind(hot);
-      hot.send = (event, data) => {
-        if (event === 'pandamstyle:revision') observations.push(data);
-        return send(event, data);
-      };
+      project.revisions = observeRevisions(server, project.connect);
       const { port: used } = server.httpServer.address();
       await (await fetch(`http://127.0.0.1:${used}/__pandamstyle.css`)).text();
       await server.transformRequest(`/${repairFile}`);
       return server;
     },
   };
+  return project;
 }
 
 test(
@@ -296,18 +291,17 @@ test(
     await project.start();
     const dispatch = project.connect();
     const save = async (variant, expected) => {
-      const before = project.observations.length;
+      const before = await project.revisions.current();
       await fs.writeFile(project.file, pressed(variant));
-      await until(
-        () =>
-          (project.observations.at(before)?.outcome === 'diagnostic') ===
-            (expected === 'diagnostic') && project.observations.length > before,
+      const saved = await project.revisions.settledAfter(
+        before.revisionId,
         `the revision of ${variant}`,
       );
+      assert.equal(saved.validity, expected);
       await delay(200);
     };
 
-    await save('absent', 'diagnostic');
+    await save('absent', 'invalid');
     const invalid = await dispatch('checks.run', {
       rev: await revisionOf(dispatch),
       checkId: 'press',
@@ -334,7 +328,7 @@ test(
     assert.equal(passed.result.identities.browser, 'used');
 
     // The page still compiles. Only its behavior is wrong.
-    await save('primary', 'full-reload');
+    await save('primary', 'valid');
     const broken = await revisionOf(dispatch);
     assert.notDeepEqual(broken, repaired);
     assert.equal((await dispatch('check', { rev: broken })).outcome, 'success');

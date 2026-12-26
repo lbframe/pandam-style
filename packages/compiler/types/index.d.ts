@@ -17,7 +17,7 @@ export interface ProjectConfig {
   readonly outDir?: string;
   readonly designSystemFile?: string;
   readonly useCSSLayers?: boolean;
-  readonly engineOptions?: Readonly<Record<string, unknown>>;
+  readonly engineOptions?: EngineOptions;
   readonly auditPolicy?: 'reference' | 'inline';
   /** Opt in to bounded compiler-owned accepted byte snapshots. */
   readonly acceptedSnapshotRetention?: AcceptedSnapshotRetentionOptions;
@@ -27,6 +27,29 @@ export interface ProjectConfig {
    * incompatible or unknown capability is an error (enforced).
    */
   readonly targets?: TargetConfig | null;
+}
+
+/**
+ * The engine options that change the emitted code. Any other name is refused
+ * with `PMS_UNSUPPORTED_FEATURE`, rule `project.engine-options`.
+ */
+export interface EngineOptions {
+  /** Prefix of the atomic class names. Default: `x`. */
+  readonly classNamePrefix?: string;
+  readonly enableFontSizePxToRem?: boolean;
+  readonly enableLegacyValueFlipping?: boolean;
+  readonly enableLogicalStylesPolyfill?: boolean;
+  /** Default: true. */
+  readonly enableMediaQueryOrder?: boolean;
+  /** How many re-exporting modules an import may cross. */
+  readonly maxRelayDepth?: number;
+  /** A shorthand that the engine cannot expand: refused, or dropped (default). */
+  readonly propertyValidationMode?: 'throw' | 'silent';
+  /** Default: `property-specificity`. */
+  readonly styleResolution?:
+    | 'application-order'
+    | 'property-specificity'
+    | 'legacy-expand-shorthands';
 }
 
 /** Browser target configuration: named profiles, all of which must pass. */
@@ -249,7 +272,7 @@ export interface ProjectConfigChanges {
   readonly roots?: readonly string[];
   readonly definition?: Definition;
   readonly designSystemFile?: string;
-  readonly engineOptions?: Readonly<Record<string, unknown>>;
+  readonly engineOptions?: EngineOptions;
   readonly useCSSLayers?: boolean;
   readonly auditPolicy?: 'reference' | 'inline';
   readonly targets?: TargetConfig | null;
@@ -665,9 +688,6 @@ export class PmsError extends Error {
 }
 
 export const Codes: Readonly<Record<string, string>>;
-export function formatDiagnostic(
-  diagnostic: Readonly<Record<string, unknown>>,
-): string;
 export const COMPILER_ABI_VERSION: 1;
 export const DIAGNOSTICS_RESULT_KIND: 'pandamstyle-diagnostics-result';
 export const DIAGNOSTICS_RESULT_SCHEMA_VERSION: 1;

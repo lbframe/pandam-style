@@ -1270,7 +1270,7 @@ import * as agentApi from '@pandamstyle/compiler/agent';
 const root = process.cwd();
 const require = createRequire(import.meta.url);
 assert.deepEqual(Object.keys(core).sort(), ['ABI_VERSION', 'PmsSelectionError', 'assertAbi', 'defineRecipeSelector', 'props']);
-assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes', 'DIAGNOSTICS_RESULT_KIND', 'DIAGNOSTICS_RESULT_SCHEMA_VERSION', 'PmsError', 'createProjectSession', 'formatDiagnostic']);
+assert.deepEqual(Object.keys(compiler).sort(), ['COMPILER_ABI_VERSION', 'Codes', 'DIAGNOSTICS_RESULT_KIND', 'DIAGNOSTICS_RESULT_SCHEMA_VERSION', 'PmsError', 'createProjectSession']);
 assert.deepEqual(Object.keys(configApi).sort(), ['defineConfig', 'patternStyles', 'token']);
 assert.deepEqual(Object.keys(await import('@pandamstyle/compiler/host')).sort(), ['createHostBridge']);
 const agentExports = Object.keys(agentApi).sort();

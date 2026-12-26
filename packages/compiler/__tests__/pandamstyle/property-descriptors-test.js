@@ -848,8 +848,8 @@ describe('CSS shorthand expansion warnings', () => {
       const options = {
         styleResolution,
         enableLogicalStylesPolyfill,
-        enableMinifiedKeys: false,
-        propertyValidationMode: 'warn',
+        // A sample that the engine drops would throw.
+        propertyValidationMode: 'throw',
       };
       for (const [system, sampleCount] of [
         [defaults, 163],
@@ -899,7 +899,10 @@ describe('CSS shorthand expansion warnings', () => {
         expect(css).not.toContain('{margin:');
       } else {
         expect(css).toContain(':hover{margin:var(--');
-        expect(compiled.probe.marginTop).toBe(
+        const [marginTop] = Object.keys(
+          compile(defaults, { marginTop: margin }, options).compiled.probe,
+        );
+        expect(compiled.probe[marginTop]).toBe(
           styleResolution === 'application-order' ? null : undefined,
         );
       }
@@ -910,7 +913,7 @@ describe('CSS shorthand expansion warnings', () => {
   test.each(modes)(
     '%s keeps policy diagnostics before expansion',
     (styleResolution) => {
-      const options = { styleResolution, propertyValidationMode: 'warn' };
+      const options = { styleResolution, propertyValidationMode: 'throw' };
       for (const { key, value, code } of [
         ...engineControls,
         {
@@ -937,7 +940,7 @@ describe('CSS shorthand expansion warnings', () => {
     },
   );
 
-  test('a custom domain cannot admit the engine warning controls', () => {
+  test('a custom domain cannot admit the engine controls', () => {
     expect(() =>
       compiler.buildDesignSystem({
         ...definition,
@@ -960,19 +963,10 @@ describe('CSS shorthand expansion warnings', () => {
   });
 
   test.each(engineControls)(
-    '$styleResolution engine warning control for $key',
+    '$styleResolution engine control for $key',
     ({ styleResolution, key, value, message }) => {
       const entry = [key, value];
       const { flatMapExpandedShorthands: expand } = compiler;
-      expect(
-        expand(entry, { styleResolution, propertyValidationMode: 'warn' }),
-      ).toEqual([]);
-      expect(warnings).toHaveBeenCalledTimes(1);
-      expect(warnings).toHaveBeenCalledWith(
-        expect.stringContaining(`[stylex] ${message}`),
-      );
-      warnings.mockClear();
-
       expect(() =>
         expand(entry, { styleResolution, propertyValidationMode: 'throw' }),
       ).toThrow(message);

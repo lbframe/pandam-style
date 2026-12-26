@@ -629,11 +629,6 @@ export async function createCoordinator(
           fullFallback: result.fullFallback,
           fullFallbackReason: result.fullFallbackReason,
         });
-        try {
-          options.onDiagnostics?.(protocol);
-        } catch {
-          /* diagnostics are observations */
-        }
         if (!result.ok) {
           invalidRevision = result.revision;
           invalidError = new PmsError(protocol.diagnostics);

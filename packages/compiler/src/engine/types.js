@@ -36,21 +36,16 @@ export type FlatCompiledStyles = $ReadOnly<{
 
 export type EngineOptions = $ReadOnly<{
   classNamePrefix?: string,
-  debug?: ?boolean,
   enableFontSizePxToRem?: ?boolean,
   enableLegacyValueFlipping?: ?boolean,
   enableLogicalStylesPolyfill?: ?boolean,
   enableMediaQueryOrder?: ?boolean,
-  enableMinifiedKeys?: ?boolean,
-  propertyValidationMode?: 'throw' | 'warn' | 'silent',
+  propertyValidationMode?: 'throw' | 'silent',
   styleResolution?:
     | 'application-order'
     | 'property-specificity'
     | 'legacy-expand-shorthands',
   useCSSLayers?: boolean,
-  enableLTRRTLComments?: boolean,
-  legacyDisableLayers?: boolean,
-  useLegacyClassnamesSort?: boolean,
   __pmsCount?: ?(name: string) => void,
   __pmsPerfPhase?: <T>(name: string, work: () => T) => T,
   ...

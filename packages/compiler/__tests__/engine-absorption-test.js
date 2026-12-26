@@ -194,7 +194,7 @@ describe('PandamStyle absorbed atomic and variable engine', () => {
   });
 
   test('orders same-property breakpoints in mobile-first cascade order', () => {
-    const compare = engine.createRuleComparator({});
+    const compare = engine.createRuleComparator();
     const min700 = [
       'min700',
       { ltr: '@media (min-width: 700px){.min700{padding:1px}}' },
@@ -258,7 +258,7 @@ describe('PandamStyle absorbed atomic and variable engine', () => {
       ['color', { ltr: '.color{color:red}' }, 3000],
       ['margin', { ltr: '.margin{margin:1px}' }, 1000],
     ];
-    const compare = engine.createRuleComparator({});
+    const compare = engine.createRuleComparator();
     expect(compare(rules[2], rules[1])).toBeLessThan(0);
     const css = engine.processStylexRules(rules, {
       useLayers: { before: ['reset'], after: ['utilities'], prefix: 'pms' },

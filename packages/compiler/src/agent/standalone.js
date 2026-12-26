@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { types } from 'node:util';
-import { createProjectSession } from '../api/project.js';
+import { createProjectSession, refusedEngineOption } from '../api/project.js';
 import { AgentCodes, AgentError } from '../protocol/envelope.js';
 import { PmsError } from '../protocol/diagnostics.js';
 import { createAgentBinding } from './binding.js';
@@ -56,9 +56,11 @@ function causeOf({ diagnostics: [{ code, rule, context }] }) {
 /**
  * A configuration failure (§3.7 of AG-01.1: `stage: bootstrap`). Only closed
  * ids reach the envelope: the part that failed and, for a thrown value, its
- * standard error class. The thrown message is project text and is not echoed.
+ * standard error class, with the refused engine option when it is a name that
+ * the compiler knows. The thrown message is project text and is not echoed.
  */
 function configError(outcome, reason, part, thrown) {
+  const option = refusedEngineOption(thrown);
   return new AgentError({
     outcome,
     code:
@@ -69,6 +71,7 @@ function configError(outcome, reason, part, thrown) {
     stage: 'bootstrap',
     context: {
       part,
+      ...(option == null ? {} : { option }),
       ...(thrown === undefined
         ? {}
         : {
