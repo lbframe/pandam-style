@@ -78,6 +78,10 @@ single diagnostic.
 - Migration MUST preserve visible behavior unless the user explicitly requests
   a design change. Plan first, migrate in bounded batches, compile and verify
   each batch, and do not silently redesign.
+- On a development server with the grants, `migration.plan` and
+  `migration.apply` check and write one batch, and `measurement.collect` reads the
+  recorded values. The agent writes the edits and names each gap with a short
+  reason. An `unmeasured` value stays unmeasured.
 - A benchmark estimate MUST say that no workload was executed. A deep result
   MUST report what was measured, what was unavailable, and any material
   environment difference. Never invent or relabel measurements.

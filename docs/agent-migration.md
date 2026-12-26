@@ -61,22 +61,82 @@ Keep each batch small enough to compile and review independently. Preserve
 classes, component props, stylesheet order, responsive behavior, interaction
 states and markup semantics unless the user explicitly authorizes a change.
 
-## Machine workflow status
+## Machine workflow
 
-The compiler has an internal preflight for a project-declared, reviewed
-version pair and a batch of up to 32 paths. It binds exact replacement bytes
-and their source preconditions to the candidate revision and design-system
-identity. A file with an unresolved declaration stays in its existing styling
-system. The apply preflight requires a host-issued `mutate-sources` grant and
-an explicit path scope before it requests the current candidate base. No
-operation, SDK call or CLI command reaches this preflight.
+On a Vite or Rsbuild development server, one batch goes through the operations
+of the agent protocol, with the SDK, the CLI or the MCP server. You write the
+edits and the gaps. The compiler checks them, and never proposes an edit, a
+mapping, a token or a command. The project names the grants in its host
+configuration:
 
-`migration.plan` and `migration.apply` remain planned in the operation
-registry. Applying a batch requires the owner-side checked candidate,
-journaled source writer and recovery from AG-07.3, plus project-declared
-baseline and regression evidence from AG-09.2. Unresolved declarations may
-need an authorized design-system extension through AG-08.1. Use the batch
-procedure below for the available agent workflow.
+```js
+pandamstyle({
+  // ...
+  agent: { grants: ['consult', 'simulate', 'mutate-sources'] },
+});
+```
+
+1. Run `check` for the revision and its diagnostics, and `measurement.collect`
+   for the values before the batch.
+2. Send `migration.plan`. It writes nothing:
+
+   ```json
+   {
+     "rev": { "projectId": "...", "sessionId": "...", "revisionId": 1 },
+     "fromVersion": "none",
+     "toVersion": "0.1.0-alpha.1",
+     "scope": ["src/filter.js", "src/legacy.css"],
+     "changes": [
+       {
+         "path": "src/filter.js",
+         "expectedSha256": "<SHA-256 of the file that you read>",
+         "edits": [{ "start": 0, "end": 40, "text": "..." }]
+       }
+     ],
+     "gaps": [
+       {
+         "path": "src/legacy.css",
+         "declaration": "border-style: dashed",
+         "reason": "The vocabulary has no dashed border"
+       }
+     ]
+   }
+   ```
+
+   `start` and `end` are positions in the text of the file, in UTF-16 units, as
+   in JavaScript strings. One string of a request holds at most 4,096 bytes and
+   the whole request 65,536: use several edits for a longer text.
+3. Read the `state`. `checked` has a `planId` and a `planDigest`. `refused` has the
+   diagnostics of the batch: correct the edits and plan again. `no-edits` is a
+   batch of gaps alone.
+4. Send `migration.apply` with the `planId`, the `planDigest` and a `scope` that
+   holds every file that the plan edits. The server writes the files once, then
+   validates and publishes the new revision.
+5. Run the checks that the project declares, with `checks.run`, and
+   `measurement.collect` again.
+
+`toVersion` is the version of the installed compiler, and `none` means that the
+files do not use PandamStyle yet. This is the only pair that the package
+declares. Any other one is refused with `version-pair`: no migration between two
+versions of PandamStyle exists.
+
+A batch holds at most 32 files. Every file that it edits is a module inside the
+source roots. A file with a gap keeps its old styling: its edit in the same batch is
+refused with `unresolved-source`. `extend.request` can ask for the missing word.
+
+| Reason of `migration.apply`               | What to do                                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `plan-stale`, `base-diverged`, `conflict` | A file or the revision changed. That edit stayed. Read the files and plan again                  |
+| `unknown-plan`                            | The plan expired after ten minutes, or another server made it. Plan again |
+| `out-of-scope`                            | The plan edits a file outside the scope. Review it before you widen the scope                    |
+| `interrupted`, `recovery-required`        | Read `files` or `previous`. Nothing is completed or undone for you. Plan a batch for the rest     |
+| `source-apply-unavailable`                | This host cannot write. Edit the files yourself and follow the batch procedure below              |
+
+A repeated request returns the same receipt and writes nothing. The
+[workflow note](architecture/ag-11.1-operational-workflows.md) has every reason,
+and [applying a repair](reference/compiler-api.md#applying-a-repair) covers the
+write and the recovery after a crash. On Next, in a build, or without the grants,
+use the batch procedure below.
 
 ## Review-required changes
 
