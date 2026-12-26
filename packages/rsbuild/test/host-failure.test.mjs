@@ -9,7 +9,7 @@
 // reads. The served generation stays the one of the last accepted compilation.
 
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { watch, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -67,8 +67,38 @@ async function start(t, { wrap, ...options } = {}, prepare) {
   return { fixture, run, settled, status, refused, served, first };
 }
 
-const save = (h, display) =>
-  fs.writeFile(h.fixture.sourceFile, source(display));
+// At once: the host, in this process, never reads half of a page.
+const writePage = (h, text) => writeFileSync(h.fixture.sourceFile, text);
+const save = (h, display) => writePage(h, source(display));
+
+/**
+ * Resolves when the watcher of the host has reported the page. The host watches
+ * the directory first, so it gets each event before this one.
+ */
+const announced = (h) =>
+  new Promise((resolve) => {
+    const { dir, base } = path.parse(h.fixture.sourceFile);
+    const watcher = watch(dir, (_event, name) => {
+      if (String(name) !== base) return;
+      watcher.close();
+      resolve();
+    });
+  });
+
+const rejections = (h, accept = () => true) =>
+  h.run.events.filter((event) => event.kind === 'rejected' && accept(event));
+
+/** The refusal of an invalid revision. */
+const isInvalid = ({ diagnostics }) => diagnostics?.ok === false;
+
+/** Waits until the reload of the last publication is sent. */
+const reloaded = (h) =>
+  waitFor(() => {
+    const { generation } = h.settled().at(-1);
+    return h.run.events.some(
+      (event) => event.kind === 'reload' && event.generation === generation,
+    );
+  }, 'the reload');
 
 /** The next publication, which must clear the failure and serve the edit. */
 async function repaired(h, before) {
@@ -87,7 +117,7 @@ test(
     const saved = path.join(h.fixture.dir, 'saved');
     await fs.rename(output, saved);
     await fs.writeFile(output, '');
-    await save(h, 'grid');
+    save(h, 'grid');
     const refused = await h.refused('publication');
     assert.deepEqual(
       refused.hostFailure,
@@ -96,7 +126,7 @@ test(
     assert.equal(refused.generationId, h.first.generationId);
     assert.equal(refused.validity, 'valid');
     // An invalid page is no publication: the failure stays.
-    await fs.writeFile(h.fixture.sourceFile, 'const = ;\n');
+    writePage(h, 'const = ;\n');
     await waitFor(
       async () => (await h.status()).validity === 'invalid',
       'invalid',
@@ -104,7 +134,7 @@ test(
     assert.equal((await h.status()).hostFailure?.reason, 'publication');
     await fs.rm(output);
     await fs.rename(saved, output);
-    await save(h, 'block');
+    save(h, 'block');
     await repaired(h, h.first);
   },
 );
@@ -113,11 +143,29 @@ test(
   'a definition that does not load is a state until it is taken',
   linux,
   async (t) => {
+    const rounds = { begun: 0, refused: 0 };
     let file;
     const text = `export default ${JSON.stringify(definition)};\n`;
     const h = await start(
       t,
-      { options: { definition: 'definition.mjs' } },
+      {
+        options: { definition: 'definition.mjs' },
+        wrap: (api) => ({
+          onBeforeDevCompile: ({ order, handler }) =>
+            api.onBeforeDevCompile({
+              order,
+              handler: async (...args) => {
+                const round = (rounds.begun += 1);
+                try {
+                  return await handler(...args);
+                } catch (error) {
+                  rounds.refused = round;
+                  throw error;
+                }
+              },
+            }),
+        }),
+      },
       async (fixture) => {
         file = path.join(fixture.root, 'definition.mjs');
         await fs.writeFile(file, text);
@@ -129,8 +177,11 @@ test(
     assert.equal(refused.generationId, h.first.generationId);
     assert(!JSON.stringify(refused).includes('SECRET'));
     // A saved page does not take the definition.
-    await save(h, 'grid');
-    await delay(1000);
+    const page = announced(h);
+    save(h, 'grid');
+    await page;
+    const { begun } = rounds;
+    await waitFor(() => rounds.refused > begun, 'a refusal after the page');
     assert.equal((await h.status()).hostFailure?.reason, 'refresh-failed');
     await fs.writeFile(file, `${text}// corrected\n`);
     await repaired(h, h.first);
@@ -146,15 +197,12 @@ test(
     await fs.mkdir(path.dirname(outside));
     await fs.writeFile(outside, 'export const outside = 1;\n');
     // Valid for the compiler: a package request is outside its coverage.
-    await fs.writeFile(
-      h.fixture.sourceFile,
-      `import 'absent-package';\n${source('grid')}`,
-    );
+    writePage(h, `import 'absent-package';\n${source('grid')}`);
     const refused = await h.refused('host-compilation');
     assert.deepEqual(refused.hostFailure, failure('host-compilation', null));
     assert.equal(refused.validity, 'valid');
     assert.equal(refused.generationId, h.first.generationId);
-    await save(h, 'block');
+    save(h, 'block');
     await repaired(h, h.first);
   },
 );
@@ -182,23 +230,33 @@ test(
       }),
     });
     transport.broken = true;
-    await save(h, 'grid');
+    save(h, 'grid');
     const refused = await h.refused('reload-transport');
     assert.deepEqual(refused.hostFailure, failure('reload-transport', null));
     assert(!JSON.stringify(refused).includes('SECRET'));
     // The host published. Another publication does not answer for the reload.
     assert.ok(refused.generationId > h.first.generationId);
-    await save(h, 'block');
+    save(h, 'block');
     const again = await waitFor(async () => {
       const result = await h.status();
       return result.generationId > refused.generationId && result;
     }, 'another publication');
     assert.equal(again.hostFailure?.reason, 'reload-transport');
-    await delay(300);
+    // The reload of this publication is refused too.
+    await waitFor(
+      () =>
+        rejections(
+          h,
+          ({ reason, revision }) =>
+            reason === 'reload-transport' &&
+            revision.revisionId >= again.publishedRevision.revisionId,
+        ).length,
+      'the second refused reload',
+    );
     assert.equal((await h.status()).hostFailure?.reason, 'reload-transport');
     transport.broken = false;
     sent.length = 0;
-    await save(h, 'none');
+    save(h, 'none');
     await repaired(h, again);
     assert.ok(sent.includes('full-reload'));
   },
@@ -238,7 +296,7 @@ test(
       }),
     });
     mix = true;
-    await save(h, 'grid');
+    save(h, 'grid');
     const refused = await h.refused('mixed-host-revisions');
     assert.deepEqual(
       refused.hostFailure,
@@ -246,7 +304,7 @@ test(
     );
     assert.equal(refused.generationId, h.first.generationId);
     mix = false;
-    await save(h, 'block');
+    save(h, 'block');
     await repaired(h, h.first);
   },
 );
@@ -285,9 +343,9 @@ test(
     const supersede = async (display) => {
       watching.suspend();
       const count = h.run.events.length;
-      await save(h, display);
-      // The watcher of the host has announced the page.
-      await delay(200);
+      const page = announced(h);
+      save(h, display);
+      await page;
       await adapter.begin();
       await adapter.settle(adapter.last);
       assert.deepEqual(
@@ -310,7 +368,11 @@ test(
       return result.generationId > h.first.generationId && result;
     }, 'the next publication');
 
+    // Its reload is sent, so that the next page does not supersede it.
+    await reloaded(h);
+
     // The newer compilation dies before it settles.
+
     await supersede('block');
     assert.equal((await h.status()).hostFailure, null);
     adapter.compiler.hooks.failed.call(new Error('SECRET'));
@@ -330,26 +392,66 @@ test(
   linux,
   async (t) => {
     // The page changes after the round began and before Rspack reads the page.
-    // The compilation is refused, or dropped if the watcher is faster.
-    const control = { edit: null, from: 0, rounds: null };
+    // Rspack is held until its hooks have ended, and the settlement until the
+    // watcher of the host has reported the edit.
+    const control = {
+      compiler: null,
+      edit: null,
+      from: 0,
+      page: null,
+      rounds: null,
+      settling: 0,
+    };
     const h = await start(t, {
       setup: (api) =>
-        api.onAfterCreateCompiler(({ compiler }) =>
+        api.onAfterCreateCompiler(({ compiler }) => {
+          control.compiler = compiler;
           compiler.hooks.thisCompilation.tap('edit', () => {
             const { edit } = control;
             if (edit === null || control.rounds() === control.from) return;
             control.edit = null;
-            writeFileSync(h.fixture.sourceFile, edit);
+            compiler.watching.suspend();
+            control.page = announced(h);
+            writePage(h, edit);
+          });
+          compiler.hooks.afterDone.tap('edit', () => {
+            setImmediate(() => {
+              if (compiler.watching?.suspended) compiler.watching.resume();
+            });
+          });
+        }),
+      wrap: (api) => ({
+        onAfterDevCompile: ({ order, handler }) =>
+          api.onAfterDevCompile({
+            order,
+            handler: async (result) => {
+              control.settling += 1;
+              try {
+                const { page } = control;
+                if (page !== null) {
+                  control.page = null;
+                  control.compiler.watching.suspend();
+                  await page;
+                }
+                return await handler(result);
+              } finally {
+                control.settling -= 1;
+              }
+            },
           }),
-        ),
+      }),
     });
     control.rounds = () =>
       h.run.events.filter(({ kind }) => kind === 'revision').length;
     const editDuring = async (display, edit) => {
       control.from = control.rounds();
       control.edit = edit;
-      await save(h, display);
-      await waitFor(() => control.edit === null, 'the edit');
+      const before = rejections(h).length;
+      // No settlement is in progress, and the next one knows of this page.
+      while (control.settling > 0) await delay(5);
+      control.page = announced(h);
+      save(h, display);
+      await waitFor(() => rejections(h).length > before, 'the refused bytes');
     };
     const seen = [];
     const reader = { on: true };
@@ -362,12 +464,14 @@ test(
       async () => (await fs.readFile(css, 'utf8')).includes('display:block'),
       'the publication of the edit',
     );
+    await reloaded(h);
     await editDuring('flex', 'const = ;\n');
     await waitFor(
       async () => (await h.status()).validity === 'invalid',
       'the invalid page',
     );
-    await delay(500);
+    await waitFor(() => rejections(h, isInvalid).length, 'its refusal');
+    seen.push((await h.status()).hostFailure);
     reader.on = false;
     await read;
     assert.ok(seen.length > 1);
@@ -381,9 +485,9 @@ for (const [name, statement] of [
 ])
   test(`${name} has its file and line in Rsbuild`, linux, async (t) => {
     const h = await start(t);
-    await fs.writeFile(h.fixture.sourceFile, `${source('grid')}${statement}\n`);
+    writePage(h, `${source('grid')}${statement}\n`);
     const rejection = await waitFor(
-      () => h.run.events.find(({ reason }) => reason === 'rspack-compilation'),
+      () => rejections(h, isInvalid)[0],
       'the refusal',
     );
     assert.partialDeepStrictEqual(rejection.diagnostics.diagnostics, [
