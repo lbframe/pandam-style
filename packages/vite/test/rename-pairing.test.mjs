@@ -82,7 +82,21 @@ test('a moved file reaches the compiler as one rename, not as a removal and an a
   });
   await server.listen();
   await server.transformRequest('/src/Added.js');
-  transactions.length = 0;
+  // A move before the watcher has read `src` gives no event, and `ready` can
+  // come before that. The first scan is silent, so the event of a new file
+  // proves that the directory is watched and that its files are known.
+  const seen = new Promise((resolve) => {
+    server.watcher.on('add', (file) => {
+      if (path.basename(file).startsWith('probe-')) resolve(true);
+    });
+  });
+  const scanned = Date.now() + 8000;
+  for (let probe = 0; ; probe += 1) {
+    assert.ok(Date.now() < scanned, 'timed out waiting for the watcher');
+    await fs.writeFile(path.join(root, 'src', `probe-${probe}.txt`), '');
+    if (await Promise.race([seen, delay(20, false)])) break;
+  }
+  assert.deepEqual(transactions, []);
   await fs.rename(
     path.join(root, 'src/Added.js'),
     path.join(root, 'src/Renamed.js'),
