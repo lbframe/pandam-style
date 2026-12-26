@@ -255,6 +255,20 @@ test('what only the product brings may differ; nothing else may', () => {
     'node_modules/shared',
   ]);
   assert.deepEqual(split.unreached, []);
+  assert.deepEqual(split.product, [
+    'node_modules/@pandamstyle/compiler',
+    'node_modules/deep',
+    'node_modules/own',
+  ]);
+  // A package of the project that builds on the product does not share it.
+  const builtOn = splitLock(
+    lockOf((p) => {
+      p['node_modules/shared'].peerDependencies = {
+        '@pandamstyle/compiler': '1',
+      };
+    }),
+  );
+  assert.deepEqual(Object.keys(builtOn.shared), Object.keys(split.shared));
 
   const control = closure(lockOf());
   const differences = (change, manifest) =>
