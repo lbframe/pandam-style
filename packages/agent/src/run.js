@@ -33,7 +33,14 @@ const recordsVerdict = ({ outcome, result }) =>
   outcome === 'success' ||
   (outcome === 'constraint-violation' && result?.document?.ok === false);
 
-export async function runInvocation(invocation, { signal, envelope, log }) {
+/**
+ * Run one invocation. `stop` is an optional AbortSignal for a caller that can
+ * abandon a request: it closes the workspace and its connection at once.
+ */
+export async function runInvocation(
+  invocation,
+  { signal, stop, envelope, log },
+) {
   let workspace;
   let disposal;
   let deadline;
@@ -46,9 +53,10 @@ export async function runInvocation(invocation, { signal, envelope, log }) {
       ));
 
   async function dispatch() {
-    const input = await readInput(invocation.input);
+    const input = await readInput(invocation.input, invocation.inputPath);
     if (input.failure != null) return input.failure;
     workspace = createWorkspaceBinding({ projectDir: invocation.projectDir });
+    stop?.addEventListener('abort', dispose);
     const grants = ['consult'];
     if (invocation.standalone) grants.push('load-config');
     if (invocation.standalone && invocation.materialize)
@@ -97,6 +105,7 @@ export async function runInvocation(invocation, { signal, envelope, log }) {
     }
     await envelope(JSON.stringify(result));
   } finally {
+    stop?.removeEventListener('abort', dispose);
     if (workspace != null) {
       const event = await disposeWithin(dispose);
       if (event != null) await log(event);

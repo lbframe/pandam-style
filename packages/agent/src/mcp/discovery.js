@@ -59,12 +59,21 @@ function describeTool(operation) {
 }
 
 /**
+ * Whether a server that holds `grants` may offer this operation. A planned
+ * operation is not offered. Neither is one that executes a configuration named
+ * by its caller: only a launch option names a configuration.
+ */
+const isOffered = ({ status, requires, effects }, grants) =>
+  status === 'implemented' &&
+  (requires.grant == null || grants.includes(requires.grant)) &&
+  !effects.some(({ kind }) => kind === 'executes-config');
+
+/**
  * Project tool definitions from a fresh local SDK binding. Nothing attaches
  * this binding, so owner answers and project content cannot shape the list.
- * The schema describes operation input. Transport frame fields belong to the
- * later call adapter.
+ * The schema describes operation input. Frame fields travel in `_meta`.
  */
-export async function loadMcpTools(projectDir) {
+export async function loadMcpTools(projectDir, grants) {
   const binding = createWorkspaceBinding({ projectDir });
   try {
     const tools = [];
@@ -78,13 +87,8 @@ export async function loadMcpTools(projectDir) {
       });
       if (response.outcome !== 'success' || response.withheld.length !== 0)
         throw new Error('The local operation catalog is incomplete.');
-      for (const operation of response.result.page.records) {
-        if (
-          operation.status === 'implemented' &&
-          !operation.effects.some(({ kind }) => kind === 'executes-config')
-        )
-          tools.push(describeTool(operation));
-      }
+      for (const operation of response.result.page.records)
+        if (isOffered(operation, grants)) tools.push(describeTool(operation));
       if (!response.page.truncated) return tools;
       const { nextOffset, offset, limit } = response.page;
       if (nextOffset <= offset)

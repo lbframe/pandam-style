@@ -48,6 +48,7 @@ const IN_BAND_SUITES = [
   'agent-discovery-test.js',
   'agent-extension-test.js',
   'agent-install-test.js',
+  'agent-mcp-test.js',
   'agent-package-test.js',
   'agent-result-test.js',
   'agent-standalone-test.js',

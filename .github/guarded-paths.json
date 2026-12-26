@@ -2,6 +2,7 @@
   "guarded": {
     "agent-access": [
       "packages/agent/src/invocation.js",
+      "packages/agent/src/mcp/**",
       "packages/agent/src/run.js",
       "packages/compiler/src/agent/binding.js",
       "packages/compiler/src/agent/bridge/**",

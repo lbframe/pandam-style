@@ -27,7 +27,7 @@ const { auditDirOf, sha256 } = require('./agent-audit-support');
 const { openProject } = require('./session-helpers');
 const BIN = path.resolve(__dirname, '../../../agent/bin/pandamstyle-agent.js');
 const MCP_DISCOVERY = pathToFileURL(
-  path.resolve(__dirname, '../../../agent/mcp/discovery.js'),
+  path.resolve(__dirname, '../../../agent/src/mcp/discovery.js'),
 ).href;
 const AGENT = path.resolve(path.dirname(BIN), '..');
 const sessionInput = JSON.stringify({
@@ -131,7 +131,8 @@ test('MCP discovery projects the local registry also described by the CLI', asyn
       '--input-type=module',
       '--eval',
       `import { loadMcpTools } from ${JSON.stringify(MCP_DISCOVERY)};
-       console.log(JSON.stringify(await Promise.all(process.argv.slice(1).map(loadMcpTools))));`,
+       console.log(JSON.stringify(await Promise.all(process.argv.slice(1).map((dir) =>
+         loadMcpTools(dir, ${JSON.stringify(compiler.GRANTS)})))));`,
       project,
       path.join(project, 'missing'),
     ],
