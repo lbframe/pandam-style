@@ -2072,9 +2072,10 @@ test(
         }),
         record('resync-failed'),
       );
-      // Each line of the log is that record, and quotes no text or path.
+      // Each line of the log is that record, and quotes no text or path. The
+      // system may report the new file a second time.
       assert.deepEqual(
-        lines.map((line) => JSON.parse(line)),
+        [...new Set(lines)].map((line) => JSON.parse(line)),
         ['refresh-failed', 'resync-failed'].map((reason) => ({
           pandamstyle: 'watcher',
           code: 'PMS_WATCHER_UNAVAILABLE',
@@ -2083,9 +2084,67 @@ test(
         })),
       );
 
+      // A file that is taken later does not answer for the lost events.
       await repairOutput();
+      const before = await cssRevision(server);
+      await fs.writeFile(added, 'export const added = 2;\n');
+      await until(async () => (await cssRevision(server)) !== before);
+      assert.equal((await hostFailure()).reason, 'resync-failed');
       server.watcher.emit('error', new Error('again'));
       await until(async () => (await hostFailure()) === null);
+
+      // A saved page that is taken, but not published.
+      await breakOutput();
+      await fs.writeFile(f.file, source + '\n// saved\n');
+      assert.deepEqual(await until(hostFailure), record('refresh-failed'));
+      // The next publication holds that page too.
+      await repairOutput();
+      await fs.writeFile(added, 'export const added = 3;\n');
+      await until(async () => (await hostFailure()) === null);
+    } finally {
+      await server.close();
+    }
+  },
+);
+
+test(
+  'a definition that does not load stays a host failure until it is taken',
+  linux,
+  async (t) => {
+    const f = await fixture(t, { definition: 'definition.mjs' });
+    const file = path.join(f.root, 'definition.mjs');
+    const text = `export default ${JSON.stringify(definition)};\n`;
+    await fs.writeFile(file, text);
+    const server = await createServer(f.config);
+    try {
+      await server.listen();
+      const before = await cssRevision(server);
+      await f.attach();
+      const status = async () => {
+        const response = await f.request('session.status', {});
+        assert.equal(response.outcome, 'success');
+        return response.result;
+      };
+      assert.equal((await status()).hostFailure, null);
+
+      await fs.writeFile(file, 'export default { SECRET');
+      const failed = await until(async () => {
+        const result = await status();
+        return result.hostFailure && result;
+      });
+      assert.deepEqual(
+        [failed.hostFailure.code, failed.hostFailure.reason],
+        ['PMS_WATCHER_UNAVAILABLE', 'refresh-failed'],
+      );
+      assert(!JSON.stringify(failed).includes('SECRET'));
+
+      // A page and a full resync do not load the definition.
+      await fs.writeFile(f.file, source + '\n// saved\n');
+      await until(async () => (await cssRevision(server)) !== before);
+      assert.notEqual((await status()).hostFailure, null);
+
+      await fs.writeFile(file, text + '// corrected\n');
+      await until(async () => (await status()).hostFailure === null);
     } finally {
       await server.close();
     }

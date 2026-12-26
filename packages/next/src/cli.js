@@ -24,7 +24,41 @@ const EXIT_STATUS = Object.freeze({
 });
 const RECORD_OPTION = '--record-file=';
 
+const RECORD_KIND = 'pandamstyle-next-failure';
+const RECORD_LIMIT = 1024 * 1024;
+
 let recordFile = null;
+
+/**
+ * Whether the command may replace this path: it is absent, or it holds a record
+ * of an earlier run. Any other file belongs to the project, and a link or a
+ * directory is never followed or replaced. The directory is in the project.
+ */
+function recordFileRefusal(file) {
+  let directory;
+  try {
+    directory = fs.realpathSync(path.dirname(file));
+  } catch {
+    // Nothing is there to replace, and the record goes to stderr.
+    return null;
+  }
+  const relative = path.relative(fs.realpathSync(process.cwd()), directory);
+  if (relative.split(path.sep)[0] === '..' || path.isAbsolute(relative))
+    return 'record-file-outside-project';
+  let stat;
+  try {
+    stat = fs.lstatSync(file);
+  } catch (error) {
+    return error.code === 'ENOENT' ? null : 'record-file-unreadable';
+  }
+  if (!stat.isFile() || stat.size > RECORD_LIMIT) return 'record-file-in-use';
+  try {
+    const { kind } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return kind === RECORD_KIND ? null : 'record-file-in-use';
+  } catch {
+    return 'record-file-in-use';
+  }
+}
 
 /**
  * One machine record per failure. It goes to the file the caller named, which
@@ -37,7 +71,7 @@ function report(command, stage, exitCode, diagnostics) {
   const record =
     JSON.stringify({
       schemaVersion: 1,
-      kind: 'pandamstyle-next-failure',
+      kind: RECORD_KIND,
       command,
       stage,
       exitCode,
@@ -45,10 +79,11 @@ function report(command, stage, exitCode, diagnostics) {
       diagnostics,
     }).replaceAll(prefix, '') + '\n';
   process.exitCode = exitCode;
-  if (recordFile != null) {
+  // The path is checked again: the run may have put a file there.
+  if (recordFile != null && recordFileRefusal(recordFile) == null) {
     try {
       const temporary = `${recordFile}.${process.pid}.tmp`;
-      fs.writeFileSync(temporary, record, { mode: 0o600 });
+      fs.writeFileSync(temporary, record, { mode: 0o600, flag: 'wx' });
       fs.renameSync(temporary, recordFile);
       return;
     } catch {
@@ -98,13 +133,23 @@ function nextArguments(command, args) {
 async function main() {
   const [command, ...input] = process.argv.slice(2);
   const named = input.find((argument) => argument.startsWith(RECORD_OPTION));
+  let refusedFile = null;
   if (named != null && named.length > RECORD_OPTION.length) {
-    recordFile = path.resolve(named.slice(RECORD_OPTION.length));
-    // A record of an earlier run is no answer to this one.
-    fs.rmSync(recordFile, { force: true });
+    const file = path.resolve(named.slice(RECORD_OPTION.length));
+    refusedFile = recordFileRefusal(file);
+    if (refusedFile == null) {
+      recordFile = file;
+      // A record of an earlier run is no answer to this one.
+      fs.rmSync(recordFile, { force: true });
+    }
   }
   let args;
   try {
+    if (refusedFile != null)
+      throw unsupported(
+        '--record-file names a path in the project that is absent or holds an earlier record of this command.',
+        { reason: refusedFile },
+      );
     args = nextArguments(
       command,
       recordFile == null ? input : input.filter((item) => item !== named),

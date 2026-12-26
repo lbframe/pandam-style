@@ -90,7 +90,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: bff8309f953d890b95c9fa98fb8dfc4630722b87598ff02841a0e293acfe64be
+        sha256: 822bfaf64053c0ef52babdf0563862c7f2a397da972226289fc7e9a3978a8c2e
     - id: compiler-api-rsbuild-dev-watchfiles-placement
       key: requirement.compiler-api-rsbuild-dev-watchfiles-placement
       value: implemented

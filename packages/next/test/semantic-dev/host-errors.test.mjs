@@ -362,7 +362,7 @@ test('a refusal of the Next configuration reaches the named file, apart from the
   ]) {
     const { root, run } = consumer(t, { config });
     const file = path.join(root, 'record.json');
-    fs.writeFileSync(file, 'a record of an earlier run');
+    fs.writeFileSync(file, '{"kind":"pandamstyle-next-failure"}');
     const { status, stdout, stderr } = run([
       'build',
       '--turbopack',
@@ -432,6 +432,110 @@ test('the status of Next itself passes through, without a record', (t) => {
   );
   assert.deepEqual([status, stderr], [7, `${NEXT_OUTPUT}\n`]);
   assert(!fs.existsSync(path.join(root, 'r.json')));
+});
+
+test('--record-file never replaces another file, follows a link or leaves the project', (t) => {
+  const { root, run } = consumer(t);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-next-outside-'));
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  const kept = path.join(outside, 'kept.json');
+  fs.writeFileSync(kept, '{"kind":"pandamstyle-next-failure"}');
+  fs.mkdirSync(path.join(root, 'src'));
+  fs.writeFileSync(path.join(root, 'src/page.tsx'), 'export default 1;');
+  fs.writeFileSync(path.join(root, 'empty.json'), '');
+  fs.symlinkSync(outside, path.join(root, 'linked'), 'dir');
+  fs.symlinkSync(kept, path.join(root, 'link.json'));
+  const read = () =>
+    ['package.json', 'src/page.tsx', 'empty.json', 'link.json'].map((file) =>
+      fs.readFileSync(path.join(root, file), 'utf8'),
+    );
+  const before = read();
+  for (const [file, reason] of [
+    ['src/page.tsx', 'record-file-in-use'],
+    ['package.json', 'record-file-in-use'],
+    ['empty.json', 'record-file-in-use'],
+    ['src', 'record-file-in-use'],
+    ['link.json', 'record-file-in-use'],
+    ['linked/kept.json', 'record-file-outside-project'],
+    ['linked/new.json', 'record-file-outside-project'],
+    [path.join(outside, 'new.json'), 'record-file-outside-project'],
+    ['../new.json', 'record-file-outside-project'],
+  ])
+    for (const args of [['build', '--turbopack'], ['dev']]) {
+      const { status, stdout, stderr } = run([
+        ...args,
+        `--record-file=${file}`,
+      ]);
+      assert.deepEqual([status, stdout], [40, ''], file);
+      checkRecord(JSON.parse(stderr), {
+        command: args[0],
+        stage: 'arguments',
+        exitCode: 40,
+        code: 'PMS_UNSUPPORTED_FEATURE',
+        context: { reason },
+      });
+    }
+  assert.deepEqual(read(), before);
+  assert(fs.lstatSync(path.join(root, 'link.json')).isSymbolicLink());
+  assert.deepEqual(fs.readdirSync(outside), ['kept.json']);
+  assert(!fs.existsSync(path.join(root, '../new.json')));
+});
+
+test('a file that appears during the run is kept, and the record goes to stderr', (t) => {
+  const { root, run } = consumer(t, {
+    config: `import fs from 'node:fs';
+fs.writeFileSync('r.json', 'mine');
+${pandamConfig({ ...strict, publicationMode: undefined })}`,
+  });
+  const { status, stderr } = run([
+    'build',
+    '--turbopack',
+    '--record-file=r.json',
+  ]);
+  assert.equal(status, 41);
+  assert.equal(fs.readFileSync(path.join(root, 'r.json'), 'utf8'), 'mine');
+  assert(stderr.includes('"kind":"pandamstyle-next-failure"'));
+});
+
+test('a refused source root or output is named by its option, place and reason', (t) => {
+  for (const [options, context, files = {}] of [
+    [
+      { roots: ['src', 'gone'] },
+      { option: 'roots', index: 1, reason: 'not-a-directory' },
+    ],
+    [
+      { roots: ['src/file.js'] },
+      { option: 'roots', index: 0, reason: 'not-a-directory' },
+      { 'src/file.js': '' },
+    ],
+    [
+      { roots: ['../SECRET'] },
+      { option: 'roots', index: 0, reason: 'outside-project' },
+    ],
+    [
+      { outDir: 'src/out' },
+      { option: 'roots', index: 0, reason: 'overlaps-output' },
+    ],
+    [{ outDir: '.next/out' }, { option: 'outDir', reason: 'overlaps-output' }],
+  ]) {
+    const { root, run } = consumer(t, {
+      config: pandamConfig({ ...strict, ...options }),
+    });
+    fs.mkdirSync(path.join(root, 'src'));
+    for (const [file, text] of Object.entries(files))
+      fs.writeFileSync(path.join(root, file), text);
+    const { status } = run(['build', '--turbopack', '--record-file=r.json']);
+    assert.equal(status, 41);
+    const text = fs.readFileSync(path.join(root, 'r.json'), 'utf8');
+    checkRecord(JSON.parse(text), {
+      command: 'build',
+      stage: 'bootstrap',
+      exitCode: 41,
+      code: 'PMS_UNSUPPORTED_FEATURE',
+      context,
+    });
+    assert(!text.includes('SECRET') && !text.includes(root));
+  }
 });
 
 test('a record file that cannot be written leaves the record on stderr', (t) => {

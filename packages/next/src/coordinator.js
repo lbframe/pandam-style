@@ -122,6 +122,7 @@ export async function createCoordinator(
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Coordinator requires explicit Turbopack semantic-dev development or strict production.',
+      { reason: 'command-or-bundler' },
     );
   if (
     options.publicationMode != null &&
@@ -130,6 +131,7 @@ export async function createCoordinator(
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Unsupported publication mode.',
+      { option: 'publicationMode' },
     );
   root = canonicalPath(root);
   const outDir = canonicalPath(
@@ -140,9 +142,14 @@ export async function createCoordinator(
   const roots = (options.roots ?? []).map((file) =>
     canonicalPath(path.resolve(root, file)),
   );
+  const required =
+    roots.length === 0
+      ? 'roots'
+      : options.definition == null
+        ? 'definition'
+        : null;
   if (
-    roots.length === 0 ||
-    options.definition == null ||
+    required != null ||
     within(outDir, nextDir) ||
     within(nextDir, outDir) ||
     within(outDir, hostDir) ||
@@ -151,21 +158,29 @@ export async function createCoordinator(
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Explicit source roots and separate canonical/Next/transport outputs are required.',
+      required == null
+        ? { option: 'outDir', reason: 'overlaps-output' }
+        : { option: required, reason: 'required' },
     );
-  for (const directory of roots) {
-    if (
-      !within(root, directory) ||
+  for (const [index, directory] of roots.entries()) {
+    let reason = null;
+    if (!within(root, directory)) reason = 'outside-project';
+    else if (
       within(outDir, directory) ||
       within(directory, outDir) ||
       within(nextDir, directory) ||
       within(directory, nextDir) ||
       within(directory, hostDir) ||
-      within(hostDir, directory) ||
-      !fs.statSync(directory).isDirectory()
+      within(hostDir, directory)
     )
+      reason = 'overlaps-output';
+    else if (!fs.statSync(directory, { throwIfNoEntry: false })?.isDirectory())
+      reason = 'not-a-directory';
+    if (reason != null)
       throw transportError(
         'PMS_UNSUPPORTED_FEATURE',
         'Semantic-dev roots must be project directories outside generated outputs.',
+        { option: 'roots', index, reason },
       );
   }
   // Project Service now owns cross-process output exclusion for every host.
