@@ -44,6 +44,8 @@ import {
   generatedImportsFor,
 } from './accepted-snapshot.js';
 
+export { refusedEngineOption } from './engine-options.js';
+
 // The agent layer's private access to a session (AG-01.1). The symbol is not
 // exported from `api/index.js`, so no published entry can reach the hooks.
 export const AGENT_SESSION_HOOKS = Symbol('pandamstyle.agentSessionHooks');
