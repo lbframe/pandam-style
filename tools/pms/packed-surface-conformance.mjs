@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanCheckoutIdentity } from './checkout-identity.mjs';
 import packedSurface from './packed-surface.js';
@@ -24,9 +24,10 @@ const VITE = '@pandamstyle/vite';
 export const EXPECTED_PASSES = ['HOST-vite-client-css', 'HOST-vite-overlay'];
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
+/** `files` is what readPackedFiles() recomputed from the files of the report. */
 export function checkPackedSurfaceReport(
   report,
-  { commit, tree, inventoryBytes },
+  { commit, tree, inventoryBytes, files },
 ) {
   assert.equal(
     report?.documentKind,
@@ -62,6 +63,16 @@ export function checkPackedSurfaceReport(
       report.packages[name]?.archiveSha256,
       /^[a-f0-9]{64}$/,
       `missing archive digest: ${name}`,
+    );
+    assert.equal(
+      report.packages[name].archiveSha256,
+      files.packages[name]?.archiveSha256,
+      `reported digest differs from the archive: ${name}`,
+    );
+    assert.equal(
+      report.packages[name].installedInventoryDigest,
+      files.packages[name].inventoryDigest,
+      `no evidence that the installed files are those of the archive: ${name}`,
     );
   }
 
@@ -115,6 +126,12 @@ export function checkPackedSurfaceReport(
     'invalid Vite listener evidence',
   );
   packedSurface.recordViteSurfaces(rows, observation);
+  for (const [field, value] of Object.entries(files.client))
+    assert.deepEqual(
+      observation[field],
+      value,
+      `reported ${field} differs from the packed Vite client`,
+    );
   assert.deepEqual(
     report.rows,
     rows,
@@ -169,10 +186,15 @@ if (
     'validator requires a clean checkout',
   );
   const reportBytes = readFileSync(process.argv[2]);
-  const result = checkPackedSurfaceReport(JSON.parse(reportBytes), {
+  const report = JSON.parse(reportBytes);
+  const result = checkPackedSurfaceReport(report, {
     commit,
     tree,
     inventoryBytes: readFileSync(join(REPO, INVENTORY)),
+    files: packedSurface.readPackedFiles(
+      report,
+      dirname(resolve(process.argv[2])),
+    ),
   });
   process.stdout.write(
     JSON.stringify({ ...result, reportSha256: sha256(reportBytes) }, null, 2) +

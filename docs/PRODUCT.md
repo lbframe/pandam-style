@@ -51,10 +51,11 @@ from dependency ranges. The release is not a production-stability claim.
 
 Alpha 1 shipped formatted diagnostic output, CLI usage/configuration messages
 and a PandamStyle diagnostic overlay in Vite. The Unreleased Vite adapter
-removes that overlay and keeps the structured diagnostics event used by the
-qualification tooling. The compiler no longer ships a command.
+removes that overlay and its diagnostics event. The compiler no longer ships a
+command.
 [AG-13 in the accepted plan](architecture/agentic-optimizations-plan.md)
-requires removing surfaces reserved for human use. The
+requires removing surfaces reserved for human use, and the
+[removal gate](../tools/README.md#removal-gate) checks the packed archives. The
 [accepted review](architecture/agentic-optimizations-review.md) records the plan's
 review. See the [changelog](../CHANGELOG.md) for implemented changes.
 

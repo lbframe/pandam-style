@@ -60,7 +60,7 @@ jobs:
           # Runs the packed surface qualification itself, in this directory.
           node tools/pms/agent-conformance.mjs "$proof_dir"
           # These fixtures pack files that the qualification above has built.
-          node --test tools/pms/__tests__/candidate-archives.test.mjs
+          node --test tools/pms/__tests__/candidate-archives.test.mjs tools/pms/__tests__/removal-gate.test.mjs
           node tools/pms/packed-surface-conformance.mjs "$proof_dir/report.json" > "$proof_dir/conformance.json"
           echo "proof-dir=$proof_dir" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
@@ -511,7 +511,7 @@ jobs:
       # Host DX runtime: the Vite and Rsbuild (`@rsbuild/core` 2.2.11, a root
       # devDependency) plugins forwarding `targets`, the Next semantic-dev
       # suites and the source-map type check.
-      - run: node tools/pms/verify-dx-runtime.mjs
+      - run: node tools/pms/verify-dx-runtime.mjs evidence/native
         shell: bash tools/pms/ci-browser/run.sh bash -e {0}
       - if: ${{ !cancelled() }}
         run: node tools/pms/step-groups.js record packages evidence/native
@@ -533,8 +533,12 @@ jobs:
   # runs the step that joins the parts of the Next qualification. After a
   # failure, re-run all jobs: "re-run failed jobs" leaves the other groups with
   # the evidence of an older attempt, which is refused.
+  #
+  # It then takes the verdict of the agent proof matrix. The `static` job checks
+  # the mapping and builds the rows; the results are those of the groups.
   pandamstyle:
     needs:
+      - static
       - pandamstyle-next-webpack-owner
       - pandamstyle-next-webpack
       - pandamstyle-next-node22
@@ -565,6 +569,15 @@ jobs:
       - env:
           NEEDS: ${{ toJSON(needs) }}
         run: node tools/pms/join-groups.js "$RUNNER_TEMP/groups" evidence/joined
+      # Without the matrix of this attempt there is no verdict, and the job fails.
+      - if: ${{ !cancelled() }}
+        uses: actions/download-artifact@v8
+        with:
+          name: agent-conformance-packed-vite-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/matrix
+      - name: agent proof matrix
+        if: ${{ !cancelled() }}
+        run: node tools/pms/agent-conformance-verdict.mjs "$RUNNER_TEMP/matrix" "$RUNNER_TEMP/groups" evidence/joined
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
