@@ -27,6 +27,7 @@
     ],
     "publication": [
       "packages/compiler/src/api/accepted-snapshot.js",
+      "packages/compiler/src/agent/handlers/publish.js",
       "packages/compiler/src/api/output-lease.js",
       "packages/compiler/src/api/project.js",
       "packages/compiler/src/artifacts/publication/**",
