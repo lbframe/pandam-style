@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -131,6 +132,7 @@ test('each open row has a proof, an unsupported reason or a stated gap', () => {
 
 test('each proof names a suite, a title or a step that exists', () => {
   assert.deepEqual(mappingProblems(rows, { titlesOf, steps, observed }), []);
+  const edit = ': edit tools/pms/agent-conformance-requirements.mjs';
   const ownerless = [row('mode:ownerless')];
   const [{ suite, path }] = ownerless[0].proofs;
   // The suite is deleted, or no recorded run has it.
@@ -139,7 +141,7 @@ test('each proof names a suite, a title or a step that exists', () => {
       titlesOf: (name) => (name === suite ? null : titlesOf(name)),
       steps,
     }),
-    [`mode:ownerless: no recorded run has the suite ${suite}`],
+    [`mode:ownerless: no recorded run has the suite ${suite}${edit}`],
   );
   assert.equal(suiteTitles('packages/compiler/README.md'), null);
   assert.equal(
@@ -153,14 +155,25 @@ test('each proof names a suite, a title or a step that exists', () => {
       titlesOf: (name) => (name === suite ? renamed : titlesOf(name)),
       steps,
     }),
-    [`mode:ownerless: ${suite} has no title "${path[1]}"`],
+    [`mode:ownerless: ${suite} has no title "${path[1]}"${edit}`],
+  );
+  // The proofs of an operation are in another file.
+  const repair = row('operation:repair.propose');
+  const [{ suite: own, path: ownPath }] = repair.proofs;
+  assert(
+    mappingProblems([repair], {
+      titlesOf: (name) => (name === own ? [] : titlesOf(name)),
+      steps,
+    }).includes(
+      `operation:repair.propose: ${own} has no title "${ownPath[0]}": edit tools/pms/agent-conformance-operations.mjs`,
+    ),
   );
   assert.deepEqual(
     mappingProblems([row('requirement:AG-02-2')], {
       titlesOf,
       steps: steps.filter((name) => name !== 'next-qualification'),
     }),
-    ['requirement:AG-02-2: there is no step next-qualification'],
+    [`requirement:AG-02-2: there is no step next-qualification${edit}`],
   );
   // An entry that names a test is not one that the gate observes.
   const [{ id: named }] = JSON.parse(inventory).entries.filter(
@@ -173,7 +186,7 @@ test('each proof names a suite, a title or a step that exists', () => {
       observed,
     }),
     [named, 'absent'].map(
-      (entry) => `x: the removal gate observes no entry ${entry}`,
+      (entry) => `x: the removal gate observes no entry ${entry}${edit}`,
     ),
   );
   assert.deepEqual(
@@ -181,7 +194,7 @@ test('each proof names a suite, a title or a step that exists', () => {
       titlesOf,
       steps,
     }),
-    [`x: name the tests of ${suite}`],
+    [`x: name the tests of ${suite}${edit}`],
   );
 });
 
@@ -228,20 +241,49 @@ test('the registry decides what an operation has to prove', () => {
     assert.match(problems[0], message);
   }
   // A gap that a proof closed has to leave the list.
-  const { gaps, refusals, ...entry } = OPERATIONS.check;
+  const { refusals, ...entry } = OPERATIONS.check;
   const [[of, reasons]] = Object.entries(refusals[0].checks);
-  const doubled = { ...gaps, [of]: `${gaps[of] ?? ''} ${reasons}`.trim() };
+  const why = 'Nothing raises it.';
   const twice = operationProofs(check, {
-    check: { ...entry, refusals, gaps: doubled },
+    check: { ...entry, refusals, gaps: { [of]: reasons }, why },
   }).problems;
   assert.equal(twice.length, reasons.split(' ').length);
   assert.match(twice[0], /it has a proof and is recorded as a gap$/);
-  // An operation with a gap says which, and stays open.
-  const open = rows.find(
-    ({ id, missing }) => id === 'operation:repair.apply' && missing,
-  );
+  // An operation with a gap says which and why, and stays open.
+  const open = row('operation:repair.apply');
   assert.equal(open.status, 'proof-required');
-  assert.match(open.missing, /writer-busy/);
+  assert.match(open.missing, /revokes-publication-tickets\. A ticket needs/);
+  const { why: _why, ...silent } = OPERATIONS['repair.apply'];
+  const repair = operations.find(({ name }) => name === 'repair.apply');
+  assert.deepEqual(
+    operationProofs(repair, { 'repair.apply': silent }).problems,
+    [
+      'operation:repair.apply has a gap: say in `why` what stops a test, in tools/pms/agent-conformance-operations.mjs',
+    ],
+  );
+});
+
+test('each operation has a transport proof or a recorded transport gap', () => {
+  const required =
+    ': name the tests of its transport parity, or record the gap, in tools/pms/agent-conformance-operations.mjs';
+  for (const contract of operations) {
+    const { name } = contract;
+    const { transport, transportGap, ...entry } = OPERATIONS[name];
+    const { missing = '' } = row(`operation:${name}`);
+    // A row never waits for a result only when nothing compares its transports.
+    if (transport == null) assert(missing.endsWith(transportGap), name);
+    for (const wrong of [
+      entry,
+      { ...entry, transport: [] },
+      { ...entry, transport: OPERATIONS.check.transport, transportGap: 'x' },
+    ])
+      assert(
+        operationProofs(contract, { [name]: wrong }).problems.includes(
+          `operation:${name}${required}`,
+        ),
+        name,
+      );
+  }
 });
 
 /** The results of a complete, passed run: each mapped test, once. */
@@ -517,4 +559,29 @@ test('no row passes without a result, and a proof that failed is not hidden by a
   assert.deepEqual(judged.partialEvidence, [
     { suite: 's', path: ['t'], testsPassed: 1 },
   ]);
+});
+
+test('the provider requirement names the suites that run guarded, and no other', () => {
+  const read = (file) => readFileSync(join(REPO, file), 'utf8');
+  const guarded = ['run-compiler-tests.js', 'verify-dx-runtime.mjs'];
+  const runners = readdirSync(join(REPO, 'tools/pms')).filter(
+    (file) =>
+      /\.(?:c|m)?js$/.test(file) &&
+      file !== 'provider-guard.js' &&
+      read(`tools/pms/${file}`).includes('PROVIDER_GUARD'),
+  );
+  assert.deepEqual(runners.sort(), guarded);
+  const paragraph = read('tools/README.md')
+    .split('\n\n')
+    .filter((text) => text.includes('(pms/provider-guard.js)'));
+  assert.equal(paragraph.length, 1);
+  const { requiredEvidence } = JOINED_CHECKS.find(
+    ({ id }) => id === 'AG-12-provider-free',
+  );
+  for (const text of [requiredEvidence, ...paragraph]) {
+    const [named, others] = text.replace(/\s+/g, ' ').split('The tooling, ');
+    for (const file of guarded) assert(named.includes(file), file);
+    assert.doesNotMatch(named, /deterministic|webpack|oracle/);
+    assert.match(others, /^semantic oracle and webpack owner suites do not/);
+  }
 });

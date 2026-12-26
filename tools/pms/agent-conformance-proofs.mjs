@@ -23,6 +23,10 @@ import { PROOFS } from './agent-conformance-requirements.mjs';
  * installed: this module has no dependency.
  */
 const OPERATIONS_FILE = 'tools/pms/agent-conformance-operations.mjs';
+const REQUIREMENTS_FILE = 'tools/pms/agent-conformance-requirements.mjs';
+/** Where the proofs of a row are named. */
+const fileOf = (id) =>
+  id.startsWith('operation:') ? OPERATIONS_FILE : REQUIREMENTS_FILE;
 
 export const proofName = ({ suite, path, step, gate }) =>
   gate
@@ -53,7 +57,7 @@ const withOperation = (proofs, operation) =>
 
 /**
  * The proofs and the gaps of one implemented operation. Whatever the registry
- * declares is either proved or a recorded gap: anything else is a problem that
+ * declares, and the parity of the transports, is either proved or a recorded gap: anything else is a problem that
  * names the operation, and so is an entry for something not declared.
  */
 export function operationProofs(contract, table = OPERATIONS) {
@@ -104,6 +108,7 @@ export function operationProofs(contract, table = OPERATIONS) {
     (candidate) =>
       refusals.includes(candidate.name) &&
       !(candidate.except ?? []).includes(name) &&
+      (candidate.only?.includes(name) ?? true) &&
       !own.some((mine) => mine.name === candidate.name),
   );
   judge('refusal', [...new Set(refusals)], [...own, ...shared], gaps);
@@ -129,14 +134,34 @@ export function operationProofs(contract, table = OPERATIONS) {
     entry.effectGaps ?? [],
   );
 
+  if (missing.length > 0 && !entry.why)
+    problems.push(
+      `operation:${name} has a gap: say in \`why\` what stops a test, in ${OPERATIONS_FILE}`,
+    );
+
+  // Parity is no part of the contract, so the table has to answer for it.
+  const { transport = [], transportGap } = entry;
+  if (transport.length > 0 === Boolean(transportGap))
+    problems.push(
+      `operation:${name}: name the tests of its transport parity, or record the gap, in ${OPERATIONS_FILE}`,
+    );
+  proofs.push(...transport);
+
   const unique = new Map(
     withOperation(proofs, name).map((proof) => [proofName(proof), proof]),
   );
+  const open = [
+    ...(missing.length > 0
+      ? [
+          `No test of this operation is named for ${missing.join(' | ')}.`,
+          entry.why,
+        ]
+      : []),
+    transportGap,
+  ].filter(Boolean);
   return {
     proofs: [...unique.values()],
-    ...(missing.length > 0 && {
-      missing: `No test of this operation is named for ${missing.join(' | ')}.`,
-    }),
+    ...(open.length > 0 && { missing: open.join(' ') }),
     problems,
   };
 }
@@ -199,30 +224,33 @@ export function attachProofs(rows, contracts, table = PROOFS) {
  * the entries of the surface inventory that the removal gate reads in an archive.
  */
 export function mappingProblems(rows, { titlesOf, steps, observed }) {
-  return rows.flatMap(({ id, proofs = [] }) =>
-    proofs.flatMap((proof) => {
+  return rows.flatMap(({ id, proofs = [] }) => {
+    const problem = (text) => `${id}: ${text}: edit ${fileOf(id)}`;
+    return proofs.flatMap((proof) => {
       if (proof.step)
         return steps.includes(proof.step)
           ? []
-          : [`${id}: there is no step ${proof.step}`];
+          : [problem(`there is no step ${proof.step}`)];
       if (proof.gate)
         return proof.gate
           .filter((entry) => !observed.includes(entry))
-          .map((entry) => `${id}: the removal gate observes no entry ${entry}`);
+          .map((entry) =>
+            problem(`the removal gate observes no entry ${entry}`),
+          );
       const titles = titlesOf(proof.suite);
       if (titles == null)
-        return [`${id}: no recorded run has the suite ${proof.suite}`];
+        return [problem(`no recorded run has the suite ${proof.suite}`)];
       if (proof.path.length === 0)
-        return [`${id}: name the tests of ${proof.suite}`];
+        return [problem(`name the tests of ${proof.suite}`)];
       return proof.path
         .filter(
           (title) =>
             id !== `operation:${title}` &&
             !titles.some((pattern) => pattern.test(title)),
         )
-        .map((title) => `${id}: ${proof.suite} has no title "${title}"`);
-    }),
-  );
+        .map((title) => problem(`${proof.suite} has no title "${title}"`));
+    });
+  });
 }
 
 /**
