@@ -1375,7 +1375,7 @@ assert.deepEqual(hostArguments, {
   release: [{}],
   stats: [],
 });
-assert.throws(() => createHostBridge({}), TypeError);
+assert.throws(() => createHostBridge({}), { code: 'PMS_INVALID_REQUEST' });
 
 const outDir = path.join(root, 'generated');
 const canonical = ['design.js', 'design.d.ts', 'manifest.json', 'styles.css', 'artifacts.json'];
