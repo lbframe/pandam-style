@@ -15,6 +15,7 @@ const { spawnSync } = require('child_process');
 const { STEP_CONTRACTS } = require('../step-contracts');
 const {
   JOINED_STEPS,
+  OTHER_JOBS,
   SETUP_STEPS,
   STEP_GROUPS,
   jobFor,
@@ -490,6 +491,14 @@ describe('the joined verdict', () => {
     expectRejected(join(needs), 'incomplete', ['JOB_RESULT_MISSING']);
   });
 
+  test('the result of a job that runs no group does not change the verdict', () => {
+    for (const result of ['success', 'failure']) {
+      const needs = allNeeds();
+      for (const job of OTHER_JOBS) needs[job] = { result };
+      expect(join(needs).summary.verdict).toBe('verified');
+    }
+  });
+
   test('a job that runs no declared group: failed', () => {
     expectRejected(
       join({ ...allNeeds(), 'pandamstyle-other': { result: 'success' } }),
@@ -544,7 +553,8 @@ describe('the workflow runs the declared groups', () => {
         .split(/\n? *- /)
         .filter(Boolean)
         .sort(),
-    ).toEqual([...groupJobs].sort());
+    ).toEqual([...groupJobs, ...OTHER_JOBS].sort());
+    expect(OTHER_JOBS.every((job) => jobs.has(job))).toBe(true);
   });
 
   test.each(GROUPS)('the job of group %s runs and uploads it', (group) => {
@@ -573,7 +583,7 @@ describe('the workflow runs the declared groups', () => {
       'node tools/targets/measure-floor.mjs --check',
       'node tools/targets/build-builtin-resolutions.mjs --check',
       'node tools/policy/build-recognized.mjs --check',
-      'node tools/pms/verify-dx-runtime.mjs',
+      'node tools/pms/verify-dx-runtime.mjs evidence/native',
     ]) {
       const owners = GROUPS.filter((group) =>
         jobs.get(jobFor(group)).includes(`\n      - run: ${check}\n`),
@@ -627,9 +637,12 @@ describe('the workflow runs the declared groups', () => {
         '          retention-days: 7',
       ].join('\n'),
     );
-    const names = [...workflow.matchAll(/\n {10}name: (.+)/g)].map(
-      ([, name]) => name,
-    );
+    // The uploads only: the final job names the matrix again to download it.
+    const names = [
+      ...workflow.matchAll(
+        /upload-artifact@v7\n(?: {8}.+\n)*? {10}name: (.+)/g,
+      ),
+    ].map(([, name]) => name);
     const [prefix, suffix] = /pattern: (.+)/.exec(final)[1].split('*');
     const joined = names.filter(
       (name) => name.startsWith(prefix) && name.endsWith(suffix),
@@ -652,5 +665,28 @@ describe('the workflow runs the declared groups', () => {
       'pattern: verify-pms-evidence-*-attempt-${{ github.run_attempt }}\n',
     );
     expect(final).not.toContain('continue-on-error');
+  });
+
+  test('the final job takes the verdict of the matrix of the same attempt', () => {
+    expect(final).toContain(
+      [
+        '      - if: ${{ !cancelled() }}',
+        '        uses: actions/download-artifact@v8',
+        '        with:',
+        '          name: agent-conformance-packed-vite-attempt-${{ github.run_attempt }}',
+        '          path: ${{ runner.temp }}/matrix',
+        '      - name: agent proof matrix',
+        '        if: ${{ !cancelled() }}',
+        '        run: node tools/pms/agent-conformance-verdict.mjs "$RUNNER_TEMP/matrix" "$RUNNER_TEMP/groups" evidence/joined',
+        '',
+      ].join('\n'),
+    );
+    // It reads what the join accepted, so it comes after it, and once.
+    expect(final.indexOf('join-groups.js')).toBeLessThan(
+      final.indexOf('agent-conformance-verdict.mjs'),
+    );
+    expect(workflow.split('agent-conformance-verdict.mjs')).toHaveLength(2);
+    // The commands of these jobs get no secret, so none can spend money.
+    expect(workflow).not.toMatch(/secrets\.|_API_KEY|_TOKEN/);
   });
 });

@@ -67,6 +67,13 @@ const JOINED_STEPS = {
   },
 };
 
+/**
+ * Jobs that run no group and that the final job needs for another reason: the
+ * `static` job builds the proof matrix. They do not change the joined verdict,
+ * because `agent-conformance-verdict.mjs` fails without their evidence.
+ */
+const OTHER_JOBS = ['static'];
+
 /** The CI job that runs a group. */
 function jobFor(group) {
   return `pandamstyle-${group}`;
@@ -122,6 +129,7 @@ if (require.main === module) main(process.argv.slice(2));
 
 module.exports = {
   JOINED_STEPS,
+  OTHER_JOBS,
   SETUP_STEPS,
   STEP_GROUPS,
   jobFor,
