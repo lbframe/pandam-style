@@ -16,13 +16,10 @@ import {
 } from './diagnostic-proposals.js';
 import { simulateRepairProposal } from './simulation.js';
 
-const VARIANT_VALUE = 'variant-value';
-
 // Content only: no revision, session, counter or private byte. An edit that
 // failed keeps its identifier for as long as its cause and its source do.
-function alternativeIdOf(target, value, changeHash) {
-  return recordInfo([1, target.id, VARIANT_VALUE, 'direct', value, changeHash])
-    .sha256;
+function alternativeIdOf(target, kind, value, changeHash) {
+  return recordInfo([1, target.id, kind, 'direct', value, changeHash]).sha256;
 }
 
 function sourceReader(base) {
@@ -40,8 +37,9 @@ const steps = (record, fallback) =>
     ? record.next.map(({ step }) => ({ step }))
     : [{ step: fallback }];
 
-function plan({ document, base }, index, readSource, scope) {
+function plan({ document, base, sites }, index, readSource, scope) {
   const record = document.diagnostics[index];
+  const site = sites.get(index);
   const { cause, identity } = record;
   const entry = {
     diagnostic: index,
@@ -59,7 +57,7 @@ function plan({ document, base }, index, readSource, scope) {
     entry: { ...entry, status, reason, next },
     proposals: [],
   });
-  const unsupported = unsupportedRepair(record);
+  const unsupported = unsupportedRepair(record, site);
   if (unsupported != null)
     return refuse(
       unsupported.status,
@@ -77,7 +75,7 @@ function plan({ document, base }, index, readSource, scope) {
     return refuse('unsupported', 'out-of-scope', [{ step: 'widen-scope' }]);
   let offers;
   try {
-    offers = proposalsOf({ document, base, index, readSource });
+    offers = proposalsOf({ document, base, index, site, readSource });
   } catch (error) {
     if (!(error instanceof CandidateInputError)) throw error;
     return refuse(
@@ -98,9 +96,15 @@ function plan({ document, base }, index, readSource, scope) {
 
   const [{ proposal: first }] = offers.proposals;
   const [{ path, expectedSha256 }] = first.changes;
+  const { choiceKind: kind } = offers;
   const proposals = offers.proposals.map(({ value, proposal }) => ({
-    alternativeId: alternativeIdOf(entry.target, value, proposal.changeHash),
-    choice: { kind: VARIANT_VALUE, value },
+    alternativeId: alternativeIdOf(
+      entry.target,
+      kind,
+      value,
+      proposal.changeHash,
+    ),
+    choice: { kind, value },
     edits: proposal.changes[0].edits.map(({ start, end, text }) => ({
       start,
       end,
@@ -219,6 +223,9 @@ export function createRepairOperations(hooks, bindingOf) {
         sourceReader(value.base),
         scope,
       );
+      // Every other covered file gives this answer from the base capture.
+      if (entry.reason === 'source-changed')
+        return reject('stale-revision', 'base-diverged', entry.next);
       if (entry.status !== 'proposed')
         return entry.reason === 'out-of-scope'
           ? reject('constraint-violation', entry.reason, entry.next)

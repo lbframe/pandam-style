@@ -163,3 +163,8 @@ an executor of the compiler starts a command that the project declares, and the
 agent gets a closed projection of the result. The whole evidence stays with the
 project. See [declared checks](architecture/ag-09.2-declared-checks.md). One Vite
 test runs such a check in a real browser. The Next adapters serve none.
+
+`migration.plan` and `migration.apply` use the same candidate worker, journal,
+disk store and host step as `repair.apply`, for a batch that the agent wrote.
+`measurement.collect` reads what the owner recorded and runs nothing. See the
+[operational workflows](architecture/ag-11.1-operational-workflows.md).

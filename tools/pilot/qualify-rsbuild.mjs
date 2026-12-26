@@ -446,13 +446,14 @@ async function isolation() {
     diagnostic,
     'Expected the isolated project to reject the unknown token',
   );
-  const domain = diagnostic.expected.domain;
+  const [{ applicability, candidates: domain }] = diagnostic.fixes;
+  assert.equal(applicability, 'valid-choice');
   assert.equal(domain.kind, 'token');
   assert.equal(domain.scope, 'consumer-visible');
   assert.equal(domain.complete, true);
   assert.equal(domain.truncated, false);
-  assert.equal(domain.total, domain.entries.length);
-  const candidateIds = domain.entries.map((entry) => entry.value);
+  assert.equal(domain.total, diagnostic.candidates.length);
+  const candidateIds = diagnostic.candidates.map((entry) => entry.value);
   assert(candidateIds.includes('spacing.onlyA'));
   assert(!candidateIds.includes('spacing.onlyB'));
   assert.equal((await canonical(roots[1])).digest, sets[1].digest);

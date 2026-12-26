@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Compiler (AG-07.2, #24): `repair.propose` and `repair.simulate` also cover
+  condition names, listed values of a property or of a pattern parameter, token
+  paths and recipe slots, where the call that holds them is the whole value of a
+  top-level `const` or `let`. `check` now reports a `valid-choice` with its
+  `candidates` for a refused listed value, an unknown token, a token of another
+  category and an undeclared slot, when the page writes it directly: the
+  validators of that place accept each candidate. Before, these fixes were
+  placeholders with the list in `expected.domain`. In a top-level call, those
+  diagnostics and invalid pattern values have a structural `identity`, so
+  `diagnostics.compare` follows them across edits. `repair.simulate` answers
+  `stale-revision: base-diverged` when the target file changed on disk. No
+  verdict changes.
 - Compiler (AG-06.1, #22): every code of `Codes` has a machine contract:
   `cause`, `fixes`, `next` and `identity`. In v1 records a refused value that
   needs a token now lists the tokens in `expected.domain` and has no
@@ -86,6 +98,23 @@
   their grant, effects and preconditions. The smallest accepted
   `maxResponseBytes` follows the largest answer of the registry and rises with
   it; a refusal returns the current floor.
+- Compiler, Vite and Rsbuild (AG-11.1, #30): `migration.plan` checks a batch of
+  edits and gaps that an agent wrote as an isolated candidate, under `simulate`.
+  `migration.apply` writes a valid plan, once, under `mutate-sources`, with the
+  journal and the answers of `repair.apply`. Only the development servers serve
+  it. A batch holds up to 32 files. The one declared version pair is from `none`,
+  a file without PandamStyle, to the installed version.
+- Compiler (AG-11.1, #30): `measurement.collect` reports what the owner recorded
+  about a revision, each value with its unit, source and revision or a reason why
+  it is unmeasured. The verdicts of `checks.run` are in a separate field.
+- Compiler (AG-11.1, #30): `install.apply` reads its staging file again before
+  the final name and answers `staging-changed`. `project-unreadable`,
+  `project-read-only`, `storage-full` and `hard-links-unavailable` replace
+  `install-io-failed` for these causes. `discover` and `audit.plan` have
+  `config-files.reason`, and list no file for a project directory that cannot be
+  read. The smallest accepted `maxResponseBytes` rises with the new answers.
+- Agent (AG-11.1, #30): the packaged operation reference has `workflows`, which
+  describes installation, audit, migration and measurement as data.
 - Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
   overlay in the page. Agents and qualification tools that read diagnostics
   should consume the structured `pandamstyle:diagnostics` event during Vite

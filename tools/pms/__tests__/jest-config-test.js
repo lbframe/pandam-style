@@ -298,6 +298,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-08.1 definition extension: check, apply and result.
         'packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-apply-test.js',
+        'packages/compiler/__tests__/pandamstyle/repair-classes-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-operations-test.js',
         'packages/compiler/__tests__/pandamstyle/source-disk-test.js',
         'packages/compiler/__tests__/pandamstyle/source-journal-test.js',
@@ -310,6 +311,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-11.1 scoped installation and project-declared build.
         'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-migration-test.js',
+        // AG-11.1 migration and measurement operations.
+        'packages/compiler/__tests__/pandamstyle/migration-operation-test.js',
       ].sort(),
     );
   });

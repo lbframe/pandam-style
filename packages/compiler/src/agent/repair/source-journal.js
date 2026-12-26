@@ -12,13 +12,13 @@ import {
   CandidateInputError,
   hashCandidateBytes,
 } from '../../project/candidate/identity.js';
+import { MAX_SOURCE_FILES } from '../schemas.js';
 import {
   requireSourceWriteAccess,
   SourceStoreError,
 } from './source-write-adapter.js';
 
 const VERSION = 1;
-const MAX_FILES = 32;
 const MAX_PATH_BYTES = 512;
 const MAX_CONTENT_BYTES = 1024 * 1024;
 const MAX_JOURNAL_BYTES = 128 * 1024;
@@ -46,7 +46,7 @@ function isManifest(entries) {
   return (
     Array.isArray(entries) &&
     entries.length > 0 &&
-    entries.length <= MAX_FILES &&
+    entries.length <= MAX_SOURCE_FILES &&
     entries.every(
       (entry, i) =>
         isEntry(entry) && (i === 0 || entries[i - 1].path < entry.path),
@@ -60,7 +60,7 @@ function prepareRequest({ sequence, requestDigest, changes }) {
     !isDigest(requestDigest) ||
     !Array.isArray(changes) ||
     changes.length === 0 ||
-    changes.length > MAX_FILES
+    changes.length > MAX_SOURCE_FILES
   ) {
     throw new Error('pandamstyle: invalid source transaction request');
   }

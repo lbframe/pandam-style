@@ -60,6 +60,9 @@ export const HOSTS = Object.freeze([
   'test',
 ]);
 
+/** The most files that one source transaction, and its receipt, can hold. */
+export const MAX_SOURCE_FILES = 32;
+
 export const VIEWS = Object.freeze(['compact', 'detail']);
 
 export const str = (maxLength, extra = {}) => ({
@@ -667,13 +670,11 @@ export const AUDIT_RECEIPT = obj({
   entryCount: int(0),
 });
 
-/** The coverage audit operations `audit.plan` lists, in workflow order. */
-export const AUDIT_STEPS = Object.freeze([
-  'audit.read',
-  'audit.read.evidence',
-  'audit.compute',
-  'audit.materialize',
-]);
+/** Whether `audit.plan` lists an operation: it audits a session, and exists. */
+export const isAuditStep = ({ name, status, requires }) =>
+  name.startsWith('audit.') &&
+  requires.binding === 'session' &&
+  status === 'implemented';
 export const AUDIT_PLAN_MAX_SELECTIONS = 8;
 
 // ----------------------------------------------------- AG-02.1 discover ----
@@ -780,7 +781,8 @@ export const DISCOVER_OUTPUT = obj(
       reason: constant('requires-config'),
     }),
     'config-files': obj({
-      label: constant('observed'),
+      label: enumOf(['observed', 'unknown']),
+      reason: nullable(enumOf(['project-unreadable'])),
       interpreted: constant(false),
       files: arr(
         obj({

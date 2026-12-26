@@ -27,6 +27,8 @@ import {
   extensionResult,
 } from './extension.js';
 import { impact } from './impact.js';
+import { migrationApply, migrationPlan } from './migration.js';
+import { measurementCollect } from './measurement.js';
 import { installApply, installPlan } from './install.js';
 import {
   diagnosticsAffected,
@@ -86,4 +88,7 @@ export const HANDLERS = Object.freeze({
   'extend.result': extensionResult,
   'install.plan': installPlan,
   'install.apply': installApply,
+  'migration.plan': migrationPlan,
+  'migration.apply': migrationApply,
+  'measurement.collect': measurementCollect,
 });

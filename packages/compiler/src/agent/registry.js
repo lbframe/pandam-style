@@ -38,7 +38,6 @@ import {
   AUDIT_OUTPUT,
   AUDIT_PLAN_MAX_SELECTIONS,
   AUDIT_RECEIPT,
-  AUDIT_STEPS,
   CANONICAL_AUDIT,
   CANONICAL_AUDIT_EVIDENCE,
   arr,
@@ -61,6 +60,8 @@ import {
   IDENTITIES_OUTPUT,
   IMPACT_SCOPE,
   int,
+  isAuditStep,
+  MAX_SOURCE_FILES,
   nullable,
   obj,
   oneOf,
@@ -444,22 +445,11 @@ const RECEIPT_IDENTITIES = obj({
 });
 
 const SCOPE = arr({ type: 'string', format: 'project-relative-path' }, 512);
-const NEW_REVISION_OUTPUT = obj({
-  revision: REVISION_OUTPUT,
-  receipt: obj({
-    written: arr({ type: 'string', format: 'project-relative-path' }, 512),
-    digest: { type: 'string', format: 'sha256' },
-  }),
-});
-const PLAN_OUTPUT = obj({
-  planId: str(128),
-  planDigest: { type: 'string', format: 'sha256' },
-  page: AGENT_PAGE,
-});
 const INSTALL_PLAN_IDENTITY = {
   planId: { type: 'string', format: 'uuid' },
   planDigest: { type: 'string', format: 'sha256' },
 };
+const INSTALL_IO_FAILURES = ['install-io-failed', 'project-unreadable'];
 const AUDIT_STEP_SELECTOR = str(BOUNDS.operationName, { minLength: 1 });
 
 const VIEW_LIMITS = obj({
@@ -548,28 +538,30 @@ const BASE_UNSUPPORTED = contract(
 );
 // A continuation carries the scope, so the scope bounds every frame.
 const REPAIR_SCOPE = arr(str(512, { minLength: 1 }), 8);
-// What a source transaction left, file by file.
-const SOURCE_STATE = {
+// What a source transaction left, file by file. The earlier one of `previous`
+// can be of any operation.
+const sourceState = (maxFiles) => ({
   state: enumOf(['applied', 'not-applied', 'interrupted']),
   files: arr(
     obj({
       path: str(512),
       state: enumOf(['written', 'not-written', 'changed', 'missing']),
     }),
-    8,
+    maxFiles,
   ),
-};
-const SOURCE_RECEIPT = {
-  ...SOURCE_STATE,
+});
+const sourceReceipt = (maxFiles) => ({
+  ...sourceState(maxFiles),
   revision: nullable(REVISION_OUTPUT),
   verdict: nullable(obj({ ok: bool })),
   publication: obj({
     status: enumOf(['published', 'not-published', 'not-observed']),
     generationId: nullable(int(1)),
   }),
-  previous: nullable(obj(SOURCE_STATE)),
+  previous: nullable(obj(sourceState(MAX_SOURCE_FILES))),
   next: arr(obj({ step: str(64) }), 4),
-};
+});
+const SOURCE_RECEIPT = sourceReceipt(8);
 const SOURCE_APPLY_ERRORS = [
   ...REVISION_IDENTITY_ERRORS,
   NOT_VALIDATED,
@@ -610,6 +602,27 @@ const SOURCE_APPLY_ERRORS = [
     'source-store-failed',
     'host-unavailable',
   ]),
+];
+// The scope of one migration batch, which the source journal bounds.
+const MIGRATION_SCOPE = arr(str(512, { minLength: 1 }), MAX_SOURCE_FILES);
+const MEASUREMENT_METRICS = [
+  'compiler-cost',
+  'tool-cost',
+  'artifact-size',
+  'diagnostics',
+  'gaps',
+];
+const MEASUREMENT_STATUS = enumOf(['measured', 'unmeasured']);
+const UNMEASURED_REASONS = [
+  'not-validated',
+  'not-recorded',
+  'not-published',
+  'private-evidence',
+  'no-migration-plan',
+  'no-check-evidence',
+  'no-check-verdict',
+  'stale-check-evidence',
+  'missing-grant',
 ];
 const CHECK_OUTPUT = nullable(obj({ bytes: int(0), truncated: bool }));
 const REPAIR_SELECTION = obj({
@@ -771,6 +784,121 @@ const CANDIDATE_OPERATIONS = [
     }),
   ),
 ];
+
+// The operations that `audit.plan` lists, in workflow order.
+const AUDIT_OPERATIONS = [
+  sessionEntry({
+    name: 'audit.read',
+    status: 'implemented',
+    owner: 'AG-01.2 #9',
+    summary:
+      'Consults both coverage audit locations of the validated current revision. Refuses the whole result when either location requires private evidence. Use audit.read.evidence for a per-location result.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT }),
+    output: obj({
+      canonical: CANONICAL_AUDIT,
+      artifacts: arr(AUDIT_ARTIFACT, 2),
+    }),
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'private-evidence',
+      ]),
+    ],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.read.evidence',
+    status: 'implemented',
+    owner: 'AG-06.1 #22',
+    summary:
+      'Consults the two anchored coverage audit locations. Reports public filesystem facts and revision-invalid. When confirming freshness needs private evidence, the location is indeterminate.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT }),
+    output: obj({
+      canonical: CANONICAL_AUDIT_EVIDENCE,
+      artifacts: arr(AUDIT_ARTIFACT_EVIDENCE, 2),
+    }),
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.compute',
+    status: 'implemented',
+    owner: 'AG-01.2 #9',
+    summary:
+      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and public canonical metadata at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
+    effects: [{ kind: 'computes' }],
+    input: obj({ rev: REVISION_INPUT, page: PAGE_INPUT }, ['rev']),
+    output: obj({ audit: AUDIT_OUTPUT, page: AGENT_PAGE }, ['page']),
+    pagination: { kind: 'offset', boundTo: 'revision' },
+    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
+    retry: SAFE,
+  }),
+  sessionEntry({
+    name: 'audit.materialize',
+    status: 'implemented',
+    owner: 'AG-01.2 #9',
+    summary:
+      'Writes the canonical coverage audit of the valid current revision to the audit directory for the expected generation (null before publication), verifies it, and returns a receipt with path, bytes, digest and identities. Never stages, never revokes a ticket.',
+    requires: {
+      grant: 'materialize-audit',
+      binding: 'session',
+      revision: 'current',
+    },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'revision-valid', outcome: 'constraint-violation' },
+    ],
+    effects: [{ kind: 'computes' }, { kind: 'writes-audit' }],
+    input: obj({ rev: REVISION_INPUT, expectedGenerationId: nullable(int(1)) }),
+    output: AUDIT_RECEIPT,
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      contract(
+        'constraint-violation',
+        Codes.INVALID_REVISION,
+        ['revision-invalid'],
+        ['precondition:revision-valid'],
+      ),
+      contract('stale-revision', Codes.STALE_REVISION, ['generation-changed']),
+      contract(
+        'constraint-violation',
+        Codes.UNSAFE_AUDIT_PATH,
+        ['unsafe-audit-path'],
+        ['effect:writes-audit'],
+      ),
+      contract(
+        'unsupported-capability',
+        Codes.UNSAFE_AUDIT_PATH,
+        ['anchoring-unavailable'],
+        ['effect:writes-audit'],
+      ),
+      contract(
+        'internal-error',
+        Codes.UNSAFE_AUDIT_PATH,
+        ['audit-write-failed'],
+        ['effect:writes-audit'],
+      ),
+    ],
+    retry: Object.freeze({
+      ...SAFE,
+      evidence:
+        'agent-long-session-test.js: audit.materialize, repeated, writes the same document and gives the same receipt',
+    }),
+  }),
+];
+export const AUDIT_STEPS = Object.freeze(
+  AUDIT_OPERATIONS.filter(isAuditStep).map(({ name }) => name),
+);
 
 // ------------------------------------------------------------- entries ----
 
@@ -2093,114 +2221,7 @@ const ENTRIES = [
     ],
     retry: SAFE,
   }),
-  sessionEntry({
-    name: 'audit.read',
-    status: 'implemented',
-    owner: 'AG-01.2 #9',
-    summary:
-      'Consults both coverage audit locations of the validated current revision. Refuses the whole result when either location requires private evidence. Use audit.read.evidence for a per-location result.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
-    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
-    input: obj({ rev: REVISION_INPUT }),
-    output: obj({
-      canonical: CANONICAL_AUDIT,
-      artifacts: arr(AUDIT_ARTIFACT, 2),
-    }),
-    errors: [
-      ...REVISION_IDENTITY_ERRORS,
-      NOT_VALIDATED,
-      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
-        'private-evidence',
-      ]),
-    ],
-    retry: SAFE,
-  }),
-  sessionEntry({
-    name: 'audit.read.evidence',
-    status: 'implemented',
-    owner: 'AG-06.1 #22',
-    summary:
-      'Consults the two anchored coverage audit locations. Reports public filesystem facts and revision-invalid. When confirming freshness needs private evidence, the location is indeterminate.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
-    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
-    input: obj({ rev: REVISION_INPUT }),
-    output: obj({
-      canonical: CANONICAL_AUDIT_EVIDENCE,
-      artifacts: arr(AUDIT_ARTIFACT_EVIDENCE, 2),
-    }),
-    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
-    retry: SAFE,
-  }),
-  sessionEntry({
-    name: 'audit.compute',
-    status: 'implemented',
-    owner: 'AG-01.2 #9',
-    summary:
-      'Computes the coverage audit of the validated current revision in memory, valid or invalid: stage, completeness, closed limitations and public canonical metadata at offset 0, then pages of audit entries. Files the revision did not analyse are unknown records. Stages nothing.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    preconditions: [{ id: 'revision-validated', outcome: 'invalid-input' }],
-    effects: [{ kind: 'computes' }],
-    input: obj({ rev: REVISION_INPUT, page: PAGE_INPUT }, ['rev']),
-    output: obj({ audit: AUDIT_OUTPUT, page: AGENT_PAGE }, ['page']),
-    pagination: { kind: 'offset', boundTo: 'revision' },
-    errors: [...REVISION_IDENTITY_ERRORS, NOT_VALIDATED],
-    retry: SAFE,
-  }),
-  sessionEntry({
-    name: 'audit.materialize',
-    status: 'implemented',
-    owner: 'AG-01.2 #9',
-    summary:
-      'Writes the canonical coverage audit of the valid current revision to the audit directory for the expected generation (null before publication), verifies it, and returns a receipt with path, bytes, digest and identities. Never stages, never revokes a ticket.',
-    requires: {
-      grant: 'materialize-audit',
-      binding: 'session',
-      revision: 'current',
-    },
-    preconditions: [
-      { id: 'revision-validated', outcome: 'invalid-input' },
-      { id: 'revision-valid', outcome: 'constraint-violation' },
-    ],
-    effects: [{ kind: 'computes' }, { kind: 'writes-audit' }],
-    input: obj({ rev: REVISION_INPUT, expectedGenerationId: nullable(int(1)) }),
-    output: AUDIT_RECEIPT,
-    errors: [
-      ...REVISION_IDENTITY_ERRORS,
-      NOT_VALIDATED,
-      contract(
-        'constraint-violation',
-        Codes.INVALID_REVISION,
-        ['revision-invalid'],
-        ['precondition:revision-valid'],
-      ),
-      contract('stale-revision', Codes.STALE_REVISION, ['generation-changed']),
-      contract(
-        'constraint-violation',
-        Codes.UNSAFE_AUDIT_PATH,
-        ['unsafe-audit-path'],
-        ['effect:writes-audit'],
-      ),
-      contract(
-        'unsupported-capability',
-        Codes.UNSAFE_AUDIT_PATH,
-        ['anchoring-unavailable'],
-        ['effect:writes-audit'],
-      ),
-      contract(
-        'internal-error',
-        Codes.UNSAFE_AUDIT_PATH,
-        ['audit-write-failed'],
-        ['effect:writes-audit'],
-      ),
-    ],
-    retry: Object.freeze({
-      ...SAFE,
-      evidence:
-        'agent-long-session-test.js: audit.materialize, repeated, writes the same document and gives the same receipt',
-    }),
-  }),
+  ...AUDIT_OPERATIONS,
   define({
     name: 'install.plan',
     status: 'implemented',
@@ -2248,7 +2269,7 @@ const ENTRIES = [
         'existing-host-config',
         'anchoring-unavailable',
       ]),
-      contract('internal-error', AgentCodes.INTERNAL, ['install-io-failed']),
+      contract('internal-error', AgentCodes.INTERNAL, INSTALL_IO_FAILURES),
     ],
     retry: SAFE,
   }),
@@ -2281,7 +2302,7 @@ const ENTRIES = [
       contract(
         'constraint-violation',
         AgentCodes.ACCESS_DENIED,
-        ['out-of-scope', 'staging-occupied'],
+        ['out-of-scope', 'staging-occupied', 'staging-changed'],
         ['effect:writes-sources'],
       ),
       contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
@@ -2291,74 +2312,206 @@ const ENTRIES = [
       contract(
         'internal-error',
         AgentCodes.INTERNAL,
-        ['install-io-failed'],
-        ['effect:writes-sources'],
-      ),
-    ],
-    retry: NEVER,
-  }),
-  define({
-    name: 'migration.plan',
-    status: 'planned',
-    owner: 'AG-11.1 #30',
-    summary:
-      'Plans a version migration: edits, and non-expressible declarations with justified gaps, with a plan id and digest. Writes nothing.',
-    requires: { grant: 'consult', binding: 'none', revision: 'none' },
-    effects: [{ kind: 'reads-sources' }, { kind: 'computes' }],
-    input: obj({
-      fromVersion: str(64, { minLength: 1 }),
-      toVersion: str(64, { minLength: 1 }),
-      scope: SCOPE,
-    }),
-    output: PLAN_OUTPUT,
-    errors: [
-      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
-        'version-pair',
-      ]),
-    ],
-    retry: SAFE,
-  }),
-  define({
-    name: 'migration.apply',
-    status: 'planned',
-    owner: 'AG-11.1 #30',
-    summary:
-      'Applies a migration plan inside the declared scope and returns a receipt.',
-    requires: { grant: 'mutate-sources', binding: 'none', revision: 'none' },
-    effects: [{ kind: 'writes-sources' }],
-    input: obj({
-      planId: str(128),
-      planDigest: { type: 'string', format: 'sha256' },
-      scope: SCOPE,
-    }),
-    output: NEW_REVISION_OUTPUT,
-    errors: [
-      contract('stale-revision', Codes.STALE_REVISION, ['plan-stale']),
-      contract(
-        'constraint-violation',
-        null,
-        ['out-of-scope', 'conflict'],
+        [
+          ...INSTALL_IO_FAILURES,
+          'project-read-only',
+          'storage-full',
+          'hard-links-unavailable',
+        ],
         ['effect:writes-sources'],
       ),
     ],
     retry: NEVER,
   }),
   sessionEntry({
-    name: 'measurement.collect',
-    status: 'planned',
+    name: 'migration.plan',
+    status: 'implemented',
     owner: 'AG-11.1 #30',
     summary:
-      'Collects compiler cost, artifact size, diagnostics and gap measurements, kept separate from application success.',
-    requires: { grant: 'consult', binding: 'session', revision: 'current' },
-    effects: [{ kind: 'reads-generated' }, { kind: 'computes' }],
+      'Checks a migration batch that the caller wrote as an isolated candidate: edits by position on the validated current revision, and gaps, each with a short reason. Keeps a plan, under an opaque id and a digest, only when the result is valid. Refuses a version pair that the package does not declare. Writes no source and publishes nothing.',
+    requires: { grant: 'simulate', binding: 'session', revision: 'current' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [
+      { kind: 'computes' },
+      { kind: 'reads-sources' },
+      ...EFFECT_DETAILS['candidate-state'].map(candidateEffect),
+    ],
     input: obj({
       rev: REVISION_INPUT,
-      metrics: arr(
-        enumOf(['compiler-cost', 'artifact-size', 'diagnostics', 'gaps']),
-        4,
+      fromVersion: str(64, { minLength: 1 }),
+      toVersion: str(64, { minLength: 1 }),
+      scope: MIGRATION_SCOPE,
+      changes: arr(
+        obj({
+          path: candidatePath,
+          expectedSha256: { type: 'string', format: 'sha256' },
+          edits: arr(
+            obj({ start: int(0), end: int(0), text: str(262144) }),
+            512,
+          ),
+        }),
+        MAX_SOURCE_FILES,
+      ),
+      gaps: arr(
+        obj({
+          path: str(512, { minLength: 1 }),
+          declaration: str(256, { minLength: 1 }),
+          reason: str(256, { minLength: 1 }),
+        }),
+        MAX_SOURCE_FILES,
       ),
     }),
-    output: obj({ page: AGENT_PAGE }),
+    output: obj({
+      state: enumOf(['checked', 'no-edits', 'refused']),
+      planId: nullable({ type: 'string', format: 'uuid' }),
+      planDigest: nullable({ type: 'string', format: 'sha256' }),
+      baseRevision: REVISION_OUTPUT,
+      fromVersion: str(64),
+      toVersion: str(64),
+      files: arr(
+        obj({
+          path: str(512),
+          before: { type: 'string', format: 'sha256' },
+          after: { type: 'string', format: 'sha256' },
+        }),
+        MAX_SOURCE_FILES,
+      ),
+      gaps: obj({ total: int(0), entries: arr(RECORD, MAX_SOURCE_FILES) }),
+      verdict: nullable(obj({ ok: bool, complete: bool })),
+      diagnostics: obj({ total: int(0), entries: arr(RECORD, 8) }),
+      next: arr(obj({ step: str(64) }), 4),
+    }),
+    cancellation: 'in-flight',
+    errors: [
+      ...REVISION_IDENTITY_ERRORS,
+      NOT_VALIDATED,
+      DESIGN_SYSTEM_UNAVAILABLE,
+      ...candidateFailure,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['invalid-batch']),
+      contract('constraint-violation', AgentCodes.CANDIDATE_REJECTED, [
+        'out-of-scope',
+        'uncovered-source',
+        'unresolved-source',
+        'unsupported-source-edit',
+        'ambiguous-candidate-evidence',
+        'candidate-mismatch',
+        'candidate-not-accepted',
+      ]),
+      contract('stale-revision', Codes.STALE_REVISION, ['source-precondition']),
+      contract('limit-exceeded', AgentCodes.LIMIT_EXCEEDED, [
+        'retained-candidate-capacity',
+      ]),
+      contract('unsupported-capability', AgentCodes.OPERATION_UNSUPPORTED, [
+        'version-pair',
+      ]),
+      contract('cancelled', AgentCodes.CANCELLED, ['cancelled']),
+    ],
+    retry: { idempotent: false, policy: 'safe' },
+  }),
+  sessionEntry({
+    name: 'migration.apply',
+    status: 'implemented',
+    owner: 'AG-11.1 #30',
+    summary:
+      'Writes the checked edits of a plan that migration.plan kept, once, on current files inside the declared scope and the source roots. The development server then validates the new revision and publishes it as for any saved source. Returns the files, the revision, its verdict and the publication. A repeated request returns the same receipt and writes nothing.',
+    requires: { grant: 'mutate-sources', binding: 'session', revision: 'none' },
+    preconditions: [
+      { id: 'revision-validated', outcome: 'invalid-input' },
+      { id: 'design-system-current', outcome: 'constraint-violation' },
+    ],
+    effects: [
+      { kind: 'reads-sources' },
+      { kind: 'writes-sources' },
+      { kind: 'session-state', detail: 'advances-revision' },
+      { kind: 'session-state', detail: 'revokes-publication-tickets' },
+    ],
+    input: obj({
+      planId: { type: 'string', format: 'uuid' },
+      planDigest: { type: 'string', format: 'sha256' },
+      scope: MIGRATION_SCOPE,
+    }),
+    output: obj({
+      planId: { type: 'string', format: 'uuid' },
+      ...sourceReceipt(MAX_SOURCE_FILES),
+    }),
+    errors: [
+      ...SOURCE_APPLY_ERRORS,
+      contract('invalid-input', AgentCodes.INVALID_REQUEST, ['unknown-plan']),
+      contract('stale-revision', Codes.STALE_REVISION, ['plan-stale']),
+    ],
+    retry: {
+      idempotent: true,
+      policy: 'safe',
+      evidence:
+        'migration-operation-test.js: a repeated request returns the same receipt and writes nothing',
+    },
+  }),
+  sessionEntry({
+    name: 'measurement.collect',
+    status: 'implemented',
+    owner: 'AG-11.1 #30',
+    summary:
+      'Collects what the owner already recorded about a revision: compiler time, time of the declared checks, sizes of the last publication, diagnostics and gaps of the last migration plan. Each value has its unit, source and revision, or a reason why it is unmeasured. Verdicts of checks.run are in a separate field. Runs nothing and estimates nothing.',
+    requires: { grant: 'consult', binding: 'session', revision: 'current' },
+    effects: [{ kind: 'reads-registry' }, { kind: 'computes' }],
+    input: obj({
+      rev: REVISION_INPUT,
+      metrics: arr(enumOf(MEASUREMENT_METRICS), MEASUREMENT_METRICS.length),
+    }),
+    output: obj({
+      measurements: arr(
+        obj({
+          metric: enumOf(MEASUREMENT_METRICS),
+          name: enumOf([
+            'analysis',
+            'to-diagnostics',
+            'to-publication',
+            'declared-checks',
+            'css',
+            'js',
+            'types',
+            'metadata',
+            'errors',
+            'warnings',
+            'declarations',
+            'files',
+          ]),
+          unit: enumOf(['us', 'bytes', 'count']),
+          status: MEASUREMENT_STATUS,
+          value: nullable(int(0)),
+          reason: nullable(enumOf(UNMEASURED_REASONS)),
+          source: enumOf([
+            'session-clock',
+            'checks.run',
+            'last-publication',
+            'validation',
+            'migration.plan',
+          ]),
+          revision: REVISION_OUTPUT,
+          generationId: nullable(int(1)),
+        }),
+        12,
+      ),
+      application: obj({
+        status: MEASUREMENT_STATUS,
+        reason: nullable(enumOf(UNMEASURED_REASONS)),
+        source: constant('checks.run'),
+        revision: REVISION_OUTPUT,
+        checks: arr(
+          obj({
+            checkId: str(64),
+            kind: enumOf(CHECK_KINDS),
+            verdict: nullable(enumOf(['pass', 'fail'])),
+            reason: nullable(enumOf(CHECK_REASONS)),
+            generationId: nullable(int(1)),
+          }),
+          64,
+        ),
+      }),
+    }),
     errors: [...REVISION_IDENTITY_ERRORS],
     retry: SAFE,
   }),
@@ -2759,6 +2912,9 @@ export function createRegistry(entries = ENTRIES, handlers = HANDLERS) {
   for (const entry of entries) {
     checkEntry(entry, handlers);
     if (names.has(entry.name)) refuse(entry.name, 'duplicate name');
+    // The output of `audit.plan` has the names of AUDIT_OPERATIONS only.
+    if (isAuditStep(entry) && !AUDIT_STEPS.includes(entry.name))
+      refuse(entry.name, 'an audit step belongs to AUDIT_OPERATIONS');
     names.add(entry.name);
   }
   for (const handlerName of Object.keys(handlers)) {

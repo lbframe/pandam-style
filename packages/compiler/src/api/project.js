@@ -602,6 +602,7 @@ export function createProjectSession(config) {
           path.resolve(normalized.rootDir, file),
         ),
       onDomain: options.onDomain,
+      onSite: options.onSite,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
       artifactDigest: options.consult
@@ -1425,10 +1426,11 @@ export function createProjectSession(config) {
       })),
     };
   };
-  const currentDocument = (candidateLimit, onDomain) =>
+  const currentDocument = (candidateLimit, onDomain, onSite) =>
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
       onDomain,
+      onSite,
       consult: true,
     });
   const candidateCategory = (selector, candidateLimit) => {
@@ -1480,7 +1482,14 @@ export function createProjectSession(config) {
       agentStep(beforeStart, () => {
         requireValidated(expected, 'repair');
         const base = candidateBase(expected);
-        return { document: currentDocument(options.candidateLimit), base };
+        // Where each diagnostic is written. Only the planner reads it.
+        const sites = new Map();
+        const document = currentDocument(
+          options.candidateLimit,
+          undefined,
+          (index, site) => sites.set(index, site),
+        );
+        return { document, base, sites };
       }),
     // Keep the checked source transaction in one owner step. The callback
     // owns the storage lease and can capture the base without re-enqueueing.
@@ -1545,6 +1554,38 @@ export function createProjectSession(config) {
         requireInitialized('ownCandidateWorkerJobs');
         return (candidateWorkerJobs ??= create());
       }).then(({ value }) => value),
+    // What the session recorded already. It validates and publishes nothing, and
+    // a revision that nobody validated has no result.
+    measurements: (expected, beforeStart) =>
+      agentStep(beforeStart, () => {
+        requireRevision(expected, 'measurement.collect');
+        const legacy =
+          validated != null &&
+          sameRevisionIdentity(validated.revision, revision())
+            ? implementation.agentResult({ revisionId, candidateLimit: 0 })
+            : null;
+        const severities = legacy?.diagnostics?.map(({ severity }) => severity);
+        return {
+          timings: legacy?.timings ?? null,
+          diagnostics:
+            severities == null
+              ? null
+              : {
+                  errors: severities.filter((value) => value === 'error')
+                    .length,
+                  warnings: severities.filter((value) => value === 'warning')
+                    .length,
+                },
+          publication:
+            association?.generationId == null
+              ? null
+              : {
+                  generationId: association.generationId,
+                  revision: association.associationRevision,
+                  byKind: association.publication?.byKind ?? null,
+                },
+        };
+      }),
     status: (beforeStart, scope) =>
       agentStep(beforeStart, () => {
         requireOpen();

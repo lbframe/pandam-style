@@ -44,9 +44,11 @@ export function candidateScopeOf(binding) {
 export function checkedRepairSource(session, binding, name = 'repair.apply') {
   const authority = sourceAuthorities.get(binding);
   if (authority == null || authority.session !== session) return null;
-  return name === 'extend.apply'
-    ? { ...authority.repairSource, ...authority.extensionSource }
-    : authority.repairSource;
+  if (name === 'extend.apply')
+    return { ...authority.repairSource, ...authority.extensionSource };
+  if (name === 'migration.apply')
+    return { ...authority.repairSource, ...authority.migrationSource };
+  return authority.repairSource;
 }
 
 export async function retainCheckedRepair(

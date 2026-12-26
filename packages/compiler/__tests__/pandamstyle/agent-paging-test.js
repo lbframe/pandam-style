@@ -417,13 +417,14 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
 
   function opacityValueDomain() {
     const values = [0.75, 0, 1, 0.125, 0.625, 0.25, 0.875, 0.375, 0.5];
-    const beforeValue = 'export const sheet = create({ root: { opacity: ';
+    // Behind a constant, the list is discovery and not a validated choice.
+    const beforeValue = 'const dim = ';
     return {
       definition: { propertyDomains: { opacity: { values } } },
       declarations: [
         {
           file: 'src/page.js',
-          text: `${HEADER}${beforeValue}0.1 } });\n`,
+          text: `${HEADER}${beforeValue}0.1;\nexport const sheet = create({ root: { opacity: dim } });\n`,
           code: 'PMS_FORBIDDEN_VALUE',
           rule: 'structural-domain',
           details: {
@@ -1517,15 +1518,21 @@ describe('AG-01.1 every withheld record is reachable through references alone (R
         // The small diagnostics of the same category page the same domain.
         for (const index of [0, 1, 2, 3, 4]) {
           const diagnostic = lists.diagnostics.get(index);
-          const expected = diagnostic.expected.domain;
-          expect(expected).toMatchObject({
-            domain: { kind: 'from-diagnostic', index, list: 'expected' },
+          // The deep files name a wrong token in a call, and the others write a
+          // literal: the first list is validated and the second is discovery.
+          const list = index % 2 === 0 ? 'fix' : 'expected';
+          const offered =
+            list === 'fix'
+              ? diagnostic.fixes[0].candidates
+              : diagnostic.expected.domain;
+          expect(offered).toMatchObject({
+            domain: { kind: 'from-diagnostic', index, list },
             kind: 'token',
             scope: 'consumer-visible',
             total: domainTotal,
             truncated: view === 'compact',
           });
-          const domain = lists.candidates.get(JSON.stringify(expected.domain));
+          const domain = lists.candidates.get(JSON.stringify(offered.domain));
           expect(domain.size).toBe(domainTotal);
           expect([...domain.values()]).toContainEqual({ value: huge });
         }
@@ -1565,7 +1572,7 @@ describe('AG-01.1 every withheld record is reachable through references alone (R
         view: 'compact',
         input: { rev },
       });
-      const { domain } = lists.diagnostics.get(0).expected;
+      const { candidates: domain } = lists.diagnostics.get(0).fixes[0];
       expect(domain.truncated).toBe(true);
       expect(lists.candidates.get(JSON.stringify(domain.domain)).size).toBe(
         domain.total,

@@ -415,8 +415,8 @@ export function createDispatchCore({
         requestId,
         hooks: entry.requires.binding === 'session' ? hooks : null,
         beforeStart,
-        // Only these check the capability of the request again: the simulation
-        // and the check of an extension retain a record of their own, the source
+        // Only these check the capability of the request again: the simulation,
+        // the check of an extension and a migration plan retain a record, the source
         // journal looks at the authority just before its first write, and a
         // declared check looks at it before each step of the host.
         capability: [
@@ -424,6 +424,8 @@ export function createDispatchCore({
           'repair.apply',
           'extend.check',
           'extend.apply',
+          'migration.plan',
+          'migration.apply',
           'checks.run',
         ].includes(entry.name)
           ? capability

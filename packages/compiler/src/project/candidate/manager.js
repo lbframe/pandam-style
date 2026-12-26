@@ -555,13 +555,16 @@ export function createCandidateManager(jobs, limits) {
     );
   }
 
-  // The record of an extension is unknown to a repair, and the reverse: each
-  // operation has its own grant.
-  function resolveRetained(id, scope, current, extension = false) {
+  // The record of one kind of operation is unknown to the others: each one has
+  // its own request and its own grants.
+  const kindOf = ({ extension, migration }) =>
+    extension != null ? 'extension' : migration ? 'migration' : 'repair';
+
+  function resolveRetained(id, scope, current, kind = 'repair') {
     const item = retained.get(id);
     return item?.scope === scope &&
       isRetained(item, current) &&
-      (item.record.extension != null) === extension
+      kindOf(item.record) === kind
       ? item.record
       : null;
   }
@@ -576,7 +579,12 @@ export function createCandidateManager(jobs, limits) {
       reject('unknown-candidate');
     observe(record, current);
     if (record.state === 'stale') reject(record.failure);
-    const { proposal, capturedBaseDigest, extension = null } = check;
+    const {
+      proposal,
+      capturedBaseDigest,
+      extension = null,
+      migration = false,
+    } = check;
     const { comparison, continuity } = record.repairProof;
     const ineligible = (reason) => ({
       pending: null,
@@ -588,8 +596,9 @@ export function createCandidateManager(jobs, limits) {
       record.evidence == null
     )
       return ineligible('candidate-not-accepted');
-    // An extension has no diagnostic to resolve: the whole verdict counts.
-    if (extension != null) {
+    // An extension or a migration has no diagnostic to resolve: the whole
+    // verdict counts.
+    if (extension != null || migration) {
       if (record.payload.verdict.ok !== true)
         return ineligible('candidate-not-accepted');
     } else if (
@@ -686,6 +695,7 @@ export function createCandidateManager(jobs, limits) {
           ...(extension == null
             ? {}
             : { extension, definitionCheck: record.definitionCheck }),
+          ...(migration ? { migration } : {}),
         });
         const idle = setTimeout(() => release(checked.id), limits.idleMs);
         idle.unref();

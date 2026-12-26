@@ -20,6 +20,7 @@
     "source-writes": [
       "packages/compiler/src/agent/extension/**",
       "packages/compiler/src/agent/handlers/install.js",
+      "packages/compiler/src/agent/handlers/migration.js",
       "packages/compiler/src/agent/migration/**",
       "packages/compiler/src/agent/repair/**",
       "packages/compiler/src/project/mutations/**"

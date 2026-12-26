@@ -11,7 +11,7 @@ import { recordInfo } from '../../protocol/canonical-json.js';
 import { isLogicalPath } from '../../project/candidate/base.js';
 import { authorsDesignSystem } from '../../project/candidate/definition-source.js';
 import { hashCandidateBytes } from '../../project/candidate/identity.js';
-import { MAX_REPAIR_SOURCE_BYTES } from './edits.js';
+import { MAX_REPAIR_SOURCE_BYTES, siteKindOf } from './edits.js';
 import { repairBaseline } from './comparison.js';
 import { prepareRepairProposal } from './simulation.js';
 
@@ -95,11 +95,25 @@ const refusalOfKind = new Map([
   ['requires-compiler-capability', 'requires-compiler-capability'],
 ]);
 
+const isValidChoice = ({ applicability, candidates }) =>
+  applicability === 'valid-choice' && candidates?.domain?.list === 'fix';
+
+/** The validated fix that edits the node recorded by the producer. */
+function fixOf({ code, fixes = [] }, site) {
+  return fixes.find(
+    (fix) =>
+      isValidChoice(fix) &&
+      (site == null
+        ? code === Codes.INVALID_VARIANT_VALUE && fix.kind === VARIANT_FIX
+        : siteKindOf(fix.kind) === site.kind),
+  );
+}
+
 /**
- * Why the compiler proposes nothing for this record, or null when it has the
- * one repair class that it supports. Every answer is a closed identifier.
+ * Why the compiler proposes nothing for this record, or null when one of its
+ * fixes is an operation on a known site. Every answer is a closed identifier.
  */
-export function unsupportedRepair(record) {
+export function unsupportedRepair(record, site) {
   const { role, relations = [], fixes = [], cause } = record;
   if (relations.some(({ kind }) => kind === 'caused-by'))
     return {
@@ -109,20 +123,10 @@ export function unsupportedRepair(record) {
   // Some records name no role, such as an unresolved import of a page.
   if (role === 'design-system')
     return { status: 'unsupported', reason: 'requires-design-system-role' };
-  const valid = fixes.filter(
-    ({ applicability, candidates }) =>
-      applicability === 'valid-choice' && candidates?.domain?.list === 'fix',
-  );
+  const valid = fixes.filter(isValidChoice);
   if (valid.length === 0 && cause?.confidence === 'ambiguous')
     return { status: 'ambiguous', reason: 'cause-ambiguous' };
-  if (
-    role === 'page' &&
-    record.code === Codes.INVALID_VARIANT_VALUE &&
-    valid.some(({ kind }) => kind === VARIANT_FIX)
-  )
-    return null;
-  // The other sites are not recorded. A condition key is one example: nothing
-  // states whether it belongs to a value map or to a block.
+  if (role === 'page' && fixOf(record, site) != null) return null;
   const [fix] = fixes;
   return {
     status: 'unsupported',
@@ -161,12 +165,14 @@ export async function prepareDiagnosticRepairProposals(
   return proposalsOf({ document, base, index, readSource: () => source });
 }
 
-function refusalBeforeBase(record) {
-  if (unsupportedRepair(record) != null)
+function refusalBeforeBase(record, site) {
+  if (unsupportedRepair(record, site) != null)
     return refused('no-validated-fix', 'inspect-diagnostic');
   const { identity } = record;
   const { file } = record.source;
   if (
+    // The evidence of a repair follows its target across the edit, and only a
+    // structural anchor can: a repair without one would never be kept.
     identity?.anchor !== 'structural' ||
     identity.scope?.kind !== 'file' ||
     identity.scope.file !== file ||
@@ -180,16 +186,14 @@ function refusalBeforeBase(record) {
 
 /**
  * The proposals of one diagnostic, from a document and a base of the same
- * revision. `readSource` returns the text of a covered file.
+ * revision. `readSource` returns the text of a covered file. `site` is the
+ * node that the producer recorded with the diagnostic, if it recorded one.
  */
-export function proposalsOf({ document, base, index, readSource }) {
+export function proposalsOf({ document, base, index, site, readSource }) {
   const record = document.diagnostics[index];
-  const refusal = refusalBeforeBase(record);
+  const refusal = refusalBeforeBase(record, site);
   if (refusal != null) return refusal;
-  const fix = record.fixes.find(
-    ({ kind, applicability }) =>
-      kind === VARIANT_FIX && applicability === 'valid-choice',
-  );
+  const fix = fixOf(record, site);
   const { identity } = record;
   const { file } = record.source;
   if (
@@ -213,8 +217,17 @@ export function proposalsOf({ document, base, index, readSource }) {
   }
   if (authorsDesignSystem(source, base.designSystem.systemId))
     return refused('definition-source', 'request-extension');
-  const literal = variantLiteral(source, record);
-  if (literal == null) return refused('no-safe-anchor', 'inspect-source');
+  let recorded = site;
+  if (recorded == null) {
+    const literal = variantLiteral(source, record);
+    if (literal == null) return refused('no-safe-anchor', 'inspect-source');
+    const { start, end, type } = literal;
+    recorded = {
+      kind: 'variant-value',
+      via: 'direct',
+      node: { start, end, type },
+    };
+  }
 
   const choices = new Set(
     record.candidates.slice(0, MAX_PROPOSALS).map(({ value }) => value),
@@ -222,7 +235,6 @@ export function proposalsOf({ document, base, index, readSource }) {
   const baseline = repairBaseline(document, index);
   const proposals = [];
   for (const value of choices) {
-    if (typeof value !== 'string') continue;
     const proposal = prepareRepairProposal(
       base,
       {
@@ -235,17 +247,7 @@ export function proposalsOf({ document, base, index, readSource }) {
             revision: base.revision,
             applicability: fix.applicability,
             value,
-            site: {
-              file,
-              kind: 'variant-value',
-              sourceDigest: identity.sourceDigest,
-              via: 'direct',
-              node: {
-                start: literal.start,
-                end: literal.end,
-                type: literal.type,
-              },
-            },
+            site: { ...recorded, file, sourceDigest: identity.sourceDigest },
           },
         ],
       },
@@ -257,9 +259,11 @@ export function proposalsOf({ document, base, index, readSource }) {
   return {
     status: 'prepared',
     diagnosticId: identity.id,
+    choiceKind: recorded.kind,
     proposals,
     total: fix.candidates.total,
-    truncated: fix.candidates.truncated,
+    // A choice that has no edit here is missing from the list too.
+    truncated: fix.candidates.truncated || proposals.length < choices.size,
     next: record.next,
   };
 }

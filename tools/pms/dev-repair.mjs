@@ -20,6 +20,7 @@ export const repairFile = 'src/index.js';
 
 export const repairDefinition = {
   systemId: 'dev-repair@1',
+  conditions: { hover: ':hover' },
   tokens: {
     colors: {
       ink: { value: '#123456', visibility: 'public' },
@@ -51,16 +52,17 @@ document.body.className = props(button, styles.box).className;
 export const displayOf = (css) => /\{display:(\w+)\}/.exec(css)?.[1];
 
 /** Error, propose, simulate. The caller applies the proposal. */
-export async function simulateRepair(dispatch, value = 'secondary') {
+export async function simulateRepair(
+  dispatch,
+  value = 'secondary',
+  code = 'PMS_INVALID_VARIANT_VALUE',
+) {
   const attached = await dispatch('session.attach', { protocolVersions: [1] });
   assert.equal(attached.outcome, 'success', JSON.stringify(attached.failure));
   const rev = attached.identities.revision;
   const checked = await dispatch('check', { rev });
   assert.equal(checked.result.document.diagnostics.length, 1);
-  assert.equal(
-    checked.result.document.diagnostics[0].code,
-    'PMS_INVALID_VARIANT_VALUE',
-  );
+  assert.equal(checked.result.document.diagnostics[0].code, code);
   const proposed = await dispatch('repair.propose', { rev, diagnostics: [0] });
   assert.equal(proposed.outcome, 'success', JSON.stringify(proposed));
   const [{ alternatives }] = proposed.result.page.records;

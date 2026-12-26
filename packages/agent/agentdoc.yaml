@@ -7,27 +7,27 @@ spec:
   type: cli
   system: pandamstyle
   requirements:
-    - id: migration-batch-preflight
-      key: requirement.migration-batch-preflight
+    - id: migration-workflow
+      key: requirement.migration-workflow
       value: implemented
       source:
         path: docs/agent-migration.md
-        section: machine-workflow-status
-        sha256: 7ccd8a1f46f592f72ca793d99c70ffcf2be2febb1d9774a2d0f60c7c150afaa4
+        section: machine-workflow
+        sha256: b8b3d3a175dcd7cac6b0e4ca1b3b7f6c556081c79b98177b921cf980633432e7
     - id: install-vite-workflow
       key: requirement.install-vite-workflow
       value: implemented
       source:
         path: docs/agent-install.md
         section: machine-workflow-for-a-declared-vite-build
-        sha256: 2bb0e1d4fad5dd8b51cbd5ffef46bea9b26c9dfe349fd701afa3eaa4dcaaa78e
+        sha256: aec2ed2b47ec05a0a947940152cbd9d4b6a404eedcb4bc5232221af4c5618809
     - id: compiler-coverage-audit-plan
       key: requirement.compiler-coverage-audit-plan
       value: implemented
       source:
         path: docs/architecture/ag-11.1-audit-plan.md
         section: plan-and-dispatch-a-coverage-audit
-        sha256: b034d8884851a63cf46f76b7c0f6b01838ea10dbcfaf7eac3b2b80301c0b2904
+        sha256: bf4e5cf56548fb717e2debb7bbed04b2b72f4304cae9a741af72b12e2e8a363c
     - id: compiler-api-agent-cli-exit-status
       key: requirement.compiler-api-agent-cli-exit-status
       value: implemented
