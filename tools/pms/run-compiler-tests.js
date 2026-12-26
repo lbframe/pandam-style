@@ -41,6 +41,7 @@ const IN_BAND_SUITES = [
   'agent-bridge-placement-test.js',
   'agent-bridge-process-test.js',
   'agent-bridge-test.js',
+  'agent-checks-test.js',
   'agent-cli-test.js',
   'agent-client-sdk-test.js',
   'agent-discover-test.js',

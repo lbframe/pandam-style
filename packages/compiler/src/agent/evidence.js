@@ -5,10 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { types as utilTypes } from 'node:util';
 import { sameRevisionIdentity } from '../protocol/identities.js';
-import { validateSchema } from './schema.js';
+import { stringBytes, validateSchema } from './schema.js';
 import {
-  DESIGN_SYSTEM_OUTPUT,
+  BOUNDS,
   REVISION_OUTPUT,
   arr,
   enumOf,
@@ -21,24 +22,40 @@ import { snapshotRequest } from './snapshot.js';
 
 const SHA256 = { type: 'string', format: 'sha256' };
 const VERSION = str(64, { minLength: 1 });
+export const CHECK_KINDS = Object.freeze([
+  'compilation',
+  'typecheck',
+  'dom',
+  'accessibility',
+  'screenshot',
+  'visual-comparison',
+  'behavior',
+]);
+/**
+ * A null browser states that the check used no browser. These kinds need one,
+ * so for them it is a missing identity.
+ */
+const BROWSER_KINDS = new Set(['screenshot', 'visual-comparison']);
+/**
+ * Bindings come from the publication receipt or an accepted snapshot, where
+ * every publication identity is known. Consult results redact some of them to
+ * null: such a binding is recorded and never matches.
+ */
 const BINDING = obj({
-  kind: enumOf([
-    'compilation',
-    'typecheck',
-    'dom',
-    'accessibility',
-    'screenshot',
-    'visual-comparison',
-    'behavior',
-  ]),
+  kind: enumOf(CHECK_KINDS),
   revision: REVISION_OUTPUT,
   generation: nullable(
     obj({
-      generationId: int(1),
-      artifactDigest: { type: 'string', format: 'hex-digest' },
-      artifactRevision: REVISION_OUTPUT,
-      associationRevision: REVISION_OUTPUT,
-      designSystem: DESIGN_SYSTEM_OUTPUT,
+      generationId: nullable(int(1)),
+      artifactDigest: nullable({ type: 'string', format: 'hex-digest' }),
+      artifactRevision: nullable(REVISION_OUTPUT),
+      associationRevision: nullable(REVISION_OUTPUT),
+      designSystem: nullable(
+        obj({
+          systemId: nullable(str(BOUNDS.systemId)),
+          registryDigest: nullable({ type: 'string', format: 'hex-digest' }),
+        }),
+      ),
     }),
   ),
   inputDigest: nullable(SHA256),
@@ -56,6 +73,8 @@ const BINDING = obj({
   ),
 });
 
+const MAX_LIMITATIONS = 8;
+const MAX_LIMITATION_BYTES = 512;
 const REPORT = obj({
   status: enumOf([
     'completed',
@@ -66,7 +85,10 @@ const REPORT = obj({
   ]),
   exitCode: nullable(int(0)),
   verdict: nullable(enumOf(['pass', 'fail'])),
-  limitations: arr(str(512, { minLength: 1 }), 8),
+  limitations: arr(
+    str(MAX_LIMITATION_BYTES, { minLength: 1 }),
+    MAX_LIMITATIONS,
+  ),
 });
 
 export const MAX_EVIDENCE_OUTPUT_BYTES = 4096;
@@ -78,12 +100,12 @@ function checkedSnapshot(schema, input) {
     : null;
 }
 
-function readBinding(input) {
+export function readCheckBinding(input) {
   const binding = checkedSnapshot(BINDING, input);
   if (binding == null) return null;
   const { revision, generation, environment } = binding;
   if (
-    generation != null &&
+    generation?.associationRevision != null &&
     !sameRevisionIdentity(generation.associationRevision, revision)
   ) {
     return null;
@@ -94,6 +116,32 @@ function readBinding(input) {
       return null;
   }
   return binding;
+}
+
+function cutLimitation(text) {
+  if (stringBytes(text) <= MAX_LIMITATION_BYTES) return text;
+  const mark = '\u2026';
+  let bytes = stringBytes(mark);
+  let end = 0;
+  for (const char of text) {
+    bytes += stringBytes(char);
+    if (bytes > MAX_LIMITATION_BYTES) break;
+    end += char.length;
+  }
+  return text.slice(0, end) + mark;
+}
+
+/** Fits explanatory text to the report bounds and marks what it leaves out. */
+export function boundLimitations(limitations) {
+  const kept = limitations.filter((text) => text !== '');
+  return (
+    kept.length <= MAX_LIMITATIONS
+      ? kept
+      : [
+          ...kept.slice(0, MAX_LIMITATIONS - 1),
+          'Further limitations were omitted.',
+        ]
+  ).map(cutLimitation);
 }
 
 function captureOutput(output) {
@@ -116,7 +164,15 @@ export function createCheckEvidence(
   report,
   { stdout = null, stderr = null, artifact = null } = {},
 ) {
-  const binding = readBinding(input);
+  return recordEvidence(input, report, {
+    stdout: captureOutput(stdout),
+    stderr: captureOutput(stderr),
+    artifact: captureOutput(artifact),
+  });
+}
+
+function recordEvidence(input, report, outputs) {
+  const binding = readCheckBinding(input);
   const result = checkedSnapshot(REPORT, report);
   if (binding == null || result == null) {
     throw new TypeError('Invalid check evidence metadata.');
@@ -124,65 +180,151 @@ export function createCheckEvidence(
   return Object.freeze({
     binding,
     report: result,
-    outputs: Object.freeze({
-      stdout: captureOutput(stdout),
-      stderr: captureOutput(stderr),
-      artifact: captureOutput(artifact),
-    }),
+    outputs: Object.freeze(outputs),
   });
 }
 
-function sameGeneration(left, right) {
-  return (
-    left.generationId === right.generationId &&
-    left.artifactDigest === right.artifactDigest &&
-    sameRevisionIdentity(left.artifactRevision, right.artifactRevision) &&
-    left.designSystem.systemId === right.designSystem.systemId &&
-    // Consult results redact this digest to null. That side is unknown, which
-    // is not a difference; the assessment below refuses to match on it.
-    (left.designSystem.registryDigest === right.designSystem.registryDigest ||
-      left.designSystem.registryDigest == null ||
-      right.designSystem.registryDigest == null)
-  );
+/** Bounded streaming capture, including output from an interrupted executor. */
+export function openCheckEvidenceCapture() {
+  let closed = false;
+  const streams = new Map([
+    ['stdout', null],
+    ['stderr', null],
+    ['artifact', null],
+  ]);
+  return {
+    close() {
+      closed = true;
+    },
+    write(channel, chunk) {
+      if (closed) return;
+      if (!streams.has(channel) || !utilTypes.isUint8Array(chunk))
+        throw new TypeError('Expected evidence bytes for a known channel.');
+      let output = streams.get(channel);
+      if (output == null) {
+        output = { bytes: 0, prefix: Buffer.alloc(MAX_EVIDENCE_OUTPUT_BYTES) };
+        streams.set(channel, output);
+      }
+      if (output.bytes < MAX_EVIDENCE_OUTPUT_BYTES) {
+        const length = Math.min(
+          chunk.byteLength,
+          MAX_EVIDENCE_OUTPUT_BYTES - output.bytes,
+        );
+        const bytes = Buffer.from(chunk.buffer, chunk.byteOffset, length);
+        bytes.copy(output.prefix, output.bytes);
+      }
+      output.bytes = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        output.bytes + chunk.length,
+      );
+    },
+    record(input, report) {
+      return recordEvidence(
+        input,
+        report,
+        Object.fromEntries(
+          [...streams].map(([channel, output]) => [
+            channel,
+            output == null
+              ? null
+              : Object.freeze({
+                  bytes: output.bytes,
+                  truncated: output.bytes > MAX_EVIDENCE_OUTPUT_BYTES,
+                  base64: output.prefix.toString('base64', 0, output.bytes),
+                }),
+          ]),
+        ),
+      );
+    },
+  };
 }
 
-function sameEnvironment(left, right) {
+export function browserIdentityMissing(kind, environment) {
+  return BROWSER_KINDS.has(kind) && environment.browser == null;
+}
+
+/** Null on either side is unknown. A known difference decides over it. */
+function compareIdentities(pairs) {
+  let result = 'same';
+  for (const [left, right, equal = Object.is] of pairs) {
+    if (left == null || right == null) result = 'unknown';
+    else if (!equal(left, right)) return 'different';
+  }
+  return result;
+}
+
+export function compareEvidenceGeneration(left, right) {
+  return compareIdentities([
+    [left.generationId, right.generationId],
+    [left.artifactDigest, right.artifactDigest],
+    [left.artifactRevision, right.artifactRevision, sameRevisionIdentity],
+    // A binding's association is its revision, which is compared separately.
+    [left.associationRevision, right.associationRevision, () => true],
+    [left.designSystem?.systemId, right.designSystem?.systemId],
+    [left.designSystem?.registryDigest, right.designSystem?.registryDigest],
+  ]);
+}
+
+function compareEnvironment(left, right, kind) {
   const versions = new Map(
     right.tools.map(({ name, version }) => [name, version]),
   );
-  return (
-    left.digest === right.digest &&
-    left.browser?.product === right.browser?.product &&
-    left.browser?.version === right.browser?.version &&
-    left.tools.length === right.tools.length &&
-    left.tools.every(({ name, version }) => versions.get(name) === version)
-  );
+  if (
+    left.digest !== right.digest ||
+    left.tools.length !== right.tools.length ||
+    left.tools.some(({ name, version }) => versions.get(name) !== version)
+  )
+    return 'different';
+  if (left.browser == null || right.browser == null) {
+    if (BROWSER_KINDS.has(kind)) return 'unknown';
+    return left.browser === right.browser ? 'same' : 'different';
+  }
+  return left.browser.product === right.browser.product &&
+    left.browser.version === right.browser.version
+    ? 'same'
+    : 'different';
 }
 
-/** Evaluates an in-memory record from createCheckEvidence for a current check. */
+/** Null for a record that createCheckEvidence cannot have produced. */
+function readRecord(evidence) {
+  try {
+    const binding = readCheckBinding(evidence.binding);
+    const report = checkedSnapshot(REPORT, evidence.report);
+    return binding == null || report == null ? null : { binding, report };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Evaluates an in-memory record from createCheckEvidence for a current check.
+ * An unreadable record is unverified. Reading a record does not authenticate
+ * where it came from.
+ */
 export function assessCheckEvidence(evidence, currentInput) {
-  const current = readBinding(currentInput);
-  if (current == null) {
+  const current = readCheckBinding(currentInput);
+  const record = readRecord(evidence);
+  if (current == null || record == null) {
     return { freshness: 'unverified', mismatches: [], measurement: null };
   }
-  const { binding, report } = evidence;
+  const { binding, report } = record;
+  const same = (equal) => (left, right) =>
+    equal(left, right) ? 'same' : 'different';
   const mismatches = [];
-  let unknown = [binding, current].some(
-    ({ generation }) =>
-      generation != null && generation.designSystem.registryDigest == null,
-  );
-  for (const [field, equal] of [
-    ['kind', Object.is],
-    ['revision', sameRevisionIdentity],
-    ['generation', sameGeneration],
-    ['inputDigest', Object.is],
-    ['environment', sameEnvironment],
+  let unknown = false;
+  for (const [field, compare] of [
+    ['kind', same(Object.is)],
+    ['revision', same(sameRevisionIdentity)],
+    ['generation', compareEvidenceGeneration],
+    ['inputDigest', same(Object.is)],
+    ['environment', compareEnvironment],
   ]) {
-    if (binding[field] == null || current[field] == null) {
-      unknown = true;
-    } else if (!equal(binding[field], current[field])) {
-      mismatches.push(field);
-    }
+    const result =
+      binding[field] == null || current[field] == null
+        ? 'unknown'
+        : compare(binding[field], current[field], current.kind);
+    if (result === 'different') mismatches.push(field);
+    else if (result === 'unknown') unknown = true;
   }
   const freshness =
     mismatches.length > 0 ? 'stale' : unknown ? 'unverified' : 'matching';

@@ -1,4 +1,202 @@
-import type { ProjectSession } from './index.js';
+import type {
+  AcceptedSnapshot,
+  ProjectSession,
+  RevisionIdentity,
+} from './index.js';
+
+/**
+ * What a check measures. A verdict covers its own kind only.
+ *
+ * `screenshot` and `visual-comparison` need an observed browser. `dom`,
+ * `accessibility` and `behavior` accept a browser or an environment without
+ * one, such as an emulated DOM. Without one, the measurement says nothing about
+ * a real browser.
+ */
+export type ApplicationCheckKind =
+  | 'compilation'
+  | 'typecheck'
+  | 'dom'
+  | 'accessibility'
+  | 'screenshot'
+  | 'visual-comparison'
+  | 'behavior';
+
+export interface ApplicationCheck {
+  readonly id: string;
+  readonly kind: ApplicationCheckKind;
+}
+
+export interface ApplicationCheckEnvironment {
+  readonly digest: string;
+  readonly tools: readonly {
+    readonly name: string;
+    readonly version: string;
+  }[];
+  /**
+   * Null states that the check used no browser. If the browser could not be
+   * observed, return a null observation instead.
+   */
+  readonly browser: {
+    readonly product: string;
+    readonly version: string;
+  } | null;
+}
+
+export interface ApplicationCheckObservation {
+  /** Identity of the accepted snapshot actually used by the executor. */
+  readonly snapshotId: string;
+  /** SHA-256 of exact extra inputs, including the declared check configuration. */
+  readonly inputDigest: string;
+  readonly environment: ApplicationCheckEnvironment;
+}
+
+export interface ApplicationCheckContext {
+  readonly check: ApplicationCheck;
+  readonly snapshot: AcceptedSnapshot;
+  readonly signal: AbortSignal;
+}
+
+export interface ApplicationCheckReport {
+  readonly status:
+    | 'completed'
+    | 'failed'
+    | 'incomplete'
+    | 'unavailable'
+    | 'denied';
+  readonly exitCode: number | null;
+  readonly verdict: 'pass' | 'fail' | null;
+  /**
+   * Explanatory text. The evidence keeps up to 8 entries of up to 512 bytes
+   * each, counted in their JSON form. Longer text ends with `…`, a last entry
+   * states that others were omitted, and empty entries are dropped.
+   */
+  readonly limitations: readonly string[];
+}
+
+/**
+ * Host code. It owns the processes it starts and must settle after `signal`
+ * aborts: until then, its collector answers `collector-busy`.
+ */
+export interface ApplicationCheckExecutor {
+  /** Observe current inputs and environment before and after the check. */
+  observe(
+    context: ApplicationCheckContext,
+  ):
+    | Promise<ApplicationCheckObservation | null>
+    | ApplicationCheckObservation
+    | null;
+  /** Run only the supplied declared check using the supplied accepted snapshot. */
+  run(
+    context: ApplicationCheckContext & {
+      /** Write raw chunks. The collector retains up to 4096 bytes per channel. */
+      write(channel: 'stdout' | 'stderr' | 'artifact', bytes: Uint8Array): void;
+    },
+  ):
+    | Promise<{
+        readonly observation: ApplicationCheckObservation | null;
+        readonly report: ApplicationCheckReport;
+      }>
+    | {
+        readonly observation: ApplicationCheckObservation | null;
+        readonly report: ApplicationCheckReport;
+      };
+}
+
+export interface ApplicationCheckCollectorOptions {
+  readonly session: ProjectSession;
+  readonly checks?: readonly ApplicationCheck[];
+  /** Trusted, synchronous host decision for this task and exact check. */
+  readonly authorize?: (request: {
+    readonly check: ApplicationCheck;
+    readonly revision: RevisionIdentity;
+  }) => boolean;
+  readonly executor?: ApplicationCheckExecutor;
+  /** Collection deadline in milliseconds. Defaults to 30000; maximum 120000. */
+  readonly timeoutMs?: number;
+}
+
+export interface ApplicationCheckOutput {
+  readonly bytes: number;
+  readonly truncated: boolean;
+  readonly base64: string;
+}
+
+type ApplicationCheckEvidenceGeneration = Pick<
+  AcceptedSnapshot,
+  | 'generationId'
+  | 'artifactDigest'
+  | 'artifactRevision'
+  | 'associationRevision'
+  | 'designSystem'
+>;
+
+export type ApplicationCheckResult =
+  | {
+      readonly status: 'unavailable';
+      readonly reason:
+        | 'invalid-request'
+        | 'check-not-declared'
+        | 'executor-not-configured'
+        | 'collector-busy'
+        | 'stale-revision'
+        | 'accepted-snapshot-unavailable'
+        | 'accepted-snapshot-stale'
+        | 'check-inputs-unverified'
+        /** The first observation did not settle. The check did not run. */
+        | 'observation-timeout'
+        /** The deadline passed elsewhere, before the check ran. */
+        | 'check-timeout';
+    }
+  | { readonly status: 'denied'; readonly reason: 'authorization-required' }
+  | {
+      readonly status: 'collected';
+      readonly evidence: {
+        readonly binding: {
+          readonly kind: ApplicationCheckKind;
+          readonly revision: RevisionIdentity;
+          readonly generation: ApplicationCheckEvidenceGeneration;
+          readonly inputDigest: string | null;
+          readonly environment: ApplicationCheckEnvironment | null;
+        };
+        /** The executor's claim. Only `assessment.measurement` is a result. */
+        readonly report: ApplicationCheckReport;
+        readonly outputs: Readonly<
+          Record<
+            'stdout' | 'stderr' | 'artifact',
+            ApplicationCheckOutput | null
+          >
+        >;
+      };
+      /** Point-in-time assessment. Recollect to verify after a change. */
+      readonly assessment: {
+        readonly freshness: 'matching' | 'stale' | 'unverified';
+        readonly mismatches: readonly (
+          | 'kind'
+          | 'revision'
+          | 'generation'
+          | 'inputDigest'
+          | 'environment'
+        )[];
+        readonly measurement: Readonly<{
+          kind: ApplicationCheckKind;
+          verdict: 'pass' | 'fail';
+        }> | null;
+      };
+    };
+
+/**
+ * Create an in-process collector from host-configured checks and authority.
+ * Host only: the bridge, the CLI and the MCP projection do not expose it.
+ * It resolves the check ID, then the executor, then the authorization.
+ */
+export function createApplicationCheckCollector(
+  options: ApplicationCheckCollectorOptions,
+): {
+  collect(request: {
+    readonly checkId: string;
+    readonly revision: RevisionIdentity;
+  }): Promise<ApplicationCheckResult>;
+};
 
 export type * from './agent-operations.js';
 
