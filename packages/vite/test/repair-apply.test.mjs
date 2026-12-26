@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -123,10 +124,13 @@ async function open(t, { grants = REPAIR_GRANTS, plugins = [] } = {}) {
 const published = ({ root }) =>
   fs.readFile(path.join(root, '.pandamstyle/styles.css'), 'utf8');
 
+// At once: the host, in this process, never reads half of a page.
+const save = (project, text) => writeFileSync(project.file, text);
+
 /** Saves an invalid value as an editor does, and waits for its revision. */
 async function breakPage(project, display) {
   const before = await project.revisions.current();
-  await fs.writeFile(project.file, repairSource('absent', display));
+  save(project, repairSource('absent', display));
   const broken = await project.revisions.settledAfter(
     before.revisionId,
     'the diagnostic revision',
@@ -200,7 +204,7 @@ test(
     // watcher merges two saves that come within 50 ms.
     for (const display of ['grid', 'flex']) {
       const last = await project.revisions.current();
-      await fs.writeFile(project.file, repairSource('secondary', display));
+      save(project, repairSource('secondary', display));
       await project.revisions.settledAfter(
         last.revisionId,
         `the revision of ${display}`,
@@ -244,7 +248,7 @@ document.body.className = props(styles.box).className;
       const before = await served();
       assert.doesNotMatch(before, css);
       const valid = await project.revisions.current();
-      await fs.writeFile(project.file, sourceOf(wrong));
+      save(project, sourceOf(wrong));
       const refused = await project.revisions.settledAfter(
         valid.revisionId,
         'the diagnostic revision',

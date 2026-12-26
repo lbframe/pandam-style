@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -52,7 +53,8 @@ test(
     await delay(300);
 
     const before = kinds(run, 'revision').length;
-    await fs.writeFile(fixture.sourceFile, repairSource('absent', 'flex'));
+    // At once: the host, in this process, never reads half of a page.
+    writeFileSync(fixture.sourceFile, repairSource('absent', 'flex'));
     await waitFor(
       () =>
         run.events.at(-1)?.reason === 'rspack-compilation' &&

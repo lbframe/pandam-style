@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -292,7 +292,8 @@ test(
     const dispatch = project.connect();
     const save = async (variant, expected) => {
       const before = await project.revisions.current();
-      await fs.writeFile(project.file, pressed(variant));
+      // At once: the host, in this process, never reads half of a page.
+      writeFileSync(project.file, pressed(variant));
       const saved = await project.revisions.settledAfter(
         before.revisionId,
         `the revision of ${variant}`,
