@@ -90,9 +90,10 @@ const ambiguous = (...alternatives) => ({
   alternatives,
 });
 
-// The two token contracts of a declaration. A token replacement also needs an
-// import and a `token()` call, which no producer checks at the site: the list
-// says what exists and the repair stays a placeholder.
+// A literal where a token is required. The replacement also needs an import
+// and a `token()` call, which no producer checks at the site: the list says
+// what exists and the repair stays a placeholder. A `token()` call that names
+// a wrong token has both, and its producer validates each path.
 const declarationValue = {
   subject: ['property', 'conditionPath', 'value'],
   positionIncludesSubject: true,
@@ -254,6 +255,7 @@ const contracts = new Map([
               unavailable: null,
             };
       },
+      validate: true,
     },
   ],
   // No producer raises this code: a page gets the unknown-token answer for a
@@ -310,6 +312,7 @@ const contracts = new Map([
       target: ['recipeId', 'slot'],
       step: 'edit-source',
       discover: admittedList,
+      validate: true,
     },
   ],
   [
@@ -421,6 +424,7 @@ const contracts = new Map([
       step: 'discover',
       discover: declaredTokens,
       emptyVocabulary: true,
+      validate: true,
     },
   ],
   [
@@ -434,6 +438,7 @@ const contracts = new Map([
       step: 'discover',
       discover: declaredTokens,
       emptyVocabulary: true,
+      validate: true,
     },
   ],
   [
@@ -448,6 +453,7 @@ const contracts = new Map([
       discover: ({ context }, { repairDomain }) =>
         repairDomain?.({ kind: 'property', property: context.property })
           ?.values,
+      validate: true,
     },
   ],
   [
@@ -1399,7 +1405,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
     ? 'request-extension'
     : !emptyDomain
       ? applicability === 'valid-choice' &&
-        ['condition', 'pattern-value'].includes(contract.list)
+        ['condition', 'pattern-value', 'token'].includes(contract.list)
         ? 'edit-source'
         : contract.step
       : vocabulary?.length === 0

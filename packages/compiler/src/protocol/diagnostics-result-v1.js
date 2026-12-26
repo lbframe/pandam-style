@@ -290,9 +290,11 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
  * document and a candidate's payload both use it.
  */
 export function projectDiagnostics(diagnostics, revision, options) {
-  const records = diagnostics.map((diagnostic, index) =>
-    protocolDiagnostic(diagnostic, revision, { ...options, index }),
-  );
+  const records = diagnostics.map((diagnostic, index) => {
+    // The authored site never enters a record. The owner's planner asks for it.
+    if (diagnostic?.site != null) options.onSite?.(index, diagnostic.site);
+    return protocolDiagnostic(diagnostic, revision, { ...options, index });
+  });
   const counts = new Map();
   for (const { identity } of records) {
     if (identity != null)
@@ -318,6 +320,7 @@ export function buildDiagnosticsResult({
   entities,
   sourceDigestOf,
   onDomain,
+  onSite,
 }) {
   const diagnostics = projectDiagnostics(legacy?.diagnostics ?? [], revision, {
     candidateLimit,
@@ -326,6 +329,7 @@ export function buildDiagnosticsResult({
     entities,
     sourceDigestOf,
     onDomain,
+    onSite,
   });
   const mode = legacy?.mutation?.mode ?? 'full-discovery';
   const fullDiscovery = legacy?.incremental?.fullDiscovery === true;

@@ -111,8 +111,19 @@ async function parity(project) {
     diagnostics.map((record) => {
       if (record.candidatesQuery.limit == null) return record;
       const { domain } = record.expected;
+      const offered = record.candidatesTotal;
       return {
         ...record,
+        candidates: record.candidates.slice(0, 8),
+        candidatesTruncated: offered > 8,
+        fixes: record.fixes.map((fix) =>
+          fix.candidates == null
+            ? fix
+            : {
+                ...fix,
+                candidates: { ...fix.candidates, truncated: offered > 8 },
+              },
+        ),
         expected:
           domain?.entries == null
             ? record.expected
@@ -431,7 +442,8 @@ test.each([
       });
       expect(compared.outcome).toBe('success');
       expect(compared.result.page.records).toEqual([
-        { index: 0, state: 'unknown', evidence: 'unanchored-source-changed' },
+        // The parameter of this binding is still refused.
+        { index: 0, state: 'persisting', evidence: 'same-id' },
       ]);
     });
   },
