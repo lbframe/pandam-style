@@ -381,7 +381,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: .github/workflows/agentdoc.yml
-        sha256: 3cb137f5aa06e8daf75a80abd5a061b190765d4ca1e73bf5cc20d15bc318394b
+        sha256: 62374ab40a6d25be1b23166b3ab77a73e8126c4712cb2ba4e9673a49e445e918
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.product-vocabulary-authority
@@ -3183,9 +3183,9 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: review
-    sha256: 6b9a24608b5578f5af0be7de28c0060a50bc490aed3e62c3c1364234c88be28d
+    sha256: d4bbb831d7588e9e3d802e851cbf8d404cb0ee7cd736b113bb656f17eeaa9b72
     disposition: no-implementation-obligation
-    reason: "Contribution process for independent review severity, round limits and residual-risk authority; it places no obligation on a product component."
+    reason: "Contribution process for the paths that need an independent review, finding scores, round limits and residual-risk authority; it places no obligation on a product component."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-delivery-protocol.md
     section: reviewer-briefs
