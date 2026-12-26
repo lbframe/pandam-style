@@ -25,7 +25,7 @@
 
 jest.autoMockOff();
 
-const { hashTree } = require('./agent-bridge-support');
+const { hashTree } = require('./agent-helpers');
 const { freshCopyOf, runAgent } = require('./pms-helpers');
 
 /** What `check` answers for an invalid fixture, with all its diagnostics. */
