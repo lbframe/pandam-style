@@ -241,7 +241,7 @@ for (const command of ['dev', 'build']) {
         assert.equal(fs.existsSync(item.file('.generated.pms-audit')), false);
         const publish = await clients[0]('publish', { rev: revision });
         assert.equal(publish.outcome, 'unsupported-capability');
-        assert.equal(publish.failure.reason, 'planned');
+        assert.equal(publish.failure.reason, 'host-session');
 
         if (command === 'build') {
           await host('production-complete', { projectDir: item.root }, owner);

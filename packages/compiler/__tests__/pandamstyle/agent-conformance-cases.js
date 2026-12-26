@@ -85,7 +85,7 @@ const CONFORMANCE_CASES = Object.freeze([
   {
     name: 'planned operation',
     owner: 'none',
-    operation: 'publish',
+    operation: 'session.apply-changes',
     input: {},
     failure: ['unsupported-capability', 'planned'],
     attach: false,

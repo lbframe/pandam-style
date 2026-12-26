@@ -1011,10 +1011,10 @@
       "owner": 17,
       "removalOwner": 32,
       "agentNeed": "baseline: an agent ran `npx pms-build --config` (1 of 396 run records); docs/reference/compiler-api.md:48-52",
-      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. Publication requires `publish` (#25). After that migration, #32 removes the legacy bin and lib/cli.mjs.",
+      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. `publish` (#32) publishes with a standalone owner and returns the receipt. After the migration of its consumers, #32 removes the legacy bin and lib/cli.mjs.",
       "removal": {
         "status": "open",
-        "evidence": "The registry has no available `publish`: its entry is `planned`, and `pandamstyle-agent` cannot publish without a host. This is the replacement that CLI-pms-build names. `pms-build` is the only packaged command that publishes for a project with no host. The SDK publishes and gives a receipt (`compile()`), but a caller must write the script."
+        "evidence": "The replacement is available: `publish` with a standalone owner writes the generation of `pms-build`, byte for byte, and `check` validates (`agent-publish-test.js`, and `agent-package-test.js` from a packed install). `pms-build`, `lib/cli.mjs` and their tests are still there. A later change of #32 removes them."
       }
     },
     {
@@ -1053,10 +1053,10 @@
       "function": "Prose key=value summary (observed, exit 0).",
       "owner": 25,
       "removalOwner": 32,
-      "replacement": "A publication receipt requires `publish` (#25). A successful `check` does not provide this receipt.",
+      "replacement": "The receipt of `publish` (#32): `pandamstyle-agent publish --owner standalone --grant publish`. A successful `check` does not provide this receipt.",
       "removal": {
         "status": "open",
-        "evidence": "The registry has no available `publish`: its entry is `planned`, and `pandamstyle-agent` cannot publish without a host. This is the replacement that CLI-pms-build names. `check` gives no publication receipt."
+        "evidence": "`publish` returns the receipt (`agent-publish-test.js`, 'P1, P2'). `pms-build` still prints its line: it goes with CLI-pms-build."
       }
     },
     {

@@ -405,7 +405,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: 1b261faab718c75ea9fdf96c438f27ccfe0f8d50234215c07d397ae6e6785934
+        sha256: 5b594d339a11cc3239374f24fe140b5f42671965dcac827e2459be93ace927d6
     - id: compiler-api-diagnostics
       key: requirement.compiler-api-diagnostics
       value: implemented

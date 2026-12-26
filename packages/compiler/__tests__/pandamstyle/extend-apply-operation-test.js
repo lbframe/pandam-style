@@ -452,7 +452,9 @@ qualifiedTest(
     expect(candidate.outcome).toBe('stale-revision');
     expect(hashTree(project.root)).toEqual(before);
     expect(project.host.seen.writes).toBe(0);
-    expect((await project.call('publish', {})).failure.reason).toBe('planned');
+    expect((await project.call('publish', {})).failure.reason).toBe(
+      'host-session',
+    );
   },
 );
 

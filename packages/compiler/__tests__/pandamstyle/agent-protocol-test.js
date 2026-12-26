@@ -334,12 +334,27 @@ describe('AG-01.1 capabilities (AC3, T1, T2)', () => {
       // A planned operation is unsupported whatever is presented.
       for (const presented of [undefined, capability, other.capability]) {
         const response = await project.binding.dispatch(
-          request('publish', { role: 'host' }),
+          request('session.apply-changes', { role: 'host' }),
           { capability: presented },
         );
         expectFailure(response, 'unsupported-capability', 'planned');
-        expect(response.failure.capability).toBe('op:publish');
+        expect(response.failure.capability).toBe('op:session.apply-changes');
       }
+
+      // The host of this session publishes: no capability changes that.
+      for (const presented of [
+        undefined,
+        capability,
+        project.binding.mintCapability({ grants: ['publish'] }),
+      ]) {
+        const response = await project.binding.dispatch(
+          request('publish', { rev }),
+          { capability: presented },
+        );
+        expectFailure(response, 'unsupported-capability', 'host-session');
+        expect(response.failure.capability).toBe('binding:standalone');
+      }
+      expect((await project.session.current()).generation).toBeNull();
 
       // Closing the session revokes every capability of its binding.
       await project.close();
