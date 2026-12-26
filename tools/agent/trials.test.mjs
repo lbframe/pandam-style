@@ -137,6 +137,7 @@ async function compose(agent, page) {
     budget: { bytes: 16384 },
   });
   await agent.write('src/pandamstyle/empty-state.js', page);
+  const saved = await agent.settled(true, identities.revision.revisionId);
   const index = await agent.read('src/pandamstyle/index.js');
   await agent.write(
     'src/pandamstyle/index.js',
@@ -145,7 +146,7 @@ async function compose(agent, page) {
       "import { emptyAction, emptyState } from './empty-state.js';\nimport { filter } from './filter.js';\n",
     ) + 'console.assert(emptyState != null && emptyAction != null);\n',
   );
-  return identities.revision.revisionId;
+  await agent.settled(true, saved.identities.revision.revisionId);
 }
 
 const BATCH = `import { create, props, token } from '../../.pandamstyle/design.pandamstyle.js';
@@ -195,21 +196,18 @@ const withFailed = (page, color) =>
 const SOLUTIONS = {
   composition: {
     async right(agent) {
-      await agent.settled(true, await compose(agent, EMPTY_STATE));
+      await compose(agent, EMPTY_STATE);
     },
     // It compiles, and rebuilds the recipe by hand.
     async wrong(agent) {
-      await agent.settled(
-        true,
-        await compose(
-          agent,
-          EMPTY_STATE.replace(
-            "const action = recipes.button({ tone: 'primary' });\n",
-            '',
-          )
-            .replace('props(action)', 'props(styles.panel)')
-            .replace('  recipes,\n', ''),
-        ),
+      await compose(
+        agent,
+        EMPTY_STATE.replace(
+          "const action = recipes.button({ tone: 'primary' });\n",
+          '',
+        )
+          .replace('props(action)', 'props(styles.panel)')
+          .replace('  recipes,\n', ''),
       );
     },
     refusal: /the recipe is not reused/,

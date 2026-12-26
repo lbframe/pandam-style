@@ -309,7 +309,15 @@ async function currentAudit(project, env) {
       ['audit.compute', '--check', '--rev', 'session', ...args],
       env,
     );
-  const attached = await audit(['--owner', 'attach']);
+  let attached = await audit(['--owner', 'attach']);
+  // The server can take a saved file between two steps of the command. The
+  // answer is then stale-revision, and the command has to be sent again.
+  for (
+    let again = 0;
+    attached.outcome === 'stale-revision' && again < 5;
+    again += 1
+  )
+    attached = await audit(['--owner', 'attach']);
   if (attached.failure?.reason !== 'owner-absent') return attached;
   return audit([
     '--owner',
