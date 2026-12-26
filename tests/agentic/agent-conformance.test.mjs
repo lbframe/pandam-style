@@ -71,7 +71,10 @@ const REFERENCE_NAMES = [
   'rejects a detail view limit',
   'regeneration is byte-stable and check rejects missing or altered references without writing',
 ];
-const referenceTests = { names: REFERENCE_NAMES, passed: REFERENCE_NAMES.length };
+const referenceTests = {
+  names: REFERENCE_NAMES,
+  passed: REFERENCE_NAMES.length,
+};
 
 test('requires every frozen plan lot exactly once and rejects a changed plan', () => {
   assert.equal(checkPlan(plan).path, PLAN);
