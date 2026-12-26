@@ -1714,7 +1714,7 @@ const observe = event => {
 const wrapped = withPandamStyle({ backend: 'turbopack', publicationMode: process.env.PMS_QUALIFICATION_MODE ?? 'semantic-dev',
   definition: './definition.mjs', roots: ['semantic'], outDir: './.pandamstyle',
   ${retention ? 'acceptedSnapshotRetention: ' + JSON.stringify(retention) + ',' : ''}
-  onEvent: observe, onDiagnostics: result => log({ type: 'fixture-diagnostics-observed', result }) })({
+  onEvent: observe })({
     experimental: { cpus: 2 }, images: { unoptimized: true }, reactCompiler: false,
     async headers() { return [{ source: '/:path*', headers: [{ key: 'x-semantic-config-composed', value: 'yes' }] }]; }
   });

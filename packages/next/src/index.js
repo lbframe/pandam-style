@@ -8,6 +8,7 @@
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { Codes, PmsError } from '@pandamstyle/compiler';
 import { assertReactCompilerQualification } from './react-compiler-contract.js';
 import {
   armDevStopFence,
@@ -55,6 +56,26 @@ function agentOption(option) {
   return { grants };
 }
 
+function refuseRemovedOption(option, replacement) {
+  const context = { option, replacement };
+  const error = new PmsError([
+    {
+      code: Codes.UNSUPPORTED_FEATURE,
+      severity: 'error',
+      phase: 'next',
+      rule: 'next.configuration',
+      message: `The ${option} option was removed.`,
+      source: null,
+      location: null,
+      context,
+      autofix: null,
+    },
+  ]);
+  error.code = Codes.UNSUPPORTED_FEATURE;
+  error.context = context;
+  throw error;
+}
+
 function loaderOf(use) {
   return typeof use === 'string' ? use : (use?.loader ?? '');
 }
@@ -95,6 +116,8 @@ export function withPandamStyle(options) {
       'withPandamStyle requires an explicit backend: webpack or turbopack.',
     );
   }
+  if (options.onDiagnostics !== undefined)
+    refuseRemovedOption('onDiagnostics', 'check');
   if (options.backend === 'turbopack') validateTurbopackAgent(options.agent);
   if (options.backend === 'turbopack' && options.publicationMode == null) {
     throw unsupported(

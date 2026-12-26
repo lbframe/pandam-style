@@ -69,7 +69,7 @@ export async function configureTurbopack(options, config, phase) {
     throw unsupported(
       'The qualified Turbopack root must equal the supervised consumer directory.',
     );
-  const { onEvent, onDiagnostics, ...plainOptions } = options;
+  const { onEvent, ...plainOptions } = options;
   const description = await transport.request(credentialFile, 'register', {
     root,
     command,
@@ -91,7 +91,7 @@ export async function configureTurbopack(options, config, phase) {
     projectId: description.projectId,
     sessionId: description.sessionId,
   };
-  if (onEvent != null || onDiagnostics != null) {
+  if (onEvent != null) {
     const key = `${credentialFile}:${description.sessionId}`;
     let subscription = observers.get(key);
     if (subscription == null) {
@@ -100,32 +100,18 @@ export async function configureTurbopack(options, config, phase) {
         credentialFile,
         identity,
         (event) => {
-          for (const callbacks of subscription.callbacks) {
+          for (const callback of subscription.callbacks) {
             try {
-              callbacks.onEvent?.(event);
+              callback(event);
             } catch {
               /* observations are not authority */
-            }
-            if (event.type === 'diagnostics') {
-              try {
-                callbacks.onDiagnostics?.(event.result);
-              } catch {
-                /* preserve compiler ownership */
-              }
             }
           }
         },
       );
       observers.set(key, subscription);
     }
-    if (
-      ![...subscription.callbacks].some(
-        (callbacks) =>
-          callbacks.onEvent === onEvent &&
-          callbacks.onDiagnostics === onDiagnostics,
-      )
-    )
-      subscription.callbacks.add({ onEvent, onDiagnostics });
+    subscription.callbacks.add(onEvent);
   }
   const escaped = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const excluded = [
