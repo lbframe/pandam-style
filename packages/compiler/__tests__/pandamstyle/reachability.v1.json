@@ -3,6 +3,7 @@
   "entries": {
     "src/api/index.js": [
       "src/api/accepted-snapshot.js",
+      "src/api/engine-options.js",
       "src/api/index.js",
       "src/api/output-lease.js",
       "src/api/project.js",
@@ -124,6 +125,7 @@
     "src/api/cli.js": [
       "src/api/accepted-snapshot.js",
       "src/api/cli.js",
+      "src/api/engine-options.js",
       "src/api/output-lease.js",
       "src/api/project.js",
       "src/artifacts/css/source-map.js",
