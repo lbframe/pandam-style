@@ -26,6 +26,13 @@
   `agent.grants`. The default stays `consult`. An edit made by another program
   during the write stays. A journal next to the output directory answers a
   repeated request and tells what a crash left. `publish` stays planned.
+- Compiler, Vite and Rsbuild (AG-09.2, #28, #258): `checks.run` runs one
+  application check that the project declares in `agent.checks`, and
+  `checks.list` gives their IDs and kinds. Only the development servers serve
+  them, and only with the new grant `run-checks`. The default stays `consult`.
+  An agent sends an ID and a revision, and reads closed fields: no command and no
+  output of the tool. The answer is a success only for the verdict `pass`. The
+  project gets the whole evidence in `agent.onCheckEvidence`.
 - Compiler (AG-07.1, #318, #331): a candidate that changes a file of the
   design-system definition is refused with `definition-source`.
   `evidenceDigest` is `null` in every candidate receipt, because it could cover
