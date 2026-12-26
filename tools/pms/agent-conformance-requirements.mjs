@@ -227,7 +227,7 @@ const trial = (workflow) => ({
 const step = (name) => ({ step: name });
 
 const LOT_REVIEW =
-  'The exit criteria of a lot also need its independent review, recorded with AG-12-final-review (#35).';
+  'The exit criteria of a lot also need its independent review, recorded with AG-12-final-review (#37).';
 /** The whole removal gate is closed, and it observed these entries packed. */
 const gate = (...entries) => ({ gate: entries });
 
@@ -248,7 +248,7 @@ const RELEASE = 'The tarballs of the release do not exist yet (#36).';
 export const PROOFS = {
   'AG-00': {
     missing:
-      'The frozen reference, its thresholds and the reserved tasks are checked by the `static` and `agentic-corpus` jobs, which record no result by test. Meeting the thresholds needs the provider evaluation (#36).',
+      'The frozen reference, its thresholds and the reserved tasks are checked by the `static` and `agentic-corpus` jobs, which record no result by test. Meeting the thresholds needs the provider evaluation (#35).',
   },
   'AG-01': {
     proofs: [
@@ -311,7 +311,7 @@ export const PROOFS = {
         'an owner, audience or project change, a clear and a restart expire cursors and fence old handles',
       ),
     ],
-    missing: `A measured drop of the context cost with the same success needs the provider evaluation (#36). ${LOT_REVIEW}`,
+    missing: `A measured drop of the context cost with the same success needs the provider evaluation (#35). ${LOT_REVIEW}`,
   },
   'AG-06': {
     proofs: [
@@ -389,7 +389,7 @@ export const PROOFS = {
   },
   'AG-12': {
     missing:
-      'The final candidate, its review and its evaluation: #35, #36 and #37 close them.',
+      'The evaluation with models (#35), the qualification of the release tarballs (#36) and the final review (#37).',
   },
   'AG-13': {
     proofs: [gate()],
@@ -438,11 +438,11 @@ export const PROOFS = {
   'requirement:delivery-4': {
     proofs: [trial('composition')],
     missing:
-      'One composition task has a check of its result here. The tasks of the corpus are judged in the provider evaluation (#36).',
+      'One composition task has a check of its result here. The tasks of the corpus are judged in the provider evaluation (#35).',
   },
   'requirement:delivery-5': {
     missing:
-      'No deterministic check can replace it: the thresholds of AG-00 are about runs of models, with a budget (#36).',
+      'No deterministic check can replace it: the thresholds of AG-00 are about runs of models, with a budget (#35).',
   },
   'requirement:delivery-6': {
     proofs: [gate()],
@@ -450,7 +450,7 @@ export const PROOFS = {
   },
   'requirement:delivery-7': {
     missing:
-      'The delivery tarballs do not exist yet: see AG-12-final-qualification (#37).',
+      'The delivery tarballs do not exist yet: see AG-12-final-qualification (#36).',
   },
   'requirement:invariant-1': {
     proofs: [
@@ -993,12 +993,12 @@ export const PROOFS = {
   },
   'AG-12-provider-evaluation': {
     missing:
-      'Runs of models with a budget. No check can replace them, and the CI starts none (#36).',
+      'Runs of models with a budget. No check can replace them, and the CI starts none (#35).',
   },
   'AG-12-final-review': {
-    missing: 'The review of the exact candidate is a judgement (#35).',
+    missing: 'The review of the exact candidate is a judgement (#37).',
   },
   'AG-12-final-qualification': {
-    missing: 'The reviewed candidate does not exist yet (#37).',
+    missing: 'The release tarballs do not exist yet (#36).',
   },
 };

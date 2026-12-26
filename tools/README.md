@@ -101,8 +101,8 @@ The rows come from three places:
 - The compiler registry gives every `operation:*` row, with its declared effects
   and refusals.
 - The requirements file names the local checks, the checks that #34 asks for by
-  name, and the evidence still expected from the final tarballs, provider
-  evaluations and independent review.
+  name, and the evidence still expected from evaluations with models (#35), the
+  release tarballs (#36) and the final review (#37).
 
 Each open row names its proofs, says why a cell is unsupported, or says what is
 missing. A proof is a block of tests in a suite, a verification step, or entries
