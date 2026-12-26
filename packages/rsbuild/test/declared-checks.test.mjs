@@ -66,6 +66,7 @@ test('the close of the server ends the running check', linux, async (t) => {
   await closeDuringCheck({
     dispatch: project.connect(),
     close: () => server.close(),
+    waits: true,
     file: path.join(project.fixture.root, 'processes'),
   });
 });

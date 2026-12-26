@@ -27,8 +27,6 @@ const browser = spawn(
     '--headless',
     '--disable-gpu',
     '--no-first-run',
-    // The browser has no sandbox for root. Any other user keeps it.
-    ...(process.getuid() === 0 ? ['--no-sandbox'] : []),
     `--user-data-dir=${profile}`,
     '--remote-debugging-port=0',
     'about:blank',

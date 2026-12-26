@@ -113,8 +113,11 @@ function alive(pid) {
   }
 }
 
-/** Closes a server while a check runs: nothing of the check is left. */
-export async function closeDuringCheck({ dispatch, close, file }) {
+/**
+ * Closes a server, or the connection of the agent, while a check runs. Nothing
+ * of the check is left. Only the close of a server waits for that.
+ */
+export async function closeDuringCheck({ dispatch, close, file, waits }) {
   const rev = await revisionOf(dispatch);
   const running = dispatch('checks.run', { rev, checkId: 'wait' });
   const deadline = Date.now() + 10_000;
@@ -125,6 +128,11 @@ export async function closeDuringCheck({ dispatch, close, file }) {
   const processes = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(processes.map(alive), [true, true]);
   await close();
+  if (!waits)
+    while (processes.some(alive)) {
+      assert.ok(Date.now() < deadline, 'timed out waiting for the end');
+      await delay(20);
+    }
   assert.deepEqual(processes.map(alive), [false, false]);
   assert.notEqual((await running).outcome, 'success');
 }

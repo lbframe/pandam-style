@@ -110,11 +110,12 @@ async function open(t, { agent, source = repairSource('primary'), port = 0 }) {
       });
       t.after(() => workspace.dispose());
       const capability = workspace.mintCapability({ grants: ALL_GRANTS });
-      return (operation, input) =>
+      const dispatch = (operation, input) =>
         workspace.dispatch(
           { protocolVersion: 1, operation, input },
           { capability },
         );
+      return Object.assign(dispatch, { dispose: () => workspace.dispose() });
     },
     async start() {
       const server = await createServer(config);
@@ -159,8 +160,31 @@ test('the close of the server ends the running check', linux, async (t) => {
   await closeDuringCheck({
     dispatch: project.connect(),
     close: () => server.close(),
+    waits: true,
     file: path.join(project.root, 'processes'),
   });
+});
+
+test('an agent that leaves ends its check', linux, async (t) => {
+  const project = await open(t, {
+    agent: { grants: CHECK_GRANTS, checks: declaredChecks },
+  });
+  await project.start();
+  const dispatch = project.connect();
+  await closeDuringCheck({
+    dispatch,
+    close: () => dispatch.dispose(),
+    file: path.join(project.root, 'processes'),
+    waits: false,
+  });
+  const next = project.connect();
+  const rev = await revisionOf(next);
+  // The slot is free once the processes of the first check are gone.
+  const answer = await until(async () => {
+    const response = await next('checks.run', { rev, checkId: 'pass' });
+    return response.result.reason !== 'check-busy' && response;
+  }, 'the slot of the first check');
+  assert.equal(answer.result.verdict, 'pass');
 });
 
 test(

@@ -117,6 +117,7 @@ export async function readProgram(command, { rootDir, searchPath, signal }) {
     ? [path.resolve(rootDir, command)]
     : searchPath
         .split(path.delimiter)
+        .filter((directory) => directory !== '')
         .map((directory) => path.resolve(rootDir, directory, command));
   for (const candidate of candidates) {
     let file;
