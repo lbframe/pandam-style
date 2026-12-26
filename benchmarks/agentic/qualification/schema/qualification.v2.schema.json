@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/lbframe/pandam-style/benchmarks/agentic/qualification/schema/qualification.v2.schema.json",
+  "title": "Qualification configuration (pms-agentic-qualification/v2)",
+  "description": "A candidate against the interleaved Alpha 1 control (baseline/POLICY.v2.md). `matrix` is the run configuration of both arms; an arm adds only its product.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "scope", "seed", "products", "machine", "matrix"],
+  "properties": {
+    "schema": { "const": "pms-agentic-qualification/v2" },
+    "scope": {
+      "enum": ["full", "partial"],
+      "description": "full: the matrix the policy freezes, the only one that can qualify a candidate. partial: anything smaller (a smoke run, the plan of #20); its verdict never passes when it is provider-backed."
+    },
+    "seed": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Orders the pairs and chooses the arm that runs first in each."
+    },
+    "products": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control", "candidate"],
+      "properties": {
+        "control": { "$ref": "#/$defs/product" },
+        "candidate": { "$ref": "#/$defs/product" }
+      }
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minAvailableMemoryBytes",
+        "minFreeDiskBytes",
+        "pollSeconds"
+      ],
+      "properties": {
+        "minAvailableMemoryBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "An attempt waits while MemAvailable is under it."
+        },
+        "minFreeDiskBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "An attempt waits while the file system of the run has less free space."
+        },
+        "pollSeconds": { "type": "number", "minimum": 0.01, "maximum": 600 }
+      }
+    },
+    "matrix": {
+      "type": "object",
+      "description": "A run configuration (runner/schema/run-config.v1.schema.json) with purpose qualification and order interleaved, without productBuild and adapterFixtures: the arms add them."
+    },
+    "armFixtures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control", "candidate"],
+      "description": "Adapter-fixture runs only: the adapterFixtures of each arm.",
+      "properties": {
+        "control": { "type": "object" },
+        "candidate": { "type": "object" }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "product": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest", "manifestSha256", "sourceCommit"],
+      "properties": {
+        "digest": {
+          "$ref": "#/$defs/sha256",
+          "description": "Digest of the product build binding, as `qualify bind` prints it."
+        },
+        "manifestSha256": { "$ref": "#/$defs/sha256" },
+        "sourceCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" }
+      }
+    }
+  }
+}

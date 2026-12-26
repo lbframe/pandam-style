@@ -396,6 +396,54 @@ export function stageWorkspace(
   );
 }
 
+// Faults of the machine, never of the tree that is read.
+const HOST_FAULTS = new Set([
+  'EDQUOT',
+  'EIO',
+  'EMFILE',
+  'ENFILE',
+  'ENOMEM',
+  'ENOSPC',
+  'EROFS',
+]);
+
+/**
+ * Reads the workspace an agent left behind. What the agent can leave and the
+ * runner cannot read (a name that is not UTF-8, a file without permissions, a
+ * path too long, too many entries) goes to `unreadable`, with its code; a
+ * fault of the machine is thrown.
+ */
+export function readAgentTree(read, unreadable) {
+  try {
+    return read();
+  } catch (error) {
+    const code = typeof error?.code === 'string' ? error.code : null;
+    if (code == null || HOST_FAULTS.has(code)) throw error;
+    return unreadable(code);
+  }
+}
+
+/** A workspace that could not be staged: nothing of it can be graded. */
+export const unstaged = (code) => ({
+  entries: [
+    {
+      path: `[workspace not readable: ${code}]`,
+      type: 'file',
+      mode: 0,
+      size: 0,
+      staged: false,
+    },
+  ],
+  bytes: 0,
+  overflow: true,
+});
+
+/** An install state that could not be read is a change (`installState`). */
+export const unreadableInstall = (code) => ({
+  nodeModules: `unreadable:${code}`,
+  digest: `unreadable:${code}`,
+});
+
 /**
  * Streams a file, reporting whether any needle occurs; memory is bounded by
  * the chunk size plus the longest needle (matches across chunk borders are

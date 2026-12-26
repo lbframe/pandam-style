@@ -21,6 +21,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const O = fs.constants;
 const DIR_FLAGS = O.O_RDONLY | O.O_DIRECTORY | O.O_NOFOLLOW;
@@ -316,11 +317,22 @@ export function stageTree(
   return { entries, bytes, overflow };
 }
 
-/** Recursively removes a runner-owned directory; never throws for ENOENT. */
-export function removeOwned(dir) {
+/**
+ * Recursively removes a runner-owned directory; never throws for ENOENT.
+ * `anyDepth` (qualifications): an agent can nest directories beyond the
+ * longest path name, which Node cannot remove. `rm` walks them relative to
+ * open directories. Without it such a tree would refuse every later start.
+ */
+export function removeOwned(dir, { anyDepth = false } = {}) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
   } catch (error) {
+    if (anyDepth) {
+      chmodOwned(dir);
+      spawnSync('rm', ['-rf', '--', dir], { stdio: 'ignore' });
+      if (fs.existsSync(dir)) throw error;
+      return;
+    }
     // A directory made unreadable inside a tree is made writable and retried.
     if (error.code !== 'EACCES') throw error;
     chmodOwned(dir);

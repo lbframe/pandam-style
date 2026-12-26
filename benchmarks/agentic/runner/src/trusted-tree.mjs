@@ -217,12 +217,19 @@ export function nonProductLockDigest(lockPath) {
   });
 }
 
-/** Declared identity of a fixture closure, from its lockfile. */
-export function closureIdentity(closureDir) {
+/**
+ * Declared identity of a fixture closure, from its lockfile. A qualification
+ * passes `lockDigest`, which also leaves out what only the product brings
+ * (qualification/closure.mjs).
+ */
+export function closureIdentity(
+  closureDir,
+  { lockDigest = nonProductLockDigest } = {},
+) {
   const lock = path.join(closureDir, 'package-lock.json');
   return {
     closureLockSha256: fileSha256(lock),
-    nonProductLockSha256: nonProductLockDigest(lock),
+    nonProductLockSha256: lockDigest(lock),
   };
 }
 
@@ -240,6 +247,7 @@ export function installFixtureClosure({
   binding,
   storeCopy,
   npm = 'npm',
+  lockDigest = nonProductLockDigest,
 }) {
   const lock = path.join(closureDir, 'package-lock.json');
   if (!fs.existsSync(lock))
@@ -276,7 +284,7 @@ export function installFixtureClosure({
     );
   return {
     closureLockSha256: fileSha256(lock),
-    nonProductLockSha256: nonProductLockDigest(lock),
+    nonProductLockSha256: lockDigest(lock),
     nodeModulesDigest: treeDigest(nodeModules),
     productPackagesVerified: binding != null,
   };
