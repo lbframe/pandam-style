@@ -45,7 +45,7 @@ import { FRAME_SOURCES, parseInvocation } from './node_modules/@pandamstyle/agen
 const { assertRegistryCommands } = await import(process.argv[2]);
 const { assertReadOnlyDiscovery } = await import(process.argv[4]);
 
-assert.deepEqual(Object.keys(agent), ['startOwnerBridge']);
+assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'startOwnerBridge']);
 assert.deepEqual(Object.keys(client), [
   'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'AUDIT_STEPS', 'MAX_REQUEST_BYTES',
   'OPERATION_BINDINGS', 'OUTCOMES', 'PLANNED_OPERATIONS', 'REQUEST_FRAME_FIELDS',
@@ -134,10 +134,15 @@ import { createProjectSession } from '@pandamstyle/compiler';
 import * as agent from '@pandamstyle/compiler/agent';
 const { assertLateWrites, assertSessionOpenModes } = await import(process.argv[2]);
 
+await assert.rejects(import('@pandamstyle/compiler/lib/agent.mjs'),
+  { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 await assertSessionOpenModes(executable, rootDir, false, client.invalidTransportRequest);
 const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
 try {
-  await session.initialize();
+  const { revision } = await session.initialize();
+  const checks = agent.createApplicationCheckCollector({ session });
+  assert.deepEqual(await checks.collect({ checkId: 'typecheck', revision }),
+    { status: 'unavailable', reason: 'check-not-declared' });
   const start = agent.startOwnerBridge({ session, host: 'vite', watchRoots: [rootDir] });
   assert(start instanceof Promise);
   assert.equal(typeof start.withdraw, 'function');
@@ -341,8 +346,8 @@ if (process.version === 'v22.22.0') {
 const CONCURRENT_CONSUMERS = 3;
 
 const TYPES = `
-import type { ProjectSession } from '@pandamstyle/compiler';
-import { startOwnerBridge } from '@pandamstyle/compiler/agent';
+import type { ProjectSession, RevisionIdentity } from '@pandamstyle/compiler';
+import { createApplicationCheckCollector, startOwnerBridge } from '@pandamstyle/compiler/agent';
 import type { CheckOutput as OwnerCheckOutput, OwnerBridgeOptions } from '@pandamstyle/compiler/agent';
 import { AGENT_PROTOCOL_VERSION, createWorkspaceBinding, prepareAuditStep, readBoundedStdin } from '@pandamstyle/compiler/agent/client';
 import type { CandidateCreateOutput, CheckOutput, OperationInputs } from '@pandamstyle/compiler/agent/client';
@@ -407,6 +412,24 @@ export const readTransportInput: () => Promise<string | null> = readBoundedStdin
 export const invalidRead = () => readBoundedStdin('/fixture');
 // @ts-expect-error The owner entry does not expose the transport reader.
 export { readBoundedStdin as readFromOwner } from '@pandamstyle/compiler/agent';
+
+export async function collect(session: ProjectSession, revision: RevisionIdentity) {
+  const checks = createApplicationCheckCollector({ session,
+    checks: [{ id: 'types', kind: 'typecheck' }],
+    authorize: ({ check }) => check.id === 'types',
+    executor: {
+      observe: () => null,
+      run: ({ write }) => {
+        write('stderr', new Uint8Array([0xff]));
+        return { observation: null, report: {
+          status: 'unavailable', exitCode: null, verdict: null, limitations: ['missing tool']
+        } };
+      }
+    }
+  });
+  const result = await checks.collect({ checkId: 'types', revision });
+  return result.status === 'collected' ? result.assessment.measurement : result.reason;
+}
 `;
 
 const testOnLinux = process.platform === 'linux' ? test : test.skip;
