@@ -25,15 +25,20 @@ const MAX_REQUESTS = 32;
 const MAX_VALUE_LENGTH = 1024;
 const siteKinds = new Map([
   ['replace-with-value', 'declaration-value'],
+  ['use-pattern-parameter-domain', 'pattern-argument'],
   ['use-declared-variant-value', 'variant-value'],
   ['replace-condition', 'condition-key'],
   ['use-declared-condition', 'condition-key'],
   ['use-declared-variant', 'variant-key'],
   ['use-declared-token', 'token-path'],
+  ['use-token-of-category', 'token-path'],
   ['use-declared-slot', 'slot-name'],
   ['use-forwarded-binding', 'import-specifier'],
   ['remove-the-import', 'import-declaration'],
 ]);
+
+/** The kind of node that a fix edits, or undefined for a fix without edit. */
+export const siteKindOf = (fixKind) => siteKinds.get(fixKind);
 
 const nextSteps = {
   'source-changed': 'refresh-diagnostics',
@@ -62,11 +67,13 @@ function readAst(source) {
   });
   const byRange = new Map();
   const identifiers = new Map();
+  let quote = null;
   traverse(tree, {
     enter(path) {
       const { node } = path;
       const key = rangeKey(node);
       byRange.set(key, byRange.has(key) ? null : path);
+      if (quote == null && path.isStringLiteral()) quote = source[node.start];
       if (path.isIdentifier() || path.isJSXIdentifier()) {
         const offsets = identifiers.get(node.name) ?? [];
         offsets.push(node.start);
@@ -74,7 +81,8 @@ function readAst(source) {
       }
     },
   });
-  return { tree, byRange, identifiers };
+  // An edit that adds quotes writes them as the file does.
+  return { tree, byRange, identifiers, quote: quote ?? "'" };
 }
 
 function nameOf(node) {
@@ -98,6 +106,8 @@ function literalValue(node) {
   ) {
     return node.value;
   }
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0)
+    return node.quasis[0].value.cooked;
 }
 
 function literalText(value, quote) {
@@ -107,6 +117,25 @@ function literalText(value, quote) {
   }
   if (Object.is(value, -0)) return '-0';
   return String(value);
+}
+
+const quoteAt = (source, node, ast) =>
+  ['"', "'"].includes(source[node.start]) ? source[node.start] : ast.quote;
+
+// `as const` states nothing about the value that it follows.
+function propertyValue(path) {
+  const { parentPath } = path;
+  const annotation =
+    path.key === 'expression' && parentPath.isTSAsExpression()
+      ? parentPath.node.typeAnnotation
+      : null;
+  return objectProperty(
+    annotation?.type === 'TSTypeReference' &&
+      annotation.typeName.name === 'const'
+      ? parentPath
+      : path,
+    'value',
+  );
 }
 
 function objectProperty(path, field) {
@@ -153,7 +182,7 @@ function replacement(path, text, type, verify) {
   return { start: path.node.start, end: path.node.end, text, type, verify };
 }
 
-function literalEdit(path, value, source) {
+function literalEdit(path, value, source, ast) {
   const previous = literalValue(path.node);
   if (
     previous === undefined ||
@@ -167,7 +196,7 @@ function literalEdit(path, value, source) {
     return 'unsupported-site';
   }
   if (Object.is(previous, value)) return 'no-change';
-  const text = literalText(value, source[path.node.start]);
+  const text = literalText(value, quoteAt(source, path.node, ast));
   const type =
     value === null
       ? 'NullLiteral'
@@ -183,7 +212,7 @@ function literalEdit(path, value, source) {
   );
 }
 
-function keyEdit(path, value, source) {
+function keyEdit(path, value, source, ast) {
   if (!objectProperty(path, 'key') || typeof value !== 'string')
     return 'unsupported-site';
   if (nameOf(path.node) === value) return 'no-change';
@@ -197,18 +226,21 @@ function keyEdit(path, value, source) {
           nameOf(property.key) !== value),
     );
   if (!uniqueKey(path)) return 'ambiguous-key';
-  if (path.isStringLiteral())
+  // A name that is no identifier needs quotes that the key did not have.
+  if (
+    path.isStringLiteral() ||
+    (path.isIdentifier() && !isValidIdentifier(value, false))
+  )
     return replacement(
       path,
-      literalText(value, source[path.node.start]),
+      literalText(value, quoteAt(source, path.node, ast)),
       'StringLiteral',
       (key) =>
         objectProperty(key, 'key') &&
         nameOf(key.node) === value &&
         uniqueKey(key),
     );
-  if (!path.isIdentifier() || !isValidIdentifier(value, false))
-    return 'unsupported-site';
+  if (!path.isIdentifier()) return 'unsupported-site';
   return replacement(
     path,
     value,
@@ -221,22 +253,21 @@ function keyEdit(path, value, source) {
 }
 
 // Fix domains hold bare condition names. A block spells its name with a leading
-// underscore, while a condition map uses the name itself.
-function conditionEdit(path, name, source) {
+// underscore, while a condition map uses the name itself. The producer states
+// which one it read: the authored value cannot tell.
+function conditionEdit(path, name, source, ast, form) {
   if (
     typeof name !== 'string' ||
     !objectProperty(path, 'key') ||
-    !nameOf(path.node)?.startsWith('_')
+    form === 'map' ||
+    (form == null && !nameOf(path.node)?.startsWith('_'))
   )
-    return keyEdit(path, name, source);
-  const { value } = path.parent;
-  if (value.type === 'ObjectExpression')
-    return name.startsWith('_')
-      ? 'ambiguous-key'
-      : keyEdit(path, `_${name}`, source);
-  return literalValue(value) === undefined
+    return keyEdit(path, name, source, ast);
+  return form !== 'block' ||
+    name.startsWith('_') ||
+    !nameOf(path.node)?.startsWith('_')
     ? 'ambiguous-key'
-    : keyEdit(path, name, source);
+    : keyEdit(path, `_${name}`, source, ast);
 }
 
 function importEdit(path, value) {
@@ -295,14 +326,15 @@ function operation(request, node, source, ast) {
   const { value, site } = request;
   switch (site.kind) {
     case 'declaration-value':
+    case 'pattern-argument':
     case 'variant-value':
-      return objectProperty(node, 'value')
-        ? literalEdit(node, value, source)
+      return propertyValue(node)
+        ? literalEdit(node, value, source, ast)
         : 'unsupported-site';
     case 'condition-key':
-      return conditionEdit(node, value, source);
+      return conditionEdit(node, value, source, ast, site.form);
     case 'variant-key':
-      return keyEdit(node, value, source);
+      return keyEdit(node, value, source, ast);
     case 'token-path': {
       const binding = tokenBinding(node);
       if (
@@ -312,7 +344,7 @@ function operation(request, node, source, ast) {
         ast.byRange.get(rangeKey(site.helper)) !== binding
       )
         return 'unsupported-token-binding';
-      const edit = literalEdit(node, value, source);
+      const edit = literalEdit(node, value, source, ast);
       if (typeof edit === 'string') return edit;
       return {
         ...edit,
