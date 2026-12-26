@@ -190,6 +190,52 @@ function agentTransportFallback() {
   };
 }
 
+// The MCP SDK declares ranges, so an exact pin would leave its closure to the
+// date of an installation. The bundle holds the versions of yarn.lock, and the
+// modules that the adapter does not reach, an HTTP server among them, stay out.
+function agentMcpSdk() {
+  return {
+    name: 'pandamstyle-agent-mcp-sdk',
+    renderChunk: (code) => ({
+      // Only string and regular expression literals hold such characters.
+      code: code.replace(
+        /[^\0-\x7f]/g,
+        (unit) => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0'),
+      ),
+      map: null,
+    }),
+    generateBundle(_options, bundle) {
+      const packages = new Map();
+      for (const id of Object.values(bundle).flatMap((chunk) =>
+        Object.entries(chunk.modules)
+          .filter(([, { renderedLength }]) => renderedLength > 0)
+          .map(([module]) => module),
+      )) {
+        const [, directory] =
+          /^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(id) ?? [];
+        if (directory == null || packages.has(directory)) continue;
+        const { name, version, license } = JSON.parse(
+          fs.readFileSync(path.join(directory, 'package.json'), 'utf8'),
+        );
+        const file = fs
+          .readdirSync(directory)
+          .find((entry) => /^licen[cs]e(?:\.|$)/i.test(entry));
+        if (file == null) this.error(`${name} ships no licence text.`);
+        const text = fs.readFileSync(path.join(directory, file), 'utf8');
+        packages.set(
+          directory,
+          `${name} ${version} (${license})\n\n${text.trim()}\n`,
+        );
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: 'mcp-sdk.LICENSES.txt',
+        source: [...packages.values()].sort().join(`\n${'-'.repeat(72)}\n\n`),
+      });
+    },
+  };
+}
+
 function plugins({ inlineCompatData = false } = {}) {
   return [
     // The private test bundle inlines the compat data text, which is UTF-8.
@@ -246,6 +292,18 @@ export default [
       },
     ],
     plugins: [...plugins(), agentTransportFallback()],
+  },
+  {
+    input: { 'mcp-sdk': '../agent/bundle/mcp-sdk.js' },
+    external: /^node:/,
+    output: [{ dir: '../agent/lib', format: 'es' }],
+    plugins: [
+      agentMcpSdk(),
+      oneByteSource(),
+      nodeResolve({ preferBuiltins: true, exportConditions: ['node'] }),
+      commonjs(),
+      json({ preferConst: true }),
+    ],
   },
   {
     input: './src/api/config.js',

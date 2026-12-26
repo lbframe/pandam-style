@@ -353,6 +353,10 @@ identity. `node --test tools/agent/*.test.mjs` also packs and installs the
 packages outside the repository and compares the installed reference with the
 installed compiler.
 
+`node tools/pms/mcp-packed-call.mjs <pandamstyle-agent-mcp.js> <project>` lists
+the tools of an installed MCP server and calls one on the Node that runs the
+script. The package qualification runs it on each of its Node versions.
+
 ## Next Turbopack agent qualification
 
 The Next qualification includes separate agent rows for Turbopack

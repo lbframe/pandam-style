@@ -96,20 +96,32 @@ The
 [installation contract](https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md#machine-workflow-for-a-declared-vite-build)
 covers prerequisites, receipts, interruption and build verification.
 
-## MCP discovery
+## MCP server
 
-The repository's internal module `packages/agent/mcp/discovery.js` projects the
-local SDK's `protocol.operations` detail records into tool definitions. It
-preserves registry order, names and operation input schemas. The descriptions
-include grants, binding and revision requirements, preconditions and effects.
-Implemented operations that execute configuration are excluded, as are planned
-operations. The list is independent of the project and owner. An operation's
-presence does not imply a grant or an active session. The compiler checks
-capabilities and revisions on each call.
+`pandamstyle-agent-mcp` serves the implemented operations of the registry as MCP
+tools over stdio, its only transport. It opens no network listener. The
+[server reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#agent-mcp-server)
+defines its launch options, answers, logs and limits.
 
-The projection covers operation inputs and stays in the source tree until the
-MCP adapter is packaged. MCP argument framing, owner attachment, transport
-versioning and shared call conformance depend on the
-[SDK and CLI delivery](https://github.com/lbframe/pandam-style/issues/17). The
-compiler validates custom formats and measures string lengths in JSON UTF-8
-bytes.
+```json
+{
+  "mcpServers": {
+    "pandamstyle": {
+      "command": "npx",
+      "args": ["--no-install", "pandamstyle-agent-mcp", "--project", "."]
+    }
+  }
+}
+```
+
+The launch options fix the project, the owner mode and the grants. No request
+changes them. The default is `--owner attach` with the `consult` grant, which
+needs a live owner for the operations bound to a session. The tool list holds
+only the operations that these options can serve. Each tool answers with the
+envelope that the CLI prints for the same request.
+
+`lib/mcp-sdk.js` bundles `@modelcontextprotocol/sdk` 1.32.2 and the packages it
+loads, at the versions of this repository's `yarn.lock`. Their licences are in
+`lib/mcp-sdk.LICENSES.txt`. An installation resolves no MCP package, so
+`npm audit` does not report on them and a fix needs a new release of this
+package.

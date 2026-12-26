@@ -69,6 +69,63 @@ for a written `limit-exceeded` envelope. Its `failure.reason` and
 `failure.retry` describe the limit and retry conditions. See the
 [exit status table](../architecture/ag-02.5-sdk-cli.md#54-exit-status).
 
+## Agent MCP server
+
+`pandamstyle-agent-mcp` in `@pandamstyle/agent` serves the Model Context Protocol
+on stdin and stdout. stdio is its only transport: it has no HTTP endpoint and no
+network listener. It negotiates protocol versions 2024-10-07 to 2025-11-25
+through the bundled `@modelcontextprotocol/sdk` 1.32.2.
+
+**Launch options.** They are the CLI options that do not belong to one request:
+`--project`, `--owner`, `--grant`, `--session-input`, `--rev session`,
+`--check`, `--deadline-ms`, `--view` and `--max-response-bytes`. The
+[CLI contract](../architecture/ag-02.5-sdk-cli.md#52-options) defines their
+values. They hold for the life of the server, and no tool argument, `_meta` key
+or MCP request changes them.
+
+- `--owner` is `attach` (the default), `standalone` or `none`. It applies to the
+  operations bound to a session. Every other operation runs locally.
+- The server always holds `consult`. `--grant` adds `mutate-sources` in any mode,
+  `materialize-audit` with `attach` or `standalone`, and `simulate` or
+  `extend-design-system` with `attach`. With `attach`, the owner also applies the
+  grants of its own host.
+- `--owner standalone` needs `--session-input` with the configuration to load.
+  Each call opens a session, answers and closes it, one call at a time. A
+  revision from one call is unknown to the next, so use `--rev session`: it
+  replaces the `rev` of every call.
+- A refused launch exits with status 20 and reads no message.
+
+**Tools.** Names, descriptions, input schemas and effects come from
+`protocol.operations`. The list holds the implemented operations that the launch
+grants and the owner mode allow. With `none`, it holds no operation bound to a
+session. With `standalone`, it leaves out the operations that need a validated
+revision, except the audit steps when the launch has `--check`. It never holds
+`session.open`, whose input names a configuration. A call to an operation outside
+the list gets the refusal of an SDK without an owner: `planned`, `missing-grant`,
+`unknown-operation` or `owner-absent`. The server contacts no owner for it.
+
+**Calls.** `arguments` is the operation input. `_meta` accepts the frame fields
+`pandamstyle/requestId`, `pandamstyle/view` and `pandamstyle/maxResponseBytes`;
+every other key is ignored. The result holds one text item, the envelope line of
+the CLI, and `isError` is true unless its outcome is `success`. A request that is
+not a valid MCP message, such as `arguments` that is not an object, gets a
+JSON-RPC error.
+
+**End of a request.** Each call has its own connection or process, released
+before its answer. `notifications/cancelled` closes the connection at once and
+sends no answer. An operation that did not start does not run. One that started
+can complete, as with the CLI: read the state again. A standalone process gets
+five seconds to close its session, then it is killed. The end of input, a closed
+output, `SIGINT` and `SIGTERM` do the same for every call and stop the server
+with status 0. Status 26 reports that the server could not load or failed.
+
+**Output.** stdout carries MCP messages only. stderr carries the closed records of
+the [CLI](../architecture/ag-02.5-sdk-cli.md#53-output) under the log name
+`pandamstyle-agent-mcp`, at most 64 and a final `log-truncated`. Two events are
+its own: `launch-refused` and `message-rejected`. An operation input over 65,536
+bytes is refused as `request-too-large`. A message over 524,288 bytes ends the
+connection.
+
 ## Host option types
 
 Vite and Rsbuild host options require a `definition` object or path and a

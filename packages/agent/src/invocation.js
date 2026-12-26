@@ -49,12 +49,11 @@ export const FRAME_SOURCES = Object.freeze({
   maxResponseBytes: 'max-response-bytes',
 });
 
-const optionFailure = (reason, option) => ({
-  failure: invalidTransportRequest(reason, [
-    'argv',
-    ...(option == null ? [] : [option]),
-  ]),
+const refusal = (reason, path) => ({
+  failure: invalidTransportRequest(reason, path),
 });
+const optionFailure = (reason, option) =>
+  refusal(reason, ['argv', ...(option == null ? [] : [option])]);
 
 function readJson(text) {
   try {
@@ -195,13 +194,14 @@ export function parseInvocation(args) {
   };
 }
 
-export async function readInput(text) {
+/** The JSON input. `path` names the transport field that holds it. */
+export async function readInput(text, path = ['argv', 'input']) {
   if (text == null) return { value: {} };
   if (text === '-') {
     text = await readBoundedStdin();
-    if (text === null) return optionFailure('request-too-large', 'input');
+    if (text === null) return refusal('request-too-large', path);
   }
   if (Buffer.byteLength(text) > MAX_REQUEST_BYTES)
-    return optionFailure('request-too-large', 'input');
+    return refusal('request-too-large', path);
   return { value: readJson(text) };
 }
