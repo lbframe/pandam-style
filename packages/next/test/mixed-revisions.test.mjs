@@ -107,15 +107,26 @@ test(
     assert.ok(first.generationId > 0);
 
     // The server is told of the page after the client has compiled it.
+    // Waits until the watcher of the owner has reported the page.
     const save = async (token) => {
+      const { revision } = await owner.project.current();
       fs.writeFileSync(item.file('semantic/page.js'), source(token));
-      await delay(300);
+      for (const end = Date.now() + 8000; ; await delay(5)) {
+        await owner.watcher.flush();
+        const now = (await owner.project.current()).revision;
+        if (now.revisionId > revision.revisionId) return;
+        assert.ok(Date.now() < end, 'the watcher did not report the page');
+      }
     };
+    // The clock of the owner is held: only `tick` moves it.
     await save('accent');
+    const { timers } = t.mock;
+    timers.enable({ apis: ['setTimeout'] });
     await client.compile();
-    await delay(100);
+    timers.tick(100);
     server.hooks.invalid.call();
-    await delay(1300);
+    timers.tick(1300);
+    timers.reset();
     assert.equal((await status()).hostFailure, null);
     await server.compile();
     const second = await status();
@@ -124,8 +135,10 @@ test(
 
     // The server misses the page.
     await save('ink');
+    timers.enable({ apis: ['setTimeout'] });
     await client.compile();
-    await delay(1300);
+    timers.tick(1300);
+    timers.reset();
     const refused = await status();
     assert.deepEqual(refused.hostFailure, {
       code: 'PMS_WATCHER_UNAVAILABLE',

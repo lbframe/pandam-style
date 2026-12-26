@@ -1393,6 +1393,23 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
       }
       throw new Error(`no ${reason}: ${JSON.stringify(result)}`);
     };
+    // A compilation that began after event number `from` and ended refused.
+    const refusedCompilation = (from, accept) =>
+      host.until(() => {
+        const events = host.events().slice(from);
+        return events.some(
+          (done, index) =>
+            done.type === 'compilation-done' &&
+            done.errors &&
+            accept(done) &&
+            events
+              .slice(0, index)
+              .some(
+                ({ type, compiler }) =>
+                  type === 'compilation-start' && compiler === done.compiler,
+              ),
+        );
+      });
     let served = await until(null);
     expect(served.generationId).toBeGreaterThan(0);
     const refusal = async (cause, reason, causeCode) => {
@@ -1421,8 +1438,9 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
       null,
     );
     // A saved page does not take the definition.
+    const before = host.events().length;
     writeClient(client('grid'));
-    await delay(1500);
+    await refusedCompilation(before, () => true);
     expect((await status()).result.hostFailure?.reason).toBe('refresh-failed');
     await repaired(() => project.write('definition.mjs', definitionText));
 
@@ -1453,12 +1471,12 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
     );
     await repaired(() => writeClient(client('grid')));
 
-    // The service refuses the path of the link, and the page with it.
+    // The service refuses the path of the link. It comes alone: the watcher can
+    // report a page saved with it in another transaction, which is served.
     const outside = path.join(project.tmp, 'outside.js');
     fs.writeFileSync(outside, 'export const outside = 1;\n');
     await refusal(
       () => {
-        writeClient(client('grid'));
         fs.symlinkSync(outside, path.join(project.root, 'app/link.js'));
       },
       'refresh-failed',
@@ -1474,30 +1492,43 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
       "import './absent.js';",
       "const name = 'a'; import('./' + name);",
     ]) {
+      const from = host.events().length;
       writeClient(client('grid', statement));
-      let current;
+      let checked;
       for (let tries = 0; tries < 800; tries += 1) {
-        current = await status();
-        if (current.result.validity === 'invalid') break;
+        const current = await status();
+        if (current.result.validity === 'invalid') {
+          const rev = current.identities.revision;
+          checked = await dispatch('check', { rev });
+          // A late watcher event can supersede the revision of the status.
+          if (checked.outcome !== 'stale-revision') break;
+        }
         await delay(25);
       }
-      const checked = await dispatch('check', {
-        rev: current.identities.revision,
-      });
-      expect(checked.result.document.diagnostics).toMatchObject([
+      expect(checked?.result?.document.diagnostics).toMatchObject([
         { source: { file: 'app/client.jsx', line: 4 } },
       ]);
-      await delay(500);
+      // The host has told what it makes of the invalid revision.
+      const { publishedRevision } = (await status()).result;
+      await refusedCompilation(
+        from,
+        ({ revision }) => revision.revisionId > publishedRevision.revisionId,
+      );
       const after = (await status()).result;
       expect(after.hostFailure).toBeNull();
       expect(after.generationId).toBe(served.generationId);
       writeClient(client('block', `// ${statement}`));
-      const published = await host.wait(
+      const isNewer = ({ receipt }) =>
+        receipt.generationId > after.generationId;
+      await host.wait('committed', isNewer);
+      const { result } = await status();
+      served = result;
+      // The status can already have a later commit of the same page.
+      await host.wait(
         'committed',
-        ({ receipt }) => receipt.generationId > after.generationId,
+        (event) =>
+          isNewer(event) && event.receipt.generationId === result.generationId,
       );
-      served = (await status()).result;
-      expect(served.generationId).toBe(published.receipt.generationId);
     }
   });
 
