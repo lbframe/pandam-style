@@ -11,6 +11,7 @@ import {
   classifyError,
 } from '../../protocol/envelope.js';
 import { Codes } from '../../protocol/diagnostics.js';
+import { DENIAL_REASONS } from '../capabilities.js';
 import { classifyCandidate } from './candidate.js';
 import {
   agentPage,
@@ -150,7 +151,10 @@ const promotionOutcomes = {
   'unknown-candidate': ['invalid-input', 'retry-later'],
 };
 
-function conclusionOf({ status, outcome, reason, next, promotion, ...result }) {
+function conclusionOf(
+  { status, outcome, reason, next, promotion, ...result },
+  canApply,
+) {
   if (status === 'refused')
     return {
       classified: refusal(outcome, reason),
@@ -165,7 +169,15 @@ function conclusionOf({ status, outcome, reason, next, promotion, ...result }) {
       classified: accepted
         ? undefined
         : refusal('constraint-violation', 'candidate-invalid'),
-      next: [{ step: accepted ? 'edit-source' : 'inspect-diagnostic' }],
+      next: [
+        {
+          step: !accepted
+            ? 'inspect-diagnostic'
+            : canApply
+              ? 'apply-proposal'
+              : 'edit-source',
+        },
+      ],
       proposalId: promotion.candidateId,
     };
   }
@@ -194,7 +206,11 @@ export async function repairSimulate(ctx) {
   );
   if (response.refused != null) return response.refused;
   const { identities, result, target } = response;
-  const { classified, next, proposalId } = conclusionOf(result);
+  const { classified, next, proposalId } = conclusionOf(
+    result,
+    ctx.binding.candidateScope.sources.available &&
+      ctx.grants.includes('mutate-sources'),
+  );
   return {
     identities,
     classified,
@@ -211,6 +227,124 @@ export async function repairSimulate(ctx) {
       notEstablished: NOT_ESTABLISHED,
       unreleasedCandidate: result.unreleasedCandidate ?? null,
       next,
+    },
+  };
+}
+
+// reason -> [outcome, step]. A reason that is not here is a fault.
+const applyRefusals = {
+  'unknown-candidate': ['invalid-input', 'propose-again'],
+  'base-diverged': ['stale-revision', 'refresh-diagnostics'],
+  'compiler-identity-mismatch': ['stale-revision', 'propose-again'],
+  'candidate-incomplete': ['constraint-violation', 'propose-again'],
+  'candidate-invalid': ['constraint-violation', 'propose-again'],
+  'candidate-mismatch': ['constraint-violation', 'propose-again'],
+  'unsupported-source-edit': ['constraint-violation', 'edit-source'],
+  'outside-source-roots': ['constraint-violation', 'edit-source'],
+  'out-of-scope': ['constraint-violation', 'widen-scope'],
+  'recovery-required': ['constraint-violation', 'review-files'],
+  'journal-invalid': ['constraint-violation', 'remove-source-journal'],
+  'writer-busy': ['limit-exceeded', 'retry-later'],
+  'source-store-timeout': ['limit-exceeded', 'review-files'],
+  'source-store-failed': ['internal-error', 'review-files'],
+  'host-unavailable': ['internal-error', 'retry-later'],
+  'source-apply-unavailable': ['unsupported-capability', 'edit-source'],
+};
+const applySteps = {
+  'denied-access': 'request-mutate-sources-grant',
+  'stale-revision': 'refresh-diagnostics',
+  cancelled: 'retry-later',
+};
+const applyCodes = { ...refusalCodes, 'internal-error': AgentCodes.INTERNAL };
+
+const applyFailure = (outcome, reason) =>
+  classifyError(
+    new AgentError({
+      outcome,
+      code: applyCodes[outcome],
+      reason,
+      stage: 'execution',
+      capability: outcome === 'denied-access' ? 'grant:mutate-sources' : null,
+    }),
+  );
+
+function applyRefusal(error) {
+  const { reason } = error;
+  if (Object.hasOwn(applyRefusals, reason ?? '')) {
+    const [outcome, step] = applyRefusals[reason];
+    return { classified: applyFailure(outcome, reason), step };
+  }
+  // An error of the owner about the revision has its own classification, and
+  // any other one becomes an internal error without its text.
+  const classified = DENIAL_REASONS.includes(reason)
+    ? applyFailure('denied-access', reason)
+    : classifyError(error);
+  return {
+    classified,
+    step: applySteps[classified.outcome] ?? 'inspect-diagnostic',
+  };
+}
+
+function applied({ state, outcome }) {
+  if (state === 'not-applied')
+    return ['constraint-violation', 'conflict', 'refresh-diagnostics'];
+  if (state === 'interrupted')
+    return ['constraint-violation', 'interrupted', 'review-files'];
+  if (outcome.ok === false)
+    return ['constraint-violation', 'revision-invalid', 'inspect-diagnostic'];
+  if (outcome.publication === 'published')
+    return [null, null, 'check-revision'];
+  return outcome.publication === 'not-published'
+    ? ['constraint-violation', 'not-published', 'inspect-host']
+    : ['constraint-violation', 'publication-not-observed', 'check-revision'];
+}
+
+/**
+ * `repair.apply`: writes the checked bytes of a retained simulation, once, and
+ * reports what the development host made of them. Every answer after the
+ * capability check has a state of the sources and a next step.
+ */
+export async function repairApply(ctx) {
+  const { sources } = ctx.binding.candidateScope;
+  const { proposalId } = ctx.input;
+  let report;
+  try {
+    if (!sources.available)
+      report = { error: { reason: 'source-apply-unavailable' } };
+    else
+      report = await sources.run(ctx.input, {
+        beforeStart: ctx.beforeStart,
+        capability: ctx.capability,
+      });
+    if (report.previous != null)
+      report = { error: { reason: 'recovery-required' }, ...report };
+  } catch (error) {
+    report = { error };
+  }
+  const { identities } = await ctx.hooks.candidateFinish(() => null);
+  const refused = report.error == null ? null : applyRefusal(report.error);
+  const [outcome, reason, step] =
+    refused == null ? applied(report) : [null, null, refused.step];
+  const { revision, ok, publication, generationId } = report.outcome ?? {};
+  return {
+    identities,
+    classified:
+      refused?.classified ??
+      (outcome == null ? undefined : applyFailure(outcome, reason)),
+    result: {
+      proposalId,
+      state:
+        report.state ??
+        (report.error.began === true ? 'interrupted' : 'not-applied'),
+      files: report.files ?? [],
+      revision: revision ?? null,
+      verdict: ok == null ? null : { ok },
+      publication: {
+        status: publication ?? 'not-published',
+        generationId: generationId ?? null,
+      },
+      previous: report.previous ?? null,
+      next: [{ step }],
     },
   };
 }

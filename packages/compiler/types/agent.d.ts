@@ -232,15 +232,52 @@ export interface OwnerBridgeOptions {
     readonly resultBytes?: number;
     readonly idleMs?: number;
   };
+  /**
+   * The development host's step for `repair.apply`, which needs the
+   * `mutate-sources` grant. The host calls `write` once in its own queue, then
+   * takes the new revision of `files`, validates it and publishes it. `holds`
+   * says whether the current revision has the bytes that are on disk, so the
+   * host can skip the watcher event of that write. Without this step the owner
+   * writes no source.
+   */
+  readonly applySources?: (
+    write: () => Promise<AppliedSources>,
+  ) => Promise<AppliedSourcesOutcome | null>;
   /** Absolute host watch roots to keep separate from the runtime directory. */
   readonly watchRoots?: readonly string[];
 }
+
+export interface AppliedSources {
+  /** Project-relative. Empty when nothing was written. */
+  readonly files: readonly string[];
+  holds(file: string): Promise<boolean>;
+}
+
+export interface AppliedSourcesOutcome {
+  readonly revision: RevisionIdentity | null;
+  readonly ok: boolean | null;
+  readonly publication: 'published' | 'not-published' | 'not-observed';
+  readonly generationId: number | null;
+}
+
+/** What the last source transaction of an earlier owner left. */
+export type SourceRecovery =
+  | {
+      readonly state: 'applied' | 'not-applied' | 'interrupted';
+      readonly files: readonly {
+        readonly path: string;
+        readonly state: 'written' | 'not-written' | 'changed' | 'missing';
+      }[];
+    }
+  | { readonly reason: string };
 
 export type OwnerBridgeResult =
   | {
       readonly started: true;
       readonly name: string;
       readonly sessionId: string;
+      /** Null unless a transaction was cut. The host reports it once. */
+      readonly sourceRecovery: SourceRecovery | null;
       /** Stop the bridge before closing its ProjectSession. */
       close(): Promise<void>;
     }

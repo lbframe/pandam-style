@@ -57,6 +57,10 @@ function read(file) {
   return fs.readFileSync(fullPath(file), 'utf8');
 }
 
+function identifySource(file) {
+  return String(fs.statSync(fullPath(file), { bigint: true }).ino);
+}
+
 function write(file, content) {
   fs.writeFileSync(fullPath(file), content);
 }
@@ -67,6 +71,7 @@ function host(overrides) {
     scope: SCOPE,
     writerCoverage: 'host-exclusive',
     readDigest,
+    identifySource,
     replaceSource,
     ...overrides,
   });
@@ -121,8 +126,8 @@ test('records an ordered receipt and replays it without reads or writes', async 
     completed: [A, B],
   });
   expect(replaceSource.mock.calls).toEqual([
-    [A, AFTER],
-    [B, AFTER],
+    [A, AFTER, hash(BEFORE)],
+    [B, AFTER, hash(BEFORE)],
   ]);
   expect(read(A)).toBe(AFTER);
   expect(read(B)).toBe(AFTER);
@@ -175,7 +180,13 @@ test.each([undefined, 'unknown', 'external-writers'])(
 );
 
 test('rejects a raw write callback and a copied adapter', () => {
-  const raw = { file: journalFile, scope: SCOPE, readDigest, replaceSource };
+  const raw = {
+    file: journalFile,
+    scope: SCOPE,
+    readDigest,
+    identifySource,
+    replaceSource,
+  };
   for (const adapter of [raw, { ...host() }]) {
     expect(() => createSourceJournal(adapter)).toThrow(
       'unqualified source write adapter',
@@ -244,8 +255,9 @@ test('an editor holding the lease keeps apply out until its edit is visible to p
 test('the journal excludes an editor after preflight and during a source write', async () => {
   const edit = jest.fn(() => write(B, USER));
   replaceSource.mockImplementationOnce(async (file, content) => {
-    // Both digests have been checked and the first intent is on disk.
-    expect(readDigest.mock.calls).toEqual([[A], [B]]);
+    // Both digests have been checked, the first one again just before its
+    // write, and the first intent is on disk.
+    expect(readDigest.mock.calls).toEqual([[A], [B], [A]]);
     expect(JSON.parse(fs.readFileSync(journalFile, 'utf8'))).toMatchObject({
       phase: 'writing',
       completed: 0,
@@ -374,7 +386,7 @@ test.each([
       throw new Error('injected interruption at source replacement');
     });
     await expect(open().run(REQUEST)).rejects.toThrow(
-      'injected interruption at source replacement',
+      'the source transaction store failed',
     );
     expect(await open().recover()).toMatchObject({
       status: 'interrupted',
@@ -395,7 +407,7 @@ test('a failed recovery replacement is retryable without writing any source', as
     throw new Error('injected interruption at source replacement');
   });
   await expect(open().run(REQUEST)).rejects.toThrow(
-    'injected interruption at source replacement',
+    'the source transaction store failed',
   );
   write(A, USER);
   failRename(1);
@@ -435,6 +447,7 @@ test.each([
           return createHash('sha256')
             .update(readFileSync(join(sources, path))).digest('hex');
         },
+        identifySource: (path) => path,
         replaceSource(path, content) {
           writeFileSync(join(sources, path), content);
           if (path === last) process.exit(86);
@@ -639,6 +652,7 @@ test('recovers interrupted source edits separately from the checked candidate an
   );
   const store = {
     readDigest: (file) => hash(fs.readFileSync(fixture.src(file))),
+    identifySource: (file) => file,
     replaceSource: writeSource,
   };
   const journal = () => open(store);
@@ -665,7 +679,7 @@ test('recovers interrupted source edits separately from the checked candidate an
       throw new Error('injected interruption after the source write');
     });
     await expect(journal().run(request)).rejects.toThrow(
-      'injected interruption after the source write',
+      'the source transaction store failed',
     );
     expect(readPage()).toBe(interrupted);
     await first.close();
@@ -753,4 +767,117 @@ test('recovers interrupted source edits separately from the checked candidate an
     await first.close();
     fs.rmSync(fixture.project, { recursive: true, force: true });
   }
+});
+
+test('refuses two paths that reach one file before the first intent', async () => {
+  fs.unlinkSync(fullPath(B));
+  fs.linkSync(fullPath(A), fullPath(B));
+  await expect(open().run(REQUEST)).rejects.toMatchObject({
+    reason: 'unsupported-source-edit',
+    paths: [A, B],
+  });
+  // A store that cannot replace a path says so with null.
+  await expect(
+    open({ identifySource: (file) => (file === A ? null : file) }).run(REQUEST),
+  ).rejects.toMatchObject({ reason: 'unsupported-source-edit', paths: [A] });
+  expect(replaceSource).not.toHaveBeenCalled();
+  expect(fs.existsSync(journalFile)).toBe(false);
+  expect(read(A)).toBe(BEFORE);
+});
+
+test('looks at each source again just before its write', async () => {
+  // A program that takes no lease saves B while A is written.
+  replaceSource.mockImplementationOnce((file, content) => {
+    write(file, content);
+    write(B, USER);
+  });
+  const result = await open().run(REQUEST);
+  expect(result).toMatchObject({
+    status: 'conflict',
+    completed: [A],
+    conflictPath: B,
+  });
+  expect(replaceSource).toHaveBeenCalledTimes(1);
+  expect(read(B)).toBe(USER);
+  expect(await open().run(REQUEST)).toEqual(result);
+  expect(replaceSource).toHaveBeenCalledTimes(1);
+});
+
+test('records a conflict when the store left other content in place', async () => {
+  replaceSource.mockImplementationOnce(write);
+  replaceSource.mockImplementationOnce(() => 'conflict');
+  expect(await open().run(REQUEST)).toMatchObject({
+    status: 'conflict',
+    completed: [A],
+    conflictPath: B,
+  });
+});
+
+test('no error carries the text of a source, a journal or the host', async () => {
+  const text = 'const privateColor = "#0badf00d"';
+  const errors = [];
+  const keep = (error) => errors.push(error);
+  fs.writeFileSync(journalFile, text);
+  await open().recover().catch(keep);
+  await open().run(REQUEST).catch(keep);
+  fs.unlinkSync(journalFile);
+  const failing = () => {
+    throw Object.assign(new Error(text), { source: text });
+  };
+  await open({ readDigest: failing }).run(REQUEST).catch(keep);
+  await open({ identifySource: failing }).run(REQUEST).catch(keep);
+  await open({ replaceSource: failing }).run(REQUEST).catch(keep);
+  await open({ restoreSource: failing }).recover().catch(keep);
+  expect(errors.map(({ reason }) => reason)).toEqual([
+    'journal-invalid',
+    'journal-invalid',
+    'source-store-failed',
+    'source-store-failed',
+    'source-store-failed',
+    'source-store-failed',
+  ]);
+  for (const error of errors) {
+    const seen = `${error.stack}${JSON.stringify(error)}${String(error.cause)}`;
+    expect(seen).not.toContain('0badf00d');
+    expect(seen).not.toContain('privateColor');
+  }
+  expect(fs.readFileSync(journalFile, 'utf8')).not.toContain('0badf00d');
+});
+
+test('a callback that never settles gives the lease back, and nothing else is written', async () => {
+  let release;
+  const stuck = new Promise((resolve) => {
+    release = resolve;
+  });
+  const adapter = host({ replaceSource: () => stuck, deadlineMs: 50 });
+  await expect(createSourceJournal(adapter).run(REQUEST)).rejects.toMatchObject(
+    {
+      reason: 'source-store-timeout',
+      paths: [A],
+      began: true,
+    },
+  );
+  // The lease is free for another writer.
+  await host().withExclusiveWrite(() => undefined);
+  // This adapter still has a write that can land, so it does not go on.
+  await expect(createSourceJournal(adapter).recover()).rejects.toMatchObject({
+    reason: 'source-store-timeout',
+  });
+  release();
+  await stuck;
+  await new Promise(setImmediate);
+  expect(await createSourceJournal(adapter).recover()).toMatchObject({
+    status: 'interrupted',
+    inFlight: { path: A, observed: 'before' },
+  });
+  expect(read(A)).toBe(BEFORE);
+});
+
+test('a busy store says why', async () => {
+  await host().withExclusiveWrite(() =>
+    expect(open().recover()).rejects.toMatchObject({
+      reason: 'writer-busy',
+      code: 'EADDRINUSE',
+    }),
+  );
 });

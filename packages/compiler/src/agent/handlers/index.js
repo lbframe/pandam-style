@@ -28,7 +28,7 @@ import {
 } from './lists.js';
 import { protocolOperations } from './operations.js';
 import { recordsRead } from './records.js';
-import { repairPropose, repairSimulate } from './repair.js';
+import { repairApply, repairPropose, repairSimulate } from './repair.js';
 import { sessionAttach } from './session-attach.js';
 import { sessionOpen } from './session-open.js';
 import { sessionStatus } from './status.js';
@@ -52,6 +52,7 @@ export const HANDLERS = Object.freeze({
   'candidate.discard': candidateOperation('discard'),
   'repair.propose': repairPropose,
   'repair.simulate': repairSimulate,
+  'repair.apply': repairApply,
   'css.capabilities': cssCapabilities,
   describe,
   query,

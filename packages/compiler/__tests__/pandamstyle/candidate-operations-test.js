@@ -563,6 +563,7 @@ describe('private checked repair apply', () => {
       scope: sha256(project.fixture.project),
       writerCoverage: 'host-exclusive',
       readDigest,
+      identifySource: (file) => file,
       replaceSource,
     });
 
@@ -712,7 +713,11 @@ describe('private checked repair apply', () => {
       expect(await competingWrite).toMatchObject({ code: 'EADDRINUSE' });
       expect(blockedWriter).not.toHaveBeenCalled();
       expect(replaceSource).toHaveBeenCalledTimes(1);
-      expect(replaceSource).toHaveBeenCalledWith(page, repaired);
+      expect(replaceSource).toHaveBeenCalledWith(
+        page,
+        repaired,
+        expect.stringMatching(/^[a-f0-9]{64}$/),
+      );
       expect(read(page)).toBe(repaired);
       const recorded = JSON.parse(fs.readFileSync(journal, 'utf8'));
       expect(recorded).toMatchObject({
@@ -912,7 +917,10 @@ describe('private checked repair apply', () => {
           fs.writeFileSync(project.fixture.src(file), bytes);
         throw new Error('injected interruption');
       });
-      await expect(apply()).rejects.toThrow('injected interruption');
+      await expect(apply()).rejects.toMatchObject({
+        reason: 'source-store-failed',
+        paths: [page],
+      });
       expect(JSON.parse(fs.readFileSync(journal, 'utf8'))).toMatchObject({
         phase: 'writing',
         completed: 0,

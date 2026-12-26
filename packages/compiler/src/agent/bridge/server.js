@@ -100,7 +100,7 @@ function reportFailures(failures) {
     throw new AggregateError(failures, 'Owner bridge cleanup failed.');
 }
 
-function checkOptions({ session, host, grants, watchRoots }) {
+function checkOptions({ session, host, grants, watchRoots, applySources }) {
   if (session == null || typeof session !== 'object')
     throw new TypeError('startOwnerBridge() requires a ProjectSession.');
   if (!HOSTS.includes(host))
@@ -120,6 +120,8 @@ function checkOptions({ session, host, grants, watchRoots }) {
     )
   )
     throw new TypeError('startOwnerBridge() watchRoots are absolute paths.');
+  if (applySources !== undefined && typeof applySources !== 'function')
+    throw new TypeError('startOwnerBridge() applySources is a function.');
 }
 
 /**
@@ -152,10 +154,11 @@ async function start(
     runtimeDir = null,
     registry = REGISTRY,
     candidateLimits,
+    applySources,
   } = {},
   registration,
 ) {
-  checkOptions({ session, host, grants, watchRoots });
+  checkOptions({ session, host, grants, watchRoots, applySources });
   if (!anchoringAvailable())
     return { started: false, reason: 'anchoring-unavailable' };
 
@@ -164,6 +167,7 @@ async function start(
     initialize: false,
     registry,
     candidateLimits,
+    applySources,
   });
   const status = await binding.dispatch(
     { protocolVersion: 1, operation: 'session.status', input: {} },
@@ -497,6 +501,7 @@ async function start(
   let closePromise = null;
   return Object.freeze({
     started: true,
+    sourceRecovery: binding.sourceRecovery,
     name,
     sessionId,
     close() {

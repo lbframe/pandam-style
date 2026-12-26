@@ -4944,7 +4944,7 @@ export type RepairSimulateOutput = {
   }>;
 };
 
-/** `repair.apply` (planned, AG-07.3 #25). */
+/** `repair.apply` (implemented, AG-07.3 #25). */
 export type RepairApplyInput = {
   readonly rev: {
     readonly projectId: string;
@@ -4952,19 +4952,37 @@ export type RepairApplyInput = {
     readonly revisionId: number;
   };
   readonly proposalId: string;
-  readonly proposalDigest: string;
-  readonly scope: readonly string[];
+  readonly scope?: readonly string[];
 };
 export type RepairApplyOutput = {
+  readonly proposalId: string;
+  readonly state: 'applied' | 'not-applied' | 'interrupted';
+  readonly files: ReadonlyArray<{
+    readonly path: string;
+    readonly state: 'written' | 'not-written' | 'changed' | 'missing';
+  }>;
   readonly revision: {
     readonly projectId: string;
     readonly sessionId: string;
     readonly revisionId: number;
+  } | null;
+  readonly verdict: {
+    readonly ok: boolean;
+  } | null;
+  readonly publication: {
+    readonly status: 'published' | 'not-published' | 'not-observed';
+    readonly generationId: number | null;
   };
-  readonly receipt: {
-    readonly written: readonly string[];
-    readonly digest: string;
-  };
+  readonly previous: {
+    readonly state: 'applied' | 'not-applied' | 'interrupted';
+    readonly files: ReadonlyArray<{
+      readonly path: string;
+      readonly state: 'written' | 'not-written' | 'changed' | 'missing';
+    }>;
+  } | null;
+  readonly next: ReadonlyArray<{
+    readonly step: string;
+  }>;
 };
 
 /** `extend.request` (implemented, AG-08.1 #26). */
@@ -6509,6 +6527,7 @@ export interface OperationResults {
   readonly 'css.capabilities': CssCapabilitiesOutput;
   readonly 'repair.propose': RepairProposeOutput;
   readonly 'repair.simulate': RepairSimulateOutput;
+  readonly 'repair.apply': RepairApplyOutput;
   readonly 'extend.request': ExtendRequestOutput;
   readonly 'extend.propose': ExtendProposeOutput;
   readonly 'session.open': SessionOpenOutput;
