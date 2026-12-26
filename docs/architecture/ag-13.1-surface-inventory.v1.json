@@ -7,13 +7,14 @@
     "retain": "Kept; `workflow` names the agent workflow and `evidence` the proof (class `agent`), or the class records an upstream-owned transitive dependency, a legal notice or a contributor-only surface.",
     "remove": "Deleted by `owner` (an AG/CE issue number); `replacement` states why none is needed or what exists.",
     "replace": "A machine replacement is delivered first by `owner`, then the surface is deleted by `removalOwner` in the documented breaking release.",
-    "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
+    "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided.",
+    "closed": "Optional on `remove` and `replace` entries: the issue that finished the work, and the evidence."
   },
   "counts": {
-    "total": 135,
-    "retain": 94,
+    "total": 137,
+    "retain": 96,
     "retainByClass": {
-      "agent": 82,
+      "agent": 84,
       "upstream-transitive": 5,
       "legal": 2,
       "contributor": 5
@@ -721,7 +722,7 @@
       "id": "PKG-next-src",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/next` 14 `src/*` modules (supervisor, coordinator, state, transport-*, loaders, source-map, react-compiler-contract, turbopack-config, adapter, cli)",
+      "surface": "`@pandamstyle/next` `src/*` modules (supervisor, coordinator, state, transport-*, loaders, source-map, react-compiler-contract, turbopack-config, adapter, cli, host-error)",
       "location": "packages/next/package.json:27-33",
       "function": "Webpack and Turbopack host transport.",
       "workflow": "installation and composition on Next hosts",
@@ -1326,7 +1327,11 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "The agent envelope (#8, PR #135) converts these only at the agent boundary; AG-01.1 defers the raw SDK conversion (\"Converting the SDK itself is AG-13.1 or AG-06.1 scope\", ag-01.1-operation-registry.md:1406-1408).",
-      "replacement": "AG-13.2 (#32) owns it: deliverable 2 deletes \"prose/stack-only expected error interfaces\" and its acceptance criterion requires \"Expected errors remain fully machine-readable, including bootstrap/configuration failures\". Done when every listed site throws a `PmsError` with a code, rule, context and `diagnostics`, and a class test enumerates every `throw new TypeError` in `packages/compiler/src/api/` and fails on a new uncoded one."
+      "replacement": "AG-13.2 (#32) owns it: deliverable 2 deletes \"prose/stack-only expected error interfaces\" and its acceptance criterion requires \"Expected errors remain fully machine-readable, including bootstrap/configuration failures\". Done when every listed site throws a `PmsError` with a code, rule, context and `diagnostics`, and a class test enumerates every `throw new TypeError` in `packages/compiler/src/api/` and fails on a new uncoded one.",
+      "closed": {
+        "by": 32,
+        "evidence": "Each listed site throws a `PmsError` with `PMS_INVALID_CONFIG` or `PMS_INVALID_REQUEST`, a rule and a context. test: packages/compiler/__tests__/pandamstyle/sdk-errors-test.js causes each one through the public session, and refuses a new uncoded throw in `packages/compiler/src/api/` except the CLI."
+      }
     },
     {
       "id": "ERR-typeerror-envelope",
@@ -1347,7 +1352,11 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#133 lists the lost `initialize()` cause with candidate owners AG-10.1 or AG-13.1; AG-10.1 (#29) covers reconnect, cancellation and recovery, not error causes.",
-      "replacement": "AG-13.2 (#32) under the same acceptance criterion as ERR-typeerror-inputs: each reachable site raises a coded `PmsError`, and a failed `initialize()` keeps its original diagnostics on later calls. The agent boundary is #8."
+      "replacement": "AG-13.2 (#32) under the same acceptance criterion as ERR-typeerror-inputs: each reachable site raises a coded `PmsError`, and a failed `initialize()` keeps its original diagnostics on later calls. The agent boundary is #8.",
+      "closed": {
+        "by": 32,
+        "evidence": "The sites an input reaches are coded; the others are listed with their reason in section 3.1. A failed `initialize()` keeps its diagnostics on later calls. test: packages/compiler/__tests__/pandamstyle/sdk-errors-test.js."
+      }
     },
     {
       "id": "ERR-babel-error-display",
@@ -1369,7 +1378,11 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#14 attaches agents to the Vite session but lists no watcher-failure state.",
-      "replacement": "AG-13.2 (#32), acceptance criterion \"Expected errors remain fully machine-readable\": record the failure as a coded diagnostic or session state; agents then read it through the attached owner (#14). Done when a forced watcher failure is visible as a coded record and the log line is no longer the only trace."
+      "replacement": "AG-13.2 (#32), acceptance criterion \"Expected errors remain fully machine-readable\": record the failure as a coded diagnostic or session state; agents then read it through the attached owner (#14). Done when a forced watcher failure is visible as a coded record and the log line is no longer the only trace.",
+      "closed": {
+        "by": 32,
+        "evidence": "A failed refresh or resync is the coded `hostFailure` of `session.status`, which an attached agent reads; the log line is the same record as JSON. test: packages/vite/test/agent-owner.test.mjs, 'a failed watcher refresh is a coded state that an attached agent reads'."
+      }
     },
     {
       "id": "ERR-next-cli",
@@ -1380,7 +1393,11 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#16 extends the supervisor with agent operations; its deliverables do not cover the bin's own argument and cleanup failures.",
-      "replacement": "AG-13.2 (#32) converts the bin's failures to a coded record with distinct exit classes on a channel separate from Next's inherited stdio (requirement T9); agent operations go through the supervisor (#16). Done when each B.1 refusal yields a parseable record with its `details`."
+      "replacement": "AG-13.2 (#32) converts the bin's failures to a coded record with distinct exit classes on a channel separate from Next's inherited stdio (requirement T9); agent operations go through the supervisor (#16). Done when each B.1 refusal yields a parseable record with its `details`.",
+      "closed": {
+        "by": 32,
+        "evidence": "One JSON record per failure, in the file of `--record-file` or on stderr, with the statuses 40 to 43. test: packages/next/test/semantic-dev/host-errors.test.mjs."
+      }
     },
     {
       "id": "ERR-next-bootstrap",
@@ -1391,7 +1408,11 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#15 and #16 register the Next owners with the bridge; neither lists converting the host's own errors.",
-      "replacement": "AG-13.2 (#32), deliverable 3 (\"every other confirmed exclusively human-facing surface in the inventory across all hosts\") and its machine-readable-errors criterion: throw `PmsError` with code, rule, context and diagnostics. Agents read the same failures through #15 (webpack) and #16 (Turbopack). Done when no `throw new Error` in `packages/next/src` carries an expected code in its text."
+      "replacement": "AG-13.2 (#32), deliverable 3 (\"every other confirmed exclusively human-facing surface in the inventory across all hosts\") and its machine-readable-errors criterion: throw `PmsError` with code, rule, context and diagnostics. Agents read the same failures through #15 (webpack) and #16 (Turbopack). Done when no `throw new Error` in `packages/next/src` carries an expected code in its text.",
+      "closed": {
+        "by": 32,
+        "evidence": "The refusals and the settlement failures of the Next host are `PmsError`s with a rule and a context. No plain error of `packages/next/src` has a code in its text. test: packages/next/test/semantic-dev/host-errors.test.mjs."
+      }
     },
     {
       "id": "ERR-display-source",
@@ -2005,6 +2026,26 @@
       "surface": "Dependabot: `actions/checkout`/`setup-node` v7, `crate-ci/typos` 1.51.1",
       "location": ".github/workflows/{agentdoc,tests}.yml",
       "function": "CI action versions."
+    },
+    {
+      "id": "OUT-pandamstyle-next-failure",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-next` failure record, its `--record-file=<path>` option and the statuses 40 to 43",
+      "location": "packages/next/src/cli.js; packages/next/src/host-error.js",
+      "function": "States a failure of the command apart from the output of Next.",
+      "workflow": "installation and recovery on Next Turbopack",
+      "evidence": "test: packages/next/test/semantic-dev/host-errors.test.mjs. Requirement T9"
+    },
+    {
+      "id": "OUT-vite-host-failure",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`hostFailure` of `session.status`, and the option of `startOwnerBridge` that gives it",
+      "location": "packages/compiler/src/agent/handlers/status.js; packages/compiler/types/agent.d.ts; packages/vite/src/index.js",
+      "function": "States a watcher refresh that the development host lost.",
+      "workflow": "recovery on an attached Vite owner",
+      "evidence": "test: packages/vite/test/agent-owner.test.mjs. Requirement T4"
     }
   ]
 }
