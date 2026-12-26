@@ -36,8 +36,10 @@
       "enum": [
         "development",
         "smoke",
-        "reference"
-      ]
+        "reference",
+        "qualification"
+      ],
+      "description": "qualification: one arm of a paired run (baseline/POLICY.v2.md); only qualification/bin/qualify.mjs runs it."
     },
     "epoch": {
       "type": "string"
@@ -143,6 +145,17 @@
         "workspaceBytesCap": {
           "type": "integer",
           "minimum": 1
+        },
+        "cpuShares": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 262144,
+          "description": "--cpu-shares of every container of an attempt: its weight against the other work of a shared host."
+        },
+        "graderMemoryBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Memory limit of the grader containers, without extra swap. Without it they have none."
         }
       }
     },
@@ -229,7 +242,8 @@
           "enum": [
             "sequential",
             "interleaved"
-          ]
+          ],
+          "description": "interleaved: the pairs of a qualification, and only them."
         },
         "concurrencyPerProvider": {
           "const": 1,
@@ -237,9 +251,10 @@
         },
         "timeWindows": {
           "type": "array",
-          "description": "Operator time windows in which attempts may start (Q8); empty means unrestricted.",
+          "description": "Operator time windows (HH:MM-HH:MM, local time) in which attempts may start (Q8); empty means unrestricted. In a qualification they bind the start of a pair.",
           "items": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9]$"
           }
         },
         "wallClockCapSeconds": {

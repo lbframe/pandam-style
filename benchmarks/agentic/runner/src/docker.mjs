@@ -54,7 +54,26 @@ const hardening = (uid) => [
   '--read-only',
 ];
 
-export function proxyRunArgs({ name, network, image, allow, port = 3128 }) {
+/** CPU weight on a shared host (`container.cpuShares`); none by default. */
+const cpuWeight = (cpuShares) =>
+  cpuShares == null ? [] : ['--cpu-shares', String(cpuShares)];
+
+/** A memory limit without the extra swap Docker otherwise adds. */
+const memoryLimit = (bytes) => [
+  '--memory',
+  String(bytes),
+  '--memory-swap',
+  String(bytes),
+];
+
+export function proxyRunArgs({
+  name,
+  network,
+  image,
+  allow,
+  port = 3128,
+  cpuShares = null,
+}) {
   return [
     'run',
     '-d',
@@ -65,8 +84,8 @@ export function proxyRunArgs({ name, network, image, allow, port = 3128 }) {
     '--network',
     network,
     ...hardening(HARNESS_UID),
-    '--memory',
-    '256m',
+    ...memoryLimit('256m'),
+    ...cpuWeight(cpuShares),
     '--pids-limit',
     '64',
     image,
@@ -106,10 +125,8 @@ export function agentRunArgs({
     `/run/agent:rw,exec,size=${limits.tmpfsBytes},uid=${uid},gid=${uid},mode=0700`,
     '--cpus',
     String(limits.cpus),
-    '--memory',
-    String(limits.memoryBytes),
-    '--memory-swap',
-    String(limits.memoryBytes),
+    ...memoryLimit(limits.memoryBytes),
+    ...cpuWeight(limits.cpuShares),
     '--pids-limit',
     String(limits.pidsLimit),
     '--ulimit',
@@ -152,6 +169,8 @@ export function graderRunArgs({
   inputsDir,
   tmpfsBytes,
   evaluateArgs,
+  memoryBytes = null,
+  cpuShares = null,
 }) {
   return [
     'run',
@@ -159,6 +178,8 @@ export function graderRunArgs({
     '--network',
     'none',
     ...hardening(graderUid()),
+    ...(memoryBytes == null ? [] : memoryLimit(memoryBytes)),
+    ...cpuWeight(cpuShares),
     '--tmpfs',
     `/scratch:rw,exec,size=${tmpfsBytes},mode=1777`,
     '--tmpfs',
@@ -181,7 +202,12 @@ export function graderRunArgs({
   ];
 }
 
-export function auditRunArgs({ container, image, uid = agentUid() }) {
+export function auditRunArgs({
+  container,
+  image,
+  uid = agentUid(),
+  cpuShares = null,
+}) {
   return [
     'run',
     '--rm',
@@ -198,6 +224,7 @@ export function auditRunArgs({ container, image, uid = agentUid() }) {
     '--read-only',
     '--user',
     '0:0',
+    ...cpuWeight(cpuShares),
     image,
     NODE,
     `${HARNESS_DIR}/channel-audit.mjs`,
@@ -334,6 +361,7 @@ export class DockerExecutor {
           network,
           image: this.images.harness,
           allow: this.allow[cli] ?? [],
+          cpuShares: this.limits?.cpuShares,
         }),
       ),
       'proxy',
@@ -451,6 +479,7 @@ export class DockerExecutor {
         auditRunArgs({
           container: agent,
           image: this.images.harness,
+          cpuShares: this.limits?.cpuShares,
         }),
       );
       if (r.status === 0) {
@@ -756,6 +785,8 @@ export function containerEvaluator({
   image,
   harnessDir,
   tmpfsBytes = 2 * 1024 * 1024 * 1024,
+  memoryBytes = null,
+  cpuShares = null,
 }) {
   return ({
     hostCommands,
@@ -796,6 +827,8 @@ export function containerEvaluator({
         inputsDir,
         tmpfsBytes,
         evaluateArgs,
+        memoryBytes,
+        cpuShares,
       }),
       { timeout: 20 * 60 * 1000 },
     );

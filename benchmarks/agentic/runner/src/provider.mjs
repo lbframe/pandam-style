@@ -214,7 +214,30 @@ export async function providerBackedRun({
       `product build digest ${binding.digest} is not the matrix's ${config.productBuild.digest}`,
     );
 
-  // Trusted grading tree, built once per binding and re-checked per pass.
+  const trusted = trustedTreeFor({ stateDir, binding, setup });
+  const { selftest, codexEvidence } = providerEvidence({ config, stateDir });
+  return runMatrix({
+    config,
+    runsRoot,
+    stateDir,
+    sweepLabels: true,
+    ...(matrixId ? { matrixId } : {}),
+    ...productArguments({
+      config,
+      setup,
+      loaded,
+      harness: identityBase.harness,
+      binding,
+      agentDocsDir,
+      trusted,
+      selftest,
+      codexEvidence,
+    }),
+  });
+}
+
+/** Trusted grading tree, built once per binding and re-checked per pass. */
+export function trustedTreeFor({ stateDir, binding, setup }) {
   const treeDir = path.join(stateDir, 'trusted', binding.digest);
   let trusted;
   if (fs.existsSync(path.join(treeDir, 'node_modules'))) {
@@ -239,7 +262,14 @@ export async function providerBackedRun({
       storeCopy: path.resolve(setup.storeCopy),
     });
   checkTrustedTree({ nodeModules: trusted.nodeModules, expected: trusted });
+  return trusted;
+}
 
+/**
+ * What a run checks once, whatever the product: the isolation self-test, the
+ * CLI identities and the Codex effective configuration.
+ */
+export function providerEvidence({ config, stateDir }) {
   // Isolation self-test for exactly this configuration and host: the same
   // binding function the self-test used (section 4.3).
   const selftest = requireValidSelfTest({ stateDir, config });
@@ -261,8 +291,24 @@ export async function providerBackedRun({
         codexEffectiveConfig({ image: config.images.agent, model: m }),
       );
 
+  return { selftest, codexEvidence };
+}
+
+/** What one product build passes to its matrix (`openMatrix`, `runMatrix`). */
+export function productArguments({
+  config,
+  setup,
+  loaded,
+  harness,
+  binding,
+  agentDocsDir,
+  trusted,
+  selftest,
+  codexEvidence,
+  lockDigest = undefined,
+}) {
   const identity = {
-    harness: identityBase.harness,
+    harness,
     productBuild: {
       digest: binding.digest,
       epoch: binding.epoch,
@@ -298,10 +344,7 @@ export async function providerBackedRun({
     docsDir: agentDocsDir,
     cliBinary: CLI_PATHS,
   });
-  return runMatrix({
-    config,
-    runsRoot,
-    stateDir,
+  return {
     identity,
     grading: {
       mode: 'trusted',
@@ -314,6 +357,8 @@ export async function providerBackedRun({
       evaluate: containerEvaluator({
         image: config.images.grader,
         harnessDir: REPO_ROOT,
+        memoryBytes: config.container?.graderMemoryBytes,
+        cpuShares: config.container?.cpuShares,
       }),
     },
     executorFor: () => executor,
@@ -330,12 +375,13 @@ export async function providerBackedRun({
           workspace,
           binding,
           storeCopy: path.resolve(setup.storeCopy),
+          lockDigest,
         });
       // Declared before any attempt: binds the matrix identity (resume).
-      installer.identity = closureIdentity(path.resolve(closure.dir));
+      installer.identity = closureIdentity(path.resolve(closure.dir), {
+        lockDigest,
+      });
       return installer;
     },
-    sweepLabels: true,
-    ...(matrixId ? { matrixId } : {}),
-  });
+  };
 }
