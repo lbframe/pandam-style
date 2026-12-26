@@ -561,7 +561,15 @@ test('refuses a finished matrix that hides, doubles or awards a requirement', ()
     JSON.stringify({ operations: contracts.slice(0, 1) }),
   );
   const rows = () =>
-    proofRows(suites, referenceTests, [], structuredClone(operations), plan);
+    proofRows(
+      suites,
+      referenceTests,
+      [],
+      structuredClone(operations),
+      plan,
+    ).map((row) =>
+      row.status === 'passed' ? row : { ...row, missing: 'not proved here' },
+    );
   const check = (value, registry = contracts) =>
     checkMatrix(value, plan, registry);
   assert.equal(check(rows()).length, rows().length);
@@ -578,6 +586,11 @@ test('refuses a finished matrix that hides, doubles or awards a requirement', ()
     assert.throws(
       () => check(set({ evidence: {} })),
       /open row shown with a proof/,
+      id,
+    );
+    assert.throws(
+      () => check(set({ missing: undefined })),
+      /open row that does not say what is missing/,
       id,
     );
     assert.throws(

@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -24,12 +25,18 @@ import { fileURLToPath } from 'node:url';
 import {
   EXTERNAL_EVIDENCE,
   HOST_MODES,
+  JOINED_CHECKS,
   LOCAL_CHECKS,
   LOTS,
   PLAN,
   PLAN_SHA256,
   WORKFLOWS,
 } from './agent-conformance-requirements.mjs';
+import {
+  attachProofs,
+  countByStatus,
+  mappingProblems,
+} from './agent-conformance-proofs.mjs';
 import {
   checkPackedSurfaceReport,
   EXPECTED_PASSES,
@@ -41,6 +48,9 @@ import {
   isolatedEnvironment,
 } from './checkout-identity.mjs';
 import packaging from './package-qualification.js';
+import compilerTests from './run-compiler-tests.js';
+import stepContracts from './step-contracts.js';
+import testResults from './test-results.js';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const REQUIREMENTS = 'tools/pms/agent-conformance-requirements.mjs';
@@ -338,6 +348,11 @@ export function proofRows(
       requiredEvidence:
         'Same-owner access, grants, concurrent build, closure, stale descriptor and reconnect, as applicable.',
     })),
+    ...JOINED_CHECKS.map((row) => ({
+      ...row,
+      lot: row.id.slice(0, 5),
+      status: 'proof-required',
+    })),
     ...EXTERNAL_EVIDENCE.map((row) => ({
       ...row,
       lot: row.id.slice(0, 5),
@@ -354,6 +369,51 @@ const PROVABLE = new Set([
   REFERENCE_ROW,
   ...EXPECTED_PASSES,
 ]);
+
+/**
+ * The titles in the source of a suite that a recorded run executes, as
+ * patterns: `%s`, `$name` and `${...}` stand for any text. A title that is
+ * computed as a whole is left out. Null when no run records the suite.
+ */
+export function suiteTitles(suite, repo = REPO) {
+  if (!existsSync(join(repo, suite))) return null;
+  const recorded = [
+    ...compilerTests.compilerSuites(repo),
+    ...testResults.DX_SUITES,
+    testResults.WEBPACK_OWNER_SUITE,
+  ];
+  if (!recorded.includes(suite)) return null;
+  const require = createRequire(import.meta.url);
+  const { parse } = require('@babel/parser');
+  const { default: traverse } = require('@babel/traverse');
+  const titles = new Set();
+  traverse(
+    parse(readFileSync(join(repo, suite), 'utf8'), {
+      sourceType: 'unambiguous',
+      plugins: ['jsx', 'flow'],
+    }),
+    {
+      CallExpression({ node }) {
+        const [title, ...others] = node.arguments;
+        if (!others.some(({ type }) => /Function/.test(type))) {
+          // `test(name, handler)` with a handler declared elsewhere.
+          if (others.at(-1)?.type !== 'Identifier') return;
+        }
+        if (title?.type === 'StringLiteral') titles.add(title.value);
+        else if (title?.type === 'TemplateLiteral')
+          titles.add(title.quasis.map(({ value }) => value.cooked).join('%s'));
+      },
+    },
+  );
+  return [...titles]
+    .map((title) => title.split(/%[a-zA-Z]|\$\w+(?:\.\w+)*/))
+    .filter((parts) => parts.join('').trim() !== '')
+    .map(
+      (parts) => new RegExp(`^${parts.map(escapePattern).join('.*')}$`, 's'),
+    );
+}
+
+const escapePattern = (text) => text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 
 /** Judges the finished rows against the plan and the registry they must cover. */
 export function checkMatrix(rows, planBytes, contracts) {
@@ -378,7 +438,7 @@ export function checkMatrix(rows, planBytes, contracts) {
       `the registry says ${name} is ${status}, the matrix says ${row.status}`,
     );
   }
-  for (const { id, status, evidence } of rows) {
+  for (const { id, status, evidence, missing, unsupported } of rows) {
     if (status === 'passed') {
       assert(
         PROVABLE.has(id) && evidence,
@@ -387,14 +447,22 @@ export function checkMatrix(rows, planBytes, contracts) {
       continue;
     }
     assert(
-      ['planned', 'proof-required', 'external-evidence-unavailable'].includes(
-        status,
-      ),
+      [
+        'planned',
+        'awaiting-results',
+        'proof-required',
+        'unsupported',
+        'external-evidence-unavailable',
+      ].includes(status),
       `unknown row status: ${id}`,
     );
     assert(
       !PROVABLE.has(id) && evidence === undefined,
       `open row shown with a proof: ${id}`,
+    );
+    assert(
+      status === 'awaiting-results' || missing || unsupported,
+      `open row that does not say what is missing: ${id}`,
     );
   }
   return rows;
@@ -557,7 +625,7 @@ function checkConformance(outputDir, identity) {
   );
   const contracts = describeOperations(REGISTRY, 'detail');
   const reference = read(REFERENCE);
-  const rows = checkMatrix(
+  const { rows: attached, problems } = attachProofs(
     proofRows(
       suites,
       referenceTests,
@@ -565,9 +633,16 @@ function checkConformance(outputDir, identity) {
       operationRows(REGISTRY.names, contracts, reference),
       planBytes,
     ),
-    planBytes,
     contracts,
   );
+  problems.push(
+    ...mappingProblems(attached, {
+      titlesOf: suiteTitles,
+      steps: Object.keys(stepContracts.STEP_CONTRACTS),
+    }),
+  );
+  assert.deepEqual(problems, [], 'the mapping of the proofs is not complete');
+  const rows = checkMatrix(attached, planBytes, contracts);
   return {
     schemaVersion: 1,
     documentKind: 'pandamstyle-agentic-proof-matrix',
@@ -589,7 +664,7 @@ function checkConformance(outputDir, identity) {
       REFERENCE_TEST,
       JEST,
     ],
-    qualification: qualification(rows),
+    qualification: { ...qualification(rows), counts: countByStatus(rows) },
     rows,
   };
 }
