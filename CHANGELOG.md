@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Compiler (AG-07.2, #24): `repair.propose` offers local edits for named
+  diagnostics, or a closed reason and next steps. It covers invalid literal
+  variant values. `repair.simulate` checks one proposal as an isolated candidate
+  under the `simulate` grant and keeps a record of it when its target is
+  resolved. No operation applies a repair.
+- Compiler (AG-07.1, #318, #331): a candidate that changes a file of the
+  design-system definition is refused with `definition-source`.
+  `evidenceDigest` is `null` in every candidate receipt, because it could cover
+  that file. The definition no longer counts towards `snapshot-limit`.
 - Compiler (AG-07.2, #24, #331): `candidate.read` returns `null` for the
   `codeSha256` and `mapSha256` of every module. They could follow the value of a
   private token, and `payloadDigest` with them.
