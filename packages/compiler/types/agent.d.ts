@@ -65,6 +65,11 @@ export interface ApplicationCheckReport {
     | 'denied';
   readonly exitCode: number | null;
   readonly verdict: 'pass' | 'fail' | null;
+  /**
+   * Explanatory text. The evidence keeps up to 8 entries of up to 512 bytes
+   * each, counted in their JSON form. Longer text ends with `…`, a last entry
+   * states that others were omitted, and empty entries are dropped.
+   */
   readonly limitations: readonly string[];
 }
 

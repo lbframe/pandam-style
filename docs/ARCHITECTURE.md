@@ -141,7 +141,10 @@ depends on how far the collection went:
   are kept and its verdict is dropped.
 
 An executor that throws or returns an invalid report gives a `failed` report
-without an exit status, with the output written so far.
+without an exit status, with the output written so far. Limitations never make a
+report invalid by their length or number. The evidence keeps up to 8 entries of
+up to 512 bytes each, counted in their JSON form: longer text ends with `…`, a
+last entry states that others were omitted, and empty entries are dropped.
 
 The executor owns process cleanup. A timed-out executor holds the collector's
 slot until it settles, and its late result is discarded. If it never settles,

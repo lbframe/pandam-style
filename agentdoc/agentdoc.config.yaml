@@ -202,13 +202,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/agent/checks.js
-        sha256: 6eacf092120e4bb8d1ea91cc2175c92a856f3495e24bded1fd63edc07cc2094c
+        sha256: 680a4932f71c5120dd119fc5b00dd12f157aa6f388ba2709f218f4f5f5c38eb5
       - path: packages/compiler/src/api/accepted-snapshot.js
         sha256: 0fbc51f777feed336221599b10deea20aad6ef8dbe7e0cfe88e2a0d8181430b8
       - path: packages/compiler/__tests__/pandamstyle/agent-checks-test.js
-        sha256: 808c18b53046b2aec1d1f4f801bd49f1df5e0bd81afec00e3ec547e776973e7a
+        sha256: 9c9974b33f723f5da09c092d21a9cdce862a197bc290c0e9ca16172b4e68e5d5
       - path: packages/compiler/src/agent/evidence.js
-        sha256: 3fddf2a55e3dfdde18e62653711fdd37ff202ca6d97d83185e32b133244bb91f
+        sha256: 3955d9f6a15342c118f5a571be32d2424250af00c018a8f1cf8f9dc8eaefab0c
       - path: packages/compiler/src/protocol/identities.js
         sha256: 7ba906018ae2621a6ba24d9264290cd52c3f3ab61a738a7b0843c45590bdc063
       - path: packages/compiler/__tests__/pandamstyle/agent-evidence-test.js
@@ -2622,7 +2622,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/agent.js
         sha256: 92f55702abe9373eba90411ee3a7575c7b0f624e068a5dd852a44b5fde168288
       - path: packages/compiler/types/agent.d.ts
-        sha256: b13c883ced56a69951c278b228557ef3bc0c564d9cbd19045a9d1fbc87b11c88
+        sha256: 7a79abd8fdf77558b8b93d557a4606b754708037fd95a559ca792bd8299974ff
       - path: packages/compiler/src/agent/bridge/server.js
         sha256: 7bf4f6138d06f64a918f740f200c29995ba656d7ea789ef99dce0ffa8a6db62c
       - path: packages/compiler/src/agent/binding.js

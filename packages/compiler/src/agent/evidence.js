@@ -7,7 +7,7 @@
 
 import { types as utilTypes } from 'node:util';
 import { sameRevisionIdentity } from '../protocol/identities.js';
-import { validateSchema } from './schema.js';
+import { stringBytes, validateSchema } from './schema.js';
 import {
   BOUNDS,
   REVISION_OUTPUT,
@@ -73,6 +73,8 @@ const BINDING = obj({
   ),
 });
 
+const MAX_LIMITATIONS = 8;
+const MAX_LIMITATION_BYTES = 512;
 const REPORT = obj({
   status: enumOf([
     'completed',
@@ -83,7 +85,10 @@ const REPORT = obj({
   ]),
   exitCode: nullable(int(0)),
   verdict: nullable(enumOf(['pass', 'fail'])),
-  limitations: arr(str(512, { minLength: 1 }), 8),
+  limitations: arr(
+    str(MAX_LIMITATION_BYTES, { minLength: 1 }),
+    MAX_LIMITATIONS,
+  ),
 });
 
 export const MAX_EVIDENCE_OUTPUT_BYTES = 4096;
@@ -111,6 +116,32 @@ export function readCheckBinding(input) {
       return null;
   }
   return binding;
+}
+
+function cutLimitation(text) {
+  if (stringBytes(text) <= MAX_LIMITATION_BYTES) return text;
+  const mark = '\u2026';
+  let bytes = stringBytes(mark);
+  let end = 0;
+  for (const char of text) {
+    bytes += stringBytes(char);
+    if (bytes > MAX_LIMITATION_BYTES) break;
+    end += char.length;
+  }
+  return text.slice(0, end) + mark;
+}
+
+/** Fits explanatory text to the report bounds and marks what it leaves out. */
+export function boundLimitations(limitations) {
+  const kept = limitations.filter((text) => text !== '');
+  return (
+    kept.length <= MAX_LIMITATIONS
+      ? kept
+      : [
+          ...kept.slice(0, MAX_LIMITATIONS - 1),
+          'Further limitations were omitted.',
+        ]
+  ).map(cutLimitation);
 }
 
 function captureOutput(output) {

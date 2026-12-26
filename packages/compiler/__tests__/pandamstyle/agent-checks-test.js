@@ -586,6 +586,89 @@ test.each([
   expect(result.evidence.outputs.stderr.bytes).toBe(3);
 });
 
+const terminalError =
+  '\u001b[31mexpect(locator).toBeVisible()\u001b[39m "é😀"\n';
+const omitted = 'Further limitations were omitted.';
+const nine = Array.from({ length: 9 }, (_, index) => `Case ${index} skipped.`);
+test.each([
+  ['a limitation at the bound', ['a'.repeat(512)], ['a'.repeat(512)]],
+  ['a limitation over the bound', ['a'.repeat(513)], [`${'a'.repeat(509)}…`]],
+  ['a long terminal error', [terminalError.repeat(400)], null],
+  ['a limitation over the request bound', ['é'.repeat(100_000)], null],
+  ['eight limitations', nine.slice(1), nine.slice(1)],
+  ['nine limitations', nine, [...nine.slice(0, 7), omitted]],
+  ['many limitations', Array(600).fill('Skipped.'), null],
+  ['an empty limitation', ['', 'Skipped.'], ['Skipped.']],
+])('%s keeps the exit status and the verdict', async (_, given, kept) => {
+  await session.compile(revision);
+  const executor = fixtureExecutor();
+  executor.run.mockImplementation((context) => ({
+    observation: observation(context),
+    report: { ...passed, exitCode: 1, verdict: 'fail', limitations: given },
+  }));
+  const result = await collector({ executor }).collect({
+    checkId: 'behavior',
+    revision,
+  });
+  expect(result.assessment.measurement).toEqual({
+    kind: 'behavior',
+    verdict: 'fail',
+  });
+  const { limitations, ...report } = result.evidence.report;
+  expect(report).toEqual({ status: 'completed', exitCode: 1, verdict: 'fail' });
+  if (kept != null) expect(limitations).toEqual(kept);
+  expect(limitations.length).toBeLessThanOrEqual(8);
+  for (const text of limitations) {
+    expect(
+      Buffer.byteLength(JSON.stringify(text), 'utf8') - 2,
+    ).toBeLessThanOrEqual(512);
+    if (!given.includes(text) && text !== omitted) {
+      expect(text.endsWith('…')).toBe(true);
+      expect(given[0].startsWith(text.slice(0, -1))).toBe(true);
+      expect(text.isWellFormed()).toBe(true);
+    }
+  }
+});
+
+test.each([
+  ['not a list', 'Skipped.'],
+  ['not text', [1]],
+])('limitations that are %s still make the report invalid', async (_, bad) => {
+  await session.compile(revision);
+  const executor = fixtureExecutor();
+  executor.run.mockImplementation((context) => ({
+    observation: observation(context),
+    report: { ...passed, limitations: bad },
+  }));
+  const result = await collector({ executor }).collect({
+    checkId: 'behavior',
+    revision,
+  });
+  expect(result.assessment.measurement).toBeNull();
+  expect(result.evidence.report.status).toBe('failed');
+});
+
+test('a timeout after the run states which limitations it leaves out', async () => {
+  await session.compile(revision);
+  const executor = fixtureExecutor();
+  executor.observe
+    .mockImplementationOnce(observation)
+    .mockImplementationOnce(hang);
+  executor.run.mockImplementation((context) => ({
+    observation: observation(context),
+    report: { ...passed, limitations: nine.slice(1) },
+  }));
+  const result = await collector({ executor, timeoutMs: 200 }).collect({
+    checkId: 'behavior',
+    revision,
+  });
+  expect(result.evidence.report.limitations).toEqual([
+    'Check collection timed out.',
+    ...nine.slice(1, 7),
+    omitted,
+  ]);
+});
+
 test('a timeout after the run keeps the report without its verdict', async () => {
   await session.compile(revision);
   const executor = fixtureExecutor();

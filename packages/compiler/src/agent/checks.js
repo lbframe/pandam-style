@@ -13,6 +13,7 @@ import { sameRevisionIdentity } from '../protocol/identities.js';
 import {
   CHECK_KINDS,
   assessCheckEvidence,
+  boundLimitations,
   browserIdentityMissing,
   compareEvidenceGeneration,
   openCheckEvidenceCapture,
@@ -20,11 +21,18 @@ import {
 } from './evidence.js';
 import { validateSchema } from './schema.js';
 import { REVISION_OUTPUT, obj, str } from './schemas.js';
-import { snapshotRequest } from './snapshot.js';
+import { DEFAULT_REQUEST_LIMITS, snapshotRequest } from './snapshot.js';
 
 const REQUEST = obj({
   checkId: str(64, { minLength: 1 }),
   revision: REVISION_OUTPUT,
+});
+/** The length of a limitation must not cost the report its verdict. */
+const REPORT_LIMITS = Object.freeze({
+  ...DEFAULT_REQUEST_LIMITS,
+  maxRequestBytes: Infinity,
+  maxStringBytes: Infinity,
+  maxArrayItems: Infinity,
 });
 const TIMEOUT = Symbol('check-timeout');
 const validId = (id) =>
@@ -58,8 +66,19 @@ const interrupted = (report, limitation) => ({
   ...report,
   status: 'incomplete',
   verdict: null,
-  limitations: [limitation, ...report.limitations.slice(0, 7)],
+  limitations: boundLimitations([limitation, ...report.limitations]),
 });
+
+/** The evidence record validates every other field and refuses the rest. */
+function executorReport(input) {
+  const report = snapshotRequest(input, REPORT_LIMITS);
+  if (!report.ok) throw new TypeError('Expected a plain check report.');
+  const limitations = report.value?.limitations;
+  return Array.isArray(limitations) &&
+    limitations.every((text) => typeof text === 'string')
+    ? { ...report.value, limitations: boundLimitations(limitations) }
+    : report.value;
+}
 
 function generationOf(snapshot) {
   const {
@@ -240,7 +259,7 @@ export function createApplicationCheckCollector({
           );
           capture.close();
           const binding = bindingOf(result.observation) ?? base;
-          evidence = capture.record(binding, result.report);
+          evidence = capture.record(binding, executorReport(result.report));
           if (
             evidence.report.verdict === 'pass' &&
             check.kind === 'screenshot' &&
