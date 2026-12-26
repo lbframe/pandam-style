@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compiler (AG-07.1, #23): `candidate.*` and `repair.simulate` run on Node 22.15
+  and later 22.x, 24.x and 26.x. Before, they ran on Node 22.22.0 only. Each
+  worker proves the behavior of Node's loader hooks before it loads the
+  compiler. A version that fails the proof answers `loader-hooks-unavailable`.
 - Agent (AG-02.6, #18): the new bin `pandamstyle-agent-mcp` serves the registry
   operations as MCP tools over stdio. Its launch options fix the project, the
   owner mode and the grants; the default is `consult` on an attached owner. The

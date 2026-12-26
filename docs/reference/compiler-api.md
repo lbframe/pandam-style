@@ -37,6 +37,13 @@ the owner clears candidate handles and waits for its workers to exit. A bridge
 started again on the same session then uses the new limits and retains the
 session revision. See the
 [candidate limits](../architecture/ag-07.1-isolated-candidates.md#310-bounds-and-cleanup).
+
+Candidate operations and `repair.simulate` need Node 22.15 or later in the 22.x
+line, or a 24.x or 26.x release. They run the compiler in a worker that serves
+recorded bytes through Node's loader hooks. Each worker first proves that the
+hooks of its Node version control what is loaded. If the hooks are absent or the
+proof fails, the answer is `unsupported-capability: loader-hooks-unavailable`.
+
 The call returns a promise with a synchronous `withdraw()` method. Withdrawal
 removes the registration's files and prevents further advertisement. Accepted
 connections can still use the session until the bridge closes. If startup was

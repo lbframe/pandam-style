@@ -922,7 +922,7 @@
       "class": "agent",
       "surface": "`@pandamstyle/agent` package and `./package.json`",
       "location": "packages/agent/package.json",
-      "function": "Distributes the agent executable and pins the compiler exactly.",
+      "function": "Distributes the agent executable and pins the compiler exactly. Its README states the Node versions that `candidate.*` and `repair.simulate` need.",
       "workflow": "install the agent CLI alongside the build toolchain",
       "evidence": "agent-package-test.js pins the packed payload and starts the packed executable"
     },

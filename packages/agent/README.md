@@ -48,6 +48,10 @@ The owner must have validated the revision: run `check` first. Neither operation
 [reference](https://github.com/lbframe/pandam-style/blob/main/docs/reference/compiler-api.md#repair-proposals)
 states both results.
 
+`repair.simulate` and the `candidate.*` operations need an owner on Node 22.15 or
+later in the 22.x line, or on a 24.x or 26.x release. On an older 22.x they
+answer `unsupported-capability: loader-hooks-unavailable`.
+
 ## Coverage audit
 
 Start with `audit.plan`, then select an owner explicitly. For `audit.read`,
