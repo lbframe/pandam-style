@@ -23,7 +23,21 @@ variant or import correction is enough.
 Prefer the structured diagnostic over parsing its message alone. Inspect
 `code`, `phase`, `rule`, `source` location, `context`, `expected`,
 `candidates`, `candidatesTotal`, `candidatesTruncated`, `repair`, `coverage`,
-`affectedRegion` and `revision`. Candidate lists can be truncated; query the
+`affectedRegion` and `revision`. Then use the contract fields:
+
+- `cause` says what must change. Act on `established`. With `ambiguous`, check
+  each of the `alternatives` in the source. With `unknown`, the compiler states
+  no cause: do not assume one.
+- `fixes[].applicability` says what was checked. Each candidate of a
+  `valid-choice` was accepted by the compiler. A `placeholder` gives the shape
+  of the edit only, and `expected.domain` lists what exists. A
+  `not-applicable` fix gives its reason in `unavailable`.
+- `prerequisites` with `role:design-system` means that a page edit cannot
+  repair the diagnostic. Report it or request an extension.
+- `next` is the step to take, and `identity` is what `diagnostics.compare`
+  takes to follow a diagnostic across revisions.
+
+Candidate lists can be truncated; query the
 available project tooling if it supports candidate lookup, otherwise use the
 design-system definition as authority. Diagnostic `autofix` is `null`; do not
 claim compiler autofix.

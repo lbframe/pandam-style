@@ -123,15 +123,34 @@ add(
           category: 'spacing',
           visibility: 'public',
           static: true,
-          domain: null,
+          domain: {
+            domain: { kind: 'from-diagnostic', index: 0, list: 'expected' },
+            kind: 'token',
+            scope: 'consumer-visible',
+            complete: true,
+            total: 3,
+            truncated: false,
+            entries: [
+              { value: 'spacing.lg' },
+              { value: 'spacing.md' },
+              { value: 'spacing.sm' },
+            ],
+          },
         },
-        candidates: [
-          { tokenId: 'spacing.lg', category: 'spacing' },
-          { tokenId: 'spacing.md', category: 'spacing' },
-          { tokenId: 'spacing.sm', category: 'spacing' },
-        ],
-        candidatesTotal: 3,
+        candidates: [],
+        candidatesTotal: 0,
         candidatesTruncated: false,
+        fixes: [
+          {
+            kind: 'replace-with-token',
+            applicability: 'placeholder',
+            target: { property: 'gap' },
+            prerequisites: [],
+            unavailable: null,
+          },
+        ],
+        next: [{ step: 'discover' }],
+        relations: [],
         repair: {
           kind: 'replace-with-token',
           applicable: true,
@@ -206,9 +225,9 @@ add(
 );
 const truncation = cases.find((x) => x.id === 'diagnostics.truncation');
 truncation.revisions[0].incrementalExpected = [
-  c('protocol/diagnostics/0/candidates', 32, 'length'),
-  c('protocol/diagnostics/0/candidatesTotal', 37),
-  c('protocol/diagnostics/0/candidatesTruncated', true),
+  c('protocol/diagnostics/0/expected/domain/entries', 32, 'length'),
+  c('protocol/diagnostics/0/expected/domain/total', 37),
+  c('protocol/diagnostics/0/expected/domain/truncated', true),
   c('protocol/diagnostics/0/autofix', null),
   c('protocol/revisionId', 1),
 ];
@@ -444,9 +463,9 @@ add(
   'A host-requested smaller candidate bound retains total cardinality and explicit truncation',
   bad,
   no('PMS_FORBIDDEN_VALUE', [
-    c('protocol/diagnostics/0/candidates', 2, 'length'),
-    c('protocol/diagnostics/0/candidatesTotal', 3),
-    c('protocol/diagnostics/0/candidatesTruncated', true),
+    c('protocol/diagnostics/0/expected/domain/entries', 2, 'length'),
+    c('protocol/diagnostics/0/expected/domain/total', 3),
+    c('protocol/diagnostics/0/expected/domain/truncated', true),
   ]),
   {
     freshApplicable: false,

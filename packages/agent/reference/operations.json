@@ -7353,26 +7353,55 @@
                       "enum": [
                         "structural",
                         "position",
+                        "entity",
                         "private-entity"
                       ]
                     },
                     "scope": {
-                      "type": "object",
-                      "properties": {
-                        "kind": {
-                          "const": "file"
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "file"
+                            },
+                            "file": {
+                              "type": "string",
+                              "maxLength": 1024,
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "file"
+                          ],
+                          "additionalProperties": false
                         },
-                        "file": {
-                          "type": "string",
-                          "maxLength": 1024,
-                          "minLength": 1
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "definition"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "const": "configuration"
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
                         }
-                      },
-                      "required": [
-                        "kind",
-                        "file"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "sourceDigest": {
                       "type": [

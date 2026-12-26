@@ -399,7 +399,7 @@ test('warm SDK, check views and indexed reads share safe definition evidence and
           },
         ],
         candidates: [],
-        identity: null,
+        identity: { anchor: 'private-entity', scope: { kind: 'definition' } },
       });
       expect(entry.candidatesQuery).toEqual({});
       expect(JSON.stringify(check)).not.toMatch(/definitionSentinel|#123456/);
