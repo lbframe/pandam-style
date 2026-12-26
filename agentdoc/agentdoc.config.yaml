@@ -1570,7 +1570,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/project/candidate/loader-proof.js
-        sha256: 2ddc3fea9813c7c6d0dd3f377de87a593c0dda537b65ad23ab27adbb0cc60375
+        sha256: c262d7c36e37c6be128b22e9a50c141aeb6f31b40eceb46c769731b251f19545
       - path: packages/compiler/src/project/candidate/compiler-load-worker.js
         sha256: 043ff646873148df31db1a77b23edfb464815d391344aff73b1ad74bd37747c4
       - path: packages/compiler/src/project/candidate/compiler-graph.js

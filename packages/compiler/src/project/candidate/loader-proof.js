@@ -59,7 +59,7 @@ const REQUIRED = at('required.js');
 const NESTED = at('nested.cjs');
 const DATA = at('data.json');
 const IMPORTED = at('imported.mjs');
-const ABSENT = 'PMS_LOADER_PROOF_ABSENT';
+const ABSENT = 'LOADER_PROOF_ABSENT';
 
 // These modules exist in memory only, one file of each replayable format.
 const sources = {
