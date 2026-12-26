@@ -164,11 +164,11 @@ test(
       'audit materialization invalidated the compiler',
     );
 
-    const edit = fs.writeFile(fixture.sourceFile, source('grid'));
+    // At once: the host, in this process, never reads half of a page.
+    nodeFs.writeFileSync(fixture.sourceFile, source('grid'));
     const checks = Array.from({ length: 20 }, () =>
       client.dispatch('check', { rev: first.revision }),
     );
-    await edit;
     const next = await waitFor(
       () =>
         settled(run).find(
@@ -860,7 +860,8 @@ function verifyRsbuildWatchTrace(roots) {
           'public witness trace differs from the expected event and HMR reload',
         );
         const beforeEdit = settlements().length;
-        await fs.writeFile(fixture.sourceFile, source('grid'));
+        // At once: the host, in this process, never reads half of a page.
+        nodeFs.writeFileSync(fixture.sourceFile, source('grid'));
         const next = await waitFor(
           () => settlements()[beforeEdit],
           'a compile from the source witness',
