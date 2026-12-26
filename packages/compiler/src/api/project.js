@@ -602,6 +602,7 @@ export function createProjectSession(config) {
           path.resolve(normalized.rootDir, file),
         ),
       onDomain: options.onDomain,
+      onSite: options.onSite,
       rootDir: normalized.rootDir,
       artifactRevision: committed?.artifactRevision ?? null,
       artifactDigest: options.consult
@@ -1425,10 +1426,11 @@ export function createProjectSession(config) {
       })),
     };
   };
-  const currentDocument = (candidateLimit, onDomain) =>
+  const currentDocument = (candidateLimit, onDomain, onSite) =>
     protocolResult(implementation.agentResult({ revisionId, candidateLimit }), {
       candidateLimit,
       onDomain,
+      onSite,
       consult: true,
     });
   const candidateCategory = (selector, candidateLimit) => {
@@ -1480,7 +1482,14 @@ export function createProjectSession(config) {
       agentStep(beforeStart, () => {
         requireValidated(expected, 'repair');
         const base = candidateBase(expected);
-        return { document: currentDocument(options.candidateLimit), base };
+        // Where each diagnostic is written. Only the planner reads it.
+        const sites = new Map();
+        const document = currentDocument(
+          options.candidateLimit,
+          undefined,
+          (index, site) => sites.set(index, site),
+        );
+        return { document, base, sites };
       }),
     // Keep the checked source transaction in one owner step. The callback
     // owns the storage lease and can capture the base without re-enqueueing.

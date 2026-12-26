@@ -208,6 +208,63 @@ test(
   },
 );
 
+for (const [name, code, value, wrong, right, css] of [
+  [
+    'condition name',
+    'PMS_UNKNOWN_CONDITION',
+    'hover',
+    "_hovr: { display: 'grid' }",
+    "_hover: { display: 'grid' }",
+    /:hover[^{]*\{display:grid\}/,
+  ],
+  [
+    'token',
+    'PMS_UNKNOWN_TOKEN',
+    'colors.paper',
+    "backgroundColor: token('colors.absent')",
+    "backgroundColor: token('colors.paper')",
+    /\{background-color:var\(--[\w-]+\)\}/,
+  ],
+])
+  test(
+    `a wrong ${name}: diagnostic, proposal, simulation, apply, published CSS`,
+    linux,
+    async (t) => {
+      const sourceOf = (declaration) =>
+        `import { create, props, token } from '../.pandamstyle/design.pandamstyle.js';
+const color = token('colors.ink');
+const styles = create({ box: { color, ${declaration} } });
+document.body.className = props(styles.box).className;
+`;
+      const project = await open(t);
+      const { css: served } = await project.start();
+      const before = await served();
+      assert.doesNotMatch(before, css);
+      const count = project.observations.length;
+      await fs.writeFile(project.file, sourceOf(wrong));
+      await until(
+        () => project.observations.at(count)?.outcome === 'diagnostic',
+        'the diagnostic revision',
+      );
+      await delay(200);
+      assert.equal(await served(), before);
+      const dispatch = project.connect();
+      const { rev, proposalId } = await simulateRepair(dispatch, value, code);
+      // The simulation wrote nothing and published nothing.
+      assert.equal(await fs.readFile(project.file, 'utf8'), sourceOf(wrong));
+      assert.equal(await served(), before);
+      const applied = await dispatch('repair.apply', { rev, proposalId });
+      assert.equal(applied.outcome, 'success', JSON.stringify(applied));
+      assert.deepEqual(
+        [applied.result.verdict, applied.result.publication.status],
+        [{ ok: true }, 'published'],
+      );
+      assert.equal(await fs.readFile(project.file, 'utf8'), sourceOf(right));
+      assert.match(await served(), css);
+      assert.match(await published(project), css);
+    },
+  );
+
 test('the grants come from the plugin option, and writing needs simulating', () => {
   const grant = (...grants) => pandamstyle({ agent: { grants } });
   for (const refused of [

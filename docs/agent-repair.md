@@ -107,6 +107,11 @@ Read `state`, `verdict` and `publication` in its answer, and follow `next`. See
 
 ## Common categories and local repair
 
+`repair.propose` covers condition names, listed values, token paths, recipe
+variant values and slots that are written directly in a top-level call. An
+import, a literal that needs a token and a value behind a constant or a spread
+stay yours to edit.
+
 | Category / examples | Constraint | Minimal repair |
 | --- | --- | --- |
 | Token: `PMS_UNKNOWN_TOKEN`, `PMS_INVALID_TOKEN_CATEGORY`, `PMS_FORBIDDEN_VALUE` | Token path, category, visibility, or value policy is invalid. A consumer gets `PMS_UNKNOWN_TOKEN` for both private and undeclared names. | Read the public token discovery list for the property and validate the chosen edit. Request a design-system change if the vocabulary is missing. |

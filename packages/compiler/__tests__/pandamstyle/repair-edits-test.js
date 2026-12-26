@@ -322,26 +322,30 @@ test('applies every valid choice of a compiler diagnostic at its authored key or
     return result.document;
   };
   try {
-    for (const [text, node, type] of [
+    for (const [text, node, type, form] of [
       [
         "create({ box: { display: { base: 'block', hovr: 'flex' } } })",
         'hovr',
         'Identifier',
+        'map',
       ],
       [
         "create({ box: { display: { base: 'block', '_hovr': 'flex' } } })",
         "'_hovr'",
         'StringLiteral',
+        'map',
       ],
       [
         "create({ box: { _hovr: { display: 'flex' } } })",
         '_hovr',
         'Identifier',
+        'block',
       ],
       [
         "create({ box: { '_hovr': { display: 'flex' } } })",
         "'_hovr'",
         'StringLiteral',
+        'block',
       ],
       ["recipes.button({ variant: 'bad' })", "'bad'", 'StringLiteral'],
     ]) {
@@ -360,6 +364,7 @@ test('applies every valid choice of a compiler diagnostic at its authored key or
           node: range(node, type),
           file,
           kind: sites[kind],
+          form,
           sourceDigest: identity.sourceDigest,
           via: 'direct',
         };
@@ -384,17 +389,28 @@ test('applies every valid choice of a compiler diagnostic at its authored key or
 });
 
 test.each([
-  ['a block value behind a binding', '{ _hovr: shared }', 'hover'],
-  ['an authored block key as the choice', '{ _hovr: { gap: 0 } }', '_hover'],
-  ['an occupied block', '{ _hovr: { gap: 0 }, _hover: { gap: 1 } }', 'hover'],
-])('refuses a condition block rename with %s', (_label, object, value) => {
+  ['no recorded form', '{ _hovr: { gap: 0 } }', 'hover', undefined],
+  [
+    'an authored block key as the choice',
+    '{ _hovr: { gap: 0 } }',
+    '_hover',
+    'block',
+  ],
+  [
+    'an occupied block',
+    '{ _hovr: { gap: 0 }, _hover: { gap: 1 } }',
+    'hover',
+    'block',
+  ],
+  ['an occupied map', '{ _hovr: 0, hover: 1 }', 'hover', 'map'],
+])('refuses a condition rename with %s', (_label, object, value, form) => {
   const source = `const x = ${object};`;
   const { range, request, prepare } = fixture(source);
-  for (const kind of ['use-declared-condition', 'replace-condition'])
-    expectRefused(
-      prepare([request(kind, range('_hovr', 'Identifier'), value)]),
-      'ambiguous-key',
-    );
+  for (const kind of ['use-declared-condition', 'replace-condition']) {
+    const rename = request(kind, range('_hovr', 'Identifier'), value);
+    rename.site.form = form;
+    expectRefused(prepare([rename]), 'ambiguous-key');
+  }
 });
 
 test('rejects competing edits to one node and duplicate keys created by a batch', () => {

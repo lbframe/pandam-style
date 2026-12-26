@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Compiler (AG-07.2, #24): `repair.propose` and `repair.simulate` also cover
+  condition names, listed values of a property or of a pattern parameter, token
+  paths and recipe slots, where the call that holds them is the whole value of a
+  top-level `const` or `let`. `check` now reports a `valid-choice` with its
+  `candidates` for a refused listed value, an unknown token, a token of another
+  category and an undeclared slot, when the page writes it directly: the
+  validators of that place accept each candidate. Before, these fixes were
+  placeholders with the list in `expected.domain`. In a top-level call, those
+  diagnostics and invalid pattern values have a structural `identity`, so
+  `diagnostics.compare` follows them across edits. `repair.simulate` answers
+  `stale-revision: base-diverged` when the target file changed on disk. No
+  verdict changes.
 - Compiler (AG-06.1, #22): every code of `Codes` has a machine contract:
   `cause`, `fixes`, `next` and `identity`. In v1 records a refused value that
   needs a token now lists the tokens in `expected.domain` and has no

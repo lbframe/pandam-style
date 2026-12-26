@@ -298,6 +298,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-08.1 definition extension: check, apply and result.
         'packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-apply-test.js',
+        'packages/compiler/__tests__/pandamstyle/repair-classes-test.js',
         'packages/compiler/__tests__/pandamstyle/repair-operations-test.js',
         'packages/compiler/__tests__/pandamstyle/source-disk-test.js',
         'packages/compiler/__tests__/pandamstyle/source-journal-test.js',

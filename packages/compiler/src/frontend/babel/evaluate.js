@@ -812,6 +812,20 @@ export function isTokenHelperCall(nodePath, ctx) {
   );
 }
 
+/** The top-level `const` or `let` whose whole value is this call. */
+export function moduleCallBinding(callPath) {
+  const declaration = callPath.parentPath;
+  if (
+    !declaration.isVariableDeclarator() ||
+    declaration.node.init !== callPath.node ||
+    !declaration.get('id').isIdentifier() ||
+    !declaration.scope.path.isProgram() ||
+    !['const', 'let'].includes(declaration.parentPath.node.kind)
+  )
+    return null;
+  return declaration.node.id.name;
+}
+
 export function isCreateCall(nodePath, ctx) {
   if (!nodePath.isCallExpression()) return false;
   const access = resolvePmsAccess(nodePath.get('callee'), ctx);
