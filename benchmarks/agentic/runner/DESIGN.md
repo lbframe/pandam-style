@@ -204,7 +204,13 @@ Normalization (the raw values are kept in the record, outside the key):
   names, temporary paths, ports and timestamps in argv, environment and
   config files are replaced by fixed placeholders (`<session>`, `<attempt>`);
 - `fixtureClosureNonProductLockSha256` hashes the fixture closure lockfile
-  with every `@pandamstyle/*` entry removed.
+  with every `@pandamstyle/*` entry removed. In a qualification it hashes what
+  the project reaches without the product (`qualification/closure.mjs`), because
+  a product also brings its own dependencies.
+
+`containers.cpuShares` and `containers.graderMemoryBytes` enter the projection
+only when the configuration sets them. A projection without them keeps the key it
+had before they existed.
 
 **Excluded, recorded only:** repetition and attempt indices, timestamps,
 session ids, host load, repository commit SHA, credential mode and source
@@ -451,9 +457,11 @@ runner computes no price-table estimate.
 ### 2.7 Time under a busy host
 
 Deterministic metrics are primary. Each attempt records the load series, CPU
-time and CLI durations. Matrices can **interleave** cells across product
-builds (ABAB per task × model × repetition) for paired latency ratios. Every
-absolute latency is labelled `indicative`.
+time and CLI durations. A matrix runs its cells in sequence. A **qualification**
+interleaves two product builds in counterbalanced pairs, one matrix per arm
+([`../qualification/`](../qualification/GUIDE.md), rules in
+[POLICY.v2.md](../baseline/POLICY.v2.md)); the order `interleaved` is refused
+anywhere else. Every absolute latency is labelled `indicative`.
 
 ## 3. Adapters
 
@@ -633,7 +641,10 @@ itself (but not the CLI's state, which shares a UID with the agent).
 Every container is fresh per attempt, has `--cap-drop ALL`,
 `--security-opt no-new-privileges`, the default seccomp and AppArmor profiles,
 a `--read-only` root, cpu/memory/pids limits and **no credentials** except
-the agent container. All harness Node processes use the store's Node 22.22.0
+the agent container. `container.cpuShares` gives each of them a CPU weight on a
+shared host. The agent and proxy containers have no swap beyond their memory
+limit; the grader containers have a limit, without extra swap, when
+`container.graderMemoryBytes` is set. All harness Node processes use the store's Node 22.22.0
 installed execute-only, so they are non-dumpable (§4.4).
 
 **One tool PATH.** Every image sets `PATH=/opt/node/bin:/usr/bin:/bin`
@@ -972,7 +983,10 @@ tmpfs files, so the agent can read the credential: residual risk.
 **Binding.** A run is bound to the product build by digest
 (`pms-agentic-product-build/v1`):
 
-- epoch, which must be an epoch of `corpus.json` listing the source commit;
+- epoch, which must be an epoch of `corpus.json` listing the source commit (a
+  candidate is bound by `qualification/candidate.mjs` instead: to the epoch it is
+  evaluated under, to its commit by the header of its source archive, and to the
+  packages that commit publishes);
 - source commit and tree;
 - the source archive sha256, needed for the agent docs;
 - the five `@pandamstyle/*` registry tarballs (sha256 and SHA-512
@@ -1037,7 +1051,8 @@ any `--heldout-dir` argument are refused before materialization, whatever the
 environment says. The runner has no unseal path and never reads the
 passphrase variable. AG-12.2 final qualification will need a separate,
 reviewed change. Held-out artifacts must then stay unpublished. That path is
-declarative here, as is candidate packing from a commit.
+declarative here; [POLICY.v2.md](../baseline/POLICY.v2.md) section 9 lists what
+it needs.
 
 ### 4.10 Residual risks
 
@@ -1066,8 +1081,8 @@ harness errors. It never sees the verdict, the workspace or model/tool text.
 | `agent-resource` | `resource-limit` | yes, non-success | never |
 | `agent-abnormal` | `abnormal-exit` (CLI gone without a provider error), `aborted-by-agent-code` (G2) | yes, non-success | never |
 | `policy` | `tool-policy-breach` (web/subagent use), `credential-leak` | yes, non-success | never |
-| `infrastructure` | `rate-limit` (Claude `rate_limit`, `rejected` rate-limit status; Codex usage-limit pattern), `capacity` (`overloaded`; server-overloaded pattern), `provider-error` (`server_error`; stream disconnected after the CLI's own retries), `auth` (`authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, `billing_error`, `cloud_credential_error`; auth pattern), `container`, `proxy` | no: excluded and reported | yes, except `auth` and `rate-limit` (both halt the provider, §5.2) |
-| `unclassified` | terminal error matching no structured value or pattern (Claude `unknown`, unmatched Codex message, unknown `terminal_reason`) | no: excluded and reported, and counted in the conservative bound (§5.3) | never |
+| `infrastructure` | `rate-limit` (Claude `rate_limit`; a `rejected` rate-limit status or `api_error_status` 429 when the CLI names no error or `unknown`; Codex usage-limit pattern), `capacity` (`overloaded`; server-overloaded pattern), `provider-error` (`server_error`; stream disconnected after the CLI's own retries), `auth` (`authentication_failed`, `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, `billing_error`, `cloud_credential_error`; auth pattern), `container`, `proxy` | no: excluded and reported | yes, except `auth` and `rate-limit` (both halt the provider, §5.2) |
+| `unclassified` | terminal error matching no structured value or pattern (Claude `unknown` without a quota signal, unmatched Codex message, unknown `terminal_reason`) | no: excluded and reported, and counted in the conservative bound (§5.3) | never |
 | `harness` | `adapter-stream`, `config-integrity`, `model-fidelity`, `drift`, `install`, `prepare`, `trusted-tree`, `evaluate-error`, `redaction`, `credential-export-failed`, `cancelled` | no: invalid | never; systematic codes halt the matrix |
 
 Precedence: `harness` > `policy` > `infrastructure`/`unclassified` >
@@ -1102,6 +1117,9 @@ Precedence: `harness` > `policy` > `infrastructure`/`unclassified` >
   replacement stream (F22) can halt the provider: streams are
   `cli-unattested` (§4.4). That is a measurement denial (missing cells,
   re-run on resume), never a false success; it is a residual risk of §4.10.
+- **In a qualification, a quota refusal counts as not run** (POLICY.v2.md
+  section 5). The halt and the resume are the same, but the refused attempt does
+  not make its repetition contested and does not count against `maxAttempts`.
 - A repetition with no valid attempt is `missing` and its cell
   `incomplete`; AG-00.3 cannot freeze a threshold on an incomplete cell
   without an explicit decision.
@@ -1120,7 +1138,8 @@ supporting detail.
 The status has one derivation (`src/contested.mjs`), from the repetition's
 attempt history on disk: it is contested when the history holds an
 `infrastructure` attempt (retried, rate-limited or halting) or an attempt
-directory without a record; cancelled attempts do not count. `outcomes.json`,
+directory without a record; cancelled attempts do not count, nor do quota
+refusals in a qualification (§5.2). `outcomes.json`,
 a resume and the report all use it, so they agree before and after a resume
 (every fixture run asserts it: `assertContestedAgrees`).
 
@@ -1499,6 +1518,7 @@ Entry point: [`bin/pms-agentic-runner.mjs`](bin/pms-agentic-runner.mjs)
 | §4.9 held-out | `capabilities.mjs` `heldoutRefusal`, CLI | `policy-report.test.mjs` F54 |
 | §5 failures, retries, contested | `classify.mjs`, `matrix.mjs`, `contested.mjs` | `adapters.test.mjs` F10–F16, F22; `measurement.test.mjs` B10; `rate-limit-halt.test.mjs`; `contested.test.mjs` |
 | §6 evidence, redaction, bounds | `workspace.mjs` staging, `evidence.mjs`, `redact.mjs` (chunked scans), `stream.mjs` (bounded splitter and sink), `attempt.mjs` `writeRecord` | `evidence.test.mjs` F30–F33; `confinement.test.mjs` B2; `measurement.test.mjs` B13 |
+| §2.7, §5.2 qualification pairs | `matrix.mjs` `openMatrix`; `../qualification/` | `qualification.test.mjs`; `qualification-products.test.mjs` |
 | §7 report | `report.mjs` (seeded from the planned matrix), CLI `writeReport` | `policy-report.test.mjs` F56, F57; `measurement.test.mjs` B9 |
 | §9.3 isolation self-test | `selftest.mjs`, `container/probe-*.mjs`, `docker.mjs` `stableHostAddresses` | `selftest-binding.test.mjs`; `docker.test.mjs` B5; §11.3 |
 
