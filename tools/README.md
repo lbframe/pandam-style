@@ -50,20 +50,24 @@ after installing workspace dependencies. The command builds the compiler,
 packs core, compiler and Vite, and exercises the installed Vite client in a
 temporary consumer with a browserless DOM and HMR fixture. `report.json` records
 SHA-256 digests for the [AG-13.1 inventory](../docs/architecture/ag-13.1-surface-inventory.v1.json),
-the archives and the observed client, plus inventory entries that still need
-proof. The command exits nonzero if a required
-input or observation is missing, the overlay is present, or CSS HMR no longer
-applies the revision. AG-13.3 remains open and publication remains blocked until
-the remaining AG-13.2 work and qualification of the final tarballs.
+the archives and the observed client, plus the entries that this run does not
+observe. The archives and the client stay beside the report. The command exits
+nonzero if a required
+input or observation is missing, the client draws something, or CSS HMR no longer
+applies the revision. It covers three packages: the [removal gate](#removal-gate)
+covers the inventory, and publication remains blocked until qualification of the
+final tarballs.
 
-The overlay check looks for the names and the listener of the removed overlay;
-it does not detect an overlay under other names.
+[`pms/vite-client-probe.mjs`](pms/vite-client-probe.mjs) runs the client in a page
+that has the stylesheet link only, sends each event that it listens to, and records
+every other use of the page, under any name, during 50 ms. It does not see a client
+that waits longer, or that draws only for a payload that the probe does not send.
 
 `node tools/pms/packed-surface-conformance.mjs <output-dir>/report.json` judges
 such a report from a clean checkout. It checks the report against the current
-commit, tree and inventory, then recomputes the two Vite verdicts from the
-recorded observations. The archive and client digests are those the producer
-declared. The final tarball row uses `external-evidence-unavailable` while the
+commit, tree and inventory. From the archives beside the report, it recomputes
+their digests, the digest of the installed files, the client, what the client draws
+and the search for the old overlay, and refuses a report that differs. The final tarball row uses `external-evidence-unavailable` while the
 two locally observed rows use `passed`.
 
 ## Agent conformance proof matrix
@@ -84,8 +88,9 @@ mistakes. The reference run is the one of the CI, from a fresh checkout.
    The `NODE_OPTIONS` of the caller are ignored, because they can filter tests.
 3. It runs the registry, protocol, freshness and audit suites. A skipped test, a
    missing suite or a named block of tests that did not run is an error.
-4. It writes `proof-matrix.json` beside `report.json`, with the commit, tree, plan
-   digest, registry and reference digests, and packed report digest.
+4. It checks that each proof the matrix names exists, then writes
+   `proof-matrix.json` beside `report.json`, with the commit, tree, plan digest,
+   registry and reference digests, and packed report digest.
 
 The rows come from three places:
 
@@ -93,21 +98,62 @@ The rows come from three places:
   each lot. The lots, workflows and host modes in
   [`agent-conformance-requirements.mjs`](pms/agent-conformance-requirements.mjs)
   must match the terms of the plan, each exactly once.
-- The compiler registry gives every `operation:*` row. Adding an operation needs
-  no edit here; the message for an outdated distributed reference names the
-  command that regenerates it. An implemented operation is `proof-required`.
-- The requirements file names the local checks and the evidence still expected
-  from #29, #31, #33, the final tarballs, CSP and runtime, provider evaluations
-  and independent review.
+- The compiler registry gives every `operation:*` row, with its declared effects
+  and refusals.
+- The requirements file names the local checks, the checks that #34 asks for by
+  name, and the evidence still expected from evaluations with models (#35), the
+  release tarballs (#36) and the final review (#37).
 
-Only the local checks, the reference and the two Vite rows can be `passed`. The
-command exits zero when its checks pass, even if the matrix is `blocked`. Add
-`--require-complete` to exit nonzero while any row is open. `publication` is
-always `blocked`: the matrix never allows a release.
+Each open row names its proofs, says why a cell is unsupported, or says what is
+missing. A proof is a block of tests in a suite, a verification step, or entries
+that the [removal gate](#removal-gate) observed in the archives. Those of the
+operations are in
+[`agent-conformance-operations.mjs`](pms/agent-conformance-operations.mjs), by
+declared refusal and effect, and the others in `PROOFS`, in the requirements
+file. The `static` job checks this mapping early. It fails, and names the row,
+for a suite or a title that no longer exists, a new operation, and a new
+refusal, reason or effect that has neither a test nor a recorded gap. When an
+operation changes, name a test that asserts the reason in the answer of this
+operation, or add the reason to `gaps`.
 
-The `static` CI job runs both commands. It keeps the report, the conformance
-result and the matrix together, in an artifact the `pandamstyle` verdict job does
-not collect. To run the matrix locally, use a user other than root and a short
+The verdict needs the results of the other jobs. The compiler steps,
+`verify-dx-runtime.mjs` and the webpack owner suite write the result of
+each test in `tests/<run>.json`, in their evidence. The `pandamstyle` job joins
+the evidence of one commit, run and attempt, then
+`node tools/pms/agent-conformance-verdict.mjs <matrix> <groups> <joined>` writes
+`proof-verdict.json` beside the joined summary. It reads `removal-gate.json` itself:
+the gate has to be closed, for this commit and this inventory, whatever the result
+of its step. An entry that only names a test proves nothing here.
+
+| Status                          | Meaning                                                   |
+| ------------------------------- | --------------------------------------------------------- |
+| `passed`                        | Every named proof passed for this commit, and none misses |
+| `proof-required`                | `missing` says what no proof covers yet                   |
+| `external-evidence-unavailable` | `missing` says why no check of the CI can replace it      |
+| `unsupported`                   | The host does not have this mode, for the stated reason   |
+| `planned`                       | The registry does not implement the operation             |
+| `failed`                        | A named proof did not pass, or left no result             |
+
+`awaiting-results` is only in the matrix of the `static` job: the mapping is
+complete and the verdict is still to be taken. A test that is absent, renamed,
+skipped or failed, evidence that is missing or comes from another commit, and a
+row without a result make the command fail. An open row does not: the matrix is
+then `blocked`. Only the local checks, the reference and the two Vite rows get
+their result in the `static` job, where `--require-complete` exits nonzero while
+any row is open. `publication` is always `blocked`: the matrix never allows a
+release.
+
+The deterministic suites run under [`provider-guard.js`](pms/provider-guard.js).
+It removes the credentials of the known model providers from the environment,
+and refuses a connection of the test process that leaves the machine. Child
+processes get no credential, but their connections are not watched. Start
+`provider-isolation-test.js` alone with
+`node --require ./tools/pms/provider-guard.js node_modules/jest/bin/jest.js`.
+Provider evaluations are separate commands with a budget.
+
+The `static` CI job keeps the report, the conformance result and the matrix
+together, in an artifact that `join-groups.js` does not collect and that the
+verdict reads. To run the matrix locally, use a user other than root and a short
 `TMPDIR` such as `$(mktemp -d /var/tmp/pm.XXXXXXXX)`: the audit suite creates a
 Unix socket and unreadable files.
 
@@ -131,12 +177,42 @@ module export and starts every installed command without arguments, and requires
 the expected answer. A failed stage exits nonzero and
 leaves later stages marked `not-run`. SDK, CLI, MCP, host modes, static CSS,
 CSP, consumer migrations and final release qualification require their own
-evidence. Publication remains blocked.
+evidence. Publication remains blocked. The last stage is the
+[removal gate](#removal-gate).
 
 Run the archive mutation fixtures with
 `node --test tools/pms/__tests__/candidate-archives.test.mjs`. They pack built files, so
 run `yarn build` first. The `static` CI job runs these fixtures, not the command
 above.
+
+## Removal gate
+
+The removal gate (AG-13.3) compares the six packed archives with the
+[surface inventory](../docs/architecture/ag-13.1-surface-inventory.md#11-removal-gate-ag-133),
+in both directions. **AG-12 is blocked while it is open: the command then exits
+nonzero and names each surface.** It is a stage of the package qualification, not a
+separate one:
+
+- `node tools/pms/package-qualification.js --candidate-archives <output-dir>` is the
+  short way to run it.
+- `verify-pms.sh` runs it in the step `package-qualification`, so in the CI job
+  `pandamstyle-packages`, then judges the report again. A missing or open report
+  fails the step.
+
+It prints one line for each entry (decision, what observed it, result) and the
+digests of the archives, and writes `removal-gate.json` with the archives in
+`removal-gate-archives/`. `named-test` means that the gate found the test and did not
+run it. `node tools/pms/removal-gate.js <output-dir>/removal-gate.json` judges a report
+again on the same commit, from these archives: it refuses an archive that changed
+after the report.
+
+When you add a packed file, command, export, dependency or a call that writes a text,
+the gate names it: give it an entry with the evidence that an agent needs it, or do
+not ship it. A migration line that you reword changes in the inventory too.
+
+After `yarn build`, `node --test tools/pms/__tests__/removal-gate.test.mjs` puts one
+fault at a time into an archive and requires that the gate names it. The `static` CI
+job runs it.
 
 ## Qualification browser
 
@@ -228,7 +304,8 @@ per group: a job named `pandamstyle-<group>` reads its `PMS_ONLY_STEPS` there.
 Every group also runs `install` and `build`. A group run is incomplete by
 itself.
 
-The `pandamstyle` job gives the only verdict.
+The `pandamstyle` job gives the only verdict. It also needs the `static` job, for
+the agent proof matrix only: the result of that job does not change this one.
 [`pms/join-groups.js`](pms/join-groups.js) joins the uploaded evidence into one
 step table, and [`pms/run-summary.js`](pms/run-summary.js) judges it with the
 code that writes the summary of a local run. The job passes only if:

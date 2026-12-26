@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -104,6 +105,9 @@ async function open(t, { grants = EXTENSION_GRANTS, plugins = [] } = {}) {
   return project;
 }
 
+// The definition alone publishes the value. A page that uses it has a rule too.
+const usesFailure = /(--[\w-]+):(?:#ff0000|red)[;}][^]*\{color:var\(\1\)\}/;
+
 test(
   'one agent asks for a token, another one extends the definition, the first one uses it',
   linux,
@@ -144,7 +148,8 @@ test(
 
     const read = await readExtension(consumer, asked.requestDigest);
     assert.deepEqual(read.revision, result.revision);
-    await fs.writeFile(project.page, extensionSource('failure'));
+    // At once: the host, in this process, never reads half of a page.
+    writeFileSync(project.page, extensionSource('failure'));
     assert.deepEqual(
       await project.revisions.settledAfter(
         first + 1,
@@ -152,7 +157,7 @@ test(
       ),
       { revisionId: first + 2, validity: 'valid' },
     );
-    assert.match(await css(), /#ff0000|red/);
+    assert.match(await css(), usesFailure);
     const checked = await consumer('check', {
       rev: (await consumer('session.status', {})).identities.revision,
     });

@@ -35,6 +35,7 @@ const { readStepTable, summarizeRun } = require('./run-summary');
 const { STEP_CONTRACTS } = require('./step-contracts');
 const {
   JOINED_STEPS,
+  OTHER_JOBS,
   SETUP_STEPS,
   STEP_GROUPS,
   jobFor,
@@ -81,7 +82,7 @@ function checkJobs(needs, report) {
     }
   }
   for (const job of Object.keys(needs)) {
-    if (!jobs.includes(job)) {
+    if (!jobs.includes(job) && !OTHER_JOBS.includes(job)) {
       report('JOB_UNDECLARED', `${job}: this job runs no declared group`);
     }
   }

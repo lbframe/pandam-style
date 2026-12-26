@@ -20,6 +20,9 @@
  *
  * Both steps start from the same inventory, so a new suite runs in `parallel`
  * and no suite can be in neither step.
+ *
+ * With PMS_OUT_DIR, which `verify-pms.sh` sets, a step also records the result of
+ * each test there: see `test-results.js`.
  */
 
 'use strict';
@@ -28,6 +31,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { PROVIDER_GUARD } = require('./provider-guard');
+const { jestTests, writeTests } = require('./test-results');
 
 const WORKERS = 3;
 const SUITES = 'packages/compiler/__tests__';
@@ -113,6 +118,8 @@ function runCompilerTests(repoRoot, mode) {
     const result = spawnSync(
       process.execPath,
       [
+        // Jest gives these options to its workers too.
+        ...PROVIDER_GUARD,
         path.join(repoRoot, 'node_modules/jest/bin/jest.js'),
         '--config',
         path.join(repoRoot, 'jest.config.js'),
@@ -127,9 +134,19 @@ function runCompilerTests(repoRoot, mode) {
       { cwd: repoRoot, stdio: 'inherit' },
     );
     if (result.error) throw result.error;
-    if (result.status !== 0) return result.status ?? 1;
-    const executed = JSON.parse(fs.readFileSync(outputFile, 'utf8'))
-      .testResults.map(({ name }) => path.relative(repoRoot, name))
+    const report = fs.existsSync(outputFile)
+      ? JSON.parse(fs.readFileSync(outputFile, 'utf8'))
+      : null;
+    if (report != null && process.env.PMS_OUT_DIR) {
+      writeTests(
+        process.env.PMS_OUT_DIR,
+        mode === 'parallel' ? 'pandamstyle' : 'pandamstyle-in-band',
+        jestTests(report, repoRoot),
+      );
+    }
+    if (result.status !== 0 || report == null) return result.status || 1;
+    const executed = report.testResults
+      .map(({ name }) => path.relative(repoRoot, name))
       .sort();
     if (JSON.stringify(executed) !== JSON.stringify(expected)) {
       throw new Error(

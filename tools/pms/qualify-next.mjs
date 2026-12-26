@@ -21,9 +21,11 @@ import browserTooling from './browser.js';
 import { cssIdentityProblems, hostCssIdentity } from './host-css-identity.mjs';
 import pageReadiness from './page-readiness.js';
 import testCounts from './test-counts.js';
+import testResults from './test-results.js';
 
 const { createNextBrowserProfile } = nextBrowserProfile;
 const { countSkippedUnder, parseJestCounts } = testCounts;
+const { jestTests, writeTests } = testResults;
 const { nextBrowserExecutable, qualifyBrowser } = browserTooling;
 const { gotoQualified, readComputedStyles, trackDocumentResponses } =
   pageReadiness;
@@ -181,18 +183,28 @@ async function main() {
     if (ownerPart) {
       // The suite needs Linux and is skipped elsewhere: nothing to qualify.
       assert.equal(process.platform, 'linux');
+      const ownerResults = path.join(output, 'webpack-owner-jest.json');
       const ownerQualification = await run(
         repo,
         process.execPath,
         [
           path.join(repo, 'node_modules/jest/bin/jest.js'),
           '--runInBand',
+          '--json',
+          '--outputFile',
+          ownerResults,
           '--runTestsByPath',
           'packages/next/test/webpack-owner.test.js',
         ],
         'webpack-owner',
         { PMS_NEXT_WEBPACK_TEST_NODE_MODULES: path.join(app, 'node_modules') },
       );
+      if (process.env.PMS_OUT_DIR && existsSync(ownerResults))
+        writeTests(
+          process.env.PMS_OUT_DIR,
+          'webpack-owner',
+          jestTests(JSON.parse(await fs.readFile(ownerResults, 'utf8')), repo),
+        );
       assert.equal(ownerQualification.code, 0, ownerQualification.text);
       const counts = parseJestCounts(ownerQualification.text);
       report.webpackOwner = { counts, ms: ownerQualification.ms };
