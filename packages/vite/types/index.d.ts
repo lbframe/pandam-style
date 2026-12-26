@@ -12,7 +12,19 @@ export type PandamStyleOptions = Omit<
   /** Defaults to consult. Set false to disable owner registration. */
   readonly agent?:
     | false
-    | { readonly grants: readonly ('consult' | 'materialize-audit')[] };
+    | {
+        /**
+         * Must include consult. Only the development server uses simulate, and
+         * mutate-sources, which needs simulate and lets an agent apply a
+         * checked repair to the sources.
+         */
+        readonly grants: readonly (
+          | 'consult'
+          | 'materialize-audit'
+          | 'simulate'
+          | 'mutate-sources'
+        )[];
+      };
 };
 
 /** Create a Vite plugin backed by one canonical PandamStyle Project Service. */

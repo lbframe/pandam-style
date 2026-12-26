@@ -33,9 +33,11 @@ for (const args of [
     'packages/next/test/phase-13-react-compiler-qualification.test.mjs',
     'packages/vite/test/dx-runtime.test.mjs',
     'packages/vite/test/agent-owner.test.mjs',
+    'packages/vite/test/repair-apply.test.mjs',
     'packages/rsbuild/test/dx-runtime.test.mjs',
     'packages/rsbuild/test/owner-build.test.mjs',
     'packages/rsbuild/test/owner-dev.test.mjs',
+    'packages/rsbuild/test/repair-apply.test.mjs',
   ],
 ]) {
   const result = spawnSync(process.execPath, args, {

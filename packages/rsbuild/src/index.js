@@ -133,6 +133,7 @@ function generatedWatchPaths(output) {
     `${prefix}.pms-staging`,
     `${prefix}.pms-backup`,
     `${prefix}.pms-audit`,
+    `${prefix}.pms-source`,
     state,
     `${state}.tmp`,
     pending,
@@ -183,6 +184,11 @@ function fail(code, message, context = {}) {
   ]);
 }
 
+const BUILD_GRANTS = ['consult', 'materialize-audit'];
+const DEV_GRANTS = [...BUILD_GRANTS, 'simulate', 'mutate-sources'];
+// How long repair.apply waits for the compilation of its own write.
+const APPLY_SETTLE_MS = 30_000;
+
 function agentGrants(agent) {
   if (agent === false) return null;
   if (agent === undefined) return ['consult'];
@@ -193,13 +199,12 @@ function agentGrants(agent) {
     Reflect.ownKeys(agent).some((key) => key !== 'grants') ||
     !Array.isArray(grants) ||
     !grants.includes('consult') ||
-    [...grants].some(
-      (grant) => grant !== 'consult' && grant !== 'materialize-audit',
-    )
+    [...grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
+    (grants.includes('mutate-sources') && !grants.includes('simulate'))
   ) {
     throw fail(
       Codes.UNSUPPORTED_FEATURE,
-      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit.',
+      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit, simulate, or mutate-sources with simulate.',
     );
   }
   return [...new Set(grants)];
@@ -349,6 +354,8 @@ export function pandamstyle(options = {}) {
       // not a coverage graph, semantic cache or reuse decision.
       const loadedInputs = new Map();
       const observedFiles = new Set();
+      // The repair.apply requests that wait for the compilation of their write.
+      const applying = new Set();
       const watchedObservedFiles = new Set();
       const sourceFileRootsByDirectory = new Map();
       const sourceDirectoryWatchers = new Map();
@@ -408,6 +415,56 @@ export function pandamstyle(options = {}) {
         if (round?.ticket) await host.abortPrepared(round.ticket);
         if (round) round.ticket = null;
       }
+      // The host step of repair.apply. The file is pending before the queue is
+      // free, so the first compilation after the write takes its revision. A
+      // later watcher event then finds the bytes that this revision has.
+      async function applySources(write) {
+        await commitPromise;
+        const request = { files: [], round: null, settle: null };
+        const outcome = new Promise((resolve) => {
+          request.settle = (publication, generationId = null) => {
+            applying.delete(request);
+            clearTimeout(request.timer);
+            resolve({
+              revision: request.round?.revision ?? null,
+              ok: request.round?.validation.ok ?? null,
+              publication,
+              generationId,
+            });
+          };
+        });
+        await enqueue(async () => {
+          request.files = (await write()).files;
+          if (request.files.length === 0) return;
+          applying.add(request);
+          request.timer = setTimeout(
+            () => request.settle('not-observed'),
+            APPLY_SETTLE_MS,
+          );
+          for (const file of request.files)
+            pendingFiles.add(path.resolve(root, file));
+          for (const item of compilers) item.watching?.invalidate();
+        });
+        return request.files.length === 0 ? null : outcome;
+      }
+      // Gives each request the round of its write. A later round ends the ones
+      // that still wait: their own compilation will not publish any more.
+      function applyStarted() {
+        for (const request of [...applying]) {
+          if (request.round === round) continue;
+          if (request.round) {
+            request.settle('not-observed');
+            continue;
+          }
+          request.round = round;
+          if (!round.validation.ok) request.settle('not-published');
+        }
+      }
+      function applySettled(target, publication, generationId) {
+        for (const request of [...applying])
+          if (request.round && request.round === target)
+            request.settle(publication, generationId);
+      }
       function bridgeWarning(detail) {
         api.logger.warn(
           JSON.stringify({ pandamstyle: 'agent-bridge', ...detail }),
@@ -425,6 +482,7 @@ export function pandamstyle(options = {}) {
           ownerBridge = null;
           clearTimeout(watchTimer);
           clearTimeout(reloadTimer);
+          for (const request of [...applying]) request.settle('not-observed');
           try {
             for (const watcher of watchers.splice(0)) watcher.close();
             await queue;
@@ -473,15 +531,30 @@ export function pandamstyle(options = {}) {
           result = await startOwnerBridge({
             session: project,
             host: 'rsbuild',
-            grants,
+            grants:
+              api.context.action === 'dev'
+                ? grants
+                : grants.filter((grant) => BUILD_GRANTS.includes(grant)),
             watchRoots,
+            ...(api.context.action === 'dev' &&
+            grants.includes('mutate-sources')
+              ? { applySources }
+              : {}),
           });
         } catch {
           bridgeWarning({ started: false, reason: 'bridge-fault' });
           return;
         }
-        if (result.started) ownerBridge = result;
-        else bridgeWarning({ started: false, reason: result.reason });
+        if (result.started) {
+          ownerBridge = result;
+          if (result.sourceRecovery != null)
+            api.logger.warn(
+              JSON.stringify({
+                pandamstyle: 'agent-repair',
+                recovered: result.sourceRecovery,
+              }),
+            );
+        } else bridgeWarning({ started: false, reason: result.reason });
       }
       async function commit() {
         assertOpen();
@@ -604,7 +677,10 @@ export function pandamstyle(options = {}) {
               loadedInputs.delete(file);
             }
           } else revision = current.revision;
-          if (sameRevision(round?.revision, revision)) return;
+          if (sameRevision(round?.revision, revision)) {
+            applyStarted();
+            return;
+          }
           await abort();
           const validation = await project.validate(revision);
           const diagnostics = await project.agentResult(revision);
@@ -625,6 +701,7 @@ export function pandamstyle(options = {}) {
             definitionChanged: nextDefinition !== undefined,
             reloadSent: false,
           };
+          applyStarted();
           emit('revision', {
             diagnostics,
             counters: validation.counters ?? accepted?.counters ?? {},
@@ -699,6 +776,7 @@ export function pandamstyle(options = {}) {
             )
           ) {
             await abort();
+            applySettled(target, 'not-published');
             emit('rejected', { reason: 'mixed-host-revisions' });
             return;
           }
@@ -713,6 +791,7 @@ export function pandamstyle(options = {}) {
             );
           if (!stats || stats.hasErrors()) {
             await abort();
+            applySettled(target, 'not-published');
             emit('rejected', {
               reason: 'rspack-compilation',
               diagnostics: round.diagnostics,
@@ -747,6 +826,7 @@ export function pandamstyle(options = {}) {
             const ticket = round.ticket;
             const receipt = await host.commitPrepared(ticket);
             round.ticket = null;
+            applySettled(target, 'published', receipt.generationId);
             lastSet = round.set;
             for (const file of loadedInputs.keys())
               if (!activeFiles.has(file)) loadedInputs.delete(file);
@@ -804,6 +884,7 @@ export function pandamstyle(options = {}) {
             }
           } catch (error) {
             await abort();
+            applySettled(target, 'not-published');
             emit('rejected', { reason: 'publication', message: error.message });
             if (api.context.action !== 'dev') throw error;
           }
