@@ -400,8 +400,9 @@ collect_artifacts() (
   cp -R "$PMS_OUT_DIR/core-package-proof" "$ARTIFACT_DIR/core-package-proof"
   # One valid fixture build, for the complete canonical artifact set.
   (cd "$REPO_ROOT/packages/compiler/__tests__/pandamstyle/fixtures/valid" \
-    && node "$REPO_ROOT/packages/compiler/bin/pms-build.js" \
-       --config ./pandamstyle.config.js)
+    && node "$REPO_ROOT/packages/agent/bin/pandamstyle-agent.js" publish \
+       --owner standalone --rev session --grant publish \
+       --session-input '{"config":"pandamstyle.config.js","mode":"standalone"}')
   cp -R "$REPO_ROOT/packages/compiler/__tests__/pandamstyle/fixtures/valid/generated" \
      "$ARTIFACT_DIR/valid-fixture-generation"
   node "$REPO_ROOT/tools/pms/generated-runtime-imports.js" \

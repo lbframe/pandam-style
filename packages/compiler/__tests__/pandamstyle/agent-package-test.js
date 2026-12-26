@@ -125,6 +125,8 @@ try {
 `,
   publish: `
 import { spawnSync } from 'node:child_process';
+import definition from './_shared/design.pms.config.mjs';
+import { createProjectSession } from '@pandamstyle/compiler';
 
 const run = (file, args) =>
   spawnSync(process.execPath, [path.resolve('node_modules', file), ...args], {
@@ -138,8 +140,20 @@ const clean = () => {
     fs.rmSync(path.join(rootDir, name), { recursive: true, force: true });
 };
 clean();
-const built = run('@pandamstyle/compiler/bin/pms-build.js', ['--config', 'pandamstyle.config.js']);
-assert.equal(built.status, 0, built.stderr);
+// The reference is the public SDK of the installed compiler. The reports name
+// the files from the working directory, so both run in the project.
+const consumer = process.cwd();
+process.chdir(rootDir);
+const session = createProjectSession({ rootDir, definition, roots: ['src'], outDir: 'generated' });
+try {
+  const checked = await session.validate((await session.initialize()).revision);
+  assert.equal(checked.ok, true);
+  await session.requestFullAudit(checked.revision);
+  await session.compile(checked.revision);
+} finally {
+  await session.close();
+  process.chdir(consumer);
+}
 const expected = files();
 assert(Object.hasOwn(expected, 'manifest.json'));
 clean();

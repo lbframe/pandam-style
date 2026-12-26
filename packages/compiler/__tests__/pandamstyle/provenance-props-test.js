@@ -35,7 +35,7 @@ describe('BC-1: props() admits no raw CSS object', () => {
     test('the build process fails with the provenance code', () => {
       expect(result.status).toBe(1);
       expect(result.codes).toContain('PMS_UNVERIFIED_PROPS_SOURCE');
-      expect(result.stderr).not.toContain('unexpected build error');
+      expect(result.stderr).toBe('');
     });
 
     test('every raw route is listed, none silently accepted', () => {
@@ -62,7 +62,7 @@ describe('BC-1: props() admits no raw CSS object', () => {
     test('nothing is published as current', () => {
       const project = freshCopyOf('neg-props-raw-object');
       const r = runBuild(project);
-      expect(r.stdout).not.toContain('build ok');
+      expect(r.generationId).toBeNull();
       expect(fs.existsSync(path.join(project, 'generated/manifest.json'))).toBe(
         false,
       );
@@ -219,7 +219,8 @@ describe('BC-6: authority is a build concern, not a vocabulary ban', () => {
 
     test('a file full of role/trusted fields still builds', () => {
       expect(result.status).toBe(0);
-      expect(result.stderr).not.toContain('PMS_JSON:');
+      expect(result.diagnostics).toEqual([]);
+      expect(result.stderr).toBe('');
     });
 
     test('the data file is covered and compiled like any other', () => {

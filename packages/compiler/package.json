@@ -15,9 +15,6 @@
   },
   "module": "./lib/index.mjs",
   "types": "./types/index.d.ts",
-  "bin": {
-    "pms-build": "./bin/pms-build.js"
-  },
   "exports": {
     ".": {
       "types": "./types/index.d.ts",
@@ -43,7 +40,6 @@
   },
   "files": [
     "lib",
-    "bin",
     "types",
     "LICENSE",
     "ATTRIBUTIONS.md",

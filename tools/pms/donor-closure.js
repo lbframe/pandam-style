@@ -37,22 +37,13 @@ const FORBIDDEN_REPOSITORY_PATHS = [
   'vendor-history',
   'donor-backup',
 ];
-// The compiler deliberately loads the consuming project's build config in two
-// places: the CLI (`pms-build --config`) and the agent layer's standalone
-// `session.open`, which executes the same config under the `load-config`
-// grant (AG-02.1 §3.10). These are the package's documented user-input
-// boundaries, not engine or compiler dependencies. Keep each cardinality
-// pinned so any other computed import (including a second one added to
-// either file) fails closed.
+// The compiler deliberately loads the consuming project's build config in one
+// place: the agent layer's standalone `session.open`, which executes it under
+// the `load-config` grant (AG-02.1 §3.10). This is the package's documented
+// user-input boundary, not an engine or compiler dependency. Keep the
+// cardinality pinned so any other computed import (including a second one
+// added to the file) fails closed.
 const APPROVED_DYNAMIC_IMPORTS = new Map([
-  [
-    path.resolve(__dirname, '../../packages/compiler/src/api/cli.js'),
-    {
-      kind: 'dynamic-import',
-      count: 1,
-      reason: 'loads the consuming project build config passed to pms-build',
-    },
-  ],
   [
     path.resolve(__dirname, '../../packages/compiler/src/agent/standalone.js'),
     {
@@ -786,11 +777,6 @@ async function verify(repoRoot, pilotDir, generatedDir) {
     'compiler source',
     findings,
   );
-  const buildSources = inspectSourceTree(
-    path.join(repoRoot, 'packages/compiler/bin'),
-    'compiler CLI source',
-    findings,
-  );
   const rollupGraphs = await inspectRollupGraph(repoRoot, findings);
   const builtCompiler = inspectBuiltCompiler(
     path.join(repoRoot, 'packages/compiler/lib'),
@@ -813,7 +799,6 @@ async function verify(repoRoot, pilotDir, generatedDir) {
     compiler: {
       manifest: compilerManifest,
       sources: compilerSources,
-      cliSources: buildSources,
       rollupGraphs,
       builtArtifacts: builtCompiler,
     },

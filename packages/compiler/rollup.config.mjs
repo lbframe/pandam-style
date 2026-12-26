@@ -267,12 +267,6 @@ function plugins({ inlineCompatData = false } = {}) {
 
 export default [
   {
-    input: './src/api/cli.js',
-    external,
-    output: [{ file: './lib/cli.mjs', format: 'es' }],
-    plugins: plugins(),
-  },
-  {
     // Both entries must share the Project Service's private session identity.
     // The dependency runs from the agent entry to the service, never back.
     input: {

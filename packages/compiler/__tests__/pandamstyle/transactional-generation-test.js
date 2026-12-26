@@ -226,10 +226,10 @@ describe('BC-5: the transaction itself', () => {
 });
 
 // ---------------------------------------------------------------------------
-// BC-5 - the CLI, through a real process
+// BC-5 - a build, through a real process
 // ---------------------------------------------------------------------------
 
-describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
+describe('BC-5/BC-9: a failing build publishes no mix', () => {
   test('a valid build publishes the full artifact set', () => {
     const project = freshCopyOf('valid');
     const result = runBuild(project);
@@ -252,7 +252,6 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
   const scenarios = [
     {
       label: 'a policy error',
-      extraArgs: [],
       breakIt(project) {
         fs.writeFileSync(
           path.join(project, 'src/zz-policy.js'),
@@ -267,7 +266,6 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
     },
     {
       label: 'a coverage error',
-      extraArgs: [],
       breakIt(project) {
         fs.writeFileSync(
           path.join(project, 'src/zz-coverage.js'),
@@ -278,7 +276,6 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
     },
     {
       label: 'a provenance error',
-      extraArgs: [],
       breakIt(project) {
         fs.writeFileSync(
           path.join(project, 'src/zz-provenance.js'),
@@ -293,7 +290,6 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
     },
     {
       label: 'a parse error',
-      extraArgs: [],
       breakIt(project) {
         fs.appendFileSync(
           path.join(project, 'src/page.js'),
@@ -304,7 +300,7 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
     },
     {
       label: 'an internal error injected during publication staging',
-      extraArgs: ['--inject-failure=after-compile'],
+      failPublication: true,
       breakIt(project) {
         const page = path.join(project, 'src/page.js');
         const before = fs.readFileSync(page, 'utf8');
@@ -322,7 +318,7 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
       // The design system CHANGES, so generation N+1 has a different
       // registryDigest. A staging failure must leave every prior artifact in N.
       label: 'a changed design system plus an internal failure during staging',
-      extraArgs: ['--inject-failure=after-compile'],
+      failPublication: true,
       breakIt(project) {
         const def = path.join(
           path.dirname(project),
@@ -344,7 +340,7 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
 
   test.each(scenarios)(
     '$label leaves generation N byte-identical',
-    ({ extraArgs, breakIt }) => {
+    ({ failPublication, breakIt }) => {
       const project = freshCopyOf('valid');
       expect(runBuild(project).status).toBe(0);
       const out = path.join(project, 'generated');
@@ -353,9 +349,9 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
       expect(beforeNamed['manifest.json']).not.toBeNull();
 
       breakIt(project);
-      const result = runBuild(project, extraArgs);
+      const result = runBuild(project, { failPublication });
       expect(result.status).not.toBe(0);
-      expect(result.stdout).not.toContain('build ok');
+      expect(result.generationId).toBeNull();
 
       // Artifact by artifact, then the whole tree including the compiled JS.
       expect(namedArtifactState(out)).toEqual(beforeNamed);
@@ -373,10 +369,10 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
       before.replace("gap: token('spacing.sm'),", "gap: token('spacing.xl'),"),
       'utf8',
     );
-    const result = runBuild(project, ['--inject-failure=after-compile']);
+    const result = runBuild(project, { failPublication: true });
     expect(result.status).toBe(1);
-    expect(result.codes).toContain('PMS_INJECTED_FAILURE');
-    expect(result.stderr).not.toContain('unexpected build error');
+    expect(result.code).toBe('PMS_INJECTED_PUBLICATION_FAILURE');
+    expect(result.stderr).toBe('');
   });
 
   test('after a failed generation every artifact still carries the same digest', () => {
@@ -408,7 +404,7 @@ describe('BC-5/BC-9: a failing CLI build publishes no mix', () => {
       'utf8',
     );
 
-    const failed = runBuild(project, ['--inject-failure=after-compile']);
+    const failed = runBuild(project, { failPublication: true });
     expect(failed.status).toBe(1);
 
     const manifest = JSON.parse(

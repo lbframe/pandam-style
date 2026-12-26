@@ -167,7 +167,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: 5b594d339a11cc3239374f24fe140b5f42671965dcac827e2459be93ace927d6
+        sha256: cbd4c2e565c4be29a7c152e068252c76e9dce2f8c5b4cd7f7ad523e468cc586a
     - id: design-system-recipe-definitions
       key: requirement.design-system-recipe-definitions
       value: implemented

@@ -52,8 +52,7 @@ from dependency ranges. The release is not a production-stability claim.
 Alpha 1 shipped formatted diagnostic output, CLI usage/configuration messages
 and a PandamStyle diagnostic overlay in Vite. The Unreleased Vite adapter
 removes that overlay and keeps the structured diagnostics event used by the
-qualification tooling. The legacy [CLI](../packages/compiler/src/api/cli.js)
-still includes presentation paths.
+qualification tooling. The compiler no longer ships a command.
 [AG-13 in the accepted plan](architecture/agentic-optimizations-plan.md)
 requires removing surfaces reserved for human use. The
 [accepted review](architecture/agentic-optimizations-review.md) records the plan's

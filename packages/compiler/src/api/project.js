@@ -2019,7 +2019,7 @@ export function createProjectSession(config) {
         }
         return implementation._materializeAudit();
       }),
-    // The one-shot build of `pms-build`, as one queued step: validation, the
+    // The one-shot build of a project, as one queued step: validation, the
     // coverage document of the generation, publication. Every refusal comes
     // before the write, and only an error of the write is a `failure`.
     // A revision that this session published already keeps its generation, and

@@ -15,19 +15,19 @@
   },
   "counts": {
     "total": 137,
-    "retain": 99,
+    "retain": 101,
     "retainByClass": {
       "agent": 86,
       "upstream-transitive": 5,
       "legal": 2,
-      "contributor": 6
+      "contributor": 8
     },
-    "remove": 8,
-    "replace": 22,
+    "remove": 7,
+    "replace": 21,
     "inFlight": 8,
     "removal": {
-      "closed": 20,
-      "open": 10
+      "closed": 28,
+      "open": 0
     }
   },
   "observed": {
@@ -645,8 +645,8 @@
       "removalOwner": 32,
       "replacement": "The AG-02.5 CLI imports the SDK instead of re-bundling it. Remove after `pms-build` is replaced (CLI-pms-build).",
       "removal": {
-        "status": "open",
-        "evidence": "`bin/pms-build.js` imports it. Kept with CLI-pms-build."
+        "status": "closed",
+        "evidence": "`lib/cli.mjs` and its rollup entry are gone. `removed-surfaces-test.js` ('the compiler ships no command and one bundle of each entry') lists the files of `lib`, and the packed qualification refuses a `bin` path."
       }
     },
     {
@@ -799,7 +799,7 @@
       "replacement": "None needed: every caller already has the structured diagnostic it formats (`agentResult().diagnostics`, `PmsError.diagnostics`). Breaking export removal, recorded in the AG-12.4 changelog (#37). Only in-repo callers: cli.js:11, tests/support/pms-build-injected-failure.mjs:14, compiler-inspection.js:80, package-qualification.js:958.",
       "removal": {
         "status": "closed",
-        "evidence": "The export, its type and the function are gone, and `pms-build` prints no text line. `removed-surfaces-test.js` pins the exports of the entry; `negative-builds-test.js` accepts one `PMS_JSON:` line only."
+        "evidence": "The export, its type and the function are gone. `removed-surfaces-test.js` pins the exports of the entry; `negative-builds-test.js` accepts one line of JSON only."
       }
     },
     {
@@ -1013,8 +1013,8 @@
       "agentNeed": "baseline: an agent ran `npx pms-build --config` (1 of 396 run records); docs/reference/compiler-api.md:48-52",
       "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. `publish` (#32) publishes with a standalone owner and returns the receipt. After the migration of its consumers, #32 removes the legacy bin and lib/cli.mjs.",
       "removal": {
-        "status": "open",
-        "evidence": "The replacement is available: `publish` with a standalone owner writes the generation of `pms-build`, byte for byte, and `check` validates (`agent-publish-test.js`, and `agent-package-test.js` from a packed install). `pms-build`, `lib/cli.mjs` and their tests are still there. A later change of #32 removes them."
+        "status": "closed",
+        "evidence": "`bin/pms-build.js`, `src/api/cli.js` and the `bin` of the manifest are gone, without an alias. `removed-surfaces-test.js` refuses the name in the sources. `agent-publish-test.js` compares `publish` with the public `compile()`, and `agent-package-test.js` does it from a packed install."
       }
     },
     {
@@ -1027,8 +1027,8 @@
       "removalOwner": 32,
       "replacement": "Structured bootstrap failures (AG-01.1 §3.7) in the AG-02.5 envelope.",
       "removal": {
-        "status": "open",
-        "evidence": "Kept with CLI-pms-build."
+        "status": "closed",
+        "evidence": "The text went with the command. `tools/pms/package-qualification.js` (`runCliMatrix`) requires `config-not-found` with status 20 and `config-not-object` with status 21 from the installed `pandamstyle-agent`, on the current and on the lowest Node."
       }
     },
     {
@@ -1041,8 +1041,8 @@
       "removalOwner": 32,
       "replacement": "One machine envelope per call; no prefix line, no text lines.",
       "removal": {
-        "status": "open",
-        "evidence": "The text lines are removed; the `PMS_JSON:` document alone stays. The prefix and the missing revision identity stay with CLI-pms-build."
+        "status": "closed",
+        "evidence": "The output went with the command. `negative-builds-test.js` requires one line of JSON on stdout, nothing on stderr and status 21 from `check`, for each invalid fixture."
       }
     },
     {
@@ -1055,8 +1055,8 @@
       "removalOwner": 32,
       "replacement": "The receipt of `publish` (#32): `pandamstyle-agent publish --owner standalone --grant publish`. A successful `check` does not provide this receipt.",
       "removal": {
-        "status": "open",
-        "evidence": "`publish` returns the receipt (`agent-publish-test.js`, 'P1, P2'). `pms-build` still prints its line: it goes with CLI-pms-build."
+        "status": "closed",
+        "evidence": "The line went with the command. `agent-publish-test.js` ('P1, P2') compares the receipt of `publish` with the state on disk."
       }
     },
     {
@@ -1069,8 +1069,8 @@
       "removalOwner": 32,
       "replacement": "`internal-error` in the envelope. CLI fault records on stderr are bounded JSON with redacted frames. A missing SDK produces `sdk-load-failed` with an empty frame list.",
       "removal": {
-        "status": "open",
-        "evidence": "Kept with CLI-pms-build."
+        "status": "closed",
+        "evidence": "The two paths went with the command. `agent-cli-test.js` holds the `internal-error` envelope and the bounded fault record of `pandamstyle-agent`."
       }
     },
     {
@@ -1391,7 +1391,7 @@
       "replacement": "AG-13.2 (#32) owns it: deliverable 2 deletes \"prose/stack-only expected error interfaces\" and its acceptance criterion requires \"Expected errors remain fully machine-readable, including bootstrap/configuration failures\". Done when every listed site throws a `PmsError` with a code, rule, context and `diagnostics`, and a class test enumerates every `throw new TypeError` in `packages/compiler/src/api/` and fails on a new uncoded one.",
       "removal": {
         "status": "closed",
-        "evidence": "Each listed site throws a `PmsError` with `PMS_INVALID_CONFIG` or `PMS_INVALID_REQUEST`, a rule and a context. test: packages/compiler/__tests__/pandamstyle/sdk-errors-test.js causes each one through the public session, and refuses a new uncoded throw in `packages/compiler/src/api/` except the CLI."
+        "evidence": "Each listed site throws a `PmsError` with `PMS_INVALID_CONFIG` or `PMS_INVALID_REQUEST`, a rule and a context. test: packages/compiler/__tests__/pandamstyle/sdk-errors-test.js causes each one through the public session, and refuses a new uncoded throw in `packages/compiler/src/api/`."
       }
     },
     {
@@ -1847,30 +1847,23 @@
     },
     {
       "id": "DOC-readme-banner",
-      "decision": "remove",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "README banner image and `assets/pandamstyle-alpha1-banner.webp`",
       "location": "README.md:1; assets/",
       "function": "Decorative image.",
-      "owner": 32,
-      "replacement": "None needed.",
-      "removal": {
-        "status": "open",
-        "evidence": "The banner and the landing page belong to the product owner."
-      }
+      "workflow": "landing page of the repository, which belongs to the product owner",
+      "evidence": "The product owner decided on 2026-12-26 that the root `README.md` keeps its banner: the landing page of the repository is not a part of an installed package. https://github.com/lbframe/pandam-style/issues/32#issuecomment-8097482680 Decision changed by #32: section 10."
     },
     {
       "id": "DOC-readme-human",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "README human-addressed sections: \"Install with your agent\" (\"Paste this into your coding agent\"), \"Start here\" prompts, \"Why PandamStyle\", \"Alpha status\" feedback note",
       "location": "README.md:12-47,64-82",
       "function": "Instructions for a person to delegate to an agent, and marketing text.",
-      "owner": 31,
-      "removalOwner": 32,
-      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". The banner and \"Install with your agent\" are unchanged.",
-      "removal": {
-        "status": "open",
-        "evidence": "AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". \"Install with your agent\" is part of the landing page, which belongs to the product owner."
-      }
+      "workflow": "landing page of the repository, which belongs to the product owner",
+      "evidence": "The product owner decided on 2026-12-26 that the root `README.md` keeps the block \"Install with your agent\" with the text to paste: the landing page of the repository is not a part of an installed package. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". https://github.com/lbframe/pandam-style/issues/32#issuecomment-8097482680 Decision changed by #32: section 10."
     },
     {
       "id": "DOC-package-readmes",
@@ -1990,8 +1983,8 @@
       "removalOwner": 32,
       "replacement": "Assert on the AG-02.5 envelope.",
       "removal": {
-        "status": "open",
-        "evidence": "They prove the behavior of a command that stays (CLI-pms-build)."
+        "status": "closed",
+        "evidence": "No test reads `PMS_JSON:` or the success line. `negative-builds-test.js` and `definition-diagnostics-test.js` read the envelope of `check`; the other suites read the records of the public SDK through `tests/support/build-project.mjs`."
       }
     },
     {
@@ -2004,8 +1997,8 @@
       "removalOwner": 32,
       "replacement": "Envelope parsing; the export pin drops `formatDiagnostic` with EXP-formatDiagnostic.",
       "removal": {
-        "status": "open",
-        "evidence": "The export pin and the text renderer are gone. The `PMS_JSON:` readers stay with CLI-pms-build."
+        "status": "closed",
+        "evidence": "`tools/pms/collect-regression-cases.js` and `tools/pms/package-qualification.js` read the envelopes of `pandamstyle-agent`. `tests/support/pms-build-injected-failure.mjs` is gone: `tests/support/build-project.mjs` gives the real code of the injected failure."
       }
     },
     {

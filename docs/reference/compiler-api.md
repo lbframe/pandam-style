@@ -401,12 +401,9 @@ not have the one that `since` names, `delta` is `fresh` with the reason
 replace what you hold. A continuation of an older revision is refused with
 `revision-mismatch`; ask again with the current `rev` and the same `since`.
 
-The only packaged executable in the compiler manifest is `pms-build`, invoked
-as `pms-build --config <build-config-module>`. It performs a one-shot compile
-for that config shape. An agent uses `check` and `publish` instead, which answer
-with one envelope: see
-[build without a host](agent-cli.md#build-without-a-host). It is not an audit, migration planner, host dev server,
-interactive diagnostic repairer or benchmark runner.
+The compiler package has no executable. To check and build a project without a
+host from the command line, use `check` and `publish` of `@pandamstyle/agent`:
+see [build without a host](agent-cli.md#build-without-a-host).
 
 ### Migrating from removed surfaces
 
@@ -420,7 +417,8 @@ A removed option is refused with `PMS_UNSUPPORTED_FEATURE`, and
 | Vite event `pandamstyle:revision` | `session.status` for the revision, its validity and the generation; `check` for the fallback; `measurement.collect` for the compiler time. The page still receives `pandamstyle:css-update`. |
 | Vite events `pandamstyle:transform` and `pandamstyle:performance` | A Vite plugin reads `meta.pandamstyle` (`revision`, `sourceDigest`) of the module. The host timings have no replacement. |
 | `onDiagnostics` of `withPandamStyle` | `check` on the attached owner. |
-| `formatDiagnostic`, and the text lines of `pms-build` before `PMS_JSON:` | The fields of each diagnostic, in `PmsError.diagnostics`, `check` or the `PMS_JSON:` document. |
+| `pms-build --config <file>` (breaking) | `check` for the diagnostics and `publish` for the files, on Linux. See [the table of each case](agent-cli.md#build-without-a-host). On another system, call `createProjectSession`, then `validate`, `requestFullAudit` and `compile`. |
+| `formatDiagnostic` | The fields of each diagnostic, in `PmsError.diagnostics` or `check`. |
 | Engine options `debug`, `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`, `useLegacyClassnamesSort` | None. Remove them from `engineOptions`. |
 | `propertyValidationMode: 'warn'` | `'throw'` to refuse a shorthand that the engine cannot expand, or `'silent'` (default) to drop it. |
 

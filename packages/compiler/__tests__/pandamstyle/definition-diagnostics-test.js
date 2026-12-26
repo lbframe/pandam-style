@@ -7,7 +7,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { freshCopyOf, runBuild } = require('./pms-helpers');
+const { freshCopyOf, runAgent } = require('./pms-helpers');
 const {
   compiler,
   emptyMutation,
@@ -650,14 +650,16 @@ test('a definition file reports the compound CSS site without its path or names'
       outDir: './generated',
     })}`,
   );
-  const result = runBuild(project);
-  expect(result.status).toBe(1);
-  expect(result.stderr).not.toContain(secret);
+  const { status, stdout, stderr, envelope } = runAgent(project, 'check');
+  expect(status).toBe(21);
+  expect(stdout).not.toContain(secret);
   // The document is the whole output, so no text shows the project path.
-  expect(result.stderr).toMatch(/^PMS_JSON:[^\n]*\n$/);
-  expect(result.diagnostics).toHaveLength(1);
-  // The CLI's existing project identity is the root path.
-  const [{ revision, ...record }] = result.diagnostics;
+  expect(stderr).toBe('');
+  expect(stdout).toMatch(/^[^\n]*\n$/);
+  const { diagnostics } = envelope.result.document;
+  expect(diagnostics).toHaveLength(1);
+  // The project identity is the root path.
+  const [{ revision, ...record }] = diagnostics;
   expect(revision.projectId).toBe(project);
   expect(JSON.stringify(record)).not.toContain(project);
   expect(record).toMatchObject({

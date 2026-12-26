@@ -113,8 +113,8 @@ host, that host publishes, and `publish` is refused with `host-session`, or with
 In a session that you keep open with the SDK, `publish` writes the files that the
 session read when it opened. Open a session again after an edit.
 
-The generated files are those of `pms-build`, byte for byte. To replace that
-command:
+Earlier versions of `@pandamstyle/compiler` had the command
+`pms-build --config <file>`. It is removed. `publish` writes the files that it wrote, byte for byte. To replace it:
 
 | `pms-build --config <file>` | `pandamstyle-agent` |
 | --- | --- |
@@ -124,7 +124,8 @@ command:
 | Output held by another process: status 1 | Status 23, `output-owned`, or `owner-present` for a running host |
 | Failed write: status 1, with `PMS_JSON:`, or 2, with a stack | Status 26, `publication-failed`, with `outputReason` and the system code `filesystemCode` in `context` |
 | Output that cannot be opened, or a damaged journal: status 1, with `PMS_JSON:` | Status 21, `validation-errors` of `session.open`, with `PMS_INVALID_OUTPUT`, as for `check` |
-| Without `outDir`, writes `dist-pandamstyle` | Without `outDir`, writes `.pandamstyle`, as a host does. Set `outDir: './dist-pandamstyle'` to keep the directory |
+| Without `outDir`, writes `./dist-pandamstyle` | Without `outDir`, writes `.pandamstyle`, as a host does. Set `outDir: './dist-pandamstyle'` to keep the directory |
+| Runs on every system | Linux only: a standalone owner answers `unsupported-capability` with `anchoring-unavailable` elsewhere. There, call `createProjectSession` of the [SDK](compiler-api.md) |
 | Takes a configuration from any directory | Takes a configuration inside the project of `--project` |
 
 ## Envelope

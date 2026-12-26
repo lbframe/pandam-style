@@ -7,7 +7,9 @@
 
 /**
  * AG-13.2: `publish`, the one-shot build of a project without a host, through
- * the CLI, the SDK and MCP. The reference is `pms-build` on the same project.
+ * the CLI, the SDK and MCP. The reference is the public `compile()` of the same
+ * project in a process of its own, with the coverage document: a recorded digest
+ * would change with every intended change of the generated files.
  */
 
 'use strict';
@@ -31,7 +33,7 @@ const {
   openWorkspace,
 } = require('./agent-bridge-support');
 const { startDriver } = require('./agent-standalone-support');
-const { BUILD_BIN, freshCopyOf } = require('./pms-helpers');
+const { BUILD_PROJECT, freshCopyOf } = require('./pms-helpers');
 const { openProject } = require('./session-helpers');
 
 const REPO = path.resolve(__dirname, '../../../..');
@@ -71,8 +73,7 @@ const run = (cwd, args, runtime) =>
     );
   });
 
-const build = (cwd, runtime) =>
-  run(cwd, [BUILD_BIN, '--config', CONFIG], runtime);
+const build = (cwd, runtime) => run(cwd, [BUILD_PROJECT], runtime);
 
 async function agent(cwd, runtime, args) {
   const { status, stdout, stderr } = await run(cwd, [CLI, ...args], runtime);
@@ -138,7 +139,7 @@ function edit(project, file, before, after) {
 const breakProject = (project) =>
   edit(project, 'src/page.js', "'spacing.sm'", "'spacing.absent'");
 
-describe('P1, P2: one CLI call publishes what pms-build publishes', () => {
+describe('P1, P2: one CLI call publishes what the public SDK compiles', () => {
   test.each([
     ['valid', () => open('valid')],
     ['safe-forwarded-props', () => open('safe-forwarded-props')],
@@ -192,23 +193,23 @@ describe('P1, P2: one CLI call publishes what pms-build publishes', () => {
     expect(leaseNames(path.join(project, outDir))).toBe(0);
   });
 
-  test('without outDir, publish writes the directory of a host, and pms-build another one', async () => {
+  test('without outDir, publish writes the directory of a host', async () => {
     const { project, runtime } = openPilot();
     expect((await publish(project, runtime)).status).toBe(0);
     const generation = hashTree(path.join(project, '.pandamstyle'));
     reset(project, '.pandamstyle');
     edit(project, CONFIG, "  outDir: './.pandamstyle',\n", '');
+    const sources = hashTree(project);
     expect((await publish(project, runtime)).status).toBe(0);
     expect(hashTree(path.join(project, '.pandamstyle'))).toEqual(generation);
-    expect(fs.existsSync(path.join(project, 'dist-pandamstyle'))).toBe(false);
+    // It writes there and nowhere else.
     reset(project, '.pandamstyle');
-    // The sources import the directory of the host, so this build finds none.
-    expect((await build(project, runtime)).status).toBe(1);
+    expect(hashTree(project)).toEqual(sources);
   });
 });
 
 describe('P4: the next publication', () => {
-  test('an unchanged project keeps its generation; an edit makes the next one, as with pms-build', async () => {
+  test('an unchanged project keeps its generation; an edit makes the next one, as with the public SDK', async () => {
     const { project, runtime } = open();
     const first = (await publish(project, runtime)).envelope.result;
     const before = hashTree(path.join(project, 'generated'));
@@ -225,7 +226,7 @@ describe('P4: the next publication', () => {
     const third = (await publish(project, runtime)).envelope.result;
     expect(third.generationId).toBe(2);
     expect(third.artifactDigest).not.toBe(first.artifactDigest);
-    // The same sequence with pms-build gives the same generations.
+    // The same sequence with the public SDK gives the same generations.
     const next = hashTree(path.join(project, 'generated'));
     reset(project);
     fs.writeFileSync(path.join(project, 'src/page.js'), source);

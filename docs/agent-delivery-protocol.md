@@ -35,6 +35,22 @@ class, and the absence of a severity and exit contract.
    the delivery wrong. Each class is covered by class-level tests or mutations,
    not only by the reproduction that revealed it.
 
+**Five answers before a review.** The description of the pull request answers
+each line with evidence (a command, a path or `file:line`), `not done` or
+`not applicable`:
+- the change itself ran, with the changed tests and the tests of the modules
+  that it touches, those outside the CI included;
+- each added test fails when the fault that it is for is introduced;
+- for anything replaced or removed, a quoted search lists what is left, stored
+  data included, with the reason for each leftover;
+- the documents, state files and version files that the change touches are
+  named, and the sentences that it makes false elsewhere are corrected;
+- what was not run or not checked.
+
+This is an instruction to the author, not a CI check. The reviewer does not
+redo the list. A missing or false answer blocks only when it hides a real
+fault. Rules 3 and 4 still apply.
+
 ## Review
 
 An independent review is required when a change touches a path of

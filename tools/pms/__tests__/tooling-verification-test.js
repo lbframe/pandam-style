@@ -205,7 +205,7 @@ fs.mkdirSync(output, { recursive: true });
 fs.writeFileSync(path.join(output, 'proof.json'), '{}\\n');
 `,
   );
-  write('packages/compiler/bin/pms-build.js', '// fixture generator\n');
+  write('packages/agent/bin/pandamstyle-agent.js', '// fixture generator\n');
   write(
     'packages/compiler/__tests__/pandamstyle/fixtures/valid/generated/fixture.css',
     '.fixture{}\n',
@@ -829,24 +829,18 @@ test('the closure scanner fails on restored donor imports and manifest dependenc
   }
 });
 
-test('the one computed import for consumer config loading is explicitly pinned', () => {
+test('the public SDK sources have no computed import', () => {
   const findings = [];
   const source = inspectSourceTree(
     path.join(ROOT, 'packages/compiler/src/api'),
-    'compiler CLI source',
+    'compiler SDK source',
     findings,
   );
   expect(findings).toEqual([]);
-  expect(source.approvedDynamicImports).toEqual([
-    expect.objectContaining({
-      file: 'cli.js',
-      count: 1,
-      reason: expect.stringContaining('consuming project build config'),
-    }),
-  ]);
+  expect(source.approvedDynamicImports).toEqual([]);
 });
 
-test('the compiler source has two pinned computed imports, the config loaders of pms-build and of the standalone session.open, and no other', () => {
+test('the compiler source has one pinned computed import, the config loader of the standalone session.open, and no other', () => {
   const findings = [];
   const source = inspectSourceTree(
     path.join(ROOT, 'packages/compiler/src'),
@@ -859,11 +853,6 @@ test('the compiler source has two pinned computed imports, the config loaders of
       file: path.join('agent', 'standalone.js'),
       count: 1,
       reason: expect.stringContaining('standalone session.open'),
-    },
-    {
-      file: path.join('api', 'cli.js'),
-      count: 1,
-      reason: expect.stringContaining('passed to pms-build'),
     },
   ]);
 });

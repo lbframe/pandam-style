@@ -190,12 +190,6 @@ async function commandProblem(words, { operations, cwd }) {
         args.slice(1).join() === '--webpack'
         ? null
         : 'next takes dev or build, and --webpack';
-    case 'pms-build':
-      return args.length === 2 &&
-        args[0] === '--config' &&
-        PLACEHOLDER.test(args[1])
-        ? null
-        : 'pms-build takes --config and a module';
     case 'npm': {
       const [action, ...rest] = args;
       if (action !== 'install') return `npm ${action} is not checked`;
