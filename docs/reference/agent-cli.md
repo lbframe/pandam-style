@@ -84,7 +84,7 @@ holds its compiler session.
   | `host-config-ambiguous` | The configuration names several projects. Pass a session module for one of them |
   | `host-config-unusable` | The configuration throws, or its definition or roots cannot be used. Correct it, or pass a session module |
   | `config-is-definition` | `--session-input` names a definition. Leave the option out, or pass a session module |
-  | `owner-present` | A server runs. Leave `--owner standalone` out |
+  | `owner-present` | A server runs. Run the command of the message, which asks that server. It has `--project` when the root directory of the host is below this one |
   | `output-owned` | Another process holds the output directory. Wait for its end |
 
   A session module names the project itself, with paths relative to its own
@@ -108,9 +108,11 @@ holds its compiler session.
 - `attach` is the default for these operations. The owner is the running
   development server or build. Its host configuration gives the grants, and no
   option adds one. The answer `owner-required` with the reason `owner-absent`
-  means that no server runs, and nothing was started: run the same command with
-  `--owner standalone`, or start the development command of the project. A
-  development server does not start when the project has an error.
+  means that no server is registered for the project directory or for one above
+  it, and nothing was started. A server can still run for a root directory below,
+  which this mode does not look for, or with its agent access off. Run the same
+  command with `--owner standalone`: it answers, or its refusal `owner-present`
+  says how to ask that server.
 
 - `none` is the only mode of `discover`, `audit.plan`, `install.plan`,
   `install.apply`, `session.attach` and `session.close`, which run in the

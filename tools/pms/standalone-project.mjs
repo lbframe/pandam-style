@@ -106,6 +106,32 @@ const failure = ({ status, outcome, failure: refused }) => [
   outcome,
   refused?.reason,
 ];
+/**
+ * Runs `query` as an agent that knows nothing else: from the directory of the
+ * configuration, first as given and then as each refusal says. Returns the
+ * refusals and the last answer.
+ */
+async function followAnswers(fixture, first) {
+  const input = '{"text":"ink"}';
+  const reasons = [];
+  let args = first;
+  for (let step = 0; step < 4; step += 1) {
+    const answer = await fixture.agent(['query', ...args, '--input', input]);
+    if (answer.outcome === 'success') return { reasons, args, answer };
+    reasons.push(answer.failure.reason);
+    const [{ message }] = answer.diagnostics;
+    // A path in an answer starts at the project.
+    assert.equal(JSON.stringify(answer).includes(fixture.dir), false, message);
+    const command =
+      /: node_modules\/\.bin\/pandamstyle-agent <operation> (.*) --input '<input>'\.$/.exec(
+        message,
+      );
+    assert.notEqual(command, null, message);
+    args = command[1].split(' ');
+  }
+  assert.fail(`no answer after ${reasons.join(', ')}`);
+}
+
 /** What an answer says of the project, without the identity of its session. */
 const facts = ({ identities }) => ({
   projectId: identities.projectId,
@@ -136,6 +162,9 @@ export async function verifyStandaloneProject(
     path.relative('web', file),
   );
   assert.deepEqual([...new Set(covered)].sort(), FILES.slice(0, 2));
+  const guided = await followAnswers(fixture, ['--rev', 'session']);
+  assert.deepEqual(guided.reasons, ['owner-absent']);
+  assert.deepEqual(facts(guided.answer), mine);
   // The host reads its configuration in the project, from any directory.
   const elsewhere = await agent(
     [...standalone, '--project', project],
@@ -192,6 +221,23 @@ export async function verifyStandaloneProject(
   assert.equal(context.outcome, 'success', JSON.stringify(context.failure));
   const { resolved, unresolved } = context.result.summary.inputs.files;
   assert.deepEqual([resolved, unresolved], [2, [2]]);
+  // The same from the directory of the configuration, which is above the root of
+  // the host: each refusal leads on, and the running server answers.
+  for (const [first, reasons] of [
+    [
+      ['--rev', 'session'],
+      ['owner-absent', 'owner-present'],
+    ],
+    [['--owner', 'standalone'], ['owner-present']],
+  ]) {
+    const reached = await followAnswers(fixture, first);
+    assert.deepEqual(reached.reasons, reasons);
+    assert.deepEqual(reached.args, ['--project=web', '--rev', 'session']);
+    assert.equal(
+      reached.answer.identities.sessionId,
+      attached.identities.sessionId,
+    );
+  }
   // A running owner is attached to, and never doubled.
   assert.deepEqual(failure(await agent([...standalone, '--project', web])), [
     23,

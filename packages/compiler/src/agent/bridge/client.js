@@ -191,6 +191,19 @@ export function advertisedOwners({ projectDir, runtimeDir, env, tmpdir }) {
   return { project, roots, handle: null, valid: [], invalid: 0, unusable };
 }
 
+// What the search looked at, and no more: it reads no configuration, so it does
+// not know a host whose root directory is below `projectDir`.
+const OWNER_ABSENT =
+  "No development server or build that this request selects is registered for the project directory or for one above it, and none was started. Directories below it were not searched. Run the same command with --owner standalone, which needs no server, and which says how to reach one that is registered for a root directory below: node_modules/.bin/pandamstyle-agent <operation> --owner standalone --input '<input>'.";
+const ownerAbsent = () =>
+  new AgentError({
+    outcome: 'owner-required',
+    code: AgentCodes.OWNER_REQUIRED,
+    reason: 'owner-absent',
+    stage: 'execution',
+    advice: OWNER_ABSENT,
+  });
+
 /**
  * Finds the one advertised owner of `projectDir` that the input selects (§3.9
  * steps 1–2). Returns the runtime directory handle holding it and the
@@ -207,9 +220,9 @@ function findOwners({
   const listed = advertisedOwners({ projectDir, runtimeDir, env, tmpdir });
   const { project, handle } = listed;
   if (handle == null)
-    throw ownerRequired(
-      listed.unusable ? 'runtime-dir-unusable' : 'owner-absent',
-    );
+    throw listed.unusable
+      ? ownerRequired('runtime-dir-unusable')
+      : ownerAbsent();
   const wantedOutDir =
     outDir == null ? null : canonicalPath(path.resolve(project, outDir));
   const valid = listed.valid.filter(
@@ -219,9 +232,9 @@ function findOwners({
   );
   if (valid.length === 0) {
     handle.close();
-    throw ownerRequired(
-      listed.invalid > 0 ? 'descriptor-invalid' : 'owner-absent',
-    );
+    throw listed.invalid > 0
+      ? ownerRequired('descriptor-invalid')
+      : ownerAbsent();
   }
   if (valid.length > 1) {
     handle.close();

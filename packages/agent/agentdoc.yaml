@@ -55,7 +55,7 @@ spec:
       source:
         path: docs/reference/agent-cli.md
         section: owner-modes
-        sha256: c6295420788ee4d24e30c1c6cc0723d5a71c62ff155d363e914e2be12d9e3cfe
+        sha256: 727a942fea08dad1e87221ead107e8048c01646e97e43e82975ac8ca3159c345
     - id: agent-cli-build-without-a-host
       key: requirement.agent-cli-build-without-a-host
       value: implemented

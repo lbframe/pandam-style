@@ -44,7 +44,7 @@ const {
   startDriver,
   writeMarkerConfig,
 } = require('./agent-standalone-support');
-const { openProject } = require('./session-helpers');
+const { openExistingProject, openProject } = require('./session-helpers');
 
 jest.setTimeout(240000);
 afterEach(cleanup);
@@ -301,6 +301,51 @@ describe('#444 session.open without a config: the host configuration', () => {
       'owner-present',
     ]);
     expect(read()).toBe(false);
+  });
+
+  test('an owner of a host root below the directory is named by a relative path, and stays the only owner', async () => {
+    // A name that a shell would split.
+    const { project } = openProject('valid');
+    const parent = path.dirname(project);
+    const web = path.join(parent, "it's web");
+    fs.renameSync(project, web);
+    const host = await openHost({ reuse: openExistingProject(web) });
+    const outDir = outDirOf(web);
+    installAdapter(
+      parent,
+      'vite',
+      `[{ ...${HOST_PROJECT}, rootDir: projectDir + "/it's web" }]`,
+    );
+    fs.writeFileSync(path.join(parent, 'vite.config.js'), '');
+    const tooling = await startDriver(parent, host.runtimeDir);
+
+    // Attachment looks at the directory and above it, and says only that.
+    const absent = await tooling.dispatch('session.attach', {
+      protocolVersions: [1],
+    });
+    expect(failureOf(absent)).toEqual(['owner-required', 'owner-absent']);
+    expect(absent.diagnostics[0].message).toMatch(
+      /registered for the project directory or for one above it, .* Directories below it were not searched\./,
+    );
+
+    const refused = await openHostProject(tooling);
+    expect(failureOf(refused)).toEqual(['denied-access', 'owner-present']);
+    expectDeclared(refused);
+    const [{ message, context }] = refused.diagnostics;
+    expect(context).toEqual({ reason: 'owner-present', project: "it's web" });
+    expect(message).toContain(
+      "pandamstyle-agent <operation> --project='it'\\''s web' --rev session --input",
+    );
+    expect(JSON.stringify(refused)).not.toContain(parent);
+    expect(leaseNames(outDir)).toBe(1);
+    expect(await tooling.stats()).toEqual({ activePublisherLeases: 0 });
+
+    // Without a registered owner, the lease decides as before.
+    await host.bridge.close();
+    expect(failureOf(await openHostProject(tooling))).toEqual([
+      'denied-access',
+      'output-owned',
+    ]);
   });
 
   test('no project, several and one that cannot be used are refused, with what to pass', async () => {

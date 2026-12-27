@@ -2087,7 +2087,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js
         sha256: c6d97c52f5569d2cad8eed99ac1f2855b556f29c34852d9ec42ef37debae3dd1
       - path: packages/compiler/src/protocol/envelope.js
-        sha256: 55b60f61d5563136165425080a9b771a2c6290d0080d96a9c7e086e1df0cb937
+        sha256: 5b910a7f4d741262db2a2d5885ec2c41198607078d0e12edfee90e82dd61b36e
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.generated-design-system-abi-v1-generated-artifacts
@@ -2786,11 +2786,11 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/bridge/frames.js
         sha256: 4d81e332381c1f4c61330cc28aa681b247a31ee3408f733ffc62702e5c950fc3
       - path: packages/compiler/src/agent/bridge/client.js
-        sha256: d66e80dbbe7a6b884f1caa4d976e970b325212a07916e020f82c98e56d67e490
+        sha256: b1ef359e799a43a09105de20b9075417ecf15829c8061b1dfed3cf88134b3da3
       - path: packages/compiler/src/agent/bridge/server.js
         sha256: c045c979507aebfd372b527997301752f1efff45d29a36398b8ce8fa00552ef6
       - path: packages/compiler/src/agent/workspace.js
-        sha256: 2a57411171440315ec3f307944f58a039d3a3834b9df6b6d941e1df07930043c
+        sha256: 3de3bccec781c3120f330f472132867402fa64c1cef38ecfa410b2a845e77524
       - path: packages/compiler/src/agent/handlers/candidate.js
         sha256: a70a5ab6e601f2720199b75180872db5de84d14a4fcaaf353641ac00b6087908
       - path: packages/compiler/src/project/candidate/manager.js
@@ -2817,7 +2817,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
         sha256: b36e8be979008325bd568f3e0cfcf9606ba580329b631262cd5593183c99c7f1
       - path: packages/compiler/src/protocol/envelope.js
-        sha256: 55b60f61d5563136165425080a9b771a2c6290d0080d96a9c7e086e1df0cb937
+        sha256: 5b910a7f4d741262db2a2d5885ec2c41198607078d0e12edfee90e82dd61b36e
       - path: packages/compiler/rollup.config.mjs
         sha256: 1fdc3d6e113be441a4c62aafe5d7238259b3d426090201e42debe79907f1a7eb
       - path: packages/compiler/src/api/index.js
@@ -3975,7 +3975,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: read-the-vocabulary
-    sha256: 3f79e483a646ae8e06d6f0a74e4652793fac5dedc6225e938c860482ede32bea
+    sha256: 452f86ecf163b1c3f79be5b4296243663a4c60a953e586563988e0e77479c114
     disposition: no-implementation-obligation
     reason: "Gives the commands with which a page agent reads the vocabulary. The operations are stated by the compiler reference, and each command is checked against its schema."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

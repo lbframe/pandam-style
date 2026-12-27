@@ -70,6 +70,10 @@ server, which takes a saved file as a new revision:
 node_modules/.bin/pandamstyle-agent check --rev session
 ```
 
+When the configuration gives the host a root directory below its own, the server
+is registered for that root. The answer `owner-present` then has the command with
+`--project`, for example `--project=web`.
+
 After that `check`, `context` also takes the files of a task. The budget, the
 levels and the pages of `context` are in the
 [compiler reference](reference/compiler-api.md#task-context), and the
