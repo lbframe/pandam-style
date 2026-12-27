@@ -381,8 +381,15 @@ async function withinBuildClose(host, released, pending) {
 }
 
 qualification('direct Next webpack owner', () => {
-  let startDriver;
-  let cleanupDriver;
+  // Loaded while the suite is defined, because `agent-helpers.js` registers a
+  // hook. A skipped suite needs neither these nor the inspection bundle.
+  const runs = qualification === describe;
+  const { startDriver } = runs
+    ? require('../../compiler/__tests__/pandamstyle/agent-standalone-support')
+    : {};
+  const { cleanup: cleanupDriver } = runs
+    ? require('../../compiler/__tests__/pandamstyle/agent-bridge-support')
+    : {};
   let project;
   let workspace;
   let dispatch;
@@ -393,12 +400,6 @@ qualification('direct Next webpack owner', () => {
     expect(require(path.join(installed, 'next/package.json')).version).toBe(
       '16.3.8',
     );
-    ({
-      startDriver,
-    } = require('../../compiler/__tests__/pandamstyle/agent-standalone-support'));
-    ({
-      cleanup: cleanupDriver,
-    } = require('../../compiler/__tests__/pandamstyle/agent-bridge-support'));
   });
 
   beforeEach(async () => {

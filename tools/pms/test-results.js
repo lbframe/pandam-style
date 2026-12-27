@@ -94,11 +94,14 @@ function writeTests(evidenceDir, run, tests) {
 function readTests(evidenceDir, run) {
   const file = resultsFile(evidenceDir, run);
   if (!fs.existsSync(file)) return null;
-  const {
-    documentKind,
-    run: recorded,
-    tests,
-  } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  let document;
+  try {
+    document = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    // An empty or cut file: the parser names no file.
+    throw new Error(`${file} holds no JSON: ${error.message}`);
+  }
+  const { documentKind, run: recorded, tests } = document;
   if (documentKind !== 'pandamstyle-test-results' || recorded !== run)
     throw new Error(`${file} does not hold the tests of ${run}`);
   return tests;

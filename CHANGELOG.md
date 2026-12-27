@@ -10,6 +10,13 @@
   `next@16.3.8`, changed `manifest.json`, `artifacts.json`, `build-report.json` and
   the generation state. A project that had this other data gets the digests of the
   pinned data at its next build; the output of any other project does not change.
+- Agent and compiler (#419): the `errors` of each operation, in
+  `protocol.operations` and in `reference/operations.json`, are the refusals that
+  the operation can raise, and no other. The operations of candidates, repairs,
+  extensions and migrations shared one list, and `candidate.cancel` could raise only
+  one of its reasons. No answer changes. `checks.list` and `extend.result` lose the
+  precondition `session-initialized`, and `migration.apply` its three: they never
+  answer with them. A plan of another revision is `plan-stale`, as before.
 - Next (AG-13.3, #33): when the owner bridge of a Turbopack host does not start or
   close, stderr has the JSON record of the other hosts, with
   `pandamstyle: 'agent-bridge'`, in place of the text `PMS_AGENT_BRIDGE: <reason>`.

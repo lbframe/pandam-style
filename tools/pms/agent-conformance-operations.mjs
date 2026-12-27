@@ -15,9 +15,14 @@
  * A refusal is `<outcome> <code>`, without a code when the operation answers with
  * the codes of its own findings, and its reasons are separated by a space.
  *
- * A gap means that no test is named for it, not that the product is wrong. To
- * close one, name a test that asserts the reason of the answer of this
- * operation. A test that only happens to meet it is not a proof.
+ * A gap means that no test is named for it, not that the product is wrong. Its
+ * `why` says what stops a test from provoking it. To close one, name a test that
+ * asserts the reason of the answer of this operation. A test that only happens
+ * to meet it is not a proof. A refusal that no path of the operation raises is
+ * no gap: it leaves the registry.
+ *
+ * Each operation also has a `transport`, the tests of its parity on the SDK, the
+ * CLI and MCP, or a `transportGap` that says what they do not cover.
  */
 const t = (suite, ...path) => ({
   suite: `packages/compiler/__tests__/pandamstyle/${suite}`,
@@ -35,12 +40,44 @@ const unserved = (block) =>
     block,
     '{operation}',
   );
+const CANDIDATE = 'agent-candidate-refusals-test.js';
+const APPLY = 'agent-apply-refusals-test.js';
+const OPERATION = 'agent-operation-refusals-test.js';
+// These have one test for each operation and each reason.
+const named = (proofOf, checks) =>
+  Object.entries(checks).flatMap(([of, reasons]) =>
+    reasons.split(' ').map((reason) => ({
+      checks: { [of]: reason },
+      proofs: [proofOf(reason)],
+    })),
+  );
+const candidate = (block, title) =>
+  t(CANDIDATE, `#419 candidate refusals from ${block}`, title);
+const fromOwner = (reason) =>
+  candidate('the state of the owner', `{operation}: ${reason}`);
+const fromRequest = (reason) =>
+  candidate('the request', `{operation}: ${reason}`);
+const fromChange = (reason) =>
+  candidate('a project that changed', `{operation}: ${reason}`);
+const fromProject = (reason) =>
+  candidate('what the project declares', `{operation}: ${reason}`);
+// No project makes the real worker fail like that, so its code is replaced.
+const fromWorker = (reason) =>
+  candidate('an injected worker', `{operation}: injected ${reason}`);
+const fromRevision = (reason) =>
+  t(
+    APPLY,
+    '#419 apply refusals from the revision of the request',
+    `{operation}: ${reason}`,
+  );
+const ofEdit = (...path) =>
+  t(APPLY, '#419 apply refusals of a checked edit: {operation}', ...path);
 
 /**
  * The refusals that many operations declare in the same words. The dispatcher
  * raises them before the handler, or maps a fault that the handler or the
  * session raises: the tests of `fault of ...` inject that fault. `except` names
- * the operations that the block does not try.
+ * the operations that the block does not try, and `only` those that it tries.
  */
 export const SHARED_REFUSALS = [
   {
@@ -88,10 +125,9 @@ export const SHARED_REFUSALS = [
   {
     checks: {
       'stale-revision PMS_SESSION_CLOSED': 'session-closed',
-      'invalid-input PMS_INVALID_REVISION':
-        'already-initialized malformed-identity',
+      'invalid-input PMS_INVALID_REVISION': 'already-initialized',
     },
-    proofs: [around('fault of the session')],
+    proofs: [unserved('session that began or ended before its binding')],
   },
   {
     checks: {
@@ -118,14 +154,7 @@ export const SHARED_REFUSALS = [
   {
     checks: { 'invalid-input PMS_INVALID_REVISION': 'not-initialized' },
     proofs: [unserved('session that is not initialized')],
-    except: [
-      'session.status',
-      'checks.list',
-      'extend.result',
-      'repair.apply',
-      'extend.apply',
-      'migration.apply',
-    ],
+    except: ['repair.apply', 'extend.apply'],
   },
   {
     checks: {
@@ -133,19 +162,19 @@ export const SHARED_REFUSALS = [
       'invalid-input PMS_INVALID_REVISION': 'foreign-identity',
     },
     proofs: [unserved('revision that is not the current one')],
-    except: ['repair.apply', 'extend.apply', 'migration.apply'],
+    except: ['repair.apply', 'extend.apply'],
   },
   {
     checks: { 'invalid-input PMS_INVALID_REVISION': 'not-validated' },
     proofs: [unserved('revision without a validation')],
-    except: ['repair.apply', 'extend.apply', 'migration.apply', 'extend.check'],
+    except: ['repair.apply', 'extend.apply', 'extend.check'],
   },
   {
     checks: {
       'constraint-violation PMS_INVALID_REVISION': 'design-system-unavailable',
     },
     proofs: [unserved('design system that is not available')],
-    except: ['repair.apply', 'extend.apply', 'migration.apply'],
+    except: ['repair.apply', 'extend.apply'],
   },
   // The workspace raises these two itself, on the one path that forwards every
   // request to an owner, so they are tried with one operation.
@@ -169,6 +198,97 @@ export const SHARED_REFUSALS = [
     ],
     except: ['protocol.operations', 'session.open'],
   },
+  // The steps of a candidate, for the operations that run them. An operation
+  // that another test already proves names that one itself.
+  ...named(fromOwner, {
+    'invalid-input PMS_INVALID_REQUEST': 'unknown-candidate',
+    'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+      'loader-hooks-unavailable',
+    'limit-exceeded PMS_LIMIT_EXCEEDED':
+      'candidate-capacity check-concurrency time-limit snapshot-limit result-limit',
+    'cancelled PMS_CANCELLED': 'cancelled',
+  }),
+  {
+    checks: {
+      'limit-exceeded PMS_LIMIT_EXCEEDED': 'retained-candidate-capacity',
+    },
+    proofs: [
+      t(
+        CANDIDATE,
+        '#419 candidate refusals from the state of the owner',
+        'table of checked records',
+        '{operation}: retained-candidate-capacity',
+      ),
+    ],
+  },
+  ...named(fromChange, {
+    'stale-revision PMS_STALE_REVISION': 'base-revision-advanced',
+    'constraint-violation PMS_CANDIDATE_REJECTED':
+      'candidate-incomplete ambiguous-candidate-evidence',
+    'internal-error PMS_INTERNAL': 'provider-unsupported',
+  }),
+  ...named(fromProject, {
+    'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+      'config-not-serializable',
+    'constraint-violation PMS_CANDIDATE_REJECTED': 'definition-source',
+  }),
+  {
+    checks: {
+      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+        'definition-not-serializable',
+    },
+    proofs: [
+      fromProject(
+        'definition-not-serializable, from an injected stack overflow',
+      ),
+    ],
+  },
+  {
+    checks: {
+      'constraint-violation PMS_CANDIDATE_REJECTED': 'unsupported-source-edit',
+    },
+    proofs: [fromProject('unsupported-source-edit')],
+    except: ['repair.apply', 'extend.apply', 'migration.apply'],
+  },
+  ...named(fromWorker, {
+    'internal-error PMS_INTERNAL':
+      'worker-crashed isolation-violation compiler-identity-mismatch',
+    'limit-exceeded PMS_LIMIT_EXCEEDED': 'memory-limit',
+  }),
+  // What the source transaction refuses to the operations that write.
+  ...named(fromRevision, {
+    'invalid-input PMS_INVALID_REVISION':
+      'not-initialized not-validated foreign-identity',
+    'constraint-violation PMS_INVALID_REVISION': 'design-system-unavailable',
+    'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+      'source-apply-unavailable',
+  }).map((entry) => ({ ...entry, only: ['repair.apply', 'extend.apply'] })),
+  ...[
+    ...named(ofEdit, {
+      'stale-revision PMS_STALE_REVISION': 'compiler-identity-mismatch',
+      'constraint-violation PMS_CANDIDATE_REJECTED':
+        'unsupported-source-edit journal-invalid recovery-required',
+      'limit-exceeded PMS_LIMIT_EXCEEDED': 'writer-busy',
+      'internal-error PMS_INTERNAL': 'source-store-failed host-unavailable',
+    }),
+    {
+      checks: {
+        'limit-exceeded PMS_LIMIT_EXCEEDED': 'source-store-timeout',
+      },
+      proofs: [
+        ofEdit(
+          'source-store-timeout, from an injected reader that never answers',
+        ),
+      ],
+    },
+    ...named((reason) => ofEdit('after the write began', reason), {
+      'constraint-violation PMS_CANDIDATE_REJECTED':
+        'conflict revision-invalid not-published publication-not-observed',
+    }),
+  ].map((entry) => ({
+    ...entry,
+    only: ['repair.apply', 'extend.apply', 'migration.apply'],
+  })),
 ];
 
 /**
@@ -186,8 +306,28 @@ export const READ_ONLY_EFFECTS = {
   ],
 };
 
+// The transports are proved for an operation when a test compares its successful
+// answer, or runs the same work, on more than one of the SDK, the CLI and MCP.
+const TABLE = t(
+  'agent-mcp-test.js',
+  'one conformance table through the SDK, the CLI and MCP',
+);
+const MAPPING = t(
+  'agent-cli-test.js',
+  'packed protocol mapping has SDK parity for the operations sent to the owner',
+);
+const WORKFLOW = ['SDK', 'CLI', 'MCP'].map((name) => ({
+  suite: 'packages/vite/test/operational-workflows.test.mjs',
+  path: [
+    `audit, migration with a gap, declared check and measurement through the ${name}`,
+  ],
+}));
+const NOT_COMPARED =
+  'No test compares a successful answer of this operation on the SDK, the CLI and MCP.';
+
 export const OPERATIONS = {
   'candidate.create': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'candidate-operations-test.js',
@@ -255,23 +395,18 @@ export const OPERATIONS = {
           ),
         ],
       },
+      ...named(fromRequest, {
+        'invalid-input PMS_INVALID_REQUEST':
+          'invalid-change-path invalid-edits',
+        'stale-revision PMS_STALE_REVISION': 'base-diverged',
+      }),
+      ...named(fromWorker, {
+        'internal-error PMS_INTERNAL': 'provider-unsupported',
+      }),
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'unknown-candidate change-mismatch already-checked invalid-change-path invalid-edits no-result index-out-of-range',
-      'stale-revision PMS_STALE_REVISION':
-        'base-revision-advanced base-diverged',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'candidate-invalid candidate-incomplete definition-source',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'check-concurrency memory-limit snapshot-limit result-limit',
-      'internal-error PMS_INTERNAL':
-        'worker-crashed isolation-violation provider-unsupported compiler-identity-mismatch',
-    },
   },
   'candidate.check': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'candidate-operations-test.js',
@@ -382,18 +517,17 @@ export const OPERATIONS = {
           ),
         ],
       },
+      ...named(fromProject, {
+        'limit-exceeded PMS_LIMIT_EXCEEDED': 'snapshot-limit',
+      }),
+      ...named(fromWorker, {
+        'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+          'loader-hooks-unavailable',
+      }),
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'invalid-changes invalid-change-path no-result index-out-of-range',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'loader-hooks-unavailable config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'candidate-capacity memory-limit snapshot-limit',
-      'internal-error PMS_INTERNAL': 'isolation-violation provider-unsupported',
-    },
   },
   'candidate.read': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'candidate-operations-test.js',
@@ -430,23 +564,13 @@ export const OPERATIONS = {
           ),
         ],
       },
+      ...named(fromOwner, {
+        'invalid-input PMS_INVALID_REQUEST': 'index-out-of-range',
+      }),
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'change-mismatch already-checked invalid-changes invalid-change-path invalid-edits index-out-of-range',
-      'stale-revision PMS_STALE_REVISION':
-        'base-revision-advanced base-diverged',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'candidate-invalid candidate-incomplete definition-source',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'loader-hooks-unavailable config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'candidate-capacity check-concurrency time-limit memory-limit snapshot-limit result-limit',
-      'internal-error PMS_INTERNAL':
-        'worker-crashed isolation-violation provider-unsupported compiler-identity-mismatch',
-    },
   },
   'candidate.cancel': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'candidate-operations-test.js',
@@ -475,22 +599,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'change-mismatch already-checked invalid-changes invalid-change-path invalid-edits no-result index-out-of-range',
-      'stale-revision PMS_STALE_REVISION':
-        'base-revision-advanced base-diverged',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'candidate-invalid candidate-incomplete definition-source',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'loader-hooks-unavailable config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'candidate-capacity check-concurrency time-limit memory-limit snapshot-limit result-limit',
-      'internal-error PMS_INTERNAL':
-        'worker-crashed isolation-violation provider-unsupported compiler-identity-mismatch',
-    },
   },
   'candidate.discard': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'candidate-operations-test.js',
@@ -511,22 +622,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'unknown-candidate change-mismatch already-checked invalid-changes invalid-change-path invalid-edits no-result index-out-of-range',
-      'stale-revision PMS_STALE_REVISION':
-        'base-revision-advanced base-diverged',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'candidate-invalid candidate-incomplete definition-source',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'loader-hooks-unavailable config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'candidate-capacity check-concurrency time-limit memory-limit snapshot-limit result-limit',
-      'internal-error PMS_INTERNAL':
-        'worker-crashed isolation-violation provider-unsupported compiler-identity-mismatch',
-    },
   },
   'protocol.operations': {
+    transport: [MAPPING],
     success: [
       t(
         'agent-protocol-test.js',
@@ -554,15 +652,43 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'denied-access PMS_ACCESS_DENIED':
+            'no-capability unknown-capability foreign-binding missing-grant',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 protocol.operations through an owner',
+            'protocol.operations: a capability that does not allow it',
+          ),
+        ],
+      },
+      {
+        checks: { 'owner-required PMS_OWNER_REQUIRED': 'owner-closed' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 protocol.operations through an owner',
+            'protocol.operations: owner-closed',
+          ),
+        ],
+      },
+      {
+        checks: { 'internal-error PMS_INTERNAL': 'owner-protocol-error' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 protocol.operations through an owner',
+            'protocol.operations: owner-protocol-error, from an injected owner',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'denied-access PMS_ACCESS_DENIED':
-        'no-capability unknown-capability foreign-binding revoked missing-grant',
-      'owner-required PMS_OWNER_REQUIRED': 'owner-closed',
-      'internal-error PMS_INTERNAL': 'owner-protocol-error',
-    },
   },
   'session.status': {
+    transport: WORKFLOW,
     success: [
       t(
         'agent-protocol-test.js',
@@ -570,9 +696,9 @@ export const OPERATIONS = {
       ),
     ],
     readOnly: true,
-    gaps: { 'invalid-input PMS_INVALID_REVISION': 'not-initialized' },
   },
   check: {
+    transport: [TABLE],
     success: [
       t(
         'agent-protocol-test.js',
@@ -618,10 +744,20 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: { 'constraint-violation': 'incomplete-validation' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the reads of a revision',
+            'check: incomplete-validation, from an injected verdict',
+          ),
+        ],
+      },
     ],
-    gaps: { 'constraint-violation': 'incomplete-validation' },
   },
   'diagnostics.candidates': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -640,10 +776,20 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: { 'invalid-input PMS_INVALID_REQUEST': 'no-candidate-domain' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the reads of a revision',
+            'diagnostics.candidates: no-candidate-domain',
+          ),
+        ],
+      },
     ],
-    gaps: { 'invalid-input PMS_INVALID_REQUEST': 'no-candidate-domain' },
   },
   'diagnostics.compare': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -653,6 +799,7 @@ export const OPERATIONS = {
     readOnly: true,
   },
   'diagnostics.affected': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -662,6 +809,7 @@ export const OPERATIONS = {
     readOnly: true,
   },
   'records.read': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -679,14 +827,36 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'invalid-input PMS_INVALID_REQUEST':
+            'too-many-terms ill-formed-text text-not-normalized invalid-kinds missing-revision unexpected-revision no-bootstrap-failure',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the reads of a revision',
+            'records.read: an address that names no record',
+          ),
+        ],
+      },
+      {
+        checks: {
+          'invalid-input PMS_INVALID_REQUEST': 'no-candidate-domain',
+          'constraint-violation PMS_INVALID_REVISION': 'usage-unavailable',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the reads of a revision',
+            'diagnostics.candidates: no-candidate-domain',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'too-many-terms ill-formed-text text-not-normalized invalid-kinds no-candidate-domain missing-revision unexpected-revision no-bootstrap-failure',
-      'constraint-violation PMS_INVALID_REVISION': 'usage-unavailable',
-    },
   },
   publish: {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-publish-test.js',
@@ -699,10 +869,19 @@ export const OPERATIONS = {
         of: ['computes', 'reads-sources', 'writes-generated'],
         proofs: [t('agent-publish-test.js', 'P4: the next publication')],
       },
-    ],
-    effectGaps: [
-      'session-state revokes-publication-tickets',
-      'session-state records-validation-verdict',
+      {
+        of: [
+          'session-state revokes-publication-tickets',
+          'session-state records-validation-verdict',
+        ],
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the effects of publish on its session',
+            'publish: records the verdict and revokes the ticket',
+          ),
+        ],
+      },
     ],
     refusals: [
       {
@@ -740,11 +919,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: {
-      'constraint-violation PMS_INVALID_REVISION': 'no-publishable-candidate',
-    },
   },
   discover: {
+    transport: [TABLE],
     success: [
       t(
         'agent-discover-test.js',
@@ -783,6 +960,7 @@ export const OPERATIONS = {
     ],
   },
   query: {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -817,6 +995,7 @@ export const OPERATIONS = {
     ],
   },
   'query.usages': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -840,6 +1019,7 @@ export const OPERATIONS = {
     ],
   },
   describe: {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -864,6 +1044,12 @@ export const OPERATIONS = {
     ],
   },
   context: {
+    transport: [
+      t(
+        'agent-cli-test.js',
+        'the SDK, the CLI and the tool that MCP lists request one context and its delta from the owner',
+      ),
+    ],
     success: [
       t(
         'agent-protocol-test.js',
@@ -896,6 +1082,7 @@ export const OPERATIONS = {
     ],
   },
   impact: {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -920,6 +1107,7 @@ export const OPERATIONS = {
     ],
   },
   'css.capabilities': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -929,6 +1117,7 @@ export const OPERATIONS = {
     readOnly: true,
   },
   'repair.propose': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'repair-operations-test.js',
@@ -968,12 +1157,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: {
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'config-not-serializable definition-not-serializable unsupported-source-path',
-    },
   },
   'repair.simulate': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'repair-operations-test.js',
@@ -1042,22 +1228,30 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'constraint-violation PMS_CANDIDATE_REJECTED': 'target-not-resolved',
+          'limit-exceeded PMS_LIMIT_EXCEEDED': 'repair-attempt-limit',
+        },
+        proofs: [
+          t(
+            CANDIDATE,
+            '#419 repairs that an injected comparison leaves unresolved',
+            'repair.simulate: target-not-resolved, then repair-attempt-limit',
+          ),
+        ],
+      },
+      ...named(fromOwner, {
+        'limit-exceeded PMS_LIMIT_EXCEEDED': 'repair-attempt-in-progress',
+      }),
+      ...named(fromProject, {
+        'constraint-violation PMS_CANDIDATE_REJECTED':
+          'ambiguous-diagnostic-evidence',
+      }),
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'unknown-candidate already-checked invalid-changes invalid-change-path invalid-edits no-result',
-      'stale-revision PMS_STALE_REVISION': 'base-revision-advanced',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'candidate-incomplete definition-source target-not-resolved ambiguous-diagnostic-evidence ambiguous-candidate-evidence candidate-not-accepted unsupported-source-edit',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'loader-hooks-unavailable config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'candidate-capacity check-concurrency memory-limit snapshot-limit result-limit repair-attempt-in-progress repair-attempt-limit',
-      'internal-error PMS_INTERNAL':
-        'worker-crashed isolation-violation provider-unsupported compiler-identity-mismatch',
-    },
   },
   'repair.apply': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'repair-apply-operation-test.js',
@@ -1079,7 +1273,6 @@ export const OPERATIONS = {
         ],
       },
     ],
-    effectGaps: ['session-state revokes-publication-tickets'],
     refusals: [
       {
         checks: {
@@ -1190,18 +1383,24 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'constraint-violation PMS_CANDIDATE_REJECTED': 'candidate-invalid',
+        },
+        proofs: [
+          t(
+            APPLY,
+            '#419 apply refusals of one operation',
+            'repair.apply: candidate-invalid',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REVISION': 'not-initialized not-validated',
-      'constraint-violation PMS_INVALID_REVISION': 'design-system-unavailable',
-      'stale-revision PMS_STALE_REVISION': 'compiler-identity-mismatch',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'interrupted unsupported-source-edit candidate-incomplete candidate-invalid candidate-mismatch not-published',
-      'limit-exceeded PMS_LIMIT_EXCEEDED': 'writer-busy source-store-timeout',
-      'internal-error PMS_INTERNAL': 'source-store-failed',
-    },
+    effectGaps: ['session-state revokes-publication-tickets'],
+    why: 'A ticket needs a valid revision, and every diagnostic that has a repair makes its revision invalid. So no ticket exists when a repair is written.',
   },
   'checks.list': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'declared-checks-test.js',
@@ -1219,9 +1418,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: { 'invalid-input PMS_INVALID_REVISION': 'not-initialized' },
   },
   'checks.run': {
+    transport: WORKFLOW,
     success: [
       t(
         'declared-checks-test.js',
@@ -1347,14 +1546,48 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: { 'constraint-violation PMS_CHECK_NOT_PASSED': 'check-failed' },
+        proofs: [
+          t(OPERATION, '#419 the declared checks', 'checks.run: check-failed'),
+        ],
+      },
+      {
+        checks: {
+          'constraint-violation PMS_CHECK_NOT_PASSED': 'tool-start-failed',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the declared checks',
+            'checks.run: tool-start-failed',
+          ),
+        ],
+      },
+      {
+        checks: { 'stale-revision PMS_STALE_REVISION': 'stale-environment' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the declared checks',
+            'checks.run: stale-environment',
+          ),
+        ],
+      },
+      {
+        checks: { 'stale-revision PMS_STALE_REVISION': 'stale-generation' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the declared checks',
+            'checks.run: stale-generation, from an injected publication',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'stale-revision PMS_STALE_REVISION': 'stale-generation stale-environment',
-      'constraint-violation PMS_CHECK_NOT_PASSED':
-        'check-failed tool-start-failed',
-    },
   },
   'extend.request': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -1364,6 +1597,7 @@ export const OPERATIONS = {
     readOnly: true,
   },
   'extend.propose': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-extension-test.js',
@@ -1405,6 +1639,7 @@ export const OPERATIONS = {
     ],
   },
   'extend.check': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'extend-apply-operation-test.js',
@@ -1429,10 +1664,19 @@ export const OPERATIONS = {
           ),
         ],
       },
-    ],
-    effectGaps: [
-      'candidate-state stops-candidate-worker with simulate',
-      'candidate-state discards-candidate with simulate',
+      {
+        of: [
+          'candidate-state stops-candidate-worker with simulate',
+          'candidate-state discards-candidate with simulate',
+        ],
+        proofs: [
+          t(
+            CANDIDATE,
+            '#419 effects on the candidates of the owner',
+            'extend.check: stops its worker and discards its candidate',
+          ),
+        ],
+      },
     ],
     refusals: [
       {
@@ -1505,25 +1749,17 @@ export const OPERATIONS = {
           ),
         ],
       },
+      ...named(fromRequest, {
+        'invalid-input PMS_INVALID_REVISION': 'not-validated',
+        'invalid-input PMS_INVALID_REQUEST': 'invalid-edits',
+      }),
+      ...named(fromChange, {
+        'stale-revision PMS_STALE_REVISION': 'base-diverged',
+      }),
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REVISION': 'not-validated',
-      'invalid-input PMS_INVALID_REQUEST':
-        'unknown-candidate change-mismatch already-checked invalid-changes invalid-change-path invalid-edits no-result index-out-of-range',
-      'stale-revision PMS_STALE_REVISION':
-        'base-revision-advanced base-diverged',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'candidate-incomplete definition-source unsupported-source-edit ambiguous-candidate-evidence candidate-mismatch',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'loader-hooks-unavailable config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'candidate-capacity check-concurrency time-limit memory-limit snapshot-limit result-limit retained-candidate-capacity',
-      'internal-error PMS_INTERNAL':
-        'worker-crashed isolation-violation provider-unsupported compiler-identity-mismatch',
-      'cancelled PMS_CANCELLED': 'cancelled',
-    },
   },
   'extend.apply': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'extend-apply-operation-test.js',
@@ -1544,8 +1780,17 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        of: ['session-state revokes-publication-tickets'],
+        proofs: [
+          t(
+            APPLY,
+            '#419 effects of an apply on the publication tickets',
+            'extend.apply: revokes the ticket of the revision that it replaces',
+          ),
+        ],
+      },
     ],
-    effectGaps: ['session-state revokes-publication-tickets'],
     refusals: [
       {
         checks: {
@@ -1582,20 +1827,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REVISION':
-        'not-initialized foreign-identity not-validated',
-      'constraint-violation PMS_INVALID_REVISION': 'design-system-unavailable',
-      'stale-revision PMS_STALE_REVISION': 'compiler-identity-mismatch',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'interrupted recovery-required journal-invalid out-of-scope outside-source-roots unsupported-source-edit candidate-incomplete candidate-invalid candidate-mismatch revision-invalid not-published',
-      'limit-exceeded PMS_LIMIT_EXCEEDED': 'writer-busy source-store-timeout',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'source-apply-unavailable',
-      'internal-error PMS_INTERNAL': 'source-store-failed host-unavailable',
-    },
   },
   'extend.result': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -1614,9 +1848,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: { 'invalid-input PMS_INVALID_REVISION': 'not-initialized' },
   },
   'session.open': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-standalone-test.js',
@@ -1735,16 +1969,55 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+            'anchoring-unavailable',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'another platform has no anchored descriptors',
+          ),
+        ],
+      },
+      {
+        checks: { 'internal-error PMS_SESSION_INTERNAL': 'compiler-fault' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'session.open: compiler-fault, from an injected PMS_SESSION_INTERNAL',
+          ),
+        ],
+      },
+      {
+        checks: { 'internal-error PMS_ABI_MISMATCH': 'compiler-fault' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'session.open: compiler-fault, from an injected PMS_ABI_MISMATCH',
+          ),
+        ],
+      },
+      {
+        checks: {
+          'internal-error PMS_GENERATED_ARTIFACT_MISMATCH': 'compiler-fault',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'session.open: compiler-fault, from an injected PMS_GENERATED_ARTIFACT_MISMATCH',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'anchoring-unavailable',
-      'internal-error PMS_SESSION_INTERNAL': 'compiler-fault',
-      'internal-error PMS_ABI_MISMATCH': 'compiler-fault',
-      'internal-error PMS_GENERATED_ARTIFACT_MISMATCH': 'compiler-fault',
-    },
   },
   'session.attach': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-bridge-test.js',
@@ -1895,13 +2168,30 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: { 'owner-required PMS_OWNER_REQUIRED': 'owner-closed' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'session.attach: owner-closed',
+          ),
+        ],
+      },
+      {
+        checks: { 'denied-access PMS_ACCESS_DENIED': 'authentication-failed' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'session.attach: authentication-failed, from an injected owner',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'owner-required PMS_OWNER_REQUIRED': 'owner-closed',
-      'denied-access PMS_ACCESS_DENIED': 'authentication-failed',
-    },
   },
   'session.close': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-long-session-test.js',
@@ -1948,10 +2238,25 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: { 'internal-error PMS_INTERNAL': 'owner-close-failed' },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'session.close: owner-close-failed, from an injected release',
+          ),
+        ],
+      },
     ],
-    gaps: { 'internal-error PMS_INTERNAL': 'owner-close-failed' },
   },
   'audit.plan': {
+    transport: [
+      t(
+        'agent-cli-test.js',
+        'CLI audit planning accepts an empty selection and matches the workspace SDK',
+      ),
+    ],
     success: [t('agent-discover-test.js', 'AG-11.1 audit.plan')],
     effects: [
       {
@@ -1986,6 +2291,7 @@ export const OPERATIONS = {
     ],
   },
   'audit.read': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-protocol-test.js',
@@ -2010,6 +2316,7 @@ export const OPERATIONS = {
     ],
   },
   'audit.read.evidence': {
+    transport: [MAPPING],
     success: [
       t(
         'agent-protocol-test.js',
@@ -2019,6 +2326,7 @@ export const OPERATIONS = {
     readOnly: true,
   },
   'audit.compute': {
+    transport: WORKFLOW,
     success: [
       t(
         'agent-protocol-test.js',
@@ -2028,6 +2336,7 @@ export const OPERATIONS = {
     readOnly: true,
   },
   'audit.materialize': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-audit-test.js',
@@ -2086,10 +2395,22 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'constraint-violation PMS_UNSAFE_AUDIT_PATH': 'unsafe-audit-path',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the reads of a revision',
+            'audit.materialize: unsafe-audit-path',
+          ),
+        ],
+      },
     ],
-    gaps: { 'constraint-violation PMS_UNSAFE_AUDIT_PATH': 'unsafe-audit-path' },
   },
   'install.plan': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-install-test.js',
@@ -2141,14 +2462,44 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'unsupported-capability PMS_OPERATION_UNSUPPORTED': 'binding',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'a host binding installs nothing',
+          ),
+        ],
+      },
+      {
+        checks: {
+          'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+            'anchoring-unavailable',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'another platform has no anchored descriptors',
+          ),
+        ],
+      },
+      {
+        checks: { 'internal-error PMS_INTERNAL': 'install-io-failed' },
+        proofs: [
+          t(
+            'agent-install-test.js',
+            'install.plan: install-io-failed, from an injected disk error',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'binding anchoring-unavailable',
-      'internal-error PMS_INTERNAL': 'install-io-failed',
-    },
   },
   'install.apply': {
+    transportGap: NOT_COMPARED,
     success: [
       t(
         'agent-install-test.js',
@@ -2215,14 +2566,41 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'unsupported-capability PMS_OPERATION_UNSUPPORTED': 'binding',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'a host binding installs nothing',
+          ),
+        ],
+      },
+      {
+        checks: {
+          'unsupported-capability PMS_OPERATION_UNSUPPORTED':
+            'anchoring-unavailable',
+        },
+        proofs: [
+          t(
+            OPERATION,
+            '#419 the sessions of a workspace',
+            'another platform has no anchored descriptors',
+          ),
+        ],
+      },
+      {
+        checks: { 'internal-error PMS_INTERNAL': 'project-unreadable' },
+        proofs: [
+          t('agent-install-test.js', 'install.apply: project-unreadable'),
+        ],
+      },
     ],
-    gaps: {
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'binding anchoring-unavailable',
-      'internal-error PMS_INTERNAL': 'project-unreadable',
-    },
   },
   'migration.plan': {
+    transport: WORKFLOW,
     success: [
       t(
         'migration-operation-test.js',
@@ -2246,10 +2624,19 @@ export const OPERATIONS = {
           ),
         ],
       },
-    ],
-    effectGaps: [
-      'candidate-state stops-candidate-worker',
-      'candidate-state discards-candidate',
+      {
+        of: [
+          'candidate-state stops-candidate-worker',
+          'candidate-state discards-candidate',
+        ],
+        proofs: [
+          t(
+            CANDIDATE,
+            '#419 effects on the candidates of the owner',
+            'migration.plan: stops its worker and discards its candidate',
+          ),
+        ],
+      },
     ],
     refusals: [
       {
@@ -2279,23 +2666,9 @@ export const OPERATIONS = {
         ],
       },
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REQUEST':
-        'unknown-candidate change-mismatch already-checked invalid-changes invalid-change-path no-result index-out-of-range',
-      'stale-revision PMS_STALE_REVISION':
-        'base-revision-advanced source-precondition',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'candidate-incomplete definition-source unsupported-source-edit ambiguous-candidate-evidence candidate-mismatch candidate-not-accepted',
-      'unsupported-capability PMS_OPERATION_UNSUPPORTED':
-        'loader-hooks-unavailable config-not-serializable definition-not-serializable unsupported-source-path',
-      'limit-exceeded PMS_LIMIT_EXCEEDED':
-        'candidate-capacity check-concurrency time-limit memory-limit snapshot-limit result-limit retained-candidate-capacity',
-      'internal-error PMS_INTERNAL':
-        'worker-crashed isolation-violation provider-unsupported compiler-identity-mismatch',
-      'cancelled PMS_CANCELLED': 'cancelled',
-    },
   },
   'migration.apply': {
+    transport: WORKFLOW,
     success: [
       t(
         'migration-operation-test.js',
@@ -2316,8 +2689,17 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        of: ['session-state revokes-publication-tickets'],
+        proofs: [
+          t(
+            APPLY,
+            '#419 effects of an apply on the publication tickets',
+            'migration.apply: revokes the ticket of the revision that it replaces',
+          ),
+        ],
+      },
     ],
-    effectGaps: ['session-state revokes-publication-tickets'],
     refusals: [
       {
         checks: { 'stale-revision PMS_STALE_REVISION': 'base-diverged' },
@@ -2364,21 +2746,22 @@ export const OPERATIONS = {
           ),
         ],
       },
+      {
+        checks: {
+          'constraint-violation PMS_CANDIDATE_REJECTED': 'outside-source-roots',
+        },
+        proofs: [
+          t(
+            APPLY,
+            '#419 apply refusals of one operation',
+            'migration.apply: outside-source-roots',
+          ),
+        ],
+      },
     ],
-    gaps: {
-      'invalid-input PMS_INVALID_REVISION':
-        'not-initialized foreign-identity not-validated',
-      'stale-revision PMS_STALE_REVISION':
-        'revision-mismatch compiler-identity-mismatch',
-      'constraint-violation PMS_INVALID_REVISION': 'design-system-unavailable',
-      'invalid-input PMS_INVALID_REQUEST': 'unknown-candidate',
-      'constraint-violation PMS_CANDIDATE_REJECTED':
-        'conflict recovery-required journal-invalid outside-source-roots unsupported-source-edit candidate-incomplete candidate-invalid candidate-mismatch revision-invalid not-published publication-not-observed',
-      'limit-exceeded PMS_LIMIT_EXCEEDED': 'writer-busy source-store-timeout',
-      'internal-error PMS_INTERNAL': 'source-store-failed host-unavailable',
-    },
   },
   'measurement.collect': {
+    transport: WORKFLOW,
     success: [
       t(
         'agent-protocol-test.js',
