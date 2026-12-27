@@ -29,6 +29,7 @@ export const WORKSPACE_OPERATIONS: readonly [
   'install.apply',
 ];
 export const PLANNED_OPERATIONS: readonly (keyof OperationInputs)[];
+export const REVISION_OPERATIONS: readonly (keyof OperationInputs)[];
 export const AUDIT_STEPS: readonly [
   'audit.read',
   'audit.read.evidence',

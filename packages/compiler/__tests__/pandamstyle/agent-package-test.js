@@ -52,7 +52,7 @@ assert.deepEqual(Object.keys(agent), ['createApplicationCheckCollector', 'declar
 assert.deepEqual(Object.keys(client), [
   'AGENT_PROTOCOL', 'AGENT_PROTOCOL_VERSION', 'AUDIT_STEPS', 'MAX_REQUEST_BYTES',
   'OPERATION_BINDINGS', 'OUTCOMES', 'PLANNED_OPERATIONS', 'REQUEST_FRAME_FIELDS',
-  'WORKSPACE_OPERATIONS', 'createWorkspaceBinding', 'internalTransportError',
+  'REVISION_OPERATIONS', 'WORKSPACE_OPERATIONS', 'createWorkspaceBinding', 'internalTransportError',
   'invalidTransportRequest', 'prepareAuditStep', 'readBoundedStdin',
 ]);
 assert.deepEqual(Object.keys(FRAME_SOURCES).sort(), [...client.REQUEST_FRAME_FIELDS, 'input'].sort());

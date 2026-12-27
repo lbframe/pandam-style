@@ -15,6 +15,7 @@
   "types": "./types/index.d.ts",
   "exports": {
     ".": { "types": "./types/index.d.ts", "import": "./src/index.js" },
+    "./project": "./src/project.js",
     "./package.json": "./package.json"
   },
   "files": ["src/*", "types/*", "LICENSE", "ATTRIBUTIONS.md", "README.md"],

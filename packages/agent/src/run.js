@@ -79,7 +79,11 @@ export async function runInvocation(
         { capability },
       );
       if (step.outcome !== 'success') return step;
-      if (invocation.bindRevision && isObject(frame.input))
+      if (
+        isObject(frame.input) &&
+        (invocation.bindRevision ||
+          (invocation.defaultRevision && !Object.hasOwn(frame.input, 'rev')))
+      )
         frame.input = { ...frame.input, rev: step.identities.revision };
     }
     let requestedSignal = atDispatch(await signal());

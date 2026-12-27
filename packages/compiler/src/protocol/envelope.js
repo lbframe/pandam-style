@@ -179,12 +179,27 @@ const AGENT_ERROR_MESSAGES = Object.freeze({
     'The standalone configuration could not be loaded as a session configuration.',
 });
 
+const SESSION_INPUT =
+  'pass --session-input \'{"config":"<module>","mode":"standalone"}\', where <module> is a file of the project that exports { definition, roots, outDir } with paths relative to itself.';
+
+/** The refusals that have an exact next step. */
+const AGENT_REASON_MESSAGES = Object.freeze({
+  'owner-absent':
+    "No development server or build of this project runs, and none was started. Run the same command with --owner standalone, which needs no server: node_modules/.bin/pandamstyle-agent <operation> --owner standalone --input '<input>'.",
+  'config-is-definition': `The config file is a design-system definition, not a session module. Leave --session-input out to use the host configuration, or ${SESSION_INPUT}`,
+  'host-config-absent': `No Vite, Rsbuild or Next configuration in the project directory uses PandamStyle. Name the directory of the host configuration with --project, or ${SESSION_INPUT}`,
+  'host-config-ambiguous': `The host configuration names several PandamStyle projects. To choose one, ${SESSION_INPUT}`,
+  'host-config-unusable': `The host configuration could not be read, or its definition, roots or root directory cannot be used. Correct it, or ${SESSION_INPUT}`,
+});
+
 function agentDiagnostic(error) {
   return diagnostic({
     code: error.code,
     phase: 'agent',
     rule: `agent.${error.outcome}`,
-    message: own(AGENT_ERROR_MESSAGES, error.code),
+    message:
+      own(AGENT_REASON_MESSAGES, error.reason) ??
+      own(AGENT_ERROR_MESSAGES, error.code),
     context: { reason: error.reason, ...error.context },
   });
 }

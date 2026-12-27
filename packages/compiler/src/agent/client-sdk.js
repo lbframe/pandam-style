@@ -38,6 +38,12 @@ export const PLANNED_OPERATIONS = Object.freeze(
     .filter(({ status }) => status === 'planned')
     .map(({ name }) => name),
 );
+/** The operations whose input requires `rev`, the revision they answer for. */
+export const REVISION_OPERATIONS = Object.freeze(
+  REGISTRY.entries
+    .filter(({ input }) => input?.required?.includes('rev'))
+    .map(({ name }) => name),
+);
 export const MAX_REQUEST_BYTES = REGISTRY.request.maxRequestBytes;
 
 /** Check the selected revision and return the frozen audit request for explicit dispatch. */

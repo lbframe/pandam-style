@@ -20,6 +20,7 @@
       "types": "./types/index.d.ts",
       "import": "./src/index.js"
     },
+    "./project": "./src/project.js",
     "./package.json": "./package.json"
   },
   "files": [

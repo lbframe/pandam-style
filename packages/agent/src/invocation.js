@@ -13,6 +13,7 @@ import {
   MAX_REQUEST_BYTES,
   OPERATION_BINDINGS,
   PLANNED_OPERATIONS,
+  REVISION_OPERATIONS,
   WORKSPACE_OPERATIONS,
   invalidTransportRequest,
   readBoundedStdin,
@@ -159,7 +160,13 @@ export function parseInvocation(args) {
   const sessionText = values['session-input'];
   if (sessionText != null && Buffer.byteLength(sessionText) > MAX_REQUEST_BYTES)
     return optionFailure('request-too-large', 'session-input');
-  const sessionInput = sessionText == null ? {} : readJson(sessionText);
+  // Without it, `session.open` finds the project in the host configuration.
+  const sessionInput =
+    sessionText != null
+      ? readJson(sessionText)
+      : step === 'session.open'
+        ? { mode: 'standalone' }
+        : {};
   if (!isObject(sessionInput))
     return optionFailure('schema-type', 'session-input');
 
@@ -193,6 +200,12 @@ export function parseInvocation(args) {
         ? { ...sessionInput, protocolVersions: [AGENT_PROTOCOL_VERSION] }
         : sessionInput,
     bindRevision: values.rev === 'session',
+    // A standalone revision ends with its command, so no caller can name it.
+    // A command that may write still says `--rev session`.
+    defaultRevision:
+      step === 'session.open' &&
+      values.grant == null &&
+      REVISION_OPERATIONS.includes(operation),
     deadline:
       step === 'session.attach' && values['deadline-ms'] != null
         ? Number(values['deadline-ms'])

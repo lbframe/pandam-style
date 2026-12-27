@@ -43,8 +43,8 @@ example uses the definition of the
 | `--input` | JSON, or `-` | The operation input. `-` reads it from standard input |
 | `--project` | directory | The project. Default: the working directory |
 | `--owner` | `none`, `attach`, `standalone` | See [owner modes](#owner-modes) |
-| `--rev` | `session` | Sets `rev` of the input to the current revision of the owner |
-| `--session-input` | JSON object | The input of `session.attach` or `session.open`, for the owner step |
+| `--rev` | `session` | Sets `rev` of the input to the current revision of the owner. A standalone command without `--grant` does it for an input that needs `rev` and has none |
+| `--session-input` | JSON object | The input of `session.attach` or `session.open`, for the owner step. A standalone owner without it uses the host configuration |
 | `--check` | none | For the audit operations with an explicit owner: validates the revision first |
 | `--grant` | grant, repeatable | `mutate-sources` for `install.apply`, or `materialize-audit` and `publish` with a standalone owner |
 | `--view` | `compact`, `detail` | The amount of detail. Default: `compact` |
@@ -64,13 +64,31 @@ project moved on.
 An operation that reads or changes a project needs an owner, the process that
 holds its compiler session.
 
-- `attach` is the default for these operations. The owner is the running
-  development server or build. Its host configuration gives the grants, and no
-  option adds one. The answer `owner-required` with the reason `owner-absent`
-  means that no server runs: start the development command of the project.
-- `standalone` opens a session for this one command, from a module that names
-  the definition and the roots. Use it when the project has an error, because a
-  development server does not start then:
+- `standalone` opens a session for this one command, and needs no server:
+
+  ```sh
+  node_modules/.bin/pandamstyle-agent check --owner standalone
+  ```
+
+  Run it in the directory of the host configuration, or name that directory with
+  `--project`. The installed PandamStyle adapter reads the Vite, Rsbuild or Next
+  configuration with the loader of the host, as the development command does. The
+  definition, the roots and the output directory are those of the host. This runs
+  the configuration file and the definition of the project. It starts no server
+  and no build, and runs no hook of a plugin. It does not see a root directory
+  that the command line of the host, or a hook of another Vite plugin, changes.
+
+  | Refusal | What to do |
+  | --- | --- |
+  | `host-config-absent` | No configuration in the directory uses PandamStyle. Name another directory, or pass a session module |
+  | `host-config-ambiguous` | The configuration names several projects. Pass a session module for one of them |
+  | `host-config-unusable` | The configuration throws, or its definition or roots cannot be used. Correct it, or pass a session module |
+  | `config-is-definition` | `--session-input` names a definition. Leave the option out, or pass a session module |
+  | `owner-present` | A server runs. Leave `--owner standalone` out |
+  | `output-owned` | Another process holds the output directory. Wait for its end |
+
+  A session module names the project itself, with paths relative to its own
+  directory. `--session-input` then replaces the host configuration:
 
   ```js
   export default {
@@ -80,14 +98,19 @@ holds its compiler session.
   ```
 
   ```sh
-  node_modules/.bin/pandamstyle-agent check --owner standalone --rev session \
+  node_modules/.bin/pandamstyle-agent check --owner standalone \
     --session-input '{"config":"<module path>","mode":"standalone"}'
   ```
 
-  It loads the configuration and the definition of the project, and has the
-  grants `consult` and, with `--grant`, `materialize-audit` and `publish`. It is
-  refused with
-  `owner-present` while a server runs. Its revision ends with the command.
+  This mode has the grants `consult` and, with `--grant`, `materialize-audit` and
+  `publish`. Its revision ends with the command.
+
+- `attach` is the default for these operations. The owner is the running
+  development server or build. Its host configuration gives the grants, and no
+  option adds one. The answer `owner-required` with the reason `owner-absent`
+  means that no server runs, and nothing was started: run the same command with
+  `--owner standalone`, or start the development command of the project. A
+  development server does not start when the project has an error.
 
 - `none` is the only mode of `discover`, `audit.plan`, `install.plan`,
   `install.apply`, `session.attach` and `session.close`, which run in the

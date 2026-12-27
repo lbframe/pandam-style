@@ -41,21 +41,21 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: agent-mcp-server
-        sha256: d843f0afe8a809fa3bee419736b02b50451e2283e83351474b045afef345cb3a
+        sha256: 4622fc59c9839b7922a38d5633d84ce6b3325e5a456dfa956c163910ed3d2239
     - id: agent-cli-options
       key: requirement.agent-cli-options
       value: implemented
       source:
         path: docs/reference/agent-cli.md
         section: options
-        sha256: be7cd78db53fc66b7c537bc8ff25b022aad1fce2c4eb28ecc9f5ca439fcc6757
+        sha256: 1e186a2c5314a2637b237802307dbb07256398fe08b538c583b0024a1e2e2ad3
     - id: agent-cli-owner-modes
       key: requirement.agent-cli-owner-modes
       value: implemented
       source:
         path: docs/reference/agent-cli.md
         section: owner-modes
-        sha256: 29f5c822619f5c96acc9fdeba6addebc5c9d37b1f0e254b620090da77e378cab
+        sha256: c6295420788ee4d24e30c1c6cc0723d5a71c62ff155d363e914e2be12d9e3cfe
     - id: agent-cli-build-without-a-host
       key: requirement.agent-cli-build-without-a-host
       value: implemented

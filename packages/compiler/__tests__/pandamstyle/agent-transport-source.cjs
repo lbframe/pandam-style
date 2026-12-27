@@ -452,6 +452,7 @@ function assertCommandUses(binding, forwarded, label) {
     `ownerModes(${name})`,
     `OPERATION_BINDINGS[${name}]`,
     `PLANNED_OPERATIONS.includes(${name})`,
+    `REVISION_OPERATIONS.includes(${name})`,
     `${name} === 'session.open'`,
   ].map((expression) => parseExpression(expression));
   for (const reference of binding.referencePaths)

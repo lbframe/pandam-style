@@ -2075,7 +2075,7 @@ const ENTRIES = [
     status: 'implemented',
     owner: 'AG-02.1 #11',
     summary:
-      "Opens a standalone session in the workspace binding's own process from a config file, which it executes under the load-config grant, and returns the session identities or a structured bootstrap failure. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by this session. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
+      "Opens a standalone session in the workspace binding's own process and returns its identities or a structured bootstrap failure. The project comes from a config file or, without one, from the host configuration; the load-config grant covers its execution. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by it. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
     requires: { grant: 'load-config', binding: 'none', revision: 'none' },
     effects: [
       { kind: 'executes-config' },
@@ -2085,19 +2085,31 @@ const ENTRIES = [
       { kind: 'session-lifecycle', detail: 'acquires-output-lease' },
       ...REPLACES_STANDALONE_OWNER,
     ],
-    input: obj({
-      config: { type: 'string', format: 'project-relative-path' },
-      mode: enumOf(['standalone']),
-    }),
+    // Without `config`, the host configuration names the project (#444).
+    input: obj(
+      {
+        config: { type: 'string', format: 'project-relative-path' },
+        mode: enumOf(['standalone']),
+      },
+      ['mode'],
+    ),
     output: obj({ identities: RECEIPT_IDENTITIES }),
     errors: [
       contract('invalid-input', AgentCodes.INVALID_REQUEST, [
         'config-not-found',
+        'config-is-definition',
+        'host-config-absent',
+        'host-config-ambiguous',
       ]),
       contract(
         'constraint-violation',
         AgentCodes.CONFIG_LOAD,
-        ['config-threw', 'config-not-object', 'config-invalid'],
+        [
+          'config-threw',
+          'config-not-object',
+          'config-invalid',
+          'host-config-unusable',
+        ],
         ['effect:executes-config'],
       ),
       contract(

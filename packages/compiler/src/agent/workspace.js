@@ -358,13 +358,12 @@ export function createWorkspaceBinding({
           });
         // (2) to (4): the only path of the agent layer that executes a
         // configuration or creates a session.
-        const { loadStandaloneConfig, openStandalone } = await import(
-          './standalone.js'
-        );
-        const sessionConfig = await loadStandaloneConfig({
-          projectDir,
-          config: input.config,
-        });
+        const { loadHostConfig, loadStandaloneConfig, openStandalone } =
+          await import('./standalone.js');
+        const sessionConfig =
+          input.config == null
+            ? await loadHostConfig({ projectDir })
+            : await loadStandaloneConfig({ projectDir, config: input.config });
         const standalone = await openStandalone({ sessionConfig, registry });
         const status = await standalone.binding.dispatch(
           {

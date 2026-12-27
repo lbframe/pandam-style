@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
@@ -1716,6 +1716,69 @@ export default function ${name}() { return <p {...props(styles.box)}>${name}</p>
     expect(
       host.events().filter((event) => event.type === 'committed'),
     ).toHaveLength(1);
+  });
+
+  test('#444 without a session module, the standalone owner has the project of the Next server', async () => {
+    const bin = path.join(repo, 'packages/agent/bin/pandamstyle-agent.js');
+    const agent = (...args) => {
+      const result = spawnSync(process.execPath, [bin, ...args], {
+        cwd: project.root,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, XDG_RUNTIME_DIR: project.runtime },
+      });
+      return { status: result.status, ...JSON.parse(result.stdout) };
+    };
+    const standalone = ['--owner', 'standalone'];
+    const project444 = ({ status, identities }) => ({
+      status,
+      projectId: identities.projectId,
+      systemId: identities.designSystem?.systemId,
+    });
+    // The sources import `design.js`, the default name of this host only.
+    const alone = agent('check', ...standalone);
+    expect(failure(alone)).toEqual(['success', undefined]);
+    expect(alone.identities.projectId).toBe(fs.realpathSync(project.root));
+    expect(entries(project.out)).toEqual([]);
+
+    const running = await start('dev');
+    await running.ready();
+    await running.wait('committed');
+    const attached = agent('check', '--rev', 'session');
+    expect(project444(attached)).toEqual(project444(alone));
+    expect(failure(agent('check', ...standalone))).toEqual([
+      'denied-access',
+      'owner-present',
+    ]);
+    await running.cleanup();
+
+    // Turbopack needs its coordinator to start, and not to be read.
+    const write = (options, config = '{}') =>
+      project.write(
+        'next.config.mjs',
+        `import { withPandamStyle } from '@pandamstyle/next';
+const definition = './definition.mjs';
+export default async (phase, context) => ({
+  ...(await withPandamStyle({ definition, ${options} })(${config})(phase, context)),
+  poweredByHeader: false,
+});`,
+      );
+    write(
+      "backend: 'turbopack', publicationMode: phase === 'phase-development-server' ? 'semantic-dev' : 'strict', roots: ['./app']",
+    );
+    expect(project444(agent('check', ...standalone))).toEqual(
+      project444(alone),
+    );
+    // What the host refuses, and a configuration without PandamStyle.
+    write("backend: 'webpack', roots: ['./app']", "{ output: 'export' }");
+    expect(failure(agent('check', ...standalone))).toEqual([
+      'constraint-violation',
+      'host-config-unusable',
+    ]);
+    project.write('next.config.mjs', 'export default {};');
+    expect(failure(agent('check', ...standalone))).toEqual([
+      'invalid-input',
+      'host-config-absent',
+    ]);
   });
 
   test.each([false, true])(
