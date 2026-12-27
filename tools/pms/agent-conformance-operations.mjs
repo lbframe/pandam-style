@@ -1896,6 +1896,32 @@ export const OPERATIONS = {
         ],
       },
       {
+        checks: {
+          'invalid-input PMS_INVALID_REQUEST':
+            'host-config-absent host-config-ambiguous',
+          'constraint-violation PMS_CONFIG_LOAD': 'host-config-unusable',
+        },
+        proofs: [
+          t(
+            'agent-standalone-test.js',
+            '#444 session.open without a config: the host configuration',
+            'no project, several and one that cannot be used are refused, with what to pass',
+          ),
+        ],
+      },
+      {
+        checks: {
+          'invalid-input PMS_INVALID_REQUEST': 'config-is-definition',
+        },
+        proofs: [
+          t(
+            'agent-standalone-test.js',
+            '#444 session.open without a config: the host configuration',
+            'a definition given as the session module is refused as what it is',
+          ),
+        ],
+      },
+      {
         checks: { 'denied-access PMS_INVALID_REVISION': 'output-owned' },
         proofs: [
           t(

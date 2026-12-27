@@ -431,7 +431,7 @@ reviewedOverrides:
       - path: tools/pms/agent-conformance-requirements.mjs
         sha256: 2572c208cae0509ad449d1ec45acb77bf5e5effb1e1bc014b8ef01e6113594d0
       - path: tools/pms/agent-conformance-operations.mjs
-        sha256: b8f63a9c7f9069d329fce05c23f5999f8c30c75a09a779f8214bba4fa16129aa
+        sha256: f4338509990089943bda7f9d2abacf167293c338ae5123b0dd27f966018db367
       - path: tools/pms/agent-conformance-proofs.mjs
         sha256: a5f8e349bc9aa60904a11e3970d23a5a0b3bc5b922509d6c2e7a71acefca57f5
       - path: tools/pms/agent-conformance-verdict.mjs
