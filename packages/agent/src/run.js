@@ -62,6 +62,7 @@ export async function runInvocation(
     if (input.failure != null) return input.failure;
     workspace = createWorkspaceBinding({ projectDir: invocation.projectDir });
     stop?.addEventListener('abort', dispose);
+    /** @type {import('@pandamstyle/compiler/agent/client').AgentGrant[]} */
     const grants = ['consult'];
     if (invocation.standalone)
       grants.push('load-config', ...invocation.standaloneGrants);

@@ -218,11 +218,11 @@ async function start(
   );
   const withdrawn = { started: false, reason: 'withdrawn' };
   if (registration.withdrawn) {
-    binding.dispose();
+    await binding.dispose();
     return withdrawn;
   }
   if (status.outcome !== 'success' || status.result?.initialized !== true) {
-    binding.dispose();
+    await binding.dispose();
     throw new TypeError(
       'startOwnerBridge() requires an initialized, open session.',
     );
@@ -233,7 +233,7 @@ async function start(
     detail: registry.views.detail.maxResponseBytes,
   });
   if (Object.values(limits).some((value) => value > LIMIT_CAP)) {
-    binding.dispose();
+    await binding.dispose();
     throw new TypeError(
       `startOwnerBridge() limits exceed the bridge bound ${LIMIT_CAP}.`,
     );
@@ -246,7 +246,7 @@ async function start(
     protectedRoots: [rootDir, outDir, ...watchRoots],
   });
   if (opened.refused != null) {
-    binding.dispose();
+    await binding.dispose();
     return {
       started: false,
       reason: START_REFUSALS.includes(opened.refused)

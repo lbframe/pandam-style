@@ -90,6 +90,13 @@ jobs:
       - name: flow
         if: ${{ !cancelled() }}
         run: yarn flow
+      # TypeScript over the JavaScript that Flow does not annotate, then the
+      # same check with a past fault put back.
+      - name: types
+        if: ${{ !cancelled() }}
+        run: |
+          yarn types
+          node --test tools/pms/__tests__/check-types.test.mjs
       - name: prettier
         if: ${{ !cancelled() }}
         run: yarn prettier:report
