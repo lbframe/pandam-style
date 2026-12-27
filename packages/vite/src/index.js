@@ -41,8 +41,21 @@ const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
 // the watcher lost with an error of its own.
 const DEFINITION_EVENT = Symbol('definition');
 const WATCHER_EVENTS = Symbol('watcher');
+// Directories that the compiler does not walk or that Vite does not watch.
+const UNSCANNED_DIRECTORIES = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  'coverage',
+  'test-results',
+]);
 // A declared check reads the accepted publication of the current revision only.
 const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
+
+// How long a difference on the disk can wait for its event. The watcher holds an
+// `unlink` back for 100 ms by itself.
+const EVENT_GRACE_MS = 1000;
 
 function agentGrants(option) {
   if (option === undefined) return ['consult'];
@@ -116,6 +129,14 @@ function canonicalFile(value) {
   } catch {
     return absolute;
   }
+}
+
+// Changes with every write, rename or replacement of a file. No byte is read.
+function fileStamp(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat?.isFile()
+    ? [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+    : null;
 }
 
 function firstDiagnosticCode(error) {
@@ -303,6 +324,7 @@ export function pandamstyle(options = {}) {
   let buildError = null;
   const transformedArtifacts = new Map();
   // The files that repair.apply wrote, each with the owner's comparison.
+  // So are the files that a full discovery took while the watcher still scanned.
   const appliedSources = new Map();
   // The bytes of the definition that extend.apply wrote.
   let appliedDefinition = null;
@@ -411,6 +433,12 @@ export function pandamstyle(options = {}) {
 
   async function processMutation(transaction) {
     const { revision: beforeRevision } = await currentState();
+    sourcesTaken([
+      ...(transaction.changed ?? []),
+      ...(transaction.added ?? []),
+      ...(transaction.removed ?? []),
+      ...(transaction.renamed ?? []).flatMap(({ from, to }) => [from, to]),
+    ]);
     const accepted = await owner.session.applyChanges({
       baseRevision: beforeRevision,
       mode: 'watcher',
@@ -494,6 +522,7 @@ export function pandamstyle(options = {}) {
   // yet, so its own copy of the module goes first. The bytes are read before the
   // load: a save that comes in between keeps its watcher event.
   async function editedDefinition() {
+    definitionTaken();
     appliedDefinition = await fsp.readFile(definitionPath);
     server?.environments?.ssr?.moduleGraph.onFileChange(definitionPath);
     return loadDefinition(userOptions.definition, root, server);
@@ -588,6 +617,8 @@ export function pandamstyle(options = {}) {
         revision = artifact.revision;
         return artifact;
       }
+      const stamp =
+        owner.firstScan != null && isScanned(file) ? fileStamp(file) : null;
       if (config.command !== 'serve') {
         throw adapterError(
           Codes.COVERAGE_GAP,
@@ -612,6 +643,14 @@ export function pandamstyle(options = {}) {
       });
       revision = mutation.revision;
       generatedArtifacts = null;
+      if (
+        stamp != null &&
+        sha256(await fsp.readFile(file, 'utf8').catch(() => '')) ===
+          incomingDigest
+      ) {
+        owner.firstScan?.files.set(file, stamp);
+        recoveredSource(file, stamp);
+      }
       const result = await owner.session.validate(mutation.revision);
       if (!result.ok) {
         throw diagnosticsError(result);
@@ -644,6 +683,12 @@ export function pandamstyle(options = {}) {
       for (const file of [...added]) {
         if (await alreadyApplied(file)) {
           added.splice(added.indexOf(file), 1);
+          eventsTaken([file]);
+        }
+      }
+      for (const file of [...removed]) {
+        if (await alreadyApplied(file)) {
+          removed.splice(removed.indexOf(file), 1);
           eventsTaken([file]);
         }
       }
@@ -762,12 +807,11 @@ export function pandamstyle(options = {}) {
     }, 300);
   }
 
-  async function applyDefinitionChange() {
-    const definition = await loadDefinition(
-      userOptions.definition,
-      root,
-      server,
-    );
+  async function applyDefinitionChange(
+    load = () => loadDefinition(userOptions.definition, root, server),
+  ) {
+    definitionTaken();
+    const definition = await load();
     const outcome = await processMutation({
       changed: [],
       added: [],
@@ -784,6 +828,287 @@ export function pandamstyle(options = {}) {
       emitReload();
     }
     return outcome;
+  }
+
+  // Every file is read again. The caller holds the queue.
+  async function discoverSources(record) {
+    const current = await currentState();
+    const accepted = await record.session.applyChanges({
+      baseRevision: current.revision,
+      mode: 'full-discovery',
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+      forceFullDiscovery: true,
+    });
+    revision = accepted.revision;
+    const result = await record.session.validate(accepted.revision);
+    // Every file was read again, whatever the verdict on them. Only a
+    // save of the definition loads the definition.
+    for (const event of record.openEvents)
+      if (typeof event === 'string') record.openEvents.delete(event);
+    if (!result.ok) {
+      eventsTaken([WATCHER_EVENTS]);
+      refreshSucceeded();
+      return false;
+    }
+    await record.session.compile(result.revision);
+    await publishCssForRevision(result.revision);
+    eventsTaken([WATCHER_EVENTS]);
+    refreshSucceeded();
+    invalidateGeneratedDesignSystem();
+    invalidateFiles([...transformedArtifacts.keys()]);
+    emitReload();
+    return true;
+  }
+
+  // The watcher reads the project in silence when the server starts. A change
+  // before it has reached a file or its directory gives no event, and `ready`
+  // can come before that. Until every path is watched, `firstScan` holds what
+  // the session has read, to compare with the disk.
+  function sourcesOnDisk() {
+    const files = new Map();
+    const directories = new Set();
+    const take = (file) => {
+      if (!isSourceId(file) || file === definitionPath) return;
+      const stamp = fileStamp(file);
+      if (stamp != null) files.set(file, stamp);
+    };
+    const visit = (directory) => {
+      if (isCompilerOutput(directory) || within(viteOutDir, directory)) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      directories.add(directory);
+      for (const entry of entries) {
+        const target = path.join(directory, entry.name);
+        if (entry.isFile()) take(target);
+        else if (entry.isDirectory() && !UNSCANNED_DIRECTORIES.has(entry.name))
+          visit(target);
+      }
+    };
+    for (const sourceRoot of rootPaths) {
+      const stat = fs.statSync(sourceRoot, { throwIfNoEntry: false });
+      if (stat?.isDirectory()) visit(sourceRoot);
+      else if (stat != null) take(sourceRoot);
+    }
+    return {
+      files,
+      directories,
+      definition: definitionPath == null ? null : fileStamp(definitionPath),
+    };
+  }
+
+  const isScanned = (file) =>
+    file !== definitionPath &&
+    !isCompilerOutput(file) &&
+    !within(viteOutDir, file) &&
+    rootPaths.some(
+      (sourceRoot) =>
+        within(sourceRoot, file) &&
+        !path
+          .relative(sourceRoot, file)
+          .split(path.sep)
+          .some((part) => UNSCANNED_DIRECTORIES.has(part)),
+    );
+
+  function sourcesTaken(files) {
+    const known = owner.firstScan?.files;
+    if (known == null) return;
+    for (const relative of files) {
+      const file = path.resolve(root, relative);
+      if (!isScanned(file)) continue;
+      const stamp = fileStamp(file);
+      if (stamp == null) known.delete(file);
+      else known.set(file, stamp);
+    }
+  }
+
+  function definitionTaken() {
+    if (owner.firstScan != null && definitionPath != null)
+      owner.firstScan.definition = fileStamp(definitionPath);
+  }
+
+  // A late event of a change that the session has already is then dropped.
+  function recoveredSource(file, stamp) {
+    appliedSources.set(
+      path.relative(root, file).split(path.sep).join('/'),
+      async () => fileStamp(file) === stamp,
+    );
+  }
+
+  const sourceName = (file) =>
+    path.relative(root, file).split(path.sep).join('/');
+
+  // The other half of a move can still be on its way.
+  const eventsPending = () => pendingAdded.size > 0 || pendingRemoved.size > 0;
+
+  // An open event takes its own file.
+  function changesWithoutEvent(record) {
+    const known = record.firstScan;
+    const present = sourcesOnDisk();
+    const files = [
+      ...[...present.files.keys()].filter(
+        (file) => known.files.get(file) !== present.files.get(file),
+      ),
+      ...[...known.files.keys()].filter((file) => !present.files.has(file)),
+    ].filter((file) => !record.openEvents.has(sourceName(file)));
+    const definition =
+      present.definition !== known.definition &&
+      !record.openEvents.has(DEFINITION_EVENT);
+    return { present, files, definition };
+  }
+
+  // The times of a file can change without its bytes, and the first validation
+  // reads a file that came just before it.
+  async function sessionHolds(current, file) {
+    const bytes = await fsp.readFile(file, 'utf8').catch(() => null);
+    try {
+      const { sourceDigest } = await owner.host.readArtifact(
+        current,
+        sourceName(file),
+      );
+      return bytes != null && sha256(bytes) === sourceDigest;
+    } catch (error) {
+      return (
+        bytes == null &&
+        error?.diagnostics?.some((item) => item.context?.covered === false)
+      );
+    }
+  }
+
+  // The caller holds the queue. Gives whether the session took anything.
+  async function takeChangesWithoutEvent(record) {
+    if (record.firstScan == null || eventsPending()) return false;
+    const {
+      present,
+      files: different,
+      definition,
+    } = changesWithoutEvent(record);
+    const { revision: current } = await currentState();
+    const files = [];
+    for (const file of different) {
+      const stamp = present.files.get(file) ?? null;
+      if (!(await sessionHolds(current, file))) files.push(file);
+      recoveredSource(file, stamp);
+      if (stamp == null) record.firstScan.files.delete(file);
+      else record.firstScan.files.set(file, stamp);
+    }
+    if (files.length === 0 && !definition) return false;
+    try {
+      if (files.length > 0) {
+        eventsReceived(files.map(sourceName));
+        if (!(await discoverSources(record)))
+          invalidateFiles([...transformedArtifacts.keys()]);
+      }
+      if (definition) {
+        eventsReceived([DEFINITION_EVENT]);
+        await applyDefinitionChange(editedDefinition);
+      }
+    } catch (error) {
+      refreshFailed(record, 'refresh-failed', error);
+      return false;
+    }
+    return true;
+  }
+
+  // A request looks at its own file only. The sources are compared when that
+  // file differs, so once for a change and not once for a request.
+  async function takeRequested(record, file) {
+    const known = record.firstScan?.files;
+    if (
+      known == null ||
+      !isScanned(file) ||
+      record.openEvents.has(sourceName(file)) ||
+      (known.get(file) ?? null) === fileStamp(file)
+    )
+      return false;
+    return takeChangesWithoutEvent(record);
+  }
+
+  // The watcher names a path from the root as Vite spells it.
+  const watcherPath = (file) =>
+    file === definitionPath
+      ? file
+      : path.resolve(config.root, path.relative(root, file));
+
+  const someParent = (file, holds) =>
+    holds(file) ||
+    (path.dirname(file) !== file && someParent(path.dirname(file), holds));
+
+  // The closers of the watcher are its only record of what it watches:
+  // `getWatched()` lists a directory before it is read. On macOS one watcher
+  // holds a whole tree.
+  function isWatched(source) {
+    const { _closers: closers, options } = server.watcher;
+    const file = watcherPath(source);
+    return options.useFsEvents
+      ? someParent(file, (parent) => closers.has(parent))
+      : closers.has(file);
+  }
+
+  // A path that is gone, or that the project told Vite to ignore, never is.
+  const awaitsWatcher = (source) =>
+    !isWatched(source) &&
+    fs.existsSync(source) &&
+    !someParent(watcherPath(source), (file) => server.watcher._isIgnored(file));
+
+  const scannedPaths = ({ files, directories }) => [
+    ...directories,
+    ...files.keys(),
+    ...(definitionPath == null ? [] : [definitionPath]),
+  ];
+
+  // Asks the watcher, not the disk, until its scan has ended. Then compares
+  // the disk once, and again only while a difference or a new path is open.
+  function followFirstScan(record, waiting) {
+    let wait = 20;
+    let seen = null;
+    const next = (delay = wait) => {
+      record.scanTimer = setTimeout(
+        () => void step().catch(() => next()),
+        delay,
+      );
+      record.scanTimer.unref();
+      wait = Math.min(wait * 1.5, 100);
+    };
+    const step = async () => {
+      if (record !== owner || record.closeRequested) return;
+      while (waiting.length > 0) {
+        if (awaitsWatcher(waiting.at(-1))) return next();
+        waiting.pop();
+      }
+      const { present, files, definition } = changesWithoutEvent(record);
+      if (files.length > 0 || definition) {
+        // An event on its way keeps its own path, with the rename pairing: only
+        // a difference that stays is taken.
+        const difference = JSON.stringify([
+          files.map((file) => [file, present.files.get(file)]),
+          present.definition,
+        ]);
+        if (seen !== difference || eventsPending()) {
+          seen = difference;
+          return next(EVENT_GRACE_MS);
+        }
+        await enqueue(() => takeChangesWithoutEvent(record));
+        return next();
+      }
+      waiting = scannedPaths(present).filter(awaitsWatcher);
+      if (waiting.length === 0) {
+        record.firstScan = null;
+        return;
+      }
+      // The watcher can have listed a directory before a file came, and have
+      // started to watch it after. A path added here gives no event of its own,
+      // so the session has it first.
+      server.watcher.add(waiting.map(watcherPath));
+      next();
+    };
+    next();
   }
 
   function invalidateFiles(files) {
@@ -921,6 +1246,8 @@ export function pandamstyle(options = {}) {
 
   async function release(record) {
     record.state = 'closing';
+    clearTimeout(record.scanTimer);
+    record.firstScan = null;
     try {
       if (record.bridge != null) {
         try {
@@ -990,7 +1317,14 @@ export function pandamstyle(options = {}) {
     };
     record.state = 'committing';
     record.commit = (async () => {
+      let waiting = [];
       try {
+        // Without a watcher of Vite's own kind there is no scan to follow.
+        if (config.command === 'serve' && server.watcher._closers != null) {
+          const scan = sourcesOnDisk();
+          waiting = scannedPaths(scan);
+          if (!waiting.every(isWatched)) record.firstScan = scan;
+        }
         if (definitionPath != null) {
           const bytes = await fsp.readFile(definitionPath);
           checkClose();
@@ -1046,6 +1380,7 @@ export function pandamstyle(options = {}) {
         }
         checkClose();
         record.state = 'committed';
+        if (record.firstScan != null) followFirstScan(record, waiting);
       } catch (error) {
         await release(record).catch(() => {});
         throw error;
@@ -1344,6 +1679,8 @@ export function pandamstyle(options = {}) {
         closeWatcher: null,
         openEvents: new Set(),
         hostFailure: null,
+        firstScan: null,
+        scanTimer: null,
         postConfigure: false,
         clientStarted: false,
         startCheck: null,
@@ -1437,7 +1774,12 @@ export function pandamstyle(options = {}) {
       return enqueue(async () => {
         let artifact;
         try {
-          artifact = await sourceArtifact(code, file, fileRelative);
+          artifact = await sourceArtifact(code, file, fileRelative).catch(
+            async (error) => {
+              if (!(await takeRequested(owner, file))) throw error;
+              return sourceArtifact(code, file, fileRelative);
+            },
+          );
         } catch (error) {
           if (
             !rootPaths.some((sourceRoot) => within(sourceRoot, file)) &&
@@ -1496,33 +1838,7 @@ export function pandamstyle(options = {}) {
           enqueue(async () => {
             // An earlier resync may have ended since this error.
             record.openEvents.add(WATCHER_EVENTS);
-            const current = await currentState();
-            const accepted = await owner.session.applyChanges({
-              baseRevision: current.revision,
-              mode: 'full-discovery',
-              changed: [],
-              added: [],
-              removed: [],
-              renamed: [],
-              forceFullDiscovery: true,
-            });
-            const result = await owner.session.validate(accepted.revision);
-            // Every file was read again, whatever the verdict on them. Only a
-            // save of the definition loads the definition.
-            for (const event of record.openEvents)
-              if (typeof event === 'string') record.openEvents.delete(event);
-            if (!result.ok) {
-              eventsTaken([WATCHER_EVENTS]);
-              refreshSucceeded();
-              return;
-            }
-            await owner.session.compile(result.revision);
-            await publishCssForRevision(result.revision);
-            eventsTaken([WATCHER_EVENTS]);
-            refreshSucceeded();
-            invalidateGeneratedDesignSystem();
-            invalidateFiles([...transformedArtifacts.keys()]);
-            emitReload();
+            await discoverSources(record);
           }),
         ).catch((error) => refreshFailed(record, 'resync-failed', error));
       };

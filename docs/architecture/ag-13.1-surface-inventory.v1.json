@@ -14,11 +14,11 @@
     "open": "The surface stays; `evidence` states what its removal waits for."
   },
   "counts": {
-    "total": 142,
-    "retain": 111,
+    "total": 143,
+    "retain": 112,
     "retainByClass": {
       "agent": 94,
-      "upstream-transitive": 5,
+      "upstream-transitive": 6,
       "legal": 3,
       "contributor": 9
     },
@@ -30,7 +30,7 @@
       "open": 0
     },
     "check": {
-      "archive": 81,
+      "archive": 82,
       "test": 46,
       "not-observable": 15
     }
@@ -787,6 +787,27 @@
       }
     },
     {
+      "id": "PKG-compiler-target-packages",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `lib/target-packages.v1.json` (102,774 B), `lib/target-browserslist.cjs` (176,145 B), `lib/target-browserslist-tables.cjs` (2,417,166 B)",
+      "location": "packages/compiler/rollup.config.mjs; tools/targets/pinned-packages.mjs",
+      "function": "The pinned Browserslist and its data (#425). The tables are read only by `supports` and region queries.",
+      "workflow": "check (browser targets)",
+      "evidence": "test: targets-pinned-packages-test.js. The console calls are those of the unmodified packages: resolution switches off their old-data warnings, refuses the queries that load a configuration, and a Baseline year before 2015 still prints one warning before its refusal, as it did from the dependency",
+      "ships": [
+        "file @pandamstyle/compiler lib/target-packages.v1.json",
+        "file @pandamstyle/compiler lib/target-browserslist.cjs",
+        "file @pandamstyle/compiler lib/target-browserslist-tables.cjs",
+        "output @pandamstyle/compiler lib/target-browserslist.cjs console.warn 4",
+        "output @pandamstyle/compiler lib/target-browserslist.cjs console.info 1",
+        "output @pandamstyle/compiler lib/target-browserslist.cjs console.trace 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
       "id": "PKG-compiler-types",
       "decision": "retain",
       "class": "agent",
@@ -808,15 +829,20 @@
       "id": "PKG-compiler-provenance-docs",
       "decision": "retain",
       "class": "legal",
-      "surface": "`@pandamstyle/compiler` `docs/architecture/phase-4-*.md` (30,700 B), `LICENSES/PANDA-MIT-LICENSE.md`",
+      "surface": "`@pandamstyle/compiler` `docs/architecture/phase-4-*.md` (30,700 B), `LICENSES/PANDA-MIT-LICENSE.md`, `LICENSES/*-LICENSE.txt` of the five shipped target packages",
       "location": "packages/compiler/package.json:42-44",
-      "function": "Derived-source provenance map and retained license text linked from the packaged `ATTRIBUTIONS.md`.",
+      "function": "Derived-source provenance map and retained license texts linked from the packaged `ATTRIBUTIONS.md`.",
       "workflow": "none; legal/provenance obligation (ADR 0007)",
-      "evidence": "packages/compiler/ATTRIBUTIONS.md links both paths relative to the tarball root",
+      "evidence": "packages/compiler/ATTRIBUTIONS.md links each path relative to the tarball root",
       "ships": [
         "file @pandamstyle/compiler docs/architecture/phase-4-derived-source-provenance.md",
         "file @pandamstyle/compiler docs/architecture/phase-4-engine-absorption-map.md",
-        "file @pandamstyle/compiler LICENSES/PANDA-MIT-LICENSE.md"
+        "file @pandamstyle/compiler LICENSES/PANDA-MIT-LICENSE.md",
+        "file @pandamstyle/compiler LICENSES/BASELINE-BROWSER-MAPPING-APACHE-2.0-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/BROWSERSLIST-MIT-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/CANIUSE-LITE-CC-BY-4.0-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/ELECTRON-TO-CHROMIUM-ISC-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/NODE-RELEASES-MIT-LICENSE.txt"
       ],
       "check": {
         "by": "archive"
@@ -2801,23 +2827,17 @@
     {
       "id": "DEP-compiler-targets",
       "decision": "retain",
-      "class": "agent",
-      "surface": "compiler deps `browserslist` 4.28.0, `caniuse-lite`, `electron-to-chromium`, `baseline-browser-mapping` (exact pins)",
-      "location": "packages/compiler/package.json:61-64; src/targets/resolve.js:43,65-67",
-      "function": "Browser target resolution; the three data packages are loaded through browserslist and their versions are checked.",
-      "workflow": "check (browser targets)",
-      "evidence": "resolve.js:43 `createRequire(...)(\"browserslist\")`; exact-version check resolve.js:65-67; CE-01.1 tests",
+      "class": "upstream-transitive",
+      "surface": "transitive `browserslist`, `caniuse-lite`, `electron-to-chromium`, `baseline-browser-mapping`",
+      "location": "via @babel/core (`@babel/helper-compilation-targets`)",
+      "function": "Babel's own lookup of targets. Exact pinned dependencies of the compiler until #425; browser target resolution now reads the files of `PKG-compiler-target-packages`.",
+      "workflow": "check (indirectly: Babel runtime)",
+      "evidence": "test: targets-pinned-packages-test.js builds the same bytes with none of them beside the compiler",
       "covers": [
         "browserslist",
         "caniuse-lite",
         "electron-to-chromium",
         "baseline-browser-mapping"
-      ],
-      "ships": [
-        "dependency @pandamstyle/compiler browserslist",
-        "dependency @pandamstyle/compiler caniuse-lite",
-        "dependency @pandamstyle/compiler electron-to-chromium",
-        "dependency @pandamstyle/compiler baseline-browser-mapping"
       ],
       "check": {
         "by": "archive"
@@ -3012,8 +3032,8 @@
       "surface": "transitive `update-browserslist-db`, `escalade`, `node-releases`",
       "location": "via browserslist",
       "function": "Browserslist data and its `npx update-browserslist-db` update CLI.",
-      "workflow": "check (browser targets)",
-      "evidence": "the update CLI is never invoked; the \"data is old\" console warning is suppressed by resolve.js:306-320 (source, unverified)",
+      "workflow": "check (indirectly: Babel runtime)",
+      "evidence": "the update CLI is never invoked (source, unverified); the builds of targets-pinned-packages-test.js print nothing on stderr",
       "covers": [
         "update-browserslist-db",
         "escalade",
@@ -3633,7 +3653,7 @@
       "surface": "Dependabot: Babel 8 majors (including the dead `@babel/helper-module-imports`), `@csstools/css-tokenizer` 4, pinned target data (`browserslist` 4.29.3, `caniuse-lite` 1.0.30001816, `baseline-browser-mapping` 2.11.29)",
       "location": "packages/compiler/package.json, packages/next/package.json, yarn.lock",
       "function": "Changes the dependency closure and the exact target-data pins.",
-      "reason": "PR #124 is closed without a merge. The compiler keeps Babel 7, `@csstools/css-tokenizer` 3 and its earlier target data pins (DEP-compiler-babel, DEP-compiler-css, DEP-compiler-targets).",
+      "reason": "PR #124 is closed without a merge. The compiler keeps Babel 7, `@csstools/css-tokenizer` 3 and its earlier target data pins (DEP-compiler-babel, DEP-compiler-css, PKG-compiler-target-packages).",
       "check": {
         "by": "not-observable",
         "reason": "The work did not land."

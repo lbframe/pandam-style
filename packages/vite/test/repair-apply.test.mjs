@@ -365,6 +365,21 @@ test(
   },
 );
 
+// The state on disk when the process dies between the two names.
+async function cutWrite(project, old) {
+  const store = path.join(project.root, '..pandamstyle.pms-source');
+  const journal = path.join(store, 'journal.json');
+  const record = JSON.parse(await fs.readFile(journal, 'utf8'));
+  delete record.outcome;
+  record.entries[0].before = createHash('sha256').update(old).digest('hex');
+  await fs.writeFile(
+    journal,
+    JSON.stringify({ ...record, phase: 'writing', completed: 0 }),
+  );
+  await fs.writeFile(path.join(store, 'held'), old);
+  await fs.rename(project.file, path.join(store, 'next'));
+}
+
 test(
   'the next owner puts back the file of a cut write, logs it once and answers for it',
   linux,
@@ -387,20 +402,9 @@ test(
     );
     await first.server.close();
 
-    // The state on disk when the process dies between the two names. The old
-    // text is a valid one here, because Vite refuses to start on an error.
+    // The old text is a valid one here, because Vite refuses to start on an error.
     const old = repairSource('primary', 'grid');
-    const store = path.join(project.root, '..pandamstyle.pms-source');
-    const journal = path.join(store, 'journal.json');
-    const record = JSON.parse(await fs.readFile(journal, 'utf8'));
-    delete record.outcome;
-    record.entries[0].before = createHash('sha256').update(old).digest('hex');
-    await fs.writeFile(
-      journal,
-      JSON.stringify({ ...record, phase: 'writing', completed: 0 }),
-    );
-    await fs.writeFile(path.join(store, 'held'), old);
-    await fs.rename(project.file, path.join(store, 'next'));
+    await cutWrite(project, old);
 
     project.messages.length = 0;
     const server = await createServer(project.config);
@@ -430,6 +434,44 @@ test(
       ['conflict', 'not-applied', [{ path: repairFile, state: 'not-written' }]],
     );
     assert.equal(await fs.readFile(project.file, 'utf8'), old);
+  },
+);
+
+test(
+  'a file that the next owner puts back opens no revision after the first scan',
+  linux,
+  async (t) => {
+    const project = await open(t);
+    const first = await project.start();
+    await breakPage(project, 'flex');
+    const client = project.connect();
+    await client('session.attach', { protocolVersions: [1] });
+    const { rev, proposalId } = await simulateRepair(client);
+    const applied = await client('repair.apply', { rev, proposalId });
+    assert.equal(applied.outcome, 'success');
+    await first.server.close();
+    const old = repairSource('primary', 'grid');
+    await cutWrite(project, old);
+
+    const server = await createServer(project.config);
+    t.after(() => server.close());
+    // The adapter asks this map whether the scan has ended.
+    const closers = server.watcher._closers;
+    closers.has = () => false;
+    await server.listen();
+    const { port } = server.httpServer.address();
+    await fetch(`http://127.0.0.1:${port}/__pandamstyle.css`);
+    const next = project.connect();
+    await next('session.attach', { protocolVersions: [1] });
+    const { identities } = await next('session.status', {});
+    const checked = await next('check', { rev: identities.revision });
+    assert.equal(checked.outcome, 'success');
+    assert.equal(await fs.readFile(project.file, 'utf8'), old);
+    delete closers.has;
+    // Longer than the time that the adapter gives an event to come.
+    await delay(2500);
+    const status = await next('session.status', {});
+    assert.deepEqual(status.identities.revision, identities.revision);
   },
 );
 

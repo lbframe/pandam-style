@@ -10,7 +10,8 @@
  *
  * Profiles are Browserslist queries, resolved with the exact-pinned
  * `browserslist`, `caniuse-lite`, `electron-to-chromium` and
- * `baseline-browser-mapping` the compiler depends on. Resolution never reads
+ * `baseline-browser-mapping` that the compiler ships in its own files, whatever
+ * an application installs (#425). Resolution never reads
  * `.browserslistrc`, `package.json#browserslist`, `browserslist-stats.json` or
  * any `BROWSERSLIST*` variable: queries are always explicit, the statistics
  * input is fixed, and query types that read ambient files or the clock are
@@ -22,14 +23,18 @@
  */
 
 import crypto from 'crypto';
-import fs from 'fs';
-import { createRequire } from 'module';
-import path from 'path';
+// Resolved by the compiler build (`tools/targets/pinned-packages.mjs`): the
+// pinned packages travel as files next to the bundles.
+import {
+  loadTargetPackage,
+  readTargetPackages,
+} from 'pandamstyle:target-packages';
 
 import { caveatCatalog } from './catalog';
 import { transformTable } from './transforms';
 import { compatData } from './data';
 import { compareVersions } from './versions';
+import identityFiles from './data/identity-files.v1.json';
 import defaultProfile from './profiles/default.v1.json';
 import builtinResolutions from './profiles/builtin-resolutions.v1.json';
 import minimumFloor from './profiles/minimum.v1.json';
@@ -41,7 +46,7 @@ import { Codes, PmsError, diagnostic } from '../protocol/diagnostics';
 let browserslistModule = null;
 
 function browserslistLib() {
-  browserslistModule ??= createRequire(import.meta.url)('browserslist');
+  browserslistModule ??= loadTargetPackage('browserslist');
   return browserslistModule;
 }
 
@@ -59,8 +64,8 @@ export const BROWSERSLIST_OPTIONS = Object.freeze({
   mobileToDesktop: true,
 });
 
-// The exact pins (packages/compiler/package.json). The record states whether
-// the loaded packages are these.
+// The exact pins (`devDependencies` of packages/compiler/package.json, which the
+// build ships). The record states whether the loaded packages are these.
 export const DATA_PINS = Object.freeze({
   browserslist: '4.28.0',
   'caniuse-lite': '1.0.30001799',
@@ -203,35 +208,10 @@ function targetDiagnostic(code, rule, message, context, severity = 'error') {
 
 // ----------------------------------------------------------- data identity --
 
-function packageRoot(file, name) {
-  let dir = path.dirname(file);
-  for (;;) {
-    const manifest = path.join(dir, 'package.json');
-    if (fs.existsSync(manifest)) {
-      const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-      if (parsed.name === name) return { dir, version: parsed.version };
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-const DATA_FILES = Object.freeze({
-  browserslist: ['index.js', 'node.js', 'parse.js'],
-  'caniuse-lite': [
-    'data/agents.js',
-    'data/browsers.js',
-    'data/browserVersions.js',
-  ],
-  'electron-to-chromium': ['versions.js'],
-  'baseline-browser-mapping': [],
-});
-
 function packageIdentity(name, read) {
   const hash = crypto.createHash('sha256');
   let version;
-  for (const file of ['package.json', ...DATA_FILES[name]]) {
+  for (const file of identityFiles[name]) {
     const bytes = read(file);
     if (!ArrayBuffer.isView(bytes))
       throw new Error(`Missing target data: ${name}/${file}`);
@@ -248,39 +228,23 @@ function packageIdentity(name, read) {
   return Object.freeze({ version, digest: `sha256:${hash.digest('hex')}` });
 }
 
-function installedReaders() {
-  const fromCompiler = createRequire(import.meta.url);
-  const list = packageRoot(
-    fromCompiler.resolve('browserslist'),
-    'browserslist',
-  );
-  const fromList = createRequire(path.join(list.dir, 'index.js'));
-  const entries = {
-    'caniuse-lite': 'caniuse-lite/dist/unpacker/agents',
-    'electron-to-chromium': 'electron-to-chromium/versions',
-    'baseline-browser-mapping': 'baseline-browser-mapping',
-  };
-  return (name) => {
-    const root =
-      name === 'browserslist'
-        ? list
-        : packageRoot(fromList.resolve(entries[name]), name);
-    return root == null
-      ? null
-      : (file) => fs.readFileSync(path.join(root.dir, file));
-  };
-}
-
-function readDataPackages(reader) {
+function readDataPackages(captured) {
   const packages = Object.freeze(
     Object.fromEntries(
-      Object.keys(DATA_FILES).map((name) => {
-        const read = reader(name);
+      Object.keys(identityFiles).map((name) => {
+        const files =
+          captured != null && Object.hasOwn(captured, name)
+            ? captured[name]
+            : null;
         return [
           name,
-          read == null
-            ? Object.freeze({ version: null, digest: null })
-            : packageIdentity(name, read),
+          packageIdentity(name, (file) => {
+            const value =
+              files != null && Object.hasOwn(files, file) ? files[file] : null;
+            return typeof value === 'string'
+              ? Buffer.from(value, 'base64')
+              : undefined;
+          }),
         ];
       }),
     ),
@@ -295,45 +259,27 @@ function readDataPackages(reader) {
 
 let identityCache = null;
 
-/** Projected bytes take the same identity path, without install resolution. */
+/** Projected bytes take the same identity path as the shipped ones. */
 export function dataPackages(captured) {
-  if (captured !== undefined) {
-    return readDataPackages((name) => (file) => {
-      const files =
-        captured != null && Object.hasOwn(captured, name)
-          ? captured[name]
-          : null;
-      const value =
-        files != null && Object.hasOwn(files, file) ? files[file] : null;
-      return typeof value === 'string'
-        ? Buffer.from(value, 'base64')
-        : undefined;
-    });
-  }
-  return (identityCache ??= readDataPackages(installedReaders()));
+  if (captured !== undefined) return readDataPackages(captured);
+  return (identityCache ??= readDataPackages(captureTargetDataPackages()));
 }
 
 /** Called in the trusted owner. The worker receives only these fixed files. */
 export function captureTargetDataPackages() {
-  const reader = installedReaders();
   return Object.freeze(
     Object.fromEntries(
-      Object.keys(DATA_FILES).map((name) => {
-        const read = reader(name);
-        if (read == null)
-          throw new Error(`Missing target data package: ${name}`);
-        return [
-          name,
-          Object.freeze(
-            Object.fromEntries(
-              ['package.json', ...DATA_FILES[name]].map((file) => [
-                file,
-                read(file).toString('base64'),
-              ]),
-            ),
+      Object.entries(readTargetPackages()).map(([name, files]) => [
+        name,
+        Object.freeze(
+          Object.fromEntries(
+            Object.entries(files).map(([file, text]) => [
+              file,
+              Buffer.from(text).toString('base64'),
+            ]),
           ),
-        ];
-      }),
+        ),
+      ]),
     ),
   );
 }
@@ -506,9 +452,9 @@ function enginesOf(list, platform) {
  * Built-in profiles' browser lists, precomputed by
  * `tools/targets/build-builtin-resolutions.mjs` with the pinned packages and
  * checked byte for byte in CI. A list is used only when the profile's query
- * and the identities (version and digest) of every loaded data package equal
- * the recorded ones; anything else resolves live, so a consumer override of a
- * data package never reads a stale list.
+ * and the identities (version and digest) of every shipped data package equal
+ * the recorded ones; anything else resolves live, so an update of the pins
+ * never reads a stale list.
  */
 export function precomputedBrowsers(
   ref,
@@ -596,12 +542,9 @@ function chromiumEquivalent(browser, version) {
   if (name == null) return null;
   if (chromiumVersions == null) {
     // The copy Browserslist loads (the pinned data package).
-    const fromList = createRequire(
-      createRequire(import.meta.url).resolve('browserslist'),
-    );
     chromiumVersions = new Map();
     const releases = withoutOldDataWarning(() =>
-      fromList('baseline-browser-mapping').getAllVersions({
+      loadTargetPackage('baseline-browser-mapping').getAllVersions({
         includeDownstreamBrowsers: true,
         suppressWarnings: true,
       }),
