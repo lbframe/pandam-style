@@ -109,6 +109,7 @@
       "src/targets/catalog/inapplicable.v1.json",
       "src/targets/catalog/transforms.v1.json",
       "src/targets/data.js",
+      "src/targets/data/identity-files.v1.json",
       "src/targets/evaluate.js",
       "src/targets/extract.js",
       "src/targets/outcome.js",

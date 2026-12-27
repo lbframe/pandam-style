@@ -484,7 +484,7 @@ describe('precomputed built-in resolutions', () => {
   test('built-in profiles resolve without loading Browserslist; a project query loads it', () => {
     const script = `
       const { targets } = require(${JSON.stringify(INSPECTION)});
-      const loaded = () => Object.keys(require.cache).some((k) => /[\\\\/]browserslist[\\\\/]index\\.js$/.test(k));
+      const loaded = () => Object.keys(require.cache).some((k) => /[\\\\/]target-browserslist\\.cjs$/.test(k));
       targets.resolveTargets({ profiles: [...targets.BUILTIN_PROFILE_REFS] });
       const afterBuiltin = loaded();
       targets.resolveTargets({ profiles: ['project:a'], define: { a: { query: 'chrome 120' } } });

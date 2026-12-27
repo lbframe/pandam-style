@@ -19,6 +19,11 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'node:child_process';
+import {
+  BROWSERSLIST_FILE,
+  PACKAGES_FILE,
+  pinnedPackageFiles,
+} from '../../tools/targets/pinned-packages.mjs';
 
 const __dirname = new URL('.', import.meta.url).pathname;
 const rootDir = path.resolve(__dirname, '../..');
@@ -36,11 +41,6 @@ const external = [
   '@pandamstyle/core',
   '@csstools/css-tokenizer',
   'postcss-value-parser',
-  // CE-01.1: exact-pinned target data, loaded from the installed packages.
-  'baseline-browser-mapping',
-  'browserslist',
-  'caniuse-lite',
-  'electron-to-chromium',
   'node:crypto',
   'node:events',
   'node:fs',
@@ -165,6 +165,37 @@ function recognizedProperties({ inline }) {
   });
 }
 
+// Browserslist and its data, as files next to every bundle that resolves
+// targets. No bundle, the private test bundle included, reads the packages of
+// an installation (#425).
+const TARGET_PACKAGES_ID = 'pandamstyle:target-packages';
+let targetPackageFiles = null;
+
+function targetPackages() {
+  return {
+    name: 'pandamstyle-target-packages',
+    resolveId(request) {
+      return request === TARGET_PACKAGES_ID ? `\0${TARGET_PACKAGES_ID}` : null;
+    },
+    load(request) {
+      if (request !== `\0${TARGET_PACKAGES_ID}`) return null;
+      targetPackageFiles ??= pinnedPackageFiles(__dirname);
+      for (const [fileName, source] of Object.entries(targetPackageFiles))
+        this.emitFile({ type: 'asset', fileName, source });
+      return [
+        "import { readFileSync } from 'node:fs';",
+        "import { createRequire } from 'node:module';",
+        'export function readTargetPackages() {',
+        `  return JSON.parse(readFileSync(new URL('./${PACKAGES_FILE}', import.meta.url), 'utf8'));`,
+        '}',
+        'export function loadTargetPackage(name) {',
+        `  return createRequire(import.meta.url)('./${BROWSERSLIST_FILE}')(name);`,
+        '}',
+      ].join('\n');
+    },
+  };
+}
+
 function agentTransportFallback() {
   return {
     name: 'pandamstyle-agent-transport-fallback',
@@ -241,6 +272,7 @@ function plugins({ inlineCompatData = false } = {}) {
     ...(inlineCompatData ? [] : [oneByteSource()]),
     compatData({ inline: inlineCompatData }),
     recognizedProperties({ inline: inlineCompatData }),
+    targetPackages(),
     babel({
       babelHelpers: 'bundled',
       extensions,
