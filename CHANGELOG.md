@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Next webpack (#414): the development host settles after a late event of its
+  watcher. When the event opens a revision, or is refused, after the compilers have
+  started, the host starts the ones that did not take it again, once for each
+  revision. Before, `hostFailure` stayed at `mixed-host-revisions` or
+  `host-compilation`, or a repaired page was not served, until another change. A
+  change that the watcher refuses, such as a symbolic link, no longer fails the
+  compilation that meets it first: `refresh-failed` ends when the other files are
+  published, whichever of the two paths takes the change.
 - Compiler (#425): browser targets are resolved with the pinned data, whatever the
   application installs. The compiler ships `browserslist` 4.28.0, `caniuse-lite`
   1.0.30001799, `electron-to-chromium` 1.5.459, `baseline-browser-mapping` 2.11.23

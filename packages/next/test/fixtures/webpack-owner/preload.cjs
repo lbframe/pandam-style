@@ -70,6 +70,23 @@ if (process.env.PMS_FIXTURE_HMR_SEQUENCE === '1') {
   };
 }
 
+if (process.env.PMS_FIXTURE_WATCH_DELAY) {
+  // The recursive watch is the one of the compiler: webpack has its own.
+  const late = Number(process.env.PMS_FIXTURE_WATCH_DELAY);
+  const watch = fs.watch;
+  fs.watch = function (...args) {
+    const [root, options, listener] = args;
+    if (options?.recursive !== true) return watch.apply(this, args);
+    return watch.call(this, root, options, (...event) => {
+      setTimeout(() => {
+        log('late-watch', { file: event[1] });
+        listener(...event);
+      }, late);
+    });
+  };
+  require('node:module').syncBuiltinESMExports();
+}
+
 if (process.env.PMS_FIXTURE_CLIENT_LEASES) {
   const listen = net.Server.prototype.listen;
   net.Server.prototype.listen = function (address, ...args) {
