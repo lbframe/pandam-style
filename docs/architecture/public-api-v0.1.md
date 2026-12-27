@@ -2,8 +2,8 @@
 
 This document summarizes the Alpha 1 API boundaries. Detailed authoring
 examples and configuration shapes live in the
-[design-system reference](../reference/design-system.md) and
-[authoring reference](../reference/authoring.md). Exact host versions and
+[component guide](../agent-use.md) and the
+[definition format](../reference/definition-format.md). Exact host versions and
 commands are listed in the [agent installation contract](../agent-install.md).
 
 ## Application authoring

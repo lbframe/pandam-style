@@ -17,7 +17,7 @@ Preserve compiler enforcement of finite vocabulary and the separation between
 consumer composition and authorized design-system authoring. This prevents a
 repair from granting new design authority. Review policy, role, provenance and
 negative-fixture changes together; relevant sources are the
-[design-system reference](reference/design-system.md) and
+[definition format](reference/definition-format.md) and
 [ADR 0003](architecture/adr/0003-authoring-api.md).
 
 ## Generated artifacts and execution

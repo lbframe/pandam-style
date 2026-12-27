@@ -163,9 +163,24 @@ export default defineConfig({
 
 The definition imports author helpers from `@pandamstyle/compiler/config`;
 generated application modules import from the configured generated file.
-Consult [design-system reference](reference/design-system.md) and
-[authoring reference](reference/authoring.md) only when defining a new system
-is required.
+Consult the [definition format](reference/definition-format.md) only when defining
+a new system is required.
+
+## Instruction file of the project
+
+Agents that work on the project later need two paths. If the project already has an
+instruction file for agents, such as `AGENTS.md`, ask the user whether you can write
+to it, and add only these lines, with the paths that exist in this project:
+
+```text
+The interface uses PandamStyle. To build or change a component, read
+node_modules/@pandamstyle/agent/docs/agent-use.md first.
+The vocabulary is in design.pandamstyle.config.js.
+```
+
+Keep the rest of the file. Without that permission, change nothing and give the lines
+in the report. Create no instruction file unless the user agrees to it. No script of
+a package makes this write.
 
 ## Forbidden behavior
 
@@ -306,6 +321,6 @@ pass.
 ## Completion report
 
 Report host and exact versions, package manager, direct packages added,
-config/scripts/files changed, styling system preserved, commands and results,
-unverified checks, and any stop condition. Distinguish install success from
-migration status.
+config/scripts/files changed, the lines added to the instruction file or proposed for
+it, styling system preserved, commands and results, unverified checks, and any stop
+condition. Distinguish install success from migration status.

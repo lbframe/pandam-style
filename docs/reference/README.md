@@ -5,10 +5,9 @@ Load only the page needed for the current task. Workflow rules live in the
 
 | Question | Read |
 | --- | --- |
-| How do I write consumer styles, and compose recipes, slots, patterns and themes? | [agent-use](../agent-use.md) |
-| What belongs in the system definition? How do tokens, visibility, conditions and themes work? | [Design-system reference](design-system.md) |
-| What does a property admit? How do I declare a recipe, slots or compound variants? | [Authoring reference](authoring.md) |
-| How do I call an operation, select its record, or read its exit status? | [Agent CLI reference](agent-cli.md) |
+| How do I build or change a component? | [agent-use](../agent-use.md), and no page of this directory |
+| How do I write the definition: tokens, property domains, conditions, themes, recipes, slots, compound variants, `patternStyles()`? | [Definition format](definition-format.md) |
+| How do I ask for the vocabulary, call an operation, select its record, or read its exit status? | [Agent CLI reference](agent-cli.md) |
 | What compiler SDK, config helpers, diagnostics, host option types and operations exist, and what do they answer? | [Compiler and host API reference](compiler-api.md) |
 
 The packages hold the source of these pages. When a page and the installed version

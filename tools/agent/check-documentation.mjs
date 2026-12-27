@@ -477,7 +477,7 @@ function spanProblem(span, { files, operations, namespaces, closed, options }) {
   return null;
 }
 
-const EXAMPLE_PAGE = 'docs/reference/design-system.md';
+const EXAMPLE_PAGE = 'docs/reference/definition-format.md';
 
 /**
  * Reads pages as an agent gets them. `files` maps a path of the agent package

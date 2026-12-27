@@ -3071,17 +3071,16 @@
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,agent-cli,authoring,compiler-api,design-system}.md`",
+      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format}.md`",
       "location": "docs/reference/",
-      "function": "API and authoring reference.",
+      "function": "API reference and format of the definition.",
       "workflow": "composition, repair, design-system extension",
       "evidence": "mounted (store.mjs:29); baseline: compiler-api.md named in 1 run record",
       "ships": [
         "file @pandamstyle/agent docs/reference/README.md",
         "file @pandamstyle/agent docs/reference/agent-cli.md",
-        "file @pandamstyle/agent docs/reference/authoring.md",
         "file @pandamstyle/agent docs/reference/compiler-api.md",
-        "file @pandamstyle/agent docs/reference/design-system.md"
+        "file @pandamstyle/agent docs/reference/definition-format.md"
       ],
       "check": {
         "by": "archive"

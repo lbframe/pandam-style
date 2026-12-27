@@ -17,13 +17,7 @@ const GUIDES = [
   'extend',
   'recover',
 ];
-const REFERENCES = [
-  'README',
-  'agent-cli',
-  'authoring',
-  'compiler-api',
-  'design-system',
-];
+const REFERENCES = ['README', 'agent-cli', 'compiler-api', 'definition-format'];
 
 /** Each file of this repository that the agent package ships as a copy. */
 export const RESOURCES = Object.freeze({

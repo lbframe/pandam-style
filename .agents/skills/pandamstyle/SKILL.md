@@ -13,14 +13,18 @@ install, audit, migrate to, repair, extend, measure or recover it. You compose
 with the vocabulary of the project, and the compiler decides whether the result
 is valid.
 
-## Route by intent
+## Build or change a page or a component
+
+Read [agent-use](../../../docs/agent-use.md), then work. It is enough: select no
+workflow record, and open another page only when it names one for your question.
+
+## Other intents
 
 Find the row of the task. Read its one guide and its one workflow record, and
 nothing else yet.
 
 | Intent | Guide | Workflow |
 | --- | --- | --- |
-| Build or change a page or a component | [agent-use](../../../docs/agent-use.md) | `composition` |
 | Correct a compiler diagnostic | [agent-repair](../../../docs/agent-repair.md) | `repair` |
 | Add a missing word to the design system, or ask for it | [agent-extend](../../../docs/agent-extend.md) | `extension` |
 | Continue after a server or an agent stopped | [agent-recover](../../../docs/agent-recover.md) | `recovery` |
@@ -36,7 +40,7 @@ recovery of each failure. Select it by its name, from the project root:
 ```sh
 node -p 'JSON.stringify(JSON.parse(fs.readFileSync(
   "node_modules/@pandamstyle/agent/reference/operations.json",
-)).workflows.find(({ name }) => name === "composition"))'
+)).workflows.find(({ name }) => name === "repair"))'
 ```
 
 That file has more than a megabyte: never read the whole of it. The

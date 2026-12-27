@@ -30,8 +30,9 @@ https://github.com/lbframe/pandam-style/blob/main/docs/agent-install.md
 
 ## Start here
 
-Read the [PandamStyle skill](.agents/skills/pandamstyle/SKILL.md). It routes the task
-to one guide and to one workflow record. In a project that has the packages, read
+Read the [PandamStyle skill](.agents/skills/pandamstyle/SKILL.md). To build or
+change a component, it names one page, [agent-use](docs/agent-use.md). It routes any
+other task to one guide and one workflow record. In a project that has the packages, read
 the copy of the installed version instead:
 `node_modules/@pandamstyle/agent/skills/pandamstyle/SKILL.md`.
 
