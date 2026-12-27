@@ -7,8 +7,9 @@
 
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { buildResources } from './resources.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 export const PACKAGE = join(REPO, 'packages/agent');
@@ -73,10 +74,7 @@ export async function syncAgentResources(
   return copies;
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const check = args.length === 1 && args[0] === '--check';
   if (args.length > 0 && !check)

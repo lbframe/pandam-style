@@ -264,8 +264,7 @@ export async function openStandalone({ sessionConfig, registry }) {
     async close() {
       if (closed) return;
       closed = true;
-      binding.dispose();
-      await session.close();
+      await Promise.all([binding.dispose(), session.close()]);
     },
   };
 }

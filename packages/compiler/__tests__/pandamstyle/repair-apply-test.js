@@ -579,7 +579,9 @@ test('holds the storage lease through the write and replays without another cand
   const artifactsBefore = hashTree(project.fixture.outDir);
   const save = jest.fn(() => write(page, userEdit));
   replaceSource.mockImplementationOnce(async (file, content) => {
-    await expect(adapter.withExclusiveWrite(save)).rejects.toThrow();
+    await expect(adapter.withExclusiveWrite(save)).rejects.toMatchObject({
+      reason: 'writer-busy',
+    });
     write(file, content);
   });
   const result = await apply();

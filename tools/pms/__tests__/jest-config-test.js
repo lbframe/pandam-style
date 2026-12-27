@@ -253,6 +253,9 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-shared-refusals-test.js',
         'packages/compiler/__tests__/pandamstyle/provider-isolation-test.js',
         'packages/compiler/__tests__/pandamstyle/static-css-csp-test.js',
+        // Guardrails: generated wrong definitions and pages.
+        'packages/compiler/__tests__/pandamstyle/hostile-definitions-test.js',
+        'packages/compiler/__tests__/pandamstyle/hostile-pages-test.js',
         // CE-01.2 transformation stage.
         'packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js',

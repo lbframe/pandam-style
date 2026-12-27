@@ -59,13 +59,13 @@ async function open(t, { grants = REPAIR_GRANTS, plugins = [] } = {}) {
     path.join(root, 'node_modules'),
     'dir',
   );
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'index.html'),
     `<script type="module" src="/${repairFile}"></script>`,
   );
   const file = path.join(root, repairFile);
-  await fs.writeFile(file, repairSource('primary'));
+  writeFileSync(file, repairSource('primary'));
   const messages = [];
   const customLogger = createLogger('silent');
   for (const level of ['info', 'warn', 'error'])
@@ -334,7 +334,7 @@ test(
   async (t) => {
     const project = await open(t);
     const other = path.join(project.root, 'src/other.js');
-    await fs.writeFile(other, 'export const other = 1;\n');
+    writeFileSync(other, 'export const other = 1;\n');
     const { server, css } = await project.start();
     await breakPage(project, 'flex');
     const dispatch = project.connect();
@@ -346,7 +346,7 @@ test(
       [project.file, `${repairSource('absent', 'flex')}// mine\n`],
     ]) {
       const checked = await fs.readFile(file);
-      await fs.writeFile(file, text);
+      writeFileSync(file, text);
       const refused = await dispatch('repair.apply', { rev, proposalId });
       assert.deepEqual(
         [refused.outcome, refused.failure.reason, refused.result.state],
@@ -354,7 +354,7 @@ test(
       );
       assert.deepEqual(refused.result.next, [{ step: 'refresh-diagnostics' }]);
       assert.equal(await fs.readFile(file, 'utf8'), text);
-      await fs.writeFile(file, checked);
+      writeFileSync(file, checked);
     }
     assert.equal(
       await fs.readFile(project.file, 'utf8'),
@@ -372,11 +372,11 @@ async function cutWrite(project, old) {
   const record = JSON.parse(await fs.readFile(journal, 'utf8'));
   delete record.outcome;
   record.entries[0].before = createHash('sha256').update(old).digest('hex');
-  await fs.writeFile(
+  writeFileSync(
     journal,
     JSON.stringify({ ...record, phase: 'writing', completed: 0 }),
   );
-  await fs.writeFile(path.join(store, 'held'), old);
+  writeFileSync(path.join(store, 'held'), old);
   await fs.rename(project.file, path.join(store, 'next'));
 }
 

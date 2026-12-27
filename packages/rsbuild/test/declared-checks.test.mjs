@@ -6,7 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
@@ -24,7 +24,7 @@ const linux = { skip: process.platform !== 'linux', timeout: 60000 };
 
 async function open(t, agent, mode = 'development', rest = {}) {
   const fixture = await makeFixture(t);
-  await fs.writeFile(path.join(fixture.root, 'tool.cjs'), checkTool);
+  writeFileSync(path.join(fixture.root, 'tool.cjs'), checkTool);
   const run = await host(fixture, mode, { options: { agent }, ...rest });
   fixture.cleanups.push(run.restoreSignals);
   const connect = () =>

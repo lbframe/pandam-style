@@ -45,6 +45,43 @@ function renderLocation(diag) {
   return ` (${file}:${line}:${column})`;
 }
 
+// An author can write a name or a value of any length, and a message repeats
+// it. The context keeps the whole name: the compiler finds the site with it.
+const TEXT_LIMIT = 1024;
+
+export function clip(text) {
+  return typeof text === 'string' && text.length > TEXT_LIMIT
+    ? `${text.slice(0, TEXT_LIMIT)}...`
+    : text;
+}
+
+/**
+ * @typedef {{
+ *   file?: string | null,
+ *   line?: number | null,
+ *   column?: number | null,
+ *   role?: string | null,
+ * }} SourceLocation
+ */
+
+/**
+ * `rule` names what the author has to satisfy, so an agent can act on it.
+ *
+ * @param {{
+ *   code: (typeof Codes)[keyof typeof Codes],
+ *   severity?: string,
+ *   phase: string,
+ *   message: string,
+ *   source?: SourceLocation | string | null,
+ *   location?: SourceLocation | null,
+ *   rule: string,
+ *   context?: { [key: string]: unknown },
+ *   anchorPath?: unknown,
+ *   validatedValues?: unknown,
+ *   valueKeys?: unknown,
+ *   site?: unknown,
+ * }} fields
+ */
 export function diagnostic({
   code,
   severity = 'error',
@@ -73,7 +110,7 @@ export function diagnostic({
     code,
     severity,
     phase,
-    message,
+    message: clip(message),
     source: normalizedLabel,
     location: normalizedLocation,
     rule,
@@ -100,7 +137,8 @@ export class PmsError extends Error {
   }
 }
 
-export const Codes = {
+// Frozen, so that a type can name each code.
+export const Codes = Object.freeze({
   UNKNOWN_PATTERN: 'PMS_UNKNOWN_PATTERN',
   INVALID_PATTERN_PARAMETER: 'PMS_INVALID_PATTERN_PARAMETER',
   UNKNOWN_TOKEN: 'PMS_UNKNOWN_TOKEN',
@@ -172,7 +210,7 @@ export const Codes = {
   // AG-01.2: an audit document was not written, because its directory or file
   // is not the one the session pinned, or the write failed.
   UNSAFE_AUDIT_PATH: 'PMS_UNSAFE_AUDIT_PATH',
-};
+});
 
 const refusal = (code, rule, message, context) =>
   new PmsError([

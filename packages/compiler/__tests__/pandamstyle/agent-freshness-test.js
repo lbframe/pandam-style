@@ -86,7 +86,9 @@ async function assertFreshness(project, rev, expected) {
     expect(document.ok).toBe(false);
     expect(document.diagnostics.map((d) => d.code)).toContain(expected.failure);
     // Publication is refused while the declared input is invalid.
-    await expect(project.session.compile(rev)).rejects.toThrow();
+    await expect(project.session.compile(rev)).rejects.toThrow(
+      `${expected.failure}: `,
+    );
     await expect(project.session.preparePublication(rev)).rejects.toThrow(
       /Invalid revisions cannot prepare publication/,
     );
@@ -421,7 +423,7 @@ describe('AG-01.1 design-system freshness (I9)', () => {
         expect(check.failure.stage).toBe('bootstrap');
         await expect(
           project.session.preparePublication(applied.revision),
-        ).rejects.toThrow();
+        ).rejects.toThrow(/Invalid revisions cannot prepare publication/);
         const retried = await project.session.applyChanges(
           emptyMutation(applied.revision),
         );

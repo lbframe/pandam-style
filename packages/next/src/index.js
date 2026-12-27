@@ -86,7 +86,11 @@ function excludeFromTargetLoaders(config, isStylesheet) {
   }
 }
 
-/** Records a refusal for `pandamstyle-next`, then throws it to Next. */
+/**
+ * Records a refusal for `pandamstyle-next`, then throws it to Next.
+ *
+ * @param {import('../types/index.d.ts').PandamStyleNextOptions} options
+ */
 export function withPandamStyle(options) {
   const recorded = (error) => {
     recordRefusal(error);

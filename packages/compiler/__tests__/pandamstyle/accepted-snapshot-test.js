@@ -221,7 +221,7 @@ describe('accepted snapshot project-root confinement', () => {
         project.pinAcceptedSnapshot(changed.revision, {
           owner: 'rejected-outside-source',
         }),
-      ).rejects.toThrow();
+      ).rejects.toThrow(/No retained accepted snapshot/);
     } finally {
       await project.close();
       fs.rmSync(outsideDir, { recursive: true, force: true });
@@ -348,7 +348,7 @@ describe('accepted snapshot project-root confinement', () => {
         project.pinAcceptedSnapshot(initial.revision, {
           owner: 'raced-outside-source',
         }),
-      ).rejects.toThrow();
+      ).rejects.toThrow(/No retained accepted snapshot/);
     } finally {
       if (fs.existsSync(savedTarget)) fs.renameSync(savedTarget, insideTarget);
       jest.restoreAllMocks();
@@ -418,7 +418,7 @@ describe('accepted snapshot project-root confinement', () => {
           project.pinAcceptedSnapshot(initial.revision, {
             owner: 'raced-parent-source',
           }),
-        ).rejects.toThrow();
+        ).rejects.toThrow(/No retained accepted snapshot/);
         expect(fs.readFileSync(outsideFile, 'utf8')).toBe(
           'export const value = 2;\n',
         );
@@ -890,7 +890,9 @@ describe('accepted snapshot SDK and retention', () => {
       );
       const validation = await project.validate(next.revision);
       expect(validation.ok).toBe(false);
-      await expect(project.compile(next.revision)).rejects.toThrow();
+      await expect(project.compile(next.revision)).rejects.toThrow(
+        /^PMS_(?:COVERAGE_GAP|UNKNOWN_TOKEN): /,
+      );
       await expect(
         project.pinAcceptedSnapshot(next.revision, { owner: 'invalid-new' }),
       ).rejects.toThrow(/No retained accepted snapshot/);

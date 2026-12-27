@@ -266,7 +266,9 @@ for (const command of ['dev', 'build']) {
           revision = next.associationRevision;
           const beforeInvalid = canonical(item);
           fs.writeFileSync(item.file('semantic/page.js'), source('missing'));
-          await assert.rejects(host('synchronize', {}, owner));
+          await assert.rejects(host('synchronize', {}, owner), {
+            code: 'PMS_UNKNOWN_TOKEN',
+          });
           const invalid = await clients[0]('session.status', {});
           assert.equal(invalid.outcome, 'success');
           assert.equal(invalid.result.generationId, next.generationId);

@@ -198,7 +198,7 @@ describe('schema rules', () => {
     ['ill-formed', 'a\ud800b'],
     ['control-character', 'line\nbreak'],
     ['invisible-character', 'abc‮def'],
-    ['invisible-character', 'zero​width'],
+    ['invisible-character', 'zero\u200bwidth'],
     ['surrounding-space', ' padded'],
     ['not-nfc', 'café'],
   ])('metadata.text: %s', (reason, description) => {

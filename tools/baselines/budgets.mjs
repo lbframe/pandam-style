@@ -44,6 +44,7 @@ import {
   writeJson,
 } from './lib.mjs';
 import { metricsFor, pairsOf } from './summarize.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 const MEASURED_CLASSES = new Set(['timing', 'memory', 'runtime']);
 
@@ -1719,7 +1720,7 @@ function collect(argv, flag) {
 const option = (argv, flag) =>
   argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined;
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const [command, ...argv] = process.argv.slice(2);
   if (command === 'freeze') {
     const files = collect(argv, '--results');

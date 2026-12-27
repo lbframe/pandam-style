@@ -51,7 +51,11 @@ export async function resolveInstalledNext(root) {
     );
   const binary = path.resolve(path.dirname(manifestFile), entry);
   const relative = path.relative(path.dirname(manifestFile), binary);
-  if (relative.startsWith('..') || path.isAbsolute(relative))
+  if (
+    relative === '..' ||
+    relative.startsWith('..' + path.sep) ||
+    path.isAbsolute(relative)
+  )
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Installed Next executable escapes its package.',

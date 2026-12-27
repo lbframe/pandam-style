@@ -81,6 +81,7 @@ async function rsbuild() {
   return () => server.close();
 }
 
+// eslint-disable-next-line no-undef -- this parser takes a top-level await(...) for a call
 const close = await(framework === 'vite' ? vite : rsbuild)();
 process.on('message', async (message) => {
   if (message.arm != null) {

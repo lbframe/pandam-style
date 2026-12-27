@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import os from 'node:os';
@@ -53,8 +54,8 @@ test('a moved file reaches the compiler as one rename, not as a removal and an a
     path.join(root, 'node_modules'),
     'dir',
   );
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'src/Added.js'),
     "import { create, token } from '../.pandamstyle/design.pandamstyle.js';\nexport const added = create({ root: { color: token('colors.ink') } });\n",
   );
@@ -93,7 +94,7 @@ test('a moved file reaches the compiler as one rename, not as a removal and an a
   const scanned = Date.now() + 8000;
   for (let probe = 0; ; probe += 1) {
     assert.ok(Date.now() < scanned, 'timed out waiting for the watcher');
-    await fs.writeFile(path.join(root, 'src', `probe-${probe}.txt`), '');
+    writeFileSync(path.join(root, 'src', `probe-${probe}.txt`), '');
     if (await Promise.race([seen, delay(20, false)])) break;
   }
   assert.deepEqual(transactions, []);

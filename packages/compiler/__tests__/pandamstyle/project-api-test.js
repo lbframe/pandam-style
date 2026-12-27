@@ -722,9 +722,9 @@ describe('stable project SDK lifecycle', () => {
       expect(Object.isFrozen(artifact)).toBe(true);
       expect(Object.isFrozen(artifact.css)).toBe(true);
       expect(Object.isFrozen(artifact.dependencies)).toBe(true);
-      expect(() =>
-        artifact.css.push({ file: 'bad.css', content: '' }),
-      ).toThrow();
+      expect(() => artifact.css.push({ file: 'bad.css', content: '' })).toThrow(
+        /object is not extensible/,
+      );
       await expect(
         project.readArtifact(validated.revision, '../../outside.js'),
       ).rejects.toThrow(/stay inside rootDir/);

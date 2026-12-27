@@ -42,6 +42,7 @@ import { createRequire } from 'node:module';
 import { REPO, loadInspection } from './corpus-features.mjs';
 import { BROWSERSLIST_NAMES } from './measure-floor.mjs';
 import { compactStatement } from './build-compat-data.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 const require = createRequire(
   path.join(REPO, 'packages/compiler/package.json'),
@@ -542,7 +543,7 @@ function printMarkdown(result) {
   process.stdout.write(lines.join('\n') + '\n');
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const result = transformNeeds();
   if (process.argv.includes('--json')) {
     process.stdout.write(JSON.stringify(result, null, 2) + '\n');

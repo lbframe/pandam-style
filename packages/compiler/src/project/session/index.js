@@ -153,6 +153,7 @@ import {
   assertCoverageConsistency,
   commonBase,
   coverageGapDiagnostics,
+  leavesBase,
   relativeToCwd,
   walkFiles,
 } from './fresh';
@@ -925,7 +926,7 @@ export function createProjectSession(config, isolatedInputs) {
 
   function isUnderDir(file, dir) {
     const rel = path.relative(dir, file);
-    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+    return rel !== '' && !leavesBase(rel);
   }
 
   function statOrNull(file) {
@@ -3404,7 +3405,7 @@ export function createProjectSession(config, isolatedInputs) {
     const outputRelFor = (file) => {
       count('publication_output_paths');
       const rel = path.relative(sourceBase, file);
-      const safe = rel.startsWith('..') ? path.basename(file) : rel;
+      const safe = leavesBase(rel) ? path.basename(file) : rel;
       return path.posix.join('js', safe.split(path.sep).join('/'));
     };
 

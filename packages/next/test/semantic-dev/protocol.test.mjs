@@ -7,6 +7,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -55,7 +56,7 @@ async function fixture(
   } = {},
 ) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-protocol-unit-'));
-  await fs.writeFile(
+  writeFileSync(
     path.join(root, 'package.json'),
     '{"name":"protocol-unit","private":true}\n',
   );
@@ -316,7 +317,7 @@ async function responsePeer(t, f, reply) {
     server.once('error', reject);
     server.listen(socketPath, resolve);
   });
-  await fs.writeFile(credentialFile, JSON.stringify(connection), {
+  writeFileSync(credentialFile, JSON.stringify(connection), {
     mode: 0o600,
   });
   t.after(async () => {
@@ -414,7 +415,9 @@ test('CLI/config disagreement and mode restrictions reject before owner construc
       options: { ...f.registration.options, publicationMode: 'strict' },
     },
   ])
-    await assert.rejects(f.register(invalid));
+    await assert.rejects(f.register(invalid), (error) =>
+      /^PMS_(?:TRANSPORT_IDENTITY|UNSUPPORTED_FEATURE)$/.test(error.code),
+    );
   assert.equal(f.constructions, 0);
   await f.register();
   assert.equal(f.constructions, 1);
@@ -1081,7 +1084,7 @@ test('installed Next resolution uses the consumer public package bin and exact v
   const directory = path.join(f.root, 'node_modules', 'next');
   await fs.mkdir(path.join(directory, 'public-bin'), { recursive: true });
   const binary = path.join(directory, 'public-bin', 'next.mjs');
-  await fs.writeFile(binary, '// UNIT fixture public executable\n');
+  writeFileSync(binary, '// UNIT fixture public executable\n');
   const manifest = {
     name: 'next',
     version: '16.3.8',
@@ -1089,32 +1092,32 @@ test('installed Next resolution uses the consumer public package bin and exact v
     exports: { './package.json': './package.json' },
   };
   const manifestFile = path.join(directory, 'package.json');
-  await fs.writeFile(manifestFile, JSON.stringify(manifest));
+  writeFileSync(manifestFile, JSON.stringify(manifest));
   assert.deepEqual(await resolveInstalledNext(f.root), {
     binary,
     version: '16.3.8',
     packageDirectory: await fs.realpath(directory),
   });
-  await fs.writeFile(
+  writeFileSync(
     manifestFile,
     JSON.stringify({ ...manifest, bin: './public-bin/next.mjs' }),
   );
   assert.equal((await resolveInstalledNext(f.root)).binary, binary);
-  await fs.writeFile(
+  writeFileSync(
     manifestFile,
     JSON.stringify({ ...manifest, version: '16.3.9' }),
   );
   await assert.rejects(resolveInstalledNext(f.root), {
     code: 'PMS_UNSUPPORTED_FEATURE',
   });
-  await fs.writeFile(
+  writeFileSync(
     manifestFile,
     JSON.stringify({ ...manifest, bin: { next: '../other-global-next.mjs' } }),
   );
   await assert.rejects(resolveInstalledNext(f.root), {
     code: 'PMS_UNSUPPORTED_FEATURE',
   });
-  await fs.writeFile(manifestFile, JSON.stringify({ ...manifest, bin: {} }));
+  writeFileSync(manifestFile, JSON.stringify({ ...manifest, bin: {} }));
   await assert.rejects(resolveInstalledNext(f.root), {
     code: 'PMS_UNSUPPORTED_FEATURE',
   });

@@ -261,7 +261,11 @@ function agentWatchRoots(api, root, definitionFile, distPaths) {
   return directories;
 }
 
-/** One public Project Service; all other state is host transport/lifecycle. */
+/**
+ * One public Project Service; all other state is host transport/lifecycle.
+ *
+ * @param {import('../types/index.d.ts').PandamStyleRsbuildOptions} [options]
+ */
 export function pandamstyle(options = {}) {
   if (options.publicationMode === 'semantic-dev') {
     throw fail(

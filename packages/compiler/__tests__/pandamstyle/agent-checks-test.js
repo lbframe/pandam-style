@@ -894,7 +894,7 @@ test('an invalid revision is not measured, nor the valid one before it', async (
     removed: [],
     renamed: [],
   });
-  await expect(session.compile(invalid)).rejects.toThrow();
+  await expect(session.compile(invalid)).rejects.toThrow(/^PMS_COVERAGE_GAP: /);
   const executor = fixtureExecutor();
   const checks = collector({ executor });
   await expect(

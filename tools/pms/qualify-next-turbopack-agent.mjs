@@ -30,6 +30,7 @@ import {
   unusedPort,
   writeFixture,
 } from './qualify-next-semantic-dev.mjs';
+import { isMain } from './is-main.mjs';
 
 const operation = (name, input = {}) => ({
   protocolVersion: 1,
@@ -1335,10 +1336,7 @@ async function main() {
   process.exitCode = report.pass ? 0 : 1;
 }
 
-if (
-  process.argv[1] &&
-  fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error);
     process.exitCode = 1;

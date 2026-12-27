@@ -25,7 +25,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { verifyAgentReport } from './next-agent-report.js';
 import { writeSemanticDevPerformance } from './next-semantic-dev-performance.mjs';
 import {
@@ -36,6 +35,7 @@ import {
   readJSON,
   sha256,
 } from './qualify-next-semantic-dev.mjs';
+import { isMain } from './is-main.mjs';
 
 const REQUIRED_NODES = Object.keys(LANES).filter(
   (node) => LANES[node].required,
@@ -410,10 +410,7 @@ async function main([output, ownerDir, webpackDir, ...turbopackDirs]) {
       );
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-)
+if (isMain(import.meta.url))
   main(process.argv.slice(2)).catch((error) => {
     console.error(error);
     process.exitCode = 1;

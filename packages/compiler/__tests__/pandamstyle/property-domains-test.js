@@ -1226,7 +1226,9 @@ describe('freshness across an invalid propertyDomains', () => {
           ...original,
           registryDigest: null,
         });
-        await expect(project.session.compile(rev)).rejects.toThrow();
+        await expect(project.session.compile(rev)).rejects.toThrow(
+          /^PMS_INVALID_PROPERTY_DOMAIN: /,
+        );
         await expect(project.session.preparePublication(rev)).rejects.toThrow(
           /Invalid revisions cannot prepare publication/,
         );
@@ -1250,7 +1252,9 @@ describe('freshness across an invalid propertyDomains', () => {
           d.location?.file,
         ]),
       ).toEqual([['PMS_FORBIDDEN_VALUE', 'src/ce021.js']]);
-      await expect(project.session.compile(r5)).rejects.toThrow();
+      await expect(project.session.compile(r5)).rejects.toThrow(
+        /^PMS_FORBIDDEN_VALUE: /,
+      );
       expect(project.fixture.published()).toEqual(published);
 
       // 6. Back to the wide domain: current and publishable again.

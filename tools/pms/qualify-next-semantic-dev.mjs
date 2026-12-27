@@ -23,6 +23,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import nextBrowserProfile from './next-browser-profile.js';
 import browserTooling from './browser.js';
+import { isMain } from './is-main.mjs';
 
 const { createNextBrowserProfile, launchWithNextBrowserProfile } =
   nextBrowserProfile;
@@ -5990,10 +5991,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
   return report;
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   // Incomplete async work must never leave the CLI with a successful exit.
   process.exitCode = 1;
   main().catch((error) => {

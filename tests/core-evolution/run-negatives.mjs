@@ -25,6 +25,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMain } from '../../tools/pms/is-main.mjs';
 
 const repo = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -274,10 +275,7 @@ async function main() {
   if (failed > 0) process.exit(1);
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error.stack ?? error.message);
     process.exit(1);

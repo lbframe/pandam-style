@@ -410,7 +410,7 @@ describe('Phase C: an invalid revision needs no publication and no audit', () =>
       new Set(require('./session-helpers').readTree(h.outDir).keys()),
     ).toEqual(filesBefore);
     // And `compile()` refuses rather than publishing something partial.
-    expect(() => h.session.compile()).toThrow();
+    expect(() => h.session.compile()).toThrow(/^PMS_FORBIDDEN_VALUE: /);
     expect(h.session.current().generationId).toBe(generationBefore);
   });
 
@@ -575,6 +575,7 @@ describe('Phase C: diagnostics-ready and generation-committed are two facts', ()
     expect(validation.milestones.agent_edit_to_diagnostics_ms).toBeGreaterThan(
       0,
     );
+    // eslint-disable-next-line pms-no-elapsed-assertion -- only a finite number is asserted
     expect(validation.milestones.agent_edit_to_diagnostics_ms).toBeLessThan(
       wall === 0 ? Infinity : Number.MAX_SAFE_INTEGER,
     );

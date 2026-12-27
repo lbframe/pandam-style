@@ -30,6 +30,7 @@ import { PATTERN_IDS } from '../patterns/compile';
 import { buildSemantics } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
 import { definitionDiagnostic, definitionReferences } from './diagnostics';
+import { assertCollections } from './ingress';
 
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -151,6 +152,7 @@ function assertSystemId(definition) {
 
 export function buildRegistry(definition, metadataInputs) {
   assertSystemId(definition);
+  assertCollections(definition);
   const diagnostics = [];
   const {
     systemId,

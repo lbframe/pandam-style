@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -167,7 +168,7 @@ test(
       seed.restoreSignals();
     }
     const previous = (await discover(client)).artifacts;
-    await fs.writeFile(fixture.sourceFile, source('grid'));
+    writeFileSync(fixture.sourceFile, source('grid'));
     const hold = Promise.withResolvers();
     const entered = Promise.withResolvers();
     const run = await host(fixture, 'production', {
@@ -318,7 +319,7 @@ for (const seedDefault of [false, true]) {
             '../.pandamstyle/',
             `../${outDir ?? '.pandamstyle'}/`,
           );
-          await fs.writeFile(fixture.sourceFile, entry);
+          writeFileSync(fixture.sourceFile, entry);
           const run = await host(fixture, 'production', {
             options: { outDir },
           });
@@ -365,7 +366,7 @@ test(
     const seed = await build();
     const directory = outputDirectory(fixture);
     await assertFixtureMembers(directory, seed.bytes, 'rsbuild', 'flex');
-    await fs.writeFile(fixture.sourceFile, source('grid'));
+    writeFileSync(fixture.sourceFile, source('grid'));
     const first = await build();
     assertPublisher(first.artifacts, seed.artifacts, first.revision);
     await assertFixtureMembers(directory, first.bytes, 'rsbuild', 'grid');
@@ -373,7 +374,7 @@ test(
     assert.notEqual(reused.revision.sessionId, first.revision.sessionId);
     assert.deepEqual(reused.artifacts, first.artifacts);
     assert.deepEqual(reused.bytes, first.bytes);
-    await fs.writeFile(fixture.sourceFile, source('block'));
+    writeFileSync(fixture.sourceFile, source('block'));
     const rejectedBefore = await build({
       setup(api) {
         api.onBeforeBuild(async () => {

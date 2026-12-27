@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -100,7 +100,7 @@ async function open(t) {
     [page]: OLD,
     [legacy]: LEGACY,
   }))
-    await fs.writeFile(path.join(root, file), text);
+    writeFileSync(path.join(root, file), text);
   const server = await createServer({
     configFile: false,
     root,
@@ -350,7 +350,7 @@ test(
     const current = async () =>
       (await call('session.status', {})).identities.revision;
     const first = await current();
-    await fs.writeFile(path.join(project.root, invalid), BROKEN);
+    writeFileSync(path.join(project.root, invalid), BROKEN);
     let rev = first;
     const deadline = Date.now() + 8000;
     let checked;
@@ -401,7 +401,7 @@ test(
       gaps: [],
     });
     assert.equal(planned.outcome, 'success', JSON.stringify(planned));
-    await fs.writeFile(path.join(project.root, page), `${OLD}// mine\n`);
+    writeFileSync(path.join(project.root, page), `${OLD}// mine\n`);
     const { planId, planDigest } = planned.result;
     const stale = await call('migration.apply', {
       planId,
