@@ -44,7 +44,7 @@ const {
   startDriver,
   writeMarkerConfig,
 } = require('./agent-standalone-support');
-const { openProject } = require('./session-helpers');
+const { openExistingProject, openProject } = require('./session-helpers');
 
 jest.setTimeout(240000);
 afterEach(cleanup);
@@ -228,6 +228,198 @@ describe('AG-02.1 session.open: no owner to standalone owner (AC3)', () => {
       expect(answer.failure.capability).toBe('binding:workspace');
       expectDeclared(answer);
     }
+  });
+});
+
+/** An installed host adapter whose reader returns `projects`, an expression. */
+function installAdapter(project, host, projects) {
+  const dir = path.join(project, 'node_modules/@pandamstyle', host);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'package.json'),
+    JSON.stringify({
+      name: `@pandamstyle/${host}`,
+      type: 'module',
+      exports: { './project': './project.js' },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(dir, 'project.js'),
+    `import fs from 'node:fs';
+fs.appendFileSync(new URL('./read', import.meta.url), 'x');
+export const readProjects = async (projectDir) => ${projects};
+`,
+  );
+  return () => fs.existsSync(path.join(dir, 'read'));
+}
+const HOST_PROJECT = `{
+  rootDir: projectDir,
+  definition: '../_shared/design.pms.config.mjs',
+  roots: ['./src'],
+  outDir: './generated',
+}`;
+
+describe('#444 session.open without a config: the host configuration', () => {
+  const openHostProject = (tooling, options) =>
+    tooling.dispatch('session.open', { mode: 'standalone' }, options);
+
+  test('the one project of the installed adapters is opened, and nothing is written', async () => {
+    const { project, runtimeDir, out } = setup();
+    const read = installAdapter(project, 'vite', `[${HOST_PROJECT}]`);
+    // Installed, without a configuration file in this directory: not loaded.
+    const unused = installAdapter(project, 'next', `[${HOST_PROJECT}]`);
+    fs.writeFileSync(path.join(project, 'vite.config.ts'), '');
+    // A host that the project has for something else.
+    fs.writeFileSync(path.join(project, 'rsbuild.config.mjs'), 'throw 1;');
+    const tooling = await startDriver(project, runtimeDir);
+
+    const denied = await openHostProject(tooling, { grants: ['consult'] });
+    expect(failureOf(denied)).toEqual(['denied-access', 'missing-grant']);
+    expect(read()).toBe(false);
+
+    const opened = await openHostProject(tooling);
+    expect(failureOf(opened)).toEqual(['success', undefined]);
+    expect([read(), unused()]).toEqual([true, false]);
+    expect(leaseNames(out)).toBe(1);
+    expect(fs.existsSync(out)).toBe(false);
+    // The same session as the config file of this project gives.
+    await tooling.dispose();
+    const explicit = await (await startDriver(project, runtimeDir)).open();
+    expect(opened.identities.projectId).toBe(explicit.identities.projectId);
+    expect(opened.identities.designSystem).toEqual(
+      explicit.identities.designSystem,
+    );
+  });
+
+  test('a running owner is refused before the host configuration is read', async () => {
+    const host = await openHost();
+    const read = installAdapter(host.project, 'vite', `[${HOST_PROJECT}]`);
+    fs.writeFileSync(path.join(host.project, 'vite.config.js'), '');
+    const tooling = await startDriver(host.project, host.runtimeDir);
+    expect(failureOf(await openHostProject(tooling))).toEqual([
+      'denied-access',
+      'owner-present',
+    ]);
+    expect(read()).toBe(false);
+  });
+
+  test('an owner of a host root below the directory is named by a relative path, and stays the only owner', async () => {
+    // A name that a shell would split.
+    const { project } = openProject('valid');
+    const parent = path.dirname(project);
+    const web = path.join(parent, "it's web");
+    fs.renameSync(project, web);
+    const host = await openHost({ reuse: openExistingProject(web) });
+    const outDir = outDirOf(web);
+    installAdapter(
+      parent,
+      'vite',
+      `[{ ...${HOST_PROJECT}, rootDir: projectDir + "/it's web" }]`,
+    );
+    fs.writeFileSync(path.join(parent, 'vite.config.js'), '');
+    const tooling = await startDriver(parent, host.runtimeDir);
+
+    // Attachment looks at the directory and above it, and says only that.
+    const absent = await tooling.dispatch('session.attach', {
+      protocolVersions: [1],
+    });
+    expect(failureOf(absent)).toEqual(['owner-required', 'owner-absent']);
+    expect(absent.diagnostics[0].message).toMatch(
+      /registered for the project directory or for one above it, .* Directories below it were not searched\./,
+    );
+
+    const refused = await openHostProject(tooling);
+    expect(failureOf(refused)).toEqual(['denied-access', 'owner-present']);
+    expectDeclared(refused);
+    const [{ message, context }] = refused.diagnostics;
+    expect(context).toEqual({ reason: 'owner-present', project: "it's web" });
+    expect(message).toContain(
+      "pandamstyle-agent <operation> --project='it'\\''s web' --rev session --input",
+    );
+    expect(JSON.stringify(refused)).not.toContain(parent);
+    expect(leaseNames(outDir)).toBe(1);
+    expect(await tooling.stats()).toEqual({ activePublisherLeases: 0 });
+
+    // Without a registered owner, the lease decides as before.
+    await host.bridge.close();
+    expect(failureOf(await openHostProject(tooling))).toEqual([
+      'denied-access',
+      'output-owned',
+    ]);
+  });
+
+  test('no project, several and one that cannot be used are refused, with what to pass', async () => {
+    const { project, runtimeDir, out } = setup();
+    const tooling = await startDriver(project, runtimeDir);
+    const absent = ['invalid-input', 'host-config-absent'];
+    const unusable = ['constraint-violation', 'host-config-unusable'];
+    const refused = async (expected, context) => {
+      const answer = await openHostProject(tooling);
+      expect(failureOf(answer)).toEqual(expected);
+      expectDeclared(answer);
+      const [{ message, context: observed }] = answer.diagnostics;
+      expect(observed).toEqual({
+        reason: expected[1],
+        part: 'host',
+        ...context,
+      });
+      expect(message).toContain(
+        'pass --session-input \'{"config":"<module>","mode":"standalone"}\', where <module> is a file of the project that exports { definition, roots, outDir }',
+      );
+      expect(JSON.stringify(answer)).not.toContain('synthetic');
+      expect(leaseNames(out)).toBe(0);
+    };
+    await refused(absent);
+    fs.writeFileSync(path.join(project, 'vite.config.js'), '');
+    await refused(absent);
+    fs.writeFileSync(path.join(project, 'next.config.js'), '');
+    installAdapter(project, 'vite', `[${HOST_PROJECT}]`);
+    installAdapter(project, 'next', `[${HOST_PROJECT}]`);
+    await refused(['invalid-input', 'host-config-ambiguous']);
+    fs.rmSync(path.join(project, 'vite.config.js'));
+
+    for (const [projects, context] of [
+      [
+        "(() => { throw new RangeError('synthetic'); })()",
+        { errorClass: 'RangeError' },
+      ],
+      ["[{ rootDir: projectDir, roots: ['./src'] }]"],
+      [`[{ ...${HOST_PROJECT}, roots: undefined }]`],
+      [`[{ ...${HOST_PROJECT}, roots: [] }]`],
+      [`[{ ...${HOST_PROJECT}, rootDir: projectDir + '/..' }]`],
+    ]) {
+      // One module of a process keeps its first text: a new driver reads it.
+      installAdapter(project, 'next', projects);
+      const fresh = await startDriver(project, runtimeDir);
+      const answer = await openHostProject(fresh);
+      expect([projects, ...failureOf(answer)]).toEqual([projects, ...unusable]);
+      expect(answer.diagnostics[0].context).toEqual({
+        reason: unusable[1],
+        part: 'host',
+        ...context,
+      });
+      expectDeclared(answer);
+      expect(JSON.stringify(answer)).not.toContain('synthetic');
+    }
+  });
+
+  test('a definition given as the session module is refused as what it is', async () => {
+    const { project, runtimeDir, out } = setup();
+    fs.copyFileSync(
+      path.join(project, '../_shared/design.pms.config.mjs'),
+      path.join(project, 'design.mjs'),
+    );
+    const tooling = await startDriver(project, runtimeDir);
+    const answer = await tooling.open('design.mjs');
+    expect(failureOf(answer)).toEqual([
+      'invalid-input',
+      'config-is-definition',
+    ]);
+    expect(answer.diagnostics[0].message).toMatch(
+      /^The config file is a design-system definition, not a session module\. Leave --session-input out/,
+    );
+    expectDeclared(answer);
+    expect(leaseNames(out)).toBe(0);
   });
 });
 
@@ -1995,6 +2187,9 @@ process.stdout.write(JSON.stringify({ created, steps, loaded, control }));`;
       '../protocol/diagnostics.js',
       './binding.js',
       './bridge/runtime-dir.js',
+      // The names of the hosts and of their configuration files.
+      './handlers/discover.js',
+      './schemas.js',
     ]);
     // Its one `import()` loads a project file by URL, never a module by name.
     expect(dynamic).toEqual(['MemberExpression']);

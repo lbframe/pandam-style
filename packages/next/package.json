@@ -20,6 +20,7 @@
       "import": "./src/index.js"
     },
     "./adapter": "./src/adapter.js",
+    "./project": "./src/project.js",
     "./loader": "./src/loader.cjs",
     "./turbopack-loader": "./src/turbopack-loader.cjs",
     "./package.json": "./package.json"

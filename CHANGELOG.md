@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Agent (#444): `pandamstyle-agent <operation> --owner standalone` answers without a
+  session module and without `--rev session`. The definition, the roots and the
+  output directory come from the Vite, Rsbuild or Next configuration, which the
+  adapter reads through its new export `./project`. No project, several projects and
+  an unusable configuration are refused with what to pass, and a definition file
+  given as the session module is refused as `config-is-definition`. The message of
+  `owner-absent` says what was looked at and names the command to run. When a server
+  runs for a root directory below the one of the configuration, `owner-present`
+  names that directory for `--project`. `config` is optional in the input of
+  `session.open`, and `@pandamstyle/compiler/agent/client` exports
+  `REVISION_OPERATIONS`. A failed attachment still starts nothing.
 - Next webpack (#414): the development host settles after a late event of its
   watcher. When the event opens a revision, or is refused, after the compilers have
   started, the host starts the ones that did not take it again, once for each

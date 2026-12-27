@@ -14,6 +14,8 @@ import { Codes, PmsError, createProjectSession } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
 
 const NAME = 'pandamstyle-rsbuild';
+// Shared with `./project.js`, which this module does not load.
+const PROJECT = Symbol.for('pandamstyle.project');
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
 const WATCH_GLOB = /[*?{}[\]()!+|]/;
 const digest = (text) => createHash('sha256').update(text).digest('hex');
@@ -283,8 +285,18 @@ export function pandamstyle(options = {}) {
   const grants = agentGrants(input.agent);
   const { checks, onCheckEvidence } = input.agent || {};
   delete input.agent;
+  const projectInput = { ...input };
+  delete projectInput.passthroughUncovered;
+  /** What the options say of a session, for this host and `readProjects`. */
+  const sessionConfig = (rootDir) => ({
+    ...projectInput,
+    rootDir,
+    outDir: input.outDir ?? '.pandamstyle',
+    designSystemFile: input.designSystemFile ?? 'design.pandamstyle.js',
+  });
   return {
     name: NAME,
+    [PROJECT]: sessionConfig,
     // Pre-loaders run right to left. Register after the framework so the
     // PandamStyle pre-loader sees original source before framework wrappers.
     enforce: 'post',
@@ -367,12 +379,9 @@ export function pandamstyle(options = {}) {
         declaredChecks != null &&
         api.context.action === 'dev' &&
         grants.includes('run-checks');
-      const projectInput = { ...input };
-      delete projectInput.passthroughUncovered;
       const createSession = (definition) =>
         createProjectSession({
-          ...projectInput,
-          rootDir: root,
+          ...sessionConfig(root),
           definition,
           outDir: output,
           designSystemFile: path.basename(designFile),

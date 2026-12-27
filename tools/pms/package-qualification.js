@@ -131,15 +131,20 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/vite'),
     slug: 'vite',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/index\.js|types\/index\.d\.ts)$/,
-    requiredFiles: ['README.md', 'src/index.js', 'types/index.d.ts'],
-    exports: ['.', './package.json'],
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:index|project)\.js|types\/index\.d\.ts)$/,
+    requiredFiles: [
+      'README.md',
+      'src/index.js',
+      'src/project.js',
+      'types/index.d.ts',
+    ],
+    exports: ['.', './project', './package.json'],
   },
   '@pandamstyle/next': {
     directory: path.join(REPO, 'packages/next'),
     slug: 'next',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|host-error|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:(?:index|state|adapter|agent-options|cli|coordinator|host-error|project|supervisor|transport-snapshot|turbopack-config|react-compiler-contract)\.js|(?:loader|turbopack-loader|transport-client|transport-codec|source-map)\.cjs)|types\/index\.d\.ts)$/,
     requiredFiles: [
       'README.md',
       'src/index.js',
@@ -148,6 +153,7 @@ const EXPECTED = {
       'src/adapter.js',
       'src/agent-options.js',
       'src/host-error.js',
+      'src/project.js',
       'src/loader.cjs',
       'src/cli.js',
       'src/coordinator.js',
@@ -162,6 +168,7 @@ const EXPECTED = {
     ],
     exports: [
       '.',
+      './project',
       './adapter',
       './loader',
       './turbopack-loader',
@@ -172,9 +179,14 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/rsbuild'),
     slug: 'rsbuild',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/index\.js|types\/index\.d\.ts)$/,
-    requiredFiles: ['README.md', 'src/index.js', 'types/index.d.ts'],
-    exports: ['.', './package.json'],
+      /^(?:package\.json|README\.md|LICENSE|ATTRIBUTIONS\.md|src\/(?:index|project)\.js|types\/index\.d\.ts)$/,
+    requiredFiles: [
+      'README.md',
+      'src/index.js',
+      'src/project.js',
+      'types/index.d.ts',
+    ],
+    exports: ['.', './project', './package.json'],
   },
 };
 const TOOL_VERSIONS = {

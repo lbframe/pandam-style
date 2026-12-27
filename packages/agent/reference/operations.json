@@ -32311,7 +32311,7 @@
       "name": "session.open",
       "status": "implemented",
       "owner": "AG-02.1 #11",
-      "summary": "Opens a standalone session in the workspace binding's own process from a config file, which it executes under the load-config grant, and returns the session identities or a structured bootstrap failure. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by this session. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
+      "summary": "Opens a standalone session in the workspace binding's own process and returns its identities or a structured bootstrap failure. The project comes from a config file or, without one, from the host configuration; the load-config grant covers its execution. The output lease decides ownership; an attachable owner is never doubled. Session-bound operations are then served by it. Replacing a live standalone owner of the workspace closes it and releases its lease, and needs the manage-session grant too.",
       "requires": {
         "grant": "load-config",
         "binding": "none",
@@ -32421,7 +32421,10 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REQUEST",
           "reasons": [
-            "config-not-found"
+            "config-not-found",
+            "config-is-definition",
+            "host-config-absent",
+            "host-config-ambiguous"
           ]
         },
         {
@@ -32430,7 +32433,8 @@
           "reasons": [
             "config-threw",
             "config-not-object",
-            "config-invalid"
+            "config-invalid",
+            "host-config-unusable"
           ]
         },
         {
@@ -32524,7 +32528,6 @@
           }
         },
         "required": [
-          "config",
           "mode"
         ],
         "additionalProperties": false
@@ -38994,7 +38997,7 @@
         },
         {
           "when": "owner-absent",
-          "recovery": "Start the development command. It stops when the project has an error: check it with a standalone owner."
+          "recovery": "Run the same command with --owner standalone, which needs no server."
         }
       ]
     },

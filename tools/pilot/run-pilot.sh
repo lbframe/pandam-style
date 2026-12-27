@@ -76,6 +76,7 @@ assert.deepEqual(expected.get('@pandamstyle/vite').manifest.exports, {
     types: './types/index.d.ts',
     import: './src/index.js',
   },
+  './project': './src/project.js',
   './package.json': './package.json',
 });
 assert.equal(expected.get('@pandamstyle/vite').manifest.peerDependencies.vite, '8.3.1');

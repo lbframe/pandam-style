@@ -26,6 +26,8 @@ const CSS_ASSET_FILE = 'pandamstyle/styles.css';
 const CLIENT_ID = 'virtual:pandamstyle/client';
 const RESOLVED_CLIENT_ID = '\0pandamstyle:client';
 const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
+// Shared with `./project.js`, which this module does not load.
+const PROJECT = Symbol.for('pandamstyle.project');
 let definitionLoadId = 0;
 
 const BUILD_GRANTS = ['consult', 'materialize-audit'];
@@ -1141,18 +1143,24 @@ export function pandamstyle(options = {}) {
     );
   }
 
+  /** What the options say of a session, for this host and `readProjects`. */
+  const sessionConfig = (rootDir) => ({
+    projectId: userOptions.projectId ?? rootDir,
+    rootDir,
+    definition: userOptions.definition,
+    roots: userOptions.roots,
+    outDir: userOptions.outDir ?? '.pandamstyle',
+    designSystemFile: userOptions.designSystemFile ?? 'design.pandamstyle.js',
+    useCSSLayers: userOptions.useCSSLayers,
+    engineOptions: userOptions.engineOptions,
+    auditPolicy: userOptions.auditPolicy,
+    targets: userOptions.targets,
+  });
+
   function newSession(definition) {
     return createProjectSession({
-      projectId: userOptions.projectId ?? root,
-      rootDir: root,
+      ...sessionConfig(root),
       definition,
-      roots: userOptions.roots,
-      outDir: userOptions.outDir ?? '.pandamstyle',
-      designSystemFile: userOptions.designSystemFile ?? 'design.pandamstyle.js',
-      useCSSLayers: userOptions.useCSSLayers,
-      engineOptions: userOptions.engineOptions,
-      auditPolicy: userOptions.auditPolicy,
-      targets: userOptions.targets,
       ...(servesChecks() ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS } : {}),
     });
   }
@@ -1517,6 +1525,7 @@ export function pandamstyle(options = {}) {
   return {
     name: 'pandamstyle',
     enforce: 'pre',
+    [PROJECT]: sessionConfig,
 
     async configResolved(resolvedConfig) {
       if (

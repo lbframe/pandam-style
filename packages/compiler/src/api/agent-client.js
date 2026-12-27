@@ -21,6 +21,7 @@ export {
   OUTCOMES,
   PLANNED_OPERATIONS,
   REQUEST_FRAME_FIELDS,
+  REVISION_OPERATIONS,
   WORKSPACE_OPERATIONS,
   prepareAuditStep,
   internalTransportError,

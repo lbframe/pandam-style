@@ -27,6 +27,7 @@ import {
   mintCapability,
   missingGrant,
 } from './capabilities.js';
+import { canonicalPath } from './bridge/runtime-dir.js';
 import { discoverCompilerVersion } from './handlers/discover.js';
 import { REGISTRY, WORKSPACE_OPERATIONS } from './registry.js';
 import { validateSchema } from './schema.js';
@@ -55,6 +56,26 @@ const ownerRequired = (reason) =>
     reason,
     stage: 'request',
   });
+
+/** One word of a POSIX shell. */
+const shellWord = (text) =>
+  /^[\w./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`;
+
+/**
+ * An owner that attaches from the workspace's directory or, with `project`, from
+ * that directory below it.
+ */
+function ownerPresent(project = null) {
+  const target = project == null ? '' : `--project=${shellWord(project)} `;
+  return new AgentError({
+    outcome: 'denied-access',
+    code: AgentCodes.ACCESS_DENIED,
+    reason: 'owner-present',
+    stage: 'execution',
+    context: project == null ? {} : { project },
+    advice: `A development server or build that runs owns this project. Ask it: from the project directory, run the same command with ${target}--rev session in place of --owner standalone, --session-input and --grant, and without --rev for an operation that takes no revision: node_modules/.bin/pandamstyle-agent <operation> ${target}--rev session --input '<input>'.`,
+  });
+}
 
 const closeFailed = () =>
   new AgentError({
@@ -325,14 +346,7 @@ export function createWorkspaceBinding({
         const owner = await attachableOwner({ projectDir, ...runtime });
         if (owner != null)
           return {
-            classified: classifyError(
-              new AgentError({
-                outcome: 'denied-access',
-                code: AgentCodes.ACCESS_DENIED,
-                reason: 'owner-present',
-                stage: 'execution',
-              }),
-            ),
+            classified: classifyError(ownerPresent()),
             references: [
               {
                 operation: 'session.attach',
@@ -358,13 +372,29 @@ export function createWorkspaceBinding({
           });
         // (2) to (4): the only path of the agent layer that executes a
         // configuration or creates a session.
-        const { loadStandaloneConfig, openStandalone } = await import(
-          './standalone.js'
-        );
-        const sessionConfig = await loadStandaloneConfig({
-          projectDir,
-          config: input.config,
-        });
+        const { loadHostConfig, loadStandaloneConfig, openStandalone } =
+          await import('./standalone.js');
+        const sessionConfig =
+          input.config == null
+            ? await loadHostConfig({ projectDir })
+            : await loadStandaloneConfig({ projectDir, config: input.config });
+        // The configuration can put the root of the host below this directory,
+        // where step (1) did not look and `session.attach` does not either.
+        const root = canonicalPath(projectDir);
+        if (
+          input.config == null &&
+          sessionConfig.rootDir !== root &&
+          (await attachableOwner({
+            projectDir: sessionConfig.rootDir,
+            ...runtime,
+          })) != null
+        )
+          throw ownerPresent(
+            path
+              .relative(root, sessionConfig.rootDir)
+              .split(path.sep)
+              .join('/'),
+          );
         const standalone = await openStandalone({ sessionConfig, registry });
         const status = await standalone.binding.dispatch(
           {

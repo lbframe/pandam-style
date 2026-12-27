@@ -51,6 +51,7 @@ const DX_SUITES = [
   'packages/vite/test/declared-checks.test.mjs',
   'packages/vite/test/owner-kill.test.mjs',
   'packages/vite/test/operational-workflows.test.mjs',
+  'packages/vite/test/standalone-project.test.mjs',
   'packages/rsbuild/test/dx-runtime.test.mjs',
   'packages/rsbuild/test/owner-build.test.mjs',
   'packages/rsbuild/test/owner-dev.test.mjs',
@@ -59,6 +60,7 @@ const DX_SUITES = [
   'packages/rsbuild/test/extend-apply.test.mjs',
   'packages/rsbuild/test/declared-checks.test.mjs',
   'packages/rsbuild/test/owner-kill.test.mjs',
+  'packages/rsbuild/test/standalone-project.test.mjs',
   'tools/agent/trials.test.mjs',
 ];
 

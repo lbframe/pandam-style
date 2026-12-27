@@ -44,6 +44,13 @@ async function signal() {
 
 process.once('message', async (message) => {
   if (message?.kind !== 'invocation') process.exit(1);
+  // A host reads its configuration from the project directory.
+  if (message.invocation.sessionInput.config == null)
+    try {
+      process.chdir(message.invocation.projectDir);
+    } catch {
+      // The SDK answers for a directory that is not there.
+    }
   try {
     const { runInvocation } = await import('./run.js');
     await runInvocation(message.invocation, {

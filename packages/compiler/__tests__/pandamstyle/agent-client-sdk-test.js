@@ -37,6 +37,7 @@ const {
   AGENT_PROTOCOL_VERSION,
   OPERATION_BINDINGS,
   REQUEST_FRAME_FIELDS,
+  REVISION_OPERATIONS,
   WORKSPACE_OPERATIONS,
   createWorkspaceBinding,
   internalTransportError,
@@ -110,6 +111,11 @@ test('frozen SDK routing data covers the frame and every registry operation', ()
   expect(Object.keys(OPERATION_BINDINGS)).toEqual(compiler.REGISTRY.names);
   for (const entry of compiler.REGISTRY.entries)
     expect(OPERATION_BINDINGS[entry.name]).toBe(entry.requires.binding);
+  // An answer of these is about a revision that the input must name.
+  for (const name of ['check', 'context', 'describe', 'query'])
+    expect(REVISION_OPERATIONS).toContain(name);
+  for (const name of ['session.open', 'session.status', 'discover'])
+    expect(REVISION_OPERATIONS).not.toContain(name);
   expect(OPERATION_BINDINGS.constructor).toBeUndefined();
   expect(WORKSPACE_OPERATIONS).toEqual([
     'session.attach',

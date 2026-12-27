@@ -129,7 +129,8 @@ or MCP request changes them.
   `materialize-audit` with `attach` or `standalone`, `publish` with `standalone`, and
   `simulate`, `run-checks` or `extend-design-system` with `attach`. With `attach`, the owner also applies the
   grants of its own host.
-- `--owner standalone` needs `--session-input` with the configuration to load.
+- `--owner standalone` uses the host configuration, or the module that
+  `--session-input` names. See the [owner modes](agent-cli.md#owner-modes).
   Each call opens a session, answers and closes it, one call at a time. A
   revision from one call is unknown to the next, so use `--rev session`: it
   replaces the `rev` of every call.

@@ -6059,7 +6059,7 @@ export type ExtendResultOutput = {
 
 /** `session.open` (implemented, AG-02.1 #11). */
 export type SessionOpenInput = {
-  readonly config: string;
+  readonly config?: string;
   readonly mode: 'standalone';
 };
 export type SessionOpenOutput = {
