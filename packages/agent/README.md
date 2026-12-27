@@ -5,16 +5,19 @@ the machine description of each operation, a command line client and an MCP
 server. All of it is of the version of `@pandamstyle/compiler` that this package
 pins. Every page is packed, so nothing here sends you to another version.
 
-**Start with the [skill](skills/pandamstyle/SKILL.md).** It routes the task to
-one guide and to one workflow record. Do not read the other guides.
+**To build or change a component, read [agent-use](docs/agent-use.md).** That page is
+enough. For any other task, start with the [skill](skills/pandamstyle/SKILL.md). It
+routes the task to one guide and to one workflow record. Do not read the other
+guides.
 
 ## What is here
 
 | File | Content |
 | --- | --- |
-| [skills/pandamstyle/SKILL.md](skills/pandamstyle/SKILL.md) | The entry point |
-| [docs](docs/agent-use.md) | One guide for each intent. The skill names the right one |
-| [docs/reference](docs/reference/README.md) | The CLI, the authoring rules, the definition and the operations |
+| [skills/pandamstyle/SKILL.md](skills/pandamstyle/SKILL.md) | The entry point of the other tasks |
+| [docs/agent-use.md](docs/agent-use.md) | The one page to build or change a component |
+| `docs/agent-*.md` | One guide for each other intent. The skill names the right one |
+| [docs/reference](docs/reference/README.md) | The CLI, the format of the definition and the operations |
 | [reference/operations.json](reference/operations.json) | Each operation with its schemas, grants, effects and failures, and each workflow. About 1 MB: [select one record](docs/reference/agent-cli.md#selecting-a-record) |
 | [reference/alpha1-reference.json](reference/alpha1-reference.json) | The reference cells of a [quick estimate](docs/agent-benchmark.md#quick--estimate-mode) |
 

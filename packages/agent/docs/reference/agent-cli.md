@@ -13,12 +13,13 @@ no such folder, use `yarn pandamstyle-agent`.
 every implemented operation and every workflow of the installed version. It has
 more than a megabyte. Read one record of it.
 
-One workflow, with its sequence, grants, writes, success evidence and failures:
+One workflow, with its sequence, grants, writes, success evidence and failures. To
+build or change a component, select none: [agent-use](../agent-use.md) is enough.
 
 ```sh
 node -p 'JSON.stringify(JSON.parse(fs.readFileSync(
   "node_modules/@pandamstyle/agent/reference/operations.json",
-)).workflows.find(({ name }) => name === "composition"))'
+)).workflows.find(({ name }) => name === "repair"))'
 ```
 
 One operation, with its input and output schemas, grants, effects and failures:
@@ -34,7 +35,7 @@ A value such as `<from repair.simulate>` is a placeholder: replace it, with its
 angle brackets. An example whose fence says `fragment` is a part of a page, of a
 definition or of a host configuration, and does not compile alone. Every page
 example uses the definition of the
-[design-system reference](design-system.md#definition-shape).
+[definition format](definition-format.md#definition-shape).
 
 ## Options
 
@@ -117,6 +118,32 @@ holds its compiler session.
 - `none` is the only mode of `discover`, `audit.plan`, `install.plan`,
   `install.apply`, `session.attach` and `session.close`, which run in the
   command itself.
+
+## Read the vocabulary
+
+The definition, the module that the host configuration names, has the whole
+vocabulary with the token values and the styles of the recipes.
+
+- Up to about 7 kB, read it: it costs less than one `context`.
+- Above, ask. An answer of `context` stays near 7.5 kB, for a definition of 1.5 kB
+  as for one of 53 kB. With a name in hand, use `query` to find entries and
+  `describe` to get one whole: most answers have 2 to 5 kB.
+
+These commands need no server and write no file:
+
+```sh
+node_modules/.bin/pandamstyle-agent context --owner standalone \
+  --input '{"task":{"objective":{"intent":"compose","text":"button colors spacing"}},"budget":{"bytes":16384}}'
+node_modules/.bin/pandamstyle-agent query --owner standalone \
+  --input '{"text":"spacing","filter":{"kinds":["token"]}}'
+node_modules/.bin/pandamstyle-agent describe --owner standalone \
+  --input '{"entity":{"kind":"address","address":{"recipe":"button"}}}'
+```
+
+`context` compares the words of `text` and does not guess: use names of components
+and token categories. `summary.inputs.objective` counts the words that match
+nothing, and the `capability` record lists the categories. Its
+[other inputs](compiler-api.md#task-context) include the files of a task.
 
 ## Build without a host
 

@@ -9,5 +9,4 @@ spec:
   context:
     docs:
       - docs/agent-use.md
-      - docs/reference/design-system.md
-      - docs/reference/authoring.md
+      - docs/reference/definition-format.md

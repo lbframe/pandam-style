@@ -26,7 +26,8 @@ const cwd = fileURLToPath(new URL('../../', import.meta.url));
 const OTHERS = ['compiler', 'core', 'next', 'rsbuild', 'vite'];
 const SKILL = 'skills/pandamstyle/SKILL.md';
 const CLI = 'docs/reference/agent-cli.md';
-const DESIGN = 'docs/reference/design-system.md';
+const CARD = 'docs/agent-use.md';
+const DEFINITION = 'docs/reference/definition-format.md';
 
 let files;
 let readmes;
@@ -67,9 +68,9 @@ const WRONG = {
     refusal: /repair\.guess is not an implemented operation/,
   },
   'an option that does not exist': {
-    file: 'docs/agent-use.md',
-    from: 'pandamstyle-agent check --rev session',
-    to: 'pandamstyle-agent check --revision session',
+    file: CARD,
+    from: 'pandamstyle-agent check --owner standalone',
+    to: 'pandamstyle-agent check --holder standalone',
     refusal: /the CLI refuses this: schema-additional-properties/,
   },
   'a grant that the command does not take': {
@@ -133,7 +134,7 @@ const WRONG = {
     refusal: /migration\.plan refuses the input: fromVersion required/,
   },
   'an input of a command with a wrong value': {
-    file: 'docs/agent-use.md',
+    file: CLI,
     from: '"kinds":["token"]',
     to: '"kinds":["tokens"]',
     refusal: /query refuses the input: filter\.kinds\.0 enum/,
@@ -164,9 +165,9 @@ const WRONG = {
     refusal: /<PLAN_ID> is no placeholder/,
   },
   'a page that does not compile': {
-    file: 'docs/reference/authoring.md',
-    from: "gap: token('spacing.md'),\n    color",
-    to: "gap: token('spacing.huge'),\n    color",
+    file: CARD,
+    from: "gap: token('spacing.md')",
+    to: "gap: token('spacing.huge')",
     refusal: /the compiler answers PMS_UNKNOWN_TOKEN/,
   },
   'a page that gives another diagnostic than its mark': {
@@ -182,7 +183,7 @@ const WRONG = {
     refusal: /the compiler answers no error/,
   },
   'a definition that does not compile': {
-    file: DESIGN,
+    file: DEFINITION,
     from: 'opacity: { values: [0, 0.8, 1] }',
     to: "opacity: { values: ['some'] }",
     refusal: /the compiler answers PMS_INVALID_PROPERTY_DOMAIN/,
@@ -194,21 +195,21 @@ const WRONG = {
     refusal: /fragment:host\)/,
   },
   'a fragment without its mark': {
-    file: 'docs/agent-use.md',
-    from: '```js fragment:page',
+    file: DEFINITION,
+    from: '```js fragment:definition',
     to: '```js',
     refusal: /it is not complete and has no mark/,
   },
   'a complete example with the mark of a fragment': {
-    file: DESIGN,
+    file: DEFINITION,
     from: "```js\nimport { token } from '@pandamstyle/compiler/config';",
     to: "```js fragment:definition\nimport { token } from '@pandamstyle/compiler/config';",
     refusal: /the example definition is missing/,
   },
   'a complete page with the mark of a fragment': {
-    file: 'docs/reference/authoring.md',
-    from: '```js\nimport { create, token, props }',
-    to: '```js fragment:page\nimport { create, token, props }',
+    file: CARD,
+    from: '```jsx\nimport { create,',
+    to: '```jsx fragment:page\nimport { create,',
     refusal: /it is complete and has the mark of a fragment/,
   },
   'an example without a language': {
@@ -326,8 +327,7 @@ test('the copies are byte-stable, and --check refuses a changed, missing or addi
     syncAgentResources(directory, {
       check: true,
       read: async (file) =>
-        (await readSource(file)) +
-        (file === 'docs/agent-use.md' ? `\n[more](${link})\n` : ''),
+        (await readSource(file)) + (file === CARD ? `\n[more](${link})\n` : ''),
     });
   await assert.rejects(
     linked('ARCHITECTURE.md'),
@@ -337,13 +337,12 @@ test('the copies are byte-stable, and --check refuses a changed, missing or addi
 });
 
 /**
- * The most bytes of the pages that agents read together. Each later turn of a
- * session sends them again, so together they stay within 16,000.
+ * The most bytes of the page for a component and of the page for the author of a
+ * definition. Each later turn of a session sends a page again.
  */
 const BOUNDS = {
-  'docs/agent-use.md': 8000,
-  'docs/reference/authoring.md': 3000,
-  [DESIGN]: 5000,
+  [CARD]: 3000,
+  [DEFINITION]: 9000,
 };
 const sizeProblems = (pages) =>
   Object.entries(BOUNDS).flatMap(([file, bound]) => {
@@ -357,10 +356,10 @@ const sizeProblems = (pages) =>
         ];
   });
 
-test('the pages that agents read together stay short', () => {
+test('the pages that agents read most stay short', () => {
   assert.deepEqual(sizeProblems(files), []);
   const total = Object.values(BOUNDS).reduce((sum, bound) => sum + bound, 0);
-  assert(total <= 16000, `the bounds allow ${total} bytes together`);
+  assert(total <= 12000, `the bounds allow ${total} bytes together`);
   for (const [file, bound] of Object.entries(BOUNDS)) {
     // Two bytes each: the bound counts bytes, not characters.
     const long = new Map(files).set(file, 'é'.repeat(bound / 2 + 1));
@@ -370,14 +369,20 @@ test('the pages that agents read together stay short', () => {
   }
 });
 
-test('the entry point routes each intent to one guide and one workflow', () => {
+test('the entry point sends a component to its page alone, and each other intent to one guide and one workflow', () => {
   const skill = files.get(SKILL);
+  const [, build] = skill.split(/^## /m);
+  assert.match(build, /^Build or change a page or a component\n/);
+  assert.deepEqual(linksOf(build), [`../../${CARD}`]);
+  assert(linksOf(files.get('README.md')).includes(CARD));
   const rows = [
     ...skill.matchAll(/^\|[^|]+\| \[[^\]]+\]\(([^)]+)\) \| `([a-z]+)` \|$/gm),
   ].map(([, guide, workflow]) => [workflow, guide.replace('../../', '')]);
   assert.deepEqual(
     rows.sort(),
-    WORKFLOWS.map(({ name, guide }) => [name, RESOURCES[guide]]).sort(),
+    WORKFLOWS.filter(({ guide }) => guide !== CARD)
+      .map(({ name, guide }) => [name, RESOURCES[guide]])
+      .sort(),
   );
   assert(Buffer.byteLength(skill) < 4096, 'the entry point is short');
   assert(linksOf(files.get('README.md')).includes(SKILL));

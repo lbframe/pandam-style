@@ -2,7 +2,7 @@
 
 This page lists the public API shape relevant to agents. Install and authoring
 workflows are in [agent-install](../agent-install.md) and
-[authoring reference](authoring.md).
+[definition format](definition-format.md).
 
 ## Public package exports
 
