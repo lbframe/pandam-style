@@ -9,6 +9,62 @@
 
 const path = require('path');
 
+const RESTRICTED = [
+  {
+    selector:
+      'CallExpression[callee.object.name=/^(describe|it|test)$/][callee.property.name=/^(failing|only)$/]',
+    message:
+      '`only` hides the other tests, and a `failing` test is reported as passed.',
+  },
+  {
+    selector:
+      ':matches(Literal[value=/[a-z0-9]\\$[0-9]/i], TemplateElement[value.raw=/[a-z0-9]\\$[0-9]/i], Literal[regex.pattern=/[a-z0-9]\\\\\\$[0-9]/i])',
+    message:
+      'Rollup renumbers `name$1` when an unrelated module changes. Find the code by its behavior or by a stable text.',
+  },
+];
+
+const RESTRICTED_IN_SOURCES = [
+  {
+    selector: "CallExpression[callee.name='structuredClone']",
+    message:
+      'A structured clone drops the token() marks of a definition, which are symbols. Copy the fields that you need.',
+  },
+  {
+    selector:
+      "CallExpression[callee.object.property.name='cache'][callee.property.name=/^clear/]",
+    message:
+      'This cache of a library is shared with the other tools of the process. Clearing it corrupts their work.',
+  },
+  {
+    selector:
+      "CallExpression[callee.property.name='catch'] > :function > CallExpression.body[callee.property.name=/^(error|log|warn)$/]",
+    message:
+      'An agent cannot read a log line. Record the failure in the host failure of the session.',
+  },
+  {
+    selector:
+      'CatchClause > BlockStatement[body.length=1] > ExpressionStatement > CallExpression[callee.property.name=/^(error|log|warn)$/]',
+    message:
+      'An agent cannot read a log line. Record the failure in the host failure of the session.',
+  },
+  {
+    selector:
+      ':matches(Literal[raw=/[^\\u0000-\\u00ff]/], TemplateElement[value.raw=/[^\\u0000-\\u00ff]/])',
+    message:
+      'One character above U+00FF doubles the memory of the whole bundle. Write it as an escape.',
+  },
+];
+
+const RESTRICTED_IN_ENTRIES = [
+  {
+    selector:
+      'ThrowStatement > NewExpression[callee.name=/^(Range|Type)?Error$/]',
+    message:
+      'An agent needs a code to act on. Throw a PmsError with a diagnostic.',
+  },
+];
+
 module.exports = {
   settings: {
     react: {
@@ -97,10 +153,89 @@ module.exports = {
         'ft-flow/space-after-type-colon': 'off',
         'ft-flow/generic-spacing': 'off',
         'ft-flow/no-types-missing-file-annotation': 'off',
+        // TypeScript checks the names, and ESLint does not know the types.
+        'no-undef': 'off',
       },
+    },
+    // The guardrails: rules for the faults that this repository has had. Each
+    // one is in tools/eslint/rules, and tools/guardrails/ledger.jsonl names the
+    // faults. `benchmarks/agentic` is frozen, so they do not apply there.
+    {
+      // Flow and tools/pms/check-types.mjs check the names here, and ESLint
+      // does not know the type parameters of Flow.
+      files: ['packages/compiler/src/**'],
+      rules: { 'no-undef': 'off' },
+    },
+    {
+      // Set by a script that this checker runs in the page.
+      files: ['tests/core-evolution/check-references.mjs'],
+      globals: { __ce: 'readonly' },
+    },
+    {
+      files: ['packages/**', 'tools/**', 'tests/**'],
+      rules: {
+        'no-irregular-whitespace': [2, { skipStrings: false }],
+        'no-restricted-syntax': [2, ...RESTRICTED],
+        'pms-interval-released': 2,
+        'pms-main-guard': 2,
+        'pms-no-parent-prefix': 2,
+        'pms-open-then-try': 2,
+        'pms-ready-last': 2,
+      },
+    },
+    {
+      files: ['benchmarks/agentic/{src,runner/src}/**'],
+      rules: { 'pms-interval-released': 2 },
+    },
+    {
+      files: ['packages/*/src/**', 'packages/*/bin/**'],
+      rules: {
+        'no-restricted-syntax': [2, ...RESTRICTED, ...RESTRICTED_IN_SOURCES],
+      },
+    },
+    {
+      // What an agent calls directly: each refusal needs a code.
+      files: [
+        'packages/compiler/src/api/**',
+        'packages/{rsbuild,vite}/src/**',
+        'packages/next/src/{cli,coordinator,index,supervisor}.js',
+      ],
+      rules: {
+        'no-restricted-syntax': [
+          2,
+          ...RESTRICTED,
+          ...RESTRICTED_IN_SOURCES,
+          ...RESTRICTED_IN_ENTRIES,
+        ],
+      },
+    },
+    {
+      files: [
+        '**/__tests__/**',
+        '**/*.test.mjs',
+        'packages/*/test/**',
+        'tests/**',
+      ],
+      excludedFiles: ['benchmarks/**'],
+      rules: {
+        'pms-no-elapsed-assertion': 2,
+        'pms-rejection-matcher': 2,
+      },
+    },
+    {
+      files: ['packages/{next,rsbuild,vite}/test/**'],
+      rules: { 'pms-no-async-write': 2 },
     },
   ],
   globals: {
+    AggregateError: 'readonly',
+    Atomics: 'readonly',
+    BigInt: 'readonly',
+    CSSLayerBlockRule: 'readonly',
+    FinalizationRegistry: 'readonly',
+    SharedArrayBuffer: 'readonly',
+    WeakRef: 'readonly',
+    globalThis: 'readonly',
     $Call: 'readonly',
     $Diff: 'readonly',
     $ElementType: 'readonly',
@@ -116,6 +251,8 @@ module.exports = {
     $ReactOnlyArray: 'readonly',
     $ReadOnlyMap: 'readonly',
     $ReadOnlySet: 'readonly',
+    $ReadOnly: 'readonly',
+    $ReadOnlyArray: 'readonly',
     $Rest: 'readonly',
     $TupleMap: 'readonly',
     $Values: 'readonly',
@@ -193,7 +330,7 @@ module.exports = {
     'no-sparse-arrays': 2,
     'no-this-before-super': 2,
     'no-throw-literal': 2,
-    'no-undef': 0,
+    'no-undef': [2, { typeof: true }],
     'no-undef-init': 2,
     'no-unexpected-multiline': 2,
     'no-unmodified-loop-condition': 2,

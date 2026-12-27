@@ -122,5 +122,6 @@ const print = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
     name: bridge.name ?? null,
     pid: process.pid,
   });
+  // eslint-disable-next-line pms-interval-released -- the test ends this owner with a signal
   setInterval(() => {}, 1 << 30);
 })();
