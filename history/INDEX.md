@@ -1,0 +1,423 @@
+# Issues
+
+- #4 open [Epic] Agentic optimizations — complete LLM-only workflows
+- #5 closed [AG-00.1] Define the agent evaluation corpus and independent task oracles
+- #6 closed [AG-00.2] Implement the reproducible multi-model evaluation runner and telemetry
+- #7 closed [AG-00.3] Run the untouched baseline and freeze qualification thresholds
+- #8 closed [AG-01.1] Define the canonical agent operation registry and machine protocol
+- #9 closed [AG-01.2] Separate audit read, pure computation and authorized materialization
+- #10 closed [AG-13.1] Inventory every distributed surface against an identified agent need
+- #11 closed [AG-02.1] Implement authenticated access to the existing compiler owner
+- #12 closed [AG-03.1] Preserve validated semantic vocabulary metadata in the canonical registry
+- #13 closed [AG-03.2] Generate semantic projections with independent discovery and compilation hashes
+- #14 closed [AG-02.2] Attach the Vite and Rsbuild plugin owners to agent operations
+- #15 closed [AG-02.3] Expose the direct Next webpack owner through the common bridge
+- #16 closed [AG-02.4] Extend the Next Turbopack supervisor with authenticated agent operations
+- #17 closed [AG-02.5] Ship the compiler agent SDK and machine-only CLI package
+- #18 closed [AG-02.6] Implement the MCP adapter from the canonical operation registry
+- #19 closed [AG-04.1] Implement deterministic, explainable vocabulary and usage discovery
+- #20 open [AG-05.1] Build task-scoped context with enforceable payload budgets
+- #21 closed [AG-05.2] Add revision-bound context caches, deltas and stale-context rejection
+- #22 closed [AG-06.1] Make every public diagnostic actionable and track causes conservatively
+- #23 closed [AG-07.1] Implement isolated candidates from immutable compiler-owned inputs
+- #24 closed [AG-07.2] Generate bounded AST repair proposals and verify them as isolated candidates
+- #25 closed [AG-07.3] Apply source proposals with conflict checks, journaling and verified publication
+- #26 closed [AG-08.1] Implement capability-separated design-system extension requests and publication
+- #27 closed [AG-09.1] Expose usage provenance, change impact and emitted-CSS capability facts
+- #28 closed [AG-09.2] Collect revision-bound application evidence through authorized project checks
+- #29 closed [AG-10.1] Qualify long sessions, bounded state, reconnect and crash recovery
+- #30 closed [AG-11.1] Implement operational installation, audit, migration and measurement workflows
+- #31 closed [AG-11.2] Publish on-demand agent skills and generated operation/workflow references
+- #32 closed [AG-13.2] Remove exclusively human-facing code, exports, options and documentation
+- #33 closed [AG-13.3] Close the removal gate against final distributed package contents
+- #34 open [AG-12.1] Integrate deterministic agent conformance and the complete evidence matrix
+- #35 open [AG-12.2] Run frozen multi-model qualification and search/context/repair ablations
+- #36 open [AG-12.3] Qualify release tarballs, all host modes and existing consumers
+- #37 open [AG-12.4] Publish the reviewed release, changelog, migration and qualification evidence
+- #39 open [Epic] Core evolution — broad finite styling capabilities and qualified project coverage
+- #40 closed [CE-00.1] Freeze the capability inventory, property dispositions and project profiles
+- #41 closed [CE-00.2] Build the project proof corpus and recover the declaration classifier
+- #42 closed [CE-00.3] Preserve Alpha 1 baselines and freeze performance and output budgets
+- #43 closed [CE-00.4] Diagnose and repair inherited CI failures without weakening their oracles
+- #44 closed [CE-01.1] Define deterministic browser targets and feature-level capability outcomes
+- #45 closed [CE-01.2] Select and qualify the compiler-owned CSS transformation stage
+- #46 closed [CE-02.1] Implement the canonical property descriptor and finite project-domain schema
+- #47 open [CE-02.2] Enforce CSS grammar, finite numeric domains and safe value serialization
+- #48 open [CE-02.3] Normalize approved composites and canonical property conflict families
+- #49 open [CE-03.1] Bind typed size, opacity, stacking and other scalar token categories
+- #50 open [CE-03.2] Implement approved composite values and typed resource dependency graphs
+- #51 open [CE-04.1] Complete dimensions, positioning, logical spacing and flexbox domains
+- #52 open [CE-04.2] Add finite grid track, area, flow and placement resources
+- #53 open [CE-05.4] Add media geometry, clipping and complete SVG paint domains
+- #54 open [CE-07.1] Implement canonical recursive conditions and close raw-selector authority gaps
+- #55 open [CE-03.3] Implement conditional semantic tokens and preserve nested theme semantics
+- #56 open [CE-04.3] Complete scrolling, overflow, tables and multi-column layout
+- #57 open [CE-06.1] Complete text flow, alignment, wrapping, ellipsis and clamp behavior
+- #58 open [CE-07.2] Qualify pseudo, attribute and contextual relationship selectors
+- #59 open [CE-05.1] Complete side borders, outlines and accessible focus treatments
+- #60 open [CE-05.2] Support approved layered backgrounds, masks, shadows and visual effects
+- #61 open [CE-05.3] Complete finite interaction and form-control properties
+- #62 open [CE-07.3] Qualify ordered fallbacks, reset semantics and complete cascade resolution
+- #63 open [CE-08.1] Implement named keyframe resources and reject dangling animation names
+- #64 open [CE-08.2] Complete transforms, animation longhands and reduced-motion behavior
+- #65 open [CE-09.1] Implement owned global rules, reset policy and scoped non-atomic resources
+- #66 open [CE-06.2] Support advanced typography, content resources and writing systems
+- #67 open [CE-09.2] Resolve static fonts, images, URLs and explicit external variable resources
+- #68 open [CE-10.1] Extend recipes and slots with finite responsive selections and compound semantics
+- #69 open [CE-10.2] Complete finite layout patterns and approved declaration bundles
+- #70 open [CE-10.3] Define shareable design-system package composition under one authority
+- #71 open [CE-11.1] Qualify typed custom properties and modern color and interpolation features
+- #72 open [CE-11.2] Add named anchors and finite position-try fallback resources
+- #73 open [CE-11.3] Add view-transition, timeline, starting-style and modern scope resources
+- #74 open [CE-12.1] Generate canonical property, resource, target and diagnostic projections
+- #75 open [CE-12.2] Prove resource-aware identities and full versus incremental output equivalence
+- #76 open [CE-12.3] Qualify selective resource emission and frozen resource/performance budgets
+- #77 open [CE-15.1] Prepare migration contracts and exact versioned release-candidate archives
+- #78 open [CE-13.1] Requalify existing host modes, SSR, hydration and CSS asset delivery
+- #79 open [CE-13.2] Qualify Vitest 4.1.11 with Vite 8.3.1 and component test workflows
+- #80 open [CE-13.3] Implement and qualify accepted source-format and frontend adapter coverage
+- #81 open [CE-13.4] Close browser, embedded-engine and restrictive-CSP qualification gates
+- #82 open [CE-14.1] Migrate the pinned project corpus and prove declaration expressibility
+- #83 open [CE-14.2] Verify migrated layout, visual, state and accessibility fidelity
+- #84 open [CE-14.3] Run independent agent migrations and close corpus performance evidence
+- #85 open [CE-15.2] Accept the complete capability proof matrix and independent final release review
+- #86 open [CE-15.3] Publish the qualified release, changelog, migration and verified archive evidence
+- #93 closed [CE follow-up] Validate committed baseline records with mutation tests
+- #94 closed [CE follow-up] Run qualification harnesses against the archived Chromium engine
+- #95 closed [CE follow-up] Pin and record the CI browser identity in qualification evidence
+- #96 closed [CE follow-up] Retain evidence/native as a CI artifact and tidy the CE-00.4 record
+- #98 closed [AG-00.1 follow-up] Oracle false rejects for canonical links and fetchPriority images; protocol guard wording
+- #100 closed [CE follow-up] Strengthen the weak c10000 peak-RSS budgets
+- #101 closed [CE follow-up] Correct the fuzzer's no-op mutation description in gate-regression
+- #102 open [AG-00.2 follow-up] Visual-fidelity oracle for the agentic corpus
+- #104 closed [CE follow-up] Describe the rebuilt npm-cache inventory as environment-dependent
+- #108 open [AG-00.2 follow-up] Runner hardening before smoke and before installation tasks
+- #120 open [AG-00.3 follow-up] Runner and gate-method follow-ups from #7
+- #130 closed [CE follow-up] Recover session peak-RSS headroom before CE-02 (c1000/c10000)
+- #133 open [AG-01.1 follow-up] Session API, protocol doc and definition follow-ups from #8
+- #134 open [CE follow-up] Bound author identifier lengths (tokens, categories, recipes, conditions) in definition validation
+- #142 open [AG-03.1 / AG-01.2 follow-up] Private names in existing diagnostics, ingress copies, audit-path TOCTOU class
+- #143 closed [CE follow-up] next-qualification reads computed styles before the page's elements exist (flaky under load)
+- #147 open [CE follow-up] Output lease: symlinked outDir created after start allows two writers; lease name visible to other local users
+- #149 open [CE follow-up] Host qualification flakes under load
+- #150 closed [CE follow-up] Own a private Babel traverse instance so the compiler can bound its NodePath cache
+- #151 open [AG CI follow-up] Docker daemon-wide races left after #145 (runner-digest-covered) and channel-audit timing
+- #152 closed [CE follow-up] Strip comments from published compiler bundles to cut V8 source memory
+- #161 closed Session change detection misses three definition edits (stale artifacts)
+- #166 open AG-07.1 residual: same-version dependency replacement before the candidate manifest is declared
+- #170 open AG-02.1 residual: failed close of a replaced standalone owner keeps its output lease
+- #171 open AG-03.1 follow-up: metadata validation copies shared children once per path (exponential time)
+- #172 open AG-02.1 follow-up: attached workspace reports session.open/attach as unsupported in protocol.operations
+- #174 closed Flaky CI: agent-dirty-input-test asserts a 5 ms wall-clock bound on session_scan_ms
+- #178 open CI: route every browser launch through one helper so the sandbox guard sees indirect launches
+- #179 open Clarify owner bridge directory permissions after a late startup refusal
+- #181 open perf gate: an A/B sample needs a valid counter for each per-call or CPU field (follow-up #167 B1a)
+- #182 open CI · Vérifier la borne de jalon dans agent-result
+- #183 open CI · Rendre déterministes les contrôles d’I/O non bloquantes dans agent-audit
+- #184 open AG-02.1 · Synchroniser la disponibilité du bridge dans la fixture SDK/CLI
+- #185 closed CI · Vérifier les échéances de page-readiness sans horloge murale
+- #186 open Donor-closure: vérifier le site d’un import calculé autorisé
+- #192 open [Next webpack] Mesurer la fréquence du retrait de l’owner dev devancé par SIGKILL
+- #208 open Bridge propriétaire : préciser le motif d’un second démarrage sous le même nom
+- #209 open Documenter les erreurs synchrones de withdraw()
+- #210 open Exécuter les contrôles ESM et TypeScript du tarball sur macOS
+- #214 open Clarify compiler manifest discovery for ambiguous installations
+- #215 open Pin discovery semantics for an empty compiler version
+- #216 open Bound SDK transport rejection diagnostics for long paths
+- #218 open Ensure Turbopack cleanup on unexpected owner startup results
+- #219 open Assert Turbopack bridge closure precedes project closure
+- #220 open Order Turbopack terminal events for a late unadvertised handle
+- #221 open Prove Turbopack does not advertise an owner after a pre-start stop
+- #239 open Classify unstructured atomic-engine CSS lowering exceptions
+- #240 open Stabilize Node 22 Turbopack semantic-dev qualification T36 and T37
+- #247 open Qualifier les projections AG-03.2 avec le gate CE-00.3
+- #248 open Étendre la qualification du propriétaire Rsbuild et de ses watchers
+- #252 open AG-07.1 · Prouver les refus et les bornes du rejeu compilateur
+- #253 open AG-06.1 · Préciser les limites des diagnostics et de la fraîcheur d’audit
+- #257 open Turbopack qualification: in-flight A/B load calls at owner close fail the run spuriously
+- #258 closed AG-09.2 · Projeter les rapports de contrôle destinés à l’agent
+- #259 closed AG-09.2 · Qualifier les limites du collecteur hôte
+- #260 open AG-09.1 · Préciser le contrat de lecture de l’impact transitif
+- #312 closed [AG-02.5] Clarify how to follow owner-present after a direct session.open
+- #316 open AG-07.2 · Follow-ups from the review of AST repair edits (#201)
+- #317 open AG-02.3 · Follow-ups from the review of webpack build signals (#272)
+- #318 open AG-07.1 · Follow-ups from the review of isolated candidate checks (#213)
+- #319 open AG-05.1 · Follow-ups from the review of design-system imports in context (#281)
+- #320 closed AG-09.2 · Follow-ups from the review of application check evidence (#224)
+- #321 closed Incremental CSS loses a style change when its revision is validated but never published
+- #322 open AG-02.4 · Follow-ups from the review of T09 after a late delivery (#286)
+- #323 open AG-05.2 · Follow-ups from the review of private context retention (#203)
+- #329 open Follow-ups from the review of the parallel CI verification (#325)
+- #330 open Follow-ups from the review of the Next dev stop qualification (#280)
+- #331 open Isolated candidates: follow-ups from the review of #326 (private token digests, limits, test hygiene)
+- #332 open Project session: four differences with a cold build found by random edit sequences (roots, coverage, overlays)
+- #334 open Source journal: settle before repair.apply uses it (follow-ups of #235 and #217)
+- #335 open Idle webpack dev stops: follow-ups from the review of #283
+- #336 closed T3.6 counts the publication in its one-second close bound and fails on a slow runner
+- #337 closed Turbopack dev can keep a transport error after the damaged member is restored (T32)
+- #338 open Session resolution keys: remaining cases where a change does not reach every importer (follow-ups of #328 and #327)
+- #343 closed CI: the Node 26 lane never starts (libatomic.so.1 is missing) and stays green
+- #344 closed [CI] T4.12 compares descriptors with a baseline that may not be at rest
+- #349 closed [AG-07.2] Close the review follow-ups of the private repair simulation before a public operation
+- #350 closed [AG-13.3] Close the review follow-ups of the packed Vite surface check
+- #353 open [AG-08.1, AG-10.1, AG-11.1] Close the review follow-ups of the audit plan, extension requests and kept ticket
+- #357 open Follow-ups of the proof matrix (#352)
+- #358 closed Follow-ups of the verified repairs (#354)
+- #359 open Follow-ups of the Node 26 lane and the T4.12 baseline (#355)
+- #360 open AG-09.1: follow-ups of the shared-definition impact review
+- #361 open AG-11.1: follow-ups of the operational workflows review
+- #364 open AG-07.3: follow-ups of the connected repair review
+- #366 open AG-09.2 · Test gaps left by the review of the check collector (#363)
+- #369 open AG-02.3: follow-ups after closing #15 (Next webpack owner)
+- #370 open AG-02.4: follow-ups after closing #16 (Next Turbopack agent operations)
+- #372 open AG-07.2: follow-ups of the public repair operations (#368)
+- #373 open AG-02.6: follow-ups of the MCP server (#371)
+- #378 open Follow-ups of #374: context violations and deltas
+- #379 open Follow-ups of #376: repair.apply in development servers
+- #383 closed Next webpack owner: the quiet audit write test sometimes times out before the write
+- #385 open [AG-06.1 follow-up] Diagnostic contracts: an axis named role, and three mutations no test sees
+- #386 open [AG-09.2 follow-up] Declared checks: one signal to the CLI, linked inputs, and two mutations no test sees
+- #387 open [AG-08.1 follow-up] Vite does not serve a save that follows another write by a few milliseconds, and an untested grant check
+- #391 open [AG-09.2 follow-up] Declared checks: the lone-signal test timed out once in CI
+- #392 open [AG-11.1 follow-up] Migration, discovery and measurement: four unclear answers and three untested guards
+- #393 open [AG-07.2 follow-up] Repair classes: three mutations that no test rejects
+- #394 open [AG-10.1 follow-up] Long sessions: one untested cancel, two bounds missing from the note, one short leak
+- #396 open [AG-11.2 follow-up] Packed agent guides: ten unclear or incomplete texts
+- #399 open Coded errors: minor findings of the review of #397
+- #400 open [AG-07.1 follow-up] Candidates: four mutations of the loader proof and the filesystem seal survive
+- #401 closed [AG-13.2 follow-up] Removal of human-facing surfaces: findings of the review of #398
+- #404 closed [AG-13.2 follow-up] Vite: the rename test races with the first scan of the watcher
+- #405 open [AG-13.2 follow-up] Publish without a host: findings of the review of #402
+- #408 open [AG-13.2 follow-up] check and publish on macOS for a project without a host
+- #409 open [AG-13.2 follow-up] check and publish on Windows for a project without a host
+- #410 open [AG-13.2 follow-up] Host refusals: findings of the review of #406
+- #411 open [AG-02.2 follow-up] Vite: a file moved before the first scan of the watcher stays unknown
+- #412 closed [AG-13.2 follow-up] Next: a host-failure test reads the status before the watcher reports the save
+- #414 open [AG-02.3 follow-up] Next webpack: a late file event can stop publications until the next change
+- #416 closed [Tests] Rsbuild extend.apply test reads a revision that the host replaces before the check
+- #418 open [AG-13.3 follow-up] Removal gate: four limits found by its review
+- #419 open [AG-12.1 follow-up] Declare for each operation the refusals that it can raise, and test each one
+- #422 open [AG-12.1 follow-up] Proof matrix: limits found by its review
+- #425 open The browser data that the compiler pins is replaced by the application's when both are installed
+- #426 open Agent operations: two refusals tell the agent the wrong thing, and the heap limit of a candidate can be off
+- #427 open Next: a known file changed while the development server starts stays old until it is requested
+- #428 open Vite: a definition saved with a missing import is never taken again, and the server no longer closes
+
+# Pull requests
+
+- #38 merged docs: establish AgentDoc and agent-only product contracts (415e05539f)
+- #87 merged docs: plan core evolution and record its independent acceptance (9560e47102)
+- #88 merged feat(benchmarks): AG-00.1 agent evaluation corpus and independent oracles (33c10d0ded)
+- #89 merged CE-00.1: freeze the capability inventory, property dispositions and project profiles (943adf7fb3)
+- #90 merged CE-00.2: build the project proof corpus and recover the declaration classifier (20ce741b8c)
+- #91 merged CE-00.4: diagnose and repair inherited CI failures without weakening their oracles (ac2aa0f082)
+- #92 merged docs: adopt the agent delivery and review protocol (871b7298ca)
+- #99 merged CE-00.3: preserve Alpha 1 baselines and freeze performance and output budgets (e2a864be82)
+- #103 merged CE-00.3: bind the npm cache non-vacuously and guard every tree digest (62a5fb9d87)
+- #105 merged AG-00.2: reproducible multi-model evaluation runner and telemetry (b4c86616f8)
+- #106 merged [CE-01.1] Deterministic browser targets and feature-level capability outcomes (f4e0a1019b)
+- #107 merged ci: cancel superseded pull request runs (4485bcf86c)
+- #109 merged AG-00.2: stable self-test host binding (fixes main CI) (aebb19aa25)
+- #110 merged AG-00.2: smoke preparation fixes (fixture install, Codex evidence call, Codex helpers) (ffd2590e6f)
+- #111 merged AG-00.2: smoke fixes (credential fallback, usage cross-check) (5e6521d07b)
+- #112 merged AG-00.2: smoke run findings (f26b621175)
+- #113 merged AG-00.1 follow-ups before the AG-00.3 freeze (f4845dd1ab)
+- #114 merged AG-00.3: Alpha 1 baseline and frozen qualification gates (fc1c9b7cd8)
+- #115 merged ci: run every job on the dedicated self-hosted sk runner (7ebbcc0df2)
+- #116 merged CE follow-ups: CI browser identity, evidence artifact, rebuilt npm-cache wording (03f1bfda12)
+- #117 merged [CE-01.2] Compiler-owned CSS transformation stage: one proven prefix alias, declaration-equivalent hosts (30d8c588c6)
+- #118 merged ci: target the sk runners by their own label only (636ed6a598)
+- #119 merged AG-00.3: gates derive and check tool (bee5a794a3)
+- #121 merged CE-00.3: budgets v2 (timing floor 1.25) on a new measured baseline (7cb9fe9b05)
+- #122 merged CE-00.3: budgets v3 (minimum statistic for c10000 peak RSS) on a new baseline (8151375fd6)
+- #123 merged CE-02.1 design note: canonical property descriptor (e9705f29a8)
+- #125 merged tools: bind qualification evidence to the archived alpha1 engine (#94, partial) (d12824397a)
+- #126 merged CE-02.1 PR A: canonical property descriptors as the only property authority (80f275e95c)
+- #127 merged CE follow-up #101: assert verdict- and budget-invariance in the gate fuzzer (2f577e6977)
+- #128 merged CE-02.2 design note: grammar, numeric domains, safe values (f1040b37ba)
+- #129 merged CE follow-up #93: validate committed baseline records with mutation tests, in CI (7d879d87e3)
+- #131 merged AG-01.1: design note — operation registry and machine protocol (cbfd48bbe8)
+- #132 merged CE-02.1 PR B: project property domains (propertyDomains) (b1b2ab49e2)
+- #135 merged AG-01.1: operation registry and machine protocol (8cfc0b03fb)
+- #136 merged perf(ce-130): recover session peak-RSS headroom (byte-identical outputs) (38d3d0184b)
+- #137 merged AG-03.1: design note — semantic vocabulary metadata (cecd4a61c2)
+- #138 merged docs(ce-02.1): meta presence semantics, storage in AG-03.1 registry.semantics (43d04e4c56)
+- #139 merged AG-13.1: distributed surface inventory (a723bcd922)
+- #140 merged AG-01.2: design note — audit read, compute and materialize (34e34480b1)
+- #141 open CE-02.2 PR A: grammar subset and finite numeric domains (-)
+- #144 merged AG-01.2: audit read, compute and materialize (8e0145edf9)
+- #145 merged AG CI: make docker-test images unique per run (405e939344)
+- #146 merged AG-02.1: design note — authenticated owner bridge (0b86eb05af)
+- #148 merged fix(qualification): wait for qualified documents and elements before style reads (#143) (16ef142ad8)
+- #153 merged AG-03.1: semantic vocabulary metadata (883667946c)
+- #154 open CE-02.2 PR B: value safety (S1/S2) and custom-property ownership (-)
+- #155 merged AG-02.1: authenticated owner bridge (attach) (789a43c707)
+- #156 closed perf(ce-150): run the compiler's Babel on a private instance and bound its path cache (-)
+- #157 merged CE-00.3: budgets v4 (memory floor 1.15 on three session RSS cells) on a new baseline (05c3a33145)
+- #159 merged CI: run on LB FRAME runners (Ikoula ci-heavy, Contabo lbframe-ci) (47177be1c9)
+- #160 merged AG-03.2: design note for semantic projections (cf39a520b7)
+- #162 merged AG-07.1: design note for isolated candidates (1f69a7cc84)
+- #163 merged AG-04.1: design note for discovery (c833e5183a)
+- #164 merged AG-02.1 PR 2: standalone session.open and discover (3c953590dd)
+- #165 merged ci: make pandamstyle green (package + next qualification) (df576bdb8c)
+- #167 merged ci: CE-00.3 perf gate on ci-heavy (workflow_dispatch) (986c52de59)
+- #168 merged AG-06.1: design note for actionable diagnostics (2710ba526b)
+- #169 merged AG-02.2: design note for Vite and Rsbuild plugin owners (60d6d9baa5)
+- #173 merged AG-05.1: design note for task-scoped context (e02ade9295)
+- #175 merged AG-02.3: design note for the Next webpack owner (ab3bdf0307)
+- #176 merged AG-02.5: design note for the agent SDK and CLI (61639d89fb)
+- #177 merged AG-02.4: design note for the Next Turbopack supervisor (bdecd3d4a1)
+- #180 merged test(compiler): prove the avoided scan by work done, not by a 5 ms bound (#174) (c955d5f2c0)
+- #187 merged docs(ag-07.2): design note for bounded AST repair proposals (0d037c3d89)
+- #188 merged AG-02.5: prepare the compiler agent client SDK (4e44726c79)
+- #189 merged AG-02.2 PR A — publier l’entrée agent et fiabiliser le cycle du bridge (fa2dbc4433)
+- #190 merged AG-02.4 — connecter les agents au superviseur Next Turbopack (b26b14e254)
+- #191 merged AG-02.3: attach direct Next webpack to the common owner bridge (c865eaa6fa)
+- #193 merged AG-02.2 PR 1 — rattacher les propriétaires Vite au bridge agent (6aa181e3b2)
+- #194 merged AG-02.2 — rattacher les agents à la session hôte Rsbuild (60b7947526)
+- #195 merged AG-02.5: publish the agent SDK client and machine CLI (2ea19a4970)
+- #196 merged AG-03.2: project semantic metadata and skip redundant CSS compilation (df8ddd9d8e)
+- #197 merged AG-06.1 · Add actionable page diagnostics and conservative anchors (7e73ee4cef)
+- #198 merged AG-04.1 — Discover vocabulary with revision-bound query (8d45b2be6f)
+- #199 merged AG-07.1 | Capture isolated candidate inputs and read evidence (6dc309aec4)
+- #200 merged AG-05.1: add revision-bound task context (37981ed587)
+- #201 merged AG-07.2 | Prepare bounded AST repair edits (0580a7ea64)
+- #202 merged AG-02.6: derive MCP tool discovery from the operation registry (3419fc733c)
+- #203 merged AG-05.2: add private revision-bound context retention primitives (785d4e5cd7)
+- #204 merged AG-04.1 — Observe revision-bound vocabulary usage (29912a0c63)
+- #205 merged AG-07.1 | Qualify sealed compiler graph replay (81c80c1b38)
+- #206 merged AG-06.1: protect consumer diagnostics and compare validated revisions (1d931a604e)
+- #207 merged Qualify captured target data in sealed candidate checks (70aa78a2bc)
+- #211 merged AG-05.1: include observed vocabulary in task context (929894e5c0)
+- #212 merged AG-06.1: build definition diagnostics from safe registry references (6f4da6e780)
+- #213 merged Run isolated candidate checks through the Project Service owner (4226070018)
+- #217 closed AG-07.3 | Journaliser les transactions de réparation des sources (-)
+- #222 closed Read candidate artifacts in bounded chunks (-)
+- #223 merged Qualify the Turbopack agent owner in Next (f4a7eddb1a)
+- #224 merged [AG-09.2] Add internal revision-bound application check evidence (9b9194d286)
+- #225 closed AG-09.1: expose revision-bound direct usage provenance (-)
+- #226 closed AG-08.1 | Valider les demandes et les propositions d’extension (-)
+- #227 closed AG-11.2: Generate and verify packaged operation references (-)
+- #228 closed AG-10.1 | Qualifier la reprise du journal et des sessions (-)
+- #229 closed AG-09.1: trace transitive shared-definition impact (-)
+- #230 closed AG-11.1 | Planifier l’audit de couverture sans charger la configuration (-)
+- #231 closed AG-13.2: Remove the PandamStyle Vite diagnostic overlay (-)
+- #232 closed AG-07.2 | Simuler les réparations AST via le Project Service (-)
+- #233 closed [AG-09.2] Collect revision-bound application checks through a host executor (-)
+- #234 closed AG-09.1: expose revision-bound emitted CSS capabilities (-)
+- #235 merged AG-07.3 | Exclure les écrivains de l’hôte pendant les écritures journalisées (c9f2c8aba4)
+- #236 closed AG-11.2 | Vérifier la découverte et les schémas après installation (-)
+- #237 merged AG-06.1: Project safe recipe CSS lowering diagnostics (85bfe0be4c)
+- #238 closed AG-07.2 | Préparer les réparations AST depuis les diagnostics de page (-)
+- #241 closed AG-07.2 | Vérifier les causes après simulation de réparation (-)
+- #242 closed AG-13.3: Qualify the packed Vite surface slice (-)
+- #243 closed AG-12.1: Gate packed Vite conformance evidence in CI (-)
+- #244 closed AG-11.1 | Exécuter les étapes autorisées de l’audit de couverture (-)
+- #245 closed AG-07.2 | Suivre les tentatives et retenir les réparations vérifiées (-)
+- #246 closed AG-07.3 | Vérifier le candidat avant les écritures journalisées (-)
+- #249 closed AG-12.1 | Lier la matrice de preuves à la révision testée (-)
+- #250 closed AG-11.1 | Appliquer une installation Vite dans un périmètre autorisé (-)
+- #251 closed AG-12.3: Qualify local candidate archive coherence (-)
+- #254 closed AG-07.3 | Raccorder la réparation vérifiée à l’écriture journalisée (-)
+- #255 closed Prove candidate worker cleanup and read-set refusals (R2) (-)
+- #256 closed AG-11.1 | Préparer les lots de migration bornée (-)
+- #261 merged test(hosts): verify Next discovery identity and isolate Rsbuild watch startup (2546540eed)
+- #264 merged AG-02.5 · Document revision checks and the remaining publication path (6be069cbdb)
+- #265 closed Prove isolated candidate payload determinism (§5.4) (-)
+- #266 merged AG-02.2 · Verify Vite and Rsbuild production publication (fd767d692c)
+- #267 merged AG-02.3 · Inventorier les trois surfaces du bridge Next webpack (635729f82e)
+- #268 merged AG-02.3 · Qualifier la fermeture et les interruptions du build webpack (821beb37b8)
+- #269 merged AG-02.2 T3.2 · Verify discovery with custom Vite and Rsbuild output (99968ae7ec)
+- #270 merged AG-02.3 · Qualifier la découverte après publication ou rejet webpack (e62b63aa4d)
+- #271 closed Bind candidate receipts to the declared compiler and base identities (-)
+- #272 merged AG-02.3 · Qualifier les signaux d’arrêt du build webpack (8eb963a2c1)
+- #273 merged Stabiliser la récupération des routes de qualification Next (71c9587bd0)
+- #274 merged AG-02.2 T3.3 · Verify Vite and Rsbuild dev owner shutdown (8dfb392a66)
+- #275 closed Keep worker revision counters out of portable candidate diagnostics (-)
+- #276 merged Verify the source of each Turbopack agent qualification row (9c8878d9c8)
+- #277 merged AG-02.5 · Document the eight agent envelope codes (387ef760ee)
+- #278 merged AG-02.2 T6.2/T6.3 · Verify external Vite dev watch roots (5fab0eaebe)
+- #279 merged AG-02.5 · Qualifier les sorties du CLI empaqueté (ceade1a595)
+- #280 merged AG-02.3 · Qualifier les arrêts déterministes de Next dev webpack (437f6522ff)
+- #281 merged AG-05.1: expose resolved design-system imports in task context (0fc463cd5e)
+- #282 merged AG-02.5 · Borner stdin et le stage du CLI empaqueté (c36a1645a8)
+- #283 merged AG-02.3 · Mesurer les arrêts webpack dev à vide au minuteur par défaut (98856d917a)
+- #284 merged AG-02.5 · Vérifier chaque commande du registre paginé sur le CLI empaqueté (ed2f5a37d7)
+- #285 merged AG-02.2 T6.2/T6.3 · Qualifier dev.watchFiles relatif au CWD dans Rsbuild (8cbfd083d5)
+- #286 merged AG-02.4 · Qualifier T09 après une livraison tardive (d237f08a33)
+- #287 merged CI · Check page readiness at exact navigation deadlines (ea3c198607)
+- #288 merged AG-02.2 T6.1 · Vérifier les traces des watchers Vite et Rsbuild dev (1c56a18f34)
+- #289 merged AG-02.2 T6.1 · Vérifier les watchers dev pendant la matérialisation de l’audit (94b8285707)
+- #290 merged AG-06.1 N4 · Protéger la consultation des rapports d’audit (ced7897081)
+- #291 merged AG-02.5 · Qualifier les sorties standalone du CLI empaqueté (51a5313f09)
+- #292 merged AG-06.1 · Rendre actionnables trois diagnostics de check (ae5b298c51)
+- #293 merged AG-02.2 AC4 · Vérifier l’ordre de fermeture et le retour des descripteurs (fda04759fe)
+- #294 merged AG-02.2 AC1/AC2 · Vérifier l’évaluation de la définition et la reprise après concurrence (86c2db27fc)
+- #295 merged AG-02.2 T6.2/T6.3 · Qualifier le glob et les chemins reload-server de Rsbuild (e0d789423a)
+- #296 merged AG-02.5 · Isoler le nettoyage des captures PTY et pipes (433ec04c64)
+- #297 merged AG-02.5 · Vérifier les avertissements d’expansion CSS (9d888411fc)
+- #298 merged AG-06.1 · Rendre actionnables les diagnostics de patterns (f246ae023e)
+- #299 merged AG-02.2 AC4 · Vérifier la fermeture pendant le démarrage du bridge (1e96f80c52)
+- #300 merged AG-06.1 AC3 · Prouver la pagination de 300 diagnostics réels (7cc2e0e316)
+- #301 merged AG-02.2 T4.14 · Qualifier les builds Vite et Rsbuild sans watch (e1716bee1c)
+- #302 merged AG-02.5 · Vérifier les identités des sessions standalone empaquetées (3469542a76)
+- #303 merged AG-06.1 AC3 · Prouver la parité des domaines de diagnostic (0bd828478c)
+- #304 merged AG-02.5 T3.2 · Qualifier les refus d’ouverture du CLI empaqueté (9654ea5840)
+- #305 merged AG-02.5 T3.1c · Vérifier les écritures du CLI empaqueté sur F-none (4277668fce)
+- #306 merged AG-02.5 T3.1 · Qualifier les 32 cellules de découverte du CLI empaqueté (7d08ccbc86)
+- #307 merged AG-06.1 AC3 · Prouver la parité de check après un bootstrap échoué (d405aa385e)
+- #308 merged AG-02.5 T3.1 · Qualifier les 16 cellules session.attach du CLI empaqueté (2481153428)
+- #309 merged AG-06.1 AC3 · Prouver la pagination des domaines de variante et d’opacité (50a90be2ab)
+- #310 merged AG-02.5 T3.1 · Qualifier une opération planifiée et un nom inconnu sur le CLI empaqueté (291f94a732)
+- #311 merged AG-02.5 · Vérifier les 16 cas de session.open sur le CLI empaqueté (bb0a7a2944)
+- #313 merged docs(agent): clarify how to follow owner-present after session.open (fde0870c05)
+- #314 merged test(ag-02.5): qualify packed session.status across all owner modes (9a5a9916aa)
+- #315 merged test(ag-02.5): return the failed attachment before audit materialization (a76cc0e330)
+- #324 merged CI: run tests and agentdoc on GitHub-hosted runners (5a73276d7e)
+- #325 merged ci: run the verification as three parallel groups and one verdict (29d4044c51)
+- #326 merged Prove isolated candidates end to end and serve no artifact bytes (abbe87019f)
+- #327 merged [AG-09.1] State unresolved design-system references in impact (81c45443d8)
+- #328 merged Publish the styles of skipped revisions (#321) (0543a6b3d4)
+- #333 merged ci: split the Next qualification and run the compiler suites with workers (183750e0aa)
+- #339 merged AG-11.2 | Packaged operation reference and its check after installation (ea644c8cf1)
+- #340 merged AG-07.3 | Check the candidate before the journalled writes (cf2273f1d7)
+- #341 merged test(next): bound the T3.6 build close from the committed event (3e4a77bd8a)
+- #342 merged fix(next): recover from a restored transport without an edit (562cb046f4)
+- #345 merged feat(compiler): simulate bounded AST repair proposals (865d70f5f7)
+- #346 merged Remove the Vite overlay and check the packed Vite package in CI (7f0abcc2b8)
+- #347 merged Add the read-only audit.plan operation (1220821ec4)
+- #348 merged Bring extension requests and source recovery onto main (AG-08.1, AG-10.1, first slices) (1b06deb650)
+- #351 merged AG-09.1: shared-definition impact and emitted CSS facts on current main (a999a1bd59)
+- #352 merged Prove agent requirements in a matrix and check candidate archives (ce2797f867)
+- #354 merged AG-07.2 | Bring the verified private repairs onto main (2e68bf9d21)
+- #355 merged Make the Node 26 lane and the T4.12 baseline tell the truth (c19b653292)
+- #356 merged Run audit steps, install Vite plans and prepare migration batches on main (00a5b5636a)
+- #362 merged Connect a checked repair to the journaled source write (68fb076f25)
+- #363 merged [AG-09.2] Collect revision-bound application checks through a host executor (b99ec82b05)
+- #365 merged Bound reviews with frequency and severity scores (fbdd5e1c10)
+- #367 merged Review only the changes that touch a guarded path (10cebd9be1)
+- #368 merged Register repair.propose and repair.simulate (AG-07.2) (9a065973d0)
+- #371 merged Add the stdio MCP server of the agent package (395cede88c)
+- #374 merged State task violations and answer context deltas (AG-05.1, AG-05.2) (24ba25bb3f)
+- #376 merged Apply checked repairs in development servers (AG-07.3) (b9e373c91b)
+- #377 merged Run candidates on every Node that proves its loader hooks (c80f01fed7)
+- #380 merged AG-06.1: give every public diagnostic code a machine contract (11e1a7996a)
+- #381 merged Apply checked design-system extensions in development servers (AG-08.1) (ee609a8ab1)
+- #382 merged Run project-declared checks through the agent protocol (AG-09.2) (1280a1b060)
+- #384 merged test(next): accept both compile orders before the quiet audit write (bfa374cf83)
+- #388 merged Propose repairs of condition names, listed values, tokens and slots (AG-07.2) (ec9a45ffb3)
+- #389 merged Add the migration and measurement workflows (AG-11.1) (163a68f4c8)
+- #390 merged AG-10.1: long sessions: cancel, close, bounds and crash recovery (d1de146972)
+- #395 merged Ship the agent instructions in the agent package (AG-11.2) (f2e5f39c3a)
+- #397 merged Make the expected errors of the packages machine-readable (#32) (899425317e)
+- #398 merged Remove the human-facing surfaces of the packages, first part (7f1af36092)
+- #402 merged Publish a project without a host through the agent protocol (AG-13.2) (13bfa7222b)
+- #406 merged Report the refusals of the Rsbuild and Next hosts, and locate import failures (#32) (4f11b78c82)
+- #407 merged Remove the command pms-build and close its inventory entries (AG-13.2) (e9e3bcb851)
+- #413 merged Make the host-failure tests wait for the fact that they need (#412) (b8a62cd515)
+- #415 merged Close the removal gate on the packed archives (AG-13.3) (67c95200f4)
+- #417 merged Name the proof or the gap of each row of the agent proof matrix (1f28eecf48)
+- #420 merged Let the evaluation runner compare a candidate with an interleaved Alpha 1 control (471f87baf4)
+- #421 merged test(hosts): wait for the page before a request on its revision (cf5815eddd)
+- #423 open fix(vite): take the changes that the first scan of the watcher hides (-)
+- #424 open Declare for each operation the refusals that it can raise, and test each one (-)
