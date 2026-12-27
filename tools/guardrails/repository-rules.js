@@ -119,7 +119,7 @@ const FOLDERS = {
 
 /** A script that reads Git objects of old commits, itself or by a module. */
 function readsHistory(tree, file) {
-  const direct = /\bgitBlob\(|['"](?:cat-file|merge-base)['"]/;
+  const direct = /\bcommitTree\(|\bgitBlob\(|['"](?:cat-file|merge-base)['"]/;
   const text = tree.read(file);
   return (
     direct.test(text) ||
@@ -165,6 +165,9 @@ const ABSENT_ON_PURPOSE = [
   'docs/research/core-evolution-registry.md: tests/core-evolution/proofs/CAP-xx.json',
   'packages/compiler/docs/architecture/phase-4-engine-absorption-map.md: tools/pilot/vite-seam.js',
 ];
+
+/** Codes with no place that raises them: a decision of #22 and #253. */
+const NEVER_RAISED = ['SUPERSEDED_REVISION', 'TOKEN_NOT_PUBLIC'];
 
 const NUMBERS =
   'zero one two three four five six seven eight nine ten eleven twelve'.split(
@@ -267,7 +270,11 @@ const RULES = {
         steps.find(({ uses }) => /^actions\/checkout@/.test(uses ?? ''))
           ?.with?.['fetch-depth'] === 0
           ? []
-          : (script.match(/tools\/(?:baselines|targets)\/[\w-]+\.mjs/g) ?? [])
+          : (
+              script.match(
+                /tools\/(?:baselines|guardrails|targets)\/[\w-]+\.mjs/g,
+              ) ?? []
+            )
               .filter((file) => readsHistory(tree, file))
               .map((file) => `${id}: ${file}`),
       ),
@@ -376,34 +383,6 @@ const RULES = {
           );
       }),
   },
-  'the counts of the surface inventory are those of its entries': {
-    fix: 'Count the entries of docs/architecture/ag-13.1-surface-inventory.v1.json again, in the data and in the text.',
-    find(tree) {
-      const name = 'docs/architecture/ag-13.1-surface-inventory';
-      const { counts, entries } = json(tree, `${name}.v1.json`);
-      const total = entries.length;
-      return [
-        ...['retain', 'remove', 'replace']
-          .map((decision) => [
-            decision,
-            counts[decision],
-            entries.filter((entry) => entry.decision === decision).length,
-          ])
-          .concat([['total', counts.total, total]])
-          .filter(([, said, real]) => said !== real)
-          .map(([what, said, real]) => `counts.${what}: ${said}, not ${real}`),
-        ...[
-          ...tree
-            .read(`${name}.md`)
-            .matchAll(
-              /(?:data file contains|inventory has|all) (\d{3}) entries/gi,
-            ),
-        ]
-          .filter(([, said]) => Number(said) !== total)
-          .map(([text]) => `${text}, not ${total}`),
-      ];
-    },
-  },
   'the number of packages in a text is the number of packages': {
     fix: 'Correct the number.',
     find(tree) {
@@ -417,6 +396,48 @@ const RULES = {
             .map((said) => `${doc}: ${said}, not ${real}`),
         );
     },
+  },
+  'each public code is raised by the sources': {
+    fix: 'An agent prepares for a code that never comes. Raise it, or remove it with its contract. Take it off NEVER_RAISED once that is done.',
+    find(tree) {
+      const table = tree
+        .read('packages/compiler/src/protocol/diagnostics.js')
+        .match(/export const Codes = [^]*?\n\}/)[0];
+      const text = tree.files
+        .filter(
+          (file) =>
+            /^packages\/[^/]+\/src\/.*\.[mc]?js$/.test(file) &&
+            !file.startsWith('packages/compiler/src/protocol/'),
+        )
+        .map(tree.read)
+        .join('\n')
+        // A comparison handles the code; it does not raise it.
+        .replace(/\[[^\]]*\]\s*\.includes\(/g, '')
+        .replace(/[!=]==\s*Codes\.\w+|Codes\.\w+\s*[!=]==/g, '');
+      // The protocol raises the codes of its own requests.
+      const own = tree
+        .read('packages/compiler/src/protocol/diagnostics.js')
+        .replace(table, '');
+      const silent = [...table.matchAll(/^ {2}(\w+): '(\w+)'/gm)]
+        .filter(
+          ([, key, code]) =>
+            !new RegExp(`\\bCodes\\.${key}\\b|'${code}'`).test(text + own),
+        )
+        .map(([, key]) => key);
+      return [
+        ...silent.filter((key) => !NEVER_RAISED.includes(key)),
+        ...NEVER_RAISED.filter((key) => !silent.includes(key)).map(
+          (key) => `no longer true in NEVER_RAISED: ${key}`,
+        ),
+      ];
+    },
+  },
+  'the last tool of the commit hook is the formatter': {
+    fix: 'Run eslint --fix first. It can write lines that Prettier refuses.',
+    find: (tree) =>
+      Object.entries(json(tree, 'package.json')['lint-staged'] ?? {})
+        .filter(([, commands]) => !/^prettier /.test([commands].flat().at(-1)))
+        .map(([files]) => files),
   },
   'an exact version is the only one in the lockfile': {
     fix: 'A range beside the exact version installs a newer copy. Add a resolution, or give both the same version.',

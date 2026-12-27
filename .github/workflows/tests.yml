@@ -97,6 +97,13 @@ jobs:
         run: |
           yarn types
           node --test tools/pms/__tests__/check-types.test.mjs
+      # Each guardrail still catches the past breakage that it is there for: it
+      # runs on the commit before the correction, and on the correction.
+      - name: guardrails
+        if: ${{ !cancelled() }}
+        run: |
+          node --test tools/pms/__tests__/ledger.test.mjs
+          node tools/guardrails/ledger.mjs --prove
       - name: prettier
         if: ${{ !cancelled() }}
         run: yarn prettier:report

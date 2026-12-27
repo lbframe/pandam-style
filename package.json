@@ -93,8 +93,8 @@
   },
   "lint-staged": {
     "**/*.{js,jsx,mjs,cjs,flow,ts,tsx,mts}": [
-      "prettier --write",
-      "eslint --rulesdir tools/eslint/rules --fix"
+      "eslint --rulesdir tools/eslint/rules --fix",
+      "prettier --write"
     ]
   },
   "resolutions": {
