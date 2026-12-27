@@ -139,6 +139,32 @@ function observeMixed(owner) {
   owner.mixedTimer.unref();
 }
 
+// webpack counts a save as seen by each compilation that started after it, but
+// the watcher of the service can report the save later. The compilers that have
+// ended then started on an older revision, or before the watcher refused a
+// change, and nothing tells them to start again. Each one is started once for a
+// revision and once for a refusal, so this cannot loop.
+async function restartStale(owner) {
+  if (!owner.dev || owner.closeRequested || owner.state !== 'committed') return;
+  const records = [...owner.compilers.values()];
+  if (!records.every((item) => item.done && !item.awaited)) return;
+  const { revision } = await owner.project.current();
+  const refusal = owner.watchFailure;
+  for (const [compiler, record] of owner.compilers) {
+    const moved =
+      !same(record.revision, revision) && !same(record.restartedFor, revision);
+    const lost = refusal != null && record.recoveredFrom !== refusal;
+    if (!moved && !lost) continue;
+    record.restartedFor = revision;
+    record.recoveredFrom = refusal;
+    compiler.watching?.invalidate();
+  }
+}
+
+function settleLater(owner) {
+  void enqueue(owner, () => restartStale(owner)).catch(() => {});
+}
+
 async function validate(owner) {
   const current = await owner.project.current();
   owner.revision = current.revision;
@@ -187,9 +213,11 @@ async function acquire(owner) {
   // settlement; callbacks never compile or publish a separate semantic model.
   owner.watcher = await owner.project.watch({
     debounceMs: 30,
+    onRevision: () => settleLater(owner),
     onError(error) {
       if (owner.dev) owner.watchFailure = hostFailure('refresh-failed', error);
       event(owner, 'watcher-error', { code: error.code ?? null });
+      settleLater(owner);
     },
   });
 }
@@ -252,6 +280,17 @@ async function initialize(owner) {
   }
 }
 
+// Either this flush or the window of the watcher submits a transaction first. A
+// refused one is in `watchFailure` for both, and a full discovery answers for
+// it, so a development compilation does not fail for the order.
+async function flushWatcher(owner) {
+  try {
+    await owner.watcher.flush();
+  } catch (error) {
+    if (owner.watchFailure == null) throw error;
+  }
+}
+
 // The service drops a transaction of its watcher that it cannot apply. If the
 // full discovery fails too, the failure stays and the host goes on as before.
 async function resynchronize(owner) {
@@ -288,7 +327,7 @@ async function refresh(owner) {
 }
 
 async function refreshInputs(owner) {
-  await owner.watcher.flush();
+  await flushWatcher(owner);
   await resynchronize(owner);
   if (owner.definitionPath != null) {
     const hash = digest(fs.readFileSync(owner.definitionPath));
@@ -360,7 +399,7 @@ async function publish(owner) {
   event(owner, 'prepared', { ticket: owner.ticket });
   // Any accepted source change while a ticket is prepared revokes it through
   // the service, even when backend compilation has already finished.
-  await owner.watcher.flush();
+  await flushWatcher(owner);
   const current = await owner.project.current();
   if (!same(current.revision, owner.revision)) {
     const ticket = owner.ticket;
@@ -502,7 +541,15 @@ function compilationRefused(owner, errors) {
 }
 
 export function wireCompiler(owner, compiler) {
-  const record = { revision: null, done: false, errors: false, awaited: false };
+  const record = {
+    revision: null,
+    done: false,
+    errors: false,
+    awaited: false,
+    // The revision and the refusal that `restartStale` started it for.
+    restartedFor: null,
+    recoveredFrom: null,
+  };
   owner.compilers.set(compiler, record);
   compiler.hooks.invalid.tap('PandamStyle', () => {
     record.awaited = true;
@@ -579,6 +626,8 @@ export function wireCompiler(owner, compiler) {
       }
     }),
   );
+  // Not in `done`: webpack arms its watcher and closes its cache after it.
+  compiler.hooks.afterDone.tap('PandamStyle', () => settleLater(owner));
   compiler.hooks.failed.tap('PandamStyle', () => {
     record.done = true;
     record.errors = true;

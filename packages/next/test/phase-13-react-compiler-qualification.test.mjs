@@ -119,6 +119,7 @@ function compiler(name = 'client') {
       beforeCompile: hook(),
       thisCompilation: hook(),
       done: hook(),
+      afterDone: hook(),
       failed: hook(),
       invalid: hook(),
       watchClose: hook(),
