@@ -15,7 +15,10 @@
       "packages/compiler/src/agent/snapshot.js",
       "packages/compiler/src/agent/standalone.js",
       "packages/compiler/src/agent/workspace.js",
-      "packages/next/src/agent-options.js"
+      "packages/next/src/agent-options.js",
+      "packages/next/src/project.js",
+      "packages/rsbuild/src/project.js",
+      "packages/vite/src/project.js"
     ],
     "source-writes": [
       "packages/compiler/src/agent/extension/**",

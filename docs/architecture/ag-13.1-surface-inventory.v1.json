@@ -14,10 +14,10 @@
     "open": "The surface stays; `evidence` states what its removal waits for."
   },
   "counts": {
-    "total": 143,
-    "retain": 112,
+    "total": 144,
+    "retain": 113,
     "retainByClass": {
-      "agent": 94,
+      "agent": 95,
       "upstream-transitive": 6,
       "legal": 3,
       "contributor": 9
@@ -30,7 +30,7 @@
       "open": 0
     },
     "check": {
-      "archive": 82,
+      "archive": 83,
       "test": 46,
       "not-observable": 15
     }
@@ -1282,6 +1282,7 @@
         "export @pandamstyle/compiler ./agent/client MAX_REQUEST_BYTES",
         "export @pandamstyle/compiler ./agent/client OPERATION_BINDINGS",
         "export @pandamstyle/compiler ./agent/client PLANNED_OPERATIONS",
+        "export @pandamstyle/compiler ./agent/client REVISION_OPERATIONS",
         "export @pandamstyle/compiler ./agent/client WORKSPACE_OPERATIONS",
         "export @pandamstyle/compiler ./agent/client createWorkspaceBinding",
         "export @pandamstyle/compiler ./agent/client internalTransportError",
@@ -3716,6 +3717,27 @@
       "ships": [
         "export @pandamstyle/compiler ./agent/client OUTCOMES",
         "export @pandamstyle/compiler ./agent/client REQUEST_FRAME_FIELDS"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-host-project",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`readProjects` on `@pandamstyle/vite/project`, `@pandamstyle/rsbuild/project` and `@pandamstyle/next/project`",
+      "location": "packages/{vite,rsbuild,next}/src/project.js",
+      "function": "Reads the PandamStyle projects of the host configuration with the loader of that host, and starts no host.",
+      "workflow": "a standalone owner that opens without a session module (`--owner standalone`)",
+      "evidence": "test: packages/vite/test/standalone-project.test.mjs, packages/rsbuild/test/standalone-project.test.mjs, packages/next/test/webpack-owner.test.js compare it with the session of the host",
+      "ships": [
+        "file @pandamstyle/next src/project.js",
+        "export @pandamstyle/next ./project readProjects",
+        "file @pandamstyle/rsbuild src/project.js",
+        "export @pandamstyle/rsbuild ./project readProjects",
+        "file @pandamstyle/vite src/project.js",
+        "export @pandamstyle/vite ./project readProjects"
       ],
       "check": {
         "by": "archive"

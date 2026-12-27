@@ -91,13 +91,17 @@ function boundCandidate(root) {
   return { storeDir, ...bindCandidate({ storeDir, node }) };
 }
 
+const contextOf = (text) => [
+  '--input',
+  JSON.stringify({
+    task: { objective: { intent: 'compose', text } },
+    budget: { bytes: 16384 },
+  }),
+];
 // The commands of docs/agent-use.md, "Read the vocabulary".
 const DOCUMENTED = {
   check: [],
-  context: [
-    '--input',
-    '{"task":{"objective":{"intent":"compose","text":"empty state with one action"}},"budget":{"bytes":16384}}',
-  ],
+  context: contextOf('button colors spacing'),
   query: ['--input', '{"text":"spacing","filter":{"kinds":["token"]}}'],
   describe: [
     '--input',
@@ -118,8 +122,7 @@ const NO_NETWORK =
 function agent(workspace, operation, args) {
   const [command, ...rest] = [
     ...NO_NETWORK,
-    ...['npx', '--no-install', 'pandamstyle-agent', operation],
-    ...['--rev', 'session', ...args],
+    ...['node_modules/.bin/pandamstyle-agent', operation, ...args],
   ];
   const r = spawnSync(command, rest, {
     cwd: workspace,
@@ -136,6 +139,7 @@ function agent(workspace, operation, args) {
     outcome,
     failure,
     result,
+    diagnostics,
   } = JSON.parse(r.stdout);
   return {
     status: r.status,
@@ -143,6 +147,7 @@ function agent(workspace, operation, args) {
     outcome,
     reason: failure?.reason ?? null,
     result,
+    message: diagnostics[0]?.message,
   };
 }
 
@@ -211,26 +216,38 @@ test('the projects of a candidate hold the agent command, and it answers without
         devDependencies['@pandamstyle/compiler'],
       );
 
-      // As written, the commands attach to a server, and there is none.
+      const sources = () =>
+        fs
+          .readdirSync(workspace, { recursive: true })
+          .filter((file) => !file.startsWith('node_modules'))
+          .map((file) => path.join(workspace, file))
+          .filter((file) => fs.statSync(file).isFile())
+          .map((file) => [file, fileSha256(file)]);
+      const untouched = sources();
+
+      // Without the option, the commands attach to a server, and there is none.
       for (const [operation, args] of Object.entries(DOCUMENTED)) {
-        const { status, answered, reason } = agent(workspace, operation, args);
+        const { status, answered, reason, message } = agent(
+          workspace,
+          operation,
+          ['--rev', 'session', ...args],
+        );
         assert.deepEqual(
           [status, answered, reason],
           [27, 'session.attach', 'owner-absent'],
         );
+        assert.match(
+          message,
+          /pandamstyle-agent <operation> --owner standalone/,
+        );
       }
 
-      // docs/reference/agent-cli.md, "Owner modes": the operations answer.
-      const { definition, roots, outDir } = meta.project;
-      fs.writeFileSync(
-        path.join(workspace, 'session.mjs'),
-        `export default ${JSON.stringify({ definition, roots, outDir })};\n`,
-      );
+      // With it, each answers from the host configuration, and needs no more.
       const standalone = (operation, args = DOCUMENTED[operation]) => {
         const answer = agent(workspace, operation, [
+          '--owner',
+          'standalone',
           ...args,
-          ...['--owner', 'standalone', '--session-input'],
-          '{"config":"session.mjs","mode":"standalone"}',
         ]);
         assert.equal(answer.answered, operation);
         return answer;
@@ -239,10 +256,39 @@ test('the projects of a candidate hold the agent command, and it answers without
         assert.deepEqual([answer.status, answer.outcome], [0, 'success']);
         return answer.result;
       };
-      const { document } = answers(standalone('check'));
-      assert.equal(document.ok, true);
-      assert.ok(document.affected.entries.length > 0);
-      assert.ok(answers(standalone('context')).page.records.length > 0);
+      const checked = standalone('check');
+      if (id === 'next-webpack-console') {
+        // Its sources import `design.pandamstyle.js`, and its configuration
+        // leaves the name to the Next host, which writes `design.js`. The build
+        // of that host refuses the same imports.
+        assert.deepEqual(
+          [checked.status, checked.reason],
+          [21, 'validation-errors'],
+        );
+        assert.deepEqual(
+          [...new Set(checked.result.document.diagnostics.map((d) => d.code))],
+          ['PMS_COVERAGE_GAP'],
+        );
+      } else {
+        const { document } = answers(checked);
+        assert.equal(document.ok, true);
+        assert.ok(document.affected.entries.length > 0);
+      }
+      const contracts = (args) => {
+        const { page, summary } = answers(standalone('context', args));
+        const sections = page.records.map(({ section }) => section);
+        return [
+          sections.filter((section) => section === 'contract').length,
+          summary.inputs.objective.taken,
+        ];
+      };
+      assert.deepEqual(contracts(), [8, 8]);
+      // An objective adds what its words match, and no guess: only one of
+      // these projects has a name with one of them, `colors.action`.
+      assert.deepEqual(
+        contracts(contextOf('empty state with one action')),
+        id === 'vite-react-storefront' ? [4, 4] : [0, 0],
+      );
       const tokens = answers(standalone('query')).page.records;
       assert.ok(tokens.length > 0);
       for (const { entity } of tokens) assert.match(entity.token, /^spacing\./);
@@ -255,6 +301,16 @@ test('the projects of a candidate hold the agent command, and it answers without
         const { status, reason } = standalone('describe');
         assert.deepEqual([status, reason], [20, 'unknown-entity']);
       }
+      // A definition is no session module, and the refusal says so.
+      const mistaken = agent(workspace, 'check', [
+        ...['--owner', 'standalone', '--session-input'],
+        JSON.stringify({ config: meta.project.definition, mode: 'standalone' }),
+      ]);
+      assert.deepEqual(
+        [mistaken.status, mistaken.reason],
+        [20, 'config-is-definition'],
+      );
+      assert.deepEqual(sources(), untouched, 'no command writes');
     });
   // The documents of this commit name no command that these projects lack.
   assert.deepEqual(missingCommands({ agentDocsDir, closures }), []);

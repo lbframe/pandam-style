@@ -178,7 +178,7 @@ async function commandProblem(words, { operations, cwd }) {
         return 'the input is not JSON';
       }
       return inputProblem(operations, operation, value, {
-        revision: invocation.bindRevision,
+        revision: invocation.bindRevision || invocation.defaultRevision,
       });
     }
     case 'pandamstyle-agent-mcp':

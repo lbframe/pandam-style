@@ -730,6 +730,92 @@ test('packed protocol mapping has SDK parity for the operations sent to the owne
   answer(attachRefusal, 22, 'session.attach', 'protocol-version');
 });
 
+test('standalone needs no session module and no revision, and a failed attachment names it', async () => {
+  const { project, outDir } = openProject('valid');
+  const start = createCli(project);
+  const marker = path.join(project, 'read');
+  const adapter = path.join(project, 'node_modules/@pandamstyle/vite');
+  fs.mkdirSync(adapter, { recursive: true });
+  fs.writeFileSync(path.join(project, 'vite.config.mjs'), '');
+  fs.writeFileSync(
+    path.join(adapter, 'package.json'),
+    '{"type":"module","exports":{"./project":"./project.js"}}',
+  );
+  fs.writeFileSync(
+    path.join(adapter, 'project.js'),
+    `import fs from 'node:fs';
+export async function readProjects(rootDir) {
+  fs.appendFileSync(${JSON.stringify(marker)}, process.cwd() + '\\n');
+  return [{
+    rootDir,
+    definition: '../_shared/design.pms.config.mjs',
+    roots: ['./src'],
+    outDir: './generated',
+  }];
+}
+`,
+  );
+
+  // AC3: attachment is the default, and its failure starts and reads nothing.
+  const query = ['query', '--input', '{"text":"space"}'];
+  const absent = answer(
+    await start(query).done,
+    27,
+    'session.attach',
+    'owner-absent',
+  );
+  expect(absent.diagnostics[0].message).toContain(
+    "node_modules/.bin/pandamstyle-agent <operation> --owner standalone --input '<input>'",
+  );
+  expect(fs.existsSync(marker)).toBe(false);
+
+  const standalone = ['--owner', 'standalone'];
+  for (const args of [query, ['check'], ['session.status']])
+    answer(await start([...args, ...standalone]).done, 0, args[0]);
+  // The host reads its configuration in the directory of the project.
+  const reads = `${fs.realpathSync(project)}\n`.repeat(3);
+  expect(fs.readFileSync(marker, 'utf8')).toBe(reads);
+  // With a session module too, only this command knows the revision.
+  answer(
+    await start([...query, ...standalone, '--session-input', sessionInput])
+      .done,
+    0,
+    'query',
+  );
+  expect(fs.readFileSync(marker, 'utf8')).toBe(reads);
+  // A revision that the caller gives is not replaced, and a command that may
+  // write names its revision itself.
+  answer(
+    await start(['check', ...standalone, '--input', '{"rev":null}']).done,
+    20,
+    'check',
+    'schema-type',
+  );
+  answer(
+    await start(['publish', ...standalone, '--grant', 'publish']).done,
+    20,
+    'publish',
+    'schema-required',
+  );
+  expect(leaseNames(outDir)).toBe(0);
+  // A definition is no session module.
+  fs.writeFileSync(
+    path.join(project, 'design.mjs'),
+    "export { default } from '../_shared/design.pms.config.mjs';",
+  );
+  answer(
+    await start([
+      'check',
+      ...standalone,
+      '--session-input',
+      '{"config":"design.mjs","mode":"standalone"}',
+    ]).done,
+    20,
+    'session.open',
+    'config-is-definition',
+  );
+});
+
 test('standalone contains both descriptors, reports child exit and releases its lease', async () => {
   const { project, outDir } = openProject('valid');
   const start = createCli(project);
@@ -874,7 +960,7 @@ test('an outcome from a newer SDK is passed through with status 29', async () =>
     `
     export const AGENT_PROTOCOL_VERSION = 1, MAX_REQUEST_BYTES = 65536;
     export const OPERATION_BINDINGS = { discover: 'none' };
-    export const WORKSPACE_OPERATIONS = ['discover'], PLANNED_OPERATIONS = [], AUDIT_STEPS = [];
+    export const WORKSPACE_OPERATIONS = ['discover'], PLANNED_OPERATIONS = [], REVISION_OPERATIONS = [], AUDIT_STEPS = [];
     export function invalidTransportRequest() { throw new Error('unexpected refusal'); }
     export function internalTransportError() { throw new Error('unexpected failure'); }
     export function readBoundedStdin() { throw new Error('unexpected stdin read'); }

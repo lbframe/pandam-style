@@ -298,7 +298,7 @@ export const WORKFLOWS = [
       {
         when: 'owner-absent',
         recovery:
-          'Start the development command. It stops when the project has an error: check it with a standalone owner.',
+          'Run the same command with --owner standalone, which needs no server.',
       },
     ],
   },

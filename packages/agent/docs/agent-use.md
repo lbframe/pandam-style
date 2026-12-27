@@ -35,34 +35,49 @@ component and design-system vocabulary before adding styles.
 
 ## Read the vocabulary
 
-A running development server answers from the current revision. Run these from the
-project root:
+This command answers without a server and without a file to write. Run it from the
+directory of the host configuration:
+
+```sh
+node_modules/.bin/pandamstyle-agent context --owner standalone \
+  --input '{"task":{"objective":{"intent":"compose","text":"button colors spacing"}},"budget":{"bytes":16384}}'
+```
+
+It returns the contracts that match the words of `text`, within the byte budget.
+It compares words and does not guess: use names of components (`button`, `card`)
+and token categories (`colors`, `spacing`). `summary.inputs.objective` counts the
+words that match nothing, and the `capability` record lists the token categories.
+
+The other operations take the same option:
+
+```sh
+node_modules/.bin/pandamstyle-agent query --owner standalone \
+  --input '{"text":"spacing","filter":{"kinds":["token"]}}'
+node_modules/.bin/pandamstyle-agent describe --owner standalone \
+  --input '{"entity":{"kind":"address","address":{"recipe":"button"}}}'
+node_modules/.bin/pandamstyle-agent check --owner standalone
+```
+
+`query` lists public entries, and `describe` gives one of them whole. `check`
+validates the sources. Exit status 21 means that the diagnostics are in the
+answer. Run `check` again after each edit.
+
+A running development server owns the project, and this mode is then refused with
+`owner-present`. Replace `--owner standalone` with `--rev session` to ask the
+server, which takes a saved file as a new revision:
 
 ```sh
 node_modules/.bin/pandamstyle-agent check --rev session
-node_modules/.bin/pandamstyle-agent context --rev session \
-  --input '{"task":{"objective":{"intent":"compose","text":"empty state with one action"}},"budget":{"bytes":16384}}'
-node_modules/.bin/pandamstyle-agent query --rev session \
-  --input '{"text":"spacing","filter":{"kinds":["token"]}}'
-node_modules/.bin/pandamstyle-agent describe --rev session \
-  --input '{"entity":{"kind":"address","address":{"recipe":"button"}}}'
 ```
 
-Without a server, give each a [session module](reference/agent-cli.md#owner-modes); `context` then takes no files:
+When the configuration gives the host a root directory below its own, the server
+is registered for that root. The answer `owner-present` then has the command with
+`--project`, for example `--project=web`.
 
-```sh
-node_modules/.bin/pandamstyle-agent check --owner standalone --rev session \
-  --session-input '{"config":"pandamstyle.session.mjs","mode":"standalone"}'
-```
-
-`check` validates the revision, and `context` needs that for the files of a task.
-`context` returns the contracts that match the task, within the byte budget.
-`query` lists public entries, and `describe` gives one of them whole. The budget,
-the levels and the pages of `context` are in the
-[compiler reference](reference/compiler-api.md#task-context).
-
-After each edit, run `check` again: the server takes a saved file as a new
-revision. Exit status 21 means that the diagnostics are in the answer.
+After that `check`, `context` also takes the files of a task. The budget, the
+levels and the pages of `context` are in the
+[compiler reference](reference/compiler-api.md#task-context), and the
+[owner modes](reference/agent-cli.md#owner-modes) say how the project is found.
 
 ## Choose a primitive
 

@@ -30,6 +30,8 @@ const adapter = fileURLToPath(new URL('./adapter.js', import.meta.url));
 // Next's. This holds whatever browserslist the application declares.
 const TARGET_TRANSFORM_LOADER = /[\\/]postcss-loader[\\/]/;
 const AGENT_GRANTS = ['consult', 'materialize-audit'];
+// Shared with `./project.js`, which this module does not load.
+const PROJECT = Symbol.for('pandamstyle.project');
 
 function agentOption(option) {
   if (option === undefined) return { grants: ['consult'] };
@@ -214,6 +216,21 @@ function configure(options) {
           reactDom: reactCompilerEnabled ? installedVersion('react-dom') : null,
         },
       );
+      // `readProjects` asks for the project only: no host follows.
+      if (context?.[PROJECT] === true) {
+        const projectOptions = { ...userOptions };
+        delete projectOptions.agent;
+        return {
+          ...config,
+          adapterPath: adapter,
+          [PROJECT]: (rootDir) => ({
+            ...projectOptions,
+            rootDir,
+            outDir: options.outDir ?? '.pandamstyle',
+            designSystemFile: options.designSystemFile ?? 'design.js',
+          }),
+        };
+      }
       if (userOptions.backend === 'turbopack')
         return configureTurbopack(
           userOptions,

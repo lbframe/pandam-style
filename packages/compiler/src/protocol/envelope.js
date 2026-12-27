@@ -135,7 +135,8 @@ const STANDARD_ERROR_NAMES = new Set([
 
 /**
  * A failure decided by the agent layer itself. `reason` is a closed id; no
- * field ever carries request text.
+ * field ever carries request text. `advice` is the message of a failure that
+ * its reason and code alone do not describe.
  */
 export class AgentError extends Error {
   constructor({
@@ -146,6 +147,7 @@ export class AgentError extends Error {
     capability = null,
     precondition = null,
     context = {},
+    advice = null,
   }) {
     super(`${code}: ${reason}`);
     this.name = 'AgentError';
@@ -156,6 +158,7 @@ export class AgentError extends Error {
     this.capability = capability;
     this.precondition = precondition;
     this.context = context;
+    this.advice = advice;
   }
 }
 
@@ -179,12 +182,26 @@ const AGENT_ERROR_MESSAGES = Object.freeze({
     'The standalone configuration could not be loaded as a session configuration.',
 });
 
+const SESSION_INPUT =
+  'pass --session-input \'{"config":"<module>","mode":"standalone"}\', where <module> is a file of the project that exports { definition, roots, outDir } with paths relative to itself.';
+
+/** The refusals that have an exact next step. */
+const AGENT_REASON_MESSAGES = Object.freeze({
+  'config-is-definition': `The config file is a design-system definition, not a session module. Leave --session-input out to use the host configuration, or ${SESSION_INPUT}`,
+  'host-config-absent': `No Vite, Rsbuild or Next configuration in the project directory uses PandamStyle. Name the directory of the host configuration with --project, or ${SESSION_INPUT}`,
+  'host-config-ambiguous': `The host configuration names several PandamStyle projects. To choose one, ${SESSION_INPUT}`,
+  'host-config-unusable': `The host configuration could not be read, or its definition, roots or root directory cannot be used. Correct it, or ${SESSION_INPUT}`,
+});
+
 function agentDiagnostic(error) {
   return diagnostic({
     code: error.code,
     phase: 'agent',
     rule: `agent.${error.outcome}`,
-    message: own(AGENT_ERROR_MESSAGES, error.code),
+    message:
+      error.advice ??
+      own(AGENT_REASON_MESSAGES, error.reason) ??
+      own(AGENT_ERROR_MESSAGES, error.code),
     context: { reason: error.reason, ...error.context },
   });
 }

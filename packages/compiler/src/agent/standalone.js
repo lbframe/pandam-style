@@ -15,6 +15,8 @@ import { AgentCodes, AgentError } from '../protocol/envelope.js';
 import { PmsError } from '../protocol/diagnostics.js';
 import { createAgentBinding } from './binding.js';
 import { canonicalPath, isInside } from './bridge/runtime-dir.js';
+import { configFiles } from './handlers/discover.js';
+import { DISCOVER_HOSTS } from './schemas.js';
 
 /**
  * AG-02.1 standalone ownership (§3.10): the only module of the agent layer
@@ -41,7 +43,7 @@ const STANDARD_ERROR_NAMES = new Set([
 ]);
 
 /** The parts of a standalone configuration, named in a failure's context. */
-export const CONFIG_PARTS = Object.freeze(['config', 'definition']);
+export const CONFIG_PARTS = Object.freeze(['config', 'definition', 'host']);
 
 /** The refusal of a `PmsError`: ids, and the field in the form it reports. */
 function causeOf({ diagnostics: [{ code, rule, context }] }) {
@@ -168,9 +170,20 @@ export async function loadStandaloneConfig({ projectDir, config }) {
   if (!isPlainObject(loaded))
     throw configError('constraint-violation', 'config-not-object', 'config');
 
-  const rootDir = path.dirname(configPath);
+  return sessionConfigOf(loaded, path.dirname(configPath));
+}
+
+/** The session configuration of `loaded`, whose paths start at `rootDir`. */
+async function sessionConfigOf(loaded, rootDir, { host = false } = {}) {
   try {
     let definition = loaded.definitionObject;
+    // No session has these fields, and every definition has the first one.
+    if (
+      definition == null &&
+      loaded.definition == null &&
+      (Object.hasOwn(loaded, 'systemId') || Object.hasOwn(loaded, 'tokens'))
+    )
+      throw configError('invalid-input', 'config-is-definition', 'config');
     if (definition == null && loaded.definition != null) {
       // Resolved from the config's directory. The file the config names may lie outside the project (a shared design system).
       const definitionPath = regularFileInside(
@@ -183,6 +196,9 @@ export async function loadStandaloneConfig({ projectDir, config }) {
         // The definition's shape is the compiler's to judge.
         const namespace = await importModule(definitionPath);
         definition = hasDefault(namespace) ? namespace.default : namespace;
+        // The hosts accept a function here.
+        if (host && typeof definition === 'function')
+          definition = await definition();
       } catch (error) {
         throw configError(
           'constraint-violation',
@@ -214,6 +230,60 @@ export async function loadStandaloneConfig({ projectDir, config }) {
       error,
     );
   }
+}
+
+/**
+ * Step 2 of §3.10 without a config file: the project that the host
+ * configuration names (#444). Each host adapter that the project has installed
+ * reads its own configuration with its host's loader (`<adapter>/project`), so
+ * this module knows no host option and resolves no host path. A host without a
+ * configuration file in the project directory is not loaded.
+ */
+export async function loadHostConfig({ projectDir }) {
+  const project = canonicalPath(projectDir);
+  const configured = new Set(configFiles(project).map(({ role }) => role));
+  const { resolve } = createRequire(path.join(project, 'package.json'));
+  const unusable = (thrown) =>
+    configError('constraint-violation', 'host-config-unusable', 'host', thrown);
+  const found = [];
+  for (const [host, { adapter }] of Object.entries(DISCOVER_HOSTS)) {
+    if (!configured.has(host)) continue;
+    let reader;
+    try {
+      reader = resolve(`${adapter}/project`);
+    } catch {
+      continue; // The project has this host for something else.
+    }
+    try {
+      const { readProjects } = await importModule(reader);
+      found.push(...(await readProjects(project)));
+    } catch (error) {
+      throw unusable(error);
+    }
+  }
+  if (found.length !== 1)
+    throw configError(
+      'invalid-input',
+      found.length === 0 ? 'host-config-absent' : 'host-config-ambiguous',
+      'host',
+    );
+  const [{ definition, ...options }] = found;
+  const rootDir = canonicalPath(options.rootDir);
+  // The hosts refuse the first two as well.
+  if (
+    definition == null ||
+    !Array.isArray(options.roots) ||
+    options.roots.length === 0 ||
+    !isInside(project, rootDir)
+  )
+    throw unusable();
+  return sessionConfigOf(
+    typeof definition === 'string'
+      ? { ...options, definition }
+      : { ...options, definitionObject: definition },
+    rootDir,
+    { host: true },
+  );
 }
 
 /**
