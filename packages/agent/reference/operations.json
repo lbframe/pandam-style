@@ -140,8 +140,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -195,17 +201,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -219,7 +225,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -238,17 +243,11 @@
           ]
         },
         {
-          "outcome": "invalid-input",
-          "code": "PMS_INVALID_REQUEST",
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
-            "no-result",
-            "index-out-of-range"
+            "config-not-serializable",
+            "definition-not-serializable"
           ]
         },
         {
@@ -260,34 +259,20 @@
           ]
         },
         {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
           "outcome": "unsupported-capability",
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
+            "loader-hooks-unavailable"
           ]
         },
         {
           "outcome": "limit-exceeded",
           "code": "PMS_LIMIT_EXCEEDED",
           "reasons": [
-            "candidate-capacity",
             "check-concurrency",
             "time-limit",
             "memory-limit",
-            "snapshot-limit",
-            "result-limit"
+            "snapshot-limit"
           ]
         },
         {
@@ -298,6 +283,28 @@
             "isolation-violation",
             "provider-unsupported",
             "compiler-identity-mismatch"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "candidate-capacity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "invalid-edits"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "invalid-changes",
+            "invalid-change-path"
           ]
         },
         {
@@ -745,8 +752,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -800,13 +813,6 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
@@ -817,14 +823,7 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REQUEST",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
-            "no-result",
-            "index-out-of-range"
+            "unknown-candidate"
           ]
         },
         {
@@ -836,34 +835,20 @@
           ]
         },
         {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
           "outcome": "unsupported-capability",
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
+            "loader-hooks-unavailable"
           ]
         },
         {
           "outcome": "limit-exceeded",
           "code": "PMS_LIMIT_EXCEEDED",
           "reasons": [
-            "candidate-capacity",
             "check-concurrency",
             "time-limit",
             "memory-limit",
-            "snapshot-limit",
-            "result-limit"
+            "snapshot-limit"
           ]
         },
         {
@@ -874,6 +859,43 @@
             "isolation-violation",
             "provider-unsupported",
             "compiler-identity-mismatch"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "candidate-invalid",
+            "candidate-incomplete"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "result-limit"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "definition-source"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "invalid-edits"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "change-mismatch",
+            "already-checked"
           ]
         },
         {
@@ -1220,8 +1242,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -1275,13 +1303,6 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
@@ -1292,63 +1313,15 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REQUEST",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
+            "unknown-candidate"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
             "no-result",
             "index-out-of-range"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "base-revision-advanced",
-            "base-diverged"
-          ]
-        },
-        {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
-          "outcome": "unsupported-capability",
-          "code": "PMS_OPERATION_UNSUPPORTED",
-          "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
-          ]
-        },
-        {
-          "outcome": "limit-exceeded",
-          "code": "PMS_LIMIT_EXCEEDED",
-          "reasons": [
-            "candidate-capacity",
-            "check-concurrency",
-            "time-limit",
-            "memory-limit",
-            "snapshot-limit",
-            "result-limit"
-          ]
-        },
-        {
-          "outcome": "internal-error",
-          "code": "PMS_INTERNAL",
-          "reasons": [
-            "worker-crashed",
-            "isolation-violation",
-            "provider-unsupported",
-            "compiler-identity-mismatch"
           ]
         }
       ],
@@ -1712,8 +1685,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -1767,13 +1746,6 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
@@ -1784,63 +1756,7 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REQUEST",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
-            "no-result",
-            "index-out-of-range"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "base-revision-advanced",
-            "base-diverged"
-          ]
-        },
-        {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
-          "outcome": "unsupported-capability",
-          "code": "PMS_OPERATION_UNSUPPORTED",
-          "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
-          ]
-        },
-        {
-          "outcome": "limit-exceeded",
-          "code": "PMS_LIMIT_EXCEEDED",
-          "reasons": [
-            "candidate-capacity",
-            "check-concurrency",
-            "time-limit",
-            "memory-limit",
-            "snapshot-limit",
-            "result-limit"
-          ]
-        },
-        {
-          "outcome": "internal-error",
-          "code": "PMS_INTERNAL",
-          "reasons": [
-            "worker-crashed",
-            "isolation-violation",
-            "provider-unsupported",
-            "compiler-identity-mismatch"
+            "unknown-candidate"
           ]
         }
       ],
@@ -1980,8 +1896,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -2035,13 +1957,6 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
@@ -2052,63 +1967,7 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REQUEST",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
-            "no-result",
-            "index-out-of-range"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "base-revision-advanced",
-            "base-diverged"
-          ]
-        },
-        {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
-          "outcome": "unsupported-capability",
-          "code": "PMS_OPERATION_UNSUPPORTED",
-          "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
-          ]
-        },
-        {
-          "outcome": "limit-exceeded",
-          "code": "PMS_LIMIT_EXCEEDED",
-          "reasons": [
-            "candidate-capacity",
-            "check-concurrency",
-            "time-limit",
-            "memory-limit",
-            "snapshot-limit",
-            "result-limit"
-          ]
-        },
-        {
-          "outcome": "internal-error",
-          "code": "PMS_INTERNAL",
-          "reasons": [
-            "worker-crashed",
-            "isolation-violation",
-            "provider-unsupported",
-            "compiler-identity-mismatch"
+            "unknown-candidate"
           ]
         }
       ],
@@ -2237,7 +2096,6 @@
             "no-capability",
             "unknown-capability",
             "foreign-binding",
-            "revoked",
             "missing-grant"
           ]
         },
@@ -3805,7 +3663,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
           ]
         },
@@ -3857,13 +3714,6 @@
           "reasons": [
             "owner-absent",
             "owner-closed"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
           ]
         },
         {
@@ -4187,8 +4037,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -4242,17 +4098,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -4266,7 +4122,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -5886,8 +5741,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -5941,17 +5802,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -5965,7 +5826,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -7355,8 +7215,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -7410,17 +7276,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -7434,7 +7300,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -8907,8 +8772,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -8962,17 +8833,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -8986,7 +8857,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -10273,8 +10143,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -10328,17 +10204,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -10352,7 +10228,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -11615,8 +11490,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -11670,17 +11551,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -11694,7 +11575,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -11702,8 +11582,7 @@
           "outcome": "constraint-violation",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "revision-invalid",
-            "no-publishable-candidate"
+            "revision-invalid"
           ]
         },
         {
@@ -12517,8 +12396,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -12572,17 +12457,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -12596,7 +12481,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -14488,8 +14372,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -14543,17 +14433,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -14567,7 +14457,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -16125,8 +16014,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -16180,17 +16075,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -16204,7 +16099,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -17720,8 +17614,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -17775,17 +17675,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -17799,7 +17699,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -20691,8 +20590,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -20746,17 +20651,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -20770,7 +20675,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -22352,8 +22256,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -22407,17 +22317,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -22431,7 +22341,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -23789,8 +23698,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -23844,17 +23759,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -23868,7 +23783,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -23891,8 +23805,7 @@
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
             "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
+            "definition-not-serializable"
           ]
         },
         {
@@ -25272,8 +25185,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -25327,17 +25246,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -25351,7 +25270,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -25370,17 +25288,11 @@
           ]
         },
         {
-          "outcome": "invalid-input",
-          "code": "PMS_INVALID_REQUEST",
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
-            "no-result",
-            "index-out-of-range"
+            "config-not-serializable",
+            "definition-not-serializable"
           ]
         },
         {
@@ -25392,34 +25304,20 @@
           ]
         },
         {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
           "outcome": "unsupported-capability",
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
+            "loader-hooks-unavailable"
           ]
         },
         {
           "outcome": "limit-exceeded",
           "code": "PMS_LIMIT_EXCEEDED",
           "reasons": [
-            "candidate-capacity",
             "check-concurrency",
             "time-limit",
             "memory-limit",
-            "snapshot-limit",
-            "result-limit"
+            "snapshot-limit"
           ]
         },
         {
@@ -25433,9 +25331,69 @@
           ]
         },
         {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "candidate-capacity"
+          ]
+        },
+        {
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REQUEST",
           "reasons": [
+            "unknown-candidate"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "candidate-invalid",
+            "candidate-incomplete"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "result-limit"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "unsupported-source-edit",
+            "ambiguous-candidate-evidence"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "retained-candidate-capacity"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "cancelled"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "definition-source"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "change-mismatch",
+            "index-out-of-range",
             "unknown-alternative"
           ]
         },
@@ -25446,10 +25404,7 @@
             "out-of-scope",
             "target-not-resolved",
             "repair-attempt-repeated",
-            "ambiguous-diagnostic-evidence",
-            "ambiguous-candidate-evidence",
-            "candidate-not-accepted",
-            "unsupported-source-edit"
+            "ambiguous-diagnostic-evidence"
           ]
         },
         {
@@ -25457,15 +25412,7 @@
           "code": "PMS_LIMIT_EXCEEDED",
           "reasons": [
             "repair-attempt-in-progress",
-            "repair-attempt-limit",
-            "retained-candidate-capacity"
-          ]
-        },
-        {
-          "outcome": "cancelled",
-          "code": "PMS_CANCELLED",
-          "reasons": [
-            "cancelled"
+            "repair-attempt-limit"
           ]
         }
       ],
@@ -25955,8 +25902,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -26010,17 +25963,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -26034,7 +25987,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -26072,15 +26024,9 @@
           "code": "PMS_CANDIDATE_REJECTED",
           "reasons": [
             "conflict",
-            "interrupted",
             "recovery-required",
             "journal-invalid",
-            "out-of-scope",
-            "outside-source-roots",
             "unsupported-source-edit",
-            "candidate-incomplete",
-            "candidate-invalid",
-            "candidate-mismatch",
             "revision-invalid",
             "not-published",
             "publication-not-observed"
@@ -26107,6 +26053,21 @@
           "reasons": [
             "source-store-failed",
             "host-unavailable"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "out-of-scope",
+            "outside-source-roots"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "candidate-invalid"
           ]
         }
       ],
@@ -26367,12 +26328,7 @@
         "binding": "session",
         "revision": "none"
       },
-      "preconditions": [
-        {
-          "id": "session-initialized",
-          "outcome": "invalid-input"
-        }
-      ],
+      "preconditions": [],
       "effects": [
         {
           "kind": "reads-registry"
@@ -26452,7 +26408,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
           ]
         },
@@ -26504,13 +26459,6 @@
           "reasons": [
             "owner-absent",
             "owner-closed"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
           ]
         },
         {
@@ -26692,8 +26640,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -26747,17 +26701,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -26771,7 +26725,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -27250,8 +27203,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -27305,17 +27264,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -27329,7 +27288,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -27769,8 +27727,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -27824,17 +27788,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -27848,7 +27812,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -28356,8 +28319,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -28411,17 +28380,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -28435,7 +28404,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -28454,17 +28422,11 @@
           ]
         },
         {
-          "outcome": "invalid-input",
-          "code": "PMS_INVALID_REQUEST",
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
-            "no-result",
-            "index-out-of-range"
+            "config-not-serializable",
+            "definition-not-serializable"
           ]
         },
         {
@@ -28476,34 +28438,20 @@
           ]
         },
         {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
           "outcome": "unsupported-capability",
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
+            "loader-hooks-unavailable"
           ]
         },
         {
           "outcome": "limit-exceeded",
           "code": "PMS_LIMIT_EXCEEDED",
           "reasons": [
-            "candidate-capacity",
             "check-concurrency",
             "time-limit",
             "memory-limit",
-            "snapshot-limit",
-            "result-limit"
+            "snapshot-limit"
           ]
         },
         {
@@ -28514,6 +28462,64 @@
             "isolation-violation",
             "provider-unsupported",
             "compiler-identity-mismatch"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "candidate-capacity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "unknown-candidate"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "candidate-invalid",
+            "candidate-incomplete"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "result-limit"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "unsupported-source-edit",
+            "ambiguous-candidate-evidence"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "retained-candidate-capacity"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "cancelled"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "invalid-edits"
           ]
         },
         {
@@ -28540,17 +28546,7 @@
             "request-unresolved",
             "definition-not-static",
             "definition-differs",
-            "target-not-declared",
-            "unsupported-source-edit",
-            "ambiguous-candidate-evidence",
-            "candidate-mismatch"
-          ]
-        },
-        {
-          "outcome": "limit-exceeded",
-          "code": "PMS_LIMIT_EXCEEDED",
-          "reasons": [
-            "retained-candidate-capacity"
+            "target-not-declared"
           ]
         },
         {
@@ -28558,13 +28554,6 @@
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
             "definition-unavailable"
-          ]
-        },
-        {
-          "outcome": "cancelled",
-          "code": "PMS_CANCELLED",
-          "reasons": [
-            "cancelled"
           ]
         }
       ],
@@ -30277,8 +30266,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -30332,17 +30327,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -30356,7 +30351,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -30394,15 +30388,9 @@
           "code": "PMS_CANDIDATE_REJECTED",
           "reasons": [
             "conflict",
-            "interrupted",
             "recovery-required",
             "journal-invalid",
-            "out-of-scope",
-            "outside-source-roots",
             "unsupported-source-edit",
-            "candidate-incomplete",
-            "candidate-invalid",
-            "candidate-mismatch",
             "revision-invalid",
             "not-published",
             "publication-not-observed"
@@ -30803,12 +30791,7 @@
         "binding": "session",
         "revision": "none"
       },
-      "preconditions": [
-        {
-          "id": "session-initialized",
-          "outcome": "invalid-input"
-        }
-      ],
+      "preconditions": [],
       "effects": [
         {
           "kind": "reads-registry"
@@ -30888,7 +30871,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
           ]
         },
@@ -30940,13 +30922,6 @@
           "reasons": [
             "owner-absent",
             "owner-closed"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
           ]
         },
         {
@@ -33697,8 +33672,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -33752,17 +33733,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -33776,7 +33757,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -34064,8 +34044,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -34119,17 +34105,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -34143,7 +34129,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -34506,8 +34491,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -34561,17 +34552,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -34585,7 +34576,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -36094,8 +36084,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -36149,17 +36145,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -36173,7 +36169,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -36989,8 +36984,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -37044,17 +37045,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -37068,7 +37069,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         },
@@ -37087,17 +37087,11 @@
           ]
         },
         {
-          "outcome": "invalid-input",
-          "code": "PMS_INVALID_REQUEST",
+          "outcome": "unsupported-capability",
+          "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "unknown-candidate",
-            "change-mismatch",
-            "already-checked",
-            "invalid-changes",
-            "invalid-change-path",
-            "invalid-edits",
-            "no-result",
-            "index-out-of-range"
+            "config-not-serializable",
+            "definition-not-serializable"
           ]
         },
         {
@@ -37109,34 +37103,20 @@
           ]
         },
         {
-          "outcome": "constraint-violation",
-          "code": "PMS_CANDIDATE_REJECTED",
-          "reasons": [
-            "candidate-invalid",
-            "candidate-incomplete",
-            "definition-source"
-          ]
-        },
-        {
           "outcome": "unsupported-capability",
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
-            "loader-hooks-unavailable",
-            "config-not-serializable",
-            "definition-not-serializable",
-            "unsupported-source-path"
+            "loader-hooks-unavailable"
           ]
         },
         {
           "outcome": "limit-exceeded",
           "code": "PMS_LIMIT_EXCEEDED",
           "reasons": [
-            "candidate-capacity",
             "check-concurrency",
             "time-limit",
             "memory-limit",
-            "snapshot-limit",
-            "result-limit"
+            "snapshot-limit"
           ]
         },
         {
@@ -37147,6 +37127,71 @@
             "isolation-violation",
             "provider-unsupported",
             "compiler-identity-mismatch"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "candidate-capacity"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "unknown-candidate"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "candidate-invalid",
+            "candidate-incomplete"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "result-limit"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "unsupported-source-edit",
+            "ambiguous-candidate-evidence"
+          ]
+        },
+        {
+          "outcome": "limit-exceeded",
+          "code": "PMS_LIMIT_EXCEEDED",
+          "reasons": [
+            "retained-candidate-capacity"
+          ]
+        },
+        {
+          "outcome": "cancelled",
+          "code": "PMS_CANCELLED",
+          "reasons": [
+            "cancelled"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "definition-source"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REQUEST",
+          "reasons": [
+            "invalid-edits"
           ]
         },
         {
@@ -37162,25 +37207,7 @@
           "reasons": [
             "out-of-scope",
             "uncovered-source",
-            "unresolved-source",
-            "unsupported-source-edit",
-            "ambiguous-candidate-evidence",
-            "candidate-mismatch",
-            "candidate-not-accepted"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "source-precondition"
-          ]
-        },
-        {
-          "outcome": "limit-exceeded",
-          "code": "PMS_LIMIT_EXCEEDED",
-          "reasons": [
-            "retained-candidate-capacity"
+            "unresolved-source"
           ]
         },
         {
@@ -37188,13 +37215,6 @@
           "code": "PMS_OPERATION_UNSUPPORTED",
           "reasons": [
             "version-pair"
-          ]
-        },
-        {
-          "outcome": "cancelled",
-          "code": "PMS_CANCELLED",
-          "reasons": [
-            "cancelled"
           ]
         }
       ],
@@ -37540,20 +37560,7 @@
         "binding": "session",
         "revision": "none"
       },
-      "preconditions": [
-        {
-          "id": "session-initialized",
-          "outcome": "invalid-input"
-        },
-        {
-          "id": "revision-validated",
-          "outcome": "invalid-input"
-        },
-        {
-          "id": "design-system-current",
-          "outcome": "constraint-violation"
-        }
-      ],
+      "preconditions": [],
       "effects": [
         {
           "kind": "reads-sources"
@@ -37644,7 +37651,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
           ]
         },
@@ -37699,53 +37705,10 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
-          ]
-        },
-        {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "revision-mismatch"
-          ]
-        },
-        {
-          "outcome": "invalid-input",
-          "code": "PMS_INVALID_REVISION",
-          "reasons": [
-            "malformed-identity",
-            "foreign-identity"
-          ]
-        },
-        {
-          "outcome": "invalid-input",
-          "code": "PMS_INVALID_REVISION",
-          "reasons": [
-            "not-validated"
-          ]
-        },
-        {
-          "outcome": "constraint-violation",
-          "code": "PMS_INVALID_REVISION",
-          "reasons": [
-            "design-system-unavailable"
-          ]
-        },
-        {
-          "outcome": "invalid-input",
-          "code": "PMS_INVALID_REQUEST",
-          "reasons": [
-            "unknown-candidate"
           ]
         },
         {
@@ -37761,15 +37724,9 @@
           "code": "PMS_CANDIDATE_REJECTED",
           "reasons": [
             "conflict",
-            "interrupted",
             "recovery-required",
             "journal-invalid",
-            "out-of-scope",
-            "outside-source-roots",
             "unsupported-source-edit",
-            "candidate-incomplete",
-            "candidate-invalid",
-            "candidate-mismatch",
             "revision-invalid",
             "not-published",
             "publication-not-observed"
@@ -37796,6 +37753,21 @@
           "reasons": [
             "source-store-failed",
             "host-unavailable"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "out-of-scope",
+            "outside-source-roots"
+          ]
+        },
+        {
+          "outcome": "constraint-violation",
+          "code": "PMS_CANDIDATE_REJECTED",
+          "reasons": [
+            "interrupted"
           ]
         },
         {
@@ -38139,8 +38111,14 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "not-initialized",
             "already-initialized"
+          ]
+        },
+        {
+          "outcome": "invalid-input",
+          "code": "PMS_INVALID_REVISION",
+          "reasons": [
+            "not-initialized"
           ]
         },
         {
@@ -38194,17 +38172,17 @@
           ]
         },
         {
-          "outcome": "stale-revision",
-          "code": "PMS_STALE_REVISION",
-          "reasons": [
-            "session-changed"
-          ]
-        },
-        {
           "outcome": "internal-error",
           "code": "PMS_INTERNAL",
           "reasons": [
             "owner-protocol-error"
+          ]
+        },
+        {
+          "outcome": "stale-revision",
+          "code": "PMS_STALE_REVISION",
+          "reasons": [
+            "session-changed"
           ]
         },
         {
@@ -38218,7 +38196,6 @@
           "outcome": "invalid-input",
           "code": "PMS_INVALID_REVISION",
           "reasons": [
-            "malformed-identity",
             "foreign-identity"
           ]
         }

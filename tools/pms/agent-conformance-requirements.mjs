@@ -154,7 +154,7 @@ export const JOINED_CHECKS = [
   {
     id: 'AG-12-provider-free',
     requiredEvidence:
-      'The deterministic suites run without the credential of a provider and without a connection that leaves the machine.',
+      'The compiler suites of run-compiler-tests.js and the node suites of verify-dx-runtime.mjs run without the credential of a provider and without a connection that leaves the machine. The tooling, semantic oracle and webpack owner suites do not run under that guard.',
   },
 ];
 

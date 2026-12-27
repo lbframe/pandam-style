@@ -796,13 +796,17 @@ refusal has a closed `reason`:
 | `out-of-scope`, `outside-source-roots`                  | `widen-scope`, `edit-source`   | The edit is outside the scope of the request, or outside the source roots.                 |
 | `candidate-invalid`                                     | `propose-again`                | The simulation left another file with an error.                                            |
 | `conflict`                                              | `refresh-diagnostics`          | A file changed during the write. Its content stayed, and nothing else was written.         |
-| `interrupted`                                           | `review-files`                 | Some files were written and others not. `files` says which.                                |
+| `interrupted`                                           | `review-files`                 | Only `migration.apply`: some files were written, others not. `files` says which.           |
 | `revision-invalid`                                      | `inspect-diagnostic`           | The edit is on disk and the new revision has an error.                                     |
 | `not-published`                                         | `inspect-host`                 | The revision is valid, but the compilation of the host failed.                             |
 | `publication-not-observed`                              | `check-revision`               | The edit is on disk. The owner did not see the end of the publication.                     |
 | `recovery-required`                                     | `review-files`                 | `previous` tells what an earlier write left. Send the request again to go on.              |
 | `journal-invalid`                                       | `remove-source-journal`        | See below.                                                                                 |
 | `writer-busy`, `host-unavailable`, `source-store-timeout`, `source-store-failed` | `retry-later` or `review-files` | The store or the host could not serve the request. `state` says whether a write could have started. |
+
+The record of an operation in the packed operation reference and in
+`protocol.operations` has every refusal that the operation can raise, and no
+other. The operations of candidates, repairs, extensions and migrations differ.
 
 A repeated request has the same receipt and writes nothing, also after a later
 edit of the file. The store keeps one receipt: the next applied repair replaces
