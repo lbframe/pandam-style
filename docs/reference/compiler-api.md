@@ -424,6 +424,90 @@ The compiler package has no executable. To check and build a project without a
 host from the command line, use `check` and `publish` of `@pandamstyle/agent`:
 see [build without a host](agent-cli.md#build-without-a-host).
 
+### Metadata of a definition
+
+An optional `meta` object describes an entity for agents. It is
+untrusted descriptive data: it never grants a property, value, token, recipe
+selection, visibility or capability, and the compiler interprets none of its
+text. Policy, the enforced declarations, CSS, the design module and its
+embedded manifest are identical with or without it. The registry digest
+remains stable.
+
+The generated manifest file and the type-only export `PmsSemantics` carry the
+same ordered public entries with declared metadata. Both are absent when no
+public entry declares metadata. Their discovery digest covers every public
+entity record and the property catalog digest. Private metadata is excluded
+from consumer projections.
+
+`meta` is accepted on the definition itself, on a token leaf (beside `value` or
+`ref`), on a theme, on a condition in object form, on a recipe and on a
+`propertyDomains` entry. Recipe children and compiler patterns are described
+from their parent:
+
+```js fragment:definition
+recipes: {
+  button: {
+    variants: { tone: { neutral: {}, danger: {} } },
+    meta: {
+      description: 'The only clickable action surface.',
+      examples: [{ select: { tone: 'danger' } }],
+      variants: { tone: { values: { danger: { usage: ['Destructive actions.'] } } } },
+    },
+  },
+},
+meta: { patterns: { stack: { usage: ['Vertical rhythm between sections.'] } } },
+```
+
+Slots use `meta.slots.<slot>`; a variant axis uses
+`meta.variants.<axis>.meta`. A `meta` key in a token group or as a category
+name, or on a theme override leaf, is an error.
+
+Each `meta` is closed; nothing has a default and absent fields stay absent.
+Fields, by kind: `description` (one line, at most 512 bytes), `usage` and
+`restrictions` (1–8 lines of at most 256 bytes), `terms` and `semanticRole`
+(lowercase kebab identifiers), `relations` (`related`, `pairs-with`,
+`alternative`, or `implemented-by` an application component
+`{ component: { module, export } }`, which is declared and never checked),
+`examples` (structured data compiled by the unchanged policy, with
+`{ token: '<path>' }` for token references) and `deprecated`
+(`{ reason?, replacement? }`, descriptive only; a replacement has the same kind
+and, for tokens, the same category, and replacements are acyclic). References
+use addresses such as `{ token }`, `{ recipe, slot }` or
+`{ recipe, variant, value }`. Text must be NFC, single-line, without control,
+bidirectional or invisible characters, and without surrounding space; the
+compiler rejects it rather than rewrite it. One entity's own `meta` is at most
+4,096 bytes and all metadata at most 1 MiB, in canonical JSON.
+
+Metadata of a consumer-visible entity may not reference, exemplify or name
+(in any text, term or literal, whatever its case or punctuation) a private
+token or private recipe. Invalid metadata fails the build with
+`PMS_INVALID_METADATA` and a `metadata.*` rule. Its diagnostics show a private
+entity only as `{ kind, visibility: 'private', ordinal }`: the rank among the
+private entities of that kind that declare `meta`, ordered by address.
+
+### Entity records
+
+`describe` accepts a revision and an entity selector,
+either `{ kind: 'index', index }` or `{ kind: 'address', address }`. Recipes
+include their children in the page. Integer selectors reach all public
+entities and address components are limited to 256 serialized bytes. Read
+withheld records through the returned `records.read` references. Missing and
+private addresses give the same result. A failed design-system build exposes no
+records.
+
+An agent may reuse record content within a project when the system ID and
+`identities.discovery` match. Continuations, entity indexes and record
+references must use the exact current revision. Obtain fresh references after
+every revision, including page-only changes.
+
+The Project Service compares the effective definition after merging both update
+routes. An exact typed version can keep the current design-system snapshot.
+A separate compilation fingerprint excludes supported metadata occurrences.
+When that fingerprint and the compilation configuration match, the compiler
+revalidates metadata and examples and reuses the compiled rule objects. Page
+changes in the same revision still follow normal source invalidation. An
+unknown fingerprint or a failed build requires the full compilation path.
+
 ### Migrating from removed surfaces
 
 These surfaces served a person or the tests of this repository. No alias stays.

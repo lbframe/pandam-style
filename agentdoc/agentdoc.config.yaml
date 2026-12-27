@@ -3735,31 +3735,31 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: objective
-    sha256: 2b57d739e4e9553ba13ee7ac80666e8e3d67173a0bfb3124ebe9729f5581a3e8
+    sha256: 6155009e53185f94f21d1f4c11bcc9dc236b3e629fe5b2d1cb20d30633bf7076
     disposition: no-implementation-obligation
     reason: "States the agent composition workflow and product purpose; implementation obligations appear in the composition and finite-selection sections."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: prerequisites
-    sha256: b725e18a0d526f24d0246c84bb90ae5333357073e9e32489ddee2b6d6789514f
+    sha256: ba42a18209c8093b16d0caaaf1cddbe6f1e4145d8ba450f3493910c21efdc508
     disposition: no-implementation-obligation
     reason: "Requires the consumer agent to inspect an installed qualified host and vocabulary, routing to installation when missing."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: required-sequence
-    sha256: 1a2b628691042ff498d35b285c0d87764cd5dd16a5c41177d3d76f689fc24fd6
+    sha256: ace27873804ed789510b3faa59f9ea7fe197797a077e054943151a6c52087abd
     disposition: no-implementation-obligation
     reason: "Sets the consumer agent's inspect-compose-compile-repair-report procedure and no-edit-generated policy, not an automatic orchestrator."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: allowed-actions
-    sha256: 21eab455b2af6b5ac42f8cdfe627d7a6c400770aff7fcf0eff0e3492fd9bb90d
+    sha256: 9a469589c44c87ca4be2b2fc56d14497feffcb141a7ebc89f663462a00fbff58
     disposition: no-implementation-obligation
     reason: "Defines consumer edit authorization and separates explicitly authorized definition changes; this is agent workflow policy."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: expected-checks-and-completion
-    sha256: 38aea463ad9a5e1a9dfc9124703038537b89233d5769ae6cbb3cff2c49c6ab73
+    sha256: 80b1c58198a29a64d9999ee971880e423e7738a60f17729964ae68b60c36b354
     disposition: no-implementation-obligation
     reason: "Defines evidence and compile checks the consumer agent must execute in its target project; this is not a typecheck-only success claim."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3975,7 +3975,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: read-the-vocabulary
-    sha256: 452f86ecf163b1c3f79be5b4296243663a4c60a953e586563988e0e77479c114
+    sha256: c7129086552dc83dd171a21f675daf6d1c4ce86e38e62a76a50365422fd64c9f
     disposition: no-implementation-obligation
     reason: "Gives the commands with which a page agent reads the vocabulary. The operations are stated by the compiler reference, and each command is checked against its schema."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
