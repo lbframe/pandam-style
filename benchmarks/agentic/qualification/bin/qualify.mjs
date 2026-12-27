@@ -63,6 +63,7 @@ import {
   installedFixtures,
   productOf,
   providerArms,
+  requireDocumentedCommands,
 } from '../arms.mjs';
 import { packCandidate } from '../candidate.mjs';
 import { deriveClosure } from '../closure.mjs';
@@ -239,9 +240,14 @@ export async function main(argv) {
       return { store, commit: manifest.source.commit };
     }
     case 'bind': {
-      const bound = bindArms({ setup: readJson(required(flags, 'setup')) });
-      for (const a of ARMS)
-        fs.rmSync(bound[a].agentDocsDir, { recursive: true, force: true });
+      const setup = readJson(required(flags, 'setup'));
+      const bound = bindArms({ setup });
+      try {
+        requireDocumentedCommands({ setup, candidate: bound.candidate });
+      } finally {
+        for (const a of ARMS)
+          fs.rmSync(bound[a].agentDocsDir, { recursive: true, force: true });
+      }
       return {
         products: Object.fromEntries(
           ARMS.map((a) => [a, productOf(bound[a].binding)]),

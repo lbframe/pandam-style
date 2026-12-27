@@ -20,7 +20,9 @@ import {
   ALPHA1_MANIFEST,
   armDifferences,
   bindControl,
+  installedFixtures,
   providerArms,
+  requireDocumentedCommands,
 } from '../../qualification/arms.mjs';
 import {
   bindCandidate,
@@ -28,9 +30,11 @@ import {
 } from '../../qualification/candidate.mjs';
 import {
   closureDifferences,
+  projectManifest,
   sharedLockDigest,
   splitLock,
 } from '../../qualification/closure.mjs';
+import { loadCorpus } from '../../src/corpus.mjs';
 import { validate } from '../../src/json-schema.mjs';
 import { classify } from '../src/classify.mjs';
 import { buildProjection, diffProjections } from '../src/comparability.mjs';
@@ -42,7 +46,14 @@ import {
   proxyRunArgs,
 } from '../src/docker.mjs';
 import { projectionFor } from '../src/matrix.mjs';
-import { RUNNER_ROOT, fileSha256, readJson, writeJson } from '../src/util.mjs';
+import { closureIdentity } from '../src/trusted-tree.mjs';
+import {
+  CORPUS_ROOT,
+  RUNNER_ROOT,
+  fileSha256,
+  readJson,
+  writeJson,
+} from '../src/util.mjs';
 
 const BASELINE = path.join(RUNNER_ROOT, '../baseline');
 const NODE = { version: '22.22.0', file: 'node/x', sha256: 'e'.repeat(64) };
@@ -346,6 +357,118 @@ test('the arms are compared closure by closure, and a missing one is named', () 
   ]);
 });
 
+test('a candidate project has the agent package, and only that differs', () => {
+  const text = (manifest) => `${JSON.stringify(manifest, null, 2)}\n`;
+  const project = {
+    dependencies: { '@pandamstyle/core': '1', react: '1' },
+    devDependencies: { '@pandamstyle/compiler': '1', vite: '8' },
+  };
+  const withAgent = {
+    ...project,
+    devDependencies: { '@pandamstyle/agent': '1', ...project.devDependencies },
+  };
+  assert.equal(projectManifest(text(project), '1'), text(withAgent));
+  // The bytes stay: no PandamStyle, or a candidate without the package.
+  const plain = '{ "dependencies": { "react": "1" } }';
+  assert.equal(projectManifest(plain, '1'), plain);
+  assert.equal(projectManifest(text(project), null), text(project));
+
+  const control = { dir: closure(lockOf(), project) };
+  const store = tmpDir('store');
+  const packages = [{ name: '@pandamstyle/agent', version: '1' }];
+  writeJson(path.join(store, 'candidate.v1.json'), { packages });
+  const run = (manifest, change) =>
+    armDifferences({
+      setup: {
+        arms: {
+          control: { trusted: control, closures: { a: control } },
+          candidate: {
+            store,
+            trusted: control,
+            closures: { a: { dir: closure(lockOf(change), manifest) } },
+          },
+        },
+      },
+      fixtures: ['a'],
+    });
+  // The package, and what only it leads to, is the product's.
+  const added = (p) => {
+    p[''].devDependencies = { '@pandamstyle/agent': '1' };
+    p['node_modules/@pandamstyle/agent'] = entry('1', { only: '1' });
+    p['node_modules/only'] = entry('1');
+  };
+  assert.deepEqual(run(withAgent, added), []);
+  const differs = ['closure a: package.json differs'];
+  assert.deepEqual(run(project), differs);
+  for (const change of [{ '@pandamstyle/agent': '^1' }, { other: '1' }])
+    assert.deepEqual(
+      run(
+        {
+          ...withAgent,
+          devDependencies: { ...withAgent.devDependencies, ...change },
+        },
+        added,
+      ),
+      differs,
+    );
+});
+
+test('the digests of a control closure are those of before the agent package', () => {
+  const dir = path.join(path.dirname(ALPHA1_MANIFEST), 'closure');
+  // Observed with the code of 81826e74.
+  assert.deepEqual(closureIdentity(dir, { lockDigest: sharedLockDigest }), {
+    closureLockSha256:
+      'b2b51766289a359a2fe8d9b68a8716b3283b44c9026e93a6d3b4e69088f1439d',
+    nonProductLockSha256:
+      'cd2ceb7bc4c717635b9f6d2e6d2890dd05dbfb14ba0e38b744e40679a2bf40ed',
+  });
+});
+
+test('a document that names a command no project installs is refused', () => {
+  const agentDocsDir = tmpDir('docs');
+  fs.mkdirSync(path.join(agentDocsDir, 'docs/reference'), { recursive: true });
+  const refusal = (text, ...bins) => {
+    fs.writeFileSync(path.join(agentDocsDir, 'docs/reference/a.md'), text);
+    const closures = bins.map((bin, i) => [
+      `fixture-${i}`,
+      {
+        dir: closure(
+          lockOf((p) => Object.assign(p['node_modules/own'], { bin })),
+        ),
+      },
+    ]);
+    try {
+      requireDocumentedCommands({
+        setup: {
+          arms: { candidate: { closures: Object.fromEntries(closures) } },
+        },
+        candidate: { agentDocsDir },
+      });
+      return null;
+    } catch (error) {
+      return error.message.split('\n').slice(1);
+    }
+  };
+  const agent = { 'pandamstyle-agent': 'a.js' };
+  const next = { 'pandamstyle-next': 'n.js' };
+  const example = '```sh\nnpx --no-install pandamstyle-agent check\n```\n';
+  assert.equal(refusal(example, agent), null);
+  assert.deepEqual(refusal(example, next), ['  - pandamstyle-agent']);
+  assert.deepEqual(refusal(example), ['  - pandamstyle-agent']);
+  const direct = '```sh\nnode_modules/.bin/pandamstyle-agent check\n```\n';
+  assert.equal(refusal(direct, agent), null);
+  assert.deepEqual(refusal(direct, next), ['  - pandamstyle-agent']);
+  // One project is enough: a host command is in the projects of that host.
+  const host = `${example}Run \`pandamstyle-next dev --turbopack\`.\n`;
+  assert.equal(refusal(host, agent, next), null);
+  assert.deepEqual(refusal(host, agent), ['  - pandamstyle-next']);
+  // Words of the product that are not commands, and a removed command.
+  assert.equal(
+    refusal('`{"kind":"pandamstyle-audit/v1"}`; `pms-build` is removed.\n'),
+    null,
+  );
+});
+
 test('the grading trees are compared too, but for the packages of the product', () => {
   const trusted = (change, dependencies) => ({
     dir: closure(lockOf(change), { dependencies }),
@@ -424,7 +547,9 @@ test('a product that is not the configured one is refused before anything runs',
       authorization: 'orchestrator-go',
     },
   };
+  const agentDocsDir = tmpDir('docs');
   const bindingOf = (p) => ({
+    agentDocsDir,
     binding: {
       digest: p.digest,
       provenance: { manifestSha256: p.manifestSha256 },
@@ -467,6 +592,19 @@ test('a product that is not the configured one is refused before anything runs',
       );
     // The configured ones go on to the next check: the closures.
     await assert.rejects(start(config.products), /a closure is missing/);
+    // Then the commands that the documents of the candidate name.
+    const closures = Object.fromEntries(
+      installedFixtures(config, loadCorpus(CORPUS_ROOT)).map((f) => [f, same]),
+    );
+    for (const arm of Object.values(setup.arms)) arm.closures = closures;
+    fs.writeFileSync(
+      path.join(agentDocsDir, 'agent-use.md'),
+      '`npx --no-install absent-command`\n',
+    );
+    await assert.rejects(
+      start(config.products),
+      /name commands that no package of its projects provides:\n {2}- absent-command$/,
+    );
   } finally {
     if (CI !== undefined) process.env.CI = CI;
   }

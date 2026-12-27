@@ -209,7 +209,14 @@ Only the product:
   has gained and lost dependencies, so the entries of a product are more than
   its own names. An entry that the project reaches without the product is shared
   and must be the same package at the same place;
-- the agent documents of its commit (`docs/agent-*.md`, `docs/reference/`);
+- the agent package. A fixture project that depends on PandamStyle gets
+  `@pandamstyle/agent` in the candidate arm, as a direct dev dependency at the
+  exact version, when the candidate publishes it (`docs/agent-install.md`, step
+  2). It is the only difference allowed in `package.json`. Alpha 1 published
+  none, so the control has none;
+- the agent documents of its commit (`docs/agent-*.md`, `docs/reference/`). A
+  candidate whose documents name a command that no package of its projects
+  provides is refused;
 - its grading tree.
 
 Everything else is one value for both arms or is compared. A difference ends the
