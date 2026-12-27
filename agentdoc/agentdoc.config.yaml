@@ -406,7 +406,7 @@ reviewedOverrides:
       - path: tools/pms/__tests__/packed-surface-test.js
         sha256: fdd39e55aa3c0a69b4b2e471797a86709ef1a2f12243d3935c50b7ac057134ab
       - path: tools/pms/packed-surface-conformance.mjs
-        sha256: 4901c984d51835d551dea03ee0b9cc98e8afc591b38867b4c0c04db4b85ac44a
+        sha256: 8097181ec6dfeda12e4d32a4934a6a66f958bccfc8aa63e93846613d901351e6
       - path: tools/pms/vite-client-probe.mjs
         sha256: 32b31e7d04115b86624e85f360908f823f139452c548847e31eacdcb3b069fa8
       - path: tools/pms/removal-gate.js

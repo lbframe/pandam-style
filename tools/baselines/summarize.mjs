@@ -19,7 +19,6 @@
 
 import path from 'node:path';
 import { pairedRatio, readJson, summarize, writeJson, median } from './lib.mjs';
-import { isMain } from '../pms/is-main.mjs';
 
 const warm = (iterations) => iterations.filter((i) => i.iteration > 0);
 
@@ -505,7 +504,7 @@ export function summarizeRun(...raws) {
   };
 }
 
-if (isMain(import.meta.url)) {
+if (import.meta.url === `file://${process.argv[1]}`) {
   const argv = process.argv.slice(2);
   const outIndex = argv.indexOf('--out');
   const out = outIndex >= 0 ? argv.splice(outIndex, 2)[1] : null;

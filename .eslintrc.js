@@ -193,6 +193,12 @@ module.exports = {
       rules: { 'pms-main-guard': 0 },
     },
     {
+      // HARNESS_FILES of tools/baselines/budgets.mjs: the frozen measurements
+      // hold the digest of these files, and the gate refuses another one.
+      files: ['tools/baselines/{lib,measure,sample,summarize,workloads}.mjs'],
+      rules: { 'pms-main-guard': 0 },
+    },
+    {
       files: ['packages/*/src/**', 'packages/*/bin/**'],
       rules: {
         'no-restricted-syntax': [2, ...RESTRICTED, ...RESTRICTED_IN_SOURCES],
