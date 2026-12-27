@@ -20,13 +20,13 @@ reason why nothing does.
 
 <!-- counts: node tools/guardrails/ledger.mjs --write -->
 
-- Caught, **shown** by a proof: **44 of 928 (4.7 %)**
-- Caught, shown or reasoned: **116 of 928 (12.5 %)**
-- Not caught by a guardrail: 812 of 928 (87.5 %). For 434 of them, the commit of the correction changed a test that is still in the tree. That test sees the same fault again, but not its class, so it is not in a rate.
+- Caught, **shown** by a proof: **41 of 928 (4.4 %)**
+- Caught, shown or reasoned: **114 of 928 (12.3 %)**
+- Not caught by a guardrail: 814 of 928 (87.7 %). For 436 of them, the commit of the correction changed a test that is still in the tree. That test sees the same fault again, but not its class, so it is not in a rate.
 
 | Found | Breakages | Caught |
 | --- | --- | --- |
-| review | 595 | 52 |
+| review | 595 | 50 |
 | main | 248 | 48 |
 | ci | 85 | 16 |
 
@@ -34,10 +34,10 @@ reason why nothing does.
 | --- | --- | --- |
 | `test: packages/compiler/__tests__/pandamstyle/metadata-classes-test.js` | 9 | 1 |
 | `lint: no-restricted-syntax` | 8 | 6 |
-| `test: tools/pms/__tests__/browser-test.js` | 6 | 4 |
 | `test: packages/compiler/__tests__/pandamstyle/agent-reachability-test.js` | 5 | 0 |
 | `test: packages/compiler/__tests__/pandamstyle/hostile-pages-test.js` | 5 | 2 |
 | `test: packages/compiler/__tests__/pandamstyle/skipped-revision-test.js` | 5 | 0 |
+| `test: tools/pms/__tests__/browser-test.js` | 5 | 2 |
 | `test: packages/compiler/__tests__/pandamstyle/agent-protocol-test.js` | 4 | 0 |
 | `test: packages/compiler/__tests__/pandamstyle/property-descriptors-test.js` | 4 | 0 |
 | `test: tools/pms/__tests__/removal-gate.test.mjs` | 4 | 0 |
@@ -55,7 +55,6 @@ reason why nothing does.
 | `test: packages/compiler/__tests__/pandamstyle/metadata-authority-test.js` | 2 | 0 |
 | `test: packages/compiler/__tests__/pandamstyle/metadata-privacy-test.js` | 2 | 0 |
 | `test: tools/pms/__tests__/css-equivalence-test.js` | 2 | 0 |
-| `test: tools/pms/__tests__/run-compiler-tests-test.js` | 2 | 2 |
 | `lint: no-irregular-whitespace` | 1 | 0 |
 | `lint: no-undef` | 1 | 1 |
 | `lint: pms-main-guard` | 1 | 1 |
@@ -81,15 +80,16 @@ reason why nothing does.
 | `test: packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js` | 1 | 0 |
 | `test: tools/pms/__tests__/jest-config-test.js` | 1 | 0 |
 | `test: tools/pms/__tests__/repository-rules-test.js` | 1 | 0 |
+| `test: tools/pms/__tests__/run-compiler-tests-test.js` | 1 | 1 |
 | `types: floating-promise` | 1 | 0 |
 | `types: TS2304` | 1 | 1 |
 | `types: TS2345` | 1 | 1 |
 
 | Nothing catches it | Entries | Reason |
 | --- | --- | --- |
-| behaviour | 226 | The code did what its author meant, and that was wrong. Only a test of this one behaviour sees it. |
+| behaviour | 227 | The code did what its author meant, and that was wrong. Only a test of this one behaviour sees it. |
 | open | 155 | The fault is still on main and needs a decision or a change of the product. A check would be red until then. |
-| checker | 128 | A check or a test gave a false verdict. Only a counter-example written for that check shows it. |
+| checker | 129 | A check or a test gave a false verdict. Only a counter-example written for that check shows it. |
 | frozen | 113 | The code is in benchmarks/agentic, whose evaluation rules are frozen. |
 | timing | 56 | A test or a host that depends on when things happen. A rule against each fixed delay would need about 50 exceptions today. |
 | prose | 45 | A sentence says something false, and no program can judge it. |
