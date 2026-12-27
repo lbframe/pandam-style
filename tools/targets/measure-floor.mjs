@@ -28,6 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { REPO, collectFeatureUses } from './corpus-features.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 const require = createRequire(
   path.join(REPO, 'packages/compiler/package.json'),
@@ -311,7 +312,7 @@ async function printMeasurement() {
 }
 
 if (
-  import.meta.url === `file://${process.argv[1]}` &&
+  isMain(import.meta.url) &&
   !process.argv.includes('--freeze') &&
   !process.argv.includes('--check')
 ) {
@@ -454,7 +455,7 @@ async function freezeOrCheck(argv) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   if (argv.includes('--freeze') || argv.includes('--check')) {
     freezeOrCheck(argv).catch((error) => {

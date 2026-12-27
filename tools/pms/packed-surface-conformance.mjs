@@ -7,11 +7,12 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanCheckoutIdentity } from './checkout-identity.mjs';
 import packedSurface from './packed-surface.js';
+import { isMain } from './is-main.mjs';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 export const INVENTORY = 'docs/architecture/ag-13.1-surface-inventory.v1.json';
@@ -172,10 +173,7 @@ export function checkPackedSurfaceReport(
   };
 }
 
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-) {
+if (isMain(import.meta.url)) {
   assert.equal(
     process.argv.length,
     3,

@@ -26,6 +26,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import cssEquivalence from './css-equivalence.cjs';
+import { fileURLToPath } from 'node:url';
 
 export const CSS_IDENTITY_KIND = 'pandamstyle-host-css-identity';
 
@@ -103,7 +104,12 @@ export function cssIdentityProblems(record) {
   ];
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Written out here: this file is also copied alone into a qualification app.
+if (
+  process.argv[1] &&
+  fs.realpathSync(process.argv[1]) ===
+    fs.realpathSync(fileURLToPath(import.meta.url))
+) {
   const problems = [];
   for (const file of process.argv.slice(2)) {
     const record = JSON.parse(fs.readFileSync(file, 'utf8')).cssIdentity;

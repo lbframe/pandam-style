@@ -25,6 +25,7 @@ import {
   sha256,
   BENCH,
 } from './lib.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 export const WORKLOADS_FILE = path.join(BENCH, 'workloads.v1.json');
 
@@ -533,7 +534,7 @@ export function materialize(workload, dir, { allowUnfrozen = false } = {}) {
 
 // CLI: node tools/baselines/workloads.mjs digest [<id> ...]
 //      node tools/baselines/workloads.mjs materialize <id> <dir>
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
   const record = loadWorkloads();
   if (command === 'digest') {

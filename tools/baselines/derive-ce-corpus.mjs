@@ -26,6 +26,7 @@ import { pathToFileURL } from 'node:url';
 import { BENCH, gitBlob, sha256, writeJson } from './lib.mjs';
 import { ALPHA1_POLICY, camel } from '../coverage/classify.mjs';
 import { buildFiles, OUT_DIR, DESIGN_MODULE } from './workloads.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 export const RECORD = 'workloads/ce-corpus.v1.json';
 export const CORPUS_COMMIT = '20ce741b8cdd1616560af7cd8be1420024414409';
@@ -267,7 +268,7 @@ async function main() {
   console.log(JSON.stringify(record.totals));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`)
+if (isMain(import.meta.url))
   main().catch((error) => {
     process.stderr.write(`${error.stack}\n`);
     process.exitCode = 1;

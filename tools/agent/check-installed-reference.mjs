@@ -9,13 +9,14 @@ import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   assertNoRepositoryLeak,
   assertTarballContents,
   packOne,
   requireSuccess,
 } from '../pms/package-qualification.js';
+import { isMain } from '../pms/is-main.mjs';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const PACKAGES = [
@@ -103,10 +104,7 @@ export function checkInstalledReference(cwd) {
   }).stdout;
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   withInstalledAgent(checkInstalledReference).then(
     (output) => process.stdout.write(output),
     (error) => {

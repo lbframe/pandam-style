@@ -51,6 +51,7 @@ import {
   sha512Integrity,
   writeJson,
 } from './lib.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 export const EPOCH = 'alpha1';
 export const COMMIT = '415e05539fcb5d36a78226112b5cf488b200b1aa';
@@ -1286,7 +1287,7 @@ export function candidateManifest(name, dest, epochsDir = EPOCHS_DIR) {
 }
 
 const [command, ...argv] = process.argv.slice(2);
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const store = storeOf(argv);
   if (command === 'build') build(store);
   else if (command === 'manifest') {

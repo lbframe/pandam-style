@@ -31,6 +31,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isMain } from '../pms/is-main.mjs';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -194,7 +195,7 @@ export function serializeCompatData(data) {
   return JSON.stringify(data) + '\n';
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const argv = process.argv.slice(2);
   const index = argv.indexOf('--bcd-data');
   const text = serializeCompatData(

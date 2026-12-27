@@ -7,7 +7,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import {
   AGENT_PROTOCOL_VERSION,
   createWorkspaceBinding,
@@ -17,6 +17,7 @@ import {
   referenceBytes,
 } from './operation-catalog.mjs';
 import { withWorkflows } from './workflows.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 const REPO = new URL('../../', import.meta.url);
 const MANIFEST = new URL(
@@ -67,10 +68,7 @@ export async function syncOperationReference(destination, { check }) {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const check = args.length === 1 && args[0] === '--check';
   if (args.length > 0 && !check)

@@ -22,6 +22,7 @@
 
 import fs from 'node:fs';
 import { collectFeatureUses, loadInspection } from './corpus-features.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 export async function impact({ targets = null } = {}) {
   const { sources } = await collectFeatureUses();
@@ -177,7 +178,7 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     process.stderr.write(`${error.stack ?? error}\n`);
     process.exitCode = 1;

@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { isMain } from '../pms/is-main.mjs';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -53,7 +54,7 @@ export function builtinResolutions() {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const text = JSON.stringify(builtinResolutions(), null, 2) + '\n';
   if (process.argv.includes('--check')) {
     const committed = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
