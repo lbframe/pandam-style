@@ -292,9 +292,19 @@ export function commonBase(paths) {
   return joined === '' ? path.sep : joined;
 }
 
+/**
+ * Whether a result of `path.relative()` leaves its base. A file in a directory
+ * named `..cache` does not.
+ */
+export function leavesBase(rel) {
+  return (
+    rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)
+  );
+}
+
 export function relativeToCwd(file) {
   const rel = path.relative(process.cwd(), file);
-  return rel.startsWith('..') ? file : rel;
+  return leavesBase(rel) ? file : rel;
 }
 
 /**
@@ -512,7 +522,7 @@ function buildProjectInContext(config) {
         const sourceBase = commonBase(roots.map((r) => path.resolve(r)));
         const outputRelFor = (file) => {
           const rel = path.relative(sourceBase, file);
-          const safe = rel.startsWith('..') ? path.basename(file) : rel;
+          const safe = leavesBase(rel) ? path.basename(file) : rel;
           return path.posix.join('js', safe.split(path.sep).join('/'));
         };
 

@@ -151,7 +151,9 @@ function projectPath(h, target) {
   }
   if (typeof file !== 'string') return null;
   const rel = path.relative(h.project, path.resolve(file));
-  return rel.startsWith('..') || path.isAbsolute(rel) ? null : rel;
+  return rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)
+    ? null
+    : rel;
 }
 
 /**

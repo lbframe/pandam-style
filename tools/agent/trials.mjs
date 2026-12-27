@@ -20,8 +20,8 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   assertTarballContents,
   packOne,
@@ -29,6 +29,7 @@ import {
 } from '../pms/package-qualification.js';
 import { RESOURCES } from './resources.mjs';
 import { WORKFLOWS } from './workflows.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const TESTS = join(REPO, '.agents/skills/pandamstyle/tests');
@@ -548,10 +549,7 @@ export async function checkTrial(workflow, directory, env = process.env) {
   return { workflow, outcome: 'met', changed };
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (isMain(import.meta.url)) {
   const [action, workflow, target] = process.argv.slice(2);
   const run = async () => {
     if (!['prepare', 'check'].includes(action) || target == null)
@@ -564,7 +562,11 @@ if (
     if (await exists(directory))
       throw new Error(`${directory} exists already.`);
     const inRepo = relative(REPO, directory);
-    if (!inRepo.startsWith('..'))
+    if (
+      inRepo !== '..' &&
+      !inRepo.startsWith(`..${sep}`) &&
+      !isAbsolute(inRepo)
+    )
       throw new Error('The directory of a trial is outside the workspace.');
     const packages = join(dirname(directory), `.${workflow}-packages`);
     try {
