@@ -24,7 +24,7 @@ variant or import correction is enough.
 A running development server takes a saved file as a new revision:
 
 ```sh
-npx --no-install pandamstyle-agent check --rev session
+node_modules/.bin/pandamstyle-agent check --rev session
 ```
 
 A server that was started on a project with an error stops, and its log has the
@@ -83,11 +83,11 @@ Read `state`, `verdict` and `publication` in its answer, and follow `next`. See
 [repair proposals](reference/compiler-api.md#repair-proposals).
 
 ```sh
-npx --no-install pandamstyle-agent repair.propose --rev session \
+node_modules/.bin/pandamstyle-agent repair.propose --rev session \
   --input '{"diagnostics":[0]}'
-npx --no-install pandamstyle-agent repair.simulate --rev session \
+node_modules/.bin/pandamstyle-agent repair.simulate --rev session \
   --input '{"selection":{"diagnostic":0,"alternativeId":"<from repair.propose>"},"changeHash":"<from repair.propose>"}'
-npx --no-install pandamstyle-agent repair.apply --rev session \
+node_modules/.bin/pandamstyle-agent repair.apply --rev session \
   --input '{"proposalId":"<from repair.simulate>"}'
 ```
 

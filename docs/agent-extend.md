@@ -34,7 +34,7 @@ Send `extend.request` for the current revision. Put the input in a file:
 ```
 
 ```sh
-npx --no-install pandamstyle-agent extend.request --input -
+node_modules/.bin/pandamstyle-agent extend.request --input -
 ```
 
 Paths and descriptions are caller claims. The operation reads the current
@@ -67,9 +67,9 @@ request and digest:
    `publication`, and follow `next`.
 
 ```sh
-npx --no-install pandamstyle-agent extend.propose --input -
-npx --no-install pandamstyle-agent extend.check --input -
-npx --no-install pandamstyle-agent extend.apply --rev session \
+node_modules/.bin/pandamstyle-agent extend.propose --input -
+node_modules/.bin/pandamstyle-agent extend.check --input -
+node_modules/.bin/pandamstyle-agent extend.apply --rev session \
   --input '{"checkId":"<from extend.check>"}'
 ```
 
@@ -81,7 +81,7 @@ The accepted form of a definition, every field and every reason are in the
 The agent that asked reads the outcome with its digest:
 
 ```sh
-npx --no-install pandamstyle-agent extend.result \
+node_modules/.bin/pandamstyle-agent extend.result \
   --input '{"requestDigest":"<from extend.request>"}'
 ```
 

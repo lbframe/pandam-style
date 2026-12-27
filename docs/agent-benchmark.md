@@ -11,8 +11,8 @@ running server recorded, and runs nothing. Collect once before a change and once
 after it. An `unmeasured` value keeps its reason:
 
 ```sh
-npx --no-install pandamstyle-agent check --rev session
-npx --no-install pandamstyle-agent measurement.collect --rev session \
+node_modules/.bin/pandamstyle-agent check --rev session
+node_modules/.bin/pandamstyle-agent measurement.collect --rev session \
   --input '{"metrics":["compiler-cost","artifact-size","diagnostics","gaps"]}'
 ```
 

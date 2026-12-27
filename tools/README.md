@@ -466,7 +466,7 @@ missing, changed or additional copy. `tools/agent/resources.mjs` has the list. A
 link that leaves the packed pages stops the generator.
 
 `tools/agent/documentation.test.mjs` checks every link, command, input, example
-and closed term of these pages and of the package READMEs. The
+and closed term of these pages and of the package READMEs, and refuses `npx`. The
 [design note](../docs/architecture/ag-11.2-packed-agent-resources.md#5-what-checks-each-text)
 has the marks of an example.
 

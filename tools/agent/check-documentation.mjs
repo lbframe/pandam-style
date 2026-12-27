@@ -45,7 +45,10 @@ const BINARIES = [...MANIFESTS.values()].flatMap(({ bin = {} }) =>
   Object.keys(bin),
 );
 // Host tools that a text can name. Each has its own check below.
-const TOOLS = ['npm', 'npx', 'node', 'next', 'pnpm', 'yarn', 'bun'];
+const TOOLS = ['npm', 'node', 'next', 'pnpm', 'yarn', 'bun'];
+
+/** The one form that runs only what is installed and asks no registry. */
+const LOCAL_BINARY = /^(?:\.\.\/)*node_modules\/\.bin\/(.+)$/;
 
 /** One form: a lower-case description between angle brackets. */
 const PLACEHOLDER = /^<[a-z][a-z0-9 .'-]*>$/;
@@ -145,18 +148,20 @@ function packageProblem(spec) {
     : `${spec} names another version than ${manifest.version}`;
 }
 
+const binaryProblem = (name) =>
+  BINARIES.includes(name) || name === 'next'
+    ? null
+    : `${name} is not a binary of the packages`;
+
 /** Null for a command that the installed version accepts. */
 async function commandProblem(words, { operations, cwd }) {
   const args = words.slice(1);
-  let name = words[0];
-  if (name === 'npx') {
-    if (args.shift() !== '--no-install')
-      return 'npx without --no-install can load another version';
-    name = args.shift();
-    if (!BINARIES.includes(name) && name !== 'next')
-      return `${name} is not a binary of the packages`;
-  } else if (BINARIES.includes(name))
-    return `${name} needs npx --no-install, or the runner of the project`;
+  const local = LOCAL_BINARY.exec(words[0])?.[1];
+  if (local != null && binaryProblem(local) != null)
+    return binaryProblem(local);
+  if (BINARIES.includes(words[0]))
+    return `${words[0]} needs node_modules/.bin/ before it`;
+  const name = local ?? words[0];
   switch (name) {
     case 'pandamstyle-agent': {
       const invocation = parseInvocation(args);
@@ -214,8 +219,11 @@ async function commandProblem(words, { operations, cwd }) {
         return 'it does not run, or prints no JSON';
       }
     }
-    case 'pnpm':
     case 'yarn':
+      // It runs an installed binary, also with Plug'n'Play.
+      if (args.length === 1 && BINARIES.includes(args[0])) return null;
+    // falls through
+    case 'pnpm':
     case 'bun':
       return args.join() === 'add' ? null : `${name} takes add only`;
     default:
@@ -396,10 +404,8 @@ function jsonProblem(text, mark, operations) {
     case 'mcp-servers': {
       for (const { command, args } of Object.values(value.mcpServers ?? {}))
         if (
-          command !== 'npx' ||
-          args?.[0] !== '--no-install' ||
-          args[1] !== 'pandamstyle-agent-mcp' ||
-          parseLaunch(args.slice(2)) == null
+          command !== 'node_modules/.bin/pandamstyle-agent-mcp' ||
+          parseLaunch(args ?? []) == null
         )
           return 'the server refuses this launch';
       return Object.keys(value).join() === 'mcpServers'
@@ -456,6 +462,8 @@ function spanProblem(span, { files, operations, namespaces, closed, options }) {
       : `unknown diagnostic code ${span}`;
   if (/^--[a-z-]+$/.test(span))
     return options.has(span) ? null : `unknown option ${span}`;
+  const local = LOCAL_BINARY.exec(span)?.[1];
+  if (local != null) return binaryProblem(local);
   const packed = /^node_modules\/@pandamstyle\/agent\/(.+)$/.exec(span)?.[1];
   if (packed != null)
     return files.has(packed) ? null : `${packed} is not in the package`;
@@ -505,10 +513,20 @@ export async function checkDocumentation({
       [
         ...['input', 'project', 'owner', 'session-input', 'rev', 'check'],
         ...['grant', 'view', 'max-response-bytes', 'request-id', 'deadline-ms'],
-        ...['webpack', 'turbopack', 'save-exact', 'no-install', 'config'],
+        ...['webpack', 'turbopack', 'save-exact', 'config'],
       ].map((name) => `--${name}`),
     ),
   };
+
+  // In any text, example or record: an agent copies the form that it reads.
+  for (const [file, text] of [...files, ...readmes])
+    if (only == null || file === only)
+      text.split('\n').forEach((line, index) => {
+        if (/\bnpx\b/.test(line))
+          problems.push(
+            `${file}: line ${index + 1}: npx can ask a registry: use node_modules/.bin/`,
+          );
+      });
 
   await withExamples(async (project) => {
     const example = blocksOf(files.get(EXAMPLE_PAGE)).find(
@@ -569,8 +587,10 @@ export async function checkDocumentation({
             break;
           case 'text':
             if (
-              commandsOf(body).some(([word]) =>
-                [...TOOLS, ...BINARIES].includes(word),
+              commandsOf(body).some(
+                ([word]) =>
+                  LOCAL_BINARY.test(word) ||
+                  [...TOOLS, ...BINARIES].includes(word),
               )
             )
               report('a command needs the language sh');
@@ -583,11 +603,13 @@ export async function checkDocumentation({
       for (const [, , span] of proseOf(text).matchAll(/(`+)([^`]+)\1/g)) {
         const words = commandsOf(span)[0] ?? [];
         const isCommand =
-          words.length > 1 && [...TOOLS, ...BINARIES].includes(words[0]);
+          words.length > 1 &&
+          (LOCAL_BINARY.test(words[0]) ||
+            [...TOOLS, ...BINARIES].includes(words[0]));
         const problem = isCommand
           ? await commandProblem(
               BINARIES.includes(words[0])
-                ? ['npx', '--no-install', ...words]
+                ? [`node_modules/.bin/${words[0]}`, ...words.slice(1)]
                 : words,
               context,
             )

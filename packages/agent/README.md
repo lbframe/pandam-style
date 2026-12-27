@@ -21,8 +21,8 @@ one guide and to one workflow record. Do not read the other guides.
 ## Command line client
 
 ```sh
-npx --no-install pandamstyle-agent discover --input '{"include":["versions"]}'
-npx --no-install pandamstyle-agent check --rev session
+node_modules/.bin/pandamstyle-agent discover --input '{"include":["versions"]}'
+node_modules/.bin/pandamstyle-agent check --rev session
 ```
 
 The first word is an operation. The [CLI reference](docs/reference/agent-cli.md)
@@ -42,8 +42,8 @@ launch options, answers, logs and limits.
 {
   "mcpServers": {
     "pandamstyle": {
-      "command": "npx",
-      "args": ["--no-install", "pandamstyle-agent-mcp", "--project", "."]
+      "command": "node_modules/.bin/pandamstyle-agent-mcp",
+      "args": ["--project", "."]
     }
   }
 }
