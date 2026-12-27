@@ -21,7 +21,10 @@ module.exports = {
     },
   },
   create: (context) => ({
-    "BinaryExpression[operator=/^[!=]==?$/] > MemberExpression[object.type='MetaProperty'][property.name='url']":
-      (node) => context.report({ node, messageId: 'guard' }),
+    "BinaryExpression[operator=/^[!=]==?$/] > MemberExpression[object.type='MetaProperty'][property.name='url'], BinaryExpression[operator=/^[!=]==?$/] > CallExpression[callee.name='fileURLToPath']":
+      (node) => {
+        if (/argv/.test(context.getSourceCode().getText(node.parent)))
+          context.report({ node, messageId: 'guard' });
+      },
   }),
 };

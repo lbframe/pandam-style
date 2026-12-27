@@ -36,6 +36,7 @@ beforeEach(() => {
     'join-next-qualification.mjs',
     'qualify-next-semantic-dev.mjs',
     'browser.js',
+    'is-main.mjs',
     'next-browser-profile.js',
   ]) {
     fs.copyFileSync(

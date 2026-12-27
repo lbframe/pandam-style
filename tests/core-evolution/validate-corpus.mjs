@@ -67,6 +67,7 @@ import {
   computeBinding,
 } from './check-references.mjs';
 import { rowProblems } from './reference-judge.mjs';
+import { isMain } from '../../tools/pms/is-main.mjs';
 
 const require = createRequire(import.meta.url);
 const postcss = require('postcss');
@@ -2612,10 +2613,7 @@ async function main() {
   );
 }
 
-if (
-  process.argv[1] &&
-  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isMain(import.meta.url)) {
   main().catch((error) => {
     console.error(error.stack ?? error.message);
     process.exit(1);

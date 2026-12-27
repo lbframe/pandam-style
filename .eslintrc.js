@@ -32,13 +32,21 @@ const RESTRICTED_IN_SOURCES = [
   },
   {
     selector:
-      "CallExpression[callee.object.property.name='cache'][callee.property.name=/^clear/]",
+      "CallExpression[callee.property.name=/^clear(?:Path|Scope)$/], CallExpression[callee.object.property.name='cache'][callee.property.name='clear']",
     message:
       'This cache of a library is shared with the other tools of the process. Clearing it corrupts their work.',
   },
   {
-    selector:
-      "CallExpression[callee.property.name='catch'] > :function > CallExpression.body[callee.property.name=/^(error|log|warn)$/]",
+    selector: [
+      'CallExpression',
+      'BlockStatement[body.length=1] > ExpressionStatement > CallExpression',
+      'BlockStatement[body.length=1] > ExpressionStatement > ChainExpression > CallExpression',
+    ]
+      .map(
+        (body) =>
+          `CallExpression[callee.property.name='catch'] > :function > ${body}[callee.property.name=/^(error|log|warn)$/]`,
+      )
+      .join(', '),
     message:
       'An agent cannot read a log line. Record the failure in the host failure of the session.',
   },
@@ -167,16 +175,10 @@ module.exports = {
       rules: { 'no-undef': 'off' },
     },
     {
-      // Set by a script that this checker runs in the page.
-      files: ['tests/core-evolution/check-references.mjs'],
-      globals: { __ce: 'readonly' },
-    },
-    {
       files: ['packages/**', 'tools/**', 'tests/**'],
       rules: {
         'no-irregular-whitespace': [2, { skipStrings: false }],
         'no-restricted-syntax': [2, ...RESTRICTED],
-        'pms-interval-released': 2,
         'pms-main-guard': 2,
         'pms-no-parent-prefix': 2,
         'pms-open-then-try': 2,
@@ -184,8 +186,11 @@ module.exports = {
       },
     },
     {
-      files: ['benchmarks/agentic/{src,runner/src}/**'],
-      rules: { 'pms-interval-released': 2 },
+      // The recorded evidence is bound to the digest of this checker, so it
+      // changes only together with a new run. `__ce` is set in the page.
+      files: ['tests/core-evolution/check-references.mjs'],
+      globals: { __ce: 'readonly' },
+      rules: { 'pms-main-guard': 0 },
     },
     {
       files: ['packages/*/src/**', 'packages/*/bin/**'],

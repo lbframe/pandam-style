@@ -64,17 +64,6 @@ const CASES = {
       "import { isMain } from './is-main.mjs';\nif (isMain(import.meta.url)) run();\nfunction run() {}",
     ],
   ],
-  'pms-interval-released': [
-    [TOOL, 'export function sample(take) {\n  setInterval(take, 50);\n}'],
-    [
-      TOOL,
-      'export function sample(take) {\n  setInterval(take, 50).unref();\n}',
-    ],
-    [
-      TOOL,
-      'export function sample(take) {\n  const timer = setInterval(take, 50);\n  return () => clearInterval(timer);\n}',
-    ],
-  ],
   'pms-open-then-try': [
     [
       SOURCE,

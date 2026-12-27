@@ -21,28 +21,44 @@ module.exports = {
     },
   },
   create(context) {
-    const said = new Map();
+    const said = new Set();
+    const source = context.getSourceCode();
+    const WRITES = /process\.(?:stdout\.write|send)\??\.?\(|console\.log\(/;
     const blockOf = (node) => {
       let at = node;
       while (at.parent && !/^(?:Program|BlockStatement)$/.test(at.parent.type))
         at = at.parent;
       return at.parent;
     };
+    // `const print = (value) => process.stdout.write(...)` says it too.
+    const isPrinter = ({ callee }) => {
+      if (callee.type !== 'Identifier') return false;
+      for (let scope = context.getScope(); scope; scope = scope.upper) {
+        const definition = scope.set.get(callee.name)?.defs[0]?.node;
+        if (definition != null)
+          return WRITES.test(source.getText(definition).slice(0, 200));
+      }
+      return false;
+    };
     return {
-      "CallExpression[callee.property.name='write'][callee.object.object.name='process'][callee.object.property.name='stdout'], CallExpression[callee.object.name='process'][callee.property.name='send'], CallExpression[callee.object.name='console'][callee.property.name='log']"(
-        node,
-      ) {
-        if (
-          /ready|listening|started/i.test(context.getSourceCode().getText(node))
-        )
-          said.set(blockOf(node), true);
-      },
-      "CallExpression[callee.object.name='process'][callee.property.name=/^(on|once)$/]"(
-        node,
-      ) {
-        const signal = node.arguments[0]?.value;
-        if (SIGNAL.test(signal ?? '') && said.has(blockOf(node)))
-          context.report({ node, messageId: 'late', data: { signal } });
+      CallExpression(node) {
+        const { callee } = node;
+        const signal =
+          callee.type === 'MemberExpression' &&
+          callee.object.name === 'process' &&
+          /^(?:on|once)$/.test(callee.property.name) &&
+          SIGNAL.test(node.arguments[0]?.value ?? '')
+            ? node.arguments[0].value
+            : null;
+        if (signal != null) {
+          if (said.has(blockOf(node)))
+            context.report({ node, messageId: 'late', data: { signal } });
+        } else if (
+          WRITES.test(`${source.getText(callee)}(`) ||
+          isPrinter(node)
+        ) {
+          said.add(blockOf(node));
+        }
       },
     };
   },
