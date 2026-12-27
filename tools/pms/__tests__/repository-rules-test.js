@@ -25,10 +25,13 @@ test('each package reads the version of a dependency that it declares', () => {
   // Yarn can put another major at the root when a tool of the workspace needs it.
   const wrong = [];
   for (const directory of JSON.parse(tree.read('package.json')).workspaces) {
-    const { dependencies = {} } = JSON.parse(
+    const { dependencies, devDependencies } = JSON.parse(
       tree.read(`${directory}/package.json`),
     );
-    for (const [name, range] of Object.entries(dependencies)) {
+    for (const [name, range] of Object.entries({
+      ...dependencies,
+      ...devDependencies,
+    })) {
       const manifest = [path.join(REPO, directory), REPO]
         .map((root) => path.join(root, 'node_modules', name, 'package.json'))
         .find((file) => fs.existsSync(file));

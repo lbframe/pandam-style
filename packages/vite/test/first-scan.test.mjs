@@ -20,6 +20,12 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+// What a request for a page with an unknown token gets: the diagnostic, or the
+// refusal of its revision once that one is validated.
+const REFUSED_PAGE = {
+  message: /^PMS_(?:INVALID_REVISION|UNKNOWN_TOKEN): /,
+};
+
 // The watcher takes `readdir` and `stat` when Vite loads. A held path waits for
 // `release()`: `before` reads the disk after it, and `stale` gives the list
 // that was read before it.
@@ -119,13 +125,13 @@ async function open(
     file('node_modules'),
     'dir',
   );
-  await fsp.writeFile(file('package.json'), '{"type":"module"}');
-  await fsp.writeFile(file('ds.js'), definition('#123456'));
-  await fsp.writeFile(file('src/a.js'), source('a', 'ink'));
-  await fsp.writeFile(file('src/b.js'), source('b', 'alt'));
+  fs.writeFileSync(file('package.json'), '{"type":"module"}');
+  fs.writeFileSync(file('ds.js'), definition('#123456'));
+  fs.writeFileSync(file('src/a.js'), source('a', 'ink'));
+  fs.writeFileSync(file('src/b.js'), source('b', 'alt'));
   for (const [relative, text] of Object.entries(files)) {
     await fsp.mkdir(path.dirname(file(relative)), { recursive: true });
-    await fsp.writeFile(file(relative), text);
+    fs.writeFileSync(file(relative), text);
   }
   const hold = holdBack(name, file(at), mode);
   const server = await createServer({
@@ -201,7 +207,8 @@ async function uses({ css }, color) {
 
 const CASES = {
   created: {
-    change: ({ file }) => fsp.writeFile(file('src/c.js'), source('c', 'far')),
+    change: ({ file }) =>
+      fs.writeFileSync(file('src/c.js'), source('c', 'far')),
     expected: { ink: true, alt: true, far: true },
     serves: '/src/c.js',
     late: ['add src/c.js', 'change src/c.js'],
@@ -219,7 +226,8 @@ const CASES = {
     late: ['unlink src/b.js'],
   },
   changed: {
-    change: ({ file }) => fsp.writeFile(file('src/a.js'), source('a', 'far')),
+    change: ({ file }) =>
+      fs.writeFileSync(file('src/a.js'), source('a', 'far')),
     expected: { ink: false, alt: true, far: true },
     serves: '/src/a.js',
     late: ['change src/a.js'],
@@ -277,7 +285,7 @@ for (const name of ['created', 'moved', 'changed'])
 
 test('a definition saved before the watcher has read it is taken', async (t) => {
   const project = await open(t, { name: 'stat', at: 'ds.js' });
-  await fsp.writeFile(project.file('ds.js'), definition('#abcdef'));
+  fs.writeFileSync(project.file('ds.js'), definition('#abcdef'));
   await delay(50);
   project.hold.release();
   await project.until(
@@ -294,12 +302,12 @@ test('a file that the watcher did not list is watched after the recovery', async
   const project = await open(t, { mode: 'stale' });
   await fsp.mkdir(project.file('src/new'));
   const nested = source('n', 'far').replace('../', '../../');
-  await fsp.writeFile(project.file('src/new/n.js'), nested);
+  fs.writeFileSync(project.file('src/new/n.js'), nested);
   project.hold.release();
   await project.until(() => project.publications() > 1, 'the publication');
   await project.settled();
   assert.ok(await uses(project, 'far'));
-  await fsp.writeFile(
+  fs.writeFileSync(
     project.file('src/new/n.js'),
     nested.replace('colors.far', 'colors.alt'),
   );
@@ -358,7 +366,7 @@ test('an empty directory is not watched before its listing has ended', async (t)
     files: { 'src/empty/.keep': '' },
   });
   await delay(400);
-  await fsp.writeFile(
+  fs.writeFileSync(
     project.file('src/empty/e.js'),
     source('e', 'far').replace('../', '../../'),
   );
@@ -382,7 +390,7 @@ test('a path that the project ignores does not hold up the comparison', async (t
 
 test('an invalid file that came during the first scan is refused after it', async (t) => {
   const project = await open(t);
-  await fsp.writeFile(
+  fs.writeFileSync(
     project.file('src/b.js'),
     source('b', 'alt').replace("token('colors.alt')", "'#ff0000'"),
   );
@@ -397,7 +405,7 @@ test('an invalid file that came during the first scan is refused after it', asyn
     'the refusal',
   );
   assert.equal(project.publications(), 1);
-  await fsp.writeFile(project.file('src/b.js'), source('b', 'far'));
+  fs.writeFileSync(project.file('src/b.js'), source('b', 'far'));
   await project.until(() => project.publications() > 1, 'the repair');
   assert.ok(await project.server.transformRequest('/src/a.js'));
   assert.equal(project.revisions().length, 2);
@@ -411,7 +419,7 @@ test('a definition that the watcher tells during the scan is taken once', async 
     'the scan of the definition',
   );
   await delay(50);
-  await fsp.writeFile(project.file('ds.js'), definition('#abcdef'));
+  fs.writeFileSync(project.file('ds.js'), definition('#abcdef'));
   await project.until(() => project.publications() > 1, 'the publication');
   assert.deepEqual(project.events, ['change ds.js']);
   project.hold.release();
@@ -449,7 +457,7 @@ test('a file with new times and the same bytes opens no revision', async (t) => 
   const project = await open(t);
   const now = new Date();
   await fsp.utimes(project.file('src/a.js'), now, now);
-  await fsp.writeFile(project.file('src/b.js'), source('b', 'alt'));
+  fs.writeFileSync(project.file('src/b.js'), source('b', 'alt'));
   project.hold.release();
   await delay(2500);
   assert.deepEqual(project.revisions(), []);
@@ -466,9 +474,9 @@ test('the work of the first scan does not grow with the requests', async (t) => 
   const project = await open(t, { files });
   const { server } = project;
   const broken = project.file('src/broken.js');
-  await fsp.writeFile(broken, source('c', 'far').replace('far', 'absent'));
+  fs.writeFileSync(broken, source('c', 'far').replace('far', 'absent'));
   // The first request for the new file compares the sources once.
-  await assert.rejects(server.transformRequest('/src/broken.js'));
+  await assert.rejects(server.transformRequest('/src/broken.js'), REFUSED_PAGE);
   assert.equal(project.revisions().length, 1);
 
   let listings = 0;
@@ -501,7 +509,7 @@ test('an invalid save that the watcher tells during the scan is taken once', asy
     'the scan of src',
   );
   await delay(50);
-  await fsp.writeFile(project.file('src/b.js'), source('b', 'absent'));
+  fs.writeFileSync(project.file('src/b.js'), source('b', 'absent'));
   await project.until(() => project.revisions().length > 0, 'the revision');
   project.hold.release();
   await delay(2500);
@@ -511,10 +519,13 @@ test('an invalid save that the watcher tells during the scan is taken once', asy
 
 test('an invalid save that a request finds during the scan is taken once', async (t) => {
   const project = await open(t);
-  await fsp.writeFile(project.file('src/a.js'), source('a', 'absent'));
+  fs.writeFileSync(project.file('src/a.js'), source('a', 'absent'));
   project.server.moduleGraph.invalidateAll();
   for (let again = 0; again < 3; again += 1)
-    await assert.rejects(project.server.transformRequest('/src/a.js'));
+    await assert.rejects(
+      project.server.transformRequest('/src/a.js'),
+      REFUSED_PAGE,
+    );
   project.hold.release();
   await delay(2500);
   assert.equal(project.revisions().length, 1);

@@ -443,14 +443,18 @@ const RULES = {
     fix: 'A range beside the exact version installs a newer copy. Add a resolution, or give both the same version.',
     find(tree) {
       const versions = lockedVersions(tree);
-      return packagesOf(tree).flatMap((directory) =>
-        Object.entries(
-          json(tree, `${directory}/package.json`).dependencies ?? {},
-        )
+      return packagesOf(tree).flatMap((directory) => {
+        // The compiler pins what it copies into its bundle as a development
+        // dependency.
+        const { dependencies, devDependencies } = json(
+          tree,
+          `${directory}/package.json`,
+        );
+        return Object.entries({ ...dependencies, ...devDependencies })
           .filter(([name, range]) => semver.valid(range) && versions.has(name))
           .filter(([name, range]) => versions.get(name).join() !== range)
-          .map(([name]) => `${directory}: ${name} ${versions.get(name)}`),
-      );
+          .map(([name]) => `${directory}: ${name} ${versions.get(name)}`);
+      });
     },
   },
   'the types of a package import nothing outside its types': {

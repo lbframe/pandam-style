@@ -3,8 +3,11 @@
 [`ledger.jsonl`](ledger.jsonl) has one line for each breakage of this repository
 until 2026-12-26: a fault that reached `main`, one that a review found before
 the merge, or a red or flaky CI. The issues, the pull requests and the design
-notes are its source. A fault that came back counts once, with each piece of
-evidence. A missing test, a wish and planned work are not breakages.
+notes are its source, exported when `main` was at
+`471f87baf403b9d62666083c69064f35aa959bb2`. What was corrected after that commit
+is not in it, #423, #424, #429 and #435 included. A fault that came back counts
+once, with each piece of evidence. A missing test, a wish and planned work are
+not breakages.
 
 An entry has either a `guard`, which catches its class today, or a `why`, the
 reason why nothing does.
