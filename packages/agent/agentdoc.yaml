@@ -13,14 +13,14 @@ spec:
       source:
         path: docs/agent-migration.md
         section: machine-workflow
-        sha256: 7fc61ec979453ae914ce97ce9a75fe2d53663a554967f7f448cd63001c30b701
+        sha256: 6c5fa3b537c58b16801caed5dc65d8284862d3c1828efc639e90880f2f537f77
     - id: install-vite-workflow
       key: requirement.install-vite-workflow
       value: implemented
       source:
         path: docs/agent-install.md
         section: machine-workflow-for-a-declared-vite-build
-        sha256: 1c0b7e711e12d1e240ef9f159bc47cae94326e109916636292b9380072c49b57
+        sha256: e976906028268ef004ce01edae38432806c6036b8cfcaefd408b89cc860e137d
     - id: compiler-coverage-audit-plan
       key: requirement.compiler-coverage-audit-plan
       value: implemented
@@ -55,14 +55,14 @@ spec:
       source:
         path: docs/reference/agent-cli.md
         section: owner-modes
-        sha256: e045adb19c047418d105369b3ab71c14c3abc01d8d9812bab67d50dacd1ab123
+        sha256: 29f5c822619f5c96acc9fdeba6addebc5c9d37b1f0e254b620090da77e378cab
     - id: agent-cli-build-without-a-host
       key: requirement.agent-cli-build-without-a-host
       value: implemented
       source:
         path: docs/reference/agent-cli.md
         section: build-without-a-host
-        sha256: a476cbcc99b57cef97b5db1cd7b3e2d5b2e0b04246d8c4e4e63b542e17a03d7a
+        sha256: 1d901f613736cea0ef4a0bf40e8352d221d034bbb6e7280a7e5d8c7a621b2d77
     - id: agent-cli-envelope
       key: requirement.agent-cli-envelope
       value: implemented

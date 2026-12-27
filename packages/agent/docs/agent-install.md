@@ -197,7 +197,7 @@ server running, check its current revision from the project root. This needs Lin
 and the grant `consult`, which is the default.
 
 ```sh
-npx --no-install pandamstyle-agent check --owner attach --rev session
+node_modules/.bin/pandamstyle-agent check --owner attach --rev session
 ```
 
 Read `operation` and `outcome` from the JSON envelope on stdout. If
@@ -241,9 +241,9 @@ requires explicit `mutate-sources` authority. With the CLI, run these as
 separate commands.
 
 ```sh
-npx --no-install pandamstyle-agent install.plan \
+node_modules/.bin/pandamstyle-agent install.plan \
   --input '{"host":"vite","mode":"build"}'
-npx --no-install pandamstyle-agent install.apply --grant mutate-sources \
+node_modules/.bin/pandamstyle-agent install.apply --grant mutate-sources \
   --input '{"planId":"<from install.plan>","planDigest":"<from install.plan>","scope":["vite.config.mjs","<staging file from install.plan>"]}'
 ```
 

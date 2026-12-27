@@ -49,8 +49,8 @@ Report `unsupportedSteps` and each `unsupported-capability` as not done.
 `audit.materialize` writes a file, so it is not part of a read-only audit.
 
 ```sh
-npx --no-install pandamstyle-agent audit.plan
-npx --no-install pandamstyle-agent audit.compute --owner attach --rev session \
+node_modules/.bin/pandamstyle-agent audit.plan
+node_modules/.bin/pandamstyle-agent audit.compute --owner attach --rev session \
   --check
 ```
 

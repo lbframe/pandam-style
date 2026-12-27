@@ -119,9 +119,9 @@ pandamstyle({
    `measurement.collect` again.
 
 ```sh
-npx --no-install pandamstyle-agent migration.plan --input -
-npx --no-install pandamstyle-agent migration.apply --input '{"planId":"<from migration.plan>","planDigest":"<from migration.plan>","scope":["src/filter.js"]}'
-npx --no-install pandamstyle-agent checks.run --rev session \
+node_modules/.bin/pandamstyle-agent migration.plan --input -
+node_modules/.bin/pandamstyle-agent migration.apply --input '{"planId":"<from migration.plan>","planDigest":"<from migration.plan>","scope":["src/filter.js"]}'
+node_modules/.bin/pandamstyle-agent checks.run --rev session \
   --input '{"checkId":"<from checks.list>"}'
 ```
 

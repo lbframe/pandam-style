@@ -80,15 +80,39 @@ const WRONG = {
   },
   'a binary that no package has': {
     file: CLI,
-    from: 'npx --no-install pandamstyle-agent check',
-    to: 'npx --no-install pandamstyle check',
+    from: 'node_modules/.bin/pandamstyle-agent check',
+    to: 'node_modules/.bin/pandamstyle check',
     refusal: /pandamstyle is not a binary of the packages/,
   },
-  'a command that can load another version': {
+  'a binary in a text that no package has': {
     file: CLI,
-    from: 'npx --no-install pandamstyle-agent check',
-    to: 'npx pandamstyle-agent check',
-    refusal: /can load another version/,
+    from: '`../../node_modules/.bin/pandamstyle-agent`',
+    to: '`../../node_modules/.bin/pandamstyle`',
+    refusal: /pandamstyle is not a binary of the packages/,
+  },
+  'a command without its directory': {
+    file: CLI,
+    from: 'node_modules/.bin/pandamstyle-agent check',
+    to: 'pandamstyle-agent check',
+    refusal: /pandamstyle-agent needs node_modules\/\.bin\/ before it/,
+  },
+  'npx in a command': {
+    file: CLI,
+    from: 'node_modules/.bin/pandamstyle-agent check',
+    to: 'npx --no-install pandamstyle-agent check',
+    refusal: /npx can ask a registry/,
+  },
+  'npx in a text': {
+    file: SKILL,
+    from: 'Select it by its name',
+    to: 'Select it with npx by its name',
+    refusal: /npx can ask a registry/,
+  },
+  'npx in a client configuration': {
+    file: 'README.md',
+    from: '"command": "node_modules/.bin/pandamstyle-agent-mcp"',
+    to: '"command": "npx"',
+    refusal: /npx can ask a registry/,
   },
   'a package of another version': {
     file: 'docs/agent-install.md',

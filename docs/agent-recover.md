@@ -18,8 +18,8 @@ truth. The compiler completes nothing and undoes nothing for you.
    The `rev` of the earlier session is refused:
 
 ```sh
-npx --no-install pandamstyle-agent session.status
-npx --no-install pandamstyle-agent check --rev session
+node_modules/.bin/pandamstyle-agent session.status
+node_modules/.bin/pandamstyle-agent check --rev session
 ```
 
 `session.status` gives the validity of the current revision and the last
@@ -34,7 +34,7 @@ takes one. A request that wrote before writes nothing again: the answer is its
 receipt. Do this before any other write, because the project keeps one receipt.
 
 ```sh
-npx --no-install pandamstyle-agent migration.apply \
+node_modules/.bin/pandamstyle-agent migration.apply \
   --input '{"planId":"<from migration.plan>","planDigest":"<from migration.plan>","scope":["src/filter.js"]}'
 ```
 

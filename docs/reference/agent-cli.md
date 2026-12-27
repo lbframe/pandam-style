@@ -2,7 +2,10 @@
 
 `pandamstyle-agent` runs one operation of the compiler and prints one JSON line,
 the envelope. It is a binary of `@pandamstyle/agent`. Run it from the project
-root.
+root as `node_modules/.bin/pandamstyle-agent`. If a workspace package has no such
+file, use the one of the workspace root, such as
+`../../node_modules/.bin/pandamstyle-agent`, and with Yarn Plug'n'Play, which has
+no such folder, use `yarn pandamstyle-agent`.
 
 ## Selecting a record
 
@@ -21,7 +24,7 @@ node -p 'JSON.stringify(JSON.parse(fs.readFileSync(
 One operation, with its input and output schemas, grants, effects and failures:
 
 ```sh
-npx --no-install pandamstyle-agent protocol.operations --view detail \
+node_modules/.bin/pandamstyle-agent protocol.operations --view detail \
   --owner none --input '{"names":["repair.propose"]}'
 ```
 
@@ -77,7 +80,7 @@ holds its compiler session.
   ```
 
   ```sh
-  npx --no-install pandamstyle-agent check --owner standalone --rev session \
+  node_modules/.bin/pandamstyle-agent check --owner standalone --rev session \
     --session-input '{"config":"<module path>","mode":"standalone"}'
   ```
 
@@ -97,9 +100,9 @@ and no bundler integration. It needs a standalone owner and the grant, which you
 ask for in the command. Run `check` first: it has the diagnostics.
 
 ```sh
-npx --no-install pandamstyle-agent check --owner standalone --rev session \
+node_modules/.bin/pandamstyle-agent check --owner standalone --rev session \
   --session-input '{"config":"<module path>","mode":"standalone"}'
-npx --no-install pandamstyle-agent publish --owner standalone --rev session \
+node_modules/.bin/pandamstyle-agent publish --owner standalone --rev session \
   --grant publish \
   --session-input '{"config":"<module path>","mode":"standalone"}'
 ```

@@ -3537,7 +3537,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-audit.md
     section: machine-operations-for-an-existing-pandamstyle-project
-    sha256: 34bde92cc15c1c87a67343b24c79bb935f54e5801d03a9eb78dda29f5bc0f323
+    sha256: 39afea3f73f586950b558a6601bfa2eef53c9195559e7b172965e2efb5ba1c91
     disposition: no-implementation-obligation
     reason: "Routes the auditing agent to operations whose behavior is required by the audit planning section and the compiler reference, and tells it how to report steps that were not done; no further implementation obligation."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3573,7 +3573,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-benchmark.md
     section: objective-and-modes
-    sha256: 6784a7e1f372ca703a81ee34b54df3e7723b5301025708ecc443cc53dd31c9a8
+    sha256: 3166cf5cdb678ac3c669f63d40ecd677f0f2184a319dca083dcf9d5791215e6f
     disposition: no-implementation-obligation
     reason: "Defines agent measurement modes and explicitly states there is no general project-benchmark command; not a new implementation promise."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3627,7 +3627,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-install.md
     section: expected-checks
-    sha256: cdd2e3c890a970439d60764d9c70dcb3335a027283194006fa4ab214ac6d9840
+    sha256: 09f32098844e49ca228fafc690d590a4340d602b0876b2ef4e42008962e44028
     disposition: no-implementation-obligation
     reason: "Directs the installing agent to select and interpret validation separately from host builds and dev checks. This procedure grants no additional host or release qualification."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3747,7 +3747,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: required-sequence
-    sha256: f14f8084a4e2a1dda7c2527eefcb5cbcd96038a2de7e1835996c0a9261b1ef21
+    sha256: 1a2b628691042ff498d35b285c0d87764cd5dd16a5c41177d3d76f689fc24fd6
     disposition: no-implementation-obligation
     reason: "Sets the consumer agent's inspect-compose-compile-repair-report procedure and no-edit-generated policy, not an automatic orchestrator."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3933,19 +3933,19 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-extend.md
     section: ask-for-a-word
-    sha256: 1596e85918ad955b79923d81eb4bde400dccab07734c61eaedb51720e93b9fc7
+    sha256: e47fa8e90734b0fb88a9859ecd846ac112abbcf2f2760bd34b91b07c5fe123e5
     disposition: no-implementation-obligation
     reason: "Tells the page agent how to fill and keep a request. The behavior of extend.request is stated by the compiler reference, and the example input is validated against its schema."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-extend.md
     section: answer-a-request
-    sha256: 23573d37ec510899f981a1dbe6b46095adc9a6e30df50ef996524f5ecc9c212c
+    sha256: afeb8692aa1002f1e856024d55c0433c4d08f729fc4ab2dec915c76198679449
     disposition: no-implementation-obligation
     reason: "Orders the steps of the design-system agent. The checks, the write and the refusals of these operations are obligations of the compiler reference."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-extend.md
     section: use-the-word
-    sha256: 3525cb7e978c945d570e4f9c0f78e9aa774421298b9f37d4654316f2bac293b9
+    sha256: 75ae788d0dc07e8a411ec835864ecf3ff1716a2f423998e906cb00be8750f626
     disposition: no-implementation-obligation
     reason: "Tells the agent what to do for each status of extend.result, which the compiler reference states."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3957,13 +3957,13 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-recover.md
     section: find-the-state
-    sha256: f96b8254b8b08dc732ee5d813eff8e2ed06d2d0656b452572d4fd6f5cc758749
+    sha256: 493816cc9e40a265d93bbd24d8d10e7e7319882036285e6e1dc996088b6f6dfc
     disposition: no-implementation-obligation
     reason: "Orders the start of the server and the first two reads. The recovery log and session.status are stated by the compiler reference."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-recover.md
     section: repeat-the-request-that-was-cut
-    sha256: ddd19dddbaebdb5a4e6fd37891979f07a5ea1b1f87467f113daf7d8d02958e94
+    sha256: 6a2993d7b47debb38d168503b52f4c025e0917f0a59ca49c3dd2cf6a623e3231
     disposition: no-implementation-obligation
     reason: "Tells the agent to repeat a cut request and how to act on each state. The receipt and the states are obligations of the compiler reference, and a scripted trial runs this procedure."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3975,7 +3975,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/agent-use.md
     section: read-the-vocabulary
-    sha256: 98bb9fbb936efe42acf17a7dc46a2e11bd5a40b5f1ccd9625a4135bd135d4ba8
+    sha256: c832924e97bc174d20b281abe3940767631a3f5f27bd0bbf73c05440def6e1a9
     disposition: no-implementation-obligation
     reason: "Gives the commands with which a page agent reads the vocabulary. The operations are stated by the compiler reference, and each command is checked against its schema."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
@@ -3993,7 +3993,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/agent-cli.md
     section: selecting-a-record
-    sha256: 3b16dbf66770612d6be2012d5e4da08d0ebe2819df2661dda137f20b87a464a4
+    sha256: 61943304ed27688337218fad2b16776100ef4d481e9a0a92c42c017b627d7027
     disposition: no-implementation-obligation
     reason: "Tells the reader how to read one record of the packed reference. The commands run in the documentation test."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."

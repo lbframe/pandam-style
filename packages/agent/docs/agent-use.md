@@ -16,8 +16,8 @@ component and design-system vocabulary before adding styles.
 
 ## Required sequence
 
-1. Read the vocabulary: with a running development server, by the
-   [operations](#read-the-vocabulary) below. Without one, read the system
+1. Read the vocabulary by the [operations](#read-the-vocabulary) below, with or
+   without a running development server. If they do not answer, read the system
    definition. Then read the components near the change. Read only relevant pages
    from the [reference index](reference/README.md).
 2. Reuse semantic tokens, themes, recipes, recipe slots and patterns before
@@ -39,13 +39,20 @@ A running development server answers from the current revision. Run these from t
 project root:
 
 ```sh
-npx --no-install pandamstyle-agent check --rev session
-npx --no-install pandamstyle-agent context --rev session \
+node_modules/.bin/pandamstyle-agent check --rev session
+node_modules/.bin/pandamstyle-agent context --rev session \
   --input '{"task":{"objective":{"intent":"compose","text":"empty state with one action"}},"budget":{"bytes":16384}}'
-npx --no-install pandamstyle-agent query --rev session \
+node_modules/.bin/pandamstyle-agent query --rev session \
   --input '{"text":"spacing","filter":{"kinds":["token"]}}'
-npx --no-install pandamstyle-agent describe --rev session \
+node_modules/.bin/pandamstyle-agent describe --rev session \
   --input '{"entity":{"kind":"address","address":{"recipe":"button"}}}'
+```
+
+Without a server, give each a [session module](reference/agent-cli.md#owner-modes); `context` then takes no files:
+
+```sh
+node_modules/.bin/pandamstyle-agent check --owner standalone --rev session \
+  --session-input '{"config":"pandamstyle.session.mjs","mode":"standalone"}'
 ```
 
 `check` validates the revision, and `context` needs that for the files of a task.
