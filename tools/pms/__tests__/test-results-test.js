@@ -117,6 +117,12 @@ test('a run is written once by name, and read back as that run only', () => {
     /does not hold the tests of dx-runtime/,
   );
   expect(() => writeTests(scratch, 'other', tests)).toThrow(/unknown run/);
+  // A job that died while it wrote its results leaves an empty file.
+  const file = resultsFile(scratch, 'pandamstyle');
+  fs.writeFileSync(file, '');
+  expect(() => readTests(scratch, 'pandamstyle')).toThrow(
+    `${file} holds no JSON`,
+  );
 });
 
 test('each recorded run belongs to a group, and each named suite exists', () => {

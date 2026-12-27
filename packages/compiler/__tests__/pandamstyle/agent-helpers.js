@@ -29,7 +29,66 @@ function loadCompiler() {
   );
 }
 
-const compiler = loadCompiler();
+const inspected = loadCompiler();
+const { classifyError, REGISTRY } = inspected;
+
+/**
+ * Runs `check` on each refusal that a real handler answers with or throws, as
+ * the dispatcher classifies it. The dispatcher itself does not look at what the
+ * operation declares: it serves any reason unchanged.
+ */
+function observeRefusals(handlers, check) {
+  return Object.fromEntries(
+    Object.entries(handlers).map(([name, handler]) => [
+      name,
+      async (context) => {
+        // `repair.simulate` runs this check itself, and has its own contract.
+        const report = (classified) => {
+          if (classified != null && context.repairCheck == null)
+            check(name, classified);
+        };
+        try {
+          const handled = await handler(context);
+          report(handled.classified);
+          return handled;
+        } catch (error) {
+          report(classifyError(error));
+          throw error;
+        }
+      },
+    ]),
+  );
+}
+
+const undeclared = [];
+function noteUndeclared(name, { outcome, reason, diagnostics }) {
+  const triple = { outcome, code: diagnostics?.[0]?.code ?? null, reason };
+  if (outcome !== 'success' && !declares(REGISTRY.byName[name], triple))
+    undeclared.push({ name, ...triple });
+}
+const observedRegistry = inspected.createRegistry(
+  inspected.REGISTRY_ENTRIES,
+  observeRefusals(inspected.AGENT_HANDLERS, noteUndeclared),
+);
+
+/**
+ * The compiler, whose bindings report every refusal that a handler raises and
+ * its operation does not declare. The test that met it fails, in each suite
+ * that uses this module. A test with its own `registry` is left alone.
+ */
+const compiler = {
+  ...inspected,
+  createAgentBinding: (options) =>
+    inspected.createAgentBinding({ registry: observedRegistry, ...options }),
+  createWorkspaceBinding: (options) =>
+    inspected.createWorkspaceBinding({
+      registry: observedRegistry,
+      ...options,
+    }),
+};
+afterEach(() => {
+  expect(undeclared.splice(0)).toEqual([]);
+});
 
 /** A request in the agent protocol. */
 function request(operation, input, extra = {}) {
@@ -364,6 +423,7 @@ module.exports = {
   emptyMutation,
   hashTree,
   mutationsOf,
+  observeRefusals,
   observedTriple,
   openAgentProject,
   readRecord,
