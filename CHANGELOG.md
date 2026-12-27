@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- Next webpack (#414): the development host settles after a late event of its
+  watcher. When the event opens a revision, or is refused, after the compilers have
+  started, the host starts the ones that did not take it again, once for each
+  revision. Before, `hostFailure` stayed at `mixed-host-revisions` or
+  `host-compilation`, or a repaired page was not served, until another change. A
+  change that the watcher refuses, such as a symbolic link, no longer fails the
+  compilation that meets it first: `refresh-failed` ends when the other files are
+  published, whichever of the two paths takes the change.
+- Compiler (#425): browser targets are resolved with the pinned data, whatever the
+  application installs. The compiler ships `browserslist` 4.28.0, `caniuse-lite`
+  1.0.30001799, `electron-to-chromium` 1.5.459, `baseline-browser-mapping` 2.11.23
+  and `node-releases` 2.0.27 in its own files, and the first four are no longer
+  runtime dependencies. Before, another `caniuse-lite` in the application, as with
+  `next@16.3.8`, changed `manifest.json`, `artifacts.json`, `build-report.json` and
+  the generation state. A project that had this other data gets the digests of the
+  pinned data at its next build. `node-releases` was not pinned before, so a target
+  that names Node is now resolved with the release lists of 2.0.27: a newer version
+  such as `node 26` is refused, and `node >= 20` gives other digests. The output of
+  any other project does not change.
+- Agent and compiler (#419): the `errors` of each operation, in
+  `protocol.operations` and in `reference/operations.json`, are the refusals that
+  the operation can raise, and no other. The operations of candidates, repairs,
+  extensions and migrations shared one list, and `candidate.cancel` could raise only
+  one of its reasons. No answer changes. `checks.list` and `extend.result` lose the
+  precondition `session-initialized`, and `migration.apply` its three: they never
+  answer with them. A plan of another revision is `plan-stale`, as before.
 - Compiler: a definition whose `tokens`, `themes`, `conditions` or `recipes` is
   `null`, or with a token category that is `null` or `undefined`, is refused with
   `PMS_INVALID_DEFINITION`, `definition.shape`, reason `null-collection`. It was

@@ -381,8 +381,15 @@ async function withinBuildClose(host, released, pending) {
 }
 
 qualification('direct Next webpack owner', () => {
-  let startDriver;
-  let cleanupDriver;
+  // Loaded while the suite is defined, because `agent-helpers.js` registers a
+  // hook. A skipped suite needs neither these nor the inspection bundle.
+  const runs = qualification === describe;
+  const { startDriver } = runs
+    ? require('../../compiler/__tests__/pandamstyle/agent-standalone-support')
+    : {};
+  const { cleanup: cleanupDriver } = runs
+    ? require('../../compiler/__tests__/pandamstyle/agent-bridge-support')
+    : {};
   let project;
   let workspace;
   let dispatch;
@@ -393,12 +400,6 @@ qualification('direct Next webpack owner', () => {
     expect(require(path.join(installed, 'next/package.json')).version).toBe(
       '16.3.8',
     );
-    ({
-      startDriver,
-    } = require('../../compiler/__tests__/pandamstyle/agent-standalone-support'));
-    ({
-      cleanup: cleanupDriver,
-    } = require('../../compiler/__tests__/pandamstyle/agent-bridge-support'));
   });
 
   beforeEach(async () => {
@@ -1372,7 +1373,14 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
 `;
     const writeClient = (text) => project.write('app/client.jsx', text);
     writeClient(client('block'));
-    const host = await start('dev');
+    const gates = ['client', 'server', 'edge-server'].map(
+      (name) => `before-${name}`,
+    );
+    const release = () => gates.forEach((gate) => project.write(gate, ''));
+    release();
+    const host = await start('dev', {
+      env: { PMS_FIXTURE_HOLD: gates.join(',') },
+    });
     const port = await host.ready();
     const page = await fetch(`http://127.0.0.1:${port}`);
     expect(page.status).toBe(200);
@@ -1472,9 +1480,12 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
     await repaired(() => writeClient(client('grid')));
 
     // The service refuses the path of the link. It comes alone: the watcher can
-    // report a page saved with it in another transaction, which is served.
+    // report a page saved with it in another transaction, which is served. The
+    // state ends when the host has discovered and served the other files, in
+    // some milliseconds, so the compilation waits until it is read.
     const outside = path.join(project.tmp, 'outside.js');
     fs.writeFileSync(outside, 'export const outside = 1;\n');
+    for (const gate of gates) fs.rmSync(path.join(project.root, gate));
     await refusal(
       () => {
         fs.symlinkSync(outside, path.join(project.root, 'app/link.js'));
@@ -1482,10 +1493,15 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
       'refresh-failed',
       'PMS_INVALID_REQUEST',
     );
-    await repaired(() => {
-      fs.rmSync(path.join(project.root, 'app/link.js'));
-      writeClient(client('inline-flex'));
-    });
+    await repaired(release);
+    // The state has ended already, so the publication tells of the next page.
+    fs.rmSync(path.join(project.root, 'app/link.js'));
+    writeClient(client('inline-flex'));
+    await host.wait(
+      'committed',
+      ({ receipt }) => receipt.generationId > served.generationId,
+    );
+    served = await until(null);
 
     // `check` gives an invalid page, so it is no failure of the host.
     for (const statement of [
@@ -1531,6 +1547,99 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
       );
     }
   });
+
+  test.each([5, 10, 100])(
+    'the host settles after a watcher event that is %i ms late',
+    async (late) => {
+      const page = (display, name) => `
+'use client';
+import { create, props } from '../.pandamstyle/design.js';
+const styles = create({ box: { display: '${display}' } });
+export default function ${name}() { return <p {...props(styles.box)}>${name}</p>; }
+`;
+      const host = await start('dev', {
+        env: { PMS_FIXTURE_WATCH_DELAY: String(late) },
+      });
+      const port = await host.ready();
+      const response = await fetch(`http://127.0.0.1:${port}`);
+      expect(response.status).toBe(200);
+      await response.text();
+      await host.wait('committed');
+      expect((await attach()).outcome).toBe('success');
+      // Next compiles again after a publication, and that hides a lost change.
+      const idle = async () => {
+        for (let seen = -1; seen !== host.events().length; await delay(1000))
+          seen = host.events().length;
+      };
+      // One change, its late event, and then nothing until the host is ready.
+      const settles = async (file, change, served) => {
+        await idle();
+        const from = host.events().length;
+        change();
+        await host.until(() =>
+          host
+            .events()
+            .slice(from)
+            .some(
+              (event) => event.type === 'late-watch' && event.file === file,
+            ),
+        );
+        let last;
+        for (let tries = 0; tries < 400; tries += 1) {
+          const { identities, result } = await dispatch('session.status');
+          last = result;
+          if (
+            result.hostFailure === null &&
+            result.validity === 'valid' &&
+            result.publishedRevision.revisionId ===
+              identities.revision.revisionId &&
+            served(
+              fs.readFileSync(path.join(project.out, 'styles.css'), 'utf8'),
+            )
+          )
+            return;
+          await delay(25);
+        }
+        throw new Error(`${file} is not settled: ${JSON.stringify(last)}`);
+      };
+      const write = (file, text) => () => project.write(`app/${file}`, text);
+      const has = (display) => (css) => css.includes(`display:${display}`);
+
+      for (const display of ['grid', 'flex', 'inline-block'])
+        await settles(
+          'client.jsx',
+          write('client.jsx', page(display, 'Client')),
+          has(display),
+        );
+      // No compiler reads this page, so only its event tells of it.
+      await settles(
+        'unused.jsx',
+        write('unused.jsx', page('inline-flex', 'Unused')),
+        has('inline-flex'),
+      );
+      // The repair comes while the compilers refuse the page before it.
+      const from = host.events().length;
+      project.write('app/client.jsx', 'const = ;\n');
+      await host.until(() =>
+        host
+          .events()
+          .slice(from)
+          .some((event) => event.type === 'compilation-done' && event.errors),
+      );
+      await settles(
+        'client.jsx',
+        write('client.jsx', page('grid', 'Client')),
+        has('grid'),
+      );
+      const outside = path.join(project.tmp, 'outside.js');
+      fs.writeFileSync(outside, 'export const outside = 1;\n');
+      await settles(
+        'link.js',
+        () => fs.symlinkSync(outside, path.join(project.root, 'app/link.js')),
+        has('grid'),
+      );
+    },
+  );
 
   test('an observer fault after registration unwinds the endpoint and permits a fresh build', async () => {
     const faulty = await start('build', {

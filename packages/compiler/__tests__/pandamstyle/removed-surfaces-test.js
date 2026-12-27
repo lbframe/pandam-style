@@ -117,6 +117,9 @@ describe('sources', () => {
       'host.mjs',
       'index.mjs',
       'recognized-properties.v1.json',
+      'target-browserslist-tables.cjs',
+      'target-browserslist.cjs',
+      'target-packages.v1.json',
     ]);
   });
 

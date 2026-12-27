@@ -29,10 +29,10 @@ The tools in this directory support PandamStyle development and qualification.
   `measure-floor.mjs` measures and freezes the default profile floors,
   `build-builtin-resolutions.mjs` precomputes the built-in profiles' browser
   lists (all three take `--check` to require byte identity), and `impact.mjs`
-  reports target
-  outcomes for the CE-00.2 corpus, both Wacando sets and the compiler's output
-  (`--profiles <json>` selects enforced targets). Two CE-01.2 design reports
-  back the [transformation-stage note](../docs/architecture/ce-01.2-transformation-stage.md):
+  reports target outcomes for the CE-00.2 corpus, both Wacando sets and the
+  compiler's output (`--profiles <json>` selects enforced targets). Two CE-01.2
+  design reports back the
+  [transformation-stage note](../docs/architecture/ce-01.2-transformation-stage.md):
   `transform-needs.mjs` evaluates the #45 transformation families and a prefix
   sweep at the O13 minimum and default floors (`--json`), and
   `lightningcss-probe.mjs` runs the Vite-installed Lightning CSS on the same
@@ -45,38 +45,40 @@ The tools in this directory support PandamStyle development and qualification.
   (`packages/compiler/src/design-system/policy/recognized.v1.json`) from the
   CE-00.1 registry (`--check` requires byte identity);
   `alpha1-equivalence.mjs --alpha1 <closure>` compiles the same probes with an
-  installed Alpha 1 compiler (such as the CE-00.3 store closure, read only)
-  and the workspace build, and fails on any difference other than the
-  CE-02.1 rule suffixes; `measure-catalog.mjs [--base <root>] [--definition
-  <design.mjs>]` reports the catalog's bundle bytes and heap/RSS costs in the
-  built compiler, with no verdict.
+  installed Alpha 1 compiler (such as the CE-00.3 store closure, read only) and
+  the workspace build, and fails on any difference other than the CE-02.1 rule
+  suffixes; `measure-catalog.mjs [--base <root>] [--definition <design.mjs>]`
+  reports the catalog's bundle bytes and heap/RSS costs in the built compiler,
+  with no verdict.
 
 ## Packed surface qualification
 
 Run `node tools/pms/package-qualification.js --packed-surface <output-dir>`
-after installing workspace dependencies. The command builds the compiler,
-packs core, compiler and Vite, and exercises the installed Vite client in a
-temporary consumer with a browserless DOM and HMR fixture. `report.json` records
-SHA-256 digests for the [AG-13.1 inventory](../docs/architecture/ag-13.1-surface-inventory.v1.json),
-the archives and the observed client, plus the entries that this run does not
+after installing workspace dependencies. The command builds the compiler, packs
+core, compiler and Vite, and exercises the installed Vite client in a temporary
+consumer with a browserless DOM and HMR fixture. `report.json` records SHA-256
+digests for the
+[AG-13.1 inventory](../docs/architecture/ag-13.1-surface-inventory.v1.json), the
+archives and the observed client, plus the entries that this run does not
 observe. The archives and the client stay beside the report. The command exits
-nonzero if a required
-input or observation is missing, the client draws something, or CSS HMR no longer
-applies the revision. It covers three packages: the [removal gate](#removal-gate)
-covers the inventory, and publication remains blocked until qualification of the
-final tarballs.
+nonzero if a required input or observation is missing, the client draws
+something, or CSS HMR no longer applies the revision. It covers three packages:
+the [removal gate](#removal-gate) covers the inventory, and publication remains
+blocked until qualification of the final tarballs.
 
-[`pms/vite-client-probe.mjs`](pms/vite-client-probe.mjs) runs the client in a page
-that has the stylesheet link only, sends each event that it listens to, and records
-every other use of the page, under any name, during 50 ms. It does not see a client
-that waits longer, or that draws only for a payload that the probe does not send.
+[`pms/vite-client-probe.mjs`](pms/vite-client-probe.mjs) runs the client in a
+page that has the stylesheet link only, sends each event that it listens to, and
+records every other use of the page, under any name, during 50 ms. It does not
+see a client that waits longer, or that draws only for a payload that the probe
+does not send.
 
 `node tools/pms/packed-surface-conformance.mjs <output-dir>/report.json` judges
 such a report from a clean checkout. It checks the report against the current
 commit, tree and inventory. From the archives beside the report, it recomputes
-their digests, the digest of the installed files, the client, what the client draws
-and the search for the old overlay, and refuses a report that differs. The final tarball row uses `external-evidence-unavailable` while the
-two locally observed rows use `passed`.
+their digests, the digest of the installed files, the client, what the client
+draws and the search for the old overlay, and refuses a report that differs. The
+final tarball row uses `external-evidence-unavailable` while the two locally
+observed rows use `passed`.
 
 ## Agent conformance proof matrix
 
@@ -89,8 +91,8 @@ ignores them, except `lib` and `node_modules` of a package. It guards against
 mistakes. The reference run is the one of the CI, from a fresh checkout.
 
 1. It runs the packed surface qualification, which builds the compiler, and
-   validates the report as above. It also packs core, compiler and Vite again and
-   compares the archive digests.
+   validates the report as above. It also packs core, compiler and Vite again
+   and compares the archive digests.
 2. It checks the distributed operation reference against the compiler registry
    and runs its tests. A skipped, filtered, missing or unknown one is an error.
    The `NODE_OPTIONS` of the caller are ignored, because they can filter tests.
@@ -122,16 +124,25 @@ file. The `static` job checks this mapping early. It fails, and names the row,
 for a suite or a title that no longer exists, a new operation, and a new
 refusal, reason or effect that has neither a test nor a recorded gap. When an
 operation changes, name a test that asserts the reason in the answer of this
-operation, or add the reason to `gaps`.
+operation. A refusal that no path of the operation raises leaves the registry.
+When a path raises it and no test can provoke it, add it to `gaps`, with the
+cause in `why`. Each operation also names the tests of its transport parity, or
+says in `transportGap` what no test compares. No check can tell that an existing
+test proves another thing than the entry says: read the test before you name it.
+
+`packages/compiler/__tests__/pandamstyle/agent-helpers.js` watches the other
+side. It puts a check around every handler of its bindings, so a test fails when
+a handler raises a refusal that the registry does not declare. The dispatcher
+does not check it: it serves the refusal unchanged.
 
 The verdict needs the results of the other jobs. The compiler steps,
-`verify-dx-runtime.mjs` and the webpack owner suite write the result of
-each test in `tests/<run>.json`, in their evidence. The `pandamstyle` job joins
-the evidence of one commit, run and attempt, then
+`verify-dx-runtime.mjs` and the webpack owner suite write the result of each
+test in `tests/<run>.json`, in their evidence. The `pandamstyle` job joins the
+evidence of one commit, run and attempt, then
 `node tools/pms/agent-conformance-verdict.mjs <matrix> <groups> <joined>` writes
-`proof-verdict.json` beside the joined summary. It reads `removal-gate.json` itself:
-the gate has to be closed, for this commit and this inventory, whatever the result
-of its step. An entry that only names a test proves nothing here.
+`proof-verdict.json` beside the joined summary. It reads `removal-gate.json`
+itself: the gate has to be closed, for this commit and this inventory, whatever
+the result of its step. An entry that only names a test proves nothing here.
 
 | Status                          | Meaning                                                   |
 | ------------------------------- | --------------------------------------------------------- |
@@ -151,11 +162,13 @@ their result in the `static` job, where `--require-complete` exits nonzero while
 any row is open. `publication` is always `blocked`: the matrix never allows a
 release.
 
-The deterministic suites run under [`provider-guard.js`](pms/provider-guard.js).
-It removes the credentials of the known model providers from the environment,
-and refuses a connection of the test process that leaves the machine. Child
-processes get no credential, but their connections are not watched. Start
-`provider-isolation-test.js` alone with
+The compiler suites of [`run-compiler-tests.js`](pms/run-compiler-tests.js) and
+the node suites of [`verify-dx-runtime.mjs`](pms/verify-dx-runtime.mjs) run
+under [`provider-guard.js`](pms/provider-guard.js). The tooling, semantic oracle
+and webpack owner suites do not. The guard removes the credentials of the known
+model providers from the environment, and refuses a connection of the test
+process that leaves the machine. Child processes get no credential, but their
+connections are not watched. Start `provider-isolation-test.js` alone with
 `node --require ./tools/pms/provider-guard.js node_modules/jest/bin/jest.js`.
 Provider evaluations are separate commands with a budget.
 
@@ -168,11 +181,11 @@ Unix socket and unreadable files.
 ## Local release-candidate archives
 
 After installing workspace dependencies, run
-`node tools/pms/package-qualification.js --candidate-archives <output-dir>`.
-Use an output directory dedicated to the run. The command builds the compiler,
-packs all six packages and saves the inspected archives alongside `report.json`.
-The report records each archive's SHA-256, npm integrity, audited manifest and
-file inventory. It checks the common release version, exact internal runtime
+`node tools/pms/package-qualification.js --candidate-archives <output-dir>`. Use
+an output directory dedicated to the run. The command builds the compiler, packs
+all six packages and saves the inspected archives alongside `report.json`. The
+report records each archive's SHA-256, npm integrity, audited manifest and file
+inventory. It checks the common release version, exact internal runtime
 dependency pins, required files, exports and executable targets. It also
 inspects the packed core's module references and runtime dependency boundary.
 
@@ -182,45 +195,45 @@ installed dependency paths, npm lockfile integrity and installed files against
 the archives. The report links the install result to the archive and lockfile
 digests and the output retains the lockfile. It then imports every installed
 module export and starts every installed command without arguments, and requires
-the expected answer. A failed stage exits nonzero and
-leaves later stages marked `not-run`. SDK, CLI, MCP, host modes, static CSS,
-CSP, consumer migrations and final release qualification require their own
-evidence. Publication remains blocked. The last stage is the
-[removal gate](#removal-gate).
+the expected answer. A failed stage exits nonzero and leaves later stages marked
+`not-run`. SDK, CLI, MCP, host modes, static CSS, CSP, consumer migrations and
+final release qualification require their own evidence. Publication remains
+blocked. The last stage is the [removal gate](#removal-gate).
 
 Run the archive mutation fixtures with
-`node --test tools/pms/__tests__/candidate-archives.test.mjs`. They pack built files, so
-run `yarn build` first. The `static` CI job runs these fixtures, not the command
-above.
+`node --test tools/pms/__tests__/candidate-archives.test.mjs`. They pack built
+files, so run `yarn build` first. The `static` CI job runs these fixtures, not
+the command above.
 
 ## Removal gate
 
 The removal gate (AG-13.3) compares the six packed archives with the
 [surface inventory](../docs/architecture/ag-13.1-surface-inventory.md#11-removal-gate-ag-133),
 in both directions. **AG-12 is blocked while it is open: the command then exits
-nonzero and names each surface.** It is a stage of the package qualification, not a
-separate one:
+nonzero and names each surface.** It is a stage of the package qualification,
+not a separate one:
 
-- `node tools/pms/package-qualification.js --candidate-archives <output-dir>` is the
-  short way to run it.
+- `node tools/pms/package-qualification.js --candidate-archives <output-dir>` is
+  the short way to run it.
 - `verify-pms.sh` runs it in the step `package-qualification`, so in the CI job
   `pandamstyle-packages`, then judges the report again. A missing or open report
   fails the step.
 
 It prints one line for each entry (decision, what observed it, result) and the
 digests of the archives, and writes `removal-gate.json` with the archives in
-`removal-gate-archives/`. `named-test` means that the gate found the test and did not
-run it. `node tools/pms/removal-gate.js <output-dir>/removal-gate.json` judges a report
-again on the same commit, from these archives: it refuses an archive that changed
-after the report.
+`removal-gate-archives/`. `named-test` means that the gate found the test and
+did not run it. `node tools/pms/removal-gate.js <output-dir>/removal-gate.json`
+judges a report again on the same commit, from these archives: it refuses an
+archive that changed after the report.
 
-When you add a packed file, command, export, dependency or a call that writes a text,
-the gate names it: give it an entry with the evidence that an agent needs it, or do
-not ship it. A migration line that you reword changes in the inventory too.
+When you add a packed file, command, export, dependency or a call that writes a
+text, the gate names it: give it an entry with the evidence that an agent needs
+it, or do not ship it. A migration line that you reword changes in the inventory
+too.
 
-After `yarn build`, `node --test tools/pms/__tests__/removal-gate.test.mjs` puts one
-fault at a time into an archive and requires that the gate names it. The `static` CI
-job runs it.
+After `yarn build`, `node --test tools/pms/__tests__/removal-gate.test.mjs` puts
+one fault at a time into an archive and requires that the gate names it. The
+`static` CI job runs it.
 
 ## Qualification browser
 
@@ -228,14 +241,14 @@ The semantic oracle and the Next and Rsbuild qualifications launch a system
 browser. [`pms/browser.js`](pms/browser.js) resolves it for all of them.
 
 - `PMS_CHROMIUM` names the browser executable. It defaults to
-  `/opt/google/chrome/chrome`. The `pandamstyle-*` CI jobs set it to the
-  browser they install; see [CI browser](#ci-browser).
-- `PMS_NEXT_CHROMIUM` overrides it for the Next qualification only, for
-  example with a profile-storage wrapper.
+  `/opt/google/chrome/chrome`. The `pandamstyle-*` CI jobs set it to the browser
+  they install; see [CI browser](#ci-browser).
+- `PMS_NEXT_CHROMIUM` overrides it for the Next qualification only, for example
+  with a profile-storage wrapper.
 - The tooling reads the browser identity from `<executable> --version` and
-  records the executable, product, version and pin in its reports: the
-  semantic oracle in `semantic-oracle.json`, the Next and Rsbuild
-  qualifications in their `report.json`.
+  records the executable, product, version and pin in its reports: the semantic
+  oracle in `semantic-oracle.json`, the Next and Rsbuild qualifications in their
+  `report.json`.
 - [`pms/ci-browser.json`](pms/ci-browser.json) commits the expected CI browser
   product and full version. When `CI` is set, the semantic oracle and the Next
   and Rsbuild qualifications fail before any case or build runs if the browser
@@ -282,41 +295,40 @@ installs a pinned one with the scripts in [`pms/ci-browser/`](pms/ci-browser/):
 - The workflow steps that launch the browser start their shell through
   [`run.sh`](pms/ci-browser/run.sh), which runs it in that image as the runner
   user, with the runner's work tree, home, tool cache, network and environment.
-- The browser keeps its sandbox. `run.sh` explains the one container option
-  the sandbox needs. The guarantee rests on three things:
+- The browser keeps its sandbox. `run.sh` explains the one container option the
+  sandbox needs. The guarantee rests on three things:
   - A static rule on launch options. A tooling test
-    (`pms/__tests__/browser-test.js`) parses every tracked browser launch.
-    A Playwright launch must pass a literal `chromiumSandbox: true`, because
+    (`pms/__tests__/browser-test.js`) parses every tracked browser launch. A
+    Playwright launch must pass a literal `chromiumSandbox: true`, because
     Playwright turns the sandbox off by default. No launch, and no tracked
-    script, workflow, Dockerfile or `package.json`, may pass a switch that
-    turns the sandbox off. Options the test cannot read fail it.
-  - Chrome's own start. When its sandbox is unavailable and no disabling
-    switch is passed, Chrome aborts with "No usable sandbox!".
+    script, workflow, Dockerfile or `package.json`, may pass a switch that turns
+    the sandbox off. Options the test cannot read fail it.
+  - Chrome's own start. When its sandbox is unavailable and no disabling switch
+    is passed, Chrome aborts with "No usable sandbox!".
   - A check when the image is built.
-    [`sandbox-check.sh`](pms/ci-browser/sandbox-check.sh) fails the job unless
-    a renderer runs in another user namespace than its browser process, and
-    under more seccomp filters (`Seccomp_filters`, Linux 5.9 and later). The
-    container filters every process in it, so an inherited filter is not
-    evidence. The check ends with a negative control: a browser launched on
-    `about:blank` without its own seccomp filter must be rejected.
+    [`sandbox-check.sh`](pms/ci-browser/sandbox-check.sh) fails the job unless a
+    renderer runs in another user namespace than its browser process, and under
+    more seccomp filters (`Seccomp_filters`, Linux 5.9 and later). The container
+    filters every process in it, so an inherited filter is not evidence. The
+    check ends with a negative control: a browser launched on `about:blank`
+    without its own seccomp filter must be rejected.
 
 To change the CI browser, update `version` in `pms/ci-browser.json` and the
-archive checksum together. Update `product` only if the new binary's
-`--version` output names another product.
+archive checksum together. Update `product` only if the new binary's `--version`
+output names another product.
 
 ## Verification in CI
 
-CI splits `verify-pms.sh` into groups of steps that run in parallel, one job
-per group. [`pms/step-groups.js`](pms/step-groups.js) is the only list of steps
-per group: a job named `pandamstyle-<group>` reads its `PMS_ONLY_STEPS` there.
-Every group also runs `install` and `build`. A group run is incomplete by
-itself.
+CI splits `verify-pms.sh` into groups of steps that run in parallel, one job per
+group. [`pms/step-groups.js`](pms/step-groups.js) is the only list of steps per
+group: a job named `pandamstyle-<group>` reads its `PMS_ONLY_STEPS` there. Every
+group also runs `install` and `build`. A group run is incomplete by itself.
 
-The `pandamstyle` job gives the only verdict. It also needs the `static` job, for
-the agent proof matrix only: the result of that job does not change this one.
-[`pms/join-groups.js`](pms/join-groups.js) joins the uploaded evidence into one
-step table, and [`pms/run-summary.js`](pms/run-summary.js) judges it with the
-code that writes the summary of a local run. The job passes only if:
+The `pandamstyle` job gives the only verdict. It also needs the `static` job,
+for the agent proof matrix only: the result of that job does not change this
+one. [`pms/join-groups.js`](pms/join-groups.js) joins the uploaded evidence into
+one step table, and [`pms/run-summary.js`](pms/run-summary.js) judges it with
+the code that writes the summary of a local run. The job passes only if:
 
 - every step of [`pms/step-contracts.js`](pms/step-contracts.js) ran in the
   group that owes it, and in no other, and is verified;
@@ -363,8 +375,8 @@ with three workers. `pandamstyle-in-band` runs the suites that measure time or
 send signals one at a time; the script names them, and its test fails when a
 suite of that kind is not named.
 
-Because evidence from an earlier attempt is refused, use "Re-run all jobs"
-after a failure. "Re-run failed jobs" cannot pass.
+Because evidence from an earlier attempt is refused, use "Re-run all jobs" after
+a failure. "Re-run failed jobs" cannot pass.
 
 For draft and fork pull requests, the group jobs and the `pandamstyle` job are
 all skipped. The `pandamstyle` job keeps that guard next to `always()`: there is
@@ -375,8 +387,7 @@ A step added to the contracts must be added to one group, or to `JOINED_STEPS`;
 
 Run the full required qualification from the repository root with
 `./verify-pms.sh`. Package publication is handled only after the later release
-qualification phase; this repository currently keeps its root workspace
-private.
+qualification phase; this repository currently keeps its root workspace private.
 
 ## Next semantic-dev prepared publication race
 
@@ -384,34 +395,34 @@ T09 binds the observer's Server and imported external writes, including both
 digests, to the prepared R2 ticket and its coordinator session. If the matching
 R2 commit precedes the coordinator's admission of the external write, the
 harness records the missed race and verifies that the installed loader
-transforms the exact R3 source using the current immutable pair. For the next
-of at most 12 attempts it closes that coordinator, clears the fixture's Next
-cache and starts a fresh session and durable observer with the normal
-snapshot retention budget.
+transforms the exact R3 source using the current immutable pair. For the next of
+at most 12 attempts it closes that coordinator, clears the fixture's Next cache
+and starts a fresh session and durable observer with the normal snapshot
+retention budget.
 
-Passing T09 requires an external input revision that supersedes R2 before
-the coordinator rejects the ticket with `PMS_STALE_REVISION`. It then waits
-for matching `watcher-journal` diagnostics before calling the loader. The
-current R3 transform, public SSR and Chrome must agree on the accepted
-snapshot. A later loader request for the original R2 bytes must also be
-rejected while the R3 snapshot stays current. Every attempt stays in the
-report. Exhausting the attempts or failing to produce any of the required
-evidence fails T09, even when the fixture can recover and run later rows.
+Passing T09 requires an external input revision that supersedes R2 before the
+coordinator rejects the ticket with `PMS_STALE_REVISION`. It then waits for
+matching `watcher-journal` diagnostics before calling the loader. The current R3
+transform, public SSR and Chrome must agree on the accepted snapshot. A later
+loader request for the original R2 bytes must also be rejected while the R3
+snapshot stays current. Every attempt stays in the report. Exhausting the
+attempts or failing to produce any of the required evidence fails T09, even when
+the fixture can recover and run later rows.
 
 ## Next semantic-dev historical snapshot and fresh oracle
 
 The packed Next semantic-dev harness qualifies the T10 reference before editing.
 The installed Server loader must select the historical descriptor's immutable
 pair. Chrome must render the fixture's text, opacity, spacing and colors with
-that snapshot loaded in both the home tab and the tab that will go offline.
-The offline observation must retain the same document and computed values.
+that snapshot loaded in both the home tab and the tab that will go offline. The
+offline observation must retain the same document and computed values.
 
 The fresh T11 and T34 oracles choose a loopback port just before spawning the
 supervisor. The fixture accepts readiness after Next binds, a new matching
 supervisor session is ready and the origin returns HTTP 200. Only an exact
 pre-readiness Next bind collision on the requested port allows one fresh-port
-retry within the original startup deadline. The failed command and port stay
-in the report. Same-origin restart rows keep their established port.
+retry within the original startup deadline. The failed command and port stay in
+the report. Same-origin restart rows keep their established port.
 
 ## Next semantic-dev route recovery
 
@@ -442,28 +453,28 @@ change, run `yarn build` then `node tools/agent/build-operation-reference.mjs`
 from the repository root. CI runs the generator with `--check` and requires byte
 identity. `node --test tools/agent/*.test.mjs` also packs and installs the
 packages outside the repository and compares the installed reference with the
-installed compiler.
-Its `workflows` come from `tools/agent/workflows.mjs`. The generator refuses a
-workflow that names another grant or effect than the registry.
+installed compiler. Its `workflows` come from `tools/agent/workflows.mjs`. The
+generator refuses a workflow that names another grant or effect than the
+registry.
 
 ## Packed agent resources
 
 `@pandamstyle/agent` ships the consumer skill, the task guides and the reference
 pages as copies. Edit the sources, then run
-`node tools/agent/build-agent-resources.mjs`. With `--check` it refuses a missing,
-changed or additional copy. `tools/agent/resources.mjs` has the list. A link that
-leaves the packed pages stops the generator.
+`node tools/agent/build-agent-resources.mjs`. With `--check` it refuses a
+missing, changed or additional copy. `tools/agent/resources.mjs` has the list. A
+link that leaves the packed pages stops the generator.
 
-`tools/agent/documentation.test.mjs` checks every link, command, input, example and
-closed term of these pages and of the package READMEs. The
+`tools/agent/documentation.test.mjs` checks every link, command, input, example
+and closed term of these pages and of the package READMEs. The
 [design note](../docs/architecture/ag-11.2-packed-agent-resources.md#5-what-checks-each-text)
 has the marks of an example.
 
-`node tools/agent/trials.mjs prepare <workflow> <directory>` packs the packages and
-installs the project of one trial outside the workspace. The directory gets a
-`task.json` with the request and the resources of the agent. `node
-tools/agent/trials.mjs check <workflow> <directory>` then reads the disk, the
-receipts and the saved answers. `tools/agent/trials.test.mjs` runs both with
+`node tools/agent/trials.mjs prepare <workflow> <directory>` packs the packages
+and installs the project of one trial outside the workspace. The directory gets
+a `task.json` with the request and the resources of the agent.
+`node tools/agent/trials.mjs check <workflow> <directory>` then reads the disk,
+the receipts and the saved answers. `tools/agent/trials.test.mjs` runs both with
 scripted solutions. No model runs here.
 
 `node tools/pms/mcp-packed-call.mjs <pandamstyle-agent-mcp.js> <project>` lists
@@ -472,11 +483,11 @@ script. The package qualification runs it on each of its Node versions.
 
 ## Next Turbopack agent qualification
 
-The Next qualification includes separate agent rows for Turbopack
-`semantic-dev` and `strict` on Linux. Each row uses Next 16.3.8 and the packed
-adapter. For a focused replay, build the compiler and test support, then run
-the probe with an existing packed consumer installation and an evidence
-directory outside that consumer.
+The Next qualification includes separate agent rows for Turbopack `semantic-dev`
+and `strict` on Linux. Each row uses Next 16.3.8 and the packed adapter. For a
+focused replay, build the compiler and test support, then run the probe with an
+existing packed consumer installation and an evidence directory outside that
+consumer.
 
 ```sh
 scratch=$(mktemp -d /var/tmp/pms-next-agent.XXXXXX)
@@ -484,34 +495,34 @@ export TMPDIR="$scratch" YARN_CACHE_FOLDER="$scratch/yarn"
 node tools/pms/qualify-next-turbopack-agent.mjs /path/to/packed-consumer "$scratch/evidence"
 ```
 
-The host descriptor keeps the registry digest. The probe expects a null
-registry digest in the public `consult` identity and the `check` document.
-While the strict build is held, `diagnostics.compare` compares the clean
-revision to its own empty baseline. The report records both revision
-identities and the empty comparison page.
+The host descriptor keeps the registry digest. The probe expects a null registry
+digest in the public `consult` identity and the `check` document. While the
+strict build is held, `diagnostics.compare` compares the clean revision to its
+own empty baseline. The report records both revision identities and the empty
+comparison page.
 
 The aggregate check binds each saved agent report to the Node version,
 executable and consumer root recorded by the lane. It matches the dev session
 and both strict builds to their coordinator traces by command, supervisor,
 project, session and revision. Each strict trace must record public framework
-completion, successful build exit and publication in that order. The clean
-build starts without a generation. The unchanged rebuild must retain its
-generation, artifact revision, digest and members in the new session.
-The fixture's command journal records a SHA-256 digest of the command label,
-cell result and coordinator events before aggregation. This distinguishes the
-designated rebuild from the A/B trials even when a supervisor PID is reused.
+completion, successful build exit and publication in that order. The clean build
+starts without a generation. The unchanged rebuild must retain its generation,
+artifact revision, digest and members in the new session. The fixture's command
+journal records a SHA-256 digest of the command label, cell result and
+coordinator events before aggregation. This distinguishes the designated rebuild
+from the A/B trials even when a supervisor PID is reused.
 
 The strict owner grants only `consult`. During the held build, each candidate
 operation must report the missing `simulate` grant and preserve canonical state.
 
-The report includes the held strict registry outcomes and four strict
-rebuild trials in idle, loaded, loaded, idle order. Each trial
-starts with a cold Next cache and an existing generation. The loaded trials
-run two authenticated clients that alternate `session.status` and `check`.
-The probe reports total and post-release wall time and sampled peak supervisor
-RSS and heap used. The four trials provide observations for the qualification
-runner's load and Node version. They define no performance threshold.
+The report includes the held strict registry outcomes and four strict rebuild
+trials in idle, loaded, loaded, idle order. Each trial starts with a cold Next
+cache and an existing generation. The loaded trials run two authenticated
+clients that alternate `session.status` and `check`. The probe reports total and
+post-release wall time and sampled peak supervisor RSS and heap used. The four
+trials provide observations for the qualification runner's load and Node
+version. They define no performance threshold.
 
 The bridge checks use Linux procfs. The bridge-disabled coordinator lease test
-covers process exclusion and recovery after process death. It exercises the
-TCP fallback when run on macOS.
+covers process exclusion and recovery after process death. It exercises the TCP
+fallback when run on macOS.

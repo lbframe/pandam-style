@@ -248,6 +248,18 @@ not: read its diagnostics. Correct the cause and save the file again: the field 
 The reason `resync-failed` follows an error of the watcher itself. Events may be
 lost: the field stays until a complete resync, so restart the server.
 
+Vite's watcher reads the project in silence when the server starts, and its `ready`
+event can come before the end of that scan. A file of a source root that is created,
+moved, deleted or changed in that time gives no event, and neither does a definition
+saved then. The adapter compares names and file times once
+the watcher holds every directory and file of the source roots, and reads only the
+files that differ. If the session does not hold their bytes and no event tells it
+within a second, one full discovery takes the change: no second save is needed. A
+request that fails for such a file does the same comparison at once. An event that
+comes later for the same change makes no second revision. Files outside the source roots are not compared: save such
+a file again if it changed while the server started. With `server.watch: null` Vite
+watches nothing, and the adapter compares nothing.
+
 ### Host failures
 
 The development owners of Vite, Rsbuild and Next report in `hostFailure` of
@@ -257,12 +269,18 @@ The development owners of Vite, Rsbuild and Next report in `hostFailure` of
 cause or `null`. The served generation stays the last accepted one. The field is
 `null` again when the host has served the state that it refused.
 
+On Next, a refused change such as a new symbolic link, which is no source, is
+`refresh-failed` only until the host has discovered and published the other
+files again. No save is needed, so the state can last less than a second, and a
+reader that polls can miss it. The served generation is then the one of a host
+that starts on the same files.
+
 | `reason` | Hosts | Meaning and repair |
 | --- | --- | --- |
 | `refresh-failed` | All | The host did not take a file, for example a definition that does not load. Correct it and save it again. |
 | `resync-failed` | Vite, Next Turbopack | A watcher failed, so events may be lost. Restart the server. |
 | `host-compilation` | Rsbuild, Next webpack | The revision is valid, but the bundler refused the compilation, for example for a package that is absent. Read the output of the bundler. |
-| `mixed-host-revisions` | Rsbuild, Next webpack | The compilers of the host ended on different revisions. Save a page or the definition again. |
+| `mixed-host-revisions` | Rsbuild, Next webpack | The compilers of the host ended on different revisions. Next webpack first starts the late ones again by itself. If the state stays, save a page or the definition again. |
 | `superseded-host-compilation` | Rsbuild | A newer compilation replaced this one, and then died. Save the page again. |
 | `publication` | Rsbuild, Next | The host could not publish the revision, or Next Turbopack could not give it to its loaders. Correct what `causeCode` names, such as the output directory, and save again. |
 | `reload-transport` | Rsbuild | The revision is published, but the page was not told to reload. A later reload clears it. |
@@ -796,13 +814,17 @@ refusal has a closed `reason`:
 | `out-of-scope`, `outside-source-roots`                  | `widen-scope`, `edit-source`   | The edit is outside the scope of the request, or outside the source roots.                 |
 | `candidate-invalid`                                     | `propose-again`                | The simulation left another file with an error.                                            |
 | `conflict`                                              | `refresh-diagnostics`          | A file changed during the write. Its content stayed, and nothing else was written.         |
-| `interrupted`                                           | `review-files`                 | Some files were written and others not. `files` says which.                                |
+| `interrupted`                                           | `review-files`                 | Only `migration.apply`: some files were written, others not. `files` says which.           |
 | `revision-invalid`                                      | `inspect-diagnostic`           | The edit is on disk and the new revision has an error.                                     |
 | `not-published`                                         | `inspect-host`                 | The revision is valid, but the compilation of the host failed.                             |
 | `publication-not-observed`                              | `check-revision`               | The edit is on disk. The owner did not see the end of the publication.                     |
 | `recovery-required`                                     | `review-files`                 | `previous` tells what an earlier write left. Send the request again to go on.              |
 | `journal-invalid`                                       | `remove-source-journal`        | See below.                                                                                 |
 | `writer-busy`, `host-unavailable`, `source-store-timeout`, `source-store-failed` | `retry-later` or `review-files` | The store or the host could not serve the request. `state` says whether a write could have started. |
+
+The record of an operation in the packed operation reference and in
+`protocol.operations` has every refusal that the operation can raise, and no
+other. The operations of candidates, repairs, extensions and migrations differ.
 
 A repeated request has the same receipt and writes nothing, also after a later
 edit of the file. The store keeps one receipt: the next applied repair replaces

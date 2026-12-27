@@ -238,6 +238,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/targets-catalog-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-incremental-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-outcome-test.js',
+        'packages/compiler/__tests__/pandamstyle/targets-pinned-packages-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-policy-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-project-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-resolution-test.js',
@@ -265,6 +266,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/property-descriptors-test.js',
         'packages/compiler/__tests__/pandamstyle/property-domains-test.js',
         // AG-01.2 audit read, compute and materialize.
+        'packages/compiler/__tests__/pandamstyle/agent-apply-refusals-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-audit-test.js',
         // AG-02.1 owner bridge, attach and owner-required.
@@ -274,6 +276,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-bridge-placement-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-bridge-process-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-bridge-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-candidate-refusals-test.js',
         // AG-02.5 client SDK.
         'packages/compiler/__tests__/pandamstyle/agent-client-sdk-test.js',
         // AG-02.1 discover and standalone session.open.
@@ -323,6 +326,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         // AG-11.1 scoped installation and project-declared build.
         'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-migration-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-operation-refusals-test.js',
         // AG-13.2 removed surfaces.
         'packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js',
         // AG-11.1 migration and measurement operations.

@@ -372,9 +372,8 @@ describe('AG-12.1 refusals around the handler', () => {
     forEach(
       declaring('stale-revision', 'PMS_SESSION_CLOSED', 'session-closed'),
       async (entry) => {
-        for (const [outcome, code, reason, context] of [
+        for (const [outcome, code, reason] of [
           ['constraint-violation', 'PMS_FORBIDDEN_VALUE', 'validation-errors'],
-          ['stale-revision', 'PMS_SESSION_CLOSED', 'session-closed'],
           ['internal-error', 'PMS_SESSION_INTERNAL', 'compiler-fault'],
           ['internal-error', 'PMS_ABI_MISMATCH', 'compiler-fault'],
           [
@@ -382,22 +381,8 @@ describe('AG-12.1 refusals around the handler', () => {
             'PMS_GENERATED_ARTIFACT_MISMATCH',
             'compiler-fault',
           ],
-          ...['already-initialized', 'malformed-identity']
-            .filter((reason) =>
-              declares(entry, {
-                outcome: 'invalid-input',
-                code: 'PMS_INVALID_REVISION',
-                reason,
-              }),
-            )
-            .map((reason) => [
-              'invalid-input',
-              'PMS_INVALID_REVISION',
-              reason,
-              { reason },
-            ]),
         ]) {
-          bench.state.handle = throws(fault(code, context));
+          bench.state.handle = throws(fault(code));
           expectRefusal(entry, await bench.send(entry), outcome, code, reason);
         }
       },
@@ -411,6 +396,9 @@ describe('AG-12.1 refusals of a project that is not served', () => {
     'PMS_OWNER_REQUIRED',
     'owner-absent',
   ).filter(({ requires }) => requires.binding === 'session');
+  // These answer nothing without a host step, so they have their own suite.
+  const applies = ({ name }) =>
+    ['repair.apply', 'extend.apply', 'migration.apply'].includes(name);
   const send = (binding, entry, input = sampleOf(entry.input)) =>
     binding.dispatch(request(entry.name, input), {
       capability: binding.mintCapability({ grants: GRANTS }),
@@ -443,6 +431,28 @@ describe('AG-12.1 refusals of a project that is not served', () => {
         'PMS_INVALID_REVISION',
         'output-owned',
       );
+    });
+  });
+
+  describe('session that began or ended before its binding', () => {
+    let began;
+    let ended;
+    let session;
+    beforeAll(async () => {
+      session = openProject('valid').openPublicSession();
+      await session.initialize();
+      began = await open(session);
+      const closed = openProject('valid').openPublicSession();
+      await closed.close();
+      ended = await open(closed);
+    });
+    afterAll(() => session.close());
+    forEach(SESSION, async (entry) => {
+      for (const [binding, ...refusal] of [
+        [began, 'invalid-input', 'PMS_INVALID_REVISION', 'already-initialized'],
+        [ended, 'stale-revision', 'PMS_SESSION_CLOSED', 'session-closed'],
+      ])
+        expectRefusal(entry, await send(binding, entry), ...refusal);
     });
   });
 
@@ -501,17 +511,13 @@ describe('AG-12.1 refusals of a project that is not served', () => {
       binding = await open(session, { initialize: false });
     });
     afterAll(() => session.close());
-    // These answer without the session, or need something else first.
-    const others = [
-      'session.status',
-      'checks.list',
-      'extend.result',
-      'repair.apply',
-      'extend.apply',
-      'migration.apply',
-    ];
+    // `agent-apply-refusals-test.js` has the ones that need a host first.
     forEach(
-      SESSION.filter(({ name }) => !others.includes(name)),
+      declaring(
+        'invalid-input',
+        'PMS_INVALID_REVISION',
+        'not-initialized',
+      ).filter((entry) => !applies(entry)),
       async (entry) => {
         expectRefusal(
           entry,
@@ -524,10 +530,6 @@ describe('AG-12.1 refusals of a project that is not served', () => {
     );
   });
 
-  // These look for the reviewed candidate before the revision, so a sample
-  // input does not reach it.
-  const applies = ({ name }) =>
-    ['repair.apply', 'extend.apply', 'migration.apply'].includes(name);
   const inputOf = (entry, revision, inputs) => ({
     ...sampleOf(entry.input),
     ...inputs[entry.name],

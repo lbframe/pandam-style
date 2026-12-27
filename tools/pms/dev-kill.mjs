@@ -139,6 +139,8 @@ export async function qualifyKill(t, framework, kill) {
 
   const first = await start();
   assert.ok(first.ready, first.stderr());
+  // Rsbuild calls the end of a compilation before the adapter publishes it.
+  await until(published, 'the first publication');
   const dispatch = connect();
   await attach(dispatch);
   await fs.writeFile(page, repairSource('absent', 'flex'));

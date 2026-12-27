@@ -269,6 +269,12 @@ async function negotiatingOwner(host, script) {
           );
         } else if (state === 'auth') {
           seen.auth = true;
+          if (script.refusal != null) {
+            socket.end(
+              frames.encodeFrame({ t: 'error', seq: null, ...script.refusal }),
+            );
+            return;
+          }
           state = 'ready';
           socket.write(
             frames.encodeFrame({
@@ -294,7 +300,7 @@ async function negotiatingOwner(host, script) {
           socket.write(
             frames.encodeFrame({
               t: 'response',
-              seq: frame.seq,
+              seq: frame.seq + (script.seqOffset ?? 0),
               envelope: {
                 protocol: 'pandamstyle-agent',
                 protocolVersion: script.protocolVersion ?? 1,
