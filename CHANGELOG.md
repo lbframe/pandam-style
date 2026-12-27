@@ -9,7 +9,10 @@
   runtime dependencies. Before, another `caniuse-lite` in the application, as with
   `next@16.3.8`, changed `manifest.json`, `artifacts.json`, `build-report.json` and
   the generation state. A project that had this other data gets the digests of the
-  pinned data at its next build; the output of any other project does not change.
+  pinned data at its next build. `node-releases` was not pinned before, so a target
+  that names Node is now resolved with the release lists of 2.0.27: a newer version
+  such as `node 26` is refused, and `node >= 20` gives other digests. The output of
+  any other project does not change.
 - Agent and compiler (#419): the `errors` of each operation, in
   `protocol.operations` and in `reference/operations.json`, are the refusals that
   the operation can raise, and no other. The operations of candidates, repairs,

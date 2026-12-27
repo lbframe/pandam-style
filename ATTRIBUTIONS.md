@@ -33,7 +33,7 @@ loads each file and the notice at the top.
 
 - `browserslist` 4.28.0 ([repository](https://github.com/browserslist/browserslist)), MIT: Query parser and resolver.
   Licence: [`LICENSES/BROWSERSLIST-MIT-LICENSE.txt`](LICENSES/BROWSERSLIST-MIT-LICENSE.txt).
-- `caniuse-lite` 1.0.30001799 ([repository](https://github.com/browserslist/caniuse-lite)), CC-BY-4.0: Browser versions, usage, regions and features. The data comes from
+- `caniuse-lite` 1.0.30001799 ([repository](https://github.com/browserslist/caniuse-lite)), CC-BY-4.0: Browser versions, usage, regions and features. Author: Ben Briggs. The data comes from
   [caniuse.com](https://caniuse.com).
   Licence: [`LICENSES/CANIUSE-LITE-CC-BY-4.0-LICENSE.txt`](LICENSES/CANIUSE-LITE-CC-BY-4.0-LICENSE.txt).
 - `electron-to-chromium` 1.5.459 ([repository](https://github.com/kilian/electron-to-chromium)), ISC: Chromium version of each Electron release.
