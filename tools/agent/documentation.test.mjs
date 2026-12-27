@@ -336,6 +336,40 @@ test('the copies are byte-stable, and --check refuses a changed, missing or addi
   await assert.rejects(linked('agent-repair.md#absent'), /no heading/);
 });
 
+/**
+ * The most bytes of the pages that agents read together. Each later turn of a
+ * session sends them again, so together they stay within 16,000.
+ */
+const BOUNDS = {
+  'docs/agent-use.md': 8000,
+  'docs/reference/authoring.md': 3000,
+  [DESIGN]: 5000,
+};
+const sizeProblems = (pages) =>
+  Object.entries(BOUNDS).flatMap(([file, bound]) => {
+    const size = Buffer.byteLength(pages.get(file));
+    return size <= bound
+      ? []
+      : [
+          `${file} has ${size} bytes, ${size - bound} over its bound of ${bound}. ` +
+            'Remove a repetition or a rule that a diagnostic gives, or move a fact ' +
+            'to the page that owns it. Do not drop a rule or raise the bound.',
+        ];
+  });
+
+test('the pages that agents read together stay short', () => {
+  assert.deepEqual(sizeProblems(files), []);
+  const total = Object.values(BOUNDS).reduce((sum, bound) => sum + bound, 0);
+  assert(total <= 16000, `the bounds allow ${total} bytes together`);
+  for (const [file, bound] of Object.entries(BOUNDS)) {
+    // Two bytes each: the bound counts bytes, not characters.
+    const long = new Map(files).set(file, 'é'.repeat(bound / 2 + 1));
+    const [problem, ...others] = sizeProblems(long);
+    assert(problem?.startsWith(`${file} has ${bound + 2} bytes, 2 over`), file);
+    assert.deepEqual(others, []);
+  }
+});
+
 test('the entry point routes each intent to one guide and one workflow', () => {
   const skill = files.get(SKILL);
   const rows = [

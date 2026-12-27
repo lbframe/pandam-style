@@ -76,28 +76,28 @@ spec:
       source:
         path: docs/agent-use.md
         section: choose-a-primitive
-        sha256: ee44f415364864bc9b0bc31d795fd808a1971f7d3c05f11fe8ca90c1bf956980
+        sha256: 4908b3befe33b5ea63b21a2371b54ad6aaeb038b21002cfddce4c8e198de6e0c
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
       source:
         path: docs/agent-use.md
         section: composition-contract
-        sha256: d4fac96e3ff28522834b4273c7e3643b165be900b275794ba6f934cac66069fb
+        sha256: 17a27983b3ee6994897f718d350cf3eda218abe6b8f33ab73b8783e6589b6b5a
     - id: agent-use-responsive-behavior-and-finite-selection
       key: requirement.agent-use-responsive-behavior-and-finite-selection
       value: implemented
       source:
         path: docs/agent-use.md
         section: responsive-behavior-and-finite-selection
-        sha256: 8b251a0b2bc043c7d3f48d13595cf653e510652e25662565885fadf519a45fe4
+        sha256: eaf9e6fc2beb2c95a1212979e36493ccd9a66f565dd5d124d444a78df5a73b50
     - id: agent-use-forbidden-patterns
       key: requirement.agent-use-forbidden-patterns
       value: implemented
       source:
         path: docs/agent-use.md
         section: forbidden-patterns
-        sha256: a0f515a579b74ee09d29b0b4959c5b8d5f9427750e423ee7679552b7da518826
+        sha256: 1998d8fda8d55d286e68cd1b436612c87122ac7ad4c209ea06484fd3369a314c
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -370,28 +370,28 @@ spec:
       source:
         path: docs/reference/authoring.md
         section: styles-and-tokens
-        sha256: 3abc91f426f4e288c0cfbc7cc8a875208cd626b6eab361f4b7476552f4c30100
+        sha256: 4f52234e70583f3dd209958c67cbd7a66eade2e57dd6214fcae6e1112f638ad6
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
       source:
         path: docs/reference/authoring.md
         section: recipes-slots-and-compounds
-        sha256: 74b6475086e8c5835991ed9b5e60754b35e12301d83d0625f93bb6d7e80a5f4b
+        sha256: a0e90909c18694eae8e471a087ac5948f28cd056c49002bb3b92e49003455ee7
     - id: authoring-layout-patterns
       key: requirement.authoring-layout-patterns
       value: implemented
       source:
         path: docs/reference/authoring.md
         section: layout-patterns
-        sha256: 681afa7323dca2c1fe1364d6f66b890fe552ab2161d0f3620e7120f6007df698
+        sha256: 8e16030e8e02b0a41cca2b8fd8c5e22a1a2fc2abe75961fe2726b30754567ab7
     - id: authoring-themes-and-generated-types
       key: requirement.authoring-themes-and-generated-types
       value: implemented
       source:
         path: docs/reference/authoring.md
         section: themes-and-generated-types
-        sha256: 5807b89e5a1c981a70b619bfa2186a10e8836f514f974a6f1ec08371c6e10212
+        sha256: 3aacd509fff037e196f42ed4368938a71c79f1f10d7f0ed489f98f5d61682c8e
     - id: compiler-api-public-package-exports
       key: requirement.compiler-api-public-package-exports
       value: implemented
@@ -405,7 +405,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: cbd4c2e565c4be29a7c152e068252c76e9dce2f8c5b4cd7f7ad523e468cc586a
+        sha256: 804af654a7028212362fdc741b07b196f3a9dcec016983503c5dffa745bd4d1c
     - id: compiler-api-diagnostics
       key: requirement.compiler-api-diagnostics
       value: implemented
@@ -426,35 +426,35 @@ spec:
       source:
         path: docs/reference/design-system.md
         section: definition-shape
-        sha256: 213b9d06435dd8dbd35e8381192f944f0a1e15169be6ca2ff2cbf5376edd07e2
+        sha256: bd363b9642167697cb5e742f728be0331356d7ee6f415f4de93986e21f3229e3
     - id: design-system-conditions
       key: requirement.design-system-conditions
       value: implemented
       source:
         path: docs/reference/design-system.md
         section: conditions
-        sha256: 45829a209f7a858a24dfac152e8b0c6dd52fa92f0592bda02c016aed9a18b827
+        sha256: 2f290c16783979e57356b850ad825fa5dd0e7bf581e4f9198fdf370921745398
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented
       source:
         path: docs/reference/design-system.md
         section: themes
-        sha256: 6f378fb9e3568aea2f18c34eb31a45d310c489f3594d3e38d27a3ed1f9580b79
+        sha256: 66169cd601a06e59d8cd176f283f99c3c1b9bb53bcf08cbe05d5a521261e45e5
     - id: design-system-recipe-definitions
       key: requirement.design-system-recipe-definitions
       value: implemented
       source:
         path: docs/reference/design-system.md
         section: recipe-definitions
-        sha256: 34f30decb4e15dd8dd8185a2f8ef95908bf4507f64518da6fc8ffca45b55a845
+        sha256: 120ad52760a13bf825d0300cb3c13ef0d7beba0b02f60b92857889a3cc4f871d
     - id: design-system-validation-boundary
       key: requirement.design-system-validation-boundary
       value: implemented
       source:
         path: docs/reference/design-system.md
         section: validation-boundary
-        sha256: 84973c3706d01beb9099bb1ba48859e77c937f350a9dc6abea6ca644e64b5780
+        sha256: 97e0d28b88e2387c8cacab4fec0f6928df16550704befb6a33b7774bad247ca5
   context:
     docs:
       - docs/reference/compiler-api.md
