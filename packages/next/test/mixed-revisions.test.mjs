@@ -395,6 +395,35 @@ test(
 );
 
 test(
+  'a link that is reported during a publication does not refuse it',
+  linux,
+  async (t) => {
+    const watcher = holdWatcher(t);
+    const h = await start(t, { restarts: true });
+    watcher.hold();
+    fs.writeFileSync(h.item.file('semantic/page.js'), source('accent'));
+    await watcher.reported('page.js');
+    h.server.hooks.invalid.call();
+    watcher.deliver();
+    await h.client.compile();
+    await link(t, h, watcher);
+    // The publication flushes the watcher after this event.
+    const push = h.events.push.bind(h.events);
+    h.events.push = (event) => {
+      if (event.type === 'prepared') watcher.deliver();
+      return push(event);
+    };
+    await h.server.compile();
+    const types = h.events.map(({ type }) => type);
+    assert.ok(
+      types.lastIndexOf('watcher-error') > types.lastIndexOf('prepared'),
+    );
+    assert.ok(!types.includes('publication-error'));
+    await h.settled(/#654321/);
+  },
+);
+
+test(
   'a state that stays refused does not start the compilers for ever',
   linux,
   async (t) => {
