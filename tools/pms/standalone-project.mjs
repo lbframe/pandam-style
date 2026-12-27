@@ -33,12 +33,22 @@ const DEFINITION = `export default () => ({
 });
 `;
 
-/** Every file of the project with its bytes. */
+/**
+ * Every file of the project with its bytes. `node_modules` is a link to the
+ * repository's, where the hosts of other suites write at the same time.
+ */
 function tree(dir) {
   const files = fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name))
+    .readdirSync(dir)
+    .filter((name) => name !== 'node_modules')
+    .flatMap((name) => {
+      const entry = path.join(dir, name);
+      if (!fs.statSync(entry).isDirectory()) return [entry];
+      return fs
+        .readdirSync(entry, { recursive: true, withFileTypes: true })
+        .filter((item) => item.isFile())
+        .map((item) => path.join(item.parentPath, item.name));
+    })
     .sort();
   return files.map((file) => [
     path.relative(dir, file),
