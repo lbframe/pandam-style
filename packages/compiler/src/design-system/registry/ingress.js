@@ -137,6 +137,22 @@ function shapeDiagnostic(reason, field) {
   });
 }
 
+/**
+ * Refuses a collection, or a token category, that is there and holds nothing.
+ * The builders read them with `Object.keys()`, and an absent one has a default.
+ */
+export function assertCollections(definition) {
+  for (const name of ['tokens', 'themes', 'conditions', 'recipes'])
+    if (definition[name] === null)
+      throw new PmsError([shapeDiagnostic('null-collection', [name])]);
+  Object.values(definition.tokens ?? {}).forEach((category, index) => {
+    if (category == null)
+      throw new PmsError([
+        shapeDiagnostic('null-collection', ['tokens', { index }]),
+      ]);
+  });
+}
+
 // Marks on the copies `snapshotDefinition` returns, by identity (AG-03.1
 // perf). They describe the copy itself, which nothing mutates after ingress.
 // Every copy: plain data with this realm's prototypes.

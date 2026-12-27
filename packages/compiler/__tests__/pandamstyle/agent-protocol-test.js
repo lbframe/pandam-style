@@ -648,12 +648,19 @@ describe('AG-01.1 outcomes (§3.6)', () => {
       await session.close();
     }
 
-    // A definition the registry cannot walk: the session reports
+    // A step of the build that throws: the session reports
     // PMS_SESSION_INTERNAL, which stays a compiler fault.
-    const faulty = await openAgentProject('valid', {
-      definition: { systemId: 'faulty@1', tokens: { spacing: null } },
+    const teardown = compiler.installPerfCollector({
+      addDuration(name) {
+        if (name === 'ds_build_registry_ms') throw new Error('injected fault');
+      },
+      addCount() {},
+      addParse() {},
+      sampleMemory() {},
     });
+    let faulty = null;
     try {
+      faulty = await openAgentProject('valid');
       const response = await faulty.dispatch('check', {
         rev: await faulty.revision(),
       });
@@ -664,7 +671,8 @@ describe('AG-01.1 outcomes (§3.6)', () => {
         'PMS_SESSION_INTERNAL',
       );
     } finally {
-      await faulty.close();
+      teardown();
+      await faulty?.close();
     }
   });
 

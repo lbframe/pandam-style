@@ -379,7 +379,7 @@ function checkValue({
     if (literalOnly) {
       diagnostics.push(
         diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
-          message: `Valeur structurelle interdite : ${property} = ${JSON.stringify(value)}.`,
+          message: `${JSON.stringify(value)} is not a value that ${property} takes.`,
           source: where,
           valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
           context: {
@@ -398,8 +398,8 @@ function checkValue({
     diagnostics.push(
       diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
         message: tokenOnly
-          ? `Valeur interdite pour ${property} : ${JSON.stringify(value)}. Un token ${category ?? categories.join(' | ')} est requis.`
-          : `Valeur interdite pour ${property} : ${JSON.stringify(value)}.`,
+          ? `${JSON.stringify(value)} is not allowed for ${property}. It takes a token of ${category ?? categories.join(' or ')}.`
+          : `${JSON.stringify(value)} is not allowed for ${property}.`,
         source: where,
         valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
         context: {
@@ -420,7 +420,7 @@ function checkValue({
   if (entry == null) {
     diagnostics.push(
       diagnose(Codes.UNKNOWN_TOKEN, 'registry.tokens', () => ({
-        message: `Token inconnu : ${tokenId}.`,
+        message: `Unknown token: ${tokenId}.`,
         source: where,
         valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
         context: {

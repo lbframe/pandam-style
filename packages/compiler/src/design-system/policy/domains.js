@@ -28,7 +28,7 @@ import {
   descriptorOf,
   digestOfRows,
 } from './descriptors';
-import { Codes, diagnostic } from '../../protocol/diagnostics';
+import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
 
 export const PROPERTY_CATALOG_KIND = 'pandamstyle-property-catalog';
@@ -199,21 +199,24 @@ function isPlainRecord(value) {
 }
 
 function domainError(rule, message, context) {
+  const error = diagnostic({
+    code: Codes.INVALID_PROPERTY_DOMAIN,
+    severity: 'error',
+    phase: 'registry',
+    message,
+    source: null,
+    rule: `property-domains.${rule}`,
+    context: Object.fromEntries(
+      Object.entries(context).map(([name, fact]) => [name, clip(fact)]),
+    ),
+  });
   return {
-    ...diagnostic({
-      code: Codes.INVALID_PROPERTY_DOMAIN,
-      severity: 'error',
-      phase: 'registry',
-      message,
-      source: null,
-      rule: `property-domains.${rule}`,
-      context,
-    }),
+    ...error,
     // Author data: no page-role repair edits the design-system definition.
     repair: {
       kind: 'edit-design-system-definition',
       applicable: false,
-      target: { property: context.property ?? null },
+      target: { property: error.context.property ?? null },
       expected: null,
       reason: 'property domains are design-system author data',
     },

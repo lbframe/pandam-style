@@ -45,6 +45,16 @@ function renderLocation(diag) {
   return ` (${file}:${line}:${column})`;
 }
 
+// An author can write a name or a value of any length, and a message repeats
+// it. The context keeps the whole name: the compiler finds the site with it.
+const TEXT_LIMIT = 1024;
+
+export function clip(text) {
+  return typeof text === 'string' && text.length > TEXT_LIMIT
+    ? `${text.slice(0, TEXT_LIMIT)}...`
+    : text;
+}
+
 /**
  * @typedef {{
  *   file?: string | null,
@@ -100,7 +110,7 @@ export function diagnostic({
     code,
     severity,
     phase,
-    message,
+    message: clip(message),
     source: normalizedLabel,
     location: normalizedLocation,
     rule,
