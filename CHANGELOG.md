@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Compiler: a definition whose `tokens`, `themes`, `conditions` or `recipes` is
+  `null`, or with a token category that is `null` or `undefined`, is refused with
+  `PMS_INVALID_DEFINITION`, `definition.shape`, reason `null-collection`. It was
+  `PMS_SESSION_INTERNAL`. The message of a diagnostic has at most 1,024 characters
+  of the text of the author, and the messages for a wrong value and an unknown
+  token are in English.
+- Compiler: a source in a folder whose name starts with `..` keeps its folder in
+  the generated path.
 - Next (AG-13.3, #33): when the owner bridge of a Turbopack host does not start or
   close, stderr has the JSON record of the other hosts, with
   `pandamstyle: 'agent-bridge'`, in place of the text `PMS_AGENT_BRIDGE: <reason>`.
