@@ -22,16 +22,20 @@ import { CORPUS_ROOT, REPO_ROOT, readJson, writeJson } from '../src/util.mjs';
 
 const SCOPE = '@pandamstyle/';
 const PACKAGES = ['compiler', 'core', 'next', 'rsbuild', 'vite'];
+// Packages that a fixture needs and does not declare: only its copy here gets
+// them. #449 moves this one into the fixture.
+const UNDECLARED = {
+  'next-turbopack-docs': { '@types/node': '22.20.8' },
+};
 
 function npm(args, cwd) {
   const env = {
     ...process.env,
+    // Next.js then reports a missing package and does not install it.
+    CI: 'true',
     NEXT_TELEMETRY_DISABLED: '1',
     npm_config_update_notifier: 'false',
   };
-  // `yarn` sets it for this suite, and Next.js reads it to choose the package
-  // manager that adds a missing type package.
-  delete env.npm_config_user_agent;
   return new Promise((resolve, reject) => {
     execFile(
       'npm',
@@ -96,7 +100,12 @@ describe(
       const workspace = path.join(root, id);
       fs.cpSync(projectDir, workspace, { recursive: true });
       const file = path.join(workspace, 'package.json');
-      writeJson(file, withArchives(readJson(file), archives));
+      const manifest = withArchives(readJson(file), archives);
+      manifest.devDependencies = {
+        ...manifest.devDependencies,
+        ...UNDECLARED[id],
+      };
+      writeJson(file, manifest);
       await npm(
         ['install', '--ignore-scripts', '--no-audit', '--no-fund'],
         workspace,
