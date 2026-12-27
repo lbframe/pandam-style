@@ -13,8 +13,8 @@ no such folder, use `yarn pandamstyle-agent`.
 every implemented operation and every workflow of the installed version. It has
 more than a megabyte. Read one record of it.
 
-One workflow other than the build of a component, for which
-[agent-use](../agent-use.md) is enough, with its sequence, grants, writes, success evidence and failures:
+One workflow, with its sequence, grants, writes, success evidence and failures. To
+build or change a component, select none: [agent-use](../agent-use.md) is enough.
 
 ```sh
 node -p 'JSON.stringify(JSON.parse(fs.readFileSync(

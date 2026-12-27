@@ -3987,7 +3987,7 @@ normativeCoverage:
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
   - path: docs/reference/agent-cli.md
     section: selecting-a-record
-    sha256: da53de08df9a30e2a4bd4e86ec990e3f429651050b8d71a74772b462b22cbe84
+    sha256: 85fb1fd8b878516fe355c599c979656bcb725ee7e25194cff05e927f2e3d3856
     disposition: no-implementation-obligation
     reason: "Tells the reader how to read one record of the packed reference. The commands run in the documentation test."
     reviewWhen: "When this section changes scope or starts asserting a present implementation guarantee."
