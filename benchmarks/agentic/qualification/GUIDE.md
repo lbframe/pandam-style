@@ -125,9 +125,13 @@ t=$(mktemp -d) && cp "$d"/package*.json "$t" && (cd "$t" && npm ci --ignore-scri
 ```
 
 The candidate's closures come from the control's, so that only the product
-differs. The registry has to be reachable:
+differs. The registry has to be reachable. `npm_config_before` is the time at
+which the control's closures were made: npm then resolves what the candidate
+brings as the registry was at that time. Without it, a newer version of such a
+package can ask for a newer version of a shared one, and `differences` names it:
 
 ```sh
+export npm_config_before=2026-10-19T19:39:00Z
 for f in vite-react-storefront rsbuild-ledger-ts next-webpack-console vite-react-hybrid vite-react-minimal; do
   qualify closure --setup "$W/setup.json" --cache "$W/npm-cache" \
     --control "$W/closures/control/$f" --dest "$W/closures/candidate/$f"
@@ -135,6 +139,7 @@ done
 qualify closure --grading-tree --setup "$W/setup.json" --cache "$W/npm-cache" \
   --control benchmarks/core-evolution/epochs/alpha1/closure \
   --dest "$W/closures/candidate/trusted"
+unset npm_config_before
 ```
 
 - **Writes** one closure per command, and the packages in `$W/npm-cache`. Each
