@@ -229,10 +229,11 @@ export function bindCandidate({
   return { binding, agentDocsDir };
 }
 
-// A command in a document: what `npx` runs, or a name of the product at the
-// start of a code span or of a line of an example.
+// A command in a document: what `npx` runs, what is run from
+// `node_modules/.bin/`, or a name of the product at the start of a code span or
+// of a line of an example.
 const COMMAND =
-  /\bnpx(?:\s+--?[\w-]+)*\s+([\w@][\w@./-]*)|(?<=^|`)(pandamstyle-[a-z-]+)(?=[\s`])/gm;
+  /(?:\bnpx(?:\s+--?[\w-]+)*\s+|\bnode_modules\/\.bin\/)([\w@][\w@./-]*)|(?<=^|`)(pandamstyle-[a-z-]+)(?=[\s`])/gm;
 
 /** The commands that the agent documents of a product tell an agent to run. */
 export function documentedCommands(agentDocsDir) {

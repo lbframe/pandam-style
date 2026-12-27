@@ -455,6 +455,9 @@ test('a document that names a command no project installs is refused', () => {
   assert.equal(refusal(example, agent), null);
   assert.deepEqual(refusal(example, next), ['  - pandamstyle-agent']);
   assert.deepEqual(refusal(example), ['  - pandamstyle-agent']);
+  const direct = '```sh\nnode_modules/.bin/pandamstyle-agent check\n```\n';
+  assert.equal(refusal(direct, agent), null);
+  assert.deepEqual(refusal(direct, next), ['  - pandamstyle-agent']);
   // One project is enough: a host command is in the projects of that host.
   const host = `${example}Run \`pandamstyle-next dev --turbopack\`.\n`;
   assert.equal(refusal(host, agent, next), null);
