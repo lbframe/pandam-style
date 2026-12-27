@@ -8,7 +8,15 @@ The tools in this directory support PandamStyle development and qualification.
 - `tools/pilot/` packs the owned packages and installs them into the Vite
   qualification app outside the workspace.
 - `tools/husky/` contains the local commit hooks.
-- `tools/eslint/` contains lint support used by the repository.
+- `tools/eslint/` contains lint support used by the repository: the header and
+  the rules that `.eslintrc.js` turns on. `yarn lint` finds them; a direct call
+  needs `eslint --rulesdir tools/eslint/rules`.
+- `tools/guardrails/` contains the ledger of past breakages, the rules on the
+  files of the repository, and the proofs that each guard still catches its
+  fault; see its [README](guardrails/README.md).
+- `tools/pms/check-types.mjs` (`yarn types`) checks the JavaScript of the packages
+  with TypeScript: names that do not exist, arguments that contradict a stated
+  type, and promises that nobody handles.
 - `tools/coverage/` contains the CE-00.2 declaration classifier, calibrated
   against the reported consumer baseline. It measures policy coverage only, not
   rendering; see its [README](coverage/README.md).
