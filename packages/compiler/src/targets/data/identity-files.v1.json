@@ -1,0 +1,11 @@
+{
+  "browserslist": ["package.json", "index.js", "node.js", "parse.js"],
+  "caniuse-lite": [
+    "package.json",
+    "data/agents.js",
+    "data/browsers.js",
+    "data/browserVersions.js"
+  ],
+  "electron-to-chromium": ["package.json", "versions.js"],
+  "baseline-browser-mapping": ["package.json"]
+}

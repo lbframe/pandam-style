@@ -354,13 +354,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
-        sha256: 153cdc9c7dad48443f634950e418aee395a4daf8100676afdbdab2451a82b895
+        sha256: 66135b5c284d41aac38b9493df32a6924b5045c64e19ed093bd90cf5214695b9
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
       - path: packages/compiler/__tests__/pandamstyle/agent-package-test.js
         sha256: bb60fa7ee2fac389c5a8860fd322b51f8625ce279f4917fbd004b739a20ca8b4
       - path: packages/compiler/__tests__/pandamstyle/agent-transport-source.cjs
@@ -400,7 +400,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/packed-surface.js
         sha256: 7ca20285a43b8e3072b79a2451743976d554c5dbb20931eeb4fab1d79bbb7182
       - path: tools/pms/__tests__/packed-surface-test.js
@@ -444,7 +444,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -471,7 +471,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/agent/check-installed-reference.mjs
         sha256: 3f2e35554f77607a4bb7f2e29c33bd19830bf180621f9b1100b9ca76048cb9e7
       - path: tools/agent/installed-reference-probe.mjs
@@ -1056,7 +1056,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
@@ -1129,7 +1129,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
@@ -1202,7 +1202,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1399,7 +1399,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1526,7 +1526,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1643,13 +1643,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
-        sha256: 153cdc9c7dad48443f634950e418aee395a4daf8100676afdbdab2451a82b895
+        sha256: 66135b5c284d41aac38b9493df32a6924b5045c64e19ed093bd90cf5214695b9
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0007-decision
@@ -1658,7 +1658,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1675,13 +1675,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
-        sha256: 153cdc9c7dad48443f634950e418aee395a4daf8100676afdbdab2451a82b895
+        sha256: 66135b5c284d41aac38b9493df32a6924b5045c64e19ed093bd90cf5214695b9
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.adr0007-consequences-and-acceptance-evidence
@@ -1690,7 +1690,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -1937,7 +1937,7 @@ reviewedOverrides:
       - path: tools/pms/custom-output-publication.mjs
         sha256: 259751b191422bd7408982c609c2bcd0921a54de3eb0b91a2369eb573c56bb48
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2278,13 +2278,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
-        sha256: 153cdc9c7dad48443f634950e418aee395a4daf8100676afdbdab2451a82b895
+        sha256: 66135b5c284d41aac38b9493df32a6924b5045c64e19ed093bd90cf5214695b9
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
   - fact: requirement-satisfaction
     subject: component:pandamstyle/tooling
     key: requirement.package-architecture-v1-attribution
@@ -2293,7 +2293,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2310,13 +2310,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
-        sha256: 153cdc9c7dad48443f634950e418aee395a4daf8100676afdbdab2451a82b895
+        sha256: 66135b5c284d41aac38b9493df32a6924b5045c64e19ed093bd90cf5214695b9
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.phase-4-derived-source-provenance-subsystem-mapping
@@ -2329,7 +2329,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/pass-state.js
         sha256: a1b4d7da3e22a13c4e51b42d37482e3165286ba7ab70a95ba550819c672dfa55
       - path: packages/compiler/ATTRIBUTIONS.md
-        sha256: 153cdc9c7dad48443f634950e418aee395a4daf8100676afdbdab2451a82b895
+        sha256: 66135b5c284d41aac38b9493df32a6924b5045c64e19ed093bd90cf5214695b9
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/engine/atomic/create-set.js
@@ -2429,7 +2429,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: tools/pms/package-qualification.js
-        sha256: be1a9cbddfb42fb2147ebc1f434163b6118cea6c5baca1a87dd19d0a85d9e319
+        sha256: 29054b1b283cce68aa43209415f3854d5b7df827662c817e23f39c11891ad335
       - path: tools/pms/donor-closure.js
         sha256: f2d626d41e554fb364a38d8c027f7fbeb3139ba75c600ca24992211911bc03f7
       - path: tools/pms/core-package-proof.js
@@ -2446,13 +2446,13 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/ATTRIBUTIONS.md
-        sha256: 153cdc9c7dad48443f634950e418aee395a4daf8100676afdbdab2451a82b895
+        sha256: 66135b5c284d41aac38b9493df32a6924b5045c64e19ed093bd90cf5214695b9
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/frontend/babel/static-evaluator.js
         sha256: df4e0e5ab0aceb972ef3c6b66a102111e7f57efd503af2c0890f94599e2abe70
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.public-api-v0-1-application-authoring
@@ -2492,7 +2492,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
@@ -2809,7 +2809,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
       - path: packages/compiler/types/agent-client.d.ts
         sha256: 959f62a986a45fbae26617dacfa257682d04beddf187e251b1d68cfed53ee88f
       - path: packages/compiler/src/api/agent-client.js
@@ -2819,7 +2819,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/envelope.js
         sha256: 594edd7d71e04e3bc41e81f4c2b27e2413c1cf6a6f7288cd80db0eca59d77b03
       - path: packages/compiler/rollup.config.mjs
-        sha256: 25e1be10032de347dd8f0630d6bd7dc338d03d06e112a1a3936d3ec6ea5bcfae
+        sha256: 1fdc3d6e113be441a4c62aafe5d7238259b3d426090201e42debe79907f1a7eb
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/api/config.js
@@ -3098,7 +3098,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/engine-options.js
         sha256: 6ae3d98caff1644edc19809c1152851d6f15a94bf7af0b86c983a02f69a427dc
       - path: packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js
-        sha256: 34e80b5773695f8eb6a2fde07881edc8ad2e2e1e7b9bbbcfb52c6b324e7a05f6
+        sha256: fb5ffaf42aa2a95e32c3eecc6fc244dec0dfc7cd625df93e7891aa534c306686
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.compiler-api-compiler-project-service
@@ -3111,7 +3111,7 @@ reviewedOverrides:
       - path: packages/compiler/src/api/output-lease.js
         sha256: c51b174771841d225abeed23a0ab440517bb0478f72f22ffe370734cd9e8b2e2
       - path: packages/compiler/package.json
-        sha256: 0a7adc1d59238ba41162748f7c2192bac7ddfae3fe678bc198951f357d6f0faa
+        sha256: fd85fd73ed737cb88dbd0f25da87ceb8332a9221caead89be9a6f6f71e1c1e47
       - path: packages/compiler/src/api/index.js
         sha256: f36ce69bcec46bff4582ffc3032a325710dd4d0df96e96f776274f29b84ddb50
       - path: packages/compiler/src/project/session/index.js
