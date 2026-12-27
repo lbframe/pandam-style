@@ -251,12 +251,12 @@ lost: the field stays until a complete resync, so restart the server.
 Vite's watcher reads the project in silence when the server starts, and its `ready`
 event can come before the end of that scan. A file of a source root that is created,
 moved, deleted or changed in that time gives no event, and neither does a definition
-saved then. The adapter compares names and file times, without reading a file, once
-the watcher holds every directory and file of the source roots. If something differs
-and no event tells it within a second, one full discovery takes it: no second save is
-needed. A request that fails for such a
-file does the same comparison at once. An event that comes later for the same change
-makes no second revision. Files outside the source roots are not compared: save such
+saved then. The adapter compares names and file times once
+the watcher holds every directory and file of the source roots, and reads only the
+files that differ. If the session does not hold their bytes and no event tells it
+within a second, one full discovery takes the change: no second save is needed. A
+request that fails for such a file does the same comparison at once. An event that
+comes later for the same change makes no second revision. Files outside the source roots are not compared: save such
 a file again if it changed while the server started. With `server.watch: null` Vite
 watches nothing, and the adapter compares nothing.
 

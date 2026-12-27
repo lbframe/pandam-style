@@ -44,6 +44,7 @@ const DX_SUITES = [
   'packages/next/test/phase-13-react-compiler-qualification.test.mjs',
   'packages/vite/test/dx-runtime.test.mjs',
   'packages/vite/test/rename-pairing.test.mjs',
+  'packages/vite/test/first-scan.test.mjs',
   'packages/vite/test/agent-owner.test.mjs',
   'packages/vite/test/repair-apply.test.mjs',
   'packages/vite/test/extend-apply.test.mjs',

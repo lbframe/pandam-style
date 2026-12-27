@@ -444,3 +444,78 @@ test('a move that the watcher tells late is still one rename', async (t) => {
     { from: 'src/a.js', to: 'src/m.js' },
   ]);
 });
+
+test('a file with new times and the same bytes opens no revision', async (t) => {
+  const project = await open(t);
+  const now = new Date();
+  await fsp.utimes(project.file('src/a.js'), now, now);
+  await fsp.writeFile(project.file('src/b.js'), source('b', 'alt'));
+  project.hold.release();
+  await delay(2500);
+  assert.deepEqual(project.revisions(), []);
+  assert.equal(project.publications(), 1);
+});
+
+test('the work of the first scan does not grow with the requests', async (t) => {
+  const files = Object.fromEntries(
+    Array.from({ length: 20 }, (_, index) => [
+      `lib/m${index}.js`,
+      `export const m = ${index};\n`,
+    ]),
+  );
+  const project = await open(t, { files });
+  const { server } = project;
+  const broken = project.file('src/broken.js');
+  await fsp.writeFile(broken, source('c', 'far').replace('far', 'absent'));
+  // The first request for the new file compares the sources once.
+  await assert.rejects(server.transformRequest('/src/broken.js'));
+  assert.equal(project.revisions().length, 1);
+
+  let listings = 0;
+  const real = fs.readdirSync;
+  fs.readdirSync = (target, ...rest) => {
+    if (String(target) === project.file('src')) listings += 1;
+    return real(target, ...rest);
+  };
+  t.after(() => (fs.readdirSync = real));
+  const refused = (url) =>
+    server.transformRequest(url).then(
+      () => false,
+      () => true,
+    );
+  for (let again = 0; again < 20; again += 1) {
+    // Outside the source roots, unknown there, and refused for its content.
+    await refused(`/lib/m${again}.js`);
+    await refused('/src/broken.js');
+    await refused(`/src/absent-${again}.js`);
+  }
+  assert.equal(listings, 0);
+  assert.equal(project.revisions().length, 1);
+});
+
+test('an invalid save that the watcher tells during the scan is taken once', async (t) => {
+  const project = await open(t, { name: 'stat', at: 'ds.js' });
+  await project.until(
+    () =>
+      project.server.watcher.getWatched()[project.file('src')]?.length === 2,
+    'the scan of src',
+  );
+  await delay(50);
+  await fsp.writeFile(project.file('src/b.js'), source('b', 'absent'));
+  await project.until(() => project.revisions().length > 0, 'the revision');
+  project.hold.release();
+  await delay(2500);
+  assert.deepEqual(project.events, ['change src/b.js']);
+  assert.equal(project.revisions().length, 1);
+});
+
+test('an invalid save that a request finds during the scan is taken once', async (t) => {
+  const project = await open(t);
+  await fsp.writeFile(project.file('src/a.js'), source('a', 'absent'));
+  project.server.moduleGraph.invalidateAll();
+  for (let again = 0; again < 3; again += 1)
+    await assert.rejects(project.server.transformRequest('/src/a.js'));
+  project.hold.release();
+  await delay(2500);
+  assert.equal(project.revisions().length, 1);
+});

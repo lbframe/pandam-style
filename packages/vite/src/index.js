@@ -941,52 +941,67 @@ export function pandamstyle(options = {}) {
     );
   }
 
+  const sourceName = (file) =>
+    path.relative(root, file).split(path.sep).join('/');
+
+  // The other half of a move can still be on its way.
+  const eventsPending = () => pendingAdded.size > 0 || pendingRemoved.size > 0;
+
+  // An open event takes its own file.
   function changesWithoutEvent(record) {
     const known = record.firstScan;
     const present = sourcesOnDisk();
-    const files = new Set();
-    for (const [file, stamp] of present.files)
-      if (known.files.get(file) !== stamp) files.add(file);
-    for (const file of known.files.keys())
-      if (!present.files.has(file)) files.add(file);
-    const named = [...files].map((file) =>
-      path.relative(root, file).split(path.sep).join('/'),
-    );
+    const files = [
+      ...[...present.files.keys()].filter(
+        (file) => known.files.get(file) !== present.files.get(file),
+      ),
+      ...[...known.files.keys()].filter((file) => !present.files.has(file)),
+    ].filter((file) => !record.openEvents.has(sourceName(file)));
     const definition =
       present.definition !== known.definition &&
       !record.openEvents.has(DEFINITION_EVENT);
-    return {
-      present,
-      files,
-      definition,
-      // The refresh of an open event takes its file.
-      lost: definition || named.some((file) => !record.openEvents.has(file)),
-      // The other half of a move can still be on its way.
-      told: named.some(
-        (file) => pendingAdded.has(file) || pendingRemoved.has(file),
-      ),
-    };
+    return { present, files, definition };
+  }
+
+  // The times of a file can change without its bytes, and the first validation
+  // reads a file that came just before it.
+  async function sessionHolds(current, file) {
+    const bytes = await fsp.readFile(file, 'utf8').catch(() => null);
+    try {
+      const { sourceDigest } = await owner.host.readArtifact(
+        current,
+        sourceName(file),
+      );
+      return bytes != null && sha256(bytes) === sourceDigest;
+    } catch (error) {
+      return (
+        bytes == null &&
+        error?.diagnostics?.some((item) => item.context?.covered === false)
+      );
+    }
   }
 
   // The caller holds the queue. Gives whether the session took anything.
   async function takeChangesWithoutEvent(record) {
-    if (record.firstScan == null) return false;
-    const { present, files, definition, lost, told } =
-      changesWithoutEvent(record);
-    if (!lost || told) return false;
+    if (record.firstScan == null || eventsPending()) return false;
+    const {
+      present,
+      files: different,
+      definition,
+    } = changesWithoutEvent(record);
+    const { revision: current } = await currentState();
+    const files = [];
+    for (const file of different) {
+      const stamp = present.files.get(file) ?? null;
+      if (!(await sessionHolds(current, file))) files.push(file);
+      recoveredSource(file, stamp);
+      if (stamp == null) record.firstScan.files.delete(file);
+      else record.firstScan.files.set(file, stamp);
+    }
+    if (files.length === 0 && !definition) return false;
     try {
-      if (files.size > 0) {
-        eventsReceived(
-          [...files].map((file) =>
-            path.relative(root, file).split(path.sep).join('/'),
-          ),
-        );
-        for (const file of files) {
-          const stamp = present.files.get(file) ?? null;
-          recoveredSource(file, stamp);
-          if (stamp == null) record.firstScan.files.delete(file);
-          else record.firstScan.files.set(file, stamp);
-        }
+      if (files.length > 0) {
+        eventsReceived(files.map(sourceName));
         if (!(await discoverSources(record)))
           invalidateFiles([...transformedArtifacts.keys()]);
       }
@@ -999,6 +1014,20 @@ export function pandamstyle(options = {}) {
       return false;
     }
     return true;
+  }
+
+  // A request looks at its own file only. The sources are compared when that
+  // file differs, so once for a change and not once for a request.
+  async function takeRequested(record, file) {
+    const known = record.firstScan?.files;
+    if (
+      known == null ||
+      !isScanned(file) ||
+      record.openEvents.has(sourceName(file)) ||
+      (known.get(file) ?? null) === fileStamp(file)
+    )
+      return false;
+    return takeChangesWithoutEvent(record);
   }
 
   // The watcher names a path from the root as Vite spells it.
@@ -1038,9 +1067,12 @@ export function pandamstyle(options = {}) {
   // the disk once, and again only while a difference or a new path is open.
   function followFirstScan(record, waiting) {
     let wait = 20;
-    let differs = null;
-    const next = () => {
-      record.scanTimer = setTimeout(() => void step().catch(next), wait);
+    let seen = null;
+    const next = (delay = wait) => {
+      record.scanTimer = setTimeout(
+        () => void step().catch(() => next()),
+        delay,
+      );
       record.scanTimer.unref();
       wait = Math.min(wait * 1.5, 100);
     };
@@ -1050,15 +1082,21 @@ export function pandamstyle(options = {}) {
         if (awaitsWatcher(waiting.at(-1))) return next();
         waiting.pop();
       }
-      const { present, lost, told } = changesWithoutEvent(record);
-      if (lost) {
-        // An event on its way keeps its own path, with the rename pairing.
-        differs ??= performance.now();
-        if (!told && performance.now() - differs >= EVENT_GRACE_MS)
-          await enqueue(() => takeChangesWithoutEvent(record));
+      const { present, files, definition } = changesWithoutEvent(record);
+      if (files.length > 0 || definition) {
+        // An event on its way keeps its own path, with the rename pairing: only
+        // a difference that stays is taken.
+        const difference = JSON.stringify([
+          files.map((file) => [file, present.files.get(file)]),
+          present.definition,
+        ]);
+        if (seen !== difference || eventsPending()) {
+          seen = difference;
+          return next(EVENT_GRACE_MS);
+        }
+        await enqueue(() => takeChangesWithoutEvent(record));
         return next();
       }
-      differs = null;
       waiting = scannedPaths(present).filter(awaitsWatcher);
       if (waiting.length === 0) {
         record.firstScan = null;
@@ -1738,7 +1776,7 @@ export function pandamstyle(options = {}) {
         try {
           artifact = await sourceArtifact(code, file, fileRelative).catch(
             async (error) => {
-              if (!(await takeChangesWithoutEvent(owner))) throw error;
+              if (!(await takeRequested(owner, file))) throw error;
               return sourceArtifact(code, file, fileRelative);
             },
           );
