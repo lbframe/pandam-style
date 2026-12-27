@@ -29,7 +29,7 @@ const kinds = (run, kind) => run.events.filter((event) => event.kind === kind);
 
 async function open(t, { grants = REPAIR_GRANTS, mode, ...rest } = {}) {
   const fixture = await makeFixture(t);
-  await fs.writeFile(fixture.sourceFile, repairSource('primary'));
+  writeFileSync(fixture.sourceFile, repairSource('primary'));
   const run = await host(fixture, mode ?? 'development', {
     options: { definition: repairDefinition, agent: { grants } },
     ...rest,
@@ -112,7 +112,7 @@ test(
     assert.equal(kinds(run, 'revision').length, revisions + 1);
     assert.deepEqual(await storeEntries(fixture.root), ['journal.json']);
 
-    await fs.writeFile(fixture.sourceFile, repairSource('secondary', 'grid'));
+    writeFileSync(fixture.sourceFile, repairSource('secondary', 'grid'));
     await waitFor(
       async () => displayOf(await published(fixture)) === 'grid',
       'the next save',

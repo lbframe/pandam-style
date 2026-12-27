@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,10 +29,10 @@ test('real Rsbuild/Rspack composes authored JavaScript and extracted CSS source 
     'dir',
   );
   await fs.mkdir(path.join(root, 'src'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
   const source =
     "import { create, props } from '../generated/design.js';\nconst styles = create({ box: { display: 'flex' } });\nexport function marker(value: string) { throw new Error('rsbuild-map-marker'); }\ndocument.body.setAttribute('class', props(styles.box).className);\n";
-  await fs.writeFile(path.join(root, 'src/index.tsx'), source);
+  writeFileSync(path.join(root, 'src/index.tsx'), source);
   const instance = await createRsbuild({
     cwd: root,
     rsbuildConfig: {
@@ -98,8 +99,8 @@ test('the plugin forwards `targets` to the Project Service (CE-01.1)', async (t)
     'dir',
   );
   await fs.mkdir(path.join(root, 'src'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'src/index.js'),
     "import { create, props } from '../generated/design.js';\nconst styles = create({ box: { display: 'flex' } });\ndocument.body.setAttribute('class', props(styles.box).className);\n",
   );
@@ -157,13 +158,13 @@ test('a host browserslist cannot redefine the delivered stylesheet (CE-01.2)', a
   );
   await fs.mkdir(path.join(root, 'src'));
   await fs.mkdir(path.join(root, 'app'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'src/index.js'),
     "import { create, props } from '../generated/design.js';\nconst styles = create({ box: { display: 'flex', userSelect: 'none' } });\ndocument.body.setAttribute('class', props(styles.box).className);\n",
   );
   // Application CSS outside the PandamStyle roots keeps Rsbuild's treatment.
-  await fs.writeFile(
+  writeFileSync(
     path.join(root, 'app/app.css'),
     '.app { color: red; -webkit-user-select: none; user-select: none; }\n',
   );

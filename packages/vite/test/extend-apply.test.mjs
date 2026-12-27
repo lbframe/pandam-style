@@ -50,15 +50,15 @@ async function open(t, { grants = EXTENSION_GRANTS, plugins = [] } = {}) {
     path.join(root, 'node_modules'),
     'dir',
   );
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'index.html'),
     `<script type="module" src="/${extensionPage}"></script>`,
   );
   const definition = path.join(root, definitionName);
-  await fs.writeFile(definition, extensionDefinition());
+  writeFileSync(definition, extensionDefinition());
   const page = path.join(root, extensionPage);
-  await fs.writeFile(page, extensionSource('ink'));
+  writeFileSync(page, extensionSource('ink'));
   const config = {
     configFile: false,
     root,
@@ -170,7 +170,7 @@ test(
     // The next saves of the definition are normal ones, back and forth.
     for (const [index, value] of ['#00ff00', '#123456'].entries()) {
       await delay(150);
-      await fs.writeFile(
+      writeFileSync(
         project.definition,
         extensionDefinition(["failure: '#ff0000'", `ink: '${value}'`]),
       );
@@ -198,7 +198,7 @@ test(
     const input = await checkExtension(author, project.root, asked);
     await server.watcher.close();
     const mine = extensionDefinition(["ink: '#abcdef'"]);
-    await fs.writeFile(project.definition, mine);
+    writeFileSync(project.definition, mine);
     const refused = await author('extend.apply', input);
     assert.deepEqual(
       [refused.outcome, refused.failure.reason, refused.result.state],
@@ -209,7 +209,7 @@ test(
 
     // An application can hold the module in the server. Without an event of the
     // watcher, only the operation itself makes the server load it again.
-    await fs.writeFile(project.definition, extensionDefinition());
+    writeFileSync(project.definition, extensionDefinition());
     await server.environments.ssr.runner.import(project.definition);
     const applied = await author('extend.apply', input);
     assert.equal(applied.outcome, 'success', JSON.stringify(applied));

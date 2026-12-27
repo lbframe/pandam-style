@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
@@ -29,9 +30,9 @@ const kinds = (run, kind) => run.events.filter((event) => event.kind === kind);
 
 async function open(t, { grants = EXTENSION_GRANTS, mode, ...rest } = {}) {
   const fixture = await makeFixture(t);
-  await fs.writeFile(fixture.sourceFile, extensionSource('ink'));
+  writeFileSync(fixture.sourceFile, extensionSource('ink'));
   const definition = path.join(fixture.root, definitionName);
-  await fs.writeFile(definition, extensionDefinition());
+  writeFileSync(definition, extensionDefinition());
   const run = await host(fixture, mode ?? 'development', {
     options: { definition: definitionName, agent: { grants } },
     ...rest,
@@ -88,7 +89,7 @@ test(
 
     const read = await readExtension(consumer, asked.requestDigest);
     assert.deepEqual(read.revision, result.revision);
-    await fs.writeFile(fixture.sourceFile, extensionSource('failure'));
+    writeFileSync(fixture.sourceFile, extensionSource('failure'));
     // A save can give more than one revision. A check that comes too late for
     // its revision asks for a refresh, so it starts again from the status.
     const checked = await waitFor(async () => {
@@ -114,7 +115,7 @@ test(
     // The next save of the definition is a normal one.
     await delay(300);
     const seen = kinds(run, 'revision').length;
-    await fs.writeFile(
+    writeFileSync(
       definition,
       extensionDefinition(["failure: '#00ff00'", "ink: '#123456'"]),
     );

@@ -75,14 +75,14 @@ async function open(t, { agent, source = repairSource('primary'), port = 0 }) {
     path.join(root, 'node_modules'),
     'dir',
   );
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(path.join(root, 'tool.cjs'), checkTool);
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(path.join(root, 'tool.cjs'), checkTool);
+  writeFileSync(
     path.join(root, 'index.html'),
     `<!doctype html><html><head></head><body><script type="module" src="/${repairFile}"></script></body></html>`,
   );
   const file = path.join(root, repairFile);
-  await fs.writeFile(file, source);
+  writeFileSync(file, source);
   const config = {
     configFile: false,
     root,

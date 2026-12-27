@@ -81,13 +81,13 @@ async function fixture(t, options = {}, runtimeParent = '') {
     path.join(root, 'node_modules'),
     'dir',
   );
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  fsSync.writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  fsSync.writeFileSync(
     path.join(root, 'index.html'),
     '<script type="module" src="/src/main.js"></script>',
   );
   const file = path.join(root, 'src/main.js');
-  await fs.writeFile(file, source);
+  fsSync.writeFileSync(file, source);
   const outDir = path.join(root, '.pandamstyle');
   const pluginOptions = { projectId, definition, roots: ['src'], ...options };
   const plugin = pandamstyle(pluginOptions);
@@ -342,7 +342,7 @@ test(
         'styles.box);',
         'styles.box); // source edit',
       );
-      await fs.writeFile(f.file, nextSource);
+      fsSync.writeFileSync(f.file, nextSource);
       const updated = f.plugin.handleHotUpdate({
         file: f.file,
         modules: [...graph.getModulesByFile(f.file)],
@@ -493,7 +493,7 @@ test(
     const f = await fixture(t);
     await build(f.config);
     const previous = (await discoverPublication(f)).artifacts;
-    await fs.writeFile(f.file, editedSource);
+    fsSync.writeFileSync(f.file, editedSource);
     const observed = deferred();
     const go = deferred();
     let revision;
@@ -605,7 +605,7 @@ for (const seedDefault of [false, true]) {
           const entry = editedSource
             .replace("'grid'", `'${display}'`)
             .replace('../.pandamstyle/', `../${outDir ?? '.pandamstyle'}/`);
-          await fs.writeFile(f.file, entry);
+          fsSync.writeFileSync(f.file, entry);
           let revision;
           await build({
             ...f.config,
@@ -636,7 +636,7 @@ test(
     await build(f.config);
     const previous = (await discoverPublication(f)).artifacts;
     const bytes = await readMembers(f);
-    await fs.writeFile(f.file, editedSource);
+    fsSync.writeFileSync(f.file, editedSource);
 
     await assert.rejects(
       build({
@@ -708,7 +708,7 @@ for (const stage of ['pre', 'post']) {
       await build(f.config);
       const previous = (await discoverPublication(f)).artifacts;
       const bytes = await readMembers(f);
-      await fs.writeFile(f.file, editedSource);
+      fsSync.writeFileSync(f.file, editedSource);
       const child = fork(
         new URL('./owner-build-child.mjs', import.meta.url),
         [f.root, f.file, stage, JSON.stringify(f.pluginOptions)],
@@ -851,8 +851,11 @@ test(
     const f = await fixture(t, { definition: 'definition.mjs' });
     const definitionFile = path.join(f.root, 'definition.mjs');
     const write = (value) =>
-      fs.writeFile(definitionFile, `export default ${JSON.stringify(value)};`);
-    await write(definition);
+      fsSync.writeFileSync(
+        definitionFile,
+        `export default ${JSON.stringify(value)};`,
+      );
+    write(definition);
     const server = await createServer({
       ...f.config,
       server: { ...f.config.server, middlewareMode: true },
@@ -860,7 +863,7 @@ test(
     try {
       await idle(f);
       await server.watcher.unwatch(definitionFile);
-      await write({ ...definition, systemId: 'vite-edited@1' });
+      write({ ...definition, systemId: 'vite-edited@1' });
       assert.ok(await server.transformRequest('/src/main.js'));
       const attached = await f.attach();
       assert.equal(attached.outcome, 'success');
@@ -895,7 +898,7 @@ for (const roots of [['src'], ['.']]) {
         });
         assert.equal(audit.outcome, 'success', JSON.stringify(audit.failure));
         const witness = path.join(f.root, 'watcher-witness.txt');
-        await fs.writeFile(witness, 'watcher witness');
+        fsSync.writeFileSync(witness, 'watcher witness');
         await until(() => observed.some(([, file]) => file === witness));
         assert.ok(
           !observed.some(
@@ -1034,7 +1037,7 @@ function verifyViteWatchTrace(roots) {
         if (disabled) baseline = phases;
         else assert.deepEqual(phases, baseline);
 
-        await fs.writeFile(witness, 'watcher witness');
+        fsSync.writeFileSync(witness, 'watcher witness');
         const event = JSON.stringify(['add', witness]);
         await until(
           () => trace.snapshot('source witness').includes(event),
@@ -1093,7 +1096,7 @@ for (const name of ['envDir', 'publicDir']) {
 
       let baseline;
       for (const run of ['baseline', 'refused', 'control']) {
-        if (isEnv) await fs.writeFile(witness, envKey + '=initial\n');
+        if (isEnv) fsSync.writeFileSync(witness, envKey + '=initial\n');
 
         const attempts = [];
         let configuredWatcher;
@@ -1113,7 +1116,7 @@ for (const name of ['envDir', 'publicDir']) {
               : options,
           );
         };
-        await fs.writeFile(
+        fsSync.writeFileSync(
           configFile,
           `import { pandamstyle } from '@pandamstyle/vite';
 export default { plugins: [pandamstyle(${JSON.stringify({
@@ -1287,7 +1290,7 @@ export default { plugins: [pandamstyle(${JSON.stringify({
 
           if (run !== 'baseline' && isEnv) {
             const initialConfig = server.config;
-            await fs.writeFile(witness, envKey + '=changed\n');
+            fsSync.writeFileSync(witness, envKey + '=changed\n');
             await until(
               () =>
                 server.config !== initialConfig &&
@@ -1318,7 +1321,7 @@ export default { plugins: [pandamstyle(${JSON.stringify({
               ...f.client(),
             });
           } else if (run === 'refused') {
-            await fs.writeFile(witness, 'public witness');
+            fsSync.writeFileSync(witness, 'public witness');
             await until(() =>
               trace.events.some(
                 ([event, file]) => event === 'add' && file === witness,
@@ -1454,13 +1457,16 @@ for (const name of [
       config.build = { outDir: external };
     } else if (name === 'definition') {
       const file = path.join(external, 'definition.mjs');
-      await fs.writeFile(file, `export default ${JSON.stringify(definition)};`);
+      fsSync.writeFileSync(
+        file,
+        `export default ${JSON.stringify(definition)};`,
+      );
       config.plugins = [pandamstyle({ ...f.pluginOptions, definition: file })];
     } else if (name === 'configFileDependencies') {
       const dependency = path.join(external, 'dependency.mjs');
-      await fs.writeFile(dependency, 'export default false;');
+      fsSync.writeFileSync(dependency, 'export default false;');
       config.configFile = path.join(f.root, 'vite.config.mjs');
-      await fs.writeFile(
+      fsSync.writeFileSync(
         config.configFile,
         `import clearScreen from ${JSON.stringify(dependency)};
 export default { clearScreen };`,
@@ -1767,7 +1773,7 @@ test(
   async (t) => {
     const f = await fixture(t);
     const file = path.join(f.root, 'vite.config.mjs');
-    await fs.writeFile(
+    fsSync.writeFileSync(
       file,
       `import { pandamstyle } from '@pandamstyle/vite';
 export default { plugins: [pandamstyle(${JSON.stringify(f.pluginOptions)})] };`,
@@ -1942,7 +1948,7 @@ test(
       // The fixture's node_modules symlink leads to the workspace cache.
       // Give each abrupt-exit run its own dependency optimizer state.
       const cacheDir = path.join(f.directory, 'vite-cache', mode);
-      await fs.writeFile(
+      fsSync.writeFileSync(
         configFile,
         `import { pandamstyle } from ${JSON.stringify(branch)};
 export default { plugins: [pandamstyle(${JSON.stringify({ ...f.pluginOptions, agent })})],
@@ -2049,7 +2055,7 @@ test(
       const saved = path.join(f.directory, 'saved');
       const breakOutput = async () => {
         await fs.rename(f.outDir, saved);
-        await fs.writeFile(f.outDir, '');
+        fsSync.writeFileSync(f.outDir, '');
       };
       const repairOutput = async () => {
         await fs.rm(f.outDir);
@@ -2064,7 +2070,7 @@ test(
 
       await breakOutput();
       const added = path.join(f.root, 'src/added.js');
-      await fs.writeFile(added, 'export const added = 1;\n');
+      fsSync.writeFileSync(added, 'export const added = 1;\n');
       server.watcher.emit('add', added);
       assert.deepEqual(await until(hostFailure), record('refresh-failed'));
 
@@ -2092,7 +2098,7 @@ test(
       await repairOutput();
       const before = await cssRevision(server);
       await watcherReady();
-      await fs.writeFile(added, 'export const added = 2;\n');
+      fsSync.writeFileSync(added, 'export const added = 2;\n');
       await until(
         async () =>
           (await cssRevision(server)).revisionId !== before.revisionId,
@@ -2103,12 +2109,12 @@ test(
 
       // A saved page that is taken, but not published.
       await breakOutput();
-      await fs.writeFile(f.file, source + '\n// saved\n');
+      fsSync.writeFileSync(f.file, source + '\n// saved\n');
       assert.deepEqual(await until(hostFailure), record('refresh-failed'));
       // The next publication holds that page too.
       await repairOutput();
       await watcherReady();
-      await fs.writeFile(added, 'export const added = 3;\n');
+      fsSync.writeFileSync(added, 'export const added = 3;\n');
       await until(async () => (await hostFailure()) === null);
     } finally {
       await server.close();
@@ -2123,7 +2129,7 @@ test(
     const f = await fixture(t, { definition: 'definition.mjs' });
     const file = path.join(f.root, 'definition.mjs');
     const text = `export default ${JSON.stringify(definition)};\n`;
-    await fs.writeFile(file, text);
+    fsSync.writeFileSync(file, text);
     const server = await createServer(f.config);
     try {
       await server.listen();
@@ -2136,7 +2142,7 @@ test(
       };
       assert.equal((await status()).hostFailure, null);
 
-      await fs.writeFile(file, 'export default { SECRET');
+      fsSync.writeFileSync(file, 'export default { SECRET');
       const failed = await until(async () => {
         const result = await status();
         return result.hostFailure && result;
@@ -2148,7 +2154,7 @@ test(
       assert(!JSON.stringify(failed).includes('SECRET'));
 
       // A page and a full resync do not load the definition.
-      await fs.writeFile(f.file, source + '\n// saved\n');
+      fsSync.writeFileSync(f.file, source + '\n// saved\n');
       await until(
         async () =>
           (await cssRevision(server)).revisionId !== before.revisionId,
@@ -2156,7 +2162,7 @@ test(
       assert.notEqual((await status()).hostFailure, null);
 
       await watcherReady();
-      await fs.writeFile(file, text + '// corrected\n');
+      fsSync.writeFileSync(file, text + '// corrected\n');
       await until(async () => (await status()).hostFailure === null);
     } finally {
       await server.close();

@@ -116,7 +116,7 @@ test(
     const output = path.join(h.fixture.root, '.pandamstyle');
     const saved = path.join(h.fixture.dir, 'saved');
     await fs.rename(output, saved);
-    await fs.writeFile(output, '');
+    writeFileSync(output, '');
     save(h, 'grid');
     const refused = await h.refused('publication');
     assert.deepEqual(
@@ -168,10 +168,10 @@ test(
       },
       async (fixture) => {
         file = path.join(fixture.root, 'definition.mjs');
-        await fs.writeFile(file, text);
+        writeFileSync(file, text);
       },
     );
-    await fs.writeFile(file, 'export default { SECRET');
+    writeFileSync(file, 'export default { SECRET');
     const refused = await h.refused('refresh-failed');
     assert.deepEqual(refused.hostFailure, failure('refresh-failed', null));
     assert.equal(refused.generationId, h.first.generationId);
@@ -183,7 +183,7 @@ test(
     const { begun } = rounds;
     await waitFor(() => rounds.refused > begun, 'a refusal after the page');
     assert.equal((await h.status()).hostFailure?.reason, 'refresh-failed');
-    await fs.writeFile(file, `${text}// corrected\n`);
+    writeFileSync(file, `${text}// corrected\n`);
     await repaired(h, h.first);
   },
 );
@@ -195,7 +195,7 @@ test(
     const h = await start(t);
     const outside = path.join(h.fixture.root, 'other/outside.js');
     await fs.mkdir(path.dirname(outside));
-    await fs.writeFile(outside, 'export const outside = 1;\n');
+    writeFileSync(outside, 'export const outside = 1;\n');
     // Valid for the compiler: a package request is outside its coverage.
     writePage(h, `import 'absent-package';\n${source('grid')}`);
     const refused = await h.refused('host-compilation');

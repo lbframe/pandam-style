@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import os from 'node:os';
@@ -54,7 +55,7 @@ export async function makeFixture(t, { watchProjectRoot = false } = {}) {
     dependencies,
     'dir',
   );
-  await fs.writeFile(sourceFile, source());
+  writeFileSync(sourceFile, source());
   // Model existing inputs so Watchpack's initial scan does not report fixture
   // setup as a possible edit during the first compile.
   const initialSourceTime = new Date('2000-01-01T00:00:00Z');

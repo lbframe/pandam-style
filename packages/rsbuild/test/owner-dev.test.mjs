@@ -106,12 +106,12 @@ test(
     const definitionFile = path.join(fixture.root, 'design.mjs');
     const contents = (systemId) =>
       `export default ${JSON.stringify({ ...definition, systemId })};`;
-    await fs.writeFile(definitionFile, contents('pending@1'));
+    nodeFs.writeFileSync(definitionFile, contents('pending@1'));
     const { run } = await start(t, fixture, {
       options: { definition: definitionFile },
       setup(api) {
         api.onAfterCreateCompiler(() =>
-          fs.writeFile(definitionFile, contents('committed@1')),
+          nodeFs.writeFileSync(definitionFile, contents('committed@1')),
         );
       },
     });
@@ -380,7 +380,7 @@ test(
   async (t) => {
     const fixture = await makeFixture(t);
     const definitionFile = path.join(fixture.root, 'design.mjs');
-    await fs.writeFile(
+    nodeFs.writeFileSync(
       definitionFile,
       `export default ${JSON.stringify(definition)};`,
     );
@@ -839,7 +839,7 @@ function verifyRsbuildWatchTrace(roots) {
         const beforeWitness = reloadCount();
         // Stage outside both watched roots on the same filesystem so Chokidar
         // sees a single add of the complete file.
-        await fs.writeFile(stagedWitness, 'watcher witness', { flag: 'wx' });
+        nodeFs.writeFileSync(stagedWitness, 'watcher witness', { flag: 'wx' });
         await fs.rename(stagedWitness, witness);
         const event = JSON.stringify(['add', witness]);
         await waitFor(
@@ -919,7 +919,7 @@ function verifyRsbuildWatchTrace(roots) {
         'owner-absent',
       );
       await fs.rm(witness, { force: true });
-      await fs.writeFile(fixture.sourceFile, source());
+      nodeFs.writeFileSync(fixture.sourceFile, source());
       const past = new Date('2000-01-01T00:00:00Z');
       await fs.utimes(fixture.sourceFile, past, past);
     }
@@ -963,7 +963,7 @@ test(
     const neighbor = `${directories[1]}-neighbor`;
     const callerIgnored = path.join(fixture.root, 'caller-ignored.txt');
     const entry = source().replace('../.pandamstyle/', `../${outDir}/`);
-    await fs.writeFile(fixture.sourceFile, entry);
+    nodeFs.writeFileSync(fixture.sourceFile, entry);
     const past = new Date('2000-01-01T00:00:00Z');
     await fs.utimes(fixture.sourceFile, past, past);
     for (const directory of directories) {
@@ -1050,10 +1050,11 @@ test(
       for (const directory of scratch) {
         await fs.rm(directory, { recursive: true, force: true });
         await fs.mkdir(directory);
-        await fs.writeFile(path.join(directory, 'leaf.txt'), 'watcher probe');
+        nodeFs.writeFileSync(path.join(directory, 'leaf.txt'), 'watcher probe');
       }
-      await fs.writeFile(outputProbe, 'watcher probe');
-      for (const file of temporaries) await fs.writeFile(file, 'watcher probe');
+      nodeFs.writeFileSync(outputProbe, 'watcher probe');
+      for (const file of temporaries)
+        nodeFs.writeFileSync(file, 'watcher probe');
       await waitFor(
         () =>
           [...scratch, ...temporaries].every((file) => notifications.has(file)),
@@ -1087,7 +1088,7 @@ test(
         () => invalidate.mock.callCount() > 0,
         'native invalidation for the same-prefix neighbor',
       );
-      await fs.writeFile(fixture.sourceFile, entry.replace('flex', 'grid'));
+      nodeFs.writeFileSync(fixture.sourceFile, entry.replace('flex', 'grid'));
       const next = await waitFor(
         () =>
           settled(run).find(
@@ -1136,7 +1137,7 @@ for (const [label, type, input] of [
       const directory = input === 'directory';
       const restart = type === 'reload-server';
       const watchTarget = directory ? watched : witness;
-      if (!directory) await fs.writeFile(witness, 'initial witness');
+      if (!directory) nodeFs.writeFileSync(witness, 'initial witness');
       const placementPaths = directory
         ? [watched, runtime]
         : [watched, runtime, witness];
@@ -1512,7 +1513,7 @@ for (const [label, type, input] of [
             );
           }
           if (phase === 'refused') {
-            await fs.writeFile(witness, 'witness');
+            nodeFs.writeFileSync(witness, 'witness');
             await checkEffects(
               [witness],
               'an effect from the post-refusal witness',
@@ -1592,7 +1593,7 @@ test(
       await fs.mkdir(external[name]);
     }
     const definitionFile = path.join(external.definition, 'definition.mjs');
-    await fs.writeFile(
+    nodeFs.writeFileSync(
       definitionFile,
       `export default ${JSON.stringify(definition)};`,
     );
@@ -1600,11 +1601,11 @@ test(
     const cwdWatch = path.join(external.cwd, 'inputs');
     await fs.mkdir(cwdWatch);
     const envFile = path.join(external.env, '.env');
-    await fs.writeFile(envFile, 'FIXTURE=1');
+    nodeFs.writeFileSync(envFile, 'FIXTURE=1');
     const configFile = path.join(external.config, 'rsbuild.config.mjs');
     const configDependency = path.join(external.dependency, 'dependency.mjs');
-    await fs.writeFile(configFile, '');
-    await fs.writeFile(configDependency, '');
+    nodeFs.writeFileSync(configFile, '');
+    nodeFs.writeFileSync(configDependency, '');
     const watchRoots = [];
     wrapAgentEntry(t, (startBridge, options) => {
       watchRoots.push(...options.watchRoots);
@@ -1659,10 +1660,10 @@ test(
     const fixture = await makeFixture(t);
     const witness = path.join(fixture.dir, 'restart-inputs/reload.txt');
     await fs.mkdir(path.dirname(witness));
-    await fs.writeFile(witness, 'first');
+    nodeFs.writeFileSync(witness, 'first');
     const config = path.join(fixture.root, 'rsbuild.config.mjs');
     const adapter = new URL('../src/index.js', import.meta.url).href;
-    await fs.writeFile(
+    nodeFs.writeFileSync(
       config,
       `
     import { pandamstyle } from ${JSON.stringify(adapter)};
@@ -1739,7 +1740,7 @@ test(
       outcome(await client.attach(), 'success').identities.revision,
       initial.revision,
     );
-    await fs.writeFile(witness, 'second');
+    nodeFs.writeFileSync(witness, 'second');
     const next = await waitForCli(
       () =>
         events.find(

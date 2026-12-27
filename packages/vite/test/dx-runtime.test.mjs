@@ -6,6 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,8 +25,8 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   );
   await fs.mkdir(path.join(root, 'semantic'));
   await fs.mkdir(path.join(root, 'shared'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'semantic/page.js'),
     "export { box } from '../shared/styles.js';\n",
   );
@@ -37,7 +38,7 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     '',
   ].join('\n');
   const file = path.join(root, 'shared/styles.js');
-  await fs.writeFile(file, source);
+  writeFileSync(file, source);
   const runtime = await fs.mkdtemp(path.join(os.tmpdir(), 'pms15d-run-'));
   const previousRuntime = process.env.XDG_RUNTIME_DIR;
   process.env.XDG_RUNTIME_DIR = runtime;
@@ -139,7 +140,7 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   ];
   const changed = source;
   const updateSource = async (nextSource, previousTransform) => {
-    await fs.writeFile(file, nextSource);
+    writeFileSync(file, nextSource);
     const updated = await plugin.handleHotUpdate({
       file,
       modules,
@@ -194,7 +195,7 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   const beforeInvalid = await dispatch('session.status', {});
   const invalidCursor = events.length;
   const invalid = tokenEdit.replace('colors.accent', 'colors.missing');
-  await fs.writeFile(file, invalid);
+  writeFileSync(file, invalid);
   assert.deepEqual(
     await plugin.handleHotUpdate({
       file,
@@ -244,7 +245,7 @@ test('real Vite graph transforms and updates imported sources outside roots and 
         context?.reason === 'revision-invalid',
     ),
   );
-  await fs.writeFile(file, tokenEdit);
+  writeFileSync(file, tokenEdit);
   await plugin.handleHotUpdate({
     file,
     modules,
@@ -287,12 +288,12 @@ test('a global token edit updates CSS and reloads without clearing the Vite grap
     'dir',
   );
   await fs.mkdir(path.join(root, 'semantic'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
   const definitionFile = path.join(root, 'design.mjs');
   const definition = (value) =>
     `export default { systemId: 'vite16b', tokens: { colors: { ink: { value: '${value}', visibility: 'public' } } } };\n`;
-  await fs.writeFile(definitionFile, definition('#111111'));
-  await fs.writeFile(
+  writeFileSync(definitionFile, definition('#111111'));
+  writeFileSync(
     path.join(root, 'semantic/page.js'),
     [
       "import { create, token, props } from '../generated/design.js';",
@@ -301,7 +302,7 @@ test('a global token edit updates CSS and reloads without clearing the Vite grap
       '',
     ].join('\n'),
   );
-  await fs.writeFile(
+  writeFileSync(
     path.join(root, 'semantic/unrelated.js'),
     'export const unrelated = 1;\n',
   );
@@ -355,7 +356,7 @@ test('a global token edit updates CSS and reloads without clearing the Vite grap
     return originalSend(event, ...args);
   };
 
-  await fs.writeFile(definitionFile, definition('#222222'));
+  writeFileSync(definitionFile, definition('#222222'));
   const outcome = await plugin.handleHotUpdate({
     file: definitionFile,
     modules: [],
@@ -384,8 +385,8 @@ test('the plugin forwards `targets` to the Project Service (CE-01.1)', async (t)
     'dir',
   );
   await fs.mkdir(path.join(root, 'semantic'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'semantic/page.js'),
     [
       "import { create, token, props } from '../generated/design.js';",
