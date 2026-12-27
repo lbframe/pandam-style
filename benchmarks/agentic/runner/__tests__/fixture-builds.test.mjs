@@ -8,15 +8,15 @@
 // Every project fixture builds with its own host before an agent touches it
 // (#446). Each one is copied, gets the packages of this checkout and its pinned
 // host, and runs its own `build` script. No model, no container.
-// Needs the built compiler (`yarn build`) and the registry. The copies stay in
-// the temporary directory of the system.
+// Needs the built compiler (`yarn build`) and the registry. The copies are
+// removed at the end.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { before, describe, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import { loadCorpus } from '../../src/corpus.mjs';
 import { CORPUS_ROOT, REPO_ROOT, readJson, writeJson } from '../src/util.mjs';
 
@@ -94,6 +94,11 @@ describe(
         );
         archives[SCOPE + dir] = `file:${path.join(root, filename)}`;
       }
+    });
+
+    // Only the directory that this run created.
+    after(() => {
+      if (root) fs.rmSync(root, { recursive: true, force: true });
     });
 
     const build = async (id, projectDir) => {
