@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Compiler (#425): browser targets are resolved with the pinned data, whatever the
+  application installs. The compiler ships `browserslist` 4.28.0, `caniuse-lite`
+  1.0.30001799, `electron-to-chromium` 1.5.459, `baseline-browser-mapping` 2.11.23
+  and `node-releases` 2.0.27 in its own files, and the first four are no longer
+  runtime dependencies. Before, another `caniuse-lite` in the application, as with
+  `next@16.3.8`, changed `manifest.json`, `artifacts.json`, `build-report.json` and
+  the generation state. A project that had this other data gets the digests of the
+  pinned data at its next build; the output of any other project does not change.
 - Next (AG-13.3, #33): when the owner bridge of a Turbopack host does not start or
   close, stderr has the JSON record of the other hosts, with
   `pandamstyle: 'agent-bridge'`, in place of the text `PMS_AGENT_BRIDGE: <reason>`.
