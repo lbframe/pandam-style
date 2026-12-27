@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/lbframe/pandam-style/benchmarks/agentic/runner/schema/product-build.v1.schema.json",
   "title": "Product build binding (pms-agentic-product-build/v1)",
-  "description": "Binds runs to a PandamStyle product build by artifact digests (runner/DESIGN.md section 4.8). Binds only the product tarballs, the Node runtime and the source archive (agent docs); never the CE closure or npm cache. Artifacts are read from a verified copy of the store, never from the original. Candidate packing from a commit is future work and not accepted by this draft (F1).",
+  "description": "Binds runs to a PandamStyle product build by artifact digests (runner/DESIGN.md section 4.8). Binds only the product tarballs, the Node runtime and the source archive (agent docs); never the CE closure or npm cache. Artifacts are read from a verified copy of the store, never from the original. A candidate packed from a commit is bound the same way, under the epoch it is evaluated in.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -22,7 +22,7 @@
     },
     "epoch": {
       "type": "string",
-      "description": "An epoch of corpus.json whose product.commits contains source.commit."
+      "description": "The epoch of corpus.json the build is evaluated under. For a CE baseline, its product.commits contains source.commit."
     },
     "source": {
       "type": "object",
@@ -143,7 +143,11 @@
       ],
       "properties": {
         "kind": {
-          "const": "ce-baseline-manifest"
+          "enum": [
+            "ce-baseline-manifest",
+            "candidate-manifest"
+          ],
+          "description": "ce-baseline-manifest: the Alpha 1 store. candidate-manifest: archives packed from a commit (qualification/candidate.mjs)."
         },
         "manifestSha256": {
           "$ref": "#/$defs/sha256"
