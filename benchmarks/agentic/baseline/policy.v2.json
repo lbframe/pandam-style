@@ -14,8 +14,8 @@
   "minAvailableMemoryBytes": 8000000000,
   "epoch": "alpha1",
   "corpus": {
-    "version": "1.4.5",
-    "lockSha256": "cc37a931f5a33c70093f5a8a9a5d8c3bdd6209f770ca1717989f40168d19ab52"
+    "version": "1.4.6",
+    "lockSha256": "94bb7c2d4d11a4ec83e1b4cc94de406d80bf5550a22c1e96ec67e3eebb933096"
   },
   "control": {
     "manifestSha256": "acdefef3d8b44d8e8a784464e2093be8c6f5fe3a7f88f4c249bd1762cbc52884",

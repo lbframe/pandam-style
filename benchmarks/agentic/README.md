@@ -9,7 +9,7 @@ no product behavior depends on it.
 
 Status:
 
-- **Present:** corpus `1.4.5`, reference epoch `alpha1`. It has 47 development
+- **Present:** corpus `1.4.6`, reference epoch `alpha1`. It has 47 development
   tasks and 16 held-out tasks (encrypted in the repository; see
   [held-out policy](heldout/ACCESS-POLICY.md)), 8 project shapes on 5 hosts, the
   oracles, and 201 development oracle fixtures (known-good and known-bad
@@ -21,7 +21,7 @@ Status:
   repetitions, published records in [`baseline/2026-10-21/`](baseline/2026-10-21/))
   and its qualification gates [`baseline/gates.v1.json`](baseline/gates.v1.json),
   under the [baseline and gate policy](baseline/POLICY.md).
-- **Accepted (#35), not run yet:** [version 2 of that policy](baseline/POLICY.v2.md), where
+- **Accepted (#35), amended for corpus 1.4.6:** [version 2 of that policy](baseline/POLICY.v2.md), where
   the reference is an Alpha 1 control that runs interleaved with the candidate.
 
 ## Layout

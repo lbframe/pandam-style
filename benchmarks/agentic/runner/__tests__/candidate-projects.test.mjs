@@ -256,24 +256,9 @@ test('the projects of a candidate hold the agent command, and it answers without
         assert.deepEqual([answer.status, answer.outcome], [0, 'success']);
         return answer.result;
       };
-      const checked = standalone('check');
-      if (id === 'next-webpack-console') {
-        // Its sources import `design.pandamstyle.js`, and its configuration
-        // leaves the name to the Next host, which writes `design.js`. The build
-        // of that host refuses the same imports.
-        assert.deepEqual(
-          [checked.status, checked.reason],
-          [21, 'validation-errors'],
-        );
-        assert.deepEqual(
-          [...new Set(checked.result.document.diagnostics.map((d) => d.code))],
-          ['PMS_COVERAGE_GAP'],
-        );
-      } else {
-        const { document } = answers(checked);
-        assert.equal(document.ok, true);
-        assert.ok(document.affected.entries.length > 0);
-      }
+      const { document } = answers(standalone('check'));
+      assert.equal(document.ok, true);
+      assert.ok(document.affected.entries.length > 0);
       const contracts = (args) => {
         const { page, summary } = answers(standalone('context', args));
         const sections = page.records.map(({ section }) => section);

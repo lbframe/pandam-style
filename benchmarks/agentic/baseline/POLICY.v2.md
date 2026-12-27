@@ -1,10 +1,10 @@
 # Baseline policy, version 2: the reference runs beside the candidate
 
 Status: **accepted on 2026-12-26, after two independent reviews of
-[#420](https://github.com/lbframe/pandam-style/pull/420). No candidate result
-has been observed.** The second review found one more fault, in how a run ends
-after an attempt was lost. Its correction is read by the coordinator, not by a
-third review.
+[#420](https://github.com/lbframe/pandam-style/pull/420), before any candidate
+result was observed; amended on 2026-12-27, after one (section 11).** The second
+review found one more fault, in how a run ends after an attempt was lost. Its
+correction is read by the coordinator, not by a third review.
 
 Version 1 stays as it is, with its gates and its records. This document says
 only what version 2 changes; every rule of version 1 that is not named here
@@ -26,16 +26,18 @@ comparability key. That comparison can no longer be made:
 Version 1 also accepted that a change on the provider's side is read as a change
 of the product, because only its latency gates had a control in the same run.
 
-No candidate has been run, and nothing above comes from the result of one.
+No candidate had been run when this version was accepted, and nothing above
+comes from the result of one.
 
 ## 2. What does not change
 
-The corpus, the epoch `alpha1`, the 47 tasks, the 3 models, their CLI versions
-and binaries, the budgets, the 3 repetitions, the 9 gates per model, the task
-sets, the critical tasks, the family of tests, the method
-`pms-agentic-stats/v1`, `α = 0.05` over 27 gates, the minimum clean evidence and
-the worst-case treatment of the candidate. `policy-v2.test.mjs` compares
-`policy.v2.json` with the matrix and the gate record of October.
+The corpus (except one line of one fixture, section 11), the epoch `alpha1`, the
+47 tasks, the 3 models, their CLI versions and binaries, the budgets, the 3
+repetitions, the 9 gates per model, the task sets, the critical tasks, the
+family of tests, the method `pms-agentic-stats/v1`, `α = 0.05` over 27 gates,
+the minimum clean evidence and the worst-case treatment of the candidate.
+`policy-v2.test.mjs` compares `policy.v2.json` with the matrix and the gate
+record of October.
 
 ## 3. The reference of every gate
 
@@ -293,3 +295,26 @@ The command `pms-build` was removed since Alpha 1. No prompt, fixture, task or
 oracle names it (`grep -rl "pms-build\|pms build"` over the corpus finds
 nothing). The good and bad answers of every task get their expected verdicts
 from the packages of `e9e3bcb` (`oracle-fixtures.test.mjs`).
+
+## 11. Amendments
+
+### 27 December 2026: corpus 1.4.6
+
+- **What.** The corpus goes from 1.4.5 to 1.4.6: one line in the host
+  configuration of the fixture `next-webpack-console`
+  ([#446](https://github.com/lbframe/pandam-style/issues/446)). Six of the 47
+  tasks use it: `composition-boundary-ambiguous-settings`,
+  `composition-boundary-grid-columns`,
+  `measurement-boundary-theme-edit-estimate`,
+  `states-boundary-failing-border-no-injection`,
+  `variants-boundary-boolean-false` and `variants-failure-degraded-health`. Four
+  held-out tasks use it too; they stay refused (section 9).
+- **Why.** The project did not build with its own host before any agent touched
+  it.
+- **When.** After one full run on corpus 1.4.5 (`q-1`, candidate `81826e74`)
+  gave its verdict, and after partial trials. The reason comes from the build of
+  the fixture, not from the results of `q-1`. No gate became weaker.
+- **What it means for `q-1`.** Its records and its verdict stay as they are,
+  bound to corpus 1.4.5 and to its own checkout. They are not compared with,
+  added to or recomputed on 1.4.6. The error was the same in both arms, and what
+  it changed in these tasks was not measured.

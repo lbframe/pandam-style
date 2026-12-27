@@ -19,6 +19,7 @@ import {
   POLICY,
   POLICY_FILES,
   controlProblems,
+  corpusProblems,
   crossFittedCuts,
   matrixProblems,
   policyDigests,
@@ -42,6 +43,7 @@ import {
   MIN_CLEAN_REFERENCE_PER_TASK,
 } from '../baseline/stats.mjs';
 import { MIN_BLOCKING_TASKS } from '../baseline/gates.mjs';
+import { CORPUS_ROOT, loadCorpus } from '../src/corpus.mjs';
 import { treeDigest } from '../src/fs-tree.mjs';
 
 const BASELINE = path.resolve(
@@ -106,7 +108,6 @@ test('version 2 keeps the method, the matrix and the control of version 1', () =
     matrixProblems({ ...matrix, repetitions: 2, tasks: matrix.tasks.slice(1) }),
     ["tasks is not the policy's", "repetitions is not the policy's"],
   );
-  assert.equal(POLICY.corpus.lockSha256, binding.corpus.lockSha256);
   assert.equal(POLICY.october.gatesSha256, sha256(read('gates.v1.json')));
   assert.deepEqual(
     controlProblems({
@@ -125,6 +126,46 @@ test('version 2 keeps the method, the matrix and the control of version 1', () =
     1,
   );
   assert.deepEqual(Object.keys(policyDigests()), POLICY_FILES);
+});
+
+// POLICY.v2.md section 11: [October, now] for every entry of corpus.lock.json
+// that corpus 1.4.6 changed. `corpus` and `heldoutManifest` are the digests of
+// the two files that repeat the version.
+const AMENDED = {
+  corpusVersion: ['1.4.5', '1.4.6'],
+  corpus: [
+    '840ff53a549fc872b53bf58d2205c499b05433669f1a138808e114247da3450a',
+    '11582b0d842771d6a1ec4cbed43d34c213fe50ddd218ad8cf4f37fc142caca6c',
+  ],
+  heldoutManifest: [
+    '2911fb54e35e7beaa217d111f210cc1e136e9ee372d5fe1f05fb76d379dc4c43',
+    'c61220fbbc731b9d2ee38d26f4f60ca0eade5f4688191e487a570dfa27aad0b7',
+  ],
+};
+const AMENDED_FIXTURE = [
+  '44c32a1bee7e4dcb4a6d7288c76705982cef16c7b9fe0b91107afa3492f37b90',
+  'c90662e85918e8670b64966ca4e1a8294a8a404f54435f7c4a7a2edb6988ec77',
+];
+
+test('the corpus of version 2 is the one of October, but for the amended fixture', () => {
+  const { corpus } = json('gates.v1.json').binding;
+  const file = fs.readFileSync(path.join(CORPUS_ROOT, 'corpus.lock.json'));
+  const lock = JSON.parse(file);
+  assert.deepEqual(POLICY.corpus, {
+    version: AMENDED.corpusVersion[1],
+    lockSha256: sha256(file),
+  });
+  assert.equal(corpus.version, AMENDED.corpusVersion[0]);
+  assert.deepEqual(corpusProblems(loadCorpus(CORPUS_ROOT)), []);
+  // With these entries put back, the lock is the one of October to the byte:
+  // no other entry differs.
+  for (const [k, [october, now]] of Object.entries(AMENDED)) {
+    assert.equal(lock[k], now, k);
+    lock[k] = october;
+  }
+  assert.equal(lock.fixtures['next-webpack-console'], AMENDED_FIXTURE[1]);
+  lock.fixtures['next-webpack-console'] = AMENDED_FIXTURE[0];
+  assert.equal(sha256(`${JSON.stringify(lock, null, 2)}\n`), corpus.lockSha256);
 });
 
 test('no value of a pair takes part in its own latency cut', () => {

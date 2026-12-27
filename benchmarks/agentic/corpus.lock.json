@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "corpusVersion": "1.4.5",
+  "corpusVersion": "1.4.6",
   "referenceEpoch": "alpha1",
   "digestAlgorithm": "pms-tree-sha256/v1",
-  "corpus": "840ff53a549fc872b53bf58d2205c499b05433669f1a138808e114247da3450a",
+  "corpus": "11582b0d842771d6a1ec4cbed43d34c213fe50ddd218ad8cf4f37fc142caca6c",
   "harness": {
     "schemas": "c4cea8a57240bc080df8471a7f9d3c90b8f64b2b8f74b09818b61b8d6d674a0f",
     "reportContract": "c7a034f06177eec140948da4fbe84dcd09d7501f3e14abe1c2b6eae3358cb92e",
@@ -12,7 +12,7 @@
   },
   "fixtures": {
     "next-turbopack-docs": "7379977f7592e0511e9a67f4f0bfb161748f7fba3dfcf39fcca77542845a3fd2",
-    "next-webpack-console": "44c32a1bee7e4dcb4a6d7288c76705982cef16c7b9fe0b91107afa3492f37b90",
+    "next-webpack-console": "c90662e85918e8670b64966ca4e1a8294a8a404f54435f7c4a7a2edb6988ec77",
     "rsbuild-ledger-ts": "f3dbd1af1ff0026a9afaadeb727545c632e06d6f94cc8efccefcb10cc3d64a95",
     "vite-react-hybrid": "545d463aba5c6f96e77d290462b5610e553c30800597e52abbd90c235d760a76",
     "vite-react-legacy-css": "1444bcf143cb14ce7acbd2e7b506530d3301571dc49d4f98885c9b4103ec0646",
@@ -70,5 +70,5 @@
     "variants-positive-remove-button": "617293cfbc6852c1fdf5f88e02f18e6870541c4d8f6f34730a8e7b677dfe92bb"
   },
   "developmentSetDigest": "dcbd14e4d839f32348f359cafe7725fb3c213da9701d7b847ecd9529ace6c61e",
-  "heldoutManifest": "2911fb54e35e7beaa217d111f210cc1e136e9ee372d5fe1f05fb76d379dc4c43"
+  "heldoutManifest": "c61220fbbc731b9d2ee38d26f4f60ca0eade5f4688191e487a570dfa27aad0b7"
 }
