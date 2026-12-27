@@ -308,7 +308,7 @@ describe('finite generated recipe selectors', () => {
     ]);
     expect(() => {
       selector.recipeId = 'changed';
-    }).toThrow();
+    }).toThrow(/read only property 'recipeId'/);
   });
 
   test('unknown axes/values and explicit null fail with structured errors', () => {

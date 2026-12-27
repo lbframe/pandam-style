@@ -408,7 +408,9 @@ describe('AG-01.1 capabilities (AC3, T1, T2)', () => {
       expect(() =>
         project.binding.mintCapability({ grants: ['root'] }),
       ).toThrow(/unknown grant/);
-      expect(() => project.binding.mintCapability({ grants: [] })).toThrow();
+      expect(() => project.binding.mintCapability({ grants: [] })).toThrow(
+        /non-empty grants list/,
+      );
       expect(Object.keys(project.capability)).toEqual([]);
       expect(Object.isFrozen(project.capability)).toBe(true);
       expect(JSON.stringify(project.capability)).toBe('{}');

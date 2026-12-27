@@ -555,8 +555,8 @@ test.each([
   ['invalid version', JSON.stringify({ version: 2 })],
 ])('fails closed on a %s', async (_label, contents) => {
   fs.writeFileSync(journalFile, contents);
-  await expect(open().recover()).rejects.toThrow();
-  await expect(open().run(REQUEST)).rejects.toThrow();
+  await expect(open().recover()).rejects.toThrow(/journal/);
+  await expect(open().run(REQUEST)).rejects.toThrow(/journal/);
   expect(fs.readFileSync(journalFile, 'utf8')).toBe(contents);
   expect(replaceSource).not.toHaveBeenCalled();
   expect(read(A)).toBe(BEFORE);

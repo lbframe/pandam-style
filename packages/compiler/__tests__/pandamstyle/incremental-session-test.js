@@ -434,7 +434,7 @@ describe('project session: publication is transactional across revisions', () =>
     const v = h.session.validate();
     expect(v.ok).toBe(false);
     expect(v.diagnostics.map((d) => d.code)).toContain('PMS_FORBIDDEN_VALUE');
-    expect(() => h.session.compile()).toThrow();
+    expect(() => h.session.compile()).toThrow(/^PMS_FORBIDDEN_VALUE: /);
 
     // The published tree is byte for byte the previous generation, and the
     // session still names the previous generation as current.

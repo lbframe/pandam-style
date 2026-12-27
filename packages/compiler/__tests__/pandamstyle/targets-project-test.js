@@ -155,7 +155,9 @@ describe('enforced mode (explicit targets)', () => {
       rule: 'targets.capability.required',
       context: { feature: NOT_NATIVE, state: 'incompatible' },
     });
-    expect(() => h.session.compile()).toThrow();
+    expect(() => h.session.compile()).toThrow(
+      /^PMS_TARGET_CAPABILITY_INCOMPATIBLE: /,
+    );
     expect(fs.existsSync(path.join(h.outDir, 'manifest.json'))).toBe(false);
 
     let error = null;

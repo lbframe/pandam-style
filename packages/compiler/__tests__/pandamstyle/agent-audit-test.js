@@ -846,6 +846,7 @@ describe('AC4 and N4: bounded audit evidence', () => {
         ]).toEqual([kind, true]);
         const started = Date.now();
         const result = await read(project, rev);
+        // eslint-disable-next-line pms-no-elapsed-assertion -- a read that blocks on a FIFO never ends
         expect(Date.now() - started).toBeLessThan(2000);
         expect([kind, ...statuses(result)[1]]).toEqual([
           kind,
@@ -1162,6 +1163,7 @@ describe('§5.2 unsafe-path class tests, for audit.materialize and the SDK after
         expect(fs.lstatSync(file).isFIFO()).toBe(true);
         const started = Date.now();
         expect((await write(project, rev)).ok).toBe(true);
+        // eslint-disable-next-line pms-no-elapsed-assertion -- a read that blocks on a FIFO never ends
         expect(Date.now() - started).toBeLessThan(2000);
         expect(fs.lstatSync(file).isFile()).toBe(true);
       } finally {

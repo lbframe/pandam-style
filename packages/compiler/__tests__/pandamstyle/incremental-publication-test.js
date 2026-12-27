@@ -555,7 +555,7 @@ describe('Spike 3 Phase A: incremental publication equals a fresh rebuild', () =
 
     // The fresh rebuild agrees that this revision is invalid - it must, or the
     // two would not be describing the same thing.
-    expect(() => h.full()).toThrow();
+    expect(() => h.full()).toThrow(/^PMS_FORBIDDEN_VALUE: /);
 
     // Repair, and the repair publishes normally and equals a rebuild.
     fs.rmSync(h.src('src/zz-bad.js'));
@@ -618,7 +618,7 @@ describe('Spike 3 Phase A: a publication failure preserves the previous generati
       fs.rmSync(h.src('src/zz-unique.js'));
       arm.point = point;
 
-      expect(() => publish(h)).toThrow();
+      expect(() => publish(h)).toThrow(/^injected at /);
       expect(arm.fired).toBe(true);
 
       // Generation N is still current, byte for byte, and N+1 is nowhere.
@@ -640,7 +640,7 @@ describe('Spike 3 Phase A: a publication failure preserves the previous generati
     publish(h);
     editFile(h, 'src/conditional-props.tsx', EXISTING_ATOM, EXISTING_ATOM_PLUS);
     arm.point = 'mid-stage';
-    expect(() => publish(h)).toThrow();
+    expect(() => publish(h)).toThrow(/^injected at /);
     const afterFailure = h.published();
 
     // Disarm and retry the same edit: it now publishes, and equals a fresh
@@ -655,7 +655,7 @@ describe('Spike 3 Phase A: a publication failure preserves the previous generati
 
   test('a failed first publication leaves no output directory at all', () => {
     const h = openProject('valid', { ...DELTA, publishFailAt: 'mid-stage' });
-    expect(() => publish(h)).toThrow();
+    expect(() => publish(h)).toThrow(/injected publication failure at /);
     expect(fs.existsSync(h.outDir)).toBe(false);
   });
 
@@ -678,7 +678,7 @@ describe('Spike 3 Phase A: a publication failure preserves the previous generati
 
   test('a rolled-back generation leaves no scratch directory behind', () => {
     const h = openProject('valid', { ...DELTA, publishFailAt: 'mid-stage' });
-    expect(() => publish(h)).toThrow();
+    expect(() => publish(h)).toThrow(/injected publication failure at /);
     const parent = path.dirname(h.outDir);
     const strays = fs
       .readdirSync(parent)
@@ -925,7 +925,7 @@ describe('Spike 3 Phase A: a process that dies mid-publish is recoverable', () =
     });
     gen.stageArtifact('a.js', 'v2', { owner: 'a' });
     gen.stageArtifact('manifest.json', '{"v":2}', { owner: 'metadata' });
-    expect(() => gen.commit()).toThrow();
+    expect(() => gen.commit()).toThrow(/injected publication failure at /);
 
     const next = build.beginGeneration(out, { mode: 'delta' });
     // The output directory is ONE complete generation, never a mix, and the

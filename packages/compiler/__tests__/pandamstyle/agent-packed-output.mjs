@@ -559,6 +559,7 @@ async function assertCaptureDeadline(tty) {
       ),
       /capture exceeded 5000 ms/,
     );
+    // eslint-disable-next-line pms-no-elapsed-assertion -- the deadline is the subject
     assert(
       performance.now() - start < captureTimeout + 1000,
       `${transport} deadline`,

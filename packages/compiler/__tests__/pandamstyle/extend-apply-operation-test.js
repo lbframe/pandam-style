@@ -979,7 +979,9 @@ describe('the definition as data', () => {
       );
     const body = `${head}const a = { 2: 'b', 1: 'a', x: -0, ...{ y: [1, ...[null, true]] } };
 export const n = \`\${a ? 1 : 2}\`;`;
-    expect(() => read(`${body}\nexport default a;`)).toThrow();
+    expect(() => read(`${body}\nexport default a;`)).toThrow(
+      'definition-not-static',
+    );
     const tricky = `${head}const px = 4;
 const a = { 2: 'b', 1: 'a', x: -0, ...{ x: [1, ...[null, true]], ['__proto__']: 1 } };
 export default { a, b: a, c: t('q.r'), [\`k\${px}\`]: \`\${px}px\`, 'x': 1, x: 2 };`;
