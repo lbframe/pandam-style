@@ -156,11 +156,14 @@ const linksOf = (tree, doc) =>
 
 /** Files that a document names because they are gone, or as an example. */
 const ABSENT_ON_PURPOSE = [
+  'docs/architecture/ag-03.1-vocabulary-metadata.md: docs/reference/design-system.md',
+  'docs/architecture/ag-03.2-semantic-projections.md: docs/reference/design-system.md',
   'docs/architecture/ag-13.1-surface-inventory.md: tests/scenarios.json',
   'docs/architecture/ag-13.1-surface-inventory.md: tests/support/pms-build-injected-failure.mjs',
   'docs/architecture/agentic-optimizations-review.md: packages/compiler/src/api/cli.js',
   'docs/architecture/ce-01.2-transformation-stage.md: tests/core-evolution/decision-closures.ce-01.2.v1.json',
   'docs/architecture/phase-4-engine-absorption-map.md: tools/pilot/vite-seam.js',
+  'docs/research/ce-02.1-design-note.md: docs/reference/authoring.md',
   'docs/research/ce-02.1-design-note.md: tests/scenarios.json',
   'docs/research/core-evolution-registry.md: tests/core-evolution/proofs/CAP-xx.json',
   'packages/compiler/docs/architecture/phase-4-engine-absorption-map.md: tools/pilot/vite-seam.js',

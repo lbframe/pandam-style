@@ -91,7 +91,7 @@ const EXPECTED = {
     directory: path.join(REPO, 'packages/agent'),
     slug: 'agent',
     allowedFiles:
-      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|docs\/agent-(?:audit|benchmark|extend|install|migration|recover|repair|use)\.md|docs\/reference\/(?:README|agent-cli|authoring|compiler-api|design-system)\.md|reference\/(?:alpha1-reference|operations)\.json|skills\/pandamstyle\/SKILL\.md)$/,
+      /^(?:package\.json|README\.md|LICENSE|bin\/(?:pandamstyle-agent|pandamstyle-agent-mcp|streams)\.js|lib\/(?:transport-fallback\.js|mcp-sdk\.js|mcp-sdk\.LICENSES\.txt)|src\/(?:cli|invocation|run|stage)\.js|src\/mcp\/(?:call|discovery|launch|server)\.js|docs\/agent-(?:audit|benchmark|extend|install|migration|recover|repair|use)\.md|docs\/reference\/(?:README|agent-cli|compiler-api|definition-format)\.md|reference\/(?:alpha1-reference|operations)\.json|skills\/pandamstyle\/SKILL\.md)$/,
     requiredFiles: [
       'README.md',
       'bin/pandamstyle-agent.js',
