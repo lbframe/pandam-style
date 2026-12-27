@@ -15,12 +15,41 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { digestJson, fileSha256, readJson } from '../runner/src/util.mjs';
+import { digestJson, readJson } from '../runner/src/util.mjs';
 
 const SCOPE = '@pandamstyle/';
+const AGENT = '@pandamstyle/agent';
 const isProduct = (location) => location.includes(`node_modules/${SCOPE}`);
 const refuse = (message) =>
   Object.assign(new Error(message), { code: 'closure' });
+
+/** The version of the agent package that a candidate publishes, or null. */
+export const agentVersionOf = (packages) =>
+  packages.find((p) => p.name === AGENT)?.version ?? null;
+
+/**
+ * The package.json of a candidate project, from the control's: a project that
+ * depends on PandamStyle also has the agent package, as a direct dev dependency
+ * at its exact version (docs/agent-install.md, step 2). Any other project, or a
+ * candidate without that package, keeps the bytes of the control.
+ */
+export function projectManifest(controlText, agentVersion) {
+  const manifest = JSON.parse(controlText);
+  const names = Object.keys({
+    ...manifest.dependencies,
+    ...manifest.devDependencies,
+  });
+  if (agentVersion == null || !names.some((n) => n.startsWith(SCOPE)))
+    return controlText;
+  // In the order npm writes them.
+  manifest.devDependencies = Object.fromEntries(
+    Object.entries({
+      ...manifest.devDependencies,
+      [AGENT]: agentVersion,
+    }).sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+  return `${JSON.stringify(manifest, null, 2)}\n`;
+}
 
 /** Where Node resolves `name` from `location` in a v2 or v3 lockfile. */
 function resolve(packages, location, name) {
@@ -117,11 +146,14 @@ export function sharedLockDigest(lockPath) {
   return digestJson({ lockfileVersion, shared, unreached });
 }
 
-/** What the two arms have to agree on in one closure; empty when they do. */
+/**
+ * What the two arms have to agree on in one closure; empty when they do.
+ * `agentVersion`: the agent package of the candidate (see `projectManifest`).
+ */
 export function closureDifferences(
   controlDir,
   candidateDir,
-  { exact = true } = {},
+  { exact = true, agentVersion = null } = {},
 ) {
   const out = [];
   const files = [controlDir, candidateDir].map((d) => ({
@@ -133,9 +165,15 @@ export function closureDifferences(
       if (!fs.existsSync(p))
         out.push(`${path.basename(path.dirname(p))}: no ${path.basename(p)}`);
   if (out.length > 0) return out;
-  // The agent reads this file: it is the same one. A grading tree lists every
-  // package of its product, so only its own dependencies are compared.
-  if (exact && fileSha256(files[0].manifest) !== fileSha256(files[1].manifest))
+  // The agent reads this file: only the agent package may differ. A grading tree
+  // lists every package of its product, so only its own dependencies are compared.
+  if (
+    exact &&
+    projectManifest(
+      fs.readFileSync(files[0].manifest, 'utf8'),
+      agentVersion,
+    ) !== fs.readFileSync(files[1].manifest, 'utf8')
+  )
     out.push('package.json differs');
   const [a, b] = files.map((f) => splitLock(readJson(f.lock)));
   if (a.lockfileVersion !== b.lockfileVersion)
@@ -168,8 +206,9 @@ function npm(args, cwd) {
 }
 
 /**
- * Makes the candidate's closure from the control's: the same package.json and
- * the same shared entries, with the candidate's packages and what they bring.
+ * Makes the candidate's closure from the control's: its package.json with the
+ * agent package (`projectManifest`) and the same shared entries, with the
+ * candidate's packages and what they bring.
  * npm resolves (it needs the registry), then the archives and every other
  * package are put in `cacheDir`, and an offline `npm ci` proves the result.
  *
@@ -185,9 +224,10 @@ export function deriveClosure({
 }) {
   if (fs.existsSync(dest)) throw refuse(`${dest} exists`);
   const archives = Object.fromEntries(binding.packages.map((p) => [p.name, p]));
-  const manifestText = fs.readFileSync(
-    path.join(controlDir, 'package.json'),
-    'utf8',
+  const agentVersion = everyPackage ? null : agentVersionOf(binding.packages);
+  const manifestText = projectManifest(
+    fs.readFileSync(path.join(controlDir, 'package.json'), 'utf8'),
+    agentVersion,
   );
   const manifest = JSON.parse(manifestText);
   if (everyPackage)
@@ -281,6 +321,7 @@ export function deriveClosure({
   }
   const differences = closureDifferences(controlDir, dest, {
     exact: !everyPackage,
+    agentVersion,
   });
   return { dest, differences };
 }

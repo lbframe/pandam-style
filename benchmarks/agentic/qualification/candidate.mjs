@@ -228,3 +228,35 @@ export function bindCandidate({
   binding.digest = digestJson(binding);
   return { binding, agentDocsDir };
 }
+
+// A command in a document: what `npx` runs, or a name of the product at the
+// start of a code span or of a line of an example.
+const COMMAND =
+  /\bnpx(?:\s+--?[\w-]+)*\s+([\w@][\w@./-]*)|(?<=^|`)(pandamstyle-[a-z-]+)(?=[\s`])/gm;
+
+/** The commands that the agent documents of a product tell an agent to run. */
+export function documentedCommands(agentDocsDir) {
+  const names = new Set();
+  for (const file of fs.readdirSync(agentDocsDir, { recursive: true }))
+    if (file.endsWith('.md'))
+      for (const m of fs
+        .readFileSync(path.join(agentDocsDir, file), 'utf8')
+        .matchAll(COMMAND))
+        names.add(m[1] ?? m[2]);
+  return [...names].sort();
+}
+
+/**
+ * Documented commands that no closure (`{ dir }`) installs. npm links the
+ * commands of the packages at the top of `node_modules`, and only those.
+ */
+export function missingCommands({ agentDocsDir, closures }) {
+  const installed = new Set();
+  for (const { dir } of closures) {
+    const lock = readJson(path.join(path.resolve(dir), 'package-lock.json'));
+    for (const [at, entry] of Object.entries(lock.packages))
+      if (at.lastIndexOf('node_modules/') === 0)
+        for (const name of Object.keys(entry.bin ?? {})) installed.add(name);
+  }
+  return documentedCommands(agentDocsDir).filter((n) => !installed.has(n));
+}

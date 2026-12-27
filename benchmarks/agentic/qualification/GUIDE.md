@@ -125,10 +125,12 @@ t=$(mktemp -d) && cp "$d"/package*.json "$t" && (cd "$t" && npm ci --ignore-scri
 ```
 
 The candidate's closures come from the control's, so that only the product
-differs. The registry has to be reachable. `npm_config_before` is the time at
-which the control's closures were made: npm then resolves what the candidate
-brings as the registry was at that time. Without it, a newer version of such a
-package can ask for a newer version of a shared one, and `differences` names it:
+differs. The command adds `@pandamstyle/agent` to the `package.json` of each
+project, so `pandamstyle-agent` is installed there. The registry has to be
+reachable. `npm_config_before` is the time at which the control's closures were
+made: npm then resolves what the candidate brings as the registry was at that
+time. Without it, a newer version of such a package can ask for a newer version
+of a shared one, and `differences` names it:
 
 ```sh
 export npm_config_before=2026-10-19T19:39:00Z
@@ -155,7 +157,9 @@ qualify bind --setup "$W/setup.json"
 ```
 
 It checks every archive again and prints `products`, for the configuration
-below. The digests contain the place of the stores: do not move them afterwards.
+below. It refuses a candidate whose documents name a command that no package of
+its closures provides. The digests contain the place of the stores: do not move
+them afterwards.
 
 ## 6. Images
 

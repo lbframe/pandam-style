@@ -19,10 +19,14 @@ import {
   startLoadSampler,
 } from '../runner/src/identity.mjs';
 import { bindProductBuild } from '../runner/src/store.mjs';
-import { CORPUS_ROOT, REPO_ROOT } from '../runner/src/util.mjs';
+import { CORPUS_ROOT, REPO_ROOT, readJson } from '../runner/src/util.mjs';
 import { ARMS, POLICY, controlProblems } from '../baseline/gates.v2.mjs';
-import { bindCandidate } from './candidate.mjs';
-import { closureDifferences, sharedLockDigest } from './closure.mjs';
+import { bindCandidate, missingCommands } from './candidate.mjs';
+import {
+  agentVersionOf,
+  closureDifferences,
+  sharedLockDigest,
+} from './closure.mjs';
 import { armConfig, configErrors } from './pairs.mjs';
 
 export const SETUP_SCHEMA = 'pms-agentic-qualification-setup/v2';
@@ -89,6 +93,14 @@ export function installedFixtures(config, loaded) {
 /** What differs between the arms beside the product; empty when nothing. */
 export function armDifferences({ setup, fixtures }) {
   const { control, candidate } = setup.arms;
+  const agentVersion =
+    candidate.store == null
+      ? null
+      : agentVersionOf(
+          readJson(
+            path.join(path.resolve(candidate.store), 'candidate.v1.json'),
+          ).packages,
+        );
   const out = [];
   const compare = (name, a, b, options) => {
     if (a?.dir == null || b?.dir == null) {
@@ -105,9 +117,24 @@ export function armDifferences({ setup, fixtures }) {
       out.push(`${name}: ${d}`);
   };
   for (const f of fixtures)
-    compare(`closure ${f}`, control.closures?.[f], candidate.closures?.[f]);
+    compare(`closure ${f}`, control.closures?.[f], candidate.closures?.[f], {
+      agentVersion,
+    });
   compare('grading tree', control.trusted, candidate.trusted, { exact: false });
   return out;
+}
+
+/** Refuses a candidate whose documents name a command its projects lack. */
+export function requireDocumentedCommands({ setup, candidate }) {
+  const missing = missingCommands({
+    agentDocsDir: candidate.agentDocsDir,
+    closures: Object.values(setup.arms.candidate.closures ?? {}),
+  });
+  if (missing.length > 0)
+    throw refuse(
+      'the candidate documents name commands that no package of its projects provides:',
+      missing,
+    );
 }
 
 const armSetup = (arm) => ({
@@ -149,6 +176,7 @@ export async function providerArms({
   const differences = armDifferences({ setup, fixtures });
   if (differences.length > 0)
     throw refuse('the arms differ by more than the product:', differences);
+  requireDocumentedCommands({ setup, candidate: bound.candidate });
   const shared = {
     npmVersion: setup.npmVersion ?? null,
     npmSha256: setup.npmSha256 ?? null,
