@@ -318,6 +318,18 @@ function digestOf(value) {
   return sha256(stableJson(value));
 }
 
+function sameTokenDeclaration(previous, next) {
+  if (previous == null) return false;
+  const keys = Object.keys(next);
+  return (
+    keys.length === Object.keys(previous).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(previous, key) && Object.is(previous[key], next[key]),
+    )
+  );
+}
+
 function normalizeConfig(input) {
   return {
     definition: input.definition,
@@ -660,11 +672,24 @@ export function createProjectSession(config, isolatedInputs) {
     set(fileInputs, 'runtime-identity', systemId);
 
     const properties = designSystem.snapshot.properties;
+    // Both maps describe the last successful snapshot, even after a refused
+    // rebuild. Compare its immutable token inputs before hashing them again.
+    const previous = state.designSystem;
     for (const [tokenId, token] of Object.entries(registry.tokens)) {
-      set(semanticUnits, `token:${tokenId}`, {
-        token,
-        resolvedValue: registry.resolvedValues[tokenId],
-      });
+      const key = `token:${tokenId}`;
+      const prior = previous?.registry.tokens[tokenId];
+      const oldSemantic = dsv.semanticUnitFingerprints.get(key);
+      const resolvedValue = registry.resolvedValues[tokenId];
+      if (
+        oldSemantic !== undefined &&
+        sameTokenDeclaration(prior, token) &&
+        previous.registry.resolvedValues[tokenId] === resolvedValue
+      ) {
+        semanticUnits.set(key, oldSemantic);
+      } else {
+        count('semantic_token_value_hashes');
+        set(semanticUnits, key, { token, resolvedValue });
+      }
       // A source transform emits a variable reference and validates category,
       // visibility, and existence. The token's current CSS value is owned by
       // the design-system stylesheet and does not change that emitted source;
@@ -673,12 +698,26 @@ export function createProjectSession(config, isolatedInputs) {
       // that changes no verdict revalidates nothing). A refusal's
       // `candidates` (the other tokens' verdicts) need no key: a file with
       // diagnostics is compiled again at every revision.
-      set(fileInputs, `token:${tokenId}`, {
-        category: token.category,
-        visibility: token.visibility,
-        variable: designSystem.varsByToken[tokenId] ?? null,
-        verdicts: tokenUseVerdicts(registry, tokenId, properties),
-      });
+      const { category, visibility } = token;
+      const variable = designSystem.varsByToken[tokenId] ?? null;
+      const verdicts = tokenUseVerdicts(registry, tokenId, properties);
+      const oldInput = dsv.fileInputFingerprints.get(key);
+      if (
+        oldInput !== undefined &&
+        prior?.category === category &&
+        prior.visibility === visibility &&
+        (previous.varsByToken[tokenId] ?? null) === variable &&
+        tokenUseVerdicts(
+          previous.registry,
+          tokenId,
+          previous.snapshot.properties,
+        ) === verdicts
+      ) {
+        fileInputs.set(key, oldInput);
+      } else {
+        count('semantic_token_input_hashes');
+        set(fileInputs, key, { category, visibility, variable, verdicts });
+      }
     }
 
     const themeNames = Object.keys(designSystem.themes);

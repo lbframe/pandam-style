@@ -32,7 +32,7 @@
 const fs = require('fs');
 const path = require('path');
 const { tokenize } = require('@csstools/css-tokenizer');
-const { loadCompiler, openProject } = require('./session-helpers');
+const { loadCompiler, openProject, measure } = require('./session-helpers');
 
 const compiler = loadCompiler();
 const REPO = path.resolve(__dirname, '../../../..');
@@ -776,9 +776,18 @@ describe('S1 tokenizes every author text exactly once', () => {
     const a = compiler.numericFactsOf(first.registry, 'spacing.a');
     const b = compiler.numericFactsOf(first.registry, 'spacing.b');
     const second = build(withSpacing(before, 'b', '-6px'));
-    expect(compiler.numericFactsOf(second.registry, 'spacing.a')).toBe(a);
-    expect(compiler.numericFactsOf(second.registry, 'spacing.b')).not.toBe(b);
-    expect(compiler.numericFactsOf(second.registry, 'spacing.b')).toEqual([
+    const unchanged = measure(() =>
+      compiler.numericFactsOf(second.registry, 'spacing.a'),
+    );
+    const changed = measure(() =>
+      compiler.numericFactsOf(second.registry, 'spacing.b'),
+    );
+    expect(unchanged.value).toBe(a);
+    expect(unchanged.counters.numeric_fact_entry_freezes ?? 0).toBe(0);
+    expect(changed.counters.numeric_fact_entry_freezes).toBe(1);
+    expect(changed.value).not.toBe(b);
+    expect(changed.value.every(Object.isFrozen)).toBe(true);
+    expect(changed.value).toEqual([
       { theme: null, facts: [{ value: -6, unit: 'px' }] },
     ]);
     expect(compiler.numericFactsOf(first.registry, 'spacing.b')).toEqual([
