@@ -452,6 +452,12 @@ describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
 
   test('admitted under it, without a target finding', () => {
     const design = build({ profiles: [electron] });
+    expect(
+      design.snapshot.tooling.manifest.properties.byProperty.WebkitAppRegion,
+    ).toMatchObject({ values: ['drag', 'no-drag'], origin: 'approved' });
+    expect(
+      compiler.generateDesignSystemDeclarations(design.snapshot),
+    ).toContain('readonly "WebkitAppRegion": "drag" | "no-drag";');
     const { injected } = compile(
       { n: { WebkitAppRegion: 'drag' } },
       undefined,
