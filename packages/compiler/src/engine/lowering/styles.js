@@ -548,10 +548,13 @@ function checkStructuredResource(input, kind) {
       refuse(path, 'expected-token');
       return null;
     }
+    // A part of a structure is no declaration of `key`: what the project
+    // approves for the property `color` says nothing of a shadow's color.
     const lowered = checkValue({
       ...input,
       property: key,
       value,
+      catalogRow: propertyRow(effectivePropertiesOf(null), key),
       locate: () => locate?.(path),
     });
     if (lowered == null) return null;
@@ -863,11 +866,12 @@ function checkValue({
   blockKey = null,
   entryKey = null,
   valueKeys = valueKeysOf(namespace, blockKey, property, entryKey),
+  catalogRow = null,
 }) {
   // Provenance: the location of the declaration inside the page, when known.
   const where = locate?.() ?? source;
   const properties = effectivePropertiesOf(registry);
-  const row = propertyRow(properties, property);
+  const row = catalogRow ?? propertyRow(properties, property);
 
   if (row != null && row.form === 'rejected-composite') {
     diagnostics.push(

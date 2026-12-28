@@ -292,6 +292,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/text-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/text-layout-test.js',
         'packages/compiler/__tests__/pandamstyle/text-reset-test.js',
+        // CE-05.2 layered backgrounds, masks, shadows and effects.
+        'packages/compiler/__tests__/pandamstyle/effect-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/effect-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/effect-render-test.js',
         // CE-07.1 canonical conditions.
         'packages/compiler/__tests__/pandamstyle/conditions-test.js',
         // CE-07.2 selectors and relationships.
