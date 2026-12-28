@@ -49,6 +49,7 @@ export const PAGES = [
   {
     fixture: 'CE-CORPUS-APP-SHELL-01',
     page: 'app-shell',
+    profiles: ['desktop-renderer', 'web'],
     // V1: PMS_MISSING_RESOURCE does not name the item. C1: ORC-CSS wants every
     // declaration in the emitted stylesheet. Both are in the report.
     knownGaps: ['SHELL-V1', 'SHELL-C1'],
@@ -79,6 +80,52 @@ export const PAGES = [
     },
 `,
           to: '',
+        },
+      ],
+    },
+  },
+  {
+    fixture: 'CE-CORPUS-FORMS-01',
+    page: 'forms',
+    profiles: ['web'],
+    knownGaps: ['FORMS-V1', 'FORMS-C1', 'FORMS-C2'],
+    states: {
+      rest: [null],
+      'pointer-hover': ['input-name', 'input-email', 'submit', 'disabled'],
+      'pointer-active': ['submit', 'busy', 'disabled'],
+      touch: ['input-name'],
+      'keyboard-focus': [
+        'input-name',
+        'input-email',
+        'input-code',
+        'input-notes',
+        'input-file',
+        'input-check',
+        'submit',
+        'busy',
+      ],
+      error: [null],
+      loading: [null],
+      disabled: [null],
+      'high-contrast': [null],
+      'increased-contrast': [null],
+      'reduced-motion': [null],
+    },
+    sourceMutations: {
+      'FORMS-S9': [
+        {
+          file: 'src/Forms.jsx',
+          from: "    $use: ['$resource', 'focusRing'],\n",
+          to: '',
+        },
+      ],
+      'FORMS-A5': [
+        {
+          file: 'src/Forms.jsx',
+          from: `    color: token('colors.danger'),
+    overflowWrap`,
+          to: `    color: token('colors.paper'),
+    overflowWrap`,
         },
       ],
     },

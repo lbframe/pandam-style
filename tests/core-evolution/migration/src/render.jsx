@@ -7,8 +7,9 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AppShell } from './AppShell.jsx';
+import { Forms } from './Forms.jsx';
 
 const page = (Page) => () =>
   `<!doctype html>\n${renderToStaticMarkup(<Page />)}\n`;
 
-export const pages = { 'app-shell': page(AppShell) };
+export const pages = { 'app-shell': page(AppShell), forms: page(Forms) };

@@ -85,7 +85,7 @@ function loadPlaywright(directory) {
  * ORC-VOCAB: the whole build has no diagnostic, and a build without any one
  * item of the accepted vocabulary is refused with a message that names it.
  */
-async function vocabulary(app, work, fixture, whole) {
+async function vocabulary(app, work, fixture, whole, edits) {
   const { tokens, conditions, resources } = fixture.acceptedVocabulary;
   const items = [
     ...tokens.map((t) => ['tokens', t.category, t.name]),
@@ -96,7 +96,11 @@ async function vocabulary(app, work, fixture, whole) {
   ];
   const withdrawn = await pool(items, WIDTH, async (keys) => {
     const item = keys.join('.');
-    const root = variant(app, path.join(work, 'withdrawn', fixture.id, item));
+    const root = variant(
+      app,
+      path.join(work, 'withdrawn', fixture.id, item),
+      edits,
+    );
     withdraw(root, keys);
     const { code, messages } = await build(root);
     fs.rmSync(root, { recursive: true });
@@ -241,6 +245,7 @@ async function compareState(browser, fixture, files, cell) {
 async function checkPage(context) {
   const { browser, fixture, spec, app, variants, vocabularies, profile } =
     context;
+  const { quiet, loaded } = context;
   const files = served(app, spec.page);
   const words = vocabularies.get(fixture.id);
   const reference = referenceOf(fixture);
@@ -268,7 +273,7 @@ async function checkPage(context) {
   const byId = new Map(fixture.assertions.map((a) => [a.id, a]));
   const evaluate = async (a) => {
     if (a.oracle === 'ORC-VOCAB') {
-      if (profile === 'web') return null;
+      if (profile !== spec.profiles[0]) return null;
       if (a.expect?.accepted)
         return [
           {
@@ -326,7 +331,7 @@ async function checkPage(context) {
         served(app, spec.page, `\n${a.mutation.css}\n`),
         target,
       );
-    if (profile === 'web') return null;
+    if (profile !== spec.profiles[0]) return null;
     const mutated = variants.get(a.id);
     if (mutated.result.code !== 0)
       throw new Error(`${a.id}: ${mutated.result.output}`);
@@ -337,22 +342,41 @@ async function checkPage(context) {
       target,
     );
   };
-  const rows = (
-    await pool(fixture.assertions, WIDTH, async (a) => {
-      const scoped = a.profiles?.length === 1 ? a.profiles[0] : null;
-      if (scoped === 'desktop-renderer' && profile === 'web') return null;
-      const results = await evaluate(a);
-      return results == null
-        ? null
-        : {
-            id: a.id,
-            oracle: a.oracle,
-            case: a.case,
-            status: rowStatus(a.case, results),
-            results,
-          };
-    })
-  ).filter(Boolean);
+  // Before and after: a positive assertion is judged on the reference too.
+  const before = async (a) =>
+    a.case === 'negative' || ['ORC-VOCAB', 'ORC-CSS'].includes(a.oracle)
+      ? null
+      : rowStatus(
+          a.case,
+          await judgeAssertion(browser, fixture, referenceOf(fixture), a),
+        );
+  const judgeRow = async (a) => {
+    const scoped = a.profiles?.length === 1 ? a.profiles[0] : null;
+    if (scoped === 'desktop-renderer' && profile === 'web') return null;
+    const results = await evaluate(a);
+    if (results == null) return null;
+    const reference = await before(a);
+    return {
+      id: a.id,
+      oracle: a.oracle,
+      case: a.case,
+      ...(reference == null ? {} : { reference }),
+      status: rowStatus(a.case, results),
+      results,
+    };
+  };
+  const rowsOf = async (width, wanted) =>
+    pool(fixture.assertions.filter(wanted), width, judgeRow);
+  const isKeyboard = (a) =>
+    (a.expect ?? byId.get(a.mustFail)?.expect)?.focusOrder != null;
+  // The judge compares two layouts of the page around a rotating spinner: on a
+  // loaded machine the second one is late. These rows run alone.
+  const keyboard = await quiet(() => rowsOf(1, isKeyboard));
+  await loaded;
+  const judged = [...keyboard, ...(await rowsOf(WIDTH, (a) => !isKeyboard(a)))];
+  const rows = fixture.assertions
+    .map((a) => judged.find((row) => row?.id === a.id))
+    .filter(Boolean);
 
   const states = Object.entries(spec.states).flatMap(([state, targets]) =>
     targets.map((target) => ({ state, target })),
@@ -384,6 +408,9 @@ function summary({ page, profile, assertions, states, cascades }) {
       fail: count(assertions, 'fail'),
       notEvaluated: count(assertions, 'not-evaluated'),
       failing: assertions.filter((r) => r.status !== 'pass').map((r) => r.id),
+      referenceNotPassing: assertions
+        .filter((r) => r.reference != null && r.reference !== 'pass')
+        .map((r) => r.id),
     },
     states: states.length,
     differentPixels: states.reduce((n, s) => n + (s.pixels ?? NaN), 0),
@@ -416,7 +443,12 @@ async function main() {
   const plans = [
     ['web', [...WEB_EDITS, WEB_TARGET]],
     ['web-with-region', [WEB_TARGET]],
-    ...PAGES.flatMap((p) => Object.entries(p.sourceMutations)),
+    ...PAGES.flatMap((p) =>
+      Object.entries(p.sourceMutations).map(([id, edits]) => [
+        id,
+        p.profiles[0] === 'web' ? [...WEB_EDITS, WEB_TARGET, ...edits] : edits,
+      ]),
+    ),
   ];
   const variants = new Map(
     await pool(plans, WIDTH, async ([name, edits]) => {
@@ -427,7 +459,17 @@ async function main() {
   const vocabularies = new Map();
   for (const spec of PAGES) {
     const fixture = corpus.fixtures.find((f) => f.id === spec.fixture);
-    vocabularies.set(fixture.id, await vocabulary(app, work, fixture, first));
+    const web = spec.profiles[0] === 'web';
+    vocabularies.set(
+      fixture.id,
+      await vocabulary(
+        app,
+        work,
+        fixture,
+        web ? variants.get('web').result : first,
+        web ? [...WEB_EDITS, WEB_TARGET] : [],
+      ),
+    );
   }
   if (variants.get('web').result.code !== 0)
     throw new Error(variants.get('web').result.output);
@@ -441,12 +483,27 @@ async function main() {
     version: browser.version(),
     playwright: version,
   };
-  const specs = PAGES.flatMap((spec) => [spec, spec]);
+  const specs = PAGES.flatMap((spec) =>
+    spec.profiles.map((profile) => ({ ...spec, profile })),
+  );
   let pages;
+  // The keyboard rows of the pages run one after the other, then the rest.
+  let line = Promise.resolve();
+  let waiting = specs.length;
+  let release;
+  const loaded = new Promise((resolve) => (release = resolve));
+  const quiet = (task) => {
+    const mine = line.then(task);
+    line = mine.catch(() => {});
+    return mine.finally(() => {
+      waiting -= 1;
+      if (waiting === 0) release();
+    });
+  };
   try {
     pages = await Promise.all(
-      specs.map((spec, i) => {
-        const profile = i % 2 === 0 ? 'desktop-renderer' : 'web';
+      specs.map((spec) => {
+        const { profile } = spec;
         return checkPage({
           browser,
           spec,
@@ -455,6 +512,8 @@ async function main() {
           variants,
           vocabularies,
           profile,
+          quiet,
+          loaded,
         });
       }),
     );

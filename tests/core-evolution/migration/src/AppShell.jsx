@@ -67,12 +67,7 @@ const styles = create({
       currentPage: token('colors.navCurrent'),
     },
     fontWeight: { currentPage: token('fontWeights.strong') },
-    _focusVisible: {
-      outlineWidth: token('borderWidths.focus'),
-      outlineStyle: 'solid',
-      outlineColor: token('colors.accent'),
-      outlineOffset: '2px',
-    },
+    $use: ['$resource', 'focusRing'],
     _forcedColors: {
       _currentPage: {
         outlineWidth: token('borderWidths.hairline'),

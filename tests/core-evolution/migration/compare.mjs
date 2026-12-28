@@ -42,7 +42,16 @@ function snapshotInPage() {
       if (rule instanceof CSSKeyframesRule)
         frames.set(
           rule.name,
-          [...rule.cssRules].map((r) => `${r.keyText}{${r.style.cssText}}`),
+          [...rule.cssRules].map(
+            (r) =>
+              `${r.keyText}{${r.style.cssText.replace(
+                /var\((--[\w-]+)\)/g,
+                (_, name) =>
+                  getComputedStyle(document.documentElement).getPropertyValue(
+                    name,
+                  ),
+              )}}`,
+          ),
         );
   const read = (e, pseudo) => {
     const style = getComputedStyle(e, pseudo);
