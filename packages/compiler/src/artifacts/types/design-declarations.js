@@ -6,7 +6,7 @@
  */
 
 import { count } from '../../observability/metrics';
-import { branchesOf } from '../../design-system/tokens/conditional';
+import { branchesOf } from '../../design-system/tokens/branches';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { literalTypeValues } from '../../design-system/policy/domains';
 import { tupleComponentIndex } from '../../design-system/policy/composite-forms';

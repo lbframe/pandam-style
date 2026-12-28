@@ -27,6 +27,7 @@ import {
   meetConditions,
 } from '../policy/conditions';
 import { isBaseCondition, MAX_CONDITIONS } from '../policy/condition-names';
+import { atRulesOf, branchesOf } from './branches';
 import { isScalar, referenceOf } from './leaf';
 import { atRuleChain } from './vars-utils';
 
@@ -122,8 +123,6 @@ function orderArms(arms, widths) {
   );
 }
 
-const atRulesOf = (tree) => tree.children.map(({ css }) => css).sort();
-
 /**
  * The resolved value of ordered arms. `resolve(ref, arm)` gives the resolved
  * value of a token. An arm keeps its place, whatever its target holds. `intern`
@@ -163,13 +162,6 @@ export function referringArms(declaration) {
   );
 }
 
-/** The branches of a resolved value; a string is one unconditional branch. */
-export function branchesOf(value) {
-  return typeof value === 'object' && value !== null
-    ? value.branches
-    : [{ tree: EMPTY_CONDITION, value }];
-}
-
 /** The input of the variable engine: a string, or at-rule chains in order. */
 export function variableValueOf(value) {
   if (typeof value !== 'object') return value;
@@ -179,9 +171,4 @@ export function variableValueOf(value) {
       branch.value,
     ]),
   );
-}
-
-/** The at-rules of a branch as one text, for a diagnostic. */
-export function branchLabel(tree) {
-  return atRulesOf(tree).join(' and ');
 }
