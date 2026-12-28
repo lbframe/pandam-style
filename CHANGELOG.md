@@ -23,6 +23,14 @@
   outputs do not change. When a dependency of the compiler is not installed, the
   import still fails and names it, with the code `MODULE_NOT_FOUND` instead of
   `ERR_MODULE_NOT_FOUND`.
+- Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
+  the grid templates and the automatic tracks, with fixed, flexible and intrinsic
+  sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.
+  `propertyDomains` can approve `gridAutoFlow`, the four grid lines, `gridRow`,
+  `gridColumn` and `gridArea`; a name must be defined by a resource. No default
+  domain changes, and the `grid` pattern keeps its output. Also, a shadow or a
+  gradient written inline in a `declarations` resource now compiles where a style
+  selects that resource. It was refused there, although the definition was accepted.
 - Layout (#51): `propertyDomains` can approve `visibility`, `contentVisibility`,
   `contain`, `isolation`, `flexWrap`, `order`, `alignContent`, `justifyItems`,
   `justifySelf` and the `place*` shorthands, percentages and lengths on every

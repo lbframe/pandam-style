@@ -474,9 +474,10 @@ describe('an override disables every branch it does not restate', () => {
   test('the matrix covers every admitted row', () => {
     // 135 default rows and the opt-in rows that list values: 11 layout rows from
     // CE-04.1 and 50 from CE-04.3 (`order`, `orphans` and `widows` take
-    // approved integers only) and the 11 text rows.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(207);
-    expect(cases.length).toBeGreaterThan(207);
+    // approved integers only), `gridAutoFlow` (the placement rows take approved
+    // lines only) and the 11 text rows.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(208);
+    expect(cases.length).toBeGreaterThan(208);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

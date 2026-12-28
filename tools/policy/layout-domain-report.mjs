@@ -9,14 +9,15 @@
 // compiler accepts and what CSS gives it.
 //
 //   node tools/policy/layout-domain-report.mjs [--set scroll] [--summary]
-//     [--bundle <file>]
+//     [--group <name>] [--bundle <file>]
 //
 // `--set scroll` reports the properties of CE-04.3 (#56) instead.
 //
 // Run after `yarn build`. `--bundle` reads another build's test bundle, such as
 // the one of the base branch. The CSS syntax is the one of the pinned
 // `@webref/css`. It reports, it does not judge: a CSS keyword that is missing
-// here can be left out on purpose (design note ce-04.1).
+// here can be left out on purpose (design note ce-04.1). `--group grid` is the
+// table of CE-04.2 (#52).
 
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -111,7 +112,33 @@ export const GROUPS = [
       'placeSelf',
     ],
   ],
+  [
+    'grid',
+    [
+      'grid',
+      'gridTemplate',
+      'gridTemplateColumns',
+      'gridTemplateRows',
+      'gridTemplateAreas',
+      'gridAutoColumns',
+      'gridAutoRows',
+      'gridAutoFlow',
+      'gap',
+      'rowGap',
+      'columnGap',
+      'gridArea',
+      'gridRow',
+      'gridRowStart',
+      'gridRowEnd',
+      'gridColumn',
+      'gridColumnStart',
+      'gridColumnEnd',
+    ],
+  ],
 ];
+const only = args.includes('--group')
+  ? args[args.indexOf('--group') + 1]
+  : null;
 
 const syntax = new Map();
 const types = new Map();
@@ -184,25 +211,34 @@ function rowOf(group, key) {
     (c) => `${c.type}[${c.min ?? '-∞'},${c.max ?? '∞'}]`,
   );
   const domain = effective[key]?.domain ?? null;
+  // A build before CE-04.2 does not export its resource kinds.
+  const kind = Object.entries(compiler.resourceKinds ?? {}).find(
+    ([, { properties }]) => properties.includes(key),
+  )?.[0];
   const today =
-    domain != null
-      ? 'yes'
-      : standard != null
-        ? 'when approved'
-        : descriptor?.composite != null
-          ? 'composite form only'
-          : 'no';
+    kind != null && domain == null
+      ? `resource ${kind}`
+      : domain != null
+        ? 'yes'
+        : standard != null
+          ? 'when approved'
+          : descriptor?.composite != null
+            ? 'composite form only'
+            : 'no';
   return {
     group,
     key,
     today,
     default: domain == null ? '' : domainText(domain),
-    approvable:
-      standard == null
-        ? ''
-        : [...values, ...standard.tokens.map((t) => `token:${t}`), ...numeric]
-            .join(' ')
-            .trim(),
+    approvable: [
+      ...values,
+      ...(standard?.tokens ?? []).map((t) => `token:${t}`),
+      ...numeric,
+      ...(grammar?.lines == null ? [] : [descriptor.grammar]),
+      ...(kind == null ? [] : [`resource:${kind}`]),
+    ]
+      .join(' ')
+      .trim(),
     css: syntax.get(css) ?? '',
     missing:
       full == null
@@ -275,10 +311,11 @@ const SCROLL_GROUPS = [
     ],
   ],
 ];
-const groups =
-  args[args.indexOf('--set') + 1] === 'scroll' && args.includes('--set')
+const groups = (
+  args.includes('--set') && args[args.indexOf('--set') + 1] === 'scroll'
     ? SCROLL_GROUPS
-    : GROUPS;
+    : GROUPS
+).filter(([group]) => only == null || group === only);
 
 const rows = groups.flatMap(([group, keys]) =>
   keys.map((key) => rowOf(group, key)),

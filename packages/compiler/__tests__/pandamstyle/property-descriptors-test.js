@@ -278,7 +278,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 5,
+      catalogVersion: 6,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 75,
+      optIn: 83,
     });
   });
 
@@ -586,7 +586,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.3 and CE-06.1 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.2, CE-04.3 and CE-06.1 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -595,10 +595,10 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
-    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 52 from
-    // CE-04.3 and 11 opt-in text rows from CE-06.1.
+    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 8 opt-in
+    // grid rows from CE-04.2, 52 from CE-04.3 and 11 opt-in text rows from CE-06.1.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      124,
+      132,
     );
   });
 
@@ -954,7 +954,7 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(234);
+        expect(effective).toHaveLength(242);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

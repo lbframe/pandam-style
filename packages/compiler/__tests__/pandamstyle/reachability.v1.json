@@ -20,6 +20,7 @@
       "src/design-system/policy/descriptors.js",
       "src/design-system/policy/domains.js",
       "src/design-system/policy/grammar.js",
+      "src/design-system/policy/grid-domains.js",
       "src/design-system/policy/layout-domains.js",
       "src/design-system/policy/literals.js",
       "src/design-system/policy/markers.js",
