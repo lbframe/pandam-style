@@ -40,6 +40,9 @@ The tools in this directory support PandamStyle development and qualification.
 
 - `tools/policy/delivery-lane.mjs` says whether a change needs an independent
   review, from `.github/guarded-paths.json`.
+- `tools/policy/selector-inventory.mjs` prints the CE-07.2 selector table of a
+  built checkout, and `selector-differential.mjs --base <built base>` compares
+  the rules of styles without markers with that base.
 - `tools/policy/` also contains the CE-02.1 and CE-02.2 property-descriptor tools:
   `build-recognized.mjs` regenerates the recognized property names
   (`packages/compiler/src/design-system/policy/recognized.v1.json`) from the

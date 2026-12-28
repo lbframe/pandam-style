@@ -121,6 +121,9 @@ For example, `:hover::before, :focus::before` anchors each branch separately.
 An intersection can expand to at most 64 branches. Use separate rules if a
 branch would require different pseudo-elements.
 
+`markers` and `{ marker, relation, selector }` conditions relate elements; see
+[relationships](compiler-api.md#markers-and-relationships).
+
 ## Themes
 
 A theme overrides declared tokens with values or references of the same category.

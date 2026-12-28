@@ -345,6 +345,23 @@ The compiler checks this even when the generated types accept the form.
 Regenerate the design artifacts as a set. Use the existing longhand domain
 when a diagnostic points at a component.
 
+## Selectors and relationships (CE-07.2)
+
+- `:focus-visible` and `:focus-within` rules now sort at their listed priority,
+  160 and 140, where they took the default 40. Classes and CSS are unchanged.
+  For one property, a focus ring now wins over `_hover`.
+- A selector list whose arms need different recent selectors, such as
+  `::before, ::selection`, is emitted as one rule for each need. Classes,
+  priorities and declarations are unchanged.
+- The registry refuses selectors a browser drops or never matches:
+  `:has(:has(a))`, `:not(> a)`, `:has([data-a]div)`, `[data-a="x" s]` and a
+  list in `@supports selector()`. Remove the arm; it styled nothing in Chromium.
+- A condition with `marker` or `relation` is a relationship. Earlier releases
+  ignored both fields and applied its `selector` to the styled element.
+  Declare the name in `markers` and apply `markers.<name>` to the other element.
+- Replace a group or peer rule of a stylesheet, such as `.card:hover .title`,
+  with `{ marker: 'card', relation: 'ancestor', selector: ':hover' }`.
+
 ## Rollback expectations
 
 Before each batch, preserve the user's existing changes. Use the repository's
