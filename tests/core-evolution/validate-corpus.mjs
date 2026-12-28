@@ -50,6 +50,11 @@ import {
   walkClosedSurface,
 } from './closed-surface.mjs';
 import { makeDigester } from '../../tools/coverage/digest.mjs';
+import {
+  EFFECTIVE,
+  loadEffectiveInputs,
+  recordProblems,
+} from '../../tools/coverage/effective.mjs';
 import { privateFile } from '../../tools/coverage/private-paths.mjs';
 import {
   AUTHORED_IDENTIFIERS,
@@ -104,6 +109,7 @@ const FILES = {
     'tests/core-evolution/corpus/scope-findings.v1.json',
     'core-evolution-scope-findings.v1',
   ],
+  effective: [EFFECTIVE, 'core-evolution-effective-coverage.v1'],
 };
 const REFERENCE_CHECK = 'tests/core-evolution/corpus/reference-check.v1.json';
 const PINNED_ENGINE = {
@@ -122,6 +128,7 @@ export const CLOSED_DOCUMENTS = [
   'findings',
   'approved',
   'review',
+  'effective',
 ];
 const BROWSER_ORACLES = new Set([
   'ORC-LAYOUT',
@@ -763,6 +770,14 @@ export function validateDocs(docs, env) {
     'calibration: both reported baselines need a declaration set',
   );
 
+  // Effective coverage (CE-15.0): one result per declaration, and an owner for
+  // each `none`. Its freshness needs the built compiler and has its own test.
+  for (const problem of recordProblems(
+    docs.effective,
+    loadEffectiveInputs(baseline),
+  ))
+    check(false, `effective coverage: ${problem}`);
+
   // Publication rules: every published field of the consumer sets, the
   // calibration record and the corpus accounting.
   const approved = loadApproved(docs.approved);
@@ -1384,6 +1399,27 @@ function regexParity(docs) {
 // Self-test mutations: each must fail for its stated reason.
 
 const MUTATIONS = [
+  [
+    'a declaration without an expression loses its owner',
+    /effective coverage: .* has no owner/,
+    (d) => {
+      delete d.effective.cases.find((c) => c.result === 'none').owner;
+    },
+  ],
+  [
+    'a declaration loses its effective result',
+    /effective coverage: .* has 0 results for/,
+    (d) => {
+      d.effective.cases.pop();
+    },
+  ],
+  [
+    'an effective result holds free text',
+    /schema: .*effective\.v1\.json\.cases\[0\]\.value/,
+    (d) => {
+      d.effective.cases[0].value = 'src/components/Private.tsx';
+    },
+  ],
   [
     'an input digest drifts',
     /input digest differs/,

@@ -12,6 +12,7 @@ spec:
       - docs/CONSTRAINTS.md
       - docs/architecture/core-evolution-plan.md
       - docs/architecture/core-evolution-coverage.md
+      - docs/architecture/core-evolution-effective-coverage.md
       - docs/research/core-evolution-upstreams.md
       - docs/research/core-evolution-registry.md
       - tests/core-evolution/README.md
