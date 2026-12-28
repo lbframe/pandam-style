@@ -19,7 +19,12 @@ import {
   projectTheme,
 } from '../index';
 
-import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
+import {
+  diagnostic,
+  PmsError,
+  Codes,
+  compositeModeMessage,
+} from '../../protocol/diagnostics';
 import { tokenPathOf } from '../../design-system/tokens/ref';
 import { compositeAliasOf } from '../../design-system/policy/descriptors';
 import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
@@ -408,6 +413,25 @@ function checkDeclaration(input) {
   if (!Array.isArray(value) && !preset) return checkValue(input);
   if (preset && row.domain != null && row.origin !== 'default') {
     return checkValue(input);
+  }
+
+  const message = compositeModeMessage(input.styleResolution);
+  if (message != null) {
+    const facts = { property, styleResolution: input.styleResolution };
+    diagnostics.push(
+      diagnose(
+        Codes.UNSUPPORTED_PROPERTY_FORM,
+        'supported-properties.composite-mode',
+        () => ({
+          message,
+          source: locate?.([]) ?? source,
+          context: { ...facts, conditionPath },
+        }),
+        undefined,
+        facts,
+      ),
+    );
+    return null;
   }
 
   const start = diagnostics.length;
@@ -853,6 +877,7 @@ export function compileStyles({
         const conditionStyles = outNs[condDef];
         for (const prop of Object.keys(value)) {
           const lowered = checkDeclaration({
+            styleResolution: options.styleResolution,
             property: prop,
             value: value[prop],
             role,
@@ -915,6 +940,7 @@ export function compileStyles({
         }
         for (const prop of Object.keys(value)) {
           const lowered = checkDeclaration({
+            styleResolution: options.styleResolution,
             property: prop,
             value: value[prop],
             role,
@@ -964,6 +990,7 @@ export function compileStyles({
             ? null
             : registry.conditions[condName].definition;
         const lowered = checkDeclaration({
+          styleResolution: options.styleResolution,
           property: key,
           value: inner,
           role,

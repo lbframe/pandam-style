@@ -5,7 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Codes, diagnostic } from '../../protocol/diagnostics';
+import {
+  Codes,
+  diagnostic,
+  compositeModeMessage,
+} from '../../protocol/diagnostics';
 import { addressKey, canonicalAddress } from '../semantics/schema';
 
 const CYCLE_LIMIT = 16;
@@ -66,6 +70,7 @@ export function definitionDiagnostic({
   reason,
   offset,
   property,
+  styleResolution,
   shorthand,
   componentPath,
   replacement,
@@ -93,6 +98,7 @@ export function definitionDiagnostic({
         ...(reason === undefined ? {} : { reason }),
         ...(offset === undefined ? {} : { offset }),
         ...(property === undefined ? {} : { property }),
+        ...(styleResolution === undefined ? {} : { styleResolution }),
         ...(shorthand === undefined ? {} : { shorthand }),
         ...(componentPath === undefined ? {} : { componentPath }),
         ...(replacement === undefined ? {} : { replacement }),
@@ -159,7 +165,9 @@ export function recipeStyleDiagnostic(code, policyRule, site, facts) {
     code === Codes.UNKNOWN_CONDITION && policyRule.startsWith('value-safety.');
   const message = unsafeCondition
     ? 'A recipe condition cannot be serialized as safe CSS.'
-    : RECIPE_STYLE_MESSAGES[code]?.[policyRule];
+    : policyRule === 'supported-properties.composite-mode'
+      ? compositeModeMessage(facts.styleResolution)
+      : RECIPE_STYLE_MESSAGES[code]?.[policyRule];
   if (message === undefined)
     throw new Error('Unregistered recipe style diagnostic.');
   return definitionDiagnostic({
