@@ -39,6 +39,7 @@ import { compositePropertyNames } from '../../packages/compiler/src/design-syste
 import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
 import { gridPropertyNames } from '../../packages/compiler/src/design-system/policy/grid-domains.js';
+import { interactionPropertyNames } from '../../packages/compiler/src/design-system/policy/interaction-domains.js';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -151,6 +152,8 @@ export function includedProperties(bcdProperties = null) {
   for (const name of textPropertyNames()) add(name);
   // CE-05.1: the opt-in border, outline and table rows.
   for (const name of surfacePropertyNames()) add(name);
+  // CE-05.3: the opt-in interaction and control rows.
+  for (const name of interactionPropertyNames()) add(name);
   return [...names].sort();
 }
 

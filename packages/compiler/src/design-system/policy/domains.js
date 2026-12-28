@@ -418,7 +418,7 @@ function approvableValue(descriptor, value) {
   if (grammar.opaque.includes('<custom-ident>') && isCustomIdent(value)) {
     return { stored: value };
   }
-  if (grammar.opaque.length > 0) {
+  if (grammar.opaque.length > 0 && !standard.closed) {
     return {
       rule: 'grammar-unsupported',
       message: `${shown} cannot be approved for ${property}: the compiler admits only its reviewed values and grammar keywords and numbers (${descriptor.grammar}).`,
@@ -498,7 +498,7 @@ export function normalizePropertyDomains(input, tokens = {}) {
       );
       continue;
     }
-    if (descriptor.status !== 'standard') {
+    if (descriptor.status !== 'standard' && descriptor.default == null) {
       fail(
         'platform-extension',
         `"${property}" is a platform extension; platform extensions are not admitted.`,
@@ -927,7 +927,8 @@ export function propertyManifestOf(properties) {
   if (manifest == null) {
     const byProperty = {};
     for (const row of Object.values(properties.descriptors)) {
-      if (row.status !== 'standard') continue;
+      // An approved platform row is vocabulary as any other (CE-05.3).
+      if (row.status !== 'standard' && row.domain == null) continue;
       // An opt-in row that the system does not approve is no vocabulary.
       if (
         row.domain == null &&

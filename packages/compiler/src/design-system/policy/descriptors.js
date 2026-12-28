@@ -73,6 +73,7 @@ import {
 import { LAYOUT_ROWS } from './layout-domains';
 import { GRID_ROWS } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
+import { INTERACTION_ROWS } from './interaction-domains';
 
 export const CATALOG_VERSION = 6;
 
@@ -1064,8 +1065,45 @@ const ROWS = [
     },
   ]),
 
-  // Platform extensions: recognition-only (CE-01.1 D-BP-03 platform ids).
-  PLATFORM('WebkitAppRegion', 'drag | no-drag', 'interaction', 'electron'),
+  // CE-05.3: opt-in interaction and control rows (interaction-domains.js).
+  ...INTERACTION_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: [
+          ...(entry.values ?? [
+            ...catalogGrammar(entry.grammar).keywords,
+            ...(entry.opaqueValues ?? NONE),
+          ]),
+          ...(entry.colors ? COLOR_VALUES : NONE),
+        ],
+        tokens: entry.colors ? ['colors'] : NONE,
+      },
+      opaqueValues: [
+        ...(entry.opaqueValues ?? NONE),
+        ...(entry.colors ? COLOR_VALUES : NONE),
+      ],
+      ...(entry.closed ? { closed: true } : {}),
+    },
+  ]),
+
+  // Platform extensions (CE-01.1 D-BP-03 platform ids). `WebkitAppRegion` is
+  // opt-in, for the qualified Electron profile only (CE-05.3); the others are
+  // recognition-only.
+  [
+    'WebkitAppRegion',
+    'drag | no-drag',
+    'interaction',
+    {
+      status: 'platform',
+      platform: 'electron',
+      def: {},
+      std: { values: ['drag', 'no-drag'] },
+    },
+  ],
   PLATFORM(
     'WebkitUserDrag',
     'auto | element | none',
@@ -1301,7 +1339,10 @@ function row([key, grammar, family, spec]) {
   const css = kebab(key);
   const status = spec.status ?? 'standard';
   const form = spec.form ?? 'longhand';
-  const admitted = status === 'standard' && form !== 'rejected-composite';
+  // A platform row has a domain only where its entry declares one (CE-05.3).
+  const admitted =
+    form !== 'rejected-composite' &&
+    (status === 'standard' || spec.def != null);
   const compiled = admitted ? catalogGrammar(grammar) : null;
   const typedCategory = scalarTokenCategory(key);
   const scalarPolicy =
@@ -1321,6 +1362,7 @@ function row([key, grammar, family, spec]) {
           tokens: union(def.tokens, spec.std?.tokens ?? NONE),
         }),
         numeric: compiled.numeric,
+        ...(spec.closed ? { closed: true } : {}),
       }
     : null;
   const composite =

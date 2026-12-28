@@ -30,6 +30,11 @@
   no existing order changes. Between two border records that set the same
   longhand, such as `border` and `borderInline`, `border` still wins (#488): do
   not combine them on one element.
+- Interaction and form controls (#61): `propertyDomains` can approve `cursor`,
+  `touchAction`, `resize`, `appearance`, `accentColor`, `colorScheme` and
+  `fieldSizing`, and more values of `userSelect`, `pointerEvents` and
+  `caretColor`. `WebkitAppRegion` can be approved when the only declared target
+  profile is `pandamstyle:electron@1`. No default domain changes.
 - Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
   the grid templates and the automatic tracks, with fixed, flexible and intrinsic
   sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.
