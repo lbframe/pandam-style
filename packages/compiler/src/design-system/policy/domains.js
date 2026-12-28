@@ -814,7 +814,8 @@ export function propertyManifestOf(properties) {
   if (manifest == null) {
     const byProperty = {};
     for (const row of Object.values(properties.descriptors)) {
-      if (row.status !== 'standard') continue;
+      // An approved platform row is vocabulary as any other (CE-05.3).
+      if (row.status !== 'standard' && row.domain == null) continue;
       // An opt-in row that the system does not approve is no vocabulary.
       if (
         row.domain == null &&
