@@ -658,6 +658,14 @@ describe('generated vocabulary', () => {
         source,
         [
           "import { create } from './design';",
+          "import type { ResourceDefinition } from '@pandamstyle/compiler';",
+          "import { token } from '@pandamstyle/compiler/config';",
+          // What an author writes in the definition has a type too.
+          "export const written: ResourceDefinition[] = [{ kind: 'tracks', value: ['232px', { min: 0, max: '1fr' }] }, { kind: 'tracks', value: [{ names: ['a'] }, { repeat: 'auto-fill', tracks: [{ min: token('sizes.card'), max: '1fr' }] }, { fitContent: '20%' }] }, { kind: 'tracks', value: [{ subgrid: [['a'], []] }] }, { kind: 'tracks', value: ['none'] }, { kind: 'autoTracks', value: ['auto'] }, { kind: 'areas', value: [['nav', '.'], ['nav', 'main']] }];",
+          '// @ts-expect-error a free string is no track list',
+          "export const free: ResourceDefinition = { kind: 'tracks', value: '232px 1fr' };",
+          '// @ts-expect-error CSS takes no repeat in an automatic track',
+          "export const nested: ResourceDefinition = { kind: 'autoTracks', value: [{ repeat: 2, tracks: ['1px'] }] };",
           "create({ n: { gridTemplateColumns: ['$resource', 'shell'], gridTemplateRows: ['$resource', 'cards'], gridTemplateAreas: ['$resource', 'page'], gridAutoRows: ['$resource', 'rows'] } });",
           "create({ n: { gridTemplateColumns: { base: ['$resource', 'none'], wide: ['$resource', 'shell'] } } });",
           "create({ n: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gridColumn: '1 / -1', gridRowStart: 2, gridAutoFlow: 'dense' } });",
