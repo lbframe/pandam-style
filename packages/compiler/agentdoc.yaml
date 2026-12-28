@@ -370,7 +370,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 34491babdcf1db5215ab4cc5477d8fb01d36db8bdfbfc2ce1f647292f8b8087d
+        sha256: 3c8fc0c664e416cccc628c353e32e2284b10a9b414fddb4fedd43475255c0944
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
@@ -420,13 +420,6 @@ spec:
         path: docs/reference/compiler-api.md
         section: generated-artifacts
         sha256: 1de2a61e62b697625a5ebd1cb9f426d94f4abbf339f65db1c72d1c0961096c51
-    - id: design-system-definition-shape
-      key: requirement.design-system-definition-shape
-      value: implemented
-      source:
-        path: docs/reference/definition-format.md
-        section: definition-shape
-        sha256: 34491babdcf1db5215ab4cc5477d8fb01d36db8bdfbfc2ce1f647292f8b8087d
     - id: design-system-conditions
       key: requirement.design-system-conditions
       value: implemented
@@ -441,13 +434,6 @@ spec:
         path: docs/reference/definition-format.md
         section: themes
         sha256: 66169cd601a06e59d8cd176f283f99c3c1b9bb53bcf08cbe05d5a521261e45e5
-    - id: design-system-recipe-definitions
-      key: requirement.design-system-recipe-definitions
-      value: implemented
-      source:
-        path: docs/reference/definition-format.md
-        section: recipes-slots-and-compounds
-        sha256: 72d9cc489c57e197b9b8ba93d5e73d76f38ea7d282539db82f69ce2ed633f8e9
     - id: design-system-validation-boundary
       key: requirement.design-system-validation-boundary
       value: implemented
@@ -455,6 +441,20 @@ spec:
         path: docs/reference/definition-format.md
         section: validation-boundary
         sha256: 97e0d28b88e2387c8cacab4fec0f6928df16550704befb6a33b7774bad247ca5
+    - id: reference-property-domains
+      key: requirement.reference-property-domains
+      value: implemented
+      source:
+        path: docs/reference/property-values.md
+        section: property-domains
+        sha256: 7047c640d106450086da954840c0a970e1554387fe5f3160c7e63c0c5a58da68
+    - id: reference-composite-declarations
+      key: requirement.reference-composite-declarations
+      value: implemented
+      source:
+        path: docs/reference/property-values.md
+        section: composite-declarations
+        sha256: 1ee7b894732ba65f5acbdb0175827b52dfd4d4e6d070f41629106c297b16965a
   context:
     docs:
       - docs/reference/compiler-api.md
