@@ -1042,6 +1042,7 @@ testOnLinux(
         'docs/reference/agent-cli.md',
         'docs/reference/compiler-api.md',
         'docs/reference/definition-format.md',
+        'docs/reference/property-values.md',
         'lib/mcp-sdk.LICENSES.txt',
         'lib/mcp-sdk.js',
         'lib/transport-fallback.js',

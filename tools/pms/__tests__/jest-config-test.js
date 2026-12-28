@@ -275,6 +275,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         // CE-02.2 PR B value safety and incremental validity.
         'packages/compiler/__tests__/pandamstyle/value-safety-test.js',
         'packages/compiler/__tests__/pandamstyle/ce022-invalidation-test.js',
+        // CE-02.3 composite normalization.
+        'packages/compiler/__tests__/pandamstyle/composite-normalization-test.js',
+        // CE-03.1 typed scalar tokens.
+        'packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js',
         // AG-01.2 audit read, compute and materialize.
         'packages/compiler/__tests__/pandamstyle/agent-apply-refusals-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js',
