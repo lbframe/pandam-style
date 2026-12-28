@@ -139,6 +139,13 @@ function manifestSource(manifest) {
   );
 }
 
+/**
+ * The export names that depend on the definition. Every other name of the
+ * generated module is in all of them.
+ */
+export const optionalExportsOf = (manifest) =>
+  manifest.markers === undefined ? [] : ['markers'];
+
 export function generateDesignSystemModule({ designSystem }) {
   const runtime = runtimeProjectionOf(designSystem.snapshot);
   const systemId = runtime.identity.systemId;
@@ -170,17 +177,16 @@ export function generateDesignSystemModule({ designSystem }) {
   }
 
   const { markers } = runtime.manifest;
-  const markerLines =
-    markers === undefined
-      ? []
-      : [
-          `export const markers = ${JSON.stringify(
-            Object.fromEntries(
-              markers.map((name) => [name, markerRef(systemId, name)]),
-            ),
-          )};`,
-          '',
-        ];
+  const markerLines = optionalExportsOf(runtime.manifest).includes('markers')
+    ? [
+        `export const markers = ${JSON.stringify(
+          Object.fromEntries(
+            markers.map((name) => [name, markerRef(systemId, name)]),
+          ),
+        )};`,
+        '',
+      ]
+    : [];
 
   const lines = [
     BANNER,

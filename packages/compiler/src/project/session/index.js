@@ -110,7 +110,10 @@ import { createTargetAccumulator } from '../../targets/evaluate';
 import { PATTERN_CATALOG } from '../../design-system/patterns/compile';
 import { tokenUseVerdicts } from '../../design-system/policy/numeric-facts';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints';
-import { generateDesignSystemModule } from '../../artifacts/javascript/design-module';
+import {
+  generateDesignSystemModule,
+  optionalExportsOf,
+} from '../../artifacts/javascript/design-module';
 import {
   designDeclarationCacheKey,
   generateEnforcedDeclarations,
@@ -573,6 +576,9 @@ export function createProjectSession(config, isolatedInputs) {
       moduleVersions: new Map(),
       relayAnswers: new Map(),
       relayEntriesByFirstHop: new Map(),
+      // The optional export names of the generated module under which the
+      // views and relay answers were derived; null before the first ones.
+      optionalExports: null,
       // The one semantic dependency index owned by the project session.
       // Per-file edges are recorded by the normal compiler transform; these
       // maps only index those authoritative dependencies and their current
@@ -1964,6 +1970,31 @@ export function createProjectSession(config, isolatedInputs) {
       dropRelayAnswersFor(file);
     }
 
+    // Views and relay answers hold the export names of the generated module,
+    // and `markers` is exported only while the definition lists markers. The
+    // comparison is with what they were derived under, so a revision that was
+    // superseded or refused before this point cannot lose a change.
+    const optionalExports = optionalExportsOf(
+      state.designSystem.snapshot.tooling.manifest,
+    ).join();
+    if (
+      dsv.optionalExports !== null &&
+      dsv.optionalExports !== optionalExports
+    ) {
+      const generated = state.generatedModulePath;
+      dsv.moduleVersions.set(
+        generated,
+        (dsv.moduleVersions.get(generated) ?? 0) + 1,
+      );
+      for (const consumer of [
+        ...(state.dsConsumers.get(generated) ?? []),
+        ...(state.dsImportConsumers.get(generated) ?? []),
+      ]) {
+        if (covered.has(consumer)) worklist.push(consumer);
+      }
+    }
+    dsv.optionalExports = optionalExports;
+
     let examined = 0;
     let recomputed = 0;
     let reused = 0;
@@ -2033,11 +2064,11 @@ export function createProjectSession(config, isolatedInputs) {
         }
       }
 
-      // Generated design-system bytes carry current token/recipe/theme data,
-      // but their helper export and binding surface is fixed by this compiler
-      // contract. Semantic consumers are invalidated through semantic-unit
-      // edges, so walking every importing file from this node would recreate
-      // the former global-view fan-out.
+      // Generated design-system bytes carry current token/recipe/theme data.
+      // A change of its export names was propagated above; anything else
+      // reaches consumers through semantic-unit edges, so walking every
+      // importing file from this node would recreate the former global-view
+      // fan-out.
       if (file === state.generatedModulePath) continue;
 
       // The relay CHAIN, and the import index. Both, and neither alone: see
@@ -2074,10 +2105,10 @@ export function createProjectSession(config, isolatedInputs) {
    * finds out it is over-declaring.
    */
   function dsvContentChanged(file) {
-    // The generated module's bytes carry token/theme/recipe data, but its
-    // compile-time helper binding surface is fixed by this compiler contract.
-    // A definition-only rebuild therefore does not move the version consumed
-    // by design-system views. Semantic file dependencies below decide which
+    // The generated module's bytes carry token/theme/recipe data. A
+    // definition-only rebuild does not move the version consumed by
+    // design-system views here: `refreshDesignSystemViews` moves it when the
+    // export names change. Semantic file dependencies below decide which
     // source transforms need new inputs; the normal validity check remains the
     // final guard before a cached transform is reused.
     if (
@@ -6010,6 +6041,7 @@ export function createProjectSession(config, isolatedInputs) {
       state.dsv.moduleVersions.clear();
       state.dsv.relayAnswers.clear();
       state.dsv.relayEntriesByFirstHop.clear();
+      state.dsv.optionalExports = null;
       state.dsv.fullFallback = false;
       state.dsv.fullFallbackReason = null;
       resolutionKeys = new Map();
