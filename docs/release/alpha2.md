@@ -104,8 +104,7 @@ element.
 ### What the migration of two pages found
 
 Two reference pages were rebuilt with packed archives
-([#495](https://github.com/lbframe/pandam-style/pull/495), not merged when this draft
-was written). Its counts are **to be measured on the final archives**.
+([#495](https://github.com/lbframe/pandam-style/pull/495)). Its counts are **to be measured on the final archives**.
 
 CSS that stayed in a separate stylesheet, or was written in another way:
 
@@ -141,8 +140,7 @@ includes two breakpoints in `rem` or `em`:
 
 Here `medium` is `@media (min-width: 30rem)` and `wide` is
 `@media (min-width: 48rem)`. Two breakpoints in `px` have the right order. Alpha 1
-does the same, so an upgrade changes nothing here, and no ticket states this case
-yet. Nest the conditions, as
+does the same, so an upgrade changes nothing here (#504). Nest the conditions, as
 [the order of conditions](../reference/property-values.md#order-of-conditions) shows.
 
 ### Open issues that a project can meet
