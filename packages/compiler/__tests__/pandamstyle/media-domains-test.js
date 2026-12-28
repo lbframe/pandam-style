@@ -713,3 +713,69 @@ test('a page refusal is located', () => {
     location: { line: 4 },
   });
 });
+
+// ---------------------------------------------------------------------------
+
+test('a token edit reaches the shape that reads it, as a fresh build does', async () => {
+  const fixture = openProject('valid');
+  const base = fixture.reloadDefinition();
+  const withGap = (value) => ({
+    ...base,
+    tokens: {
+      ...base.tokens,
+      spacing: { ...base.tokens.spacing, gap054: { value } },
+    },
+    resources: {
+      dashes054: { kind: 'dashArray', value: [token('spacing.gap054'), 2] },
+    },
+  });
+  const page = [
+    "import { create } from '../generated/design.pandamstyle';",
+    "export const s = create({ n: { strokeDasharray: ['$resource', 'dashes054'] } });",
+  ].join('\n');
+  const build = async (project, definition, then) => {
+    fs.writeFileSync(project.src('src', 'media.js'), page);
+    const session = project.openPublicSession({ definition });
+    const css = async (revision) => {
+      expect((await session.validate(revision)).ok).toBe(true);
+      await session.compile(revision);
+      return fs.readFileSync(path.join(project.outDir, 'styles.css'), 'utf8');
+    };
+    try {
+      const first = await session.initialize();
+      const before = await css(first.revision);
+      return then == null ? before : await then(session, first, before, css);
+    } finally {
+      await session.close();
+    }
+  };
+  const change = (revision, definition) => ({
+    baseRevision: revision,
+    mode: 'verified-explicit',
+    changed: [],
+    added: [],
+    removed: [],
+    renamed: [],
+    definition,
+  });
+  await build(fixture, withGap('6px'), async (session, first, before, css) => {
+    const edited = await session.applyChanges(
+      change(first.revision, withGap('11px')),
+    );
+    const after = await css(edited.revision);
+    expect(after).not.toEqual(before);
+    expect(after).toContain('11px');
+    expect(after).toEqual(await build(openProject('valid'), withGap('11px')));
+    // A value the dash list cannot take is refused on the edit too.
+    let codes;
+    try {
+      const bad = await session.applyChanges(
+        change(edited.revision, withGap('-1px')),
+      );
+      codes = (await session.validate(bad.revision)).diagnostics;
+    } catch (error) {
+      codes = error.diagnostics;
+    }
+    expect(codes.map(({ code }) => code)).toContain('PMS_INVALID_RESOURCE');
+  });
+});
