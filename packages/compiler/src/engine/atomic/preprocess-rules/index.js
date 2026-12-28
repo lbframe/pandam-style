@@ -12,6 +12,12 @@ import type { EngineOptions, TStyleValue } from '../../types';
 import applicationOrder from './application-order';
 import legacyExpandShorthands from './legacy-expand-shorthands';
 import propertySpecificity from './property-specificity';
+import {
+  descriptorOf,
+  isCanonicalCompositeSide,
+} from '../../../design-system/policy/descriptors';
+import { tupleComponentIndex } from '../../../design-system/policy/composite-forms';
+import splitValue from '../utils/split-css-value';
 
 const expansions = {
   'application-order': applicationOrder,
@@ -39,6 +45,22 @@ export default function flatMapExpandedShorthands(
   let [key, value] = objEntry;
   if (key.startsWith('var(') && key.endsWith(')')) {
     key = key.slice(4, -1);
+  }
+  if (options.styleResolution === 'legacy-expand-shorthands') {
+    const form = descriptorOf(key)?.composite;
+    if (form?.kind === 'tuple' && key !== 'flex') {
+      if (Array.isArray(value))
+        throw new Error(
+          'Cannot use fallbacks for shorthands. Use the expansion instead.',
+        );
+      const values = splitValue(value);
+      if (values.length > 0 && values.length <= form.slots.length)
+        return form.slots.map((slot, index) => [
+          slot,
+          values[tupleComponentIndex(index, values.length)],
+        ]);
+    }
+    if (form == null && isCanonicalCompositeSide(key)) return [[key, value]];
   }
   const expansion: (
     string | number | null,

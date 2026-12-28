@@ -426,6 +426,11 @@ function checkDeclaration(input) {
     );
   };
   const declarations = new Map();
+  const generatedResets = [];
+  function reset(key) {
+    generatedResets.push(key);
+    declarations.set(key, 'initial');
+  }
   function write(key, component, child) {
     const lowered = checkValue({
       ...input,
@@ -496,13 +501,13 @@ function checkDeclaration(input) {
       for (const key of keys) {
         if (Object.hasOwn(fields, field))
           write(key, fields[field], preset ? [] : ['0', field]);
-        else declarations.set(key, 'initial');
+        else reset(key);
       }
     }
-    for (const key of form.resets) declarations.set(key, 'initial');
+    for (const key of form.resets) reset(key);
   }
   if (diagnostics.length !== start) return null;
-  return new CompositeValue([...declarations]);
+  return new CompositeValue([...declarations], generatedResets);
 }
 
 function checkValue({

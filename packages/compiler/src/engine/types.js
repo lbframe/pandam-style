@@ -25,6 +25,7 @@ export type InjectableStyle = {
   +priority: number,
   +ltr: string,
   +rtl: null | string,
+  +generatedResets?: $ReadOnlyArray<string>,
 };
 
 export type StyleRule = [string, string, InjectableStyle];

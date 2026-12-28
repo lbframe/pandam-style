@@ -22,6 +22,8 @@ extend-exclude = [
 # These patterns accept only the inherited contexts, not the bare words, so a
 # new misspelling of the same letters elsewhere is still reported.
 extend-ignore-re = [
+  # Generated Browser Compat Data keys retain the upstream spelling.
+  'css\.properties\.transition-behavior\.transitionable_',
   # `.styl` is the Stylus stylesheet extension. The compiler deliberately
   # rejects it alongside `.css`, `.scss`, `.sass` and `.less`.
   '(?:\.|\|)styl\b',

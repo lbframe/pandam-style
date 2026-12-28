@@ -63,10 +63,15 @@ record for `font` requires `fontSize` and `fontFamily`.
 
 Omitted record components reset to their CSS initial values. Whole `border` also
 resets the border-image properties. `background`, `font`, `animation` and
-`transition` reset the constituents listed in their manifest entries. Native
-scalar and token shorthand forms keep their existing CSS declaration. A
+`transition` reset the constituents listed in their manifest entries. A
 shorthand and its expanded form occupy the same property-specificity slot. An
-explicit longhand can override an individual constituent.
+explicit longhand can override an individual constituent. Legacy expansion uses
+the canonical side longhands.
+
+Generated resets are recorded as nonrequired target uses. The components an
+author supplies still require their usual target support. Within a style block
+in application-order or legacy expansion mode, overlapping declarations follow
+source order, with logical sides resolved by the browser's writing mode.
 
 Use canonical property names. The manifest's `aliases` lists historical
 spellings that are refused with a replacement. Composite strings such as
