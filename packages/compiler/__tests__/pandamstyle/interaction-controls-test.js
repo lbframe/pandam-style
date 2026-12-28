@@ -167,6 +167,7 @@ body{margin:0;font:16px/20px monospace}
 .row{display:flex;gap:4px;height:64px;align-items:flex-start}
 .row>*{margin:0}
 textarea,.box{width:90px;height:40px}
+.upright{writing-mode:vertical-rl;position:absolute;left:400px;top:300px}
 input[type=text]{width:80px}
 .box{overflow:auto;border:1px solid}
 .none{-webkit-user-select:none;user-select:none;white-space:nowrap}
@@ -189,6 +190,7 @@ function show(scene, side) {
       make('id="' + state + '-' + name + '" class="' + cls + '" ' + attr)).join('') + '</div>').join('')
     + '<div class="none">aaaa <span id="styled" class="' + cls + '">bbbb</span> cccc</div>'
     + '<div id="box" class="box ' + cls + '">bb</div>'
+    + '<textarea id="upright" class="upright ' + cls + '">word</textarea>'
     + '<button id="under" class="under">u</button><div id="over" class="over ' + cls + '"></div>'
     + '<div id="scroller" class="' + cls + '"><div style="width:400px;height:400px">s</div></div>';
   // The child of an unselectable line takes the styles of the case itself.
@@ -207,7 +209,8 @@ function show(scene, side) {
     clicks: [centre(document.getElementById('over')), centre(document.getElementById('normal-button')),
       centre(document.getElementById('disabled-button')), centre(document.getElementById('normal-check')),
       centre(document.getElementById('disabled-check'))],
-    handles: [corner('normal-area'), corner('box')],
+    // The third text area is written vertically.
+    handles: [corner('normal-area'), corner('box'), corner('upright')],
     // Above and before the scrollbars.
     scroller: (({ x, y }) => ({ x: x + 40, y: y + 30 }))(document.getElementById('scroller').getBoundingClientRect()),
     stops: 14,
@@ -225,7 +228,7 @@ function state() {
   return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve({
     clicks,
     checked: ['normal-check', 'disabled-check'].map((id) => document.getElementById(id).checked),
-    sizes: [sizeOf('normal-area'), sizeOf('box')],
+    sizes: [sizeOf('normal-area'), sizeOf('box'), sizeOf('upright')],
     scrolled: [document.getElementById('scroller').scrollLeft > 0, document.getElementById('scroller').scrollTop > 0],
   }))));
 }
@@ -358,6 +361,17 @@ describe('native controls', () => {
         [true, false],
         [true, false],
       ],
+    });
+  });
+
+  test('resize: block and inline follow a vertical writing mode', () => {
+    const size = (v) =>
+      ours({ resize: v }).state.sizes[2].split('x').map(Number);
+    const [width, height] = size('none');
+    const grew = (v) => [size(v)[0] > width, size(v)[1] > height];
+    expect({ block: grew('block'), inline: grew('inline') }).toEqual({
+      block: [true, false],
+      inline: [false, true],
     });
   });
 

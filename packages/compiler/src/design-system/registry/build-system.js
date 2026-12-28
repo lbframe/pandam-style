@@ -74,12 +74,12 @@ function refusePlatformRows(registry, targets) {
     const profiles = targets?.profiles ?? [{ ref: DEFAULT_PROFILE_REF }];
     for (const { ref } of profiles) {
       if (ref === qualified) continue;
-      errors.push(
-        diagnostic({
+      errors.push({
+        ...diagnostic({
           code: Codes.TARGET_CAPABILITY_INCOMPATIBLE,
           severity: 'error',
           phase: 'targets',
-          message: `${property} (${css}) is ${platform} CSS: it needs the declared targets to be ${qualified} only, not ${ref}.`,
+          message: `${property} (${css}) is ${platform} CSS: declare the targets as ${qualified} only, or remove its approval. ${ref} is not that profile.`,
           source: null,
           rule: 'targets.capability.required',
           context: {
@@ -91,7 +91,15 @@ function refusePlatformRows(registry, targets) {
             state: 'incompatible',
           },
         }),
-      );
+        // No enhancement covers it, and no page edit does.
+        repair: {
+          kind: 'edit-design-system-definition',
+          applicable: false,
+          target: { property },
+          expected: { profile: qualified },
+          reason: 'property domains and targets are author data',
+        },
+      });
     }
   }
   if (errors.length > 0) throw new PmsError(errors);

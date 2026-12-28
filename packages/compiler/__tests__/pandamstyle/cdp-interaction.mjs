@@ -191,7 +191,10 @@ async function main() {
       await evaluate('clicks.length = 0');
       for (const point of at.clicks) await click(point);
       for (const handle of at.handles) {
-        await drag(handle, { x: handle.x + 40, y: handle.y + 30 });
+        await drag(handle, {
+          x: handle.x + 40,
+          y: handle.y + 30,
+        });
       }
       // A swipe up, then a swipe left: each scrolls only where it may.
       await frames();

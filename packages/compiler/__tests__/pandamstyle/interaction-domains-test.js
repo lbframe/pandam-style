@@ -125,6 +125,55 @@ describe('accepted', () => {
     expect(css.join(' ')).toContain(':disabled{cursor:not-allowed}');
   });
 
+  test('every selector branch and layer keeps its own rule', () => {
+    const branches = {
+      list: ':hover, :active',
+      not: ':not(:disabled)',
+      grid: '@supports (display: grid)',
+      before: '::before',
+    };
+    const design = compiler.buildDesignSystem({
+      ...definition,
+      conditions: branches,
+    });
+    const style = {
+      cursor: {
+        default: 'default',
+        list: 'grab',
+        not: 'pointer',
+        grid: 'text',
+        before: 'not-allowed',
+      },
+      userSelect: { list: { grid: 'all' } },
+    };
+    for (const styleResolution of MODES) {
+      const { injected } = compile({ n: style }, { styleResolution }, design);
+      expect(Object.keys(injected).length).toBeGreaterThanOrEqual(6);
+      for (const useLayers of [false, true]) {
+        const sheet = compiler.processStylexRules(
+          Object.entries(injected).map(([key, rule]) => [
+            key,
+            rule,
+            rule.priority,
+          ]),
+          { useLayers },
+        );
+        for (const text of [
+          'cursor:default',
+          'cursor:grab',
+          'cursor:pointer',
+          'cursor:text',
+          '::before{cursor:not-allowed}',
+          '-webkit-user-select:all;user-select:all',
+          '@supports (display: grid)',
+        ]) {
+          expect(sheet).toContain(text);
+        }
+        expect(sheet.includes('@layer')).toBe(useLayers);
+      }
+    }
+  });
+
   test('the published sheet writes the vendor form of user-select itself', () => {
     const { injected } = compile({ n: { userSelect: 'text' } });
     const sheet = compiler.processStylexRules(
@@ -361,6 +410,14 @@ describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
     );
   });
 
+  test('the refusal says what to change, not to declare an enhancement', () => {
+    const [first] = refusals(() => build(undefined));
+    expect(first.repair).toMatchObject({
+      kind: 'edit-design-system-definition',
+      expected: { profile: electron },
+    });
+  });
+
   test('admitted under it, without a target finding', () => {
     const design = build({ profiles: [electron] });
     const { injected } = compile(
@@ -398,6 +455,10 @@ describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
         h.full();
       }).map((d) => d.code),
     ).toEqual(refused);
+    h.session.applyChanges({ definition: h.reloadDefinition() });
+    expect(h.session.validate().diagnostics.map((d) => d.code)).toEqual(
+      refused,
+    );
     const config = { profiles: [electron] };
     h.setBuildOption('targets', config);
     h.session.applyChanges({
