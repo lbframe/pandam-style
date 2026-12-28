@@ -38,6 +38,23 @@ export function selectorArms(css) {
   return arms;
 }
 
+// Selectors every supported engine parses (CSS level 3). A browser drops a
+// whole rule for one selector it does not know, so only these share a rule.
+const LIST_SAFE = new Set(
+  'active after before checked disabled empty enabled first-child first-letter first-line first-of-type focus hover last-child last-of-type link not nth-child nth-last-child nth-last-of-type nth-of-type only-child only-of-type root target visited'.split(
+    ' ',
+  ),
+);
+
+export function listSafe(selector) {
+  const bare = selector.replace(/\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]/g, '');
+  // `:not()` with a list and `of` in `:nth-child()` are level 4.
+  if (/:not\([^)]*,|\sof\s/i.test(bare)) return false;
+  return Array.from(bare.matchAll(/::?([a-zA-Z-]+)/g)).every(([, name]) =>
+    LIST_SAFE.has(name.toLowerCase()),
+  );
+}
+
 // The same bounded product is used at admission, emission and target checks.
 // Keep the terminal pseudo-element separate while adding further qualifiers.
 export function selectorProduct(selectors) {
@@ -70,6 +87,10 @@ export function conditionHint(reason) {
     return 'Use separate rules for different pseudo-elements.';
   if (reason === 'selector-limit')
     return 'Split the intersection into groups of at most 64 selector branches.';
+  if (reason === 'marker')
+    return "Declare the marker in the definition's markers list.";
+  if (reason === 'relation')
+    return 'Use ancestor, parent, descendant, child, sibling-before, previous-sibling, sibling-after or next-sibling.';
   if (reason === 'selector')
     return 'Keep qualifiers on the styled element and put a single pseudo-element last. Write an ancestor as [data-open] & or keep other selectors in a stylesheet.';
   return '';

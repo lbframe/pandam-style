@@ -116,6 +116,7 @@ import {
   generateEnforcedDeclarations,
 } from '../../artifacts/types/design-declarations';
 import { toRecipeSpec, toThemeRef } from '../../artifacts/javascript/refs';
+import { markerRef } from '../../design-system/policy/markers';
 import {
   createArtifactSet,
   designDeclarationFile,
@@ -741,6 +742,12 @@ export function createProjectSession(config, isolatedInputs) {
       // theme's own class. An unrelated theme invalidates this consumer only if
       // it actually changes the ref emitted for this theme.
       set(fileInputs, `theme:${themeName}`, ref);
+    }
+
+    for (const name of registry.markers) {
+      const ref = markerRef(systemId, name);
+      set(semanticUnits, `marker:${name}`, ref);
+      set(fileInputs, `marker:${name}`, ref);
     }
 
     for (const [recipeId, definition] of Object.entries(registry.recipes)) {

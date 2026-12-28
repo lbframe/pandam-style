@@ -30,6 +30,7 @@ import { DESIGN_SYSTEM_MARKER } from '../../project/graph/resolution';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { toRecipeSpec, toThemeRefs } from './refs';
 import { PATTERN_IDS } from '../../design-system/patterns/compile';
+import { markerRef } from '../../design-system/policy/markers';
 
 const BANNER = [
   '/**',
@@ -168,6 +169,19 @@ export function generateDesignSystemModule({ designSystem }) {
     );
   }
 
+  const { markers } = runtime.manifest;
+  const markerLines =
+    markers === undefined
+      ? []
+      : [
+          `export const markers = ${JSON.stringify(
+            Object.fromEntries(
+              markers.map((name) => [name, markerRef(systemId, name)]),
+            ),
+          )};`,
+          '',
+        ];
+
   const lines = [
     BANNER,
     '',
@@ -185,6 +199,7 @@ export function generateDesignSystemModule({ designSystem }) {
       toThemeRefs(Object.fromEntries(runtime.themes), systemId),
     )};`,
     '',
+    ...markerLines,
     ...recipeEntries,
     `export const recipes = { ${runtime.recipes
       .map(([id], index) => `[${JSON.stringify(id)}]: __pmsRecipe_${index}`)

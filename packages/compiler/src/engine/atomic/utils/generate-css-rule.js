@@ -12,7 +12,10 @@
 import type { EngineOptions, InjectableStyle } from '../../types';
 import { defaultOptions } from '../../ordering/defaults';
 
-import { selectorProduct } from '../../../design-system/policy/condition-names';
+import {
+  listSafe,
+  selectorProduct,
+} from '../../../design-system/policy/condition-names';
 import generateLtr from '../direction/generate-ltr';
 import generateRtl from '../direction/generate-rtl';
 import getPriority from '../../ordering/property-priorities';
@@ -23,9 +26,10 @@ const THUMB_VARIANTS = [
   '::-ms-thumb',
 ];
 
+// `standard` selectors share one rule; each `vendor` one gets its own.
 type SelectorBucket = { standard: Array<string>, vendor: Array<string> };
 
-// Vendor pseudo-elements must be independent rules. An unsupported selector
+// Vendor and recent selectors must be independent rules. An unsupported one
 // would otherwise invalidate the whole list in browsers that reject it.
 function groupSelectors(
   className: string,
@@ -49,8 +53,9 @@ function groupSelectors(
     if (element === '::thumb') {
       for (const variant of THUMB_VARIANTS)
         group.vendor.push(selector + variant);
-    } else if (element.startsWith('::-')) group.vendor.push(selector + element);
-    else group.standard.push(selector + element);
+    } else if (listSafe(selector + element))
+      group.standard.push(selector + element);
+    else group.vendor.push(selector + element);
   }
   return groups;
 }
