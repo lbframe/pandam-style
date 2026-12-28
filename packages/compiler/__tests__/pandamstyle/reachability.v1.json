@@ -52,6 +52,7 @@
       "src/design-system/semantics/snapshot.js",
       "src/design-system/semantics/views.js",
       "src/design-system/themes/lowering.js",
+      "src/design-system/tokens/branches.js",
       "src/design-system/tokens/conditional.js",
       "src/design-system/tokens/leaf.js",
       "src/design-system/tokens/lowering.js",
