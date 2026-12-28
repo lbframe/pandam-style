@@ -125,13 +125,16 @@ function compositeLiteral(shape) {
 function manifestSource(manifest) {
   const { properties, ...rest } = manifest;
   const { helpers, literal } = propertyLiteral(properties);
+  // Keep the factory calls in one pure initializer so a props-only client
+  // can discard the entire manifest, including its local helpers.
   return (
+    'export const manifest = /*#__PURE__*/ (() => {\n' +
     helpers +
-    '\nexport const manifest = ' +
+    '\nreturn ' +
     JSON.stringify(rest).slice(0, -1) +
     ',properties:' +
     literal +
-    '};'
+    '};\n})();'
   );
 }
 
