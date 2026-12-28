@@ -455,6 +455,13 @@ spec:
         path: docs/reference/property-values.md
         section: composite-declarations
         sha256: 9c9e8060fb3e4351c18c74298ec61a2bd5cfb831520f495544a6861efbee4cc7
+    - id: reference-layout-domains
+      key: requirement.reference-layout-domains
+      value: implemented
+      source:
+        path: docs/reference/property-values.md
+        section: layout-domains
+        sha256: e28155f18c56f611f9933ad520356124090e2859a1e05e38dbeffd129fca3ee0
   context:
     docs:
       - docs/reference/compiler-api.md
