@@ -65,11 +65,17 @@ const CSS_WIDE_UNSUPPORTED = Object.freeze(['revert-layer']);
  * The effective domain of a descriptor. With an override, exactly the
  * override: a member it does not restate is empty, whatever `default` holds.
  * Without one, the descriptor's `default`. Null for a row without a domain
- * (composite forms, platform extensions).
+ * (composite forms, platform extensions) and for an opt-in row (CE-04.1),
+ * whose `default` is empty, until an override approves it.
  */
 export function effectiveDomain(descriptor, override = null) {
   if (descriptor == null || descriptor.default == null) return null;
-  if (override == null) return descriptor.default;
+  if (override == null) {
+    const { values, tokens } = descriptor.default;
+    return values.length === 0 && tokens.length === 0
+      ? null
+      : descriptor.default;
+  }
   return Object.freeze({
     values: Object.freeze([...(override.values ?? [])]),
     tokens: Object.freeze([...(override.tokens ?? [])]),
@@ -127,6 +133,10 @@ function effectiveRow(descriptor, override = null) {
           : domainWithin(domain, descriptor.default)
             ? 'narrowed'
             : 'approved';
+    } else if (field === 'composite' && domain == null) {
+      // CE-06.1: a bundle is vocabulary only where its row is approved.
+      const form = descriptor.composite;
+      out.composite = form?.kind === 'bundle' ? null : form;
     } else out[field] = descriptor[field];
   }
   return Object.freeze(out);
@@ -268,6 +278,17 @@ function approvableValue(descriptor, value) {
         reason: unsafe.reason,
       };
     }
+  }
+  // CE-06.1: a bundle that carries its value in another property than its key
+  // is no CSS property, so it takes no CSS-wide keyword.
+  if (
+    descriptor.composite?.property != null &&
+    CSS_WIDE_KEYWORDS.includes(String(value).trim().toLowerCase())
+  ) {
+    return {
+      rule: 'grammar-mismatch',
+      message: `${shown} is not a value of ${property} (${descriptor.grammar}).`,
+    };
   }
   // A reviewed standard value, exactly; the CSS zero in both spellings only
   // where the standard domain lists the CSS zero (a numeric row's 0 is a
@@ -782,8 +803,8 @@ export function admittedCompositePresets(properties, row) {
 }
 
 /**
- * The manifest projection of an effective table: admitted rows and refused
- * composite forms, keyed by authoring key. Empty members, a `css` equal to the
+ * The manifest projection of an effective table: admitted rows and composite
+ * or refused forms, keyed by authoring key. Empty members, a `css` equal to the
  * kebab-case key, a form other than `rejected-composite` and the `default`
  * origin are omitted: the generated design module embeds this object, and its
  * size is budgeted.
@@ -794,6 +815,14 @@ export function propertyManifestOf(properties) {
     const byProperty = {};
     for (const row of Object.values(properties.descriptors)) {
       if (row.status !== 'standard') continue;
+      // An opt-in row that the system does not approve is no vocabulary.
+      if (
+        row.domain == null &&
+        row.composite == null &&
+        row.form !== 'rejected-composite'
+      ) {
+        continue;
+      }
       const entry = {};
       if (row.css !== kebab(row.key)) entry.css = row.css;
       if (row.domain != null) {

@@ -495,6 +495,13 @@ function keywordFeature(property, keyword, fn = null, grammar = null) {
       bcd(named.path, named.match),
     ]);
   }
+  // CE-06.1: no statement records `display: -webkit-box`. It is the container
+  // of the legacy line clamp, so the `-webkit-line-clamp` statement judges it.
+  if (property === 'display' && keyword === '-webkit-box') {
+    return record(`value:${property}/${keyword}`, 'value', owner.feature, [
+      bcd('css.properties.line-clamp', { prefix: '-webkit-' }),
+    ]);
+  }
   if (prefixOf(keyword) != null) {
     return unrecognized(`value:${property}/${keyword}`, 'value', {
       property,

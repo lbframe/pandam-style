@@ -19,6 +19,9 @@ const blockBorderLonghands = new Set(
     ['color', 'style', 'width'].map((part) => `border-block-${side}-${part}`),
   ),
 );
+// The longhands of `white-space` (CSS Text 4). `white-space` keeps its place
+// among the longhands, so its own longhands sit one step above it.
+const whiteSpaceLonghands = new Set(['text-wrap-mode', 'white-space-collapse']);
 // Shorthand properties that override longhand properties:
 const shorthandsOfLonghands = new Set<string>();
 // Shorthand properties that override other shorthand properties:
@@ -167,7 +170,9 @@ longHandLogical.add('outline-width');
 
 longHandLogical.add('pointer-events');
 longHandLogical.add('resize'); // horizontal, vertical, block, inline, both
-longHandLogical.add('text-overflow');
+// With `ellipsis`, a bundle of `overflow`, `white-space` and `text-overflow`
+// (CE-06.1): every declaration of those wins over it.
+shorthandsOfShorthands.add('text-overflow');
 longHandLogical.add('user-select');
 
 // CSS Box Alignment
@@ -418,7 +423,8 @@ longHandLogical.add('offset-rotate');
 // CSS Overflow
 longHandLogical.add('-webkit-box-orient');
 longHandLogical.add('-webkit-line-clamp');
-// longHandPhysical.add('line-clamp');
+// The clamp bundle (CE-06.1) sits under every property it declares.
+shorthandsOfShorthands.add('line-clamp');
 // longHandPhysical.add('max-lines');
 // longHandLogical.add('block-overflow');
 
@@ -554,7 +560,7 @@ longHandLogical.add('text-indent');
 longHandLogical.add('text-justify');
 longHandLogical.add('text-size-adjust');
 longHandLogical.add('text-transform');
-longHandLogical.add('text-wrap');
+shorthandsOfLonghands.add('text-wrap');
 longHandLogical.add('white-space');
 longHandLogical.add('white-space-collapse');
 // longHandLogical.add('white-space-trim');
@@ -838,7 +844,9 @@ export function getDefaultPriority(key: string): number | void {
 }
 
 export default function getPriority(key: string): number {
-  if (blockBorderLonghands.has(key)) return 3001;
+  if (blockBorderLonghands.has(key) || whiteSpaceLonghands.has(key)) {
+    return 3001;
+  }
   const atRulePriority = getAtRulePriority(key);
   if (atRulePriority) return atRulePriority;
 

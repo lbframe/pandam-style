@@ -32,7 +32,8 @@
  *                 engine expansion)
  *   family        CE-00.1 registry family
  *   conflicts     derived: shorthand rows that set or reset this row
- *   composite     optional closed tuple or component record and its resets
+ *   composite     optional closed tuple or component record and its resets, or
+ *                 the bundle of declarations a value needs (CE-06.1)
  *   direction     { axis: 'inline' | 'block', side: 'start' | 'end' | null }
  *                 | { corner } (logical) | { physical } | null
  *   targetFeature target feature key of the emitted property
@@ -46,7 +47,8 @@
  * the numeric literals an author may approve.
  *
  * Platform-extension rows are recognition-only in CE-02.1: they have no
- * domain and every use is rejected.
+ * domain and every use is rejected. A standard row with an empty `default` is
+ * opt-in (CE-04.1): it has no domain until a design system approves one.
  *
  * The catalog is a private Map. Only `descriptorOf` and `descriptorKeys` reach
  * it, and only modules under design-system/policy/ import them: every other
@@ -55,6 +57,7 @@
 
 import { createHash } from 'crypto';
 import { compileGrammar } from './grammar';
+import { TEXT_ROWS } from './text-domains';
 import {
   EXTRA_SIZE_PROPERTIES,
   scalarTokenCategory,
@@ -66,7 +69,7 @@ import {
   compositeMembers,
 } from './composite-forms';
 
-export const CATALOG_VERSION = 4;
+export const CATALOG_VERSION = 5;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -944,6 +947,23 @@ const ROWS = [
     'transition-delay',
   ]),
 
+  // CE-06.1: opt-in text rows (policy/text-domains.js).
+  ...TEXT_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: catalogGrammar(entry.grammar).keywords,
+        tokens: entry.tokens,
+      },
+      ...(entry.scalar == null ? {} : { scalar: scalar(entry.scalar) }),
+      ...(entry.bundle == null ? {} : { bundle: entry.bundle }),
+      ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
+    },
+  ]),
+
   // Platform extensions: recognition-only (CE-01.1 D-BP-03 platform ids).
   PLATFORM('WebkitAppRegion', 'drag | no-drag', 'interaction', 'electron'),
   PLATFORM(
@@ -1179,7 +1199,8 @@ function row([key, grammar, family, spec]) {
   const admitted = status === 'standard' && form !== 'rejected-composite';
   const compiled = admitted ? catalogGrammar(grammar) : null;
   const typedCategory = scalarTokenCategory(key);
-  const scalarPolicy = SCALARS[key] ?? TYPED_SCALARS[typedCategory] ?? null;
+  const scalarPolicy =
+    spec.scalar ?? SCALARS[key] ?? TYPED_SCALARS[typedCategory] ?? null;
   const def = admitted
     ? domain({
         ...spec.def,
@@ -1197,7 +1218,10 @@ function row([key, grammar, family, spec]) {
         numeric: compiled.numeric,
       }
     : null;
-  const composite = compositeForm(key, spec.longhands);
+  const composite =
+    spec.bundle == null
+      ? compositeForm(key, spec.longhands)
+      : { kind: 'bundle', ...spec.bundle };
   return {
     key,
     css,
