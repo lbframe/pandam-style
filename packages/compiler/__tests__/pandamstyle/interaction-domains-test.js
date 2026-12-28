@@ -360,6 +360,38 @@ describe('refusals', () => {
   });
 });
 
+// A class rule over every approvable value of the new rows: which of them the
+// default targets refuse (design note ce-05.3).
+test('the default targets refuse only field-sizing and the one-way pans', () => {
+  const { record } = targets.resolveTargets({
+    profiles: ['pandamstyle:default@1'],
+  });
+  const refused = ROWS.flatMap((property) => {
+    const css = property.replace(/[A-Z]/g, (l) => `-${l.toLowerCase()}`);
+    return compiler
+      .descriptorOf(property)
+      .standard.values.filter(
+        (value) =>
+          targets.evaluateTargets({
+            resolution: record,
+            sources: [
+              {
+                owner: { role: 'page', file: 'a' },
+                css: `.x{${css}:${value}}`,
+              },
+            ],
+          }).errors.length > 0,
+      )
+      .map((value) => `${property} ${value}`);
+  });
+  const oneWay = refused.filter((one) => /pan-(left|right|up|down)/.test(one));
+  expect(oneWay).toHaveLength(24);
+  expect(refused.filter((one) => !oneWay.includes(one))).toEqual([
+    'fieldSizing fixed',
+    'fieldSizing content',
+  ]);
+});
+
 describe('WebkitAppRegion belongs to the qualified Electron profile', () => {
   const APPROVAL = { WebkitAppRegion: { values: ['drag', 'no-drag'] } };
   const electron = 'pandamstyle:electron@1';
