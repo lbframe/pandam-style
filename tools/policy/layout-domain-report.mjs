@@ -38,60 +38,77 @@ const LOGICAL = [
 ];
 const family = (key) => [key, ...[...SIDES, ...LOGICAL].map((s) => key + s)];
 
-export const GROUPS = {
-  display: ['display'],
-  sizes: [
-    'width',
-    'height',
-    'minWidth',
-    'minHeight',
-    'maxWidth',
-    'maxHeight',
-    'inlineSize',
-    'blockSize',
-    'minInlineSize',
-    'minBlockSize',
-    'maxInlineSize',
-    'maxBlockSize',
+// Pairs, not an object keyed by property names: this is a list of names, and
+// no domain lives here.
+export const GROUPS = [
+  ['display', ['display']],
+  [
+    'sizes',
+    [
+      'width',
+      'height',
+      'minWidth',
+      'minHeight',
+      'maxWidth',
+      'maxHeight',
+      'inlineSize',
+      'blockSize',
+      'minInlineSize',
+      'minBlockSize',
+      'maxInlineSize',
+      'maxBlockSize',
+    ],
   ],
-  'box, ratio, visibility, containment': [
-    'boxSizing',
-    'aspectRatio',
-    'visibility',
-    'contentVisibility',
-    'contain',
-    'isolation',
+  [
+    'box, ratio, visibility, containment',
+    [
+      'boxSizing',
+      'aspectRatio',
+      'visibility',
+      'contentVisibility',
+      'contain',
+      'isolation',
+    ],
   ],
-  'position, inset': [
-    'position',
-    'inset',
-    ...SIDES.map((s) => s.toLowerCase()),
-    ...LOGICAL.map((s) => 'inset' + s),
+  [
+    'position, inset',
+    [
+      'position',
+      'inset',
+      ...SIDES.map((s) => s.toLowerCase()),
+      ...LOGICAL.map((s) => 'inset' + s),
+    ],
   ],
-  margin: family('margin'),
-  padding: family('padding'),
-  flex: [
-    'flex',
-    'flexDirection',
-    'flexWrap',
-    'flexFlow',
-    'flexGrow',
-    'flexShrink',
-    'flexBasis',
-    'order',
+  ['margins', family('margin')],
+  ['paddings', family('padding')],
+  [
+    'flexbox',
+    [
+      'flex',
+      'flexDirection',
+      'flexWrap',
+      'flexFlow',
+      'flexGrow',
+      'flexShrink',
+      'flexBasis',
+      'order',
+    ],
   ],
-  'alignment, place': [
-    'alignItems',
-    'alignSelf',
-    'alignContent',
-    'justifyContent',
-    'justifyItems',
-    'justifySelf',
-    'placeItems',
-    'placeContent',
-    'placeSelf',
+  [
+    'alignment, place',
+    [
+      'alignItems',
+      'alignSelf',
+      'alignContent',
+      'justifyContent',
+      'justifyItems',
+      'justifySelf',
+      'placeItems',
+      'placeContent',
+      'placeSelf',
+    ],
   ],
-};
+];
 
 const syntax = new Map();
 const types = new Map();
@@ -193,7 +210,7 @@ function rowOf(group, key) {
   };
 }
 
-const rows = Object.entries(GROUPS).flatMap(([group, keys]) =>
+const rows = GROUPS.flatMap(([group, keys]) =>
   keys.map((key) => rowOf(group, key)),
 );
 const cell = (text) => String(text).replace(/\|/g, '\\|') || '-';
@@ -216,7 +233,7 @@ if (args.includes('--summary')) {
         'absent',
         'with a CSS keyword missing',
       ],
-      Object.keys(GROUPS).map((group) => {
+      GROUPS.map(([group]) => {
         const own = rows.filter((row) => row.group === group);
         const count = (today) =>
           own.filter((row) => row.today === today).length;

@@ -129,8 +129,46 @@ function factsOfText(record, text) {
   return facts;
 }
 
+const IDENTIFIABLE = new Set([
+  'whitespace-token',
+  'EOF-token',
+  'number-token',
+  'percentage-token',
+  'dimension-token',
+  'ident-token',
+]);
+
+/**
+ * The facts of a value made of numbers and identifiers, at least one of the
+ * latter (CE-04.1): `{ identifiers, count }`, in lowercase. Null for any other
+ * shape (a function, a hash, a list), which stays unchecked.
+ */
+function identifierFacts(tokens) {
+  const identifiers = [];
+  let count = 0;
+  for (const [type, , , , data] of tokens) {
+    if (!IDENTIFIABLE.has(type)) return null;
+    if (type === 'whitespace-token' || type === 'EOF-token') continue;
+    count++;
+    if (type === 'ident-token') {
+      identifiers.push(String(data.value).toLowerCase());
+    }
+  }
+  if (identifiers.length === 0) return null;
+  return Object.freeze({
+    identifiers: Object.freeze(identifiers),
+    count,
+  });
+}
+
 function factsForCategory(record, text, category) {
-  if (!TYPED_CATEGORIES.has(category)) return factsOfText(record, text);
+  // A `spacing` token is shared by rows that take different keywords, so its
+  // identifiers are facts too. A numeric value takes the same path as before.
+  const identified = category === 'spacing' && typeof text === 'string';
+  if (!TYPED_CATEGORIES.has(category)) {
+    const numeric = factsOfText(record, text);
+    if (numeric !== null || !identified) return numeric;
+  }
   let factsByText = record.typedFacts.get(category);
   if (factsByText == null) {
     factsByText = new Map();
@@ -145,8 +183,9 @@ function factsForCategory(record, text, category) {
       inspected?.tokens ??
       (typeof text === 'string' ? tokenize({ css: text }) : []);
     const numeric = numericFactsOfValue(text, tokens);
-    facts =
-      numeric === NON_FINITE
+    facts = identified
+      ? identifierFacts(tokens)
+      : numeric === NON_FINITE
         ? numeric
         : Object.freeze(scalarShapeFacts(category, tokens, numeric));
   }
@@ -207,6 +246,27 @@ function checkFacts(scalar, entries) {
   for (const { theme, facts } of entries) {
     if (facts === NON_FINITE) {
       return { reason: 'non-finite', theme, component: 0 };
+    }
+    if (facts.identifiers !== undefined) {
+      const [min, max] = scalar.count;
+      if (facts.count < min || facts.count > max) {
+        return {
+          reason: 'token-value-out-of-domain',
+          theme,
+          cause: 'component-count',
+          count: facts.count,
+        };
+      }
+      // The row's own keywords: its size keywords, or `identifiers`.
+      const taken = scalar.identifiers ?? scalar.keywords;
+      if (facts.identifiers.some((id) => !taken?.includes(id))) {
+        return {
+          reason: 'token-value-out-of-domain',
+          theme,
+          cause: 'grammar',
+        };
+      }
+      continue;
     }
     if (facts.shape === true) {
       const cause =
@@ -289,7 +349,13 @@ export function useContextsOf(properties, category) {
       }
       const scalar = descriptorOf(key)?.scalar ?? null;
       if (scalar == null) continue;
-      const shape = JSON.stringify(scalar);
+      // `identifiers` is left out: it only judges identifier tokens, whose
+      // identifiers are part of the use-verdict key itself.
+      const shape = JSON.stringify([
+        scalar.constraints,
+        scalar.count,
+        scalar.keywords,
+      ]);
       if (seen.has(shape)) continue;
       seen.add(shape);
       contexts.push(key);
@@ -328,11 +394,13 @@ export function tokenUseVerdicts(registry, tokenId, properties) {
   }
   let key = byEntries.get(entries);
   if (key === undefined) {
-    key = JSON.stringify(
-      contexts.map((property) =>
-        tokenValueRefusal(registry, property, tokenId),
-      ),
+    const verdicts = contexts.map((property) =>
+      tokenValueRefusal(registry, property, tokenId),
     );
+    for (const { facts } of entries) {
+      if (facts.identifiers !== undefined) verdicts.push(facts.identifiers);
+    }
+    key = JSON.stringify(verdicts);
     byEntries.set(entries, key);
   }
   return key;

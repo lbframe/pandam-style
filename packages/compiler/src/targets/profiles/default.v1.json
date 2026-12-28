@@ -15,7 +15,7 @@
       "compiler-emitted",
       "intrinsic-default"
     ],
-    "featureCount": 322,
+    "featureCount": 321,
     "floors": {
       "chrome": {
         "floor": "120",
@@ -305,7 +305,7 @@
     }
   },
   "inputs": {
-    "compatData": "sha256:53dd6d3c447e1911963dce2e898e3dd3175078e6b209fedd332b6c8b5b8592d6",
+    "compatData": "sha256:fd20eb2f9cc4b27150c3cc4a86603a17957c243df0fe16a52f55aef696e4ee4d",
     "caveatReviews": "sha256:3f2d7c0d4a44d6d1761715a6c1313c464352440f9277c6595b14bc345ba398c8",
     "inapplicableReviews": "sha256:12e6c418f44fe4911ff4cd0fef0446e2ca91ef9f711dcd75b447fd947d82bab1",
     "corpusAccounting": "sha256:fa1bcbbe9d57f4a69c38a85e1e6e27c3785dc48c437e33223af66a18dd220b1c",
