@@ -124,7 +124,8 @@ function outcome(ds, property, value, role = 'consumer') {
 const admittedRows = compiler
   .descriptorKeys()
   .map((key) => compiler.descriptorOf(key))
-  .filter((d) => d.default != null);
+  // A platform row also needs its target profile: interaction-domains-test.js.
+  .filter((d) => d.default != null && d.status === 'standard');
 
 // The record a generated declaration gives one PropertyDomains member.
 function declarationMember(declarations, member) {
@@ -159,13 +160,13 @@ describe('the propertyDomains schema', () => {
     [
       'unknown-property',
       'a recognized, undescribed property',
-      { cursor: { values: ['pointer'] } },
+      { caretShape: { values: ['bar'] } },
     ],
     ['composite-form', 'background', { background: { values: ['red'] } }],
     [
       'platform-extension',
-      'WebkitAppRegion',
-      { WebkitAppRegion: { values: ['drag'] } },
+      'WebkitUserDrag',
+      { WebkitUserDrag: { values: ['none'] } },
     ],
     ['malformed-entry', 'a string entry', { width: 'auto' }],
     ['malformed-entry', 'a list entry', { width: ['auto'] }],
@@ -473,9 +474,10 @@ describe('an override disables every branch it does not restate', () => {
 
   test('the matrix covers every admitted row', () => {
     // 135 default rows, the 11 opt-in layout rows that list values (`order`
-    // takes approved integers only) and the 11 opt-in text rows.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(157);
-    expect(cases.length).toBeGreaterThan(157);
+    // takes approved integers only), the 11 opt-in text rows and the 7
+    // interaction rows.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(164);
+    expect(cases.length).toBeGreaterThan(164);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

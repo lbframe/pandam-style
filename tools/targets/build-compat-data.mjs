@@ -37,6 +37,7 @@ import { textPropertyNames } from '../../packages/compiler/src/design-system/pol
 import { compositePropertyNames } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
 import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
+import { interactionPropertyNames } from '../../packages/compiler/src/design-system/policy/interaction-domains.js';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -146,6 +147,8 @@ export function includedProperties(bcdProperties = null) {
   }
   // CE-06.1: the opt-in text rows and what their bundles declare.
   for (const name of textPropertyNames()) add(name);
+  // CE-05.3: the opt-in interaction and control rows.
+  for (const name of interactionPropertyNames()) add(name);
   return [...names].sort();
 }
 

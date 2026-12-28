@@ -1097,7 +1097,7 @@ const DEFINITIONS = {
     background: { values: ['red'] },
   }),
   'PMS_INVALID_PROPERTY_DOMAIN/property-domains.platform-extension': domains({
-    WebkitAppRegion: { values: ['drag'] },
+    WebkitUserDrag: { values: ['none'] },
   }),
   'PMS_INVALID_PROPERTY_DOMAIN/property-domains.malformed-entry': domains({
     width: 'auto',

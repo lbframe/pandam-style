@@ -111,7 +111,8 @@ function hasNumeric(text, c) {
 const admitted = compiler
   .descriptorKeys()
   .map((key) => compiler.descriptorOf(key))
-  .filter((d) => d.standard != null);
+  // A platform extension is not in the specifications.
+  .filter((d) => d.standard != null && d.status === 'standard');
 
 describe('the pinned evidence', () => {
   test(`@webref/css is pinned at ${WEBREF_VERSION}, as a devDependency only`, () => {

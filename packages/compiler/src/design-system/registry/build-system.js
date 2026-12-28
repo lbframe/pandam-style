@@ -26,10 +26,12 @@ import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { effectivePropertiesOf } from '../policy/domains';
+import { QUALIFIED_PLATFORM_PROFILES } from '../policy/interaction-domains';
 import { reuseNumericFacts } from '../policy/numeric-facts';
 import { designSystemTargetFacts, unitSummary } from '../../targets/evaluate';
+import { DEFAULT_PROFILE_REF } from '../../targets/resolve';
 import { tokenGrammars } from '../../targets/catalog';
-import { PmsError } from '../../protocol/diagnostics';
+import { Codes, PmsError, diagnostic } from '../../protocol/diagnostics';
 import { checkExamples } from '../semantics/examples';
 import {
   buildSemantics,
@@ -53,6 +55,48 @@ import { count, phase as perfPhase } from '../../observability/metrics';
  * system's own emitted rules. `context.authorTexts` is a holder a session
  * keeps across rebuilds; see buildRegistry.
  */
+/**
+ * CE-05.3: a platform extension that `propertyDomains` approves is CSS of one
+ * platform only. The project must declare its targets, and each of them must
+ * be the profile that has evidence for that platform. The refusal is here, so
+ * that every entry that builds the design system refuses for the same reason.
+ */
+function refusePlatformRows(registry, targets) {
+  const approved = Object.keys(registry.propertyDomains ?? {});
+  if (approved.length === 0) return;
+  const rows = effectivePropertiesOf(registry).descriptors;
+  const errors = [];
+  for (const property of approved) {
+    const { status, platform, css, targetFeature } = rows[property];
+    if (status !== 'platform') continue;
+    const qualified = QUALIFIED_PLATFORM_PROFILES[platform];
+    // An advisory resolution is the default profile: nothing was declared.
+    const profiles = targets?.profiles ?? [{ ref: DEFAULT_PROFILE_REF }];
+    for (const { ref } of profiles) {
+      if (ref === qualified) continue;
+      errors.push(
+        diagnostic({
+          code: Codes.TARGET_CAPABILITY_INCOMPATIBLE,
+          severity: 'error',
+          phase: 'targets',
+          message: `${property} (${css}) is ${platform} CSS: it needs the declared targets to be ${qualified} only, not ${ref}.`,
+          source: null,
+          rule: 'targets.capability.required',
+          context: {
+            feature: targetFeature,
+            owner: 'design-system',
+            property,
+            value: null,
+            profile: ref,
+            state: 'incompatible',
+          },
+        }),
+      );
+    }
+  }
+  if (errors.length > 0) throw new PmsError(errors);
+}
+
 export function buildDesignSystem(definition, options = {}, context = {}) {
   if (context.previous != null)
     return refreshDesignSystemMetadata(definition, options, context);
@@ -64,6 +108,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   if (registry.diagnostics.some((d) => d.severity === 'error')) {
     throw new PmsError(registry.diagnostics);
   }
+  refusePlatformRows(registry, context.targets ?? null);
 
   const tokenCompilation = perfPhase('ds_token_compile_ms', () =>
     compileTokens(registry, options),

@@ -347,7 +347,7 @@ function approvableValue(descriptor, value) {
   }
   // Only an opaque branch could match: a compiler gap, not an authoring error.
   const grammar = grammarOf(property);
-  if (grammar.opaque.length > 0) {
+  if (grammar.opaque.length > 0 && !standard.closed) {
     return {
       rule: 'grammar-unsupported',
       message: `${shown} cannot be approved for ${property}: the compiler admits only its reviewed values and grammar keywords and numbers (${descriptor.grammar}).`,
@@ -421,7 +421,7 @@ export function normalizePropertyDomains(input, tokens = {}) {
       );
       continue;
     }
-    if (descriptor.status !== 'standard') {
+    if (descriptor.status !== 'standard' && descriptor.default == null) {
       fail(
         'platform-extension',
         `"${property}" is a platform extension; platform extensions are not admitted.`,
