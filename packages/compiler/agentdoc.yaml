@@ -76,7 +76,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 4831b8ebfb5f0debe90bf223a8050d895987139571768543fd5a9bee0a19f953
+        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
@@ -90,14 +90,14 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 4831b8ebfb5f0debe90bf223a8050d895987139571768543fd5a9bee0a19f953
+        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
     - id: agent-use-forbidden-patterns
       key: requirement.agent-use-forbidden-patterns
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 4831b8ebfb5f0debe90bf223a8050d895987139571768543fd5a9bee0a19f953
+        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -412,7 +412,7 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: diagnostics
-        sha256: 1d9a2bacafb8bfcae643f6d9ef8363aea89a4e9f4c23203e18e5469ccaee46b6
+        sha256: f78f82b6ba818b0061d923111414074371774efcf3c05a65c11d125e673dac8d
     - id: compiler-api-generated-artifacts
       key: requirement.compiler-api-generated-artifacts
       value: implemented

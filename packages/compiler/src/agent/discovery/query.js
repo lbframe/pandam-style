@@ -93,12 +93,16 @@ function resolveFilters(table, select, filter) {
   return result;
 }
 
-function compatibilityOf(row, filter, resolved) {
-  if (filter.property === undefined) return 'unconstrained';
-  if (row.kind !== 'token') return 'not-applicable';
-  return resolved.property?.has(row.record.enforced.category) === true
-    ? 'compatible'
-    : 'incompatible';
+function propertyMatch(row, filter, resolved, tokenRefusal) {
+  if (filter.property === undefined) return { state: 'unconstrained' };
+  if (row.kind !== 'token') return { state: 'not-applicable' };
+  if (resolved.property?.has(row.record.enforced.category) !== true) {
+    return { state: 'incompatible' };
+  }
+  const reason = tokenRefusal(filter.property.key, row.record.entity.token);
+  return reason == null
+    ? { state: 'compatible' }
+    : { state: 'incompatible', reason };
 }
 
 function relationTo(row, target, table) {
@@ -113,7 +117,7 @@ function relationTo(row, target, table) {
 }
 
 function testFilters(candidate, table, filter, resolved, excluded, observed) {
-  const { row, compatibility, rank } = candidate;
+  const { row, compatibility, propertyReason, rank } = candidate;
   const {
     kind,
     record: { enforced, meta },
@@ -151,6 +155,7 @@ function testFilters(candidate, table, filter, resolved, excluded, observed) {
         property: filter.property.key,
         ...(token ? { category: enforced.category } : {}),
         state: compatibility,
+        ...(propertyReason === undefined ? {} : { reason: propertyReason }),
       },
     );
   }
@@ -203,11 +208,13 @@ function testFilters(candidate, table, filter, resolved, excluded, observed) {
   return keep ? why : null;
 }
 
-function candidateOf(row, terms, hits, compatibility, suggestion) {
+function candidateOf(row, terms, hits, property, suggestion) {
+  const { state: compatibility, reason: propertyReason } = property;
   return {
     row,
     entityIndex: row.index,
     compatibility,
+    propertyReason,
     hits,
     suggestion,
     rank: {
@@ -259,6 +266,8 @@ export function queryVocabulary(
 ) {
   const table = tableOf(projection);
   const resolved = resolveFilters(table, projection.select, filter);
+  const matchProperty = (row) =>
+    propertyMatch(row, filter, resolved, projection.tokenRefusal);
   const excluded = {
     kind: 0,
     category: 0,
@@ -287,12 +296,7 @@ export function queryVocabulary(
     const row = table.rows.get(index);
     seeds.set(
       index,
-      candidateOf(
-        row,
-        terms,
-        hitsByIndex.get(index) ?? [],
-        compatibilityOf(row, filter, resolved),
-      ),
+      candidateOf(row, terms, hitsByIndex.get(index) ?? [], matchProperty(row)),
     );
   }
   const seedOrder = [...seeds.values()].sort(compareMatches);
@@ -307,18 +311,12 @@ export function queryVocabulary(
             continue;
           suggestions.set(
             index,
-            candidateOf(
-              row,
-              terms,
-              [],
-              compatibilityOf(row, filter, resolved),
-              {
-                via: 'suggestion',
-                basis: 'declared',
-                relation,
-                from: { entityIndex: seed.entityIndex },
-              },
-            ),
+            candidateOf(row, terms, [], matchProperty(row), {
+              via: 'suggestion',
+              basis: 'declared',
+              relation,
+              from: { entityIndex: seed.entityIndex },
+            }),
           );
         }
       }

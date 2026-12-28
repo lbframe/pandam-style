@@ -149,6 +149,34 @@ describe('the CE-02.2 reader (manifest version 3)', () => {
     ).toThrow(/unsupported schema or compiler identity/);
   });
 
+  test.each([
+    ['{"values":[1e999]}', /finite literals/],
+    ['{"values":[null]}', /finite literals/],
+  ])(
+    'refuses a v3 opacity entry %s even with fresh artifact digests',
+    (entry, message) => {
+      const manifest = JSON.stringify(v3Manifest).replace(
+        JSON.stringify(v3Manifest.properties.byProperty.opacity),
+        entry,
+      );
+      expect(manifest).not.toBe(JSON.stringify(v3Manifest));
+      const { designModule, declarations, css } = ce022.contents;
+      expect(() =>
+        compiler.createArtifactSet(
+          { identity: ce022.metadata },
+          {
+            designModuleFile: 'design.pandamstyle.js',
+            declarationsFile: 'design.pandamstyle.d.ts',
+            designModule,
+            declarations,
+            css,
+            manifest,
+          },
+        ),
+      ).toThrow(message);
+    },
+  );
+
   test('refuses a newer version explicitly', () => {
     const metadata = { ...ce022.metadata, manifestSchemaVersion: 4 };
     expect(() =>

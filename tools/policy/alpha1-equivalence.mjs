@@ -31,6 +31,7 @@
 // two classes: a number Alpha 1's continuous range admitted that the finite
 // default refuses (`structural-domain`), and a token whose value ('1px') is
 // not a value of a number or time property (`category-strict`).
+// Main also reports private tokens as unknown before reading their category.
 // Recipes, patterns, condition blocks, spreads and platform names under
 // target profiles are covered by the Jest suite
 // packages/compiler/__tests__/pandamstyle/property-descriptors-test.js.
@@ -136,6 +137,19 @@ const CE022_LENGTH_TOKEN_REFUSED = new Set([
   'animationDelay',
 ]);
 const FORBIDDEN = (rule) => JSON.stringify([['PMS_FORBIDDEN_VALUE', rule]]);
+const PRIVATE_TOKEN = /^token\('[a-zA-Z]+\.p'\)$/;
+const UNKNOWN_TOKEN = JSON.stringify([
+  ['PMS_UNKNOWN_TOKEN', 'registry.tokens'],
+]);
+function privateProbe({ value }, alpha1) {
+  return (
+    PRIVATE_TOKEN.test(value) &&
+    alpha1.length === 1 &&
+    (alpha1[0][0] === 'PMS_TOKEN_NOT_PUBLIC' ||
+      alpha1[0][0] === 'PMS_INVALID_TOKEN_CATEGORY')
+  );
+}
+
 function ce022Delta(p, a, c) {
   if (a.length !== 0) return null;
   if (Object.hasOwn(CE022_FINITE, p.key)) {
@@ -289,6 +303,7 @@ async function main() {
   const differences = [];
   const ce022Deltas = [];
   const prototypeKeys = [];
+  let privacyDeltas = 0;
   let accepted = 0;
   let rejected = 0;
   groups.forEach((group, g) =>
@@ -306,19 +321,25 @@ async function main() {
       }
       if (a.length === 0) accepted += 1;
       else rejected += 1;
-      if (!intended(a, c)) {
+      if (privateProbe(p, a)) {
+        if (JSON.stringify(c) === UNKNOWN_TOKEN) {
+          privacyDeltas += 1;
+          return;
+        }
+      } else {
+        if (intended(a, c)) return;
         const kind = ce022Delta(p, a, c);
         if (kind != null) {
           ce022Deltas.push({ kind, key: p.key, value: p.value, candidate: c });
           return;
         }
-        differences.push({
-          key: p.key,
-          value: p.value,
-          alpha1: a,
-          candidate: c,
-        });
       }
+      differences.push({
+        key: p.key,
+        value: p.value,
+        alpha1: a,
+        candidate: c,
+      });
     }),
   );
   // The candidate refuses every prototype name as an unrecognized property.
@@ -339,6 +360,7 @@ async function main() {
     firstDifferences: differences.slice(0, 20),
     ce022Deltas: ce022Deltas.length,
     ce022DeltaList: ce022Deltas,
+    privacyDeltas,
     prototypeKeys,
     prototypeFailures: prototypeFailures.length,
   };

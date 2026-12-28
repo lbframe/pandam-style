@@ -86,6 +86,7 @@ export const APPROVED_FUNCTIONS = Object.freeze({
     'nth-of-type',
     'scroll-state',
     'selector',
+    'style',
     'where',
   ]),
 });

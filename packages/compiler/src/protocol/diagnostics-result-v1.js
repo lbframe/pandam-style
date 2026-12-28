@@ -207,8 +207,11 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     ];
     if (expected.category != null && tokenCodes.includes(diagnostic?.code)) {
       const domain =
-        options.repairDomain({ kind: 'token', category: expected.category }) ??
-        [];
+        options.repairDomain({
+          kind: 'token',
+          category: expected.category,
+          property: context.property,
+        }) ?? [];
       diagnostic = {
         ...diagnostic,
         expected: { ...diagnostic.expected, category: expected.category },

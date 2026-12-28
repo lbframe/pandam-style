@@ -111,6 +111,8 @@ export function lookupStyleToken(registry, tokenId, role) {
   const entry = Object.hasOwn(registry.tokens, tokenId)
     ? registry.tokens[tokenId]
     : null;
+  // Alpha 1's visibility.consumer refusal could distinguish a private token
+  // from a missing one. Both now follow the same registry.tokens path.
   return role === 'consumer' && entry?.visibility !== 'public' ? null : entry;
 }
 
@@ -123,18 +125,16 @@ export function lookupStyleToken(registry, tokenId, role) {
  */
 const admittedCache = new WeakMap();
 
-function admittedTokens(registry, categories, allowPrivateTokens) {
+function admittedTokens(registry, property, categories, allowPrivateTokens) {
   let byKey = admittedCache.get(registry);
   if (byKey == null) {
     byKey = new Map();
     admittedCache.set(registry, byKey);
   }
-  // `categories` is a row's frozen `domain.tokens`: one array per effective
-  // row, so its identity is the memo key.
-  let byVisibility = byKey.get(categories);
+  let byVisibility = byKey.get(property);
   if (byVisibility == null) {
     byVisibility = {};
-    byKey.set(categories, byVisibility);
+    byKey.set(property, byVisibility);
   }
   const key = allowPrivateTokens ? 'all' : 'public';
   const hit = byVisibility[key];
@@ -156,8 +156,11 @@ function admittedTokens(registry, categories, allowPrivateTokens) {
           ))),
     );
   }
-  byVisibility[key] = list;
-  return list;
+  const admitted = list.filter(
+    (id) => tokenValueRefusal(registry, property, id) == null,
+  );
+  byVisibility[key] = admitted;
+  return admitted;
 }
 
 /** A registered condition name: an own key of the registry's conditions. */
@@ -439,45 +442,63 @@ function checkValue({
         ? -1
         : admitted.indexOf(refusal.canonical);
     if (at > 0) admitted.unshift(...admitted.splice(at, 1));
+    const facts = refusal == null ? undefined : { reason: refusal.reason };
     if (literalOnly) {
       diagnostics.push(
-        diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
-          message: `${JSON.stringify(value)} is not a value that ${property} takes.`,
-          source: where,
-          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
-          context: {
-            property,
-            value,
-            ...why,
-            admitted,
-            conditionPath,
-            ...(row.origin === 'default' ? {} : { origin: row.origin }),
-          },
-        })),
+        diagnose(
+          Codes.FORBIDDEN_VALUE,
+          valueRule,
+          () => ({
+            message: `${JSON.stringify(value)} is not a value that ${property} takes.`,
+            source: where,
+            valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+            context: {
+              property,
+              value,
+              ...why,
+              admitted,
+              conditionPath,
+              ...(row.origin === 'default' ? {} : { origin: row.origin }),
+            },
+          }),
+          undefined,
+          facts,
+        ),
       );
       return null;
     }
     // The admissible-token list, derived from the registry already in hand
     // and memoised per (registry, domain, visibility): see `admittedTokens`.
     diagnostics.push(
-      diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
-        message: tokenOnly
-          ? `${JSON.stringify(value)} is not allowed for ${property}. It takes a token of ${category ?? categories.join(' or ')}.`
-          : `${JSON.stringify(value)} is not allowed for ${property}.`,
-        source: where,
-        valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
-        context: {
-          property,
-          category,
-          ...(tokenOnly ? {} : { admitted }),
-          value,
-          ...why,
-          systemId,
-          candidates: admittedTokens(registry, categories, allowPrivateTokens),
-          conditionPath,
-          ...(row.origin === 'default' ? {} : { origin: row.origin }),
-        },
-      })),
+      diagnose(
+        Codes.FORBIDDEN_VALUE,
+        valueRule,
+        () => ({
+          message: tokenOnly
+            ? `${JSON.stringify(value)} is not allowed for ${property}. It takes a token of ${category ?? categories.join(' or ')}.`
+            : `${JSON.stringify(value)} is not allowed for ${property}.`,
+          source: where,
+          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+          context: {
+            property,
+            category,
+            ...(tokenOnly ? {} : { admitted }),
+            value,
+            ...why,
+            systemId,
+            candidates: admittedTokens(
+              registry,
+              property,
+              categories,
+              allowPrivateTokens,
+            ),
+            conditionPath,
+            ...(row.origin === 'default' ? {} : { origin: row.origin }),
+          },
+        }),
+        undefined,
+        facts,
+      ),
     );
     return null;
   }
@@ -494,7 +515,12 @@ function checkValue({
           systemId,
           category,
           visibility: null,
-          candidates: admittedTokens(registry, categories, allowPrivateTokens),
+          candidates: admittedTokens(
+            registry,
+            property,
+            categories,
+            allowPrivateTokens,
+          ),
           conditionPath,
         },
       })),
@@ -556,11 +582,9 @@ function checkValue({
             },
             candidates: admittedTokens(
               registry,
+              property,
               categories,
               allowPrivateTokens,
-            ).filter(
-              (candidate) =>
-                tokenValueRefusal(registry, property, candidate) == null,
             ),
             conditionPath,
           },

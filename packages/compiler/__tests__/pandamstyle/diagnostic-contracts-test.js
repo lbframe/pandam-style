@@ -82,7 +82,48 @@ function expectRecord(record) {
 // One entry per page contract: a refused source, the record it must give, and
 // a source that follows the fix and that the compiler must accept.
 const TOKEN_LIST = { kind: 'token', holds: 'spacing.md' };
+const UNSAFE_CSS = {
+  'tokenizer-error': '"unterminated',
+  unbalanced: '[',
+  'token-kind': '-->',
+  breakout: ';',
+  important: '!important',
+  comment: '/* note */',
+  escape: '\\61',
+  'function-not-approved': 'var(--reference)',
+  'url-token': 'url(x)',
+};
+const rawCondition = (text) => `:hover ${text}`;
 const PAGES = {
+  ...Object.fromEntries(
+    Object.entries(UNSAFE_CSS).map(([reason, text]) => [
+      `PMS_UNKNOWN_CONDITION/value-safety.${reason}`,
+      {
+        source: box(
+          `${JSON.stringify(rawCondition(text))}: { display: 'flex' }`,
+        ),
+        cause: 'composition',
+        reason,
+        fixes: ['unknown not-applicable unknown'],
+        next: ['report'],
+      },
+    ]),
+  ),
+  'PMS_UNSUPPORTED_PROPERTY/supported-properties.custom-property': {
+    source: box("'--size': '16px'"),
+    cause: 'composition',
+    reason: 'compiler-owned-custom-property',
+    fixes: ['unknown not-applicable unknown'],
+    next: ['report'],
+  },
+  'PMS_UNSUPPORTED_PROPERTY/supported-properties.vendor-extension': {
+    source: box("WebkitWidth: '16px'"),
+    accepted: box("width: '16px'"),
+    cause: 'unknown',
+    reason: 'replacement-unvalidated',
+    fixes: ['rename-property placeholder'],
+    next: ['edit-source'],
+  },
   'PMS_FORBIDDEN_VALUE/category-strict': {
     source: box("padding: '3px'"),
     accepted: box("padding: token('spacing.md')"),
@@ -449,6 +490,8 @@ function openPage() {
         value: '7654px',
         visibility: 'private',
       };
+      definition.tokens.spacing.negative = { value: '-4px' };
+      definition.tokens.spacing.wrongUnit = { value: '2deg' };
       definition.propertyDomains = {
         margin: { values: ['auto'], tokens: ['spacing'] },
       };
@@ -573,6 +616,64 @@ describe('the contract of each page rule', () => {
     });
   });
 
+  test.each(['negative', 'wrongUnit'])(
+    'check and candidate reads exclude the scalar refusal %s',
+    async (name) => {
+      const { document, response } = await check(
+        project,
+        box(`padding: token('spacing.${name}')`),
+      );
+      const [record] = document.diagnostics;
+      expect(record).toMatchObject({
+        source: {
+          file: PAGE,
+          line: expect.any(Number),
+          column: expect.any(Number),
+        },
+        context: { reason: 'token-value-out-of-domain' },
+        cause: { reason: 'token-value-out-of-domain' },
+        fixes: [
+          { kind: 'use-token-of-category', applicability: 'valid-choice' },
+        ],
+      });
+      const { domain } = record.fixes[0].candidates;
+      const choices = await domainOf(project, response, domain);
+      expect(choices).toContain('spacing.md');
+      expect(choices).not.toContain('spacing.negative');
+      expect(choices).not.toContain('spacing.wrongUnit');
+      const byIndex = await project.dispatch('diagnostics.candidates', {
+        rev: response.identities.revision,
+        domain: { kind: 'from-diagnostic', index: 0 },
+      });
+      expect(byIndex.outcome).toBe('success');
+      expect(byIndex.result.page.records.map(({ tokenId }) => tokenId)).toEqual(
+        expect.arrayContaining(choices),
+      );
+      expect(
+        byIndex.result.page.records.map(({ tokenId }) => tokenId),
+      ).not.toContain(`spacing.${name}`);
+      const proposal = await project.dispatch(
+        'repair.propose',
+        { rev: response.identities.revision, diagnostics: [0] },
+        {},
+        {
+          capability: project.binding.mintCapability({
+            grants: ['consult', 'simulate'],
+          }),
+        },
+      );
+      expect(proposal).toMatchObject({
+        outcome: 'success',
+        result: { page: { records: [{ status: 'proposed' }] } },
+      });
+      for (const id of choices) {
+        expect(
+          (await check(project, box(`padding: token('${id}')`))).document.ok,
+        ).toBe(true);
+      }
+    },
+  );
+
   test('two refused values of one declaration never share an identity', async () => {
     const identities = async (source) =>
       (await check(project, source)).document.diagnostics.map(
@@ -670,6 +771,27 @@ const long = (count) => ({
 
 // One refused definition per rule, as an edit of the accepted one.
 const DEFINITIONS = {
+  ...Object.fromEntries(
+    Object.entries(UNSAFE_CSS).flatMap(([reason, text]) => [
+      [
+        `PMS_FORBIDDEN_VALUE/value-safety.${reason}`,
+        spacing('probe', { value: text }),
+      ],
+      [
+        `PMS_UNKNOWN_CONDITION/value-safety.${reason}`,
+        (def) => {
+          def.conditions.probe = rawCondition(text);
+        },
+      ],
+      [
+        `PMS_UNKNOWN_CONDITION/definition.recipes.css.value-safety.${reason}`,
+        recipe({ base: { [rawCondition(text)]: { display: 'flex' } } }),
+      ],
+    ]),
+  ),
+  'PMS_FORBIDDEN_VALUE/value-safety.non-finite': spacing('probe', {
+    value: Infinity,
+  }),
   'PMS_UNKNOWN_TOKEN/definition.tokens.empty-segment': spacing('', {
     value: '1px',
   }),
@@ -784,6 +906,10 @@ const DEFINITIONS = {
     recipe({ base: { WebkitAppRegion: 'drag' } }),
   'PMS_UNSUPPORTED_PROPERTY/definition.recipes.css.supported-properties.unrecognized':
     recipe({ base: { dispaly: 'flex' } }),
+  'PMS_UNSUPPORTED_PROPERTY/definition.recipes.css.supported-properties.custom-property':
+    recipe({ base: { '--size': '16px' } }),
+  'PMS_UNSUPPORTED_PROPERTY/definition.recipes.css.supported-properties.vendor-extension':
+    recipe({ base: { WebkitWidth: '16px' } }),
   'PMS_INVALID_DEFINITION/definition.system-id': (def) => {
     def.systemId = '';
   },
@@ -814,7 +940,7 @@ const DEFINITIONS = {
     width: { values: ['auto', 'auto'] },
   }),
   'PMS_INVALID_PROPERTY_DOMAIN/property-domains.outside-standard': domains({
-    width: { values: ['18px'] },
+    color: { tokens: ['spacing'] },
   }),
   'PMS_INVALID_PROPERTY_DOMAIN/property-domains.empty-category': domains({
     width: { tokens: ['sizes'] },
@@ -822,6 +948,23 @@ const DEFINITIONS = {
   'PMS_INVALID_PROPERTY_DOMAIN/property-domains.pattern-conflict': domains({
     display: { values: ['flex', 'none'] },
   }),
+  ...Object.fromEntries(
+    Object.entries({
+      'range-removed': { opacity: { range: { min: 0, max: 1 } } },
+      'grammar-mismatch': { opacity: { values: ['unsupported'] } },
+      'grammar-unsupported': { paddingInlineStart: { values: ['4px'] } },
+      'unit-not-applicable': { width: { values: ['2deg'] } },
+      'out-of-bounds': { opacity: { values: [2] } },
+      'non-canonical': { width: { values: ['18.0px'] } },
+      'non-finite': { opacity: { values: [Infinity] } },
+      precision: { opacity: { values: [0.12345] } },
+      'css-wide-unsupported': { width: { values: ['revert-layer'] } },
+      'unsafe-text': { width: { values: ['18px;'] } },
+    }).map(([reason, override]) => [
+      `PMS_INVALID_PROPERTY_DOMAIN/property-domains.${reason}`,
+      domains(override),
+    ]),
+  ),
   'PMS_INVALID_METADATA/metadata.unsupported-position': (def) => {
     def.tokens.spacing.meta = {};
   },
@@ -1521,6 +1664,8 @@ const OTHER_RULES = [
 ];
 // Contracts that no compiler run can show, and why.
 const WITHOUT_EXAMPLE = [
+  // The supported catalog has no author-approvable integer grammar row.
+  'PMS_INVALID_PROPERTY_DOMAIN/property-domains.non-integer',
   // No producer: a page gets the unknown-token answer for a private name.
   'PMS_TOKEN_NOT_PUBLIC/visibility.consumer',
   // The pinned Browserslist parses any text, and refuses it when it resolves.

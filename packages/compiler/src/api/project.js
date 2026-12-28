@@ -38,6 +38,7 @@ import { captureCandidateBase } from '../project/candidate/base.js';
 import { hashCandidateBytes } from '../project/candidate/identity.js';
 import { perfNow, recordDuration } from '../observability/metrics.js';
 import { ownDefinitionOf } from '../design-system/registry/ingress.js';
+import { tokenValueRefusal } from '../design-system/policy/numeric-facts.js';
 import {
   discoveryOf,
   entityRecordsOf,
@@ -71,6 +72,8 @@ export function discoveryInputOf(snapshot, scope) {
     fingerprint: discoveryOf(snapshot),
     records: entityRecordsOf(snapshot),
     propertyCatalog: snapshot.tooling.manifest.properties.byProperty,
+    tokenRefusal: (property, tokenId) =>
+      tokenValueRefusal(snapshot.registry, property, tokenId)?.reason ?? null,
     addressKey,
     kindOfAddress,
     select: (selector) => selectEntity(snapshot, selector),
@@ -1569,7 +1572,25 @@ export function createProjectSession(config) {
     const diagnostics = currentDocument(candidateLimit).diagnostics;
     if (selector.index >= diagnostics.length)
       return { rejected: 'index-out-of-range' };
-    const category = diagnostics[selector.index].expected?.category ?? null;
+    const { expected, context } = diagnostics[selector.index];
+    const category = expected?.category ?? null;
+    if (category != null && typeof context.property === 'string') {
+      const domain = { kind: 'token', category };
+      const tokens = implementation._repairDomain({
+        ...domain,
+        property: context.property,
+      });
+      if (
+        tokens != null &&
+        tokens.length !== implementation._repairDomain(domain)?.length
+      ) {
+        return {
+          entries: implementation
+            ._candidateTokenEntries(tokens)
+            .map(({ tokenId, category }) => ({ tokenId, category })),
+        };
+      }
+    }
     return category == null
       ? { rejected: 'no-candidate-domain' }
       : { category };

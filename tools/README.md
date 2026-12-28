@@ -47,8 +47,8 @@ The tools in this directory support PandamStyle development and qualification.
   `alpha1-equivalence.mjs --alpha1 <closure>` compiles the same probes with an
   installed Alpha 1 compiler (such as the CE-00.3 store closure, read only)
   and the workspace build, and fails on any difference other than the
-  CE-02.1 rule suffixes and the two listed CE-02.2 delta classes (finite
-  defaults of the former ranges, token values refused at use);
+  CE-02.1 rule suffixes, the private-token privacy projection and the two
+  CE-02.2 classes (finite defaults and token values refused at use);
   `measure-catalog.mjs [--base <root>] [--definition <design.mjs>]` reports
   the catalog's bundle bytes and heap/RSS costs in the built compiler, with no
   verdict; `numeric-token-report.mjs [<workload id> ...]` reports, for the

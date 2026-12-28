@@ -38,7 +38,8 @@ export const Account = ({ dark, tone }) => (
 
 - Prefer a recipe to a new style, a pattern (`stack`, `inline`, `grid`, `center`,
   `box`) to layout CSS, a theme to color overrides.
-- A style value is a token, a literal that the property admits, or a local constant.
+- Use a token or finite literal admitted by the property, directly or in a constant.
+  A token's value must fit the property in every theme.
   Only a recipe selection can come from a prop, like `tone`: a declared value, or
   `undefined` for the default.
 - `wide` and `_hover` are `conditions` of the definition; only `base` is built in.
