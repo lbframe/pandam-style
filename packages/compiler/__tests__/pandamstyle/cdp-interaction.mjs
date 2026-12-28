@@ -50,7 +50,7 @@ async function main() {
           debug,
           'about:blank',
         ]
-      : ['--no-sandbox', '--disable-gpu', profile, debug, spec.electron],
+      : ['--disable-gpu', profile, debug, spec.electron],
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
   const exited = new Promise((resolve) => browser.once('exit', resolve));
