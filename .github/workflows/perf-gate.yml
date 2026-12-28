@@ -1,7 +1,10 @@
 name: perf-gate
 run-name: perf-gate of ${{ inputs.candidate_ref }}
 
-# CE-00.3 performance gate, on demand, on a dedicated `ci-heavy` runner.
+# CE-00.3 performance gate, on demand, on a GitHub-hosted runner: a fresh machine
+# for each job, so nothing else runs beside the measurement. The processor model
+# changes from one run to the next: compare versions inside a run, never absolute
+# times between runs.
 #
 # It runs the existing tooling unchanged (tools/baselines): `measure.mjs`
 # interleaves two epochs sample by sample and alternates their order between
@@ -80,7 +83,7 @@ permissions:
 
 jobs:
   perf-gate:
-    runs-on: [self-hosted, Linux, X64, ci-heavy]
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
       run:
