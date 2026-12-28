@@ -159,8 +159,9 @@ export function compileFile(
     located(filename, () =>
       babel.transformSync(code, {
         filename,
+        // Only the tree goes to pass 2: printing it here would be thrown away.
         ast: true,
-        sourceMaps: true,
+        code: false,
         sourceFileName,
         babelrc: false,
         configFile: false,
@@ -212,10 +213,10 @@ export function compileFile(
   recordDuration('babel_pass2_ast_ms', perfNow() - pass2Start);
   count('pass2_ast_calls');
   count('pass2_calls');
-  const out = pass2 ?? pass1;
+  if (pass2 == null) throw new Error(`No output for ${filename}`);
   return {
-    code: out.code,
-    sourceMap: JSON.stringify(out.map),
-    metadata: { ...out.metadata, ...pass1.metadata },
+    code: pass2.code,
+    sourceMap: JSON.stringify(pass2.map),
+    metadata: { ...pass2.metadata, ...pass1.metadata },
   };
 }

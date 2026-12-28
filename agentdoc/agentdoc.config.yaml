@@ -1595,7 +1595,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/incremental-session-test.js
         sha256: ea40dd5cd17de8eab81d163730ce79365046b4f82689e40c865ed9b41298b67e
       - path: packages/compiler/src/frontend/babel/compile-file.js
-        sha256: ebe5dd950ee463d10d0c5bf661fa401ebb683d5e03b7d29bb5eaabeafd228c7b
+        sha256: ea8385ea36d431e463256e251128f73a68b87e5b8445317d9384f9c0451d69e4
       - path: packages/compiler/src/project/candidate/target-data-entry.js
         sha256: 43e8d8a13de44c0844411831fd5c49f22e476e408fd4b953b7048a3cef7ab39a
       - path: packages/compiler/__tests__/pandamstyle/candidate-operations-test.js

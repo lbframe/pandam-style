@@ -136,3 +136,47 @@ describe('what a full compile loads (#480)', () => {
     expect(load()).toMatchObject({ name: 'SyntaxError' });
   });
 });
+
+describe('what a full compile prints (#480)', () => {
+  afterEach(() => {
+    jest.dontMock('@babel/generator');
+    jest.resetModules();
+  });
+
+  test('Babel prints a file once, after the second pass', () => {
+    const printed = [];
+    jest.resetModules();
+    jest.doMock('@babel/generator', () => {
+      const actual = jest.requireActual('@babel/generator');
+      return {
+        ...actual,
+        __esModule: true,
+        default: (ast, options, code) => {
+          printed.push(options.filename);
+          return actual.default(ast, options, code);
+        },
+      };
+    });
+    const { openProject } = require('./session-helpers');
+    const fixture = openProject('valid');
+    try {
+      printed.length = 0;
+      const file = path.join(fixture.project, 'src/business-data.ts');
+      const output = fixture.compiler.compileFile(
+        fs.readFileSync(file, 'utf8'),
+        file,
+        null,
+        {},
+        fixture.project,
+      );
+      // The second pass reads the file under a .jsx name.
+      expect(printed).toEqual([file.replace(/\.ts$/, '.jsx')]);
+      expect(output.code).not.toBe('');
+      expect(JSON.parse(output.sourceMap).sources).toEqual([
+        'src/business-data.ts',
+      ]);
+    } finally {
+      fixture.session.close();
+    }
+  });
+});
