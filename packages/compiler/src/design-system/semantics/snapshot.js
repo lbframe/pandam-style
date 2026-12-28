@@ -19,6 +19,7 @@
  */
 
 import { PATTERN_IDS } from '../patterns/compile';
+import { isTokenLeaf } from '../tokens/conditional';
 
 /**
  * Caps. Identifier lengths in addresses belong to CE #134, which is open: the
@@ -58,17 +59,6 @@ export function metaSlotOf(record) {
   return Object.hasOwn(descriptor, 'value')
     ? { value: descriptor.value }
     : { accessor: true };
-}
-
-/** The token leaf predicate shared with `flattenTokens`. */
-export function isTokenLeaf(entry) {
-  return (
-    entry !== null &&
-    typeof entry === 'object' &&
-    (typeof entry.value === 'string' ||
-      typeof entry.value === 'number' ||
-      typeof entry.ref === 'string')
-  );
 }
 
 const isRecord = (value) =>

@@ -556,7 +556,9 @@ function exclusiveFacts(node) {
       facts.push(['media:any-pointer', value === 'none' ? 'none' : 'present']);
     } else if (
       Object.hasOwn(MEDIA_KEYWORDS, feature) &&
-      feature !== 'color-gamut'
+      // A device can match several values of these two: a high dynamic range
+      // display also matches `standard`.
+      !['color-gamut', 'dynamic-range'].includes(feature)
     ) {
       facts.push([`media:${feature}`, value]);
     }
@@ -600,6 +602,21 @@ export function joinConditions(trees) {
       ),
     }),
   };
+}
+
+/** The conjunction of two admitted trees. What they share counts once. */
+export function meetConditions(a, b) {
+  if (b === EMPTY_CONDITION) return { tree: a };
+  if (a === EMPTY_CONDITION) return { tree: b };
+  const known = new Set(a.children.map(atomKey));
+  const children = b.children.filter((atom) => !known.has(atomKey(atom)));
+  return joinConditions([a, { children }]);
+}
+
+/** Whether `a` holds every leaf of `b`, so `b` matches whenever `a` does. */
+export function impliesCondition(a, b) {
+  const known = new Set(a.children.map(atomKey));
+  return b.children.every((atom) => known.has(atomKey(atom)));
 }
 
 export function equivalentConditions(conditions, { atom }) {
