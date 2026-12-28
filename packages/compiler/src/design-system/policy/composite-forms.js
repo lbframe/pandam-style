@@ -13,6 +13,12 @@ export function tupleComponentIndex(index, length) {
   return index === 3 && length > 1 ? 1 : 0;
 }
 
+export function compositeMembers(form) {
+  return form.kind === 'tuple'
+    ? form.slots
+    : [...Object.values(form.fields).flat(), ...form.resets];
+}
+
 export const BORDER_SIDES = Object.freeze({
   border: PHYSICAL_SIDES,
   borderTop: ['Top'],
@@ -279,11 +285,8 @@ export function compositePropertyNames() {
   const properties = new Set(keys);
   for (const key of keys) {
     const form = compositeForm(key, []);
-    const constituents =
-      form.kind === 'tuple'
-        ? form.slots
-        : [...Object.values(form.fields).flat(), ...form.resets];
-    for (const constituent of constituents) properties.add(constituent);
+    for (const constituent of compositeMembers(form))
+      properties.add(constituent);
   }
   return [...properties].map((key) =>
     key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),

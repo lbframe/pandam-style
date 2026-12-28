@@ -1472,6 +1472,7 @@ describe('one property authority in the source tree', () => {
       'platformExtensions',
       'applicationSlotsOf',
       'compositeAliasOf',
+      'coveredShorthandsOf',
     ]);
     for (const file of compilerFiles.filter((f) => !inPolicy(f))) {
       const text = fs.readFileSync(file, 'utf8');

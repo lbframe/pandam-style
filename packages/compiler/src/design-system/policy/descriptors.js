@@ -6,13 +6,13 @@
  */
 
 /**
- * PandamStyle - canonical property descriptors (CE-02.1, CE-02.2).
+ * PandamStyle - canonical property descriptors (CE-02).
  *
  * The only property authority of the compiler. One record per property the
  * compiler describes:
  *
  *   key, css      authoring key (camelCase) and emitted CSS name
- *   aliases       accepted authoring spellings (none yet; CE-02.3)
+ *   aliases       refused historical spellings with this canonical replacement
  *   status        'standard' | 'platform'
  *   platform      CE-01.1 platform id of a platform extension, else null
  *   grammar       CSS value definition, transcribed from the specification
@@ -31,7 +31,9 @@
  *   longhands     CSS longhands a shorthand sets (parity-tested against the
  *                 engine expansion)
  *   family        CE-00.1 registry family
- *   conflicts     derived: shorthand rows whose longhands include this row
+ *   conflicts     derived: shorthand rows that set or reset this row
+ *   composite     optional closed tuple or component record and its resets
+ *   applicationSlots historical removals for native application-order forms
  *   direction     { axis: 'inline' | 'block', side: 'start' | 'end' | null }
  *                 | { corner } (logical) | { physical } | null
  *   targetFeature target feature key of the emitted property
@@ -58,6 +60,7 @@ import {
   BORDER_SIDES,
   COMPOSITE_ALIASES,
   compositeForm,
+  compositeMembers,
   nativeApplicationSlots,
 } from './composite-forms';
 
@@ -1187,19 +1190,28 @@ function deepFreeze(value) {
   return value;
 }
 
+const coveredShorthands = new Map();
 const CATALOG = (() => {
   const rows = ROWS.map(row);
   const byCss = new Map(rows.map((r) => [r.css, r.key]));
-  // `conflicts` is derived from `longhands`: the shorthand rows that set this
-  // row's property. Never authored separately.
+  const composites = rows
+    .filter((r) => r.composite != null)
+    .map((r) => [r.key, new Set(compositeMembers(r.composite))]);
+  for (const [key, members] of composites) {
+    const contained = composites
+      .filter(
+        ([other, parts]) =>
+          other !== key && [...parts].every((part) => members.has(part)),
+      )
+      .map(([other]) => other);
+    coveredShorthands.set(key, Object.freeze(contained));
+  }
   const conflicts = new Map();
   for (const r of rows) {
     const components =
-      r.composite?.kind === 'record'
-        ? [...Object.values(r.composite.fields).flat(), ...r.composite.resets]
-        : (r.composite?.slots ??
-          r.longhands?.map((css) => byCss.get(css)) ??
-          NONE);
+      r.composite != null
+        ? compositeMembers(r.composite)
+        : (r.longhands?.map((css) => byCss.get(css)) ?? NONE);
     for (const key of components) {
       if (key == null) continue;
       if (!conflicts.has(key)) conflicts.set(key, []);
@@ -1227,6 +1239,10 @@ export function compositeAliasOf(key) {
 
 export function applicationSlotsOf(key) {
   return descriptorOf(key)?.applicationSlots ?? NONE;
+}
+
+export function coveredShorthandsOf(key) {
+  return coveredShorthands.get(key) ?? NONE;
 }
 
 /**

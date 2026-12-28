@@ -11,6 +11,7 @@ import type { EngineOptions, RawStyles, TStyleValue } from '../../types';
 
 import flatMapExpandedShorthands from './index';
 import { CompositeValue } from './CompositeValue';
+import { coveredShorthandsOf } from '../../../design-system/policy/descriptors';
 import { lastMediaQueryWinsTransform } from '../../ordering/media-query/media-query-transform';
 import * as messages from '../messages';
 
@@ -54,6 +55,9 @@ export function _flattenRawStyleObject(
       if (options.styleResolution === 'application-order') {
         for (const [property] of value.declarations) {
           flattened.push([property, new NullPreRule()]);
+        }
+        for (const shorthand of coveredShorthandsOf(key)) {
+          flattened.push([shorthand, new NullPreRule()]);
         }
       }
       continue;

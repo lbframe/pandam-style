@@ -315,6 +315,8 @@ function unsupportedProperty(property, properties, row, where, diagnose) {
           replacement,
         },
       }),
+      undefined,
+      { replacement },
     );
   }
   // The compiler owns every emitted custom property: a page or recipe key
@@ -431,7 +433,7 @@ function checkDeclaration(input) {
       value: component,
       valueKeys: [...path, ...child],
       locate: () => locate?.(child),
-      diagnose: (code, rule, details, ...rest) =>
+      diagnose: (code, rule, details, tokenId, facts) =>
         diagnose(
           code,
           rule,
@@ -446,7 +448,13 @@ function checkDeclaration(input) {
               },
             };
           },
-          ...rest,
+          tokenId,
+          {
+            ...facts,
+            property: key,
+            shorthand: property,
+            componentPath: child,
+          },
         ),
     });
     if (lowered !== null) declarations.set(key, lowered);

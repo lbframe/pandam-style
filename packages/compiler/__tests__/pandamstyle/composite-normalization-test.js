@@ -215,6 +215,63 @@ test('native logical and physical sides keep distinct conflict slots in either o
   }
 });
 
+test('block border bundles and explicit side properties keep their specificity order', () => {
+  const { injected } = compile({
+    n: {
+      borderBlockColor: token('colors.accent'),
+      borderBlockStartColor: token('colors.accent'),
+      borderTopColor: token('colors.accent'),
+    },
+  });
+  expect(Object.values(injected).map(({ priority }) => priority)).toEqual([
+    3000, 3001, 4000,
+  ]);
+});
+
+test('application-order clears wholly covered shorthands and keeps partial overlaps', () => {
+  const { compiled } = compile(
+    {
+      all: { border: [{ borderStyle: 'solid' }] },
+      sides: { borderTop: [{ borderStyle: 'solid' }] },
+      color: { borderColor: [token('colors.accent')] },
+      radius: { borderRadius: '0' },
+    },
+    { styleResolution: 'application-order' },
+    compiler.buildDesignSystem({
+      ...definition,
+      propertyDomains: {
+        ...definition.propertyDomains,
+        borderRadius: { values: ['0'] },
+      },
+    }),
+  );
+  const [all, sides, color, radius] = ['all', 'sides', 'color', 'radius'].map(
+    (key) => ref(compiled[key]),
+  );
+  expect(props(sides, color, all)).toEqual(props(all));
+  expect(props(sides, color).className.split(' ')).toHaveLength(2);
+  expect(props(radius, all).className.split(' ')).toHaveLength(2);
+});
+
+test('recipe diagnostics retain canonical spelling hints and constituent paths', () => {
+  const errors = diagnostics(() =>
+    compiler.buildDesignSystem({
+      ...definition,
+      recipes: {
+        demo: { base: { paddingHorizontal: a, flex: [99, 1, '0%'] } },
+      },
+    }),
+  );
+  expect(errors.map(({ context }) => context)).toEqual([
+    expect.objectContaining({ replacement: 'paddingInline' }),
+    expect.objectContaining({
+      property: 'flexGrow',
+      shorthand: 'flex',
+      componentPath: ['0'],
+    }),
+  ]);
+});
+
 // Captured against the #154 pre-merge head 85230dddf146133e3af1905cc374787b8d976b9c.
 test.each([
   [{}, 'e6eef5c71b8338bb94af71dd7ec1bd17d7c8e0da25926c707563c105c5ace687'],

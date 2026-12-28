@@ -65,6 +65,10 @@ export function definitionDiagnostic({
   earlierCompoundIndex,
   reason,
   offset,
+  property,
+  shorthand,
+  componentPath,
+  replacement,
 }) {
   return {
     ...diagnostic({
@@ -88,6 +92,10 @@ export function definitionDiagnostic({
         ...(earlierCompoundIndex === undefined ? {} : { earlierCompoundIndex }),
         ...(reason === undefined ? {} : { reason }),
         ...(offset === undefined ? {} : { offset }),
+        ...(property === undefined ? {} : { property }),
+        ...(shorthand === undefined ? {} : { shorthand }),
+        ...(componentPath === undefined ? {} : { componentPath }),
+        ...(replacement === undefined ? {} : { replacement }),
       },
     }),
     repair: {
