@@ -21,7 +21,8 @@
  *   2. the tokenizer reports no parse error, and blocks and functions
  *      balance;
  *   3. every token is of a closed set of types (comments, CDO/CDC, `!`,
- *      at-keywords outside conditions, url tokens are not);
+ *      at-keywords outside conditions, url tokens are not). A `<` delimiter
+ *      is admitted only in a media or container range, away from markup;
  *   4. every function, at every depth, is in APPROVED_FUNCTIONS, compared
  *      ASCII case-insensitively on the decoded name; a vendor alias or a
  *      Unicode lookalike is not folded to a listed name;
@@ -96,7 +97,6 @@ const CONDITION_DELIMS = new Set([
   ...VALUE_DELIMS,
   '&',
   '>',
-  '<',
   '~',
   '=',
   '^',
@@ -131,6 +131,64 @@ const OPEN = { '(-token': ')-token', '[-token': ']-token' };
 // lookalike never matches a listed name.
 const asciiLower = (text) =>
   text.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+
+// Only the MQ4 range forms that contain '<' need an exception. Match the
+// token types, not raw operands: i is an identifier, d a dimension, and n a
+// number (including the two numbers of a ratio). Token spaces remain visible
+// so that, for example, '< =' is never mistaken for '<='.
+const RANGE_SYMBOLS = {
+  'ident-token': 'i',
+  'dimension-token': 'd',
+  'number-token': 'n',
+  'whitespace-token': ' ',
+};
+const RANGE_VALUE = '(?:i|d|n(?: */ *n)?)';
+const LESS_THAN_RANGE = new RegExp(
+  `^ *(?:i *<=? *${RANGE_VALUE}|${RANGE_VALUE} *<=? *i(?: *<=? *${RANGE_VALUE})?) *$`,
+);
+
+function lessThanRangeOffsets(tokens) {
+  const offsets = new Set();
+  const [type, , , , data] = tokens.find(
+    ([type]) => type !== 'whitespace-token',
+  );
+  if (
+    type !== 'at-keyword-token' ||
+    !['media', 'container'].includes(asciiLower(data.value))
+  ) {
+    return offsets;
+  }
+
+  // Only a leaf in plain parentheses can be a range feature. An approved
+  // condition function or a bracket block still cannot contain '<'.
+  const parents = [];
+  let plain = true;
+  let leaf = null;
+  for (const [type, raw, start] of tokens) {
+    if (type === '(-token' || type === 'function-token' || type === '[-token') {
+      parents.push(plain);
+      plain = plain && type === '(-token';
+      leaf = plain ? { shape: '', angles: [] } : null;
+    } else if (type === ')-token' || type === ']-token') {
+      if (
+        type === ')-token' &&
+        leaf?.angles.length &&
+        LESS_THAN_RANGE.test(leaf.shape)
+      ) {
+        for (const angle of leaf.angles) offsets.add(angle);
+      }
+      leaf = null;
+      plain = parents.pop();
+    } else if (leaf != null) {
+      if (type === 'delim-token' && raw === '<') leaf.angles.push(start);
+      leaf.shape +=
+        type === 'delim-token' && '<=/'.includes(raw)
+          ? raw
+          : (RANGE_SYMBOLS[type] ?? '?');
+    }
+  }
+  return offsets;
+}
 
 const fail = (reason, offset, extra = {}) => ({ reason, offset, ...extra });
 
@@ -230,6 +288,7 @@ function verdict(input, text, tokens, errors, kind) {
   const delims = kind === 'condition' ? CONDITION_DELIMS : VALUE_DELIMS;
   const approved = APPROVED_FUNCTIONS[kind];
   const stack = [];
+  let rangeOffsets;
   for (const token of tokens) {
     const [type, raw, start, , data] = token;
     if (type === 'comment') return fail('comment', start);
@@ -242,7 +301,17 @@ function verdict(input, text, tokens, errors, kind) {
     if (type === 'bad-string-token') return fail('tokenizer-error', start);
     if (type === 'delim-token') {
       if (data.value === '!') return fail('important', start);
-      if (!delims.has(data.value)) return fail('token-kind', start);
+      if (!delims.has(data.value)) {
+        if (
+          kind !== 'condition' ||
+          data.value !== '<' ||
+          /[A-Za-z/!]/.test(text.charAt(start + 1))
+        ) {
+          return fail('token-kind', start);
+        }
+        rangeOffsets ??= lessThanRangeOffsets(tokens);
+        if (!rangeOffsets.has(start)) return fail('token-kind', start);
+      }
       continue;
     }
     if (!types.has(type)) return fail('token-kind', start);

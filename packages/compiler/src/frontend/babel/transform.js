@@ -745,6 +745,7 @@ function compilePattern(
   { locate, condition } = {},
 ) {
   const ir = createPatternIR(patternId, parameters, {
+    styleResolution: ctx.options.engineOptions?.styleResolution,
     registry: ds.registry,
     aliasesOf: (text) =>
       equivalentConditions(ds.registry.conditions, parseCondition(text)),

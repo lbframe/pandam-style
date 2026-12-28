@@ -769,6 +769,38 @@ test('a vocabulary without a public token states the gap and offers nothing', as
   }
 });
 
+test('composite mode has page and recipe contracts', async () => {
+  const options = { styleResolution: 'application-order' };
+  const project = await openAgentProject('valid', {
+    prepare: (fixture) => fixture.setBuildOption('engineOptions', options),
+  });
+  const rule = 'supported-properties.composite-mode';
+  try {
+    const { document } = await check(project, box("flex: [1,1,'0%']"));
+    const record = document.diagnostics.find((d) => d.rule === rule);
+    expect(record).toBeDefined();
+    see([record]);
+    expect(causeOf(record)).toBe('composition');
+    expect(record.fixes[0].kind).toBe('use-longhand');
+  } finally {
+    await project.close();
+  }
+  let error;
+  try {
+    compiler.buildDesignSystem(
+      { systemId: 'mode', recipes: { demo: { base: { flex: [1, 1, '0%'] } } } },
+      options,
+    );
+  } catch (failure) {
+    error = failure;
+  }
+  expect(error).toBeInstanceOf(compiler.PmsError);
+  const record = compiler.protocolDiagnostic(error.diagnostics[0], null);
+  see([record]);
+  expect(record.rule).toBe('definition.recipes.css.' + rule);
+  expect(causeOf(record)).toBe('definition');
+});
+
 const recipe = (config) => (def) => {
   def.recipes.probe = config;
 };

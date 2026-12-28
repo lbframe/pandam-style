@@ -132,6 +132,30 @@ test.each([
   });
 });
 
+test('untrusted token objects are refused as values and unknown conditions as names', () => {
+  const forged = {
+    kind: 'pandamstyle-token-ref',
+    abiVersion: 1,
+    systemId: definition.systemId,
+    path: 'spacing.gap',
+    category: 'spacing',
+  };
+  for (const gap of [forged, { base: forged }, { wide: { hover: forged } }]) {
+    expect(diagnostics(() => css({ gap }))).toEqual([
+      expect.objectContaining({ code: 'PMS_FORBIDDEN_VALUE' }),
+    ]);
+  }
+  expect(
+    diagnostics(() => css({ gap: { base: { absent: token('spacing.gap') } } })),
+  ).toEqual([
+    expect.objectContaining({
+      code: 'PMS_UNKNOWN_CONDITION',
+      rule: 'conditions.named-only',
+      context: expect.objectContaining({ condition: 'absent' }),
+    }),
+  ]);
+});
+
 test('named intersections preserve class identity across block, map and alias forms', () => {
   const value = token('sizes.panel');
   const nested = css({ _wide: { _hover: { maxInlineSize: value } } });
@@ -213,7 +237,8 @@ test.each([
   [{ invalid: ':not-a-browser-state' }, 'selector'],
   [{ invalid: '@media (bogus: yes)' }, 'query'],
   [{ invalid: '@media (width: 20bogus)' }, 'query'],
-  [{ invalid: '@media (400px < width > 800px)' }, 'query'],
+  [{ invalid: '@media (400px < width > 800px)' }, 'token-kind'],
+  [{ invalid: '@media (400px > width = 800px)' }, 'query'],
   [{ invalid: '@layer misplaced' }, 'at-rule'],
   [{ invalid: { all: ['missing'] } }, 'name'],
   [{ invalid: { all: ['invalid'] } }, 'cycle'],

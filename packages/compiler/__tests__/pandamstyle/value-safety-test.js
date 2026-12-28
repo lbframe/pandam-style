@@ -32,7 +32,7 @@
 const fs = require('fs');
 const path = require('path');
 const { tokenize } = require('@csstools/css-tokenizer');
-const { loadCompiler, openProject } = require('./session-helpers');
+const { loadCompiler, openProject, measure } = require('./session-helpers');
 
 const compiler = loadCompiler();
 const REPO = path.resolve(__dirname, '../../../..');
@@ -72,6 +72,7 @@ describe('S1 refusal classes', () => {
     ['value', 'a:b', 'token-kind'],
     ['value', '@media', 'token-kind'],
     ['value', 'a > b', 'token-kind'],
+    ['value', 'a < b', 'token-kind'],
     ['condition', '& ? b', 'token-kind'],
     // Resources and functions outside the list, at every depth.
     ['value', 'url(x)', 'url-token'],
@@ -316,11 +317,11 @@ describe('S1 at every entry point', () => {
   });
 
   const ds = compiler.buildDesignSystem(BASE);
-  const compile = (namespaces, role = 'consumer') => {
+  const compile = (namespaces, role = 'consumer', designSystem = ds) => {
     try {
       const out = compiler.compileStyles({
-        registry: ds.registry,
-        varsByToken: ds.varsByToken,
+        registry: designSystem.registry,
+        varsByToken: designSystem.varsByToken,
         namespaces,
         role,
         allowPrivateTokens: role === 'system',
@@ -365,6 +366,181 @@ describe('S1 at every entry point', () => {
       }),
     ]);
     expect(result.css).toBe(null);
+  });
+
+  const recipeWith = (key) => ({
+    base: { [key]: { opacity: 0.5 } },
+    variants: { tone: { loud: { [key]: { opacity: 1 } } } },
+  });
+
+  const queries = (range) => [`@media ${range}`, `@container card ${range}`];
+  test.each([
+    ...[
+      '(width < 48rem)',
+      '(48rem < width)',
+      '(width <= 48rem)',
+      '(48rem<=width)',
+      '(30rem <= width < 60rem)',
+      '(30rem < width <= 60rem)',
+      '(30rem < width < 60rem)',
+      '(30rem <= width <= 60rem)',
+      '(width>48rem)',
+      '(48rem >= width)',
+      '(width = 48rem)',
+      '(width<48rem)',
+      '(width<+.5px)',
+      '(1 / 1 < aspect-ratio <= 16 / 9)',
+      'not ((height < 48rem) or (width >= 60rem))',
+    ].flatMap(queries),
+    '@media screen and (width < 48rem), (height <= 20rem)',
+    '@container (width < 48rem)',
+  ])('a CSS range condition compiles at every entry: %s', (key) => {
+    const designSystem = compiler.buildDesignSystem({
+      ...BASE,
+      conditions: { plain: key, wrapped: { atRule: key } },
+      recipes: { box: recipeWith('_plain') },
+    });
+    expect(designSystem.registry.conditions.plain.definition).toBe(key);
+    expect(designSystem.registry.conditions.wrapped.definition).toBe(key);
+    expect(compiler.renderCss(designSystem.injected)).toContain(key);
+    for (const role of ['consumer', 'system']) {
+      const raw = compile(
+        { n: { [key]: { opacity: 0.5 } } },
+        role,
+        designSystem,
+      );
+      expect(raw.css).toBe(null);
+      expect(raw.diagnostics).toEqual([
+        expect.objectContaining({
+          code: 'PMS_UNKNOWN_CONDITION',
+          rule: 'conditions.raw-key',
+        }),
+      ]);
+      for (const styles of [
+        { _plain: { opacity: 0.5 } },
+        { opacity: { plain: 0.5 } },
+        { opacity: { wrapped: 0.5 } },
+      ]) {
+        const result = compile({ n: styles }, role, designSystem);
+        expect(result.diagnostics).toEqual([]);
+        expect(result.css).toContain(key);
+      }
+    }
+  });
+
+  test.each([
+    ['@media (width </style>)', 'token-kind'],
+    ['@media (width <script>)', 'token-kind'],
+    ['@media (48rem<width)', 'token-kind'],
+    ['@media (width <!DOCTYPE html>)', 'token-kind'],
+    ['@media (width <!--x-->)', 'token-kind'],
+    ['@media (width < / 48rem)', 'token-kind'],
+    ['@media (width < = 48rem)', 'token-kind'],
+    ['@media (30rem < width > 60rem)', 'token-kind'],
+    ['@media (width < 48rem) <script>', 'token-kind'],
+    ['@media (width < 48rem)}body{x:y}', 'breakout'],
+    ['@container (width < var(--x))', 'token-kind'],
+    ['@supports (width < 48rem)', 'token-kind'],
+    ['@container style((width < 48rem))', 'token-kind'],
+    [':is(.a < .b)', 'token-kind'],
+  ])(
+    'an unsafe angle bracket stays refused at every entry: %s',
+    (key, reason) => {
+      expect(unsafeValueClass(key, 'condition')).toMatchObject({ reason });
+      const rule = `value-safety.${reason}`;
+      for (const condition of [key, { atRule: key }]) {
+        expect(
+          refusalOf({ ...BASE, conditions: { example: condition } }),
+        ).toEqual([
+          expect.objectContaining({ code: 'PMS_UNKNOWN_CONDITION', rule }),
+        ]);
+      }
+      for (const role of ['consumer', 'system']) {
+        const { css, diagnostics } = compile(
+          { n: { [key]: { opacity: 0.5 } } },
+          role,
+        );
+        expect(css).toBe(null);
+        expect(diagnostics).toEqual([
+          expect.objectContaining({ code: 'PMS_UNKNOWN_CONDITION', rule }),
+        ]);
+      }
+      const { base, variants } = recipeWith(key);
+      for (const box of [{ base }, { variants }]) {
+        expect(refusalOf({ ...BASE, recipes: { box } })).toEqual([
+          expect.objectContaining({
+            code: 'PMS_UNKNOWN_CONDITION',
+            rule: `definition.recipes.css.${rule}`,
+          }),
+        ]);
+      }
+    },
+  );
+
+  test.each([
+    ['letterSpacing', 'letterSpacings', '0.00938em', '0.0094em'],
+    ['lineHeight', 'lineHeights', 1.33333, 1.3333],
+  ])(
+    'the migration guide precision replacement for %s compiles',
+    (property, category, before, after) => {
+      const designSystem = compiler.buildDesignSystem({
+        ...BASE,
+        tokens: {
+          ...BASE.tokens,
+          [category]: {
+            before: { value: before, visibility: 'public' },
+            after: { value: after, visibility: 'public' },
+          },
+        },
+      });
+      const use = (name) =>
+        compile(
+          { n: { [property]: compiler.token(`${category}.${name}`) } },
+          'consumer',
+          designSystem,
+        );
+      expect(use('before').diagnostics).toEqual([
+        expect.objectContaining({
+          code: 'PMS_FORBIDDEN_VALUE',
+          rule: 'category-strict',
+          context: expect.objectContaining({ cause: 'precision' }),
+        }),
+      ]);
+      expect(use('after').diagnostics).toEqual([]);
+      expect(use('after').css).toContain(
+        designSystem.varsByToken[`${category}.after`],
+      );
+    },
+  );
+
+  test.each([
+    '@supports (color: oklch(50% 0.1 30))',
+    '@media (min-width: calc(40rem + 2rem))',
+    '&::part(label)',
+  ])('the migration guide condition %s is refused', (key) => {
+    expect(refusalOf({ ...BASE, conditions: { example: key } })).toEqual([
+      expect.objectContaining({
+        code: 'PMS_UNKNOWN_CONDITION',
+        rule: 'value-safety.function-not-approved',
+      }),
+    ]);
+  });
+
+  test('the migration guide color token and fixed threshold compile', () => {
+    const designSystem = compiler.buildDesignSystem({
+      ...BASE,
+      tokens: {
+        colors: { a: { value: 'oklch(50% 0.1 30)', visibility: 'public' } },
+      },
+      conditions: { wide: '@media (min-width: 42rem)' },
+    });
+    const result = compile(
+      { n: { color: { wide: compiler.token('colors.a') } } },
+      'consumer',
+      designSystem,
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(result.css).toContain('@media (min-width: 42rem)');
   });
 
   test.each([
@@ -782,9 +958,18 @@ describe('S1 tokenizes every author text exactly once', () => {
     const a = compiler.numericFactsOf(first.registry, 'spacing.a');
     const b = compiler.numericFactsOf(first.registry, 'spacing.b');
     const second = build(withSpacing(before, 'b', '-6px'));
-    expect(compiler.numericFactsOf(second.registry, 'spacing.a')).toBe(a);
-    expect(compiler.numericFactsOf(second.registry, 'spacing.b')).not.toBe(b);
-    expect(compiler.numericFactsOf(second.registry, 'spacing.b')).toEqual([
+    const unchanged = measure(() =>
+      compiler.numericFactsOf(second.registry, 'spacing.a'),
+    );
+    const changed = measure(() =>
+      compiler.numericFactsOf(second.registry, 'spacing.b'),
+    );
+    expect(unchanged.value).toBe(a);
+    expect(unchanged.counters.numeric_fact_entry_freezes ?? 0).toBe(0);
+    expect(changed.counters.numeric_fact_entry_freezes).toBe(1);
+    expect(changed.value).not.toBe(b);
+    expect(changed.value.every(Object.isFrozen)).toBe(true);
+    expect(changed.value).toEqual([
       { theme: null, facts: [{ value: -6, unit: 'px' }] },
     ]);
     expect(compiler.numericFactsOf(first.registry, 'spacing.b')).toEqual([

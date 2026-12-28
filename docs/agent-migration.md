@@ -286,8 +286,15 @@ run by `tools/policy/migration-examples.mjs`); byte equality compares
   the page. Put an overlapping hover rule under `_wide` and then `_hover`.
 - A `--*` key in a style object is `supported-properties.custom-property`,
   and an unrecognized vendor-prefixed key `supported-properties.vendor-extension`.
-- Numbers: an admitted literal has at most 4 fraction digits, so two distinct
-  values never collapse into one class as Alpha 1's rounding allowed.
+- Numeric properties refuse token components with more than 4 fraction
+  digits. With design-system approval, use a token with an accepted value
+  such as `0.0094em` for `0.00938em` or `1.3333` for `1.33333`.
+- Keep `@supports (color: oklch(...))` in the existing stylesheet when its
+  feature test is required. An owned color token can use `oklch()`.
+- Media conditions refuse `calc()`. Use an equivalent threshold when it
+  can be evaluated ahead of time, such as `42rem` for `calc(40rem + 2rem)`.
+- Keep `::part()` rules in the existing stylesheet, or apply a class
+  inside the shadow component when you control its markup.
 - A number is never given a unit: `width: 16` is refused
   (`reason: number-not-length`); write the approved `'16px'`.
 - Generated declarations lose their `number` branch: the four rows are typed
@@ -306,6 +313,13 @@ design-system authorization.
 
 ## Composite declarations and logical sides (CE-02.3)
 
+Tuples, records and the `none` presets for flex, animation and transition
+require `engineOptions.styleResolution: 'property-specificity'` (the default).
+In `application-order` and `legacy-expand-shorthands` use the existing native
+value or write the admitted longhands. For example, replace `flex: 'none'`
+with `flexGrow: 0, flexShrink: 0, flexBasis: 'auto'` where the domain permits.
+The compiler checks this even when the generated types accept the form.
+
 - Keep `flex: 1` for the existing native declaration. Use `flex: 'none'` for
   grow and shrink of zero with an automatic basis, or `flex: [1, 1, '0%']`
   for three explicit components.
@@ -314,7 +328,7 @@ design-system authorization.
   resets any border image. Use explicit side properties if the image should
   stay in effect.
 - `marginBlockStart`, `paddingBlockStart` and `insetBlockStart` now emit
-  native logical properties in the default and application-order modes.
+  native logical properties in all three modes.
   For a physical top edge in every writing mode, use `marginTop`,
   `paddingTop` or `top`, respectively.
 - Replace `gridGap`, `marginStart` and `paddingHorizontal` with `gap`,

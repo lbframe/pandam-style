@@ -1086,7 +1086,12 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
           const entry = ds.registry.tokens[tokenId];
           expected =
             tokenId == null
-              ? ['PMS_FORBIDDEN_VALUE', 'property-domain']
+              ? [
+                  'PMS_FORBIDDEN_VALUE',
+                  property === 'opacity'
+                    ? 'structural-domain'
+                    : 'property-domain',
+                ]
               : entry?.visibility !== 'public'
                 ? ['PMS_UNKNOWN_TOKEN', 'registry.tokens']
                 : entry.category !== addedCategory
@@ -1151,11 +1156,12 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
         ]);
         expect(newOutcome(key, value)).toEqual(expected);
       }
-      // Inside a named-condition block and an engine condition block, the
-      // name is checked by the same policy and stays rejected.
-      for (const block of ['_hover', ':hover']) {
-        expect(newOutcomeIn(block, key, 'x')).toEqual(expected);
-      }
+      expect(newOutcomeIn('_hover', key, 'x')).toEqual(expected);
+      // A raw block is rejected before the nested property is visited.
+      expect(newOutcomeIn(':hover', key, 'x')).toEqual([
+        'PMS_UNKNOWN_CONDITION',
+        'conditions.raw-key',
+      ]);
     },
   );
 
@@ -1501,12 +1507,7 @@ describe('one property authority in the source tree', () => {
   });
 
   test('only policy/ reads the catalog; others import only named helpers', () => {
-    const ALLOWED = new Set([
-      'platformExtensions',
-      'applicationSlotsOf',
-      'compositeAliasOf',
-      'coveredShorthandsOf',
-    ]);
+    const ALLOWED = new Set(['platformExtensions', 'compositeAliasOf']);
     for (const file of compilerFiles.filter((f) => !inPolicy(f))) {
       const text = fs.readFileSync(file, 'utf8');
       const re =

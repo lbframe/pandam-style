@@ -12,7 +12,6 @@ import type { EngineOptions, InjectableStyle } from '../../types';
 import { convertStyleToClassName } from '../utils/convert-to-className';
 import { generateDeclarationRule } from '../utils/generate-css-rule';
 import { CompositeValue } from './CompositeValue';
-import getPriority from '../../ordering/property-priorities';
 import createHash from '../hash';
 import dashify from '../utils/dashify';
 import transformValue from '../utils/transform-value';
@@ -53,18 +52,15 @@ export class PreRule implements IPreRule {
   +property: string;
   +value: string | number | $ReadOnlyArray<string | number> | CompositeValue;
   +keyPath: $ReadOnlyArray<string>;
-  +styleOrder: number | void;
 
   constructor(
     property: string,
     value: string | number | $ReadOnlyArray<string | number> | CompositeValue,
     keyPath?: $ReadOnlyArray<string>,
-    styleOrder?: number,
   ) {
     this.property = property;
     this.keyPath = keyPath ?? [];
     this.value = value;
-    this.styleOrder = styleOrder;
   }
 
   get pseudos(): $ReadOnlyArray<string> {
@@ -98,7 +94,6 @@ export class PreRule implements IPreRule {
         ],
       );
       const generatedResets = value.generatedResets.map(dashify);
-      const styleOrder = this.styleOrder;
       const identity = JSON.stringify([
         key,
         pairs,
@@ -106,7 +101,6 @@ export class PreRule implements IPreRule {
         atRules,
         constRules,
         ...(generatedResets.length === 0 ? [] : [generatedResets]),
-        ...(styleOrder == null ? [] : [{ styleOrder }]),
       ]);
       const className =
         (options.classNamePrefix ?? 'x') + createHash(`composite:${identity}`);
@@ -124,10 +118,6 @@ export class PreRule implements IPreRule {
           className,
           {
             ...rule,
-            priority:
-              styleOrder == null
-                ? rule.priority
-                : rule.priority - getPriority(key) + 3000 + styleOrder / 1000,
             ...(generatedResets.length === 0 ? {} : { generatedResets }),
           },
           { [className]: this.keyPath },
@@ -157,7 +147,6 @@ export class PreRule implements IPreRule {
 
     return (
       this.property === other.property &&
-      this.styleOrder === other.styleOrder &&
       valuesEqual &&
       arrayEquals(this.pseudos, other.pseudos) &&
       arrayEquals(this.atRules, other.atRules)

@@ -43,7 +43,7 @@ const MEDIA_KEYWORDS = {
 const DIMENSIONS =
   /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size|aspect-ratio|resolution|color|color-index|monochrome)$/;
 const LENGTH_UNITS = new Set(unitsOfType('length'));
-const NUMBER = /^(\d+(?:\.\d+)?|\.\d+)([a-z]+)?$/;
+const NUMBER = /^\+?(\d+(?:\.\d+)?|\.\d+)([a-z]+)?$/;
 const ATTRIBUTE =
   /^([\w-]+)(?:\s*(?:[~|^$*]?=)\s*(?:"[^"]*"|'[^']*'|[\w-]+)(?:\s+[is])?)?$/i;
 const NAME = /^-?[a-z_][\w-]*/i;
@@ -255,6 +255,7 @@ function queryArm(nodes, kind, depth) {
     NAME.test(head)
   ) {
     index += 1;
+    if (terms[index]?.text.toLowerCase() === 'not') index += 1;
   }
   let connector;
   const seen = new Set();
@@ -366,7 +367,7 @@ function rangeFacts({ css, kind }) {
       : '';
   const out = [];
   for (const [, bound, name, size, unit] of css.matchAll(
-    /\(\s*(min|max)-([\w-]+)\s*:\s*([\d.]+)([a-z]+|%)\s*\)/gi,
+    /\(\s*(min|max)-([\w-]+)\s*:\s*(\+?[\d.]+)([a-z]+|%)\s*\)/gi,
   ))
     out.push({
       key: `${kind}:${container}:${name.toLowerCase()}:${unit.toLowerCase()}`,
@@ -375,8 +376,8 @@ function rangeFacts({ css, kind }) {
       inclusive: true,
     });
   for (const [, clause] of css.matchAll(/\(([^()]*)\)/g)) {
-    const after = /([\w-]+)\s*([<>]=?)\s*([\d.]+)([a-z]+|%)/i.exec(clause);
-    const before = /([\d.]+)([a-z]+|%)\s*([<>]=?)\s*([\w-]+)/i.exec(clause);
+    const after = /([\w-]+)\s*([<>]=?)\s*(\+?[\d.]+)([a-z]+|%)/i.exec(clause);
+    const before = /(\+?[\d.]+)([a-z]+|%)\s*([<>]=?)\s*([\w-]+)/i.exec(clause);
     if (after != null) {
       const [, name, compare, size, unit] = after;
       out.push({
