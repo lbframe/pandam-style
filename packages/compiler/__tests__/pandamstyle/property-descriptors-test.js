@@ -23,6 +23,16 @@
  */
 
 const crypto = require('crypto');
+const vm = require('vm');
+
+function embeddedManifest(source) {
+  const start = source.indexOf('export const __pandamstyle');
+  const end = source.indexOf('export const props');
+  const declarations = source
+    .slice(start, end)
+    .replace(/^export const /gm, 'const ');
+  return vm.runInNewContext(declarations + '\nmanifest;');
+}
 const fs = require('fs');
 const path = require('path');
 const { loadCompiler, openProject } = require('./session-helpers');
@@ -356,11 +366,7 @@ describe('the effective property table', () => {
       JSON.parse(JSON.stringify(manifest)).properties.byProperty[key],
     ).toEqual(entry);
     const module = compiler.generateDesignSystemModule({ designSystem: ds });
-    const embedded = JSON.parse(
-      /export const manifest = ([\s\S]*?);\n\nexport const props/.exec(
-        module,
-      )[1],
-    );
+    const embedded = embeddedManifest(module);
     expect(embedded.properties.byProperty[key]).toEqual(entry);
     expect(
       compiler.repairDomainOf(ds.snapshot, { kind: 'property', property: key }),
@@ -394,12 +400,10 @@ describe('the effective property table', () => {
     }
     // The generated module embeds the same object.
     const module = compiler.generateDesignSystemModule({ designSystem: ds });
-    const embedded =
-      /export const manifest = ([\s\S]*?);\n\nexport const props/.exec(
-        module,
-      )[1];
-    expect(JSON.parse(embedded).properties).toEqual(
-      JSON.parse(JSON.stringify(manifest.properties)),
+    const embedded = embeddedManifest(module);
+    expect(embedded).toEqual(JSON.parse(JSON.stringify(manifest)));
+    expect(embedded.properties.byProperty.marginTop.tokens).not.toBe(
+      embedded.properties.byProperty.marginBottom.tokens,
     );
   });
 

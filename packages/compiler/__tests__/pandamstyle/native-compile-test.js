@@ -205,9 +205,7 @@ describe('generated design system module', () => {
 
   test('recipe selectors carry finite data, not a cartesian product', () => {
     const spec = JSON.parse(
-      artifacts.designSystem.match(
-        /defineRecipeSelector\((\{[\s\S]*?\n\})\);/,
-      )[1],
+      artifacts.designSystem.match(/defineRecipeSelector\((\{[^\n]*\})\);/)[1],
     );
     expect(spec.axisOrder).toEqual(['variant', 'size']);
     expect(Object.keys(spec.branches.variant)).toEqual([
