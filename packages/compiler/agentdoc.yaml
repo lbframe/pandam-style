@@ -251,7 +251,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: audit-and-protocol-evolution
-        sha256: 7ac2d7b19532e7377e1bc22c9a1faaa4dd2da9f447303605a8f008abd0faf802
+        sha256: 18e777c4a14423d7df3d87d2d081200a4caa01e4f37c7562d4a0b80fe2ea23fe
     - id: generated-design-system-abi-v1-generated-artifacts
       key: requirement.generated-design-system-abi-v1-generated-artifacts
       value: implemented

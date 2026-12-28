@@ -307,6 +307,11 @@ export function relativeToCwd(file) {
   return leavesBase(rel) ? file : rel;
 }
 
+/** A path of the build report: the same from any directory Node starts in. */
+export function relativeToRoot(rootDir, file) {
+  return path.relative(rootDir, file).split(path.sep).join('/');
+}
+
 /**
  * Creates a reusable fresh-reference session. This is private to semantic
  * qualification and the Phase 8 Vite seam under tools/pilot; production hosts
@@ -492,6 +497,7 @@ function buildProjectInContext(config) {
   } = config;
 
   const absOut = path.resolve(outDir);
+  const rootDir = path.resolve(config.rootDir ?? process.cwd());
   const designSystemPath = path.join(absOut, designSystemFile);
 
   try {
@@ -732,18 +738,20 @@ function buildProjectInContext(config) {
           coverageConsistency: {
             expectedCount: consistency.expectedCount,
             analysedCount: consistency.transformedCount,
-            missing: consistency.missing.map(relativeToCwd),
+            missing: consistency.missing.map((file) =>
+              relativeToRoot(rootDir, file),
+            ),
             classification:
               'a covered file that the CLI did not analyse fails the build',
           },
           externalRequests: external.map((e) => ({
             request: e.request,
             form: e.form,
-            from: relativeToCwd(e.from),
+            from: relativeToRoot(rootDir, e.from),
           })),
           relayEdges: relayEdges.map((e) => ({
-            from: relativeToCwd(e.from),
-            to: relativeToCwd(e.to),
+            from: relativeToRoot(rootDir, e.from),
+            to: relativeToRoot(rootDir, e.to),
             form: e.form,
           })),
           // CE-01.1, additive: the revision's target facts.

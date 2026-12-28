@@ -14,10 +14,10 @@
     "open": "The surface stays; `evidence` states what its removal waits for."
   },
   "counts": {
-    "total": 144,
-    "retain": 113,
+    "total": 145,
+    "retain": 114,
     "retainByClass": {
-      "agent": 95,
+      "agent": 96,
       "upstream-transitive": 6,
       "legal": 3,
       "contributor": 9
@@ -30,7 +30,7 @@
       "open": 0
     },
     "check": {
-      "archive": 83,
+      "archive": 84,
       "test": 46,
       "not-observable": 15
     }
@@ -1181,9 +1181,25 @@
       "location": "packages/vite/src/index.js",
       "function": "Report registration refusal, bridge close failure or the source files that a cut repair left, without ending host work.",
       "workflow": "diagnose an absent Vite owner; recover a repair that a crash cut",
-      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision; packages/vite/test/repair-apply.test.mjs observes the recovery record",
+      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision; packages/vite/test/repair-apply.test.mjs observes the recovery record. Two of the three calls of `config.logger.warn` are its own; the third belongs to `LOG-vite-build-findings`",
       "ships": [
-        "output @pandamstyle/vite src/index.js config.logger.warn 2"
+        "output @pandamstyle/vite src/index.js config.logger.warn 3"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "LOG-vite-build-findings",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Vite logger lines of a build that passes: each warning with its code, file and line, and the number of notes",
+      "location": "packages/vite/src/index.js (`reportFindings`)",
+      "function": "States what a valid build found, which was only in `build-report.json` or nowhere.",
+      "workflow": "build on Vite: an agent reads the output of the command that it ran",
+      "evidence": "#499: a target warning passed in silence. test: packages/vite/test/build-findings.test.mjs",
+      "ships": [
+        "output @pandamstyle/vite src/index.js config.logger.info 1"
       ],
       "check": {
         "by": "archive"

@@ -380,6 +380,20 @@ test('real semantic failure retains canonical generation, tracks error dependenc
   assert.deepEqual(canonical(f.item), before);
   assert.equal(current(f.owner).snapshotId, beforeDescriptor.snapshotId);
   earlyDependencies(invalid, f.options);
+  // #496: the text that Next prints has the cause of the last edit.
+  const cause = (error, name) => {
+    assert.match(
+      error.message,
+      new RegExp(
+        `PMS_UNKNOWN_TOKEN: Unknown token: colors\\.${name}\\. \\(semantic/page\\.js:\\d+:\\d+\\)`,
+      ),
+    );
+    assert.doesNotMatch(error.message, /PMS_INVALID_REVISION/);
+  };
+  cause(invalid.error, 'missing');
+  fs.writeFileSync(f.item.file('semantic/page.js'), source('other'));
+  cause((await f.run()).error, 'other');
+  assert.deepEqual(canonical(f.item), before);
   fs.writeFileSync(f.item.file('semantic/page.js'), source('accent'));
   const repaired = await f.run();
   assert.equal(repaired.error, null);

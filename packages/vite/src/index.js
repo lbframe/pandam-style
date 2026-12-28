@@ -398,11 +398,33 @@ export function pandamstyle(options = {}) {
     return value;
   }
 
+  // A read of a refused revision fails, and that failure does not name the
+  // cause. The session keeps its verdict, so the cause is the current one.
+  async function readRevision(target, read) {
+    try {
+      return await read();
+    } catch (error) {
+      if (
+        !error?.diagnostics?.some(
+          (item) => item.context?.reason === 'revision-invalid',
+        )
+      )
+        throw error;
+      const result = await owner.session.validate(target);
+      throw result.ok ? error : diagnosticsError(result);
+    }
+  }
+
+  const readModule = (target, file) =>
+    readRevision(target, () => owner.host.readArtifact(target, file));
+
   async function readGeneratedArtifacts(targetRevision) {
     if (sameRevision(generatedArtifacts?.revision, targetRevision)) {
       return generatedArtifacts;
     }
-    const set = await owner.host.readGeneratedArtifacts(targetRevision);
+    const set = await readRevision(targetRevision, () =>
+      owner.host.readGeneratedArtifacts(targetRevision),
+    );
     if (!sameRevision(set.revision, targetRevision)) {
       throw adapterError(
         Codes.STALE_REVISION,
@@ -594,15 +616,26 @@ export function pandamstyle(options = {}) {
     return result;
   }
 
+  // What a build that passes has to say, once for all its environments.
+  function reportFindings(record, { diagnostics }) {
+    if (record.findingsReported) return;
+    record.findingsReported = true;
+    for (const item of diagnostics)
+      if (item.severity === 'warning')
+        config.logger.warn(new PmsError([item]).message);
+    const notes = diagnostics.filter(({ severity }) => severity === 'info');
+    if (notes.length > 0)
+      config.logger.info(
+        `PandamStyle: ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}. Run \`pandamstyle-agent check --owner standalone\` to read ${notes.length === 1 ? 'it' : 'them'}.`,
+      );
+  }
+
   async function sourceArtifact(code, file, fileRelative) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const current = await currentState();
       let artifact;
       try {
-        artifact = await owner.host.readArtifact(
-          current.revision,
-          fileRelative,
-        );
+        artifact = await readModule(current.revision, fileRelative);
       } catch (error) {
         if (
           attempt === 0 &&
@@ -1695,6 +1728,7 @@ export function pandamstyle(options = {}) {
         startCheck: null,
         startupOpen: false,
         devStart: null,
+        findingsReported: false,
       };
     },
 
@@ -1710,7 +1744,8 @@ export function pandamstyle(options = {}) {
         }
       }
       await readyForRequest();
-      if (config.command === 'build') await validateCurrent();
+      if (config.command === 'build')
+        reportFindings(owner, await validateCurrent());
     },
 
     resolveId(source, importer) {
@@ -1949,7 +1984,9 @@ export function pandamstyle(options = {}) {
                 tag: 'link',
                 attrs: {
                   rel: 'stylesheet',
-                  href: revisionUrl(revision),
+                  // A refused revision has no stylesheet: the last accepted
+                  // one stays.
+                  href: revisionUrl(cssArtifact?.revision),
                   'data-pandamstyle': true,
                 },
                 injectTo: 'head-prepend',
