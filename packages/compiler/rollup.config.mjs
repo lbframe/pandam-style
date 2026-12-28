@@ -165,6 +165,47 @@ function recognizedProperties({ inline }) {
   });
 }
 
+// The CommonJS dependencies of the compiler. Imported from an ES module, each
+// one makes Node start its lexer of CommonJS exports and read every file that
+// the package re-exports, before any of them runs. A full compile kept about
+// 4 MB more at its peak for it (#480). `require` returns the same instance
+// without that work, at the same moment and from the same place.
+const COMMONJS_DEPENDENCIES = new Set([
+  '@babel/core',
+  '@babel/parser',
+  '@babel/preset-react',
+  '@babel/preset-typescript',
+  '@babel/traverse',
+  '@babel/types',
+  'postcss-value-parser',
+]);
+
+// Rollup asks `external` before any plugin, so the public bundles leave these
+// to the plugin below. They stay outside the bundles either way.
+const publicExternal = external.filter(
+  (specifier) => !COMMONJS_DEPENDENCIES.has(specifier),
+);
+
+function requiredDependencies() {
+  const prefix = '\0pandamstyle-require:';
+  return {
+    name: 'pandamstyle-required-dependencies',
+    resolveId: (request) =>
+      COMMONJS_DEPENDENCIES.has(request) ? prefix + request : null,
+    load(id) {
+      if (!id.startsWith(prefix)) return null;
+      return {
+        code: [
+          "import { createRequire } from 'node:module';",
+          'const require = createRequire(import.meta.url);',
+          `export default require(${JSON.stringify(id.slice(prefix.length))});`,
+        ].join('\n'),
+        syntheticNamedExports: true,
+      };
+    },
+  };
+}
+
 // Browserslist and its data, as files next to every bundle that resolves
 // targets. No bundle, the private test bundle included, reads the packages of
 // an installation (#425).
@@ -269,7 +310,8 @@ function agentMcpSdk() {
 function plugins({ inlineCompatData = false } = {}) {
   return [
     // The private test bundle inlines the compat data text, which is UTF-8.
-    ...(inlineCompatData ? [] : [oneByteSource()]),
+    // Only the public bundles are read as ES modules by a consumer's Node.
+    ...(inlineCompatData ? [] : [oneByteSource(), requiredDependencies()]),
     compatData({ inline: inlineCompatData }),
     recognizedProperties({ inline: inlineCompatData }),
     targetPackages(),
@@ -306,7 +348,7 @@ export default [
       agent: './src/api/agent.js',
       'agent-client': './src/api/agent-client.js',
     },
-    external,
+    external: publicExternal,
     output: [
       {
         dir: './lib',
@@ -333,12 +375,12 @@ export default [
   {
     input: './src/api/config.js',
     plugins: plugins(),
-    external,
+    external: publicExternal,
     output: [{ file: './lib/config.mjs', format: 'es' }],
   },
   {
     input: './src/api/host.js',
-    external,
+    external: publicExternal,
     output: [{ file: './lib/host.mjs', format: 'es' }],
     plugins: plugins(),
   },
