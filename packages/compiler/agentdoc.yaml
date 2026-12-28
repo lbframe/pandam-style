@@ -426,14 +426,14 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: 540bdd9ec5450a51e2ac653a2b2e6e9ce2a0ea7a7dc71ca7222f3ad135f6bbcb
+        sha256: 2bc64fc2693e130ced9758412ed305805ba1e4c071553ca6e720c38522b143cd
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: themes
-        sha256: 66169cd601a06e59d8cd176f283f99c3c1b9bb53bcf08cbe05d5a521261e45e5
+        sha256: 10dbae4631bacd2bbf1d3a62f8b34f77248c809e81e04e53df2451ba06de858d
     - id: design-system-validation-boundary
       key: requirement.design-system-validation-boundary
       value: implemented
@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: fa82f6b14a1a3131c8f56fcbfd0f44a7c10b6e86da49f16d31dcdf1ded1c43cf
+        sha256: 5eb729748cc57999a7dca1cceb056f793db05aa2c2071cf2ece213ec0ff24236
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented

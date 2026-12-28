@@ -906,6 +906,7 @@ const definitionRules = {
   PMS_THEME_TOKEN_CYCLE: ['definition.themes.token-cycle'],
   PMS_UNKNOWN_CONDITION: [
     'definition.conditions.shape',
+    'definition.tokens.condition',
     'definition.recipes.css.conditions.named-only',
     'definition.recipes.css.conditions.raw-key',
     'definition.recipes.css.conditions.intersection',

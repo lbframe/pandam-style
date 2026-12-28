@@ -11,9 +11,9 @@ import type { EngineOptions, InjectableStyle } from '../../engine/types';
 
 import createHash from '../../engine/atomic/hash';
 import {
-  collectVarsByAtRule,
-  priorityForAtRule,
-  wrapWithAtRules,
+  collectVarRules,
+  renderVarRule,
+  varRulePriority,
 } from '../tokens/vars-utils';
 import { isCSSType } from '../tokens/types';
 import { defaultOptions } from '../../engine/ordering/defaults';
@@ -23,7 +23,7 @@ import { defaultOptions } from '../../engine/ordering/defaults';
 //
 export default function projectTheme(
   themeVars: { +__varGroupHash__: string, +[string]: string },
-  variables: { +[string]: string | { default: string, +[string]: string } },
+  variables: { +[string]: string | { +default: string, +[string]: string } },
   options?: EngineOptions,
 ): [{ $$css: true, +[string]: string }, { [string]: InjectableStyle }] {
   if (typeof themeVars.__varGroupHash__ !== 'string') {
@@ -34,8 +34,7 @@ export default function projectTheme(
 
   const { classNamePrefix } = { ...defaultOptions, ...options };
 
-  // Create a map of @-rule names and values
-  const rulesByAtRule: { [string]: Array<string> } = {};
+  const rules: Map<string, $FlowFixMe> = new Map();
 
   // Sort the set of variables to get a consistent unique hash value
   const sortedKeys = Object.keys(variables).sort();
@@ -45,34 +44,35 @@ export default function projectTheme(
       ? variables[key].value
       : variables[key];
     const nameHash = themeVars[key].slice(6, -1);
-    collectVarsByAtRule(key, { nameHash, value }, rulesByAtRule);
+    collectVarRules(key, { nameHash, value }, rules);
   }
 
-  // Sort @-rules to get a consistent unique hash value
-  // But also put "default" first
-  const sortedAtRules = Object.keys(rulesByAtRule).sort((a, b) =>
-    a === 'default' ? -1 : b === 'default' ? 1 : a.localeCompare(b),
+  // The class is a hash of the rules in a stable order, the unconditional one
+  // first. A level is part of the hash, since it is part of the meaning.
+  const ordered = [...rules].sort(
+    ([a, { level: first }], [b, { level: second }]) =>
+      first - second || (a < b ? -1 : 1),
   );
-
-  const atRulesStringForHash = sortedAtRules
-    .map((atRule) => wrapWithAtRules(rulesByAtRule[atRule].join(''), atRule))
+  const textForHash = ordered
+    .map(([, rule]) =>
+      rule.level === 0
+        ? `default{${rule.declarations.join('')}}`
+        : `${rule.level}:${renderVarRule('', rule)}`,
+    )
     .join('');
 
-  const overrideClassName = classNamePrefix + createHash(atRulesStringForHash);
+  const overrideClassName = classNamePrefix + createHash(textForHash);
 
   const stylesToInject: { [string]: InjectableStyle } = {};
 
-  for (const atRule of sortedAtRules) {
-    const decls = rulesByAtRule[atRule].join('');
-    const rule = `.${overrideClassName}, .${overrideClassName}:root{${decls}}`;
-
-    const priority = 0.4 + priorityForAtRule(atRule) / 10;
-    const suffix = atRule === 'default' ? '' : `-${createHash(atRule)}`;
-    const ltr = atRule === 'default' ? rule : wrapWithAtRules(rule, atRule);
-
+  for (const [id, rule] of ordered) {
+    const suffix = rule.level === 0 ? '' : `-${createHash(id)}`;
     stylesToInject[overrideClassName + suffix] = {
-      ltr: ltr,
-      priority: priority,
+      ltr: renderVarRule(
+        `.${overrideClassName}, .${overrideClassName}:root`,
+        rule,
+      ),
+      priority: varRulePriority(0.5, rule.level),
       rtl: null,
     };
   }

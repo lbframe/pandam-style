@@ -15,10 +15,10 @@ import createHash from '../../engine/atomic/hash';
 import { objMap } from '../../engine/atomic/utils/object-utils';
 import { defaultOptions } from '../../engine/ordering/defaults';
 import {
-  collectVarsByAtRule,
+  collectVarRules,
   getDefaultValue,
-  priorityForAtRule,
-  wrapWithAtRules,
+  renderVarRule,
+  varRulePriority,
 } from './vars-utils';
 
 type VarsKeysWithStringValues<Vars: VarsConfig> = $ReadOnly<{
@@ -100,27 +100,19 @@ function constructCssVariablesString(
   variables: { +[string]: { +nameHash: string, +value: VarsConfigValue } },
   varGroupHash: string,
 ): { [string]: InjectableStyle } {
-  const rulesByAtRule: { [string]: Array<string> } = {};
+  const rules: Map<string, $FlowFixMe> = new Map();
 
   for (const [key, { nameHash, value }] of Object.entries(variables)) {
-    collectVarsByAtRule(key, { nameHash, value }, rulesByAtRule);
+    collectVarRules(key, { nameHash, value }, rules);
   }
 
   const result: { [string]: InjectableStyle } = {};
-  for (const [atRule, value] of Object.entries(rulesByAtRule)) {
-    const suffix = atRule === 'default' ? '' : `-${createHash(atRule)}`;
-
-    const selector = `:root, .${varGroupHash}`;
-
-    let ltr = `${selector}{${value.join('')}}`;
-    if (atRule !== 'default') {
-      ltr = wrapWithAtRules(ltr, atRule);
-    }
-
+  for (const [id, rule] of rules) {
+    const suffix = rule.level === 0 ? '' : `-${createHash(id)}`;
     result[varGroupHash + suffix] = {
-      ltr,
+      ltr: renderVarRule(`:root, .${varGroupHash}`, rule),
       rtl: null,
-      priority: priorityForAtRule(atRule) / 10,
+      priority: varRulePriority(0.1, rule.level),
     };
   }
 

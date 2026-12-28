@@ -132,6 +132,46 @@ properties' domains, and take no CSS-wide keyword.
   and spaces. `'pretty'` has no equivalent.
 - An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
 
+### Conditional token values
+
+The `value` of a token, in `tokens` or in a theme, can be the condition map of a
+style. Each arm is a literal or a `token()` of the same category. A map needs a
+`default` arm.
+
+```js fragment:definition
+themes: {
+  brand: {
+    tokens: {
+      colors: {
+        text: { primary: { value: { default: token('colors.ink'), wide: '#2b3a55' } } },
+      },
+    },
+  },
+},
+```
+
+A token can use the conditions made only of `@media` and `@supports`. The compiler
+declares a token on the root and on theme elements, so a selector, a marker or a
+container query would not test the element that uses the token. It refuses them: use
+that condition in a style.
+
+- When several arms match, the order is the one of style rules: `@media` weighs more
+  than `@supports`, and the weights of nested conditions add up. Then the pixel width
+  of the query decides, and the later arm wins a tie.
+- An arm that refers to a conditional token takes the whole value of that token.
+  The arms of the outer map still decide first.
+- A theme override replaces the whole value of the token, with its arms.
+- An alias of the base keeps the base value of its target. When a theme overrides
+  the target and the alias must follow, give the alias a `ref` or a map in that
+  theme. A child theme that overrides the target then moves the alias too.
+- A theme inside another theme starts again from the base. `themes.base` is the
+  reset. Of two themes on one element, the later one applies.
+- Every arm of every theme passes the checks of the property or resource that uses
+  the token. A cycle through any arm is refused.
+
+A page uses the token as any other. Do not add the same condition around it. The
+`conditions` of a token in `manifest.tokens` name the conditions of its own map.
+
 ## Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite forms

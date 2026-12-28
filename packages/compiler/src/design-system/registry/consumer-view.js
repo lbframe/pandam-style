@@ -24,6 +24,7 @@
 
 import { compileStyles } from '../../engine/lowering/styles';
 import { defineRecipe } from '../recipes/compile';
+import { referringArms } from '../tokens/conditional';
 
 const views = new WeakMap();
 
@@ -49,21 +50,25 @@ function buildConsumerView({ registry, varsByToken }, options) {
 
   // Validation refused unknown references and cycles before this point.
   for (const id of Object.keys(tokens).filter(isPublic)) {
-    const { ref } = tokens[id];
-    if (ref != null && isPublic(ref))
-      addTo(dependents, `token:${ref}`, `token:${id}`);
+    for (const { ref } of referringArms(tokens[id])) {
+      if (isPublic(ref)) addTo(dependents, `token:${ref}`, `token:${id}`);
+    }
   }
 
-  // The token whose base value `id` takes in a theme, or null when the theme
-  // supplies the value or the lookup leaves the public definitions.
-  const baseTokenOf = (theme, id) => {
-    if (!isPublic(id)) return null;
+  // The tokens whose base value `id` takes in a theme, one for each arm at
+  // most. An arm has none when the theme supplies its value or the lookup
+  // leaves the public definitions.
+  const baseTokensOf = (theme, id, seen = new Set()) => {
+    if (!isPublic(id) || seen.has(id)) return [];
+    seen.add(id);
     for (let source = theme; source !== 'base'; source = themeParents[source]) {
       const override = themeOverrides[source][id];
-      if (override?.ref != null) return baseTokenOf(theme, override.ref);
-      if (override?.value != null) return null;
+      if (override != null)
+        return referringArms(override).flatMap(({ ref }) =>
+          baseTokensOf(theme, ref, seen),
+        );
     }
-    return id;
+    return [id];
   };
 
   for (const theme of Object.keys(registry.themes)) {
@@ -76,10 +81,10 @@ function buildConsumerView({ registry, varsByToken }, options) {
     for (const id of [...overridden].filter(isPublic).sort()) {
       // Theme lowering compares each override with the base value.
       addTo(dependents, `token:${id}`, `theme:${theme}`);
-      const read = baseTokenOf(theme, id);
-      if (read == null) continue;
-      addTo(dependents, `token:${read}`, `theme:${theme}`);
-      addTo(themed, `token:${read}`, `token:${id}`);
+      for (const read of baseTokensOf(theme, id)) {
+        addTo(dependents, `token:${read}`, `theme:${theme}`);
+        addTo(themed, `token:${read}`, `token:${id}`);
+      }
     }
   }
 

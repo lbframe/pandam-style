@@ -1026,6 +1026,9 @@ const DEFINITIONS = {
   'PMS_UNKNOWN_CONDITION/definition.conditions.shape': (def) => {
     def.conditions.probe = {};
   },
+  'PMS_UNKNOWN_CONDITION/definition.tokens.condition': spacing('probe', {
+    value: { default: '1px', absent: '2px' },
+  }),
   'PMS_UNKNOWN_CONDITION/definition.recipes.css.conditions.named-only': recipe({
     base: { _absent: { display: 'flex' } },
   }),

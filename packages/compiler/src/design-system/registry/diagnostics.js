@@ -75,6 +75,7 @@ export function definitionDiagnostic({
   styleResolution,
   shorthand,
   componentPath,
+  conditionPath,
   replacement,
 }) {
   return {
@@ -103,6 +104,7 @@ export function definitionDiagnostic({
         ...(styleResolution === undefined ? {} : { styleResolution }),
         ...(shorthand === undefined ? {} : { shorthand }),
         ...(componentPath === undefined ? {} : { componentPath }),
+        ...(conditionPath === undefined ? {} : { conditionPath }),
         ...(replacement === undefined ? {} : { replacement }),
       },
     }),
@@ -114,6 +116,19 @@ export function definitionDiagnostic({
       reason: 'requires-design-system-role',
     },
   };
+}
+
+// CE-02.2 S1: an author text that fails the safety predicate never reaches
+// the emitted CSS (policy/value-safety.js).
+export function valueSafetyDiagnostic(code, unsafe, message, site) {
+  return definitionDiagnostic({
+    code,
+    message,
+    rule: `value-safety.${unsafe.reason}`,
+    reason: unsafe.reason,
+    offset: unsafe.offset,
+    ...site,
+  });
 }
 
 // Keep these templates independent of authored CSS, names and domain members.

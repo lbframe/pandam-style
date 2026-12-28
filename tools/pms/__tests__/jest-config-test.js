@@ -287,6 +287,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js',
         // CE-03.2 named resources.
         'packages/compiler/__tests__/pandamstyle/resources-test.js',
+        // CE-03.3 conditional tokens and nested themes.
+        'packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js',
         // CE-06.1 text domains, their line layout and the parity with `main`.
         'packages/compiler/__tests__/pandamstyle/text-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/text-domains-test.js',

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Tokens (#55): the `value` of a token, in the base or in a theme, can be a condition
+  map, `{ default: '#fff', dark: token('colors.ink') }`, with the conditions made of
+  `@media` and `@supports`. Any other condition, a map without `default` and a cycle
+  through an arm are refused with the token and the place in its map.
+  `manifest.tokens` names the conditions of such a token. The output of a definition
+  without a condition map does not change. `{ value: token('colors.ink') }`, which
+  was dropped without a message, is now the same as `ref`. Two conditions on
+  `dynamic-range`, which one display can meet together, can now be combined.
 - Compiler (#480): a full compile needs less memory, about 6 MB at its peak on the
   `ce-corpus` workload, and the import of the compiler is about a quarter shorter.
   Babel is loaded with `require`, and its first pass is no longer printed. The

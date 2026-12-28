@@ -178,7 +178,9 @@ function atRulePreludes(rule: string): Array<string> {
 // The sort key for a rule's at-rule chain, or null if it has no single
 // `@media` to sort by. Media queries nested in other at-rules still sort, but
 // only against rules sharing the same surrounding conditions.
-function widthSortKeyForChain(preludes: Array<string>): WidthSortKey | null {
+export function widthSortKeyForChain(
+  preludes: Array<string>,
+): WidthSortKey | null {
   const mediaIndexes = [];
   preludes.forEach((prelude, i) => {
     if (prelude.startsWith('@media ')) {
@@ -219,7 +221,7 @@ function declaredPropertyName(rule: string): string {
 // matter which pairs get compared: rules with a bound first, then grouped by
 // at-rule context, then `min-width` ascending ahead of `max-width` descending
 // — the conventional mobile-first order.
-function compareWidthSortKeys(
+export function compareWidthSortKeys(
   a: WidthSortKey | null,
   b: WidthSortKey | null,
 ): number {

@@ -6,6 +6,7 @@
  */
 
 import { count } from '../../observability/metrics';
+import { branchesOf } from '../../design-system/tokens/branches';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { literalTypeValues } from '../../design-system/policy/domains';
 import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
@@ -263,12 +264,31 @@ function themeDetailsType(snapshot, includeBase = true) {
   return typeRecord(rows, (value) => value);
 }
 
+// A conditional value has the type of any of its branches.
+function tokenValueType(value) {
+  return union([...new Set(branchesOf(value).map((branch) => branch.value))]);
+}
+
+// The `conditions` member of conditional tokens, for a definition that has one.
+function manifestConditionalTokens(snapshot) {
+  const rows = Object.entries(snapshot.tooling.manifest.tokens).filter(
+    ([, token]) => token.conditions !== undefined,
+  );
+  return rows.length === 0
+    ? ''
+    : ` & ${typeRecord(
+        rows,
+        ({ conditions }) =>
+          `Readonly<{ readonly conditions: readonly [${conditions.map(literal).join(', ')}] }>`,
+      )}`;
+}
+
 function themeTokenValueType(snapshot) {
   const { resolvedValues, themes } = snapshot.registry;
   const paths = snapshot.vocabulary.publicTokenPaths;
   const base = typeRecord(
     paths.map((path) => [path, resolvedValues[path]]),
-    literal,
+    tokenValueType,
   );
   const values = typeRecord(
     snapshot.vocabulary.themes.map((name) => {
@@ -283,7 +303,7 @@ function themeTokenValueType(snapshot) {
       if (changed.length === 0) return [name, 'BaseTokenValues'];
       const overrides = typeRecord(
         changed.map((path) => [path, themes[name][path]]),
-        literal,
+        tokenValueType,
       );
       return [name, `Omit<BaseTokenValues, ${union(changed)}> & ${overrides}`];
     }),
@@ -612,7 +632,7 @@ export function generateEnforcedDeclarations(snapshot) {
   compilerContractVersion: 'pms-0.1';
   manifestSchemaVersion: ${literal(identity.manifestSchemaVersion)};
   capabilities: ${capabilityLiteral};
-  tokens: { readonly [P in PublicTokenPath]: Readonly<{ readonly category: TokenCategoryForPath<P> }> };
+  tokens: { readonly [P in PublicTokenPath]: Readonly<{ readonly category: TokenCategoryForPath<P> }> }${manifestConditionalTokens(snapshot)};
   semanticTokens: ${manifestSemanticTokenType(snapshot)};
   tokenCategories: readonly [${categories.map(literal).join(', ')}];
   conditions: ${manifestConditionsType(snapshot)};${manifestMarkersField}
