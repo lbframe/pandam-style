@@ -2,16 +2,8 @@
 
 ## Unreleased
 
-- Diagnostics (#497): a refusal of a token, a resource or a value names it, and a
-  refusal in a definition gives its place, `variants.size.sm.padding` for
-  example, in the message, `context.refused` and `context.path`. The codes do not
-  change. A private name is never shown, and a page gets the same answer for a
-  private resource and for a missing one.
-- Browser targets (#498): the policy for a color keyword that a token holds is
-  written with the name of the token, `value:token(colors.mark)/mark`. The old
-  key, `value:--<hash>/mark`, is refused, and the message gives the new one. A
-  policy on a token that is not declared is refused. A system color stays a token:
-  the refusal of the literal now says so.
+### Tokens and themes
+
 - Tokens (#55): the `value` of a token, in the base or in a theme, can be a condition
   map, `{ default: '#fff', dark: token('colors.ink') }`, with the conditions made of
   `@media` and `@supports`. Any other condition, a map without `default` and a cycle
@@ -20,55 +12,9 @@
   without a condition map does not change. `{ value: token('colors.ink') }`, which
   was dropped without a message, is now the same as `ref`. Two conditions on
   `dynamic-range`, which one display can meet together, can now be combined.
-- Scrolling and data layout (#56): `propertyDomains` can approve overflow axes,
-  clipping, overscroll, scroll snap, scrollbar gutter, scroll margins and
-  paddings, scroll behavior, table and column properties, container name and
-  type, and the table values of `display`. No default domain changes. A style
-  that used none of them compiles as before. The diagnostic for an unknown
-  property in `propertyDomains` now lists the properties admitted by default
-  only, without the opt-in ones.
-- Compiler (#480): a full compile needs less memory, about 6 MB at its peak on the
-  `ce-corpus` workload, and the import of the compiler is about a quarter shorter.
-  Babel is loaded with `require`, and its first pass is no longer printed. The
-  outputs do not change. When a dependency of the compiler is not installed, the
-  import still fails and names it, with the code `MODULE_NOT_FOUND` instead of
-  `ERR_MODULE_NOT_FOUND`.
-- Borders and focus (#59): `propertyDomains` can approve `outlineStyle`,
-  `outlineOffset`, `borderCollapse`, `borderSpacing` and the `borderImage`
-  longhands, and the `outline` and `borderImage` records exist where their row is
-  approved. No value turns the focus ring off. No default domain changes, and
-  no existing order changes. Between two border records that set the same
-  longhand, such as `border` and `borderInline`, `border` still wins (#488): do
-  not combine them on one element.
-- Interaction and form controls (#61): `propertyDomains` can approve `cursor`,
-  `touchAction`, `resize`, `appearance`, `accentColor`, `colorScheme` and
-  `fieldSizing`, and more values of `userSelect`, `pointerEvents` and
-  `caretColor`. `WebkitAppRegion` can be approved when the only declared target
-  profile is `pandamstyle:electron@1`. No default domain changes.
-- Media and SVG (#53): `propertyDomains` can approve `objectFit`,
-  `objectPosition`, `clipRule`, the SVG fill and stroke rows, `vectorEffect`,
-  `paintOrder`, `shapeOutside`, `shapeMargin`, `shapeImageThreshold` and `none`
-  on `fill` and `stroke`. New resource kinds `clipShape`, `floatShape` and
-  `dashArray`. No default domain changes.
-- Effects (#60): the resource kinds `background`, `mask` and `filter` hold layered
-  backgrounds, masks and filter lists, and a page selects them by name on
-  `background`, `mask`, `filter` and `backdropFilter`. A `gradient` resource can be
-  radial, conic or repeating, with angles and stop positions, and a `shadow`
-  resource without `spread` and `inset` is also a `textShadow`: the generated types
-  and manifest of a definition with such a shadow name the new property.
-  `propertyDomains` can approve `backgroundPositionX`, `backgroundPositionY`,
-  `backgroundSize`, `backgroundRepeat`, `backgroundAttachment`, `backgroundOrigin`,
-  `backgroundBlendMode` and `mixBlendMode`. The CSS of `backdrop-filter` also holds
-  the `-webkit-` form. A project's `propertyDomains` no longer limit the colors and
-  lengths inside a resource, and `text-shadow` passes the default browser targets.
-- Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
-  the grid templates and the automatic tracks, with fixed, flexible and intrinsic
-  sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.
-  `propertyDomains` can approve `gridAutoFlow`, the four grid lines, `gridRow`,
-  `gridColumn` and `gridArea`; a name must be defined by a resource. No default
-  domain changes, and the `grid` pattern keeps its output. Also, a shadow or a
-  gradient written inline in a `declarations` resource now compiles where a style
-  selects that resource. It was refused there, although the definition was accepted.
+
+### CSS properties and resources
+
 - Layout (#51): `propertyDomains` can approve `visibility`, `contentVisibility`,
   `contain`, `isolation`, `flexWrap`, `order`, `alignContent`, `justifyItems`,
   `justifySelf` and the `place*` shorthands, percentages and lengths on every
@@ -80,328 +26,52 @@
   token that holds a keyword, such as `auto` on `paddingTop`, is refused on a
   property that does not take it, and one that holds a colour or a list is
   refused on every spacing property. Both emitted invalid CSS before.
-- Agent (#444): `pandamstyle-agent <operation> --owner standalone` answers without a
-  session module and without `--rev session`. The definition, the roots and the
-  output directory come from the Vite, Rsbuild or Next configuration, which the
-  adapter reads through its new export `./project`. No project, several projects and
-  an unusable configuration are refused with what to pass, and a definition file
-  given as the session module is refused as `config-is-definition`. The message of
-  `owner-absent` says what was looked at and names the command to run. When a server
-  runs for a root directory below the one of the configuration, `owner-present`
-  names that directory for `--project`. `config` is optional in the input of
-  `session.open`, and `@pandamstyle/compiler/agent/client` exports
-  `REVISION_OPERATIONS`. A failed attachment still starts nothing.
-- Next webpack (#414): the development host settles after a late event of its
-  watcher. When the event opens a revision, or is refused, after the compilers have
-  started, the host starts the ones that did not take it again, once for each
-  revision. Before, `hostFailure` stayed at `mixed-host-revisions` or
-  `host-compilation`, or a repaired page was not served, until another change. A
-  change that the watcher refuses, such as a symbolic link, no longer fails the
-  compilation that meets it first: `refresh-failed` ends when the other files are
-  published, whichever of the two paths takes the change.
-- Compiler (#425): browser targets are resolved with the pinned data, whatever the
-  application installs. The compiler ships `browserslist` 4.28.0, `caniuse-lite`
-  1.0.30001799, `electron-to-chromium` 1.5.459, `baseline-browser-mapping` 2.11.23
-  and `node-releases` 2.0.27 in its own files, and the first four are no longer
-  runtime dependencies. Before, another `caniuse-lite` in the application, as with
-  `next@16.3.8`, changed `manifest.json`, `artifacts.json`, `build-report.json` and
-  the generation state. A project that had this other data gets the digests of the
-  pinned data at its next build. `node-releases` was not pinned before, so a target
-  that names Node is now resolved with the release lists of 2.0.27: a newer version
-  such as `node 26` is refused, and `node >= 20` gives other digests. The output of
-  any other project does not change.
-- Agent and compiler (#419): the `errors` of each operation, in
-  `protocol.operations` and in `reference/operations.json`, are the refusals that
-  the operation can raise, and no other. The operations of candidates, repairs,
-  extensions and migrations shared one list, and `candidate.cancel` could raise only
-  one of its reasons. No answer changes. `checks.list` and `extend.result` lose the
-  precondition `session-initialized`, and `migration.apply` its three: they never
-  answer with them. A plan of another revision is `plan-stale`, as before.
-- Compiler: a definition whose `tokens`, `themes`, `conditions` or `recipes` is
-  `null`, or with a token category that is `null` or `undefined`, is refused with
-  `PMS_INVALID_DEFINITION`, `definition.shape`, reason `null-collection`. It was
-  `PMS_SESSION_INTERNAL`. The message of a diagnostic has at most 1,024 characters
-  of the text of the author, and the messages for a wrong value and an unknown
-  token are in English.
-- Compiler: a source in a folder whose name starts with `..` keeps its folder in
-  the generated path.
-- Next (AG-13.3, #33): when the owner bridge of a Turbopack host does not start or
-  close, stderr has the JSON record of the other hosts, with
-  `pandamstyle: 'agent-bridge'`, in place of the text `PMS_AGENT_BRIDGE: <reason>`.
-- Documentation (AG-13.3, #33): the migration notes of
-  `docs/reference/compiler-api.md` also cover refused syntax, the file of a refused
-  import and the log of the Vite watcher.
-- **Breaking**, Compiler (AG-13.2, #32): the command `pms-build` is removed, without
-  an alias. `@pandamstyle/compiler` ships no executable. `pandamstyle-agent check`
-  gives the diagnostics and `pandamstyle-agent publish` writes the same files. Both
-  need Linux for a project without a host; on another system, call
-  `createProjectSession`. `docs/reference/agent-cli.md` has the table of each case.
-- Agent and compiler (AG-13.2, #32): `publish` builds a project without a host. One
-  call of `pandamstyle-agent`, of the SDK or of the MCP server with a standalone
-  owner and the grant `publish` writes the generation that `pms-build` wrote, byte
-  for byte, and returns its receipt. The caller asks for the grant with
-  `--grant publish`. An invalid project, a stale revision, an output that another
-  process holds and a failed write (`publication-failed`) are coded refusals and
-  keep the last generation. The session of a development server or of a build
-  answers `unsupported-capability: host-session`. `startOwnerBridge` no longer
-  accepts `publish` in `grants`: no operation used it. The planned input
-  `candidateDigest` is gone. `docs/reference/agent-cli.md` has the table that
-  replaces `pms-build`.
-- Rsbuild and Next (AG-13.2, #32): `hostFailure` of `session.status` also reports
-  what these development hosts did not take or serve. The new reasons are
-  `host-compilation`, `mixed-host-revisions`, `superseded-host-compilation`,
-  `publication` and `reload-transport`. After its watcher refused a change, a Next
-  host discovers all sources again at its next refresh. See
-  [host failures](docs/reference/compiler-api.md#host-failures).
-- Breaking, Compiler (AG-13.2, #32, #401): `compile()` throws the diagnostics that
-  `agentResult()` gives: `source.file` is a path in the project, no longer an
-  absolute one. An unresolved or dynamic import has its line, and its message has no
-  absolute path.
-- Breaking, Compiler (AG-13.2, #32): a syntax that Babel refuses is
-  `PMS_COVERAGE_GAP` with the rule `coverage.source-syntax`, a file, a line and a
-  column, no longer `PMS_SESSION_INTERNAL` with a code frame.
-- Compiler (#401): the refusal of a `classNamePrefix` or a `maxRelayDepth` gives the
-  accepted form in `context.acceptedForm`.
-- Breaking, Vite (AG-13.2, #32): the development server no longer sends
-  `pandamstyle:diagnostics`, `pandamstyle:revision`, `pandamstyle:transform` and
-  `pandamstyle:performance` to the page. An agent reads `session.status` and
-  `check` on the attached owner. `pandamstyle:css-update` stays.
-- Breaking, Next (AG-13.2, #32): `withPandamStyle` refuses `onDiagnostics` with
-  `PMS_UNSUPPORTED_FEATURE`. `check` on the attached owner gives the same result.
-  `onEvent` stays.
-- Breaking, Compiler (AG-13.2, #32): `formatDiagnostic` is no longer exported. Read
-  the fields of the diagnostics.
-- Breaking, Compiler (AG-13.2, #32): `engineOptions` is a closed list. `debug`,
-  `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`,
-  `useLegacyClassnamesSort` and the value `'warn'` of `propertyValidationMode` are
-  removed. A refused option gives `PMS_UNSUPPORTED_FEATURE` with its name, also
-  through `session.open` when it is a removed one. The direct dependency on
-  `@babel/helper-module-imports`, which nothing used, is gone.
-- Documentation (AG-13.2, #32): the root README keeps its banner and its block
-  "Install with your agent", by decision of the product owner. No entry of the
-  surface inventory waits for a removal.
-- Documentation (AG-13.2, #32): `docs/reference/compiler-api.md` gives the
-  replacement of each removed surface. The issue forms ask for package versions,
-  the host tuple, the operation, the envelope and the revision.
-- Compiler, **breaking** (AG-13.2, #32): the raw SDK rejects a wrong argument, a
-  wrong configuration and an unusable output directory with a `PmsError`. The new
-  codes are `PMS_INVALID_CONFIG`, `PMS_INVALID_REQUEST` and `PMS_INVALID_OUTPUT`. The
-  sites that threw a `TypeError` no longer do. A failed `initialize()` keeps its
-  diagnostics on later calls, in place of `PMS_SESSION_CLOSED`. A configuration
-  change that `applyChanges()` refuses no longer opens a revision. See
-  [the migration notes](docs/reference/compiler-api.md#migration-from-alpha-1).
-- Next, **breaking** (AG-13.2, #32): a failure of `pandamstyle-next` is a JSON record,
-  in the file of the new option `--record-file` or on stderr, with the statuses 40 to
-  43 in place of 1. The refusals of `withPandamStyle` and the settlement failures of
-  the webpack host are `PmsError`s with a rule and a context.
-- Vite (AG-13.2, #32): a watcher refresh that failed is `hostFailure` in
-  `session.status`. The resync after a watcher error works again: it called a function
-  that did not exist, after it had published.
-- Compiler (AG-07.1, #23): the candidate operations, `repair.simulate`,
-  `extend.check` and `migration.plan` run on Node 22.15 and later 22.x, 24.x and
-  26.x. Before, they ran on Node 22.22.0 only. Each worker proves the behavior of
-  Node's loader hooks before it loads the compiler. A version that fails the
-  proof answers `loader-hooks-unavailable`.
-- Agent (AG-11.2, #31): `@pandamstyle/agent` ships the PandamStyle skill, the eight
-  task guides and the reference pages, at the version of the compiler that it
-  pins. The README names `skills/pandamstyle/SKILL.md` as the entry point, and the
-  READMEs of the other packages name that package. No packed page links to a
-  branch of this repository. The guides for the extension of a design system and
-  for the recovery after an interruption are new pages, `docs/agent-extend.md` and
-  `docs/agent-recover.md`, and `docs/reference/agent-cli.md` states the options, the
-  owner modes and the exit statuses.
-- Agent (AG-11.2, #31): `workflows` in `reference/operations.json` also describes
-  `composition`, `repair`, `extension` and `recovery`.
-- Documentation (AG-11.2, #31): the installation guide pins exact versions, as
-  `install.plan` requires. The repair and audit guides say that a development
-  server does not start on a project with an error, and how to read its
-  diagnostics then.
-- Compiler (AG-07.2, #24): `repair.propose` and `repair.simulate` also cover
-  condition names, listed values of a property or of a pattern parameter, token
-  paths and recipe slots, where the call that holds them is the whole value of a
-  top-level `const` or `let`. `check` now reports a `valid-choice` with its
-  `candidates` for a refused listed value, an unknown token, a token of another
-  category and an undeclared slot, when the page writes it directly: the
-  validators of that place accept each candidate. Before, these fixes were
-  placeholders with the list in `expected.domain`. In a top-level call, those
-  diagnostics and invalid pattern values have a structural `identity`, so
-  `diagnostics.compare` follows them across edits. `repair.simulate` answers
-  `stale-revision: base-diverged` when the target file changed on disk. No
-  verdict changes.
-- Compiler (AG-06.1, #22): every code of `Codes` has a machine contract:
-  `cause`, `fixes`, `next` and `identity`. In v1 records a refused value that
-  needs a token now lists the tokens in `expected.domain` and has no
-  `candidates`, as an unknown token already had. `repair.kind` changes to
-  `make-static` or `use-static-arguments` for `PMS_NON_STATIC_VALUE`, to
-  `rename-property` or `unknown` for an unsupported property, to
-  `remove-authority-key` or `remove-the-import` for `PMS_ROLE_VIOLATION`, to
-  `pass-compiled-reference` and `keep-inside-helpers` for unverified provenance.
-  `PMS_NON_STATIC_VALUE` gains a closed `context.problem`. No verdict changes.
-- Compiler (AG-06.1, #22): diagnostics of the definition and of the target
-  configuration have an identity, and `diagnostics.compare` accepts the scopes
-  `definition` and `configuration` and the anchor `entity`.
-- Compiler (AG-05.1, #20): `context` version 5 accepts `diagnostics` in a task
-  and returns a `violation` section and `summary.violations`. A violation that
-  does not fit a page is stated by the split outcome, never dropped.
-- Compiler (AG-05.2, #21): `context` accepts `since`, the `summary.cursor` of a
-  context the caller holds, and returns what changed since then. When the owner
-  no longer has that context, the answer is the whole one and says so. The
-  smallest accepted `maxResponseBytes` rises with the new answer.
-- Agent (AG-02.6, #18): the new bin `pandamstyle-agent-mcp` serves the registry
-  operations as MCP tools over stdio. Its launch options fix the project, the
-  owner mode and the grants; the default is `consult` on an attached owner. The
-  package bundles the MCP SDK and installs no third-party dependency.
-- Compiler (AG-07.2, #24): `repair.propose` offers local edits for named
-  diagnostics, or a closed reason and next steps. It covers invalid literal
-  variant values in a recipe call assigned to a top-level `const` or `let`.
-  `repair.simulate` checks one proposal as an isolated candidate
-  under the `simulate` grant and keeps a record of it when its target is
-  resolved.
-- Compiler, Vite and Rsbuild (AG-07.3, #25, #334): `repair.apply` writes the
-  checked edit of a retained simulation, once, and reports the files, the new
-  revision, its verdict and the publication. Only the development servers serve
-  it, and only when the project adds `simulate` and `mutate-sources` to
-  `agent.grants`. The default stays `consult`. An edit made by another program
-  during the write stays. A journal next to the output directory answers a
-  repeated request and tells what a crash left. `publish` stays planned.
-- Compiler, Vite and Rsbuild (AG-09.2, #28, #258): `checks.run` runs one
-  application check that the project declares in `agent.checks`, and
-  `checks.list` gives their IDs and kinds. Only the development servers serve
-  them, and only with the new grant `run-checks`. The default stays `consult`.
-  An agent sends an ID and a revision, and reads closed fields: no command and no
-  output of the tool. The answer is a success only for the verdict `pass`. The
-  project gets the whole evidence in `agent.onCheckEvidence`.
-- Compiler (AG-07.1, #318, #331): a candidate that changes a file of the
-  design-system definition is refused with `definition-source`.
-  `evidenceDigest` is `null` in every candidate receipt, because it could cover
-  that file. The definition no longer counts towards `snapshot-limit`.
-- Compiler (AG-07.2, #24, #331): `candidate.read` returns `null` for the
-  `codeSha256` and `mapSha256` of every module. They could follow the value of a
-  private token, and `payloadDigest` with them.
-- Compiler (AG-08.1, #26): `extend.request` checks a structured request for a
-  missing design-system word under `consult`. `extend.propose` checks it again
-  under the host-issued `extend-design-system` grant and returns a decision.
-  Neither applies or publishes anything.
-- Compiler, Vite and Rsbuild (AG-08.1, #26): `extend.check` checks an edit of
-  the definition file as an isolated candidate, which reads the definition as
-  data and never runs it. It states what the public vocabulary gains, changes
-  and loses, and the verdict of the pages. `extend.apply` writes a valid check,
-  once, and `extend.result` tells the requester what became of its digest, under
-  `consult`. Only the development servers serve the first two, when the project
-  adds `extend-design-system` to `simulate` and `mutate-sources` in
-  `agent.grants`. The definition has to be one module of plain data. The
-  smallest accepted `maxResponseBytes` rises with the new answers.
-- Agent (AG-08.1, #26): the MCP server lists an operation only when its launch
-  has every grant that the operation always needs.
-- Compiler (AG-10.1, #29): validating an unchanged valid revision again keeps
-  its prepared publication ticket. An invalid or failed validation still
-  revokes it.
-- Compiler (AG-10.1, #29): a client can cancel one request and keep its
-  connection, with a `cancel` frame of bridge version 2. Peers of version 1 are
-  served as before. A `candidate.create` whose requester cancelled or left keeps
-  no candidate.
-- Compiler (AG-10.1, #29): `session.status` also returns the owner, the validity
-  of the current revision, the revision that published the last generation and the
-  last checked candidate. The new `session.close` ends a standalone session that
-  the same workspace opened, under `manage-session`. It refuses a session of a
-  host. `audit.materialize` is declared safe to repeat.
-- Compiler (AG-10.1, #29): the record of a simulation or of an extension check is
-  released when it expires. A workspace remembers its last 64 replaced sessions;
-  a revision of an older one is `foreign-identity`.
-- Compiler (AG-11.1, #30): `audit.plan` lists the coverage audit steps with
-  their grant, effects and preconditions. The smallest accepted
-  `maxResponseBytes` follows the largest answer of the registry and rises with
-  it; a refusal returns the current floor.
-- Compiler, Vite and Rsbuild (AG-11.1, #30): `migration.plan` checks a batch of
-  edits and gaps that an agent wrote as an isolated candidate, under `simulate`.
-  `migration.apply` writes a valid plan, once, under `mutate-sources`, with the
-  journal and the answers of `repair.apply`. Only the development servers serve
-  it. A batch holds up to 32 files. The one declared version pair is from `none`,
-  a file without PandamStyle, to the installed version.
-- Compiler (AG-11.1, #30): `measurement.collect` reports what the owner recorded
-  about a revision, each value with its unit, source and revision or a reason why
-  it is unmeasured. The verdicts of `checks.run` are in a separate field.
-- Compiler (AG-11.1, #30): `install.apply` reads its staging file again before
-  the final name and answers `staging-changed`. `project-unreadable`,
-  `project-read-only`, `storage-full` and `hard-links-unavailable` replace
-  `install-io-failed` for these causes. `discover` and `audit.plan` have
-  `config-files.reason`, and list no file for a project directory that cannot be
-  read. The smallest accepted `maxResponseBytes` rises with the new answers.
-- Agent (AG-11.1, #30): the packaged operation reference has `workflows`, which
-  describes installation, audit, migration and measurement as data.
-- Vite (AG-13.2, #32): the PandamStyle dev client no longer renders a diagnostic
-  overlay in the page. SDK callers that catch a `PmsError` can read its
-  `diagnostics` field. Revision-bound CSS updates still use
-  `pandamstyle:css-update`.
-- Compiler (AG-03.2, #13) projects public metadata into the manifest file,
-  the type-only `PmsSemantics` export and the revision-bound agent `describe`
-  operation. Discovery has a separate content digest. CSS and embedded
-  vocabulary remain independent of metadata. Metadata-only edits can reuse
-  compiled rules while revalidating metadata and examples.
-- Compiler (#161) compares the effective definition across both
-  `applyChanges` routes and distinguishes non-finite numeric values and
-  `token()` marks from their former string encodings.
+- Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
+  the grid templates and the automatic tracks, with fixed, flexible and intrinsic
+  sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.
+  `propertyDomains` can approve `gridAutoFlow`, the four grid lines, `gridRow`,
+  `gridColumn` and `gridArea`; a name must be defined by a resource. No default
+  domain changes, and the `grid` pattern keeps its output. Also, a shadow or a
+  gradient written inline in a `declarations` resource now compiles where a style
+  selects that resource. It was refused there, although the definition was accepted.
+- Scrolling and data layout (#56): `propertyDomains` can approve overflow axes,
+  clipping, overscroll, scroll snap, scrollbar gutter, scroll margins and
+  paddings, scroll behavior, table and column properties, container name and
+  type, and the table values of `display`. No default domain changes. A style
+  that used none of them compiles as before. The diagnostic for an unknown
+  property in `propertyDomains` now lists the properties admitted by default
+  only, without the opt-in ones.
+- Borders and focus (#59): `propertyDomains` can approve `outlineStyle`,
+  `outlineOffset`, `borderCollapse`, `borderSpacing` and the `borderImage`
+  longhands, and the `outline` and `borderImage` records exist where their row is
+  approved. No value turns the focus ring off. No default domain changes, and
+  no existing order changes. Between two border records that set the same
+  longhand, such as `border` and `borderInline`, `border` still wins (#488): do
+  not combine them on one element.
+- Effects (#60): the resource kinds `background`, `mask` and `filter` hold layered
+  backgrounds, masks and filter lists, and a page selects them by name on
+  `background`, `mask`, `filter` and `backdropFilter`. A `gradient` resource can be
+  radial, conic or repeating, with angles and stop positions, and a `shadow`
+  resource without `spread` and `inset` is also a `textShadow`: the generated types
+  and manifest of a definition with such a shadow name the new property.
+  `propertyDomains` can approve `backgroundPositionX`, `backgroundPositionY`,
+  `backgroundSize`, `backgroundRepeat`, `backgroundAttachment`, `backgroundOrigin`,
+  `backgroundBlendMode` and `mixBlendMode`. The CSS of `backdrop-filter` also holds
+  the `-webkit-` form. A project's `propertyDomains` no longer limit the colors and
+  lengths inside a resource, and `text-shadow` passes the default browser targets.
+- Interaction and form controls (#61): `propertyDomains` can approve `cursor`,
+  `touchAction`, `resize`, `appearance`, `accentColor`, `colorScheme` and
+  `fieldSizing`, and more values of `userSelect`, `pointerEvents` and
+  `caretColor`. `WebkitAppRegion` can be approved when the only declared target
+  profile is `pandamstyle:electron@1`. No default domain changes.
+- Media and SVG (#53): `propertyDomains` can approve `objectFit`,
+  `objectPosition`, `clipRule`, the SVG fill and stroke rows, `vectorEffect`,
+  `paintOrder`, `shapeOutside`, `shapeMargin`, `shapeImageThreshold` and `none`
+  on `fill` and `stroke`. New resource kinds `clipShape`, `floatShape` and
+  `dashArray`. No default domain changes.
 
-- Compiler (AG-01.1, #8): a definition whose `systemId` is missing, not a
-  string, empty or longer than 128 UTF-8 bytes now fails with the new
-  `PMS_INVALID_DEFINITION` (rule `definition.system-id`) instead of
-  `PMS_SESSION_INTERNAL` or an accepted unbounded identity.
-- Compiler: a failed definition or `targets` build is retried on every later
-  revision. Before, the next revision with no change validated and published
-  under the last good design system.
-- Compiler: a diagnostics result for a revision without a design system built
-  from its own definition and configuration reports `designSystem.systemId`
-  and `registryDigest` as `null`, never the project id. `DiagnosticsResult`
-  types them `string | null`. `candidateTokens()` then fails with
-  `PMS_INVALID_REVISION`, reason `design-system-unavailable`, instead of serving
-  the previous vocabulary or throwing a plain `Error`.
-- Compiler: every `PMS_INVALID_REVISION`, `PMS_STALE_REVISION` and
-  `PMS_SESSION_CLOSED` raised by the Project Service carries a closed
-  `context.reason`. Codes and rules are unchanged.
-- The agent operation registry and machine protocol are added as private
-  compiler source, with no package export (AG-02.5 exposes them).
-- Compiler (AG-01.2, #9): `requestFullAudit()` after publication writes its
-  standalone coverage document through directory descriptors and never follows
-  a symbolic link: a temporary file, then a rename and a read-back of the
-  installed bytes. A symlinked or replaced audit directory, a directory at the
-  file name, a substitution during the write, or a failed write now fails with
-  the new `PMS_UNSAFE_AUDIT_PATH` (closed `context.reason`) and leaves no file
-  it created. Where `/proc/self/fd` anchoring is unavailable (non-Linux), the
-  standalone document fails closed with reason `anchoring-unavailable`; the
-  pre-publication staging branch, used by the CLI, is unchanged.
-- The agent layer implements `audit.read`, `audit.compute` and
-  `audit.materialize` (private compiler source, no package export).
-- Agent audit consultation (AG-06.1 N4, #22) adds `audit.read.evidence`.
-  A location whose freshness needs private bytes reports
-  `indeterminate / private-evidence`. Legacy `audit.read` refuses the whole
-  result with `unsupported-capability / private-evidence` in that case.
-  Discover the new operation on the current owner and stop if it is
-  unavailable. See the [migration contract](docs/architecture/ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
-- The agent layer (AG-02.1, #11) implements `discover` and the standalone
-  `session.open` on the workspace binding (private compiler source, no package
-  export). `discover` reports labelled observations and executes nothing.
-  `session.open` loads a configuration only under the `load-config` grant, is
-  refused while an owner is attachable (`denied-access: owner-present`) and
-  lets the unchanged output lease decide ownership (`output-owned`). A
-  configuration that cannot be loaded fails with the new `PMS_CONFIG_LOAD`
-  (reasons `config-threw`, `config-not-object`, `config-invalid`); it must be
-  a plain object. Replacing a live standalone owner, by `session.open` or
-  `session.attach`, closes it and releases its lease: both operations declare
-  those effects under the `manage-session` grant and answer
-  `denied-access: missing-grant` without it, and
-  `internal-error: owner-close-failed` when the close fails.
-  `protocol.operations` reports both `denied` in that state, with the check
-  that refuses the request.
-- Next (webpack, default PostCSS pipeline): the delivered stylesheet no longer
-  depends on the application's browserslist. Next's PostCSS stage ran
-  Autoprefixer on `styles.css` and removed `-webkit-user-select` when the
-  application's targets did not need it (for example
-  `browserslist: ['chrome 100']`). The adapter now keeps the stylesheet out of
-  that stage, so the application's PostCSS plugins no longer run on it. Next
-  still minifies it.
-- Next (webpack): `experimental.useLightningcss` is not qualified. Next then
-  runs its Lightning CSS loader on the stylesheet with the application's
-  browserslist, and the adapter does not change that loader.
+### Definition and metadata
+
 - Compiler (AG-03.1, #12): design-system definitions can declare descriptive
   `meta` on the system, token leaves, themes, conditions (object form), recipes,
   slots, variant axes and values, compiler patterns and `propertyDomains`
@@ -420,6 +90,359 @@
     `createProjectSession` and `applyChanges` with `PMS_INVALID_DEFINITION`,
     rule `definition.shape`. The compiler no longer runs author getters while
     copying a definition.
+- Compiler (AG-03.2, #13) projects public metadata into the manifest file,
+  the type-only `PmsSemantics` export and the revision-bound agent `describe`
+  operation. Discovery has a separate content digest. CSS and embedded
+  vocabulary remain independent of metadata. Metadata-only edits can reuse
+  compiled rules while revalidating metadata and examples.
+- Compiler (AG-01.1, #8): a definition whose `systemId` is missing, not a
+  string, empty or longer than 128 UTF-8 bytes now fails with the new
+  `PMS_INVALID_DEFINITION` (rule `definition.system-id`) instead of
+  `PMS_SESSION_INTERNAL` or an accepted unbounded identity.
+- Compiler: a definition whose `tokens`, `themes`, `conditions` or `recipes` is
+  `null`, or with a token category that is `null` or `undefined`, is refused with
+  `PMS_INVALID_DEFINITION`, `definition.shape`, reason `null-collection`. It was
+  `PMS_SESSION_INTERNAL`. The message of a diagnostic has at most 1,024 characters
+  of the text of the author, and the messages for a wrong value and an unknown
+  token are in English.
+- Compiler (#161) compares the effective definition across both
+  `applyChanges` routes and distinguishes non-finite numeric values and
+  `token()` marks from their former string encodings.
+- Compiler: a failed definition or `targets` build is retried on every later
+  revision. Before, the next revision with no change validated and published
+  under the last good design system.
+- Compiler: a diagnostics result for a revision without a design system built
+  from its own definition and configuration reports `designSystem.systemId`
+  and `registryDigest` as `null`, never the project id. `DiagnosticsResult`
+  types them `string | null`. `candidateTokens()` then fails with
+  `PMS_INVALID_REVISION`, reason `design-system-unavailable`, instead of serving
+  the previous vocabulary or throwing a plain `Error`.
+
+### Compiler and SDK
+
+- Diagnostics (#497): a refusal of a token, a resource or a value names it, and a
+  refusal in a definition gives its place, `variants.size.sm.padding` for
+  example, in the message, `context.refused` and `context.path`. The codes do not
+  change. A private name is never shown, and a page gets the same answer for a
+  private resource and for a missing one.
+- Browser targets (#498): the policy for a color keyword that a token holds is
+  written with the name of the token, `value:token(colors.mark)/mark`. The old
+  key, `value:--<hash>/mark`, is refused, and the message gives the new one. A
+  policy on a token that is not declared is refused. A system color stays a token:
+  the refusal of the literal now says so.
+- **Breaking**, Compiler (AG-13.2, #32): the command `pms-build` is removed, without
+  an alias. `@pandamstyle/compiler` ships no executable. `pandamstyle-agent check`
+  gives the diagnostics and `pandamstyle-agent publish` writes the same files. Both
+  need Linux for a project without a host; on another system, call
+  `createProjectSession`. `docs/reference/agent-cli.md` has the table of each case.
+- Breaking, Compiler (AG-13.2, #32, #401): `compile()` throws the diagnostics that
+  `agentResult()` gives: `source.file` is a path in the project, no longer an
+  absolute one. An unresolved or dynamic import has its line, and its message has no
+  absolute path.
+- Breaking, Compiler (AG-13.2, #32): a syntax that Babel refuses is
+  `PMS_COVERAGE_GAP` with the rule `coverage.source-syntax`, a file, a line and a
+  column, no longer `PMS_SESSION_INTERNAL` with a code frame.
+- Compiler, **breaking** (AG-13.2, #32): the raw SDK rejects a wrong argument, a
+  wrong configuration and an unusable output directory with a `PmsError`. The new
+  codes are `PMS_INVALID_CONFIG`, `PMS_INVALID_REQUEST` and `PMS_INVALID_OUTPUT`. The
+  sites that threw a `TypeError` no longer do. A failed `initialize()` keeps its
+  diagnostics on later calls, in place of `PMS_SESSION_CLOSED`. A configuration
+  change that `applyChanges()` refuses no longer opens a revision. See
+  [the migration notes](docs/reference/compiler-api.md#migration-from-alpha-1).
+- Breaking, Compiler (AG-13.2, #32): `engineOptions` is a closed list. `debug`,
+  `enableMinifiedKeys`, `enableLTRRTLComments`, `legacyDisableLayers`,
+  `useLegacyClassnamesSort` and the value `'warn'` of `propertyValidationMode` are
+  removed. A refused option gives `PMS_UNSUPPORTED_FEATURE` with its name, also
+  through `session.open` when it is a removed one. The direct dependency on
+  `@babel/helper-module-imports`, which nothing used, is gone.
+- Breaking, Compiler (AG-13.2, #32): `formatDiagnostic` is no longer exported. Read
+  the fields of the diagnostics.
+- Compiler (#401): the refusal of a `classNamePrefix` or a `maxRelayDepth` gives the
+  accepted form in `context.acceptedForm`.
+- Compiler (AG-06.1, #22): every code of `Codes` has a machine contract:
+  `cause`, `fixes`, `next` and `identity`. In v1 records a refused value that
+  needs a token now lists the tokens in `expected.domain` and has no
+  `candidates`, as an unknown token already had. `repair.kind` changes to
+  `make-static` or `use-static-arguments` for `PMS_NON_STATIC_VALUE`, to
+  `rename-property` or `unknown` for an unsupported property, to
+  `remove-authority-key` or `remove-the-import` for `PMS_ROLE_VIOLATION`, to
+  `pass-compiled-reference` and `keep-inside-helpers` for unverified provenance.
+  `PMS_NON_STATIC_VALUE` gains a closed `context.problem`. No verdict changes.
+- Compiler (AG-06.1, #22): diagnostics of the definition and of the target
+  configuration have an identity, and `diagnostics.compare` accepts the scopes
+  `definition` and `configuration` and the anchor `entity`.
+- Compiler: every `PMS_INVALID_REVISION`, `PMS_STALE_REVISION` and
+  `PMS_SESSION_CLOSED` raised by the Project Service carries a closed
+  `context.reason`. Codes and rules are unchanged.
+- Compiler (#425): browser targets are resolved with the pinned data, whatever the
+  application installs. The compiler ships `browserslist` 4.28.0, `caniuse-lite`
+  1.0.30001799, `electron-to-chromium` 1.5.459, `baseline-browser-mapping` 2.11.23
+  and `node-releases` 2.0.27 in its own files, and the first four are no longer
+  runtime dependencies. Before, another `caniuse-lite` in the application, as with
+  `next@16.3.8`, changed `manifest.json`, `artifacts.json`, `build-report.json` and
+  the generation state. A project that had this other data gets the digests of the
+  pinned data at its next build. `node-releases` was not pinned before, so a target
+  that names Node is now resolved with the release lists of 2.0.27: a newer version
+  such as `node 26` is refused, and `node >= 20` gives other digests. The output of
+  any other project does not change.
+- Compiler (#480): a full compile needs less memory, about 6 MB at its peak on
+  the `ce-corpus` workload, and the import of the compiler is about a quarter
+  shorter (both to be measured on the final archives). Babel is loaded with
+  `require`, and its first pass is no longer printed. The outputs do not change.
+  When a dependency of the compiler is not installed, the import still fails and
+  names it, with the code `MODULE_NOT_FOUND` instead of `ERR_MODULE_NOT_FOUND`.
+- Compiler: a source in a folder whose name starts with `..` keeps its folder in
+  the generated path.
+- Compiler (AG-01.2, #9): `requestFullAudit()` after publication writes its
+  standalone coverage document through directory descriptors and never follows
+  a symbolic link: a temporary file, then a rename and a read-back of the
+  installed bytes. A symlinked or replaced audit directory, a directory at the
+  file name, a substitution during the write, or a failed write now fails with
+  the new `PMS_UNSAFE_AUDIT_PATH` (closed `context.reason`) and leaves no file
+  it created. Where `/proc/self/fd` anchoring is unavailable (non-Linux), the
+  standalone document fails closed with reason `anchoring-unavailable`; the
+  pre-publication staging branch, used by the CLI, is unchanged.
+
+### Hosts
+
+- Breaking, Vite (AG-13.2, #32): the development client no longer renders a
+  diagnostic overlay in the page, and the server no longer sends
+  `pandamstyle:diagnostics`, `pandamstyle:revision`, `pandamstyle:transform` and
+  `pandamstyle:performance` to it. An agent reads `session.status` and `check`
+  on the attached owner, and an SDK caller that catches a `PmsError` its
+  `diagnostics` field. `pandamstyle:css-update` stays, for the CSS updates of a
+  revision.
+- Vite (AG-13.2, #32): a watcher refresh that failed is `hostFailure` in
+  `session.status`. The resync after a watcher error works again: it called a function
+  that did not exist, after it had published.
+- Breaking, Next (AG-13.2, #32): `withPandamStyle` refuses `onDiagnostics` with
+  `PMS_UNSUPPORTED_FEATURE`. `check` on the attached owner gives the same result.
+  `onEvent` stays.
+- Next, **breaking** (AG-13.2, #32): a failure of `pandamstyle-next` is a JSON record,
+  in the file of the new option `--record-file` or on stderr, with the statuses 40 to
+  43 in place of 1. The refusals of `withPandamStyle` and the settlement failures of
+  the webpack host are `PmsError`s with a rule and a context.
+- Rsbuild and Next (AG-13.2, #32): `hostFailure` of `session.status` also reports
+  what these development hosts did not take or serve. The new reasons are
+  `host-compilation`, `mixed-host-revisions`, `superseded-host-compilation`,
+  `publication` and `reload-transport`. After its watcher refused a change, a Next
+  host discovers all sources again at its next refresh. See
+  [host failures](docs/reference/compiler-api.md#host-failures).
+- Next webpack (#414): the development host settles after a late event of its
+  watcher. When the event opens a revision, or is refused, after the compilers have
+  started, the host starts the ones that did not take it again, once for each
+  revision. Before, `hostFailure` stayed at `mixed-host-revisions` or
+  `host-compilation`, or a repaired page was not served, until another change. A
+  change that the watcher refuses, such as a symbolic link, no longer fails the
+  compilation that meets it first: `refresh-failed` ends when the other files are
+  published, whichever of the two paths takes the change.
+- Next (AG-13.3, #33): when the owner bridge of a Turbopack host does not start or
+  close, stderr has the JSON record of the other hosts, with
+  `pandamstyle: 'agent-bridge'`, in place of the text `PMS_AGENT_BRIDGE: <reason>`.
+- Next (webpack, default PostCSS pipeline): the delivered stylesheet no longer
+  depends on the application's browserslist. Next's PostCSS stage ran
+  Autoprefixer on `styles.css` and removed `-webkit-user-select` when the
+  application's targets did not need it (for example
+  `browserslist: ['chrome 100']`). The adapter now keeps the stylesheet out of
+  that stage, so the application's PostCSS plugins no longer run on it. Next
+  still minifies it.
+- Next (webpack): `experimental.useLightningcss` is not qualified. Next then
+  runs its Lightning CSS loader on the stylesheet with the application's
+  browserslist, and the adapter does not change that loader.
+
+### Agent: access and sessions
+
+- Agent (AG-11.2, #31): `@pandamstyle/agent` ships the PandamStyle skill, the eight
+  task guides and the reference pages, at the version of the compiler that it
+  pins. The README names `skills/pandamstyle/SKILL.md` as the entry point, and the
+  READMEs of the other packages name that package. No packed page links to a
+  branch of this repository. The guides for the extension of a design system and
+  for the recovery after an interruption are new pages, `docs/agent-extend.md` and
+  `docs/agent-recover.md`, and `docs/reference/agent-cli.md` states the options, the
+  owner modes and the exit statuses.
+- Agent (#444): `pandamstyle-agent <operation> --owner standalone` answers without a
+  session module and without `--rev session`. The definition, the roots and the
+  output directory come from the Vite, Rsbuild or Next configuration, which the
+  adapter reads through its new export `./project`. No project, several projects and
+  an unusable configuration are refused with what to pass, and a definition file
+  given as the session module is refused as `config-is-definition`. The message of
+  `owner-absent` says what was looked at and names the command to run. When a server
+  runs for a root directory below the one of the configuration, `owner-present`
+  names that directory for `--project`. `config` is optional in the input of
+  `session.open`, and `@pandamstyle/compiler/agent/client` exports
+  `REVISION_OPERATIONS`. A failed attachment still starts nothing.
+- Agent and compiler (AG-13.2, #32): `publish` builds a project without a host. One
+  call of `pandamstyle-agent`, of the SDK or of the MCP server with a standalone
+  owner and the grant `publish` writes the generation that `pms-build` wrote, byte
+  for byte, and returns its receipt. The caller asks for the grant with
+  `--grant publish`. An invalid project, a stale revision, an output that another
+  process holds and a failed write (`publication-failed`) are coded refusals and
+  keep the last generation. The session of a development server or of a build
+  answers `unsupported-capability: host-session`. `startOwnerBridge` no longer
+  accepts `publish` in `grants`: no operation used it. The planned input
+  `candidateDigest` is gone. `docs/reference/agent-cli.md` has the table that
+  replaces `pms-build`.
+- Agent (AG-02.6, #18): the new bin `pandamstyle-agent-mcp` serves the registry
+  operations as MCP tools over stdio. Its launch options fix the project, the
+  owner mode and the grants; the default is `consult` on an attached owner. The
+  package bundles the MCP SDK and installs no third-party dependency.
+- Agent (AG-08.1, #26): the MCP server lists an operation only when its launch
+  has every grant that the operation always needs.
+- The agent operation registry and machine protocol are part of the compiler.
+  `@pandamstyle/compiler/agent` and `pandamstyle-agent` expose them (AG-02.5).
+- The agent layer (AG-02.1, #11) implements `discover` and the standalone
+  `session.open` on the workspace binding. `discover` reports labelled
+  observations and executes nothing. `session.open` loads a configuration only
+  under the `load-config` grant, is refused while an owner is attachable
+  (`denied-access: owner-present`) and lets the unchanged output lease decide
+  ownership (`output-owned`). A configuration that cannot be loaded fails with
+  the new `PMS_CONFIG_LOAD` (reasons `config-threw`, `config-not-object`,
+  `config-invalid`); it must be a plain object. Replacing a live standalone
+  owner, by `session.open` or `session.attach`, closes it and releases its
+  lease: both operations declare those effects under the `manage-session` grant
+  and answer `denied-access: missing-grant` without it, and `internal-error:
+  owner-close-failed` when the close fails. `protocol.operations` reports both
+  `denied` in that state, with the check that refuses the request.
+- Compiler (AG-10.1, #29): `session.status` also returns the owner, the validity
+  of the current revision, the revision that published the last generation and the
+  last checked candidate. The new `session.close` ends a standalone session that
+  the same workspace opened, under `manage-session`. It refuses a session of a
+  host. `audit.materialize` is declared safe to repeat.
+- Compiler (AG-10.1, #29): a client can cancel one request and keep its
+  connection, with a `cancel` frame of bridge version 2. Peers of version 1 are
+  served as before. A `candidate.create` whose requester cancelled or left keeps
+  no candidate.
+- Compiler (AG-10.1, #29): validating an unchanged valid revision again keeps
+  its prepared publication ticket. An invalid or failed validation still
+  revokes it.
+- Compiler (AG-10.1, #29): the record of a simulation or of an extension check is
+  released when it expires. A workspace remembers its last 64 replaced sessions;
+  a revision of an older one is `foreign-identity`.
+- Agent and compiler (#419): the `errors` of each operation, in
+  `protocol.operations` and in `reference/operations.json`, are the refusals that
+  the operation can raise, and no other. The operations of candidates, repairs,
+  extensions and migrations shared one list, and `candidate.cancel` could raise only
+  one of its reasons. No answer changes. `checks.list` and `extend.result` lose the
+  precondition `session-initialized`, and `migration.apply` its three: they never
+  answer with them. A plan of another revision is `plan-stale`, as before.
+
+### Agent: consultation, audit and measurement
+
+- Compiler (AG-05.1, #20): `context` version 5 accepts `diagnostics` in a task
+  and returns a `violation` section and `summary.violations`. A violation that
+  does not fit a page is stated by the split outcome, never dropped.
+- Compiler (AG-05.2, #21): `context` accepts `since`, the `summary.cursor` of a
+  context the caller holds, and returns what changed since then. When the owner
+  no longer has that context, the answer is the whole one and says so.
+- The agent layer implements `audit.read`, `audit.compute` and
+  `audit.materialize`.
+- Agent audit consultation (AG-06.1 N4, #22) adds `audit.read.evidence`.
+  A location whose freshness needs private bytes reports
+  `indeterminate / private-evidence`. Legacy `audit.read` refuses the whole
+  result with `unsupported-capability / private-evidence` in that case.
+  Discover the new operation on the current owner and stop if it is
+  unavailable. See the [migration contract](docs/architecture/ag-06.1-actionable-diagnostics.md#n4-audit-consultation-and-migration).
+- Compiler (AG-11.1, #30): `audit.plan` lists the coverage audit steps with
+  their grant, effects and preconditions. The smallest accepted
+  `maxResponseBytes` follows the largest answer of the registry and rises with
+  it; a refusal returns the current floor.
+- Compiler (AG-11.1, #30): `measurement.collect` reports what the owner recorded
+  about a revision, each value with its unit, source and revision or a reason why
+  it is unmeasured. The verdicts of `checks.run` are in a separate field.
+- Agent (AG-11.1, AG-11.2, #30, #31): the packaged operation reference,
+  `reference/operations.json`, has `workflows`, which describes installation,
+  audit, migration, measurement, `composition`, `repair`, `extension` and
+  `recovery` as data.
+
+### Agent: candidates and changes
+
+- Compiler (AG-07.1, #23): the candidate operations, `repair.simulate`,
+  `extend.check` and `migration.plan` run on Node 22.15 and later 22.x, 24.x and
+  26.x. Before, they ran on Node 22.22.0 only. Each worker proves the behavior of
+  Node's loader hooks before it loads the compiler. A version that fails the
+  proof answers `loader-hooks-unavailable`.
+- Compiler (AG-07.1, #318, #331): a candidate that changes a file of the
+  design-system definition is refused with `definition-source`.
+  `evidenceDigest` is `null` in every candidate receipt, because it could cover
+  that file. The definition no longer counts towards `snapshot-limit`.
+- Compiler (AG-07.2, #24, #331): `candidate.read` returns `null` for the
+  `codeSha256` and `mapSha256` of every module. They could follow the value of a
+  private token, and `payloadDigest` with them.
+- Compiler (AG-07.2, #24): `repair.propose` offers local edits for named
+  diagnostics, or a closed reason and next steps. `repair.simulate` checks one
+  proposal as an isolated candidate under the `simulate` grant and keeps a
+  record of it when its target is resolved.
+- Compiler (AG-07.2, #24): `repair.propose` and `repair.simulate` cover variant
+  values of a recipe, condition names, listed values of a property or of a
+  pattern parameter, token paths and recipe slots, where the call that holds
+  them is the whole value of a top-level `const` or `let`. `check` now reports a
+  `valid-choice` with its `candidates` for a refused listed value, an unknown
+  token, a token of another category and an undeclared slot, when the page
+  writes it directly: the validators of that place accept each candidate.
+  Before, these fixes were placeholders with the list in `expected.domain`. In a
+  top-level call, those diagnostics and invalid pattern values have a structural
+  `identity`, so `diagnostics.compare` follows them across edits.
+  `repair.simulate` answers `stale-revision: base-diverged` when the target file
+  changed on disk. No verdict changes.
+- Compiler, Vite and Rsbuild (AG-07.3, #25, #334): `repair.apply` writes the
+  checked edit of a retained simulation, once, and reports the files, the new
+  revision, its verdict and the publication. Only the development servers serve
+  it, and only when the project adds `simulate` and `mutate-sources` to
+  `agent.grants`. The default stays `consult`. An edit made by another program
+  during the write stays. A journal next to the output directory answers a
+  repeated request and tells what a crash left.
+- Compiler (AG-08.1, #26): `extend.request` checks a structured request for a
+  missing design-system word under `consult`. `extend.propose` checks it again
+  under the host-issued `extend-design-system` grant and returns a decision.
+  Neither applies or publishes anything.
+- Compiler, Vite and Rsbuild (AG-08.1, #26): `extend.check` checks an edit of
+  the definition file as an isolated candidate, which reads the definition as
+  data and never runs it. It states what the public vocabulary gains, changes
+  and loses, and the verdict of the pages. `extend.apply` writes a valid check,
+  once, and `extend.result` tells the requester what became of its digest, under
+  `consult`. Only the development servers serve the first two, when the project
+  adds `extend-design-system` to `simulate` and `mutate-sources` in
+  `agent.grants`. The definition has to be one module of plain data.
+- Compiler, Vite and Rsbuild (AG-11.1, #30): `migration.plan` checks a batch of
+  edits and gaps that an agent wrote as an isolated candidate, under `simulate`.
+  `migration.apply` writes a valid plan, once, under `mutate-sources`, with the
+  journal and the answers of `repair.apply`. Only the development servers serve
+  it. A batch holds up to 32 files. The one declared version pair is from `none`,
+  a file without PandamStyle, to the installed version.
+- Compiler (AG-11.1, #30): `install.apply` reads its staging file again before
+  the final name and answers `staging-changed`. `project-unreadable`,
+  `project-read-only`, `storage-full` and `hard-links-unavailable` replace
+  `install-io-failed` for these causes. `discover` and `audit.plan` have
+  `config-files.reason`, and list no file for a project directory that cannot be
+  read.
+- Compiler, Vite and Rsbuild (AG-09.2, #28, #258): `checks.run` runs one
+  application check that the project declares in `agent.checks`, and
+  `checks.list` gives their IDs and kinds. Only the development servers serve
+  them, and only with the new grant `run-checks`. The default stays `consult`.
+  An agent sends an ID and a revision, and reads closed fields: no command and no
+  output of the tool. The answer is a success only for the verdict `pass`. The
+  project gets the whole evidence in `agent.onCheckEvidence`.
+
+### Documentation
+
+- Documentation (#500): the guides say that a style belongs to its file, which of
+  two matching conditions wins and how to nest them, when a property takes no
+  resource, how to approve `none`, and in which stages a definition is checked.
+- Documentation (CE-15.0, #459): a draft of the next release notes, with the known
+  limits and the migration from Alpha 1, is `docs/release/alpha2.md`. It also covers
+  the changes of #44 to #50, #54, #57 and #58, which have no entry here.
+- Documentation (AG-13.2, AG-13.3, #32, #33): `docs/reference/compiler-api.md`
+  gives the replacement of each removed surface, and its migration notes also
+  cover refused syntax, the file of a refused import and the log of the Vite
+  watcher. The issue forms ask for package versions, the host tuple, the
+  operation, the envelope and the revision.
+- Documentation (AG-11.2, #31): the installation guide pins exact versions, as
+  `install.plan` requires. The repair and audit guides say that a development
+  server does not start on a project with an error, and how to read its
+  diagnostics then.
+- Documentation (AG-13.2, #32): the root README keeps its banner and its block
+  "Install with your agent", by decision of the product owner. No entry of the
+  surface inventory waits for a removal.
 
 ## 0.1.0-alpha.1
 

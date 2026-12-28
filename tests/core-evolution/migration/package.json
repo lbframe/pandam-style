@@ -1,0 +1,21 @@
+{
+  "name": "pandamstyle-ce150-migration",
+  "version": "0.0.0",
+  "private": true,
+  "description": "CE-15.0 migration subject: two reference pages rebuilt with the packed PandamStyle archives.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node prerender.mjs"
+  },
+  "dependencies": {
+    "@pandamstyle/compiler": "0.1.0-alpha.1",
+    "@pandamstyle/core": "0.1.0-alpha.1",
+    "@pandamstyle/vite": "0.1.0-alpha.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.1.1",
+    "vite": "8.3.1"
+  }
+}

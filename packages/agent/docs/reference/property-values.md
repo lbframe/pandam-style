@@ -35,15 +35,38 @@ theme. A `-4px` spacing token works on margins and offsets.
 Typed scalar tokens are written by the definition author. A page selects a
 public token or an approved literal or keyword from its property domain.
 
-| Category | Properties | Value |
+| Category | Properties | Value of the token |
 | --- | --- | --- |
 | `sizes` | Physical and logical width and height, their min/max forms, and `flexBasis` | A nonnegative length or percentage, unitless zero, a supported dimension expression, or a size keyword allowed by the property |
 | `opacities` | `opacity` | A number from 0 to 1 or a percentage from 0% to 100% |
 | `zIndices` | `zIndex` | A bounded signed integer |
 | `borderWidths` | Physical and logical border widths, and `outlineWidth` | A nonnegative length or unitless zero |
 | `ratios` | `aspectRatio` | A positive number or two positive numbers separated by `/` |
-| `transforms` | `transform` | `none` or checked `translate`, `translateX`, `translateY`, `rotate` and `scale` functions |
-| `filters` | `filter` | `none` or checked `blur` and `grayscale` functions |
+| `transforms` | `transform` | `none`, or checked `translate`, `translateX`, `translateY`, `rotate` and `scale` functions |
+| `filters` | `filter` | `none`, or checked `blur` and `grayscale` functions |
+
+The last column is what a token holds, not what a property takes. A token can hold
+`none`, but `transform: 'none'` and `filter: 'none'` are refused until an entry
+approves the literal. The entry replaces the domain, so name the category again, which
+needs a declared token:
+
+```js
+import { token } from '@pandamstyle/compiler/config';
+
+export default {
+  systemId: 'acme-keys@1',
+  tokens: { transforms: { pressed: { value: 'translateY(1px)' } } },
+  conditions: { active: ':active', reducedMotion: '@media (prefers-reduced-motion: reduce)' },
+  propertyDomains: { transform: { values: ['none'], tokens: ['transforms'] } },
+  recipes: {
+    key: {
+      base: {
+        transform: { active: token('transforms.pressed'), reducedMotion: 'none' },
+      },
+    },
+  },
+};
+```
 
 For example, declare `sizes: { measure: { value: '62ch' } }` and use
 `maxInlineSize: token('sizes.measure')` in a page, state or recipe.
@@ -102,7 +125,7 @@ hash changes. A policy is refused when its token is not declared, after a rename
 for example, or when its key has a generated name, such as
 `value:--x1v26g0l/mark`.
 
-Scrolling, tables, columns and containers work the same way (#56). No default
+Scrolling, tables, columns and containers work the same way. No default
 has `overflowX`, `overflowY`, `overflowBlock`, `overflowInline`,
 `overflowClipMargin`, `overscrollBehavior` and its axes, `scrollSnapType`,
 `scrollSnapAlign`, `scrollSnapStop`, `scrollbarGutter`, `scrollBehavior`,
@@ -213,6 +236,57 @@ properties' domains, and take no CSS-wide keyword.
   `textWrap: 'balance'` to balance lines and `whiteSpace` to control wrapping
   and spaces. `'pretty'` has no equivalent.
 - An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
+
+### Order of conditions
+
+When two conditions match, their place in the map or the block does not decide which
+one wins for a property. Their weight does. From light to heavy: `@supports`, the
+pseudo-classes, `@media`, `@container`, an attribute such as
+`[aria-disabled="true"]`, a pseudo-element.
+
+- Common pseudo-classes, from light to heavy: `:disabled`, `:checked`, `:invalid`,
+  `:hover`, `:focus-within`, `:focus`, `:focus-visible`, `:active`. So `:active` wins
+  over `:disabled`, also when `disabled` is written last.
+- Two media conditions have the same weight. Only queries of one width in `px` have
+  an order: the larger `min-width` wins, and the smaller `max-width`.
+- No order is defined for two widths in `rem` or `em`, for `prefers-contrast` with
+  `forced-colors`, for two attributes, two `@container` or two `@supports`. The
+  winner can change with the declared values.
+
+The weights of nested conditions add up, so a nested condition wins over each of its
+parts. Write the value for both conditions inside one of them:
+
+```js fragment:definition
+conditions: {
+  active: ':active',
+  disabled: ':disabled',
+  medium: '@media (min-width: 30rem)',
+  wide: '@media (min-width: 48rem)',
+  moreContrast: '@media (prefers-contrast: more)',
+  forcedColors: '@media (forced-colors: active)',
+},
+recipes: {
+  key: {
+    base: {
+      opacity: { active: 0.8, disabled: { base: 0.5, active: 0.5 } },
+      padding: {
+        base: token('spacing.sm'),
+        medium: { base: token('spacing.md'), wide: token('spacing.sm') },
+      },
+      color: {
+        moreContrast: {
+          base: token('colors.ink'),
+          forcedColors: token('colors.text.primary'),
+        },
+        forcedColors: token('colors.text.primary'),
+      },
+    },
+  },
+},
+```
+
+`wide` needs no arm of its own, because `medium` always matches with it.
+`forcedColors` needs one: it can match without `moreContrast`.
 
 ### Conditional token values
 
@@ -430,7 +504,7 @@ resources: {
 | `autoTracks` | Track sizes, without repeat or names | `gridAutoColumns`, `gridAutoRows` |
 | `areas` | Rows of area names | `gridTemplateAreas` |
 | `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
-| `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
+| `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple. A `propertyDomains` entry for `animationName` [shuts them out](#resources-and-property-domains) |
 
 Shadow lengths use zero or a `spacing` token with a single length in every
 theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
@@ -459,6 +533,35 @@ at the authored `$use` position and still uses the property policy. The
 definition of a public shadow or gradient also admits its checked layer
 form on the corresponding property. Existing scalar token references keep
 their CSS variable behavior.
+
+### Resources and property domains
+
+A `propertyDomains` entry is the whole domain of its property. An entry for
+`animationName`, `boxShadow`, `textShadow`, `filter` or `gridTemplateColumns` admits
+no resource there, and an entry has no way to name one. An entry for
+`animationName` that approves `'none'` thus refuses every `keyframes` resource, also
+inside an `animation` resource.
+
+To stop an animation under a condition, add no entry. Select an `animation` resource
+and use `'none'`, which that property takes by default:
+
+```js fragment:definition
+conditions: { reducedMotion: '@media (prefers-reduced-motion: reduce)' },
+resources: {
+  pulse: { kind: 'keyframes', value: { from: { opacity: 1 }, to: { opacity: 0.5 } } },
+  attention: { kind: 'animation', value: [{ animationName: ['$resource', 'pulse'] }] },
+},
+recipes: {
+  badge: {
+    base: {
+      animation: { base: ['$resource', 'attention'], reducedMotion: 'none' },
+    },
+  },
+},
+```
+
+Do not set `animationName` beside it: a longhand wins over `animation: 'none'`, also
+under the condition.
 
 ### Grid tracks and areas
 

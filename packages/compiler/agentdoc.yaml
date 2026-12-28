@@ -62,42 +62,42 @@ spec:
       source:
         path: docs/agent-repair.md
         section: read-the-diagnostic
-        sha256: ca7653fc658990e98db940ffd9cf02d32fa519ce89e6ae33f9f0a9d34d22249f
+        sha256: 7a3884ea68258e4223abca444fa3ace71e3f67dece416f8b2cd245551dcf2a81
     - id: agent-repair-common-categories-and-local-repair
       key: requirement.agent-repair-common-categories-and-local-repair
       value: implemented
       source:
         path: docs/agent-repair.md
         section: common-categories-and-local-repair
-        sha256: 6e198a7551b861bdc4eff16131867d6793d0f4a99fb0905c8cd11043ed639368
+        sha256: 054a1779bb9fcb8e83c323d8d3a6b8237b37690e49d1d19fa6ef1a51c5400350
     - id: agent-use-choose-a-primitive
       key: requirement.agent-use-choose-a-primitive
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
+        sha256: fde2801fe608c675ccd56e66c75a70bdbc9e07758abb6b268e7336b97779bba2
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
       source:
         path: docs/agent-use.md
         section: example
-        sha256: fcb866e763a540f93d8afc6ad210844a661c16c18698e3e6e90d72369878b2de
+        sha256: b85cea56de0c96f24f2a772d784c7b7d1209213353c1c3860f13890379446d9c
     - id: agent-use-responsive-behavior-and-finite-selection
       key: requirement.agent-use-responsive-behavior-and-finite-selection
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
+        sha256: fde2801fe608c675ccd56e66c75a70bdbc9e07758abb6b268e7336b97779bba2
     - id: agent-use-forbidden-patterns
       key: requirement.agent-use-forbidden-patterns
       value: implemented
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 8358a24fcd5d46c5a7dafbd3681a18253dd470fef8e7c5304c816deab3ed0b3e
+        sha256: fde2801fe608c675ccd56e66c75a70bdbc9e07758abb6b268e7336b97779bba2
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -377,7 +377,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 5bd7a33ebdcf085b3fa2bb3d9ff2516a0f885fcfa550f7ec6290b6c36f4d88dd
+        sha256: a98ffcae722528e1a6eb0a5f5df179cb39393cc4dc9bc711a22c07fa5aa0d4f2
     - id: authoring-layout-patterns
       key: requirement.authoring-layout-patterns
       value: implemented
@@ -426,7 +426,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: 2bc64fc2693e130ced9758412ed305805ba1e4c071553ca6e720c38522b143cd
+        sha256: 968b38474e6ccf3380c47ac2a0477aaebbfbbd220383b797bc21803d9fe82802
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented
@@ -440,21 +440,21 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: validation-boundary
-        sha256: 97e0d28b88e2387c8cacab4fec0f6928df16550704befb6a33b7774bad247ca5
+        sha256: cce3906c7093aaf1fa622b8dc01c5f01391a4fb92fc5db332d932fe6382bdaa8
     - id: reference-property-domains
       key: requirement.reference-property-domains
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 9cf28c1fcbbc69f8a9acd8c9d8412e557946a59d911720ee2fb9a7488bdfd14a
+        sha256: bcb3ebf5095844d53fda2d6f540bdf55be397135c2044a23843f7eca5e5beed9
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: f85c726c5a97294e517a0b26a18b0f2170bf0ed89d689aba7ccdf3c33e5417f8
+        sha256: ea464f5a4425b6c8779b63e3bd067d4f366762649bc09ecea43d0c5e825522da
   context:
     docs:
       - docs/reference/compiler-api.md
