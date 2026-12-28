@@ -99,6 +99,12 @@ describe('S1 refusal classes', () => {
     // A value function is not a condition function, and vice versa.
     ['condition', ':nth-child(calc(1))', 'function-not-approved'],
     ['value', 'not(a)', 'function-not-approved'],
+    ['value', 'style(--mode: on)', 'function-not-approved'],
+    [
+      'condition',
+      '@container style(--mode: var(--x))',
+      'function-not-approved',
+    ],
     // Numbers.
     ['value', NaN, 'non-finite'],
     ['value', Infinity, 'non-finite'],
@@ -136,6 +142,7 @@ describe('S1 refusal classes', () => {
     ],
     ['condition', '@container (min-width: 20rem)'],
     ['condition', '@supports selector(:has(a))'],
+    ['condition', '@container style(--mode: on)'],
     ['condition', '&:hover'],
     ['condition', ':hover'],
     ['condition', '&:focus-visible'],
@@ -194,6 +201,7 @@ describe('S1 refusal classes', () => {
         'nth-of-type',
         'scroll-state',
         'selector',
+        'style',
         'where',
       ],
     });
@@ -569,7 +577,7 @@ describe('the S1 call sites', () => {
       'utf8',
     );
     const destructured =
-      /const \{\n(    systemId,[\s\S]*?)\n {2}\} = definition;/.exec(
+      /const \{\n( {4}systemId,[\s\S]*?)\n {2}\} = definition;/.exec(
         registry,
       )[1];
     expect(

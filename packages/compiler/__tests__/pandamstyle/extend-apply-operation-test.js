@@ -727,6 +727,46 @@ qualifiedTest(
 );
 
 qualifiedTest(
+  'extension checks retain the compiler reason for unsafe text and invalid numeric uses',
+  async () => {
+    project = await open({ source: pageText('status') });
+    const before = hashTree(project.root);
+    const link = await propose(project);
+    for (const [value, rule, reason, file] of [
+      [
+        'calc(var(--name))',
+        'value-safety.function-not-approved',
+        'function-not-approved',
+        null,
+      ],
+      ['4px !important', 'value-safety.important', 'important', null],
+      ['-4px', 'category-strict', 'token-value-out-of-domain', page],
+      ['4deg', 'category-strict', 'token-value-out-of-domain', page],
+    ]) {
+      const { checked } = await check(
+        withStatus().replace("'4px'", JSON.stringify(value)),
+        project,
+        link,
+      );
+      expectRefused(
+        'extend.check',
+        checked,
+        'constraint-violation',
+        'candidate-invalid',
+      );
+      expect(checked.result).toMatchObject({
+        checkId: null,
+        diagnostics: {
+          total: 1,
+          entries: [{ code: 'PMS_FORBIDDEN_VALUE', rule, reason, file }],
+        },
+      });
+    }
+    expect(hashTree(project.root)).toEqual(before);
+  },
+);
+
+qualifiedTest(
   'a private entry never shows, and an edit must declare what was asked',
   async () => {
     project = await open();

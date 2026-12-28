@@ -16,6 +16,7 @@
 
 import { PATTERN_CATALOG, PATTERN_IDS } from '../patterns/compile';
 import { propertyDomainsOf, propertyManifestOf } from '../policy/domains';
+import { tokenValueRefusal } from '../policy/numeric-facts';
 import { semanticsManifestOf } from '../semantics/projections';
 
 const ABI_VERSION = 1;
@@ -391,10 +392,17 @@ export function candidateDomainOf(snapshot, query = {}) {
 export function repairDomainOf(snapshot, query = {}) {
   const domains = snapshot.tooling.repairDomains;
   switch (query.kind) {
-    case 'token':
-      return query.category == null
-        ? domains.tokensByCategory
-        : (domains.tokensByCategory[query.category] ?? []);
+    case 'token': {
+      if (query.category == null) return domains.tokensByCategory;
+      const ids = Object.hasOwn(domains.tokensByCategory, query.category)
+        ? domains.tokensByCategory[query.category]
+        : [];
+      if (query.property == null) return ids;
+      return ids.filter(
+        (id) =>
+          tokenValueRefusal(snapshot.registry, query.property, id) == null,
+      );
+    }
     case 'recipe':
       return query.recipeId == null
         ? domains.recipeAxes

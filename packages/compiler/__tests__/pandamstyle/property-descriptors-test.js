@@ -449,22 +449,12 @@ describe('the effective property table', () => {
   });
 });
 
-// The manifest v2 reader is unchanged by CE-02.2 (D2): it still accepts the
-// CE-02.1 shape, a legacy `range` entry with finite bounds, and refuses a
-// malformed one. CE-02.2 manifests simply never carry `range`.
-describe('validateArtifactSet and legacy range bounds', () => {
+describe('validateArtifactSet and finite property domains', () => {
   const LEGACY = {
     opacity: { min: 0, max: 1, legacy: true },
     flex: { min: 0, legacy: true },
     flexGrow: { min: 0, legacy: true },
     flexShrink: { min: 0, legacy: true },
-  };
-  const withLegacyRanges = (text) => {
-    const manifest = JSON.parse(text);
-    for (const [key, range] of Object.entries(LEGACY)) {
-      manifest.properties.byProperty[key] = { range: { ...range } };
-    }
-    return manifest;
   };
   const setWith = (manifestText) =>
     compiler.createArtifactSet(ds.snapshot, {
@@ -486,41 +476,16 @@ describe('validateArtifactSet and legacy range bounds', () => {
     expect(manifestText).not.toMatch(/"range"/);
   });
 
-  test('a CE-02.1-shaped manifest with legacy ranges is still valid', () => {
-    const text = `${JSON.stringify(withLegacyRanges(manifestText), null, 2)}\n`;
-    const set = setWith(text);
-    expect(compiler.validateArtifactSet(set.metadata, set.contents)).toBe(true);
-  });
-
-  test.each([
-    ['flex max null', 'flex', (r) => ({ ...r, max: null })],
-    ['opacity max null', 'opacity', (r) => ({ ...r, max: null })],
-    ['flexGrow max as text', 'flexGrow', (r) => ({ ...r, max: 'Infinity' })],
-    ['flexShrink min null', 'flexShrink', (r) => ({ ...r, min: null })],
-    ['opacity min absent', 'opacity', ({ min: _min, ...r }) => r],
-  ])('%s is refused', (_, key, tamper) => {
-    const manifest = withLegacyRanges(manifestText);
-    manifest.properties.byProperty[key].range = tamper(
-      manifest.properties.byProperty[key].range,
-    );
-    // createArtifactSet validates the set it builds (validateArtifactSet):
-    // a manifest with such a bound cannot become an artifact set.
-    expect(() => setWith(`${JSON.stringify(manifest, null, 2)}\n`)).toThrow(
-      /range bounds of .* are not finite numbers/,
-    );
-  });
-
-  test('a bound that parses to Infinity is refused', () => {
-    const legacyText = `${JSON.stringify(withLegacyRanges(manifestText), null, 2)}\n`;
-    const tampered = legacyText.replace(
-      /("flex": \{[^}]*"range": \{\s*"min": 0)/,
-      '$1,\n        "max": 1e999',
-    );
-    expect(tampered).not.toBe(legacyText);
-    expect(() => setWith(tampered)).toThrow(
-      /range bounds of flex are not finite numbers/,
-    );
-  });
+  test.each([...Object.entries(LEGACY), ['opacity', null]])(
+    'a v3 range on %s is refused',
+    (key, range) => {
+      const manifest = JSON.parse(manifestText);
+      manifest.properties.byProperty[key] = { range };
+      expect(() => setWith(JSON.stringify(manifest))).toThrow(
+        /must have a finite domain/,
+      );
+    },
+  );
 });
 
 describe('effectiveDomain', () => {

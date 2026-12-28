@@ -134,23 +134,24 @@ export function validateArtifactSet(metadata, contents) {
       mismatch('manifest', `identity field ${key} differs`);
     }
   }
-  // CE-02.1: legacy range bounds are finite numbers; an unbounded range omits
-  // `max`. A `null` or non-finite bound is not a valid manifest.
   for (const [property, entry] of Object.entries(
     manifest?.properties?.byProperty ?? {},
   )) {
-    const range = entry?.range;
-    if (range == null) continue;
-    const finite = (bound) =>
-      typeof bound === 'number' && Number.isFinite(bound);
     if (
-      !finite(range.min) ||
-      (Object.hasOwn(range, 'max') && !finite(range.max))
+      entry == null ||
+      typeof entry !== 'object' ||
+      Object.hasOwn(entry, 'range')
     ) {
-      mismatch(
-        'manifest',
-        `range bounds of ${property} are not finite numbers`,
-      );
+      mismatch('manifest', `property ${property} must have a finite domain`);
+    }
+    if (
+      Object.hasOwn(entry, 'values') &&
+      (!Array.isArray(entry.values) ||
+        entry.values.some(
+          (value) => typeof value !== 'string' && !Number.isFinite(value),
+        ))
+    ) {
+      mismatch('manifest', `values of ${property} must be finite literals`);
     }
   }
   // CE-01.1, additive: the target digest binds the artifact set to the target

@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 4831b8ebfb5f0debe90bf223a8050d895987139571768543fd5a9bee0a19f953
+        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
@@ -48,7 +48,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 4831b8ebfb5f0debe90bf223a8050d895987139571768543fd5a9bee0a19f953
+        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
