@@ -2013,7 +2013,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/__tests__/pandamstyle/repair-classes-test.js
-        sha256: 63c752847c3fecf1972278fa29be87b2c7092c8912529aef097c97f140f8e790
+        sha256: 2e29560361a038067b700141f668136f4ae5db84befd34f673ed623bb1344870
       - path: packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js
         sha256: 2078cb3f4fa42392b6aa31005b80c6bc52804c4a7d27f6a40dde736cb8e3089b
       - path: packages/compiler/src/protocol/diagnostic-contracts.js
