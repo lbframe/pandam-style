@@ -501,7 +501,9 @@ describe('placement and flow', () => {
     // `only-start` gives a start line and no end line.
     ['gridColumnEnd', 'only', 'unresolved-name', 'only'],
     ['gridColumn', 'only', 'unresolved-name', 'only'],
-  ])('%s refuses %j: %s', (property, value, rule, ...[name]) => {
+  ])('%s refuses %j: %s', (property, value, rule, ...rest) => {
+    // Jest passes its callback where a row has no name.
+    const name = typeof rest[0] === 'function' ? null : rest[0];
     const found = refusals(() => approve(property, value));
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({
@@ -514,6 +516,28 @@ describe('placement and flow', () => {
         ...(name == null ? {} : { name }),
       },
     });
+  });
+
+  test.each([
+    ['gridColumn', '1/-1', 'non-canonical', '1 / -1'],
+    ['gridColumn', '2 span', 'non-canonical', 'span 2'],
+    ['gridRowStart', '2', 'non-canonical', 2],
+    ['gridColumn', 'span 3', 'not-in-domain'],
+    ['gridRowStart', 0, 'not-in-domain'],
+    ['gridRowStart', ['2'], 'not-in-domain'],
+    ['gridColumn', 'inherit', 'css-wide-keyword'],
+  ])('a page writing %s %j gets %s', (property, value, reason, ...rest) => {
+    const canonical = typeof rest[0] === 'function' ? undefined : rest[0];
+    const [found, ...more] = refusals(() =>
+      system.create({ n: { [property]: value } }),
+    );
+    expect(more).toEqual([]);
+    expect(found).toMatchObject({
+      code: 'PMS_FORBIDDEN_VALUE',
+      rule: 'structural-domain',
+      context: { property, reason },
+    });
+    expect(found.context.canonical).toBe(canonical);
   });
 
   test('a name needs a resource even when the definition has none', () => {

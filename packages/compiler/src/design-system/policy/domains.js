@@ -765,6 +765,13 @@ export function refusalReason(row, value) {
       return { reason: 'css-wide-keyword' };
     }
   }
+  const lines = grammarOf(row.key)?.lines;
+  if (lines != null && ['string', 'number'].includes(typeof value)) {
+    const { canonical } = readGridLines(value, lines);
+    return canonical !== value && literalAllowed(domain, canonical)
+      ? { reason: 'non-canonical', canonical }
+      : { reason: 'not-in-domain' };
+  }
   const numeric = checkNumericLiteral(descriptor?.standard?.numeric, value);
   if (numeric != null) {
     if (numeric.ok) {
