@@ -1,0 +1,411 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "core-evolution-effective-coverage.v1.schema.json",
+  "title": "CE-15.0 effective coverage of the calibrated designs (closed surface)",
+  "x-closed-surface": true,
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "const": "core-evolution-effective-coverage"
+    },
+    "task": {
+      "const": "CE-15.0"
+    },
+    "generatedBy": {
+      "enum": ["node tools/coverage/cli.mjs effective"]
+    },
+    "compiler": {
+      "type": "object",
+      "properties": {
+        "catalogVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "catalogDigest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "maxLength": 71
+        }
+      },
+      "required": ["catalogVersion", "catalogDigest"],
+      "additionalProperties": false
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "properties": {
+          "inputId": {
+            "enum": ["W-UTIL-343", "W-MOCKUP-1559"]
+          },
+          "setSha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "maxLength": 64
+          },
+          "baseline": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["inputId", "setSha256", "baseline"],
+        "additionalProperties": false
+      }
+    },
+    "totals": {
+      "type": "object",
+      "properties": {
+        "all": {
+          "type": "object",
+          "properties": {
+            "declarations": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "results": {
+              "type": "object",
+              "propertyNames": {
+                "enum": [
+                  "default",
+                  "token",
+                  "approval",
+                  "composite",
+                  "resource",
+                  "rewrite",
+                  "none"
+                ]
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "required": ["declarations", "results"],
+          "additionalProperties": false
+        },
+        "byInput": {
+          "type": "object",
+          "propertyNames": {
+            "enum": ["W-UTIL-343", "W-MOCKUP-1559"]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "declarations": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "results": {
+                "type": "object",
+                "propertyNames": {
+                  "enum": [
+                    "default",
+                    "token",
+                    "approval",
+                    "composite",
+                    "resource",
+                    "rewrite",
+                    "none"
+                  ]
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "required": ["declarations", "results"],
+            "additionalProperties": false
+          }
+        },
+        "noneByOwner": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "62",
+              "63",
+              "64",
+              "65",
+              "66",
+              "67",
+              "68",
+              "69",
+              "70",
+              "71",
+              "72",
+              "73",
+              "80",
+              "82",
+              "no-ticket"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "withTargetFinding": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cases": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "candidatesCompiled": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "all",
+        "byInput",
+        "noneByOwner",
+        "withTargetFinding",
+        "cases",
+        "candidatesCompiled"
+      ],
+      "additionalProperties": false
+    },
+    "conditions": {
+      "type": "object",
+      "properties": {
+        "declarations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notWritten": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "contexts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "atRules": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "x-closed": "css-at-rule",
+                  "maxLength": 1024
+                }
+              },
+              "state": {
+                "type": "object",
+                "properties": {
+                  "pseudoClasses": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "x-closed": "pseudo-class",
+                      "maxLength": 64
+                    }
+                  },
+                  "pseudoElements": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "x-closed": "pseudo-element",
+                      "maxLength": 64
+                    }
+                  },
+                  "attributes": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "x-closed": "state-attribute",
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              },
+              "count": {
+                "type": "object",
+                "propertyNames": {
+                  "enum": ["W-UTIL-343", "W-MOCKUP-1559"]
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "written": {
+                "type": "boolean"
+              }
+            },
+            "required": ["count", "written"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["declarations", "notWritten", "contexts"],
+      "additionalProperties": false
+    },
+    "byProperty": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "x-closed": "css-property",
+        "maxLength": 128
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "enum": [
+            "default",
+            "token",
+            "approval",
+            "composite",
+            "resource",
+            "rewrite",
+            "none"
+          ]
+        },
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "property": {
+            "type": "string",
+            "x-closed": "css-property",
+            "maxLength": 128
+          },
+          "value": {
+            "type": "string",
+            "x-closed": "css-value",
+            "maxLength": 1024
+          },
+          "important": {
+            "const": true
+          },
+          "descriptor": {
+            "enum": ["font-face"]
+          },
+          "count": {
+            "type": "object",
+            "propertyNames": {
+              "enum": ["W-UTIL-343", "W-MOCKUP-1559"]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "result": {
+            "enum": [
+              "default",
+              "token",
+              "approval",
+              "composite",
+              "resource",
+              "rewrite",
+              "none"
+            ]
+          },
+          "form": {
+            "enum": ["record", "tuple", "tracks"]
+          },
+          "needs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "enum": ["approval", "token"]
+            }
+          },
+          "rule": {
+            "enum": [
+              "shorthand-as-longhands",
+              "prefixed-form-written-by-compiler"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^(?:property|value|at-rule|function|selector|unit):[a-z0-9@/_-]+$",
+              "maxLength": 128
+            }
+          },
+          "reason": {
+            "enum": [
+              "important",
+              "font-asset",
+              "font-face-descriptor",
+              "undefined-custom-property",
+              "css-wide-shorthand",
+              "transition-property-list",
+              "list-property",
+              "generated-content",
+              "font-rendering-property",
+              "decoration-style",
+              "invalid-css",
+              "focus-ring-kept",
+              "deprecated-property",
+              "vendor-property"
+            ]
+          },
+          "owner": {
+            "enum": [
+              62,
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69,
+              70,
+              71,
+              72,
+              73,
+              80,
+              82,
+              "no-ticket"
+            ]
+          },
+          "refusal": {
+            "type": "string",
+            "pattern": "^PMS_[A-Z_]+$",
+            "maxLength": 64
+          }
+        },
+        "required": ["property", "value", "count", "result"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "task",
+    "generatedBy",
+    "compiler",
+    "inputs",
+    "totals",
+    "conditions",
+    "byProperty",
+    "cases"
+  ],
+  "additionalProperties": false
+}
