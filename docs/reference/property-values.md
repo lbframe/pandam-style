@@ -132,6 +132,36 @@ properties' domains, and take no CSS-wide keyword.
   and spaces. `'pretty'` has no equivalent.
 - An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
 
+### Borders, outlines and focus
+
+Side widths, styles (`dashed` and `none` when approved), colours and radii exist
+as other properties do. These have no default, so `propertyDomains` has to
+approve a member: `outlineStyle`, `outlineOffset` (also `spacing` tokens),
+`borderCollapse`, `borderSpacing` (also one or two lengths of a `spacing`
+token), `borderImageSource` (`none`, and `gradient` resources),
+`borderImageSlice`, `borderImageWidth`, `borderImageOutset` and
+`borderImageRepeat`.
+
+```js fragment:definition
+propertyDomains: {
+  outlineStyle: { values: ['solid', 'auto'] },
+  outlineOffset: { values: ['-2px', '2px'] },
+},
+```
+
+- `outline: [{ outlineStyle: 'solid' }]` exists with `outlineStyle`, and
+  `borderImage: [{ borderImageSource: 'none' }]` with `borderImageSource`. A
+  `borderImage` record offers the approved fields. Both need
+  `property-specificity`.
+- No style turns the focus ring off: `outlineStyle` has no `none` or `hidden`,
+  and it and `outline` take no CSS-wide keyword. A focus shadow adds to the
+  browser's ring, which forced colours keep when they drop the shadow.
+- A ring for the whole system is a `declarations` resource whose longhands sit
+  under a condition that names `:focus-visible`.
+- Between border records, the whole `border` yields to an axis, an axis to the
+  part shorthands such as `borderColor`, those to a side record, and a logical
+  side to a physical one. A longhand wins over all.
+
 ## Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite forms
