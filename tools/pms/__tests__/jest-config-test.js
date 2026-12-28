@@ -283,6 +283,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/text-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/text-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/text-layout-test.js',
+        'packages/compiler/__tests__/pandamstyle/text-reset-test.js',
         // CE-07.1 canonical conditions.
         'packages/compiler/__tests__/pandamstyle/conditions-test.js',
         // AG-01.2 audit read, compute and materialize.
