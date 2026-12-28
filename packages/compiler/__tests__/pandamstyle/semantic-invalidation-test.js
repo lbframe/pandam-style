@@ -136,6 +136,34 @@ test.each([0, 1, 3])(
   },
 );
 
+test('artifact reads, candidate binding and publication serialize once per revision', async () => {
+  const session = open(baseDefinition());
+  let checked = await initialize(session);
+  try {
+    for (const value of ['16px', '17px']) {
+      const definition = baseDefinition();
+      definition.tokens.spacing.md.value = value;
+      if (value !== '16px')
+        checked = await edit(session, checked.revision, { definition });
+      const revision = checked.revision;
+      const measured = await observe(async () => {
+        const first = await session.readGeneratedArtifacts(revision);
+        const text = first.files.find(
+          (file) => file.kind === 'manifest',
+        ).content;
+        expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2) + '\n');
+        await session.readGeneratedArtifacts(revision);
+        await session.compile(revision);
+      });
+      expect(measured.count('manifest_serializations')).toBe(1);
+      if (value === '17px')
+        expect(measured.count('property_document_serializations')).toBe(0);
+    }
+  } finally {
+    await session.close();
+  }
+});
+
 test('property projections survive token edits and follow approval and category changes', async () => {
   const definition = baseDefinition();
   definition.propertyDomains = { width: { values: ['100%', 'auto'] } };
