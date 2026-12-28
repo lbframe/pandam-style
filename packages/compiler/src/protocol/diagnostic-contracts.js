@@ -974,6 +974,7 @@ const definitionRules = {
     'property-domains.precision',
     'property-domains.css-wide-unsupported',
     'property-domains.unsafe-text',
+    'property-domains.unresolved-name',
   ],
   PMS_INVALID_METADATA: [
     'metadata.malformed',

@@ -1164,7 +1164,9 @@ export function compileStyles({
           diagnostics,
           onToken,
           onResource,
-          namedResource,
+          // A declaration set may hold a structure inline: the definition
+          // checked it, so its use has the same verdict.
+          namedResource: namedResource || resourceSite != null,
         });
         if (lowered === null && blockKey == null) return;
         let destination = outNs;

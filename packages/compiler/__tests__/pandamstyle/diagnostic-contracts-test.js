@@ -1136,6 +1136,7 @@ const DEFINITIONS = {
       precision: { opacity: { values: [0.12345] } },
       'css-wide-unsupported': { width: { values: ['revert-layer'] } },
       'unsafe-text': { width: { values: ['18px;'] } },
+      'unresolved-name': { gridArea: { values: ['main'] } },
     }).map(([reason, override]) => [
       `PMS_INVALID_PROPERTY_DOMAIN/property-domains.${reason}`,
       domains(override),
