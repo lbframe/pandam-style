@@ -484,7 +484,6 @@ describe('refused in a definition', () => {
     ],
   ];
   test.each(CASES)('%s %j: %s', (kind, value, reason, where) => {
-    const property = kind === 'gradient' ? 'backgroundImage' : kind;
     const diagnostic = refused(() => build({ r: { kind, value } }));
     expect(diagnostic).toMatchObject({
       code: 'PMS_INVALID_RESOURCE',
@@ -492,7 +491,12 @@ describe('refused in a definition', () => {
       context: {
         resource: 'r',
         reason,
-        path: [0, 'value', property, ...where],
+        path: [
+          0,
+          'value',
+          ...(kind === 'gradient' ? ['backgroundImage'] : []),
+          ...where,
+        ],
       },
     });
     // The same structure inside a declaration set or a recipe has no name of
@@ -571,6 +575,19 @@ describe('refused in a definition', () => {
       code: 'PMS_FORBIDDEN_VALUE',
     });
   });
+});
+
+test('an override of `filter` governs `filter` and not `backdropFilter`', () => {
+  const system = build(
+    { r: { kind: 'filter', value: [{ blur: '1px' }] } },
+    { propertyDomains: { filter: { values: ['none'] } } },
+  );
+  expect(written(system, { backdropFilter: ref('r'), filter: 'none' })).toEqual(
+    ['backdrop-filter:blur(1px)', 'filter:none'],
+  );
+  expect(
+    refused(() => system.create({ n: { filter: ref('r') } })),
+  ).toMatchObject({ code: 'PMS_FORBIDDEN_VALUE' });
 });
 
 describe('refused in a page', () => {
@@ -891,7 +908,7 @@ describe('generated vocabulary', () => {
     expect(system.snapshot.tooling.manifest.resources).toEqual({
       hero: { kind: 'background', properties: ['background'] },
       edge: { kind: 'mask', properties: ['mask'] },
-      glass: { kind: 'filter', properties: ['filter', 'backdropFilter'] },
+      glass: { kind: 'filter', properties: ['backdropFilter', 'filter'] },
       lift: { kind: 'shadow', properties: ['boxShadow', 'textShadow'] },
       inner: { kind: 'shadow', properties: ['boxShadow'] },
     });

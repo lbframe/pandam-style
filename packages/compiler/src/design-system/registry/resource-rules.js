@@ -36,7 +36,9 @@ export function compileResourceRules(registry, varsByToken, options) {
           : { ...options, styleResolution: 'property-specificity' },
         locate: (_namespace, first, _arm, child) => [
           ...location,
-          first,
+          // A composed structure can serve several properties: its path is its
+          // own.
+          ...(kind.compose == null ? [first] : []),
           ...(child ?? []),
         ],
         diagnose: (code, rule, details) => {

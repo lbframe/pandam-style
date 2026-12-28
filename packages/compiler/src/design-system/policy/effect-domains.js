@@ -390,8 +390,10 @@ export const EFFECT_RESOURCE_KINDS = Object.freeze({
     group: true,
     compose: (value, tools) => composeLayers('mask', value, tools),
   },
+  // A resource is checked on its first property, and `propertyDomains` can
+  // override `filter`: that domain governs `filter` only.
   filter: {
-    properties: ['filter', 'backdropFilter'],
+    properties: ['backdropFilter', 'filter'],
     compose: composeFilter,
   },
 });
@@ -400,7 +402,10 @@ export const EFFECT_RESOURCE_KINDS = Object.freeze({
 export function effectPropertyNames() {
   return [
     ...EFFECT_ROWS.map(({ key }) => key),
-    ...Object.values(EFFECT_RESOURCE_KINDS).flatMap((kind) => kind.properties),
+    // The shorthand of a group is where a reference is written, never emitted.
+    ...Object.values(EFFECT_RESOURCE_KINDS).flatMap((kind) =>
+      kind.group ? [] : kind.properties,
+    ),
     ...Object.values(LAYER_FIELDS).flatMap((fields) =>
       Object.values(fields).map(([property]) => property),
     ),

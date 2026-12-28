@@ -223,32 +223,37 @@ their CSS variable behavior.
 
 A definition writes the layers and the numbers; a page selects the name.
 
-```js fragment:definition
-tokens: {
-  colors: {
-    ink: { value: '#172033', visibility: 'public' },
-    haze: { value: 'rgb(23 32 51 / 0.2)', visibility: 'public' },
+```js
+import { token } from '@pandamstyle/compiler/config';
+
+export default {
+  systemId: 'acme-effects@1',
+  tokens: {
+    colors: {
+      ink: { value: '#172033', visibility: 'public' },
+      haze: { value: 'rgb(23 32 51 / 0.2)', visibility: 'public' },
+    },
   },
-},
-resources: {
-  glow: {
-    kind: 'gradient',
-    value: [{ type: 'radial', center: { x: 'left', y: '20%' },
-      colors: [token('colors.ink'), { color: token('colors.haze'), at: '60%' }] }],
+  resources: {
+    glow: {
+      kind: 'gradient',
+      value: [{ type: 'radial', center: { x: 'left', y: '20%' },
+        colors: [token('colors.ink'), { color: token('colors.haze'), at: '60%' }] }],
+    },
+    hero: {
+      kind: 'background',
+      value: [
+        { image: ['$resource', 'glow'], blend: 'screen', repeat: 'no-repeat',
+          size: { width: '40px' }, position: { x: { right: '8px' }, y: 'top' } },
+        { image: { direction: '45deg',
+          colors: [token('colors.haze'), token('colors.ink')] },
+          color: token('colors.haze') },
+      ],
+    },
+    glass: { kind: 'filter', value: [{ blur: '8px' }, { saturate: 1.8 }] },
+    clear: { kind: 'filter', value: ['none'] },
   },
-  hero: {
-    kind: 'background',
-    value: [
-      { image: ['$resource', 'glow'], blend: 'screen', repeat: 'no-repeat',
-        size: { width: '40px' }, position: { x: { right: '8px' }, y: 'top' } },
-      { image: { direction: '45deg',
-        colors: [token('colors.haze'), token('colors.ink')] },
-        color: token('colors.haze') },
-    ],
-  },
-  glass: { kind: 'filter', value: [{ blur: '8px' }, { saturate: 1.8 }] },
-  clear: { kind: 'filter', value: ['none'] },
-},
+};
 ```
 
 | Field | Values |
