@@ -5571,8 +5571,15 @@ export async function runStrictProduction(lane, context) {
       assert.equal(diagnostic.context.field, 'ref');
       assert.deepEqual(diagnostic.context.entity, { token: 'colors.text' });
       assert.equal(diagnostic.context.reference, null);
-      for (const text of [result.outcome.text, JSON.stringify(result.events)])
-        assert(!text.includes('colors.strict-missing'));
+      assert.deepEqual(diagnostic.context.refused, {
+        token: 'colors.strict-missing',
+      });
+      // The token is public: the message names what it misses.
+      assert(
+        diagnostic.message.endsWith(
+          'Refused: token "colors.strict-missing", at token "colors.text".',
+        ),
+      );
     }),
   );
   await run.write('definition.mjs', definitionSource(definition));
