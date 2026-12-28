@@ -31,6 +31,10 @@ export default {
       systemText: { value: 'CanvasText' },
       systemGray: { value: 'GrayText' },
       systemMark: { value: 'Mark' },
+      // The next three serve src/Extras.jsx only.
+      shade: { value: 'rgb(31 36 33 / 0.2)' },
+      tint: { value: { default: '#eef1ea', narrow: '#dce5d6' } },
+      panel: { value: '#ffffff' },
     },
     spacing: {
       zero: { value: '0' },
@@ -88,6 +92,9 @@ export default {
     },
     borderWidths: { hairline: { value: '1px' }, focus: { value: '2px' } },
   },
+  themes: {
+    dusk: { tokens: { colors: { panel: { value: '#1f2421' } } } },
+  },
   conditions: {
     hover: ':hover',
     active: ':active',
@@ -124,6 +131,26 @@ export default {
     spin: {
       kind: 'keyframes',
       value: { to: { transform: token('transforms.turn') } },
+    },
+    raised: {
+      kind: 'shadow',
+      value: [
+        {
+          x: token('spacing.zero'),
+          y: token('spacing.xs'),
+          blur: token('spacing.md'),
+          color: token('colors.shade'),
+        },
+      ],
+    },
+    sheen: {
+      kind: 'gradient',
+      value: [
+        {
+          direction: '90deg',
+          colors: [token('colors.tint'), token('colors.panel')],
+        },
+      ],
     },
     focusRing: {
       kind: 'declarations',

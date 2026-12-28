@@ -43,9 +43,21 @@ import {
   forcedColorsBoundary,
 } from './compare.mjs';
 import { recordInputs } from './inputs.mjs';
-import { PAGES, WEB_EDITS, WEB_TARGET } from './pages.mjs';
+import {
+  CASCADE_PROBES,
+  GAPS,
+  PAGES,
+  PROBES,
+  WEB_EDITS,
+  WEB_TARGET,
+} from './pages.mjs';
+import { compareSession } from './session.mjs';
 
 const WIDTH = 4;
+const corpus = JSON.parse(
+  fs.readFileSync(path.join(here, '../corpus/corpus.v1.json'), 'utf8'),
+);
+const corpusFixture = (id) => corpus.fixtures.find((f) => f.id === id);
 
 function options(argv) {
   const out = {};
@@ -180,6 +192,33 @@ async function scrollTo(page, target) {
   await page.evaluate((id) => {
     document.querySelector(`[data-testid="${id}"]`).scrollTop = 400;
   }, target);
+}
+
+/** The declarations of a page that one probe changes, against the reference. */
+async function probeCascade(browser, app, work, { id, page, edits }) {
+  const root = variant(app, path.join(work, 'probes', id), edits);
+  const { code, output } = await build(root);
+  if (code !== 0) throw new Error(output);
+  const spec = PAGES.find((p) => p.page === page);
+  const fixture = corpusFixture(spec.fixture);
+  const files = served(root, page);
+  const reference = referenceOf(fixture);
+  const at = { state: 'rest' };
+  const css = [
+    files.overrides['pandamstyle/styles.css'],
+    fs.readFileSync(path.join(files.dir, 'gaps.css'), 'utf8'),
+  ].join('\n');
+  const { different } = await withPage(browser, fixture, reference, at, (a) =>
+    withPage(browser, fixture, files, at, (b) =>
+      compareCascade(
+        a.page,
+        fs.readFileSync(path.join(reference.dir, 'reference.css'), 'utf8'),
+        b.page,
+        css,
+      ),
+    ),
+  );
+  return { id, code, different };
 }
 
 const RENDERINGS = 8;
@@ -387,18 +426,36 @@ async function checkPage(context) {
   const compared = await pool(cells, WIDTH, (cell) =>
     compareState(browser, fixture, files, cell),
   );
+  // The same difference in many states is one row.
+  const styleDifferences = new Map();
+  for (const state of compared) {
+    for (const row of state.styles) {
+      const key = JSON.stringify(row);
+      const held = styleDifferences.get(key) ?? { ...row, states: 0 };
+      held.states += 1;
+      styleDifferences.set(key, held);
+    }
+    state.styles = state.styles.length;
+  }
   return {
     page: spec.page,
     profile,
     assertions: rows,
-    cascades,
+    cascade: {
+      conditions: cascades.alone.conditions,
+      elements: cascades.alone.elements,
+      different: cascades.alone.different.length,
+      differentWithGaps: cascades.withGaps.different,
+      extra: cascades.alone.extra,
+    },
     states: compared,
+    styleDifferences: [...styleDifferences.values()],
   };
 }
 
 const count = (rows, status) => rows.filter((r) => r.status === status).length;
 
-function summary({ page, profile, assertions, states, cascades }) {
+function summary({ page, profile, assertions, states, cascade }) {
   return {
     page,
     profile,
@@ -419,9 +476,32 @@ function summary({ page, profile, assertions, states, cascades }) {
       .length,
     statesWithDifferentStyles: states.filter((s) => !s.computedUnchanged)
       .length,
-    declarationsDifferent: cascades.alone.different.length,
-    declarationsDifferentWithGaps: cascades.withGaps.different.length,
+    declarationsDifferent: cascade.different,
+    declarationsDifferentWithGaps: cascade.differentWithGaps.length,
   };
+}
+
+/** JSON with one line for each row, so that a diff stays readable. */
+function format(value, depth = 0) {
+  const text = JSON.stringify(value);
+  if (
+    depth === 4 ||
+    value == null ||
+    typeof value !== 'object' ||
+    text.length < 80
+  )
+    return text;
+  const pad = ' '.repeat(depth + 1);
+  const rows = Array.isArray(value)
+    ? value.map((item) => pad + format(item, depth + 1))
+    : Object.entries(value)
+        .filter(([, item]) => item !== undefined)
+        .map(
+          ([key, item]) =>
+            `${pad}${JSON.stringify(key)}: ${format(item, depth + 1)}`,
+        );
+  const [open, close] = Array.isArray(value) ? '[]' : '{}';
+  return `${open}\n${rows.join(',\n')}\n${' '.repeat(depth)}${close}`;
 }
 
 async function main() {
@@ -431,9 +511,6 @@ async function main() {
   const app = path.join(work, 'app');
   if (fs.existsSync(app)) throw new Error(`${app} exists: use an empty --work`);
   const { chromium, version } = loadPlaywright(given.playwright);
-  const corpus = JSON.parse(
-    fs.readFileSync(path.join(here, '../corpus/corpus.v1.json'), 'utf8'),
-  );
   const archives = await candidateArchives(work, given.archives);
   const installed = await install(app, archives.directory);
   console.log('installed', JSON.stringify(installed));
@@ -458,7 +535,7 @@ async function main() {
   );
   const vocabularies = new Map();
   for (const spec of PAGES) {
-    const fixture = corpus.fixtures.find((f) => f.id === spec.fixture);
+    const fixture = corpusFixture(spec.fixture);
     const web = spec.profiles[0] === 'web';
     vocabularies.set(
       fixture.id,
@@ -474,9 +551,22 @@ async function main() {
   if (variants.get('web').result.code !== 0)
     throw new Error(variants.get('web').result.output);
 
+  const probes = await pool(PROBES, WIDTH, async ({ id, edits, files }) => {
+    const root = variant(app, path.join(work, 'probes', id), edits, files);
+    const { code, messages } = await build(root);
+    const report = path.join(root, '.pandamstyle/build-report.json');
+    const failing =
+      code === 0
+        ? JSON.parse(fs.readFileSync(report, 'utf8')).targets.failing.map(
+            ({ feature }) => feature,
+          )
+        : undefined;
+    return { id, code, messages, ...(failing == null ? {} : { failing }) };
+  });
+
   const browser = await chromium.launch({
     chromiumSandbox: true,
-    ...(given.browser == null ? {} : { executablePath: given.browser }),
+    executablePath: given.browser,
   });
   const engine = {
     browser: 'chromium',
@@ -487,6 +577,7 @@ async function main() {
     spec.profiles.map((profile) => ({ ...spec, profile })),
   );
   let pages;
+  let session;
   // The keyboard rows of the pages run one after the other, then the rest.
   let line = Promise.resolve();
   let waiting = specs.length;
@@ -501,13 +592,14 @@ async function main() {
     });
   };
   try {
+    session = loaded.then(() => compareSession(app, work));
     pages = await Promise.all(
       specs.map((spec) => {
         const { profile } = spec;
         return checkPage({
           browser,
           spec,
-          fixture: corpus.fixtures.find((f) => f.id === spec.fixture),
+          fixture: corpusFixture(spec.fixture),
           app: profile === 'web' ? variants.get('web').root : app,
           variants,
           vocabularies,
@@ -517,26 +609,38 @@ async function main() {
         });
       }),
     );
+    session = await session;
+    probes.push(
+      ...(await pool(CASCADE_PROBES, WIDTH, (probe) =>
+        probeCascade(browser, app, work, probe),
+      )),
+    );
   } finally {
     await browser.close();
   }
-  const { output: commit } = await must('git', ['rev-parse', 'HEAD'], {
-    cwd: repo,
-  });
+  // The archives are packed from this tree.
+  const { output: packages } = await must(
+    'git',
+    ['rev-parse', 'HEAD:packages'],
+    { cwd: repo },
+  );
   const record = {
     schemaVersion: 1,
     kind: 'core-evolution-migration',
     task: 'CE-15.0',
-    commit: commit.trim(),
+    packagesTree: packages.trim(),
     engine,
     inputs: recordInputs(),
     archives: installed,
-    summary: { pages: pages.map(summary) },
+    summary: { pages: pages.map(summary), session: session.summary },
+    gaps: GAPS,
+    probes,
     pages,
+    session,
   };
   fs.writeFileSync(
     given.record ?? path.join(work, 'record.json'),
-    `${JSON.stringify(record, null, 1)}\n`,
+    `${format(record)}\n`,
   );
   console.log(JSON.stringify(record.summary, null, 1));
   const unexpected = pages.flatMap((p, i) =>
@@ -546,6 +650,8 @@ async function main() {
       )
       .map((row) => `${p.page} ${p.profile} ${row.id}`),
   );
+  if (session.summary.different > 0)
+    unexpected.push('the incremental session differs from a clean build');
   if (unexpected.length > 0) {
     console.error(`not explained by a listed gap: ${unexpected.join(', ')}`);
     process.exitCode = 1;

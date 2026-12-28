@@ -139,13 +139,14 @@ export async function install(app, archiveDir) {
   );
 }
 
-/** Applies `{ file, from, to }` edits; each `from` occurs exactly once. */
+/** Applies `{ file, from, to }` edits. A string `from` occurs exactly once. */
 export function applyEdits(root, edits) {
   for (const { file, from, to } of edits) {
     const target = path.join(root, file);
     const text = fs.readFileSync(target, 'utf8');
-    if (text.split(from).length !== 2)
-      throw new Error(`${file}: not exactly one ${JSON.stringify(from)}`);
+    const found = text.split(from).length - 1;
+    if (found === 0 || (typeof from === 'string' && found > 1))
+      throw new Error(`${file}: ${found} of ${String(from)}`);
     fs.writeFileSync(
       target,
       text.replace(from, () => to),
@@ -154,7 +155,7 @@ export function applyEdits(root, edits) {
 }
 
 /** A second copy of the application over the same installed packages. */
-export function variant(app, target, edits = []) {
+export function variant(app, target, edits = [], files = {}) {
   fs.rmSync(target, { recursive: true, force: true });
   copyApp(target);
   fs.symlinkSync(
@@ -162,6 +163,8 @@ export function variant(app, target, edits = []) {
     path.join(target, 'node_modules'),
   );
   applyEdits(target, edits);
+  for (const [file, text] of Object.entries(files))
+    fs.writeFileSync(path.join(target, file), text);
   return target;
 }
 
