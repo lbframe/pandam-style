@@ -51,6 +51,7 @@
       "src/design-system/semantics/views.js",
       "src/design-system/themes/lowering.js",
       "src/design-system/tokens/conditional.js",
+      "src/design-system/tokens/leaf.js",
       "src/design-system/tokens/lowering.js",
       "src/design-system/tokens/ref.js",
       "src/design-system/tokens/types.js",

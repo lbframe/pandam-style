@@ -370,21 +370,21 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 361df7dd32a2b3382423db5e13b86d824ba36c2c6f546257645772558a437498
+        sha256: 18a5c38b8a1b8008637cdfa88fec439e9bde0bf06fc45ce991ec04c52dbb688c
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: recipes-slots-and-compounds
-        sha256: 72d9cc489c57e197b9b8ba93d5e73d76f38ea7d282539db82f69ce2ed633f8e9
+        sha256: 5bd7a33ebdcf085b3fa2bb3d9ff2516a0f885fcfa550f7ec6290b6c36f4d88dd
     - id: authoring-layout-patterns
       key: requirement.authoring-layout-patterns
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: layout-patterns
-        sha256: fefca2a5418a9cf2c87ea192a006d73bf9cbcd9654db8567b02caf53ae24891a
+        sha256: e6baaa3c67dd21714a5ff4e704a32be28a58b69ced75045d2a16d577e776cf36
     - id: authoring-themes-and-generated-types
       key: requirement.authoring-themes-and-generated-types
       value: implemented
@@ -426,7 +426,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: 0c4ccc172b915a0cefab8c0a994431feadcbba6232a13083d27ea424aaab2cb2
+        sha256: 2bc64fc2693e130ced9758412ed305805ba1e4c071553ca6e720c38522b143cd
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented

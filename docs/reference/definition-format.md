@@ -74,8 +74,10 @@ from a raw CSS value.
 
 ### Property domains
 
-[Property values](property-values.md) lists the token categories and literals of a
-property, the overrides of a domain and the composite forms.
+A property accepts the token categories and literal choices in its effective domain.
+See [property values](property-values.md) for domain overrides, composite forms
+and their reset rules, and for the schemas of
+[named `resources`](property-values.md#named-resource-selections).
 
 ### Enhancements
 
@@ -96,18 +98,14 @@ enhancements: [
   `alternative-value` is reserved and refused.
 
 `propertyDomains` and `enhancements` change what the system promises. They are
-decisions of its author, never a repair for page code.
-
-### Named resources
-
-Declare `resources` using the [resource schemas](property-values.md#named-resource-selections).
+decisions of its author, never a repair for page code. Each enters the registry
+digest when it is declared.
 
 ## Conditions
 
 `conditions` maps names to approved selector, media, supports or container
-text. Only the definition author supplies this text. A definition can also
-name an intersection with `{ all: ['wide', 'hover'] }`. One name in `all`
-creates an alias. The manifest exposes the same normalized condition tree.
+text. A definition can also name an intersection with
+`{ all: ['wide', 'hover'] }`. One name in `all` creates an alias. The manifest exposes the same normalized condition tree.
 
 Pages, recipes and patterns use names. Use `_wide: { _hover: { opacity: 1 } }`
 in a style block or `opacity: { base: 0.8, wide: { hover: 1 } }` in a
@@ -135,8 +133,8 @@ The `value` of a token, also in a theme, can be a
 
 ## Recipes, slots and compounds
 
-The system owns its recipes, and they may use private tokens. They are declared under
-`recipes`, slot recipes too: there is no `slotRecipes`.
+The system owns its recipes. They are declared under `recipes`, slot recipes too:
+there is no `slotRecipes`.
 
 | Field | Content |
 | --- | --- |
@@ -177,8 +175,8 @@ equivalent predicate are refused.
 
 ## Layout patterns
 
-There are five patterns. Pages call them as `patterns.*`. A recipe uses one through
-`patternStyles()`, which returns declarations that the compiler validates.
+Pages call them as `patterns.*`. A recipe uses one through `patternStyles()`, which
+returns declarations that the compiler validates.
 
 | Pattern | Parameters |
 | --- | --- |
