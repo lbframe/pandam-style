@@ -241,7 +241,7 @@ function focus() {
 }
 
 /** Runs every scene twice in one browser. */
-function run(all) {
+async function run(all) {
   const rendered = compile(all);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-interaction-'));
   try {
@@ -267,7 +267,14 @@ function run(all) {
     }
     return JSON.parse(child.stdout);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    // A helper process of the browser may still be writing its profile. Only
+    // the asynchronous form retries when a directory fills up again.
+    await fs.promises.rm(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 20,
+      retryDelay: 100,
+    });
   }
 }
 
@@ -285,8 +292,8 @@ describe('native controls', () => {
   const computedOf = (record, id) =>
     record.computed.find((line) => line.startsWith(`${id} `));
 
-  beforeAll(() => {
-    ({ product, records } = run(all));
+  beforeAll(async () => {
+    ({ product, records } = await run(all));
   });
 
   test('every scene behaves as the plain CSS', () => {

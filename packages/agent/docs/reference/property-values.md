@@ -91,6 +91,77 @@ A value that the browser targets of the project lack is refused by the target
 diagnostic. On the default targets this includes `stretch`,
 `contentVisibility` and `last baseline` on `alignContent`.
 
+Scrolling, tables, columns and containers work the same way (#56). No default
+has `overflowX`, `overflowY`, `overflowBlock`, `overflowInline`,
+`overflowClipMargin`, `overscrollBehavior` and its axes, `scrollSnapType`,
+`scrollSnapAlign`, `scrollSnapStop`, `scrollbarGutter`, `scrollBehavior`,
+`scrollMargin` and `scrollPadding` in every form, `tableLayout`, `captionSide`,
+`emptyCells`, `columns`, `columnCount`, `columnWidth`, `columnFill`,
+`columnSpan`, `breakBefore`, `breakAfter`, `breakInside`, `orphans`, `widows`,
+`containerType` or `containerName`.
+
+```js fragment:definition
+propertyDomains: {
+  overflowY: { values: ['auto', 'hidden'] },
+  scrollSnapType: { values: ['y mandatory'] },
+  scrollPaddingBlockStart: { tokens: ['spacing'] },
+  containerName: { values: ['card'] },
+  containerType: { values: ['inline-size'] },
+  display: { values: ['flex', 'grid', 'inline-flex', 'table', 'table-cell'] },
+},
+```
+
+- `scrollMargin` takes lengths, negative ones included. `scrollPadding` takes
+  `auto`, or a length or percentage of zero or more. Both take `spacing` tokens.
+- `containerName` takes one identifier that the definition chooses. A condition
+  such as `@container card (min-width: 20rem)` queries it; nothing checks that
+  the two names agree.
+- `display` can approve the table values.
+- A physical axis wins over a logical one, and a longhand over its shorthand.
+  `overflow: visible` beside a scrolling axis computes to `auto`.
+- `application-order` and `legacy-expand-shorthands` refuse `overflowBlock`,
+  `overflowInline`, `scrollMarginBlockStart` and `scrollMarginBlockEnd`, which
+  they would write on a physical side.
+- On the default targets the logical overflow axes, `overflowClipMargin`, the
+  `overscrollBehavior` axes, `orphans`, `widows` and `breakBefore: avoid` give
+  the target diagnostic.
+
+### Grid flow and placement
+
+`gridAutoFlow`, `gridRow`, `gridColumn`, `gridArea`, `gridRowStart`,
+`gridRowEnd`, `gridColumnStart` and `gridColumnEnd` have no default. Approve
+the values that pages need. Tracks and areas are
+[resources](#grid-tracks-and-areas).
+
+```js fragment:definition
+resources: {
+  page: { kind: 'areas', value: [['nav', 'main'], ['nav', 'foot']] },
+},
+propertyDomains: {
+  gridAutoFlow: { values: ['row', 'row dense'] },
+  gridColumn: { values: ['auto', 'span 2', '1 / -1'] },
+  gridArea: { values: ['auto', 'nav', 'main', 'foot'] },
+  gridRowStart: { values: [2] },
+},
+```
+
+- A line is `auto`, a number from 1 to 1000 or -1 to -1000, a name, a number
+  and a name (`'2 mark'`), or a span of at least 1 (`'span 2'`, `'span mark'`).
+  A lone number is a number, not a string. `gridRow` and `gridColumn` take one
+  or two lines, `gridArea` up to four, separated by `' / '`.
+- An `areas` or `tracks` resource of the definition must define each name, or
+  the approval is refused with `property-domains.unresolved-name`. The
+  area `'main'` gives the lines `'main-start'` and `'main-end'`, so `'main'` and
+  `'main-start'` resolve, and `'span main'` does not.
+- The compiler does not know the parent of an element. Check that the parent
+  uses the layout that defines the name: CSS puts an item with an unknown name
+  in an implicit track, without an error.
+- In the default style resolution `gridRowStart` wins over `gridRow`, and
+  `gridRow` over `gridArea`, in any order. In the two others the last one wins.
+  Undo a placement with `'auto'` on the same property.
+- `grid` and `gridTemplate` are refused. Group a layout in a `declarations`
+  resource.
+
 ### Text flow, ellipsis and clamp
 
 `textAlign` and `whiteSpace` have a default domain. The properties below have
@@ -131,6 +202,76 @@ properties' domains, and take no CSS-wide keyword.
   `textWrap: 'balance'` to balance lines and `whiteSpace` to control wrapping
   and spaces. `'pretty'` has no equivalent.
 - An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
+
+### Conditional token values
+
+The `value` of a token, in `tokens` or in a theme, can be the condition map of a
+style. Each arm is a literal or a `token()` of the same category. A map needs a
+`default` arm.
+
+```js fragment:definition
+themes: {
+  brand: {
+    tokens: {
+      colors: {
+        text: { primary: { value: { default: token('colors.ink'), wide: '#2b3a55' } } },
+      },
+    },
+  },
+},
+```
+
+A token can use the conditions made only of `@media` and `@supports`. The compiler
+declares a token on the root and on theme elements, so a selector, a marker or a
+container query would not test the element that uses the token. It refuses them: use
+that condition in a style.
+
+- When several arms match, the order is the one of style rules: `@media` weighs more
+  than `@supports`, and the weights of nested conditions add up. Then the pixel width
+  of the query decides, and the later arm wins a tie.
+- An arm that refers to a conditional token takes the whole value of that token.
+  The arms of the outer map still decide first.
+- A theme override replaces the whole value of the token, with its arms.
+- An alias of the base keeps the base value of its target. When a theme overrides
+  the target and the alias must follow, give the alias a `ref` or a map in that
+  theme. A child theme that overrides the target then moves the alias too.
+- A theme inside another theme starts again from the base. `themes.base` is the
+  reset. Of two themes on one element, the later one applies.
+- Every arm of every theme passes the checks of the property or resource that uses
+  the token. A cycle through any arm is refused.
+
+A page uses the token as any other. Do not add the same condition around it. The
+`conditions` of a token in `manifest.tokens` name the conditions of its own map.
+
+### Borders, outlines and focus
+
+Side widths, styles (`dashed` and `none` when approved), colours and radii exist
+as other properties do. These have no default, so `propertyDomains` has to
+approve a member: `outlineStyle`, `outlineOffset` (also `spacing` tokens),
+`borderCollapse`, `borderSpacing` (also one or two lengths of a `spacing`
+token), `borderImageSource` (`none`, and `gradient` resources),
+`borderImageSlice`, `borderImageWidth`, `borderImageOutset` and
+`borderImageRepeat`.
+
+```js fragment:definition
+propertyDomains: {
+  outlineStyle: { values: ['solid', 'auto'] },
+  outlineOffset: { values: ['-2px', '2px'] },
+},
+```
+
+- `outline: [{ outlineStyle: 'solid' }]` exists with `outlineStyle`, and
+  `borderImage: [{ borderImageSource: 'none' }]` with `borderImageSource`. A
+  `borderImage` record offers the approved fields. Both need
+  `property-specificity`.
+- No style turns the focus ring off: `outlineStyle` has no `none` or `hidden`,
+  and it and `outline` take no CSS-wide keyword. A focus shadow adds to the
+  browser's ring, which forced colours keep when they drop the shadow.
+- A ring for the whole system is a `declarations` resource whose longhands sit
+  under a condition that names `:focus-visible`.
+- Do not combine two border records that set the same longhand on one element:
+  their order is not always the one of CSS (`border` wins over `borderInline`).
+  Write one record, and change single values with longhands.
 
 ### Interaction and form controls
 
@@ -224,6 +365,9 @@ resources: {
 | `shadow` | Ordered layers with `x`, `y`, `color`, optional `blur`, `spread` and boolean `inset` | `boxShadow` |
 | `gradient` | Ordered linear gradients, each with a `colors` list and optional `to …` direction | `backgroundImage` |
 | `border`, `font`, `animation` | The property’s existing one-item component tuple | `border`, `font`, `animation` respectively |
+| `tracks` | [Track list](#grid-tracks-and-areas) | `gridTemplateColumns`, `gridTemplateRows` |
+| `autoTracks` | Track sizes, without repeat or names | `gridAutoColumns`, `gridAutoRows` |
+| `areas` | Rows of area names | `gridTemplateAreas` |
 | `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
 | `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
 
@@ -254,3 +398,53 @@ at the authored `$use` position and still uses the property policy. The
 definition of a public shadow or gradient also admits its checked layer
 form on the corresponding property. Existing scalar token references keep
 their CSS variable behavior.
+
+### Grid tracks and areas
+
+```js fragment:definition
+resources: {
+  shell: { kind: 'tracks', value: ['232px', { min: 0, max: '1fr' }] },
+  thirds: {
+    kind: 'tracks',
+    value: [{ repeat: 3, tracks: [{ min: 0, max: '1fr' }] }],
+  },
+  cards: {
+    kind: 'tracks',
+    value: [
+      { repeat: 'auto-fill', tracks: [{ min: '12rem', max: '1fr' }] },
+    ],
+  },
+  shellAreas: { kind: 'areas', value: [['nav', 'main'], ['nav', '.']] },
+  noTracks: { kind: 'tracks', value: ['none'] },
+},
+```
+
+A page writes `gridTemplateColumns: ['$resource', 'shell']`, or one per
+condition: `{ base: ['$resource', 'noTracks'], wide: ['$resource', 'shell'] }`.
+Only the definition writes the structure.
+
+| Entry of a track list | CSS |
+| --- | --- |
+| `'232px'`, `'20%'`, `0`, a `sizes` or `spacing` token | A fixed size |
+| `'1fr'`, `'auto'`, `'min-content'`, `'max-content'` | The same |
+| `{ min, max }` | `minmax()`; `min` is not in `fr` |
+| `{ fitContent: '20rem' }` | `fit-content()` |
+| `{ repeat, tracks }` | `repeat()` with a count, `'auto-fill'` or `'auto-fit'` |
+| `{ names: ['main-start'] }` | Line names |
+| `{ subgrid: [['a'], ['b']] }`, alone | `subgrid` and its line names, or `[]` |
+
+- A bare `'1fr'` column grows with its content, such as a long word. Write
+  `{ min: 0, max: '1fr' }` to keep it in the container.
+- With `'auto-fill'` or `'auto-fit'`, every track of the list needs a fixed
+  size, or a fixed `min` or `max`.
+- A token must hold one nonnegative length or percentage in every theme.
+- `['none']` undoes a track list or an area map, `['auto']` automatic tracks.
+- Each area is one rectangle, all rows have the same length, and `'.'` is an
+  empty cell.
+- `subgrid` works only in a grid item that is itself a grid. The compiler checks
+  the browser targets of the project, not the parent of the element.
+- A `propertyDomains` entry for `gridTemplateColumns` is its whole domain: it
+  excludes `tracks` resources there. The `grid` pattern keeps its columns.
+
+A wrong entry is `PMS_INVALID_RESOURCE`: its context has the path in the value
+and a reason, such as `auto-repeat-fixed-size` or `area-rectangle`.

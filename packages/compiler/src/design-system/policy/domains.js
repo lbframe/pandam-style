@@ -40,6 +40,8 @@ import { count } from '../../observability/metrics';
 import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
 import { unsafeValueClass } from './value-safety';
+import { readGridLines, unresolvedGridNames } from './grid-domains';
+import { SURFACE_ROWS } from './surface-domains';
 import {
   CSS_ZERO,
   checkNumericLiteral,
@@ -60,6 +62,11 @@ export const CSS_WIDE_KEYWORDS = Object.freeze([
 ]);
 // Its meaning depends on cascade layers (CE-07): never approvable here.
 const CSS_WIDE_UNSUPPORTED = Object.freeze(['revert-layer']);
+
+// CE-05.1: rows on which a CSS-wide keyword would turn the focus ring off.
+const KEEPS_RING = new Set(
+  SURFACE_ROWS.filter((row) => row.keepsRing).map((row) => row.key),
+);
 
 /**
  * The effective domain of a descriptor. With an override, exactly the
@@ -119,7 +126,31 @@ function domainWithin(a, b) {
   );
 }
 
-function effectiveRow(descriptor, override = null) {
+// A form that is vocabulary only where a row is approved: a bundle (CE-06.1)
+// on its own row, a record on the row `when` names (CE-05.1).
+function approvedForm(form, domain, overrides) {
+  if (form?.kind === 'bundle') return domain == null ? null : form;
+  if (form?.when == null) return form;
+  if (overrides == null || !Object.hasOwn(overrides, form.when)) return null;
+  // A record offers the fields whose rows are admitted, and resets the others.
+  const admits = (key) =>
+    effectiveDomain(
+      descriptorOf(key),
+      Object.hasOwn(overrides, key) ? overrides[key] : null,
+    ) != null;
+  const fields = Object.entries(form.fields);
+  const offered = fields.filter(([, keys]) => keys.every(admits));
+  return {
+    ...form,
+    fields: Object.fromEntries(offered),
+    resets: [
+      ...form.resets,
+      ...fields.filter((e) => !offered.includes(e)).flatMap(([, keys]) => keys),
+    ],
+  };
+}
+
+function effectiveRow(descriptor, override = null, overrides = null) {
   const domain = effectiveDomain(descriptor, override);
   const out = {};
   for (const field of ENFORCED_FIELDS) {
@@ -133,10 +164,8 @@ function effectiveRow(descriptor, override = null) {
           : domainWithin(domain, descriptor.default)
             ? 'narrowed'
             : 'approved';
-    } else if (field === 'composite' && domain == null) {
-      // CE-06.1: a bundle is vocabulary only where its row is approved.
-      const form = descriptor.composite;
-      out.composite = form?.kind === 'bundle' ? null : form;
+    } else if (field === 'composite') {
+      out.composite = approvedForm(descriptor.composite, domain, overrides);
     } else out[field] = descriptor[field];
   }
   return Object.freeze(out);
@@ -154,9 +183,11 @@ function buildProperties(overrides) {
         ? overrides[key]
         : null;
     const row =
-      override == null && defaultProperties != null
+      override == null &&
+      defaultProperties != null &&
+      descriptor.composite?.when == null
         ? defaultProperties.descriptors[key]
-        : effectiveRow(descriptor, override);
+        : effectiveRow(descriptor, override, overrides);
     descriptors[key] = row;
     rows.push(row);
   }
@@ -254,6 +285,23 @@ const NUMERIC_RULE_MESSAGES = {
   precision: 'has more than 4 fraction digits',
 };
 
+// A CSS identifier a definition may choose as a name: not a custom property
+// name, nor a word that a `<custom-ident>` consumer reserves.
+const CUSTOM_IDENT = /^-?[A-Za-z_][A-Za-z0-9_-]*$/;
+const RESERVED_IDENTS = [
+  ...CSS_WIDE_KEYWORDS,
+  ...CSS_WIDE_UNSUPPORTED,
+  'default',
+  'none',
+  'and',
+  'or',
+  'not',
+];
+const isCustomIdent = (value) =>
+  typeof value === 'string' &&
+  CUSTOM_IDENT.test(value) &&
+  !RESERVED_IDENTS.includes(value.toLowerCase());
+
 /**
  * Whether an author literal is a value of a descriptor's `standard` domain
  * (CE-02.2). Returns `{ stored }` (its one canonical spelling) or
@@ -281,8 +329,9 @@ function approvableValue(descriptor, value) {
   }
   // CE-06.1: a value of a bundle row undoes what another value sets, and a
   // CSS-wide keyword would undo nothing.
+  // CE-05.1: `initial`, `unset` and `inherit` can turn an outline off.
   if (
-    descriptor.composite?.kind === 'bundle' &&
+    (descriptor.composite?.kind === 'bundle' || KEEPS_RING.has(property)) &&
     CSS_WIDE_KEYWORDS.includes(String(value).trim().toLowerCase())
   ) {
     return {
@@ -324,6 +373,24 @@ function approvableValue(descriptor, value) {
       };
     }
   }
+  // CE-04.2: a grid placement, one line or several.
+  const { lines } = grammarOf(property);
+  if (lines != null) {
+    const { rule, canonical } = readGridLines(value, lines);
+    if (rule != null) {
+      return {
+        rule,
+        message: `${shown} is not a value of ${property}: a line is auto, a nonzero integer, a name, or a span of at least 1.`,
+      };
+    }
+    return canonical === value
+      ? { stored: value }
+      : {
+          rule: 'non-canonical',
+          message: `${shown} is spelled ${JSON.stringify(canonical)}.`,
+          canonical,
+        };
+  }
   const numeric = checkNumericLiteral(standard.numeric, value);
   if (numeric != null) {
     if (numeric.ok) {
@@ -347,6 +414,10 @@ function approvableValue(descriptor, value) {
   }
   // Only an opaque branch could match: a compiler gap, not an authoring error.
   const grammar = grammarOf(property);
+  // CE-04.3: a `<custom-ident>` branch takes the names a definition writes.
+  if (grammar.opaque.includes('<custom-ident>') && isCustomIdent(value)) {
+    return { stored: value };
+  }
   if (grammar.opaque.length > 0 && !standard.closed) {
     return {
       rule: 'grammar-unsupported',
@@ -406,9 +477,15 @@ export function normalizePropertyDomains(input, tokens = {}) {
         `"${property}" is not a property the compiler describes.`,
         {
           ...at,
-          admitted: descriptorKeys().filter(
-            (k) => descriptorOf(k).default != null,
-          ),
+          // The rows admitted by default: an opt-in row (CE-04.1, CE-04.3)
+          // has an empty default, and naming them all would not fit the
+          // byte budget of one diagnostic.
+          admitted: descriptorKeys().filter((k) => {
+            const domain = descriptorOf(k).default;
+            return (
+              domain != null && domain.values.length + domain.tokens.length > 0
+            );
+          }),
         },
       );
       continue;
@@ -596,6 +673,35 @@ export function normalizePropertyDomains(input, tokens = {}) {
 }
 
 /**
+ * CE-04.2: the approved grid placements that name an area or a line no resource
+ * of the definition defines. `definedLines` is called only when one has a name.
+ */
+export function unresolvedPlacements(propertyDomains, definedLines) {
+  const diagnostics = [];
+  let defined = null;
+  for (const [property, { values = [] }] of Object.entries(propertyDomains)) {
+    if (grammarOf(property).lines == null) continue;
+    for (const value of values) {
+      // A CSS-wide keyword is no name.
+      if (typeof value !== 'string' || CSS_WIDE_KEYWORDS.includes(value)) {
+        continue;
+      }
+      defined ??= definedLines();
+      for (const name of unresolvedGridNames(property, value, defined)) {
+        diagnostics.push(
+          domainError(
+            'unresolved-name',
+            `propertyDomains.${property} approves ${JSON.stringify(value)}, but no areas or tracks resource defines ${JSON.stringify(name)}.`,
+            { property, member: 'values', value, name },
+          ),
+        );
+      }
+    }
+  }
+  return diagnostics;
+}
+
+/**
  * Pattern conflicts of an effective table: every literal value and token
  * category a pattern can emit must stay admitted, so the manifest never
  * advertises a pattern selection the policy would refuse.
@@ -717,6 +823,13 @@ export function refusalReason(row, value) {
       return { reason: 'css-wide-keyword' };
     }
   }
+  const lines = grammarOf(row.key)?.lines;
+  if (lines != null && ['string', 'number'].includes(typeof value)) {
+    const { canonical } = readGridLines(value, lines);
+    return canonical !== value && literalAllowed(domain, canonical)
+      ? { reason: 'non-canonical', canonical }
+      : { reason: 'not-in-domain' };
+  }
   const numeric = checkNumericLiteral(descriptor?.standard?.numeric, value);
   if (numeric != null) {
     if (numeric.ok) {
@@ -832,7 +945,7 @@ export function propertyManifestOf(properties) {
       }
       if (row.composite != null) {
         count('composite_manifest_builds');
-        const { preset, ...shape } = row.composite;
+        const { preset, when: _when, ...shape } = row.composite;
         const names = admittedCompositePresets(properties, row);
         entry.composite =
           names.length === 0

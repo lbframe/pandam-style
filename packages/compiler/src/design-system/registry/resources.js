@@ -11,6 +11,7 @@ import { count } from '../../observability/metrics';
 import {
   DECLARATION_SET_KEY,
   resourceKinds,
+  resourceProperties,
   isResourceReference,
 } from '../policy/composite-forms';
 import { digestTypedData } from '../semantics/fingerprints';
@@ -53,8 +54,11 @@ export function resourceLookup(
   return { node };
 }
 
-export function resourceSupports(kind, property) {
-  return resourceKinds[kind]?.properties.includes(property) === true;
+export function resourceSupports(kind, property, propertyDomains) {
+  return (
+    Object.hasOwn(resourceKinds, kind) &&
+    resourceProperties(kind, propertyDomains).includes(property)
+  );
 }
 
 export function resourceDefinitionError(code, node, path, facts = {}) {
@@ -224,7 +228,7 @@ export function buildResourceGraph(input, registry) {
     if (node.visibility === 'public') {
       graph.public[node.id] = {
         kind: node.kind,
-        properties: resourceKinds[node.kind].properties,
+        properties: resourceProperties(node.kind, registry.propertyDomains),
       };
       const { layers } = resourceKinds[node.kind];
       if (layers != null && !graph.layerKinds.includes(node.kind))

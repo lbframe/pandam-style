@@ -2,12 +2,47 @@
 
 ## Unreleased
 
+- Tokens (#55): the `value` of a token, in the base or in a theme, can be a condition
+  map, `{ default: '#fff', dark: token('colors.ink') }`, with the conditions made of
+  `@media` and `@supports`. Any other condition, a map without `default` and a cycle
+  through an arm are refused with the token and the place in its map.
+  `manifest.tokens` names the conditions of such a token. The output of a definition
+  without a condition map does not change. `{ value: token('colors.ink') }`, which
+  was dropped without a message, is now the same as `ref`. Two conditions on
+  `dynamic-range`, which one display can meet together, can now be combined.
+- Scrolling and data layout (#56): `propertyDomains` can approve overflow axes,
+  clipping, overscroll, scroll snap, scrollbar gutter, scroll margins and
+  paddings, scroll behavior, table and column properties, container name and
+  type, and the table values of `display`. No default domain changes. A style
+  that used none of them compiles as before. The diagnostic for an unknown
+  property in `propertyDomains` now lists the properties admitted by default
+  only, without the opt-in ones.
 - Compiler (#480): a full compile needs less memory, about 6 MB at its peak on the
   `ce-corpus` workload, and the import of the compiler is about a quarter shorter.
   Babel is loaded with `require`, and its first pass is no longer printed. The
   outputs do not change. When a dependency of the compiler is not installed, the
   import still fails and names it, with the code `MODULE_NOT_FOUND` instead of
   `ERR_MODULE_NOT_FOUND`.
+- Borders and focus (#59): `propertyDomains` can approve `outlineStyle`,
+  `outlineOffset`, `borderCollapse`, `borderSpacing` and the `borderImage`
+  longhands, and the `outline` and `borderImage` records exist where their row is
+  approved. No value turns the focus ring off. No default domain changes, and
+  no existing order changes. Between two border records that set the same
+  longhand, such as `border` and `borderInline`, `border` still wins (#488): do
+  not combine them on one element.
+- Interaction and form controls (#61): `propertyDomains` can approve `cursor`,
+  `touchAction`, `resize`, `appearance`, `accentColor`, `colorScheme` and
+  `fieldSizing`, and more values of `userSelect`, `pointerEvents` and
+  `caretColor`. `WebkitAppRegion` can be approved when the only declared target
+  profile is `pandamstyle:electron@1`. No default domain changes.
+- Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
+  the grid templates and the automatic tracks, with fixed, flexible and intrinsic
+  sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.
+  `propertyDomains` can approve `gridAutoFlow`, the four grid lines, `gridRow`,
+  `gridColumn` and `gridArea`; a name must be defined by a resource. No default
+  domain changes, and the `grid` pattern keeps its output. Also, a shadow or a
+  gradient written inline in a `declarations` resource now compiles where a style
+  selects that resource. It was refused there, although the definition was accepted.
 - Layout (#51): `propertyDomains` can approve `visibility`, `contentVisibility`,
   `contain`, `isolation`, `flexWrap`, `order`, `alignContent`, `justifyItems`,
   `justifySelf` and the `place*` shorthands, percentages and lengths on every

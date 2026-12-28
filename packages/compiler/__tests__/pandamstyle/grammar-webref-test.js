@@ -92,10 +92,14 @@ function bound(text) {
   return Number(m[1]) * (m[2] === 'ms' ? 0.001 : 1);
 }
 
-/** Whether `text` holds the numeric type of `c` with bounds at least as wide. */
+/**
+ * Whether `text` holds the numeric type of `c` with bounds at least as wide.
+ * A `<length-percentage>` holds every `<length>`.
+ */
 function hasNumeric(text, c) {
+  const type = c.type === 'length' ? 'length(?:-percentage)?' : escape(c.type);
   const re = new RegExp(
-    `<${escape(c.type)}(?:\\s*\\[\\s*([^,\\]]+?)\\s*,\\s*([^\\]]+?)\\s*\\])?>`,
+    `<${type}(?:\\s*\\[\\s*([^,\\]]+?)\\s*,\\s*([^\\]]+?)\\s*\\])?>`,
     'g',
   );
   for (const m of text.matchAll(re)) {

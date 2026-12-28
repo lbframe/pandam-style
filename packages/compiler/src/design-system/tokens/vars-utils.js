@@ -9,6 +9,9 @@
 
 import type { CSSType } from './types';
 
+// The keys of a map are `default` and at-rules, or chains of them
+// (`atRuleChain`), in the order in which they apply: the last one that matches
+// gives the value.
 export type VarsConfigValue =
   | string
   | $ReadOnly<{ default: VarsConfigValue, [string]: VarsConfigValue }>;
@@ -17,56 +20,72 @@ export type VarsConfig = $ReadOnly<{
   [string]: VarsConfigValue | CSSType<>,
 }>;
 
+type VarsRule = {
+  +level: number,
+  +atRule: string,
+  +declarations: Array<string>,
+};
+
 const SPLIT_TOKEN = '__$$__';
 
-export function collectVarsByAtRule(
+export function atRuleChain(atRules: $ReadOnlyArray<string>): string {
+  return [...atRules].sort().join(SPLIT_TOKEN);
+}
+
+/**
+ * Adds the declarations of one variable. Its values take successive levels,
+ * so the order of each variable holds whatever the others use. Level 0 is the
+ * unconditional value.
+ */
+export function collectVarRules(
   key: string,
   { nameHash, value }: { +nameHash: string, +value: VarsConfigValue },
-  collection: { [string]: Array<string> } = {},
-  atRules: Array<string> = [],
+  rules: Map<string, VarsRule>,
 ): void {
-  if (typeof value === 'string' || typeof value === 'number') {
-    const val = typeof value === 'number' ? value.toString() : value;
-    const key =
-      atRules.length === 0 ? 'default' : [...atRules].sort().join(SPLIT_TOKEN);
-    collection[key] ??= [];
-    collection[key].push(`--${nameHash}:${val};`);
-    return;
-  }
-  // $FlowFixMe[invalid-compare]
-  if (value === null) {
-    return;
-  }
-  if (Array.isArray(value)) {
-    throw new Error('Array is not supported in defineVars');
-  }
-  if (typeof value === 'object') {
-    if (value.default === undefined) {
+  let level = 0;
+  const visit = (current: VarsConfigValue, atRules: Array<string>): void => {
+    if (typeof current === 'string' || typeof current === 'number') {
+      const atRule = atRuleChain(atRules);
+      const id =
+        atRules.length === 0 ? 'default' : `${++level}${SPLIT_TOKEN}${atRule}`;
+      let rule = rules.get(id);
+      if (rule == null) {
+        rule = { level, atRule, declarations: [] };
+        rules.set(id, rule);
+      }
+      rule.declarations.push(`--${nameHash}:${String(current)};`);
+      return;
+    }
+    // $FlowFixMe[invalid-compare]
+    if (current == null) return;
+    if (current.default === undefined) {
       throw new Error('Default value is not defined for ' + key + ' variable.');
     }
-    for (const atRule of Object.keys(value)) {
-      collectVarsByAtRule(
-        key,
-        { nameHash, value: value[atRule] },
-        collection,
-        atRule === 'default' ? atRules : [...atRules, atRule],
-      );
+    visit(current.default, atRules);
+    for (const atRule of Object.keys(current)) {
+      if (atRule !== 'default') visit(current[atRule], [...atRules, atRule]);
     }
-  }
+  };
+  visit(value, []);
 }
 
-export function wrapWithAtRules(ltr: string, atRule: string): string {
-  return atRule
-    .split(SPLIT_TOKEN)
-    .reduce((acc, atRule) => `${atRule}{${acc}}`, ltr);
-  // Wrapper in alphabetic order such that `@supports` wraps `@media`
+/** A rule in its at-rules. */
+export function renderVarRule(
+  selector: string,
+  { level, atRule, declarations }: VarsRule,
+): string {
+  const rule = `${selector}{${declarations.join('')}}`;
+  return level === 0
+    ? rule
+    : atRule
+        .split(SPLIT_TOKEN)
+        .reduce((inner, prelude) => `${prelude}{${inner}}`, rule);
 }
 
-export function priorityForAtRule(atRule: string): number {
-  if (atRule === 'default') {
-    return 1;
-  }
-  return 1 + atRule.split(SPLIT_TOKEN).length;
+// A list has at most 64 values, so no base level reaches the first level of a
+// theme (0.5), and no theme level reaches an ordinary rule.
+export function varRulePriority(first: number, level: number): number {
+  return first + level / 10000;
 }
 
 export function getDefaultValue(value: VarsConfigValue): ?string {
@@ -76,14 +95,5 @@ export function getDefaultValue(value: VarsConfigValue): ?string {
   if (value == null) {
     return null;
   }
-  if (Array.isArray(value)) {
-    throw new Error('Array is not supported in defineVars');
-  }
-  if (typeof value === 'object') {
-    if (value.default === undefined) {
-      throw new Error('Default value is not defined for variable.');
-    }
-    return getDefaultValue(value.default);
-  }
-  throw new Error('Invalid value in defineVars');
+  return getDefaultValue(value.default);
 }

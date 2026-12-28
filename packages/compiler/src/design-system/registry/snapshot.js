@@ -70,15 +70,32 @@ function tokenRowsOf(registry) {
       kind: token.ref == null ? 'primitive' : 'alias',
       ref: token.ref,
       resolvedValue: registry.resolvedValues[tokenId],
+      ...conditionNamesOf(token),
     };
   });
+}
+
+// The conditions a conditional value names itself, never those of a target.
+function conditionNamesOf({ branches }) {
+  return branches === undefined
+    ? {}
+    : {
+        conditions: [
+          ...new Set(branches.flatMap(({ conditions }) => conditions)),
+        ].sort(lexicalCompare),
+      };
 }
 
 function publicTokenCatalog(tokenRows) {
   const rows = tokenRows.filter((token) => token.visibility === 'public');
   const tokens = {};
   for (const token of rows) {
-    tokens[token.tokenId] = { category: token.category };
+    tokens[token.tokenId] = {
+      category: token.category,
+      ...(token.conditions === undefined
+        ? {}
+        : { conditions: token.conditions }),
+    };
   }
   return tokens;
 }

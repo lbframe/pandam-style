@@ -25,6 +25,7 @@ import {
   Codes,
   compositeModeMessage,
 } from '../../protocol/diagnostics';
+import { variableValueOf } from '../../design-system/tokens/conditional';
 import { tokenPathOf } from '../../design-system/tokens/ref';
 import { compositeAliasOf } from '../../design-system/policy/descriptors';
 import {
@@ -32,6 +33,7 @@ import {
   isResourceReference,
   lowerResourceLayers,
   resourceFieldsOf,
+  resourceKinds,
   structuredResourceProperty,
   tupleComponentIndex,
 } from '../../design-system/policy/composite-forms';
@@ -40,6 +42,7 @@ import {
   resourceMessage,
   resourceSupports,
 } from '../../design-system/registry/resources';
+import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-domains';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import dashify from '../atomic/utils/dashify';
 import transformValue from '../atomic/utils/transform-value';
@@ -59,6 +62,8 @@ import {
   resourceColorIsValid,
   scalarOf,
   tokenValueRefusal,
+  tokenValuesOf,
+  trackSize,
 } from '../../design-system/policy/numeric-facts';
 import {
   conditionKey,
@@ -97,7 +102,9 @@ export function compileTokens(registry, options = {}) {
   const tokenIds =
     registry.vocabularyDomains?.allTokenIds ?? Object.keys(registry.tokens);
   for (const tokenId of tokenIds) {
-    baseValues[varKeyOf(tokenId)] = registry.resolvedValues[tokenId];
+    baseValues[varKeyOf(tokenId)] = variableValueOf(
+      registry.resolvedValues[tokenId],
+    );
   }
   const [varsObj, varsStyles] = lowerTokenVariables(baseValues, {
     ...engineOptions,
@@ -119,7 +126,9 @@ export function compileTokens(registry, options = {}) {
     for (const tokenId of Object.keys(registry.themes[themeName]).sort(
       lexicalCompare,
     )) {
-      overrides[varKeyOf(tokenId)] = registry.themes[themeName][tokenId];
+      overrides[varKeyOf(tokenId)] = variableValueOf(
+        registry.themes[themeName][tokenId],
+      );
     }
     if (Object.keys(overrides).length === 0) {
       themeClasses[themeName] = varsObj.__varGroupHash__;
@@ -498,7 +507,7 @@ function resourceUse(input, value, property, child) {
   const { node, code } = resourceLookup(
     registry.resourceGraph,
     value,
-    (kind) => resourceSupports(kind, property),
+    (kind) => resourceSupports(kind, property, registry.propertyDomains),
     allowPrivateTokens,
     role,
   );
@@ -520,7 +529,7 @@ function resourceUse(input, value, property, child) {
   return node;
 }
 
-function checkStructuredLayers(input, kind) {
+function checkStructuredResource(input, kind) {
   const { property, value, locate, source, diagnose, diagnostics } = input;
   const start = diagnostics.length;
   const refuse = (path, reason) => {
@@ -538,6 +547,25 @@ function checkStructuredLayers(input, kind) {
       ),
     );
   };
+  const { lower } = resourceKinds[kind];
+  if (lower != null) {
+    const text = lower(
+      value,
+      (size, path) => {
+        const { registry, varsByToken, refKind } = input;
+        const { reason, tokenId, text, type } = trackSize(
+          registry,
+          size,
+          tokenPathOf(size, refKind),
+        );
+        if (reason == null) return { text: text ?? varsByToken[tokenId], type };
+        refuse(path, reason);
+        return null;
+      },
+      refuse,
+    );
+    return diagnostics.length === start ? text : null;
+  }
   const result = lowerResourceLayers(
     kind,
     value,
@@ -556,12 +584,10 @@ function checkStructuredLayers(input, kind) {
       if (lowered == null) return null;
       input.onResource?.(tokenId, 'resource-component');
       if (grammar === 'length') {
-        const themes = Object.values(input.registry.themes).filter((theme) =>
-          Object.hasOwn(theme, tokenId),
-        );
+        const values = tokenValuesOf(input.registry, tokenId);
         const entries = numericFactsOf(input.registry, tokenId);
         if (
-          entries.length !== themes.length + 1 ||
+          entries.length !== values.length ||
           entries.some(
             ({ facts }) => facts.length !== 1 || facts[0].unit === '%',
           )
@@ -594,6 +620,18 @@ function checkDeclaration(input) {
     diagnostics,
     diagnose,
   } = input;
+  // CE-04.3: a name that a historical mode replaces by a physical property.
+  if (
+    input.styleResolution !== 'property-specificity' &&
+    PROPERTY_SPECIFICITY_ONLY.has(property)
+  ) {
+    const message = compositeModeMessage(input.styleResolution, property);
+    const domain = propertyRow(
+      effectivePropertiesOf(registry),
+      property,
+    )?.domain;
+    if (message != null && domain != null) return refuseInMode(input, message);
+  }
   // The common scalar path stays on the existing validator.
   if (!Array.isArray(value) && value !== 'none') return checkValue(input);
   const row = propertyRow(effectivePropertiesOf(registry), property);
@@ -616,14 +654,18 @@ function checkDeclaration(input) {
     Array.isArray(value) &&
     (input.namedResource || registry.resourceGraph != null)
   ) {
-    const kind = structuredResourceProperty(property);
+    const kind = structuredResourceProperty(property, registry.propertyDomains);
+    // CE-05.1: a kind's `approved` property takes layers where the system
+    // approves it; on any other row an override is the whole domain.
     if (
       kind != null &&
-      (row == null || row.origin === 'default') &&
+      (row == null ||
+        row.origin === 'default' ||
+        resourceKinds[kind].approved?.includes(property)) &&
       (input.namedResource || registry.resourceGraph.layerKinds.includes(kind))
     ) {
       if (!input.namedResource) input.onResource?.(kind, 'resource-layer');
-      return checkStructuredLayers(input, kind);
+      return checkStructuredResource(input, kind);
     }
   }
   const form = row?.composite;
@@ -636,23 +678,7 @@ function checkDeclaration(input) {
   }
 
   const message = compositeModeMessage(input.styleResolution);
-  if (message != null) {
-    const facts = { property, styleResolution: input.styleResolution };
-    diagnostics.push(
-      diagnose(
-        Codes.UNSUPPORTED_PROPERTY_FORM,
-        'supported-properties.composite-mode',
-        () => ({
-          message,
-          source: locate?.([]) ?? source,
-          context: { ...facts, conditionPath },
-        }),
-        undefined,
-        facts,
-      ),
-    );
-    return null;
-  }
+  if (message != null) return refuseInMode(input, message);
 
   const start = diagnostics.length;
   const path =
@@ -762,6 +788,35 @@ function checkDeclaration(input) {
   }
   if (diagnostics.length !== start) return null;
   return new CompositeValue([...declarations], generatedResets);
+}
+
+function refuseInMode(
+  {
+    property,
+    styleResolution,
+    locate,
+    source,
+    conditionPath,
+    diagnostics,
+    diagnose,
+  },
+  message,
+) {
+  const facts = { property, styleResolution };
+  diagnostics.push(
+    diagnose(
+      Codes.UNSUPPORTED_PROPERTY_FORM,
+      'supported-properties.composite-mode',
+      () => ({
+        message,
+        source: locate?.([]) ?? source,
+        context: { ...facts, conditionPath },
+      }),
+      undefined,
+      facts,
+    ),
+  );
+  return null;
 }
 
 function checkValue({
@@ -1000,7 +1055,7 @@ function checkValue({
         Codes.FORBIDDEN_VALUE,
         'category-strict',
         () => ({
-          message: `${tokenId} cannot be used on ${property}: its ${refusal.theme == null ? 'value' : `value in theme ${refusal.theme}`} ${refusal.cause === 'component-count' ? `has ${refusal.count} components` : refusal.reason === 'non-finite' ? 'is not finite' : `is not a ${property} value (${refusal.cause})`}.`,
+          message: `${tokenId} cannot be used on ${property}: its value${refusal.theme == null ? '' : ` in theme ${refusal.theme}`}${refusal.condition == null ? '' : ` under ${refusal.condition}`} ${refusal.cause === 'component-count' ? `has ${refusal.count} components` : refusal.reason === 'non-finite' ? 'is not finite' : `is not a ${property} value (${refusal.cause})`}.`,
           source: where,
           valueKeys,
           context: {
@@ -1143,7 +1198,9 @@ export function compileStyles({
           diagnostics,
           onToken,
           onResource,
-          namedResource,
+          // A declaration set may hold a structure inline: the definition
+          // checked it, so its use has the same verdict.
+          namedResource: namedResource || resourceSite != null,
         });
         if (lowered === null && blockKey == null) return;
         let destination = outNs;

@@ -244,7 +244,7 @@ describe('the propertyDomains schema', () => {
     [
       'grammar-unsupported',
       'a keyword of an opaque production',
-      { display: { values: ['table'] } },
+      { display: { values: ['list-item'] } },
     ],
     [
       'grammar-unsupported',
@@ -473,11 +473,13 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    // 135 default rows, the 11 opt-in layout rows that list values (`order`
-    // takes approved integers only), the 11 opt-in text rows and the 7
-    // interaction rows.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(164);
-    expect(cases.length).toBeGreaterThan(164);
+    // 135 default rows and the opt-in rows that list values: 11 layout rows from
+    // CE-04.1 and 50 from CE-04.3 (`order`, `orphans` and `widows` take
+    // approved integers only), `gridAutoFlow` (the placement rows take approved
+    // lines only), the 11 text rows, the 7 border, outline
+    // and table rows of CE-05.1 and the 7 interaction rows.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(222);
+    expect(cases.length).toBeGreaterThan(222);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {
