@@ -50,6 +50,7 @@
       "src/design-system/semantics/snapshot.js",
       "src/design-system/semantics/views.js",
       "src/design-system/themes/lowering.js",
+      "src/design-system/tokens/branches.js",
       "src/design-system/tokens/conditional.js",
       "src/design-system/tokens/leaf.js",
       "src/design-system/tokens/lowering.js",
@@ -149,7 +150,13 @@
       "src/design-system/tokens/ref.js",
       "src/protocol/diagnostics.js"
     ],
-    "src/api/host.js": ["src/api/host.js", "src/protocol/diagnostics.js"]
+    "src/api/host.js": [
+      "src/api/host.js",
+      "src/protocol/diagnostics.js"
+    ]
   },
-  "forbidden": ["src/agent/**", "src/protocol/envelope.js"]
+  "forbidden": [
+    "src/agent/**",
+    "src/protocol/envelope.js"
+  ]
 }
