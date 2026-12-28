@@ -127,7 +127,7 @@ export class PreRule implements IPreRule {
             priority:
               styleOrder == null
                 ? rule.priority
-                : rule.priority - getPriority(key) + 3000 + styleOrder / 1000,
+                : rule.priority - getPriority(key) + styleOrder,
             ...(generatedResets.length === 0 ? {} : { generatedResets }),
           },
           { [className]: this.keyPath },

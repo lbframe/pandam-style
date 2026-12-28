@@ -20,6 +20,36 @@ function invalidInput(value) {
   );
 }
 
+// A compatibility group has a finite selection before or after ordinary
+// entries. The compiler supplies the opaque coverage and ambiguity sets.
+function selectOrder(latest, groups, losses) {
+  function unsupported() {
+    throw selectionError(
+      'PMS_UNSUPPORTED_FEATURE',
+      'Cannot order these overlapping composite references in this compatibility mode. Put the declarations in one style block or use property-specificity.',
+      'runtime.composite-order',
+    );
+  }
+  for (const { slots, blocks } of groups.values()) {
+    const live = blocks
+      .map((block) => block.filter((entry) => latest.get(entry.key) === entry))
+      .filter((block) => block.length);
+    const native = slots
+      .map((key) => latest.get(key))
+      .filter((entry) => entry?.className != null && entry.after == null);
+    if (losses && slots.some((key) => losses.has(key))) unsupported();
+    if (!live.length) continue;
+    if (live.length > 2 || (native.length && live.length > 1)) unsupported();
+    const first = live[0][0].position;
+    const later = native.some((entry) => entry.position > first);
+    const earlier = native.some((entry) => entry.position < first);
+    if (earlier && later) unsupported();
+    if (earlier || live.length === 2) {
+      for (const entry of live[live.length - 1]) entry.className = entry.after;
+    }
+  }
+}
+
 /** Compose trusted-at-compile-time references using their opaque conflict keys. */
 export function props(...inputs) {
   const refs = [];
@@ -63,13 +93,50 @@ export function props(...inputs) {
 
   const latestByConflict = new Map();
   let position = 0;
+  let groups;
+  let losses;
   for (const ref of refs) {
-    for (const [conflictKey, className] of ref.entries) {
+    for (let i = 0; i < ref.entries.length; i++) {
+      const [conflictKey, className] = ref.entries[i];
+      if (conflictKey.startsWith('\u0000order:')) {
+        const [, id, key, boundary, slots, clears] = conflictKey.split(':');
+        const next = ref.entries[++i];
+        if (
+          !id ||
+          !key ||
+          !clears ||
+          next?.[0] !== '\u0000order:after:' + key ||
+          !className ||
+          !next[1]
+        )
+          invalidInput(ref);
+        groups ??= new Map();
+        if (!groups.has(id))
+          groups.set(id, { slots: slots.split(','), blocks: [] });
+        const group = groups.get(id);
+        if (boundary === 'start' && slots) group.blocks.push([]);
+        else if (boundary !== 'next' || !group.blocks.length) invalidInput(ref);
+        const entry = { key, className, after: next[1], position: position++ };
+        for (const clear of clears.split(',')) {
+          latestByConflict.delete(clear);
+          losses?.delete(clear);
+        }
+        latestByConflict.set(key, entry);
+        group.blocks[group.blocks.length - 1].push(entry);
+        continue;
+      }
+      if (className === null && latestByConflict.get(conflictKey)?.after)
+        continue;
       latestByConflict.set(conflictKey, { className, position });
       position++;
     }
+    if (ref.orderLosses) {
+      losses ??= new Set();
+      for (const key of ref.orderLosses) losses.add(key);
+    }
   }
 
+  if (groups) selectOrder(latestByConflict, groups, losses);
   const latestByClass = new Map();
   for (const winner of latestByConflict.values()) {
     if (winner.className === null) continue;

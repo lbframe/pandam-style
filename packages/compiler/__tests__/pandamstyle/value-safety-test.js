@@ -1162,14 +1162,11 @@ const S2_TOKENS = {
 };
 const S2_DARK = { colors: { a: { value: 'light-dark(#fff, #000)' } } };
 const WIDE = '@media (min-width: 40rem)';
-// The engine's preprocess lowers the block-axis logical longhands to their
-// physical side (horizontal writing modes); the inline axis stays logical.
+// The remaining legacy block-end spellings emit physical sides. CE-02.3
+// corrected the three starts, which now emit their canonical logical names.
 const BLOCK_AXIS = {
-  'padding-block-start': 'padding-top',
   'padding-block-end': 'padding-bottom',
-  'margin-block-start': 'margin-top',
   'margin-block-end': 'margin-bottom',
-  'inset-block-start': 'top',
   'inset-block-end': 'bottom',
 };
 const RAW_KEY = '[dir=rtl] &';

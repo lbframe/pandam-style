@@ -79,7 +79,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/composite-forms.js
-        sha256: a93cd2d42205b9762907381e33d7d5725f08742e6d27902815f54636d878b8c6
+        sha256: 3ed21f7f8d1d7f925bcb37cfbfbc8acd5c59399cef50bdbb00be20b0bdf83bcb
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0ac2e5934b9d8976a95902ba829a9987a3babebf4b6abbf36cce4fd95029010f
   - fact: requirement-satisfaction
@@ -206,11 +206,11 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/design-system/policy/composite-forms.js
-        sha256: a93cd2d42205b9762907381e33d7d5725f08742e6d27902815f54636d878b8c6
+        sha256: 3ed21f7f8d1d7f925bcb37cfbfbc8acd5c59399cef50bdbb00be20b0bdf83bcb
       - path: packages/compiler/__tests__/pandamstyle/composite-normalization-test.js
-        sha256: d10b1baff6e312249235751815b4906b0cabf003ab4be66b3e2b39d1afcc8d9a
+        sha256: 2c906e797143776bca1514e3ef68602ac07e55530ea30b14beb5f3ebc7590999
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: 355929caa383a5c9e2e7706680ebe08a96b1602561663c0a952c3a484fd0e249
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -252,13 +252,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -521,7 +521,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: 355929caa383a5c9e2e7706680ebe08a96b1602561663c0a952c3a484fd0e249
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -577,13 +577,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -845,7 +845,7 @@ reviewedOverrides:
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
         sha256: 8e50c66e46f7ab8dc690be4409260aee4b43a7221b261ac0189a0876cda53b52
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0ac2e5934b9d8976a95902ba829a9987a3babebf4b6abbf36cce4fd95029010f
       - path: packages/compiler/src/design-system/patterns/compile.js
@@ -878,13 +878,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -895,7 +895,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0ac2e5934b9d8976a95902ba829a9987a3babebf4b6abbf36cce4fd95029010f
       - path: packages/compiler/src/design-system/patterns/compile.js
@@ -930,13 +930,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -982,13 +982,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -999,7 +999,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0ac2e5934b9d8976a95902ba829a9987a3babebf4b6abbf36cce4fd95029010f
       - path: packages/compiler/src/design-system/recipes/validate.js
@@ -1034,13 +1034,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -1051,7 +1051,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: 355929caa383a5c9e2e7706680ebe08a96b1602561663c0a952c3a484fd0e249
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -1107,7 +1107,7 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
-        sha256: d19e14d9be91f65cadca1200aa700090317c7b590e2da0e9d98a35fca2e3b2af
+        sha256: cf2ca878e9ebfbdf41e0602e10ce0a8302171d0da2cdf05b25113953b041be45
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.adr0001-decision
@@ -1180,7 +1180,7 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
-        sha256: d19e14d9be91f65cadca1200aa700090317c7b590e2da0e9d98a35fca2e3b2af
+        sha256: cf2ca878e9ebfbdf41e0602e10ce0a8302171d0da2cdf05b25113953b041be45
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.adr0001-consequences-and-acceptance-evidence
@@ -1249,13 +1249,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -1287,13 +1287,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -1321,7 +1321,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0ac2e5934b9d8976a95902ba829a9987a3babebf4b6abbf36cce4fd95029010f
       - path: packages/compiler/src/design-system/recipes/validate.js
@@ -1356,13 +1356,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -1373,7 +1373,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0ac2e5934b9d8976a95902ba829a9987a3babebf4b6abbf36cce4fd95029010f
       - path: packages/compiler/src/design-system/recipes/validate.js
@@ -1408,13 +1408,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -1480,13 +1480,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -1518,13 +1518,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -2074,13 +2074,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -2145,13 +2145,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -2183,13 +2183,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -2221,13 +2221,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -2359,7 +2359,7 @@ reviewedOverrides:
       - path: packages/compiler/LICENSES/PANDA-MIT-LICENSE.md
         sha256: 94fac7d7284588389b95e9f06583d3569c9f774ed597f8750dded1df3586d801
       - path: packages/compiler/src/engine/atomic/create-set.js
-        sha256: d2ca738098b84786b88e9741cb2bae6f0abe165ce66c15ad848b48631398cb4f
+        sha256: f49be0f8560971013063c2227ce9f1f4e20cd74ddd3064132276fb5d8f5bda64
       - path: packages/compiler/src/engine/ordering/rules.js
         sha256: 0b43b5b848df7ba8e3def42c808e3b21dc6465c609a85d34ce3421fd43595e23
       - path: packages/compiler/src/engine/ordering/property-priorities.js
@@ -2386,7 +2386,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/pass-state.js
         sha256: a1b4d7da3e22a13c4e51b42d37482e3165286ba7ab70a95ba550819c672dfa55
       - path: packages/compiler/src/engine/atomic/create-set.js
-        sha256: d2ca738098b84786b88e9741cb2bae6f0abe165ce66c15ad848b48631398cb4f
+        sha256: f49be0f8560971013063c2227ce9f1f4e20cd74ddd3064132276fb5d8f5bda64
       - path: packages/compiler/src/engine/ordering/rules.js
         sha256: 0b43b5b848df7ba8e3def42c808e3b21dc6465c609a85d34ce3421fd43595e23
       - path: packages/compiler/src/engine/ordering/property-priorities.js
@@ -2417,7 +2417,7 @@ reviewedOverrides:
       - path: packages/compiler/src/frontend/babel/pass-state.js
         sha256: a1b4d7da3e22a13c4e51b42d37482e3165286ba7ab70a95ba550819c672dfa55
       - path: packages/compiler/src/engine/atomic/create-set.js
-        sha256: d2ca738098b84786b88e9741cb2bae6f0abe165ce66c15ad848b48631398cb4f
+        sha256: f49be0f8560971013063c2227ce9f1f4e20cd74ddd3064132276fb5d8f5bda64
       - path: packages/compiler/src/engine/ordering/rules.js
         sha256: 0b43b5b848df7ba8e3def42c808e3b21dc6465c609a85d34ce3421fd43595e23
       - path: packages/compiler/src/engine/ordering/property-priorities.js
@@ -2487,7 +2487,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: 355929caa383a5c9e2e7706680ebe08a96b1602561663c0a952c3a484fd0e249
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -2543,7 +2543,7 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
-        sha256: d19e14d9be91f65cadca1200aa700090317c7b590e2da0e9d98a35fca2e3b2af
+        sha256: cf2ca878e9ebfbdf41e0602e10ce0a8302171d0da2cdf05b25113953b041be45
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.public-api-v0-1-package-apis
@@ -2696,7 +2696,7 @@ reviewedOverrides:
     reviewWhen: "When any pinned implementation or cited normative section changes; re-review behavior before repinning."
     evidence:
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: 355929caa383a5c9e2e7706680ebe08a96b1602561663c0a952c3a484fd0e249
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -2721,13 +2721,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -2755,13 +2755,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -2925,7 +2925,7 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
-        sha256: d19e14d9be91f65cadca1200aa700090317c7b590e2da0e9d98a35fca2e3b2af
+        sha256: cf2ca878e9ebfbdf41e0602e10ce0a8302171d0da2cdf05b25113953b041be45
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-public-package-exports
@@ -3168,7 +3168,7 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/types.ts
-        sha256: d19e14d9be91f65cadca1200aa700090317c7b590e2da0e9d98a35fca2e3b2af
+        sha256: cf2ca878e9ebfbdf41e0602e10ce0a8302171d0da2cdf05b25113953b041be45
   - fact: requirement-satisfaction
     subject: component:pandamstyle/vite
     key: requirement.compiler-api-compiler-project-service
@@ -3304,7 +3304,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/value-safety.js
         sha256: 0868017af9860a38515bf9d7cef82d0d2f3e5db198cf2d07dd07032491c449cc
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/design-system/policy/domains.js
         sha256: 355929caa383a5c9e2e7706680ebe08a96b1602561663c0a952c3a484fd0e249
       - path: packages/compiler/src/engine/lowering/styles.js
@@ -3346,13 +3346,13 @@ reviewedOverrides:
       - path: packages/core/src/index.js
         sha256: 18cc50fc8f30369d4432fbd3cd1912a9353ccb02d984cbf211967ed5424ce724
       - path: packages/core/src/abi.js
-        sha256: d064c7afcd2c413fb7585bb8a2f7f24d26e9f2b467f75a213c7f4b6399cdb2b3
+        sha256: 20551d5023130f6e864f013f5c99d7cfb90ef7ea677e271d31aa9598fa72ae6e
       - path: packages/core/src/props.js
-        sha256: b06b1192d16e673dc0dfe991064d70e0de89573960a8cf20073d5484e463acaf
+        sha256: 8e80223f7dfc152e5c0751e902043a436d818f8be4aaa9e08e0d3deb81a419e3
       - path: packages/core/src/recipe.js
         sha256: 047d8633c2d41bee27e71679a12bf85b02dc83b6a3914f19a674667e3815896e
       - path: packages/core/src/recipe-select.js
-        sha256: 11b6dda71aae92e02bf8fc379ee1a7e708119bcfc97bf456d97e543268dfad7b
+        sha256: e75950a481e809f0d1ddd906dad8de030eb03e467130370c24d687232095fdb7
       - path: packages/core/src/selection-error.js
         sha256: c5c9181e825a5bec45d91491966e0717322de0400dc28e2bf538c13fd1e0ebd4
   - fact: requirement-satisfaction
@@ -3394,7 +3394,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/registry/build-system.js
         sha256: dc84ae1cf068a8b0388a58cd97d654b3386b0e339e55d5e67da693d05183a973
       - path: packages/compiler/src/design-system/policy/descriptors.js
-        sha256: 9bb9efefaba9329d0cee8a359da0ae4152e98a5b9c9e77d4930a9d9f323cf98f
+        sha256: 96cff2e8110d97b2130823fb72b1f94ba8ff11ec32dd110420c1c495c5ab2d01
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 0ac2e5934b9d8976a95902ba829a9987a3babebf4b6abbf36cce4fd95029010f
       - path: packages/compiler/src/api/project.js

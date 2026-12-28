@@ -265,7 +265,7 @@ spec:
       source:
         path: docs/architecture/generated-design-system-abi-v1.md
         section: runtime-references
-        sha256: d68b22ee20fb590c8536fac258e4de55fd8294673e5540956f0704f7b1dde3bc
+        sha256: 1e00983dd7b07d05106da34d375739e7a823ce150287905a08bbfcb46e9c102b
     - id: generated-design-system-abi-v1-identity-and-consistency
       key: requirement.generated-design-system-abi-v1-identity-and-consistency
       value: implemented
@@ -454,7 +454,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: 843deb444431fdbba69088df9ec43029c49b5974b06ab5f36ffe6c281903b385
+        sha256: bda90174500b732fc1d0617c0599671970bd4683092522453cb35fcff345d609
   context:
     docs:
       - docs/reference/compiler-api.md

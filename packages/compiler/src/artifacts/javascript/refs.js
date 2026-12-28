@@ -31,7 +31,9 @@ export function toStyleRef(compiled, systemId) {
     }
     entries.push([conflictKey, className]);
   }
+  const losses = compiled.$$orderLosses;
   return {
+    ...(losses ? { orderLosses: losses.split(',') } : {}),
     kind: 'pandamstyle-style-ref',
     abiVersion: 1,
     systemId,
