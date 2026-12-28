@@ -41,12 +41,35 @@ function typeRecord(entries, renderValue) {
   ].join('\n');
 }
 
-function compositeType(form, presets) {
+// Group only identical rendered domains. Narrowing a single side splits
+// its group, including in the intersections used by shorter tuples.
+function groupedRecord(entries) {
+  const groups = new Map();
+  for (const [key, type] of entries) {
+    if (!groups.has(type)) groups.set(type, []);
+    groups.get(type).push(literal(key));
+  }
+  return (
+    Array.from(
+      groups,
+      ([type, keys]) => `{readonly [K in ${keys.join('|')}]:${type}}`,
+    ).join('&') || 'Readonly<Record<never, never>>'
+  );
+}
+
+function compositeType(form, presets, scalar) {
   count('composite_type_builds');
-  const member = (keys) =>
-    keys.map((key) => `ScalarValue<${literal(key)}>`).join(' & ');
+  const member = (keys) => [...new Set(keys.map(scalar))].join('&');
   const variants = [];
   if (form.kind === 'tuple') {
+    const slots = form.slots.map(scalar);
+    if (
+      form.min === 1 &&
+      presets.length === 0 &&
+      [2, 4].includes(slots.length) &&
+      new Set(slots).size === 1
+    )
+      return `Tuple${slots.length}<${slots[0]}>`;
     for (let length = form.min; length <= form.slots.length; length++) {
       const components = Array.from({ length }, () => []);
       form.slots.forEach((key, index) =>
@@ -154,15 +177,6 @@ function recipeRuntimeType(snapshot) {
     .join('\n\n');
 }
 
-function manifestTokenType(snapshot) {
-  return typeRecord(
-    snapshot.vocabulary.tokens
-      .filter((token) => token.visibility === 'public')
-      .map((token) => [token.tokenId, token]),
-    (token) => `Readonly<{ readonly category: ${literal(token.category)} }>`,
-  );
-}
-
 function manifestSemanticTokenType(snapshot) {
   const publicTargets = new Set(snapshot.vocabulary.publicTokenPaths);
   return typeRecord(
@@ -245,20 +259,32 @@ function themeDetailsType(snapshot, includeBase = true) {
 }
 
 function themeTokenValueType(snapshot) {
-  const publicPaths = snapshot.vocabulary.publicTokenPaths;
-  return typeRecord(
-    snapshot.vocabulary.themes.map((themeName) => {
-      const values = publicPaths.map((tokenId) => [
-        tokenId,
-        themeName === 'base'
-          ? snapshot.registry.resolvedValues[tokenId]
-          : (snapshot.registry.themes[themeName]?.[tokenId] ??
-            snapshot.registry.resolvedValues[tokenId]),
-      ]);
-      return [themeName, typeRecord(values, (value) => literal(value))];
+  const { resolvedValues, themes } = snapshot.registry;
+  const paths = snapshot.vocabulary.publicTokenPaths;
+  const base = typeRecord(
+    paths.map((path) => [path, resolvedValues[path]]),
+    literal,
+  );
+  const values = typeRecord(
+    snapshot.vocabulary.themes.map((name) => {
+      const changed =
+        name === 'base'
+          ? []
+          : paths.filter(
+              (path) =>
+                themes[name]?.[path] != null &&
+                themes[name][path] !== resolvedValues[path],
+            );
+      if (changed.length === 0) return [name, 'BaseTokenValues'];
+      const overrides = typeRecord(
+        changed.map((path) => [path, themes[name][path]]),
+        literal,
+      );
+      return [name, `Omit<BaseTokenValues, ${union(changed)}> & ${overrides}`];
     }),
     (value) => value,
   );
+  return `type BaseTokenValues = ${base};\ntype ThemeTokenValues = ${values};`;
 }
 
 function themeTokenRemapType(snapshot) {
@@ -378,11 +404,10 @@ function propertyTypes(snapshot) {
   // (CE-02.2): there is no `number` branch.
   const propertyDomains = [
     '{',
-    `  tokens: ${typeRecord(
+    `  tokens: ${groupedRecord(
       propertyRows
         .filter((row) => row.domain.tokens.length > 0)
-        .map((row) => [row.key, row.domain.tokens]),
-      (tokens) => union(tokens),
+        .map((row) => [row.key, union(row.domain.tokens)]),
     )};`,
     `  values: ${typeRecord(
       propertyRows
@@ -396,20 +421,34 @@ function propertyTypes(snapshot) {
   const refusedForms = Object.values(snapshot.properties.descriptors)
     .filter((row) => row.form === 'rejected-composite')
     .map((row) => row.key);
-  const composites = typeRecord(
+  const aliases = new Map();
+  function scalar(key) {
+    const domain = snapshot.properties.descriptors[key].domain;
+    const signature = JSON.stringify([domain.tokens, domain.values]);
+    if (!aliases.has(signature))
+      aliases.set(signature, { name: 'S' + aliases.size, key });
+    return aliases.get(signature).name;
+  }
+  const composites = groupedRecord(
     Object.values(snapshot.properties.descriptors)
       .filter((row) => row.composite != null)
-      .map((row) => [row.key, row]),
-    (row) =>
-      compositeType(
-        row.composite,
-        Object.keys(
-          snapshot.tooling.manifest.properties.byProperty[row.key].composite
-            .preset ?? {},
+      .map((row) => [
+        row.key,
+        compositeType(
+          row.composite,
+          Object.keys(
+            snapshot.tooling.manifest.properties.byProperty[row.key].composite
+              .preset ?? {},
+          ),
+          scalar,
         ),
-      ),
+      ]),
   );
-  const types = { propertyDomains, refusedForms, composites };
+  const scalarTypes = Array.from(
+    aliases.values(),
+    ({ name, key }) => `type ${name}=ScalarValue<${literal(key)}>;`,
+  ).join('\n');
+  const types = { propertyDomains, refusedForms, composites, scalarTypes };
   typesByTable.set(snapshot.properties, types);
   return types;
 }
@@ -456,7 +495,8 @@ export function generateEnforcedDeclarations(snapshot) {
     ]),
     (paths) => union(paths),
   );
-  const { propertyDomains, refusedForms, composites } = propertyTypes(snapshot);
+  const { propertyDomains, refusedForms, composites, scalarTypes } =
+    propertyTypes(snapshot);
   const recipeMap = typeRecord(
     recipeIds.map((recipeId, index) => [recipeId, index]),
     (index) => `RecipeRef_${index}`,
@@ -465,7 +505,7 @@ export function generateEnforcedDeclarations(snapshot) {
     themeIds.map((themeId) => [themeId, themeId]),
     (themeId) => `ThemeRef & Readonly<{ themeId: ${literal(themeId)} }>`,
   );
-  const tokenPaths = snapshot.vocabulary.publicTokenPaths;
+
   const patternsTypes = patternTypeLines(snapshot);
   const manifestPatternsField = capabilities.patterns
     ? `\n  patterns: ${manifestPatternsType(snapshot)};`
@@ -487,7 +527,7 @@ export function generateEnforcedDeclarations(snapshot) {
   compilerContractVersion: 'pms-0.1';
   manifestSchemaVersion: ${literal(identity.manifestSchemaVersion)};
   capabilities: ${capabilityLiteral};
-  tokens: ${manifestTokenType(snapshot)};
+  tokens: { readonly [P in PublicTokenPath]: Readonly<{ readonly category: TokenCategoryForPath<P> }> };
   semanticTokens: ${manifestSemanticTokenType(snapshot)};
   tokenCategories: readonly [${categories.map(literal).join(', ')}];
   conditions: ${manifestConditionsType(snapshot)};
@@ -508,7 +548,7 @@ export function generateEnforcedDeclarations(snapshot) {
     BANNER,
     "import type { StyleRef, ThemeRef, TokenRef as CoreTokenRef } from '@pandamstyle/core';",
     '',
-    `export type PublicTokenPath = ${union(tokenPaths)};`,
+    'export type PublicTokenPath = TokenPathDomains[PublicTokenCategory];',
     `export type PublicTokenCategory = ${union(categories)};`,
     `type TokenPathDomains = ${tokenPathByCategory};`,
     'export type TokenPathByCategory<Category extends PublicTokenCategory> = TokenPathDomains[Category];',
@@ -519,7 +559,7 @@ export function generateEnforcedDeclarations(snapshot) {
     `export type PmsConditionName = ${union(conditions)};`,
     `export type ThemeName = ${union(themeIds)};`,
     `type ThemeDetails = ${themeDetailsType(snapshot)};`,
-    `type ThemeTokenValues = ${themeTokenValueType(snapshot)};`,
+    themeTokenValueType(snapshot),
     `type ThemeTokenRemaps = ${themeTokenRemapType(snapshot)};`,
     "export type ThemeParent<Name extends ThemeName> = ThemeDetails[Name]['extends'];",
     "export type ThemeOverrideTokenPath<Name extends ThemeName> = ThemeDetails[Name]['overrides'][number];",
@@ -537,6 +577,9 @@ export function generateEnforcedDeclarations(snapshot) {
     `export type RecipeAxisValue = ${recipeAxisValueTypes.length === 0 ? 'never' : recipeAxisValueTypes.join(' | ')};`,
     '',
     `type PropertyDomains = ${propertyDomains};`,
+    scalarTypes,
+    'type Tuple2<T> = readonly [T] | readonly [T,T];',
+    'type Tuple4<T> = Tuple2<T> | readonly [T,T,T] | readonly [T,T,T,T];',
     `type CompositeValues = ${composites};`,
     "type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | keyof CompositeValues;",
     'type CategoryTokenReference<Category extends string> = Category extends PublicTokenCategory ? CoreTokenRef<Category, TokenPathByCategory<Category>> : never;',

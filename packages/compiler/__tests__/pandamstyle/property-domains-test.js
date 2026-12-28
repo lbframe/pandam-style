@@ -131,13 +131,12 @@ function declarationMember(declarations, member) {
   const start = declarations.indexOf('type PropertyDomains = {');
   const text = declarations.slice(start);
   const open = text.indexOf(`  ${member}: `);
-  let depth = 0;
-  for (let i = text.indexOf('{', open); i < text.length; i++) {
-    if (text[i] === '{') depth += 1;
-    if (text[i] === '}') depth -= 1;
-    if (depth === 0) return text.slice(open, i + 1);
-  }
-  throw new Error(`no ${member} record`);
+  const end =
+    member === 'tokens'
+      ? text.indexOf('  values: ', open)
+      : text.indexOf('\n};\ntype ', open);
+  if (open < 0 || end < 0) throw new Error('Missing property domain');
+  return text.slice(open, end);
 }
 
 // ---------------------------------------------------------------------------
@@ -545,7 +544,7 @@ describe('an override disables every branch it does not restate', () => {
         expect(manifest).not.toHaveProperty('tokens');
         expect(repair.tokens).toEqual([]);
         expect(declarationMember(declarations, 'tokens')).not.toContain(
-          quotedKey,
+          JSON.stringify(key),
         );
       }
     }
