@@ -311,6 +311,54 @@ approves it builds only when the declared targets are
 `{ profiles: ['pandamstyle:electron@1'] }` and nothing else; otherwise it is
 refused with `PMS_TARGET_CAPABILITY_INCOMPATIBLE`.
 
+### Media, shapes and SVG paint
+
+No row here has a default; approve members through `propertyDomains`.
+
+| rows | values | tokens |
+|---|---|---|
+| `objectFit` | `fill contain cover none scale-down` | - |
+| `objectPosition` | one or two of a side, `center` or a length-percentage | - |
+| `clipRule`, `fillRule` | `nonzero evenodd` | - |
+| `fillOpacity`, `strokeOpacity` | 0 to 1, or 0% to 100% | `opacities` |
+| `strokeWidth` | a number or length-percentage of 0 or more | `spacing` |
+| `strokeDasharray` | `none`, or one such number or length | - |
+| `strokeDashoffset` | any number or length-percentage | `spacing` |
+| `strokeLinecap` | `butt round square` | - |
+| `strokeLinejoin` | `miter round bevel` | - |
+| `strokeMiterlimit` | a number of 1 or more | - |
+| `vectorEffect` | `none non-scaling-stroke` | - |
+| `paintOrder` | `normal`, or `fill`, `stroke` and `markers` in any order | - |
+| `shapeOutside` | `none` | - |
+| `shapeMargin` | a length-percentage of 0 or more | `spacing` |
+| `shapeImageThreshold` | 0 to 1 | - |
+
+`fill` and `stroke` also take `none` where approved. A number stays an SVG user
+unit: the compiler adds no `px`.
+
+A shape or a dash list is a named resource that the definition writes and a page
+selects with `['$resource', name]`:
+
+```js fragment:definition
+resources: {
+  dots: { kind: 'dashArray', value: [1, 4] },
+  notch: {
+    kind: 'clipShape',
+    value: [{ polygon: [[0, 0], ['100%', 0], ['50%', '100%']] }],
+  },
+  round: { kind: 'floatShape', value: [{ circle: '50%', box: 'margin-box' }] },
+}
+```
+
+`clipShape` is for `clipPath`, `floatShape` for `shapeOutside` and `dashArray`
+for `strokeDasharray`. A shape is one entry: `inset` (1 to 4 offsets, with
+`round` radii), `circle` (a radius, with `at`), `ellipse` (two radii, with
+`at`) or `polygon` (3 or more points, with `fillRule`), a `box`, both, or
+`'none'`. A radius can be `closest-side` or `farthest-side`. Offsets and points
+are lengths, percentages or `spacing` tokens. `path()`, URL references and
+image shapes are not admitted. CSS applies several of these rows to SVG or
+replaced elements only; the compiler does not know the element.
+
 ## Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite forms

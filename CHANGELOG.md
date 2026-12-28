@@ -35,6 +35,11 @@
   `fieldSizing`, and more values of `userSelect`, `pointerEvents` and
   `caretColor`. `WebkitAppRegion` can be approved when the only declared target
   profile is `pandamstyle:electron@1`. No default domain changes.
+- Media and SVG (#53): `propertyDomains` can approve `objectFit`,
+  `objectPosition`, `clipRule`, the SVG fill and stroke rows, `vectorEffect`,
+  `paintOrder`, `shapeOutside`, `shapeMargin`, `shapeImageThreshold` and `none`
+  on `fill` and `stroke`. New resource kinds `clipShape`, `floatShape` and
+  `dashArray`. No default domain changes.
 - Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
   the grid templates and the automatic tracks, with fixed, flexible and intrinsic
   sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.

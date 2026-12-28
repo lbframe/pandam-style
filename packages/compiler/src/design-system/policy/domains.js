@@ -42,6 +42,8 @@ import { patternEmissions } from '../patterns/compile';
 import { unsafeValueClass } from './value-safety';
 import { readGridLines, unresolvedGridNames } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
+import { readPosition } from './media-domains';
+import { numericConstraint } from './grammar';
 import {
   CSS_ZERO,
   checkNumericLiteral,
@@ -285,6 +287,14 @@ const NUMERIC_RULE_MESSAGES = {
   precision: 'has more than 4 fraction digits',
 };
 
+const LENGTH_PERCENTAGE = [numericConstraint('<length-percentage>')];
+
+/** The canonical text of one length-percentage word, or null (CE-05.4). */
+function positionSize(word) {
+  const size = checkNumericLiteral(LENGTH_PERCENTAGE, word);
+  return size?.ok === true ? String(size.canonical) : null;
+}
+
 // A CSS identifier a definition may choose as a name: not a custom property
 // name, nor a word that a `<custom-ident>` consumer reserves.
 const CUSTOM_IDENT = /^-?[A-Za-z_][A-Za-z0-9_-]*$/;
@@ -414,6 +424,22 @@ function approvableValue(descriptor, value) {
   }
   // Only an opaque branch could match: a compiler gap, not an authoring error.
   const grammar = grammarOf(property);
+  // CE-05.4: a `<position>` branch has its own reader.
+  if (grammar.opaque.includes('<position>')) {
+    const position = readPosition(value, positionSize);
+    if (position.canonical === String(value)) return { stored: value };
+    if (position.canonical != null) {
+      return {
+        rule: 'non-canonical',
+        message: `${shown} is spelled ${JSON.stringify(position.canonical)}.`,
+        canonical: position.canonical,
+      };
+    }
+    return {
+      rule: position.rule,
+      message: `${shown} is not an admitted value of ${property} (${descriptor.grammar}).`,
+    };
+  }
   // CE-04.3: a `<custom-ident>` branch takes the names a definition writes.
   if (grammar.opaque.includes('<custom-ident>') && isCustomIdent(value)) {
     return { stored: value };

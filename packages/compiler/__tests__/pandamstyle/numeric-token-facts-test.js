@@ -128,6 +128,12 @@ const EXPECTED_SCALARS = {
   insetBlockStart: [SIGNED, 1, 1],
   insetBlockEnd: [SIGNED, 1, 1],
   textUnderlineOffset: [SIGNED, 1, 1],
+  // CE-05.4: an SVG length takes a user unit without `px`.
+  fillOpacity: ['<number [0,1]> | <percentage [0,100]>', 1, 1],
+  strokeOpacity: ['<number [0,1]> | <percentage [0,100]>', 1, 1],
+  strokeWidth: ['<number [0,\u221E]> | <length-percentage [0,\u221E]>', 1, 1],
+  strokeDashoffset: ['<number> | <length-percentage>', 1, 1],
+  shapeMargin: ['<length-percentage [0,\u221E]>', 1, 1],
   textIndent: [SIGNED, 1, 1],
   gap: [NON_NEGATIVE, 1, 2],
   rowGap: [NON_NEGATIVE, 1, 1],

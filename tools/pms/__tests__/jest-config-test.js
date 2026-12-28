@@ -268,6 +268,11 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/grid-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/grid-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/grid-geometry-test.js',
+        // CE-05.4 media, shapes and SVG paint, the browser comparison and the
+        // parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/media-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/media-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/media-geometry-test.js',
         // CE-01.2 transformation stage.
         'packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js',

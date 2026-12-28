@@ -60,6 +60,7 @@ import {
 import {
   numericFactsOf,
   resourceColorIsValid,
+  resourceSize,
   scalarOf,
   tokenValueRefusal,
   tokenValuesOf,
@@ -551,14 +552,18 @@ function checkStructuredResource(input, kind) {
   if (lower != null) {
     const text = lower(
       value,
-      (size, path) => {
+      (size, path, grammar) => {
         const { registry, varsByToken, refKind } = input;
-        const { reason, tokenId, text, type } = trackSize(
-          registry,
-          size,
-          tokenPathOf(size, refKind),
-        );
-        if (reason == null) return { text: text ?? varsByToken[tokenId], type };
+        const ref = tokenPathOf(size, refKind);
+        // A grid track says its type; the other structures name a grammar.
+        const { reason, tokenId, text, type } =
+          grammar == null
+            ? trackSize(registry, size, ref)
+            : resourceSize(registry, size, ref, grammar);
+        if (reason == null) {
+          const css = text ?? varsByToken[tokenId];
+          return grammar == null ? { text: css, type } : css;
+        }
         refuse(path, reason);
         return null;
       },
@@ -655,8 +660,9 @@ function checkDeclaration(input) {
     (input.namedResource || registry.resourceGraph != null)
   ) {
     const kind = structuredResourceProperty(property, registry.propertyDomains);
-    // CE-05.1: a kind's `approved` property takes layers where the system
-    // approves it; on any other row an override is the whole domain.
+    // CE-05.1, CE-05.4: a kind's `approved` property takes its resources where
+    // the system approves it, beside the approved keywords; on any other row an
+    // override is the whole domain.
     if (
       kind != null &&
       (row == null ||

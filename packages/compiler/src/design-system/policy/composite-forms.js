@@ -6,6 +6,7 @@
  */
 
 import { GRID_RESOURCE_KINDS } from './grid-domains.js';
+import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
 
 const PHYSICAL_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 const borderParts = ['Width', 'Style', 'Color'];
@@ -69,6 +70,8 @@ export const resourceKinds = Object.freeze({
   anchor: { properties: [], external: true },
   // CE-04.2: tracks and areas (policy/grid-domains.js).
   ...GRID_RESOURCE_KINDS,
+  // CE-05.4: shapes and dash lists (policy/media-domains.js).
+  ...MEDIA_RESOURCE_KINDS,
 });
 
 export function isResourceReference(value) {
@@ -79,7 +82,9 @@ export function isResourceReference(value) {
 export function resourceProperties(kind, propertyDomains) {
   const { properties, approved } = resourceKinds[kind];
   if (approved == null || propertyDomains == null) return properties;
-  const own = approved.filter((key) => Object.hasOwn(propertyDomains, key));
+  const own = approved.filter(
+    (key) => !properties.includes(key) && Object.hasOwn(propertyDomains, key),
+  );
   return own.length === 0 ? properties : [...properties, ...own];
 }
 

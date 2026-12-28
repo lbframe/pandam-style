@@ -35,7 +35,7 @@ export function compileResourceRules(registry, varsByToken, options) {
           : { ...options, styleResolution: 'property-specificity' },
         locate: (_namespace, first, _arm, child) => [
           ...location,
-          // A grid structure can serve several properties: its path is its own.
+          // A structure can serve several properties: its path is its own.
           ...(kind.lower == null ? [first] : []),
           ...(child ?? []),
         ],
