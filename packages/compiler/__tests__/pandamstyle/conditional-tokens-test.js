@@ -927,7 +927,9 @@ test('manifest, types and documents name public facts only', () => {
 // ------------------------------------------------------------- compatibility ---
 
 test('definitions without a condition map give the bytes of the base commit', () => {
-  // Computed by this test on dd154194, which it runs on unchanged.
+  // Computed by this test on dd154194, which it runs on unchanged. The version
+  // and the digest of the property catalog change with every new row.
+  const vocabulary = /(catalogVersion\W+)\d+(\W+digest\W+)sha256:\w+/g;
   const hash = createHash('sha256');
   for (const mode of [
     'property-specificity',
@@ -955,11 +957,11 @@ test('definitions without a condition map give the bytes of the base commit', ()
           compiled,
           injected,
           compiler.generateDesignSystemDeclarations(built.snapshot),
-        ]),
+        ]).replace(vocabulary, '$1-$2-'),
       );
     }
   expect(hash.digest('hex')).toBe(
-    '6b1e0580faecda9568e116de9b680e6caa9b53b0fec0988eaed22d15dd2a3bc1',
+    '539ba4282d74acc93398ce0d2c09a458624d07ebb082b86713f0af5dc43ddde0',
   );
 });
 
