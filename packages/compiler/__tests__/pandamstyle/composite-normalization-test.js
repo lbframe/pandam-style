@@ -10,7 +10,8 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { loadCompiler, openProject } = require('./session-helpers');
-const { props } = require('../../../core/src/props.js');
+const { props, defineRecipeSelector } = require('../../../core/src/index.js');
+const { toStyleRef } = require('../../src/artifacts/javascript/refs');
 
 const compiler = loadCompiler();
 const definition = {
@@ -53,12 +54,8 @@ function declarations(style) {
   );
 }
 
-const ref = ({ $$css: _marker, ...slots }) => ({
-  kind: 'pandamstyle-style-ref',
-  abiVersion: 1,
-  systemId: 'ce023',
-  entries: Object.entries(slots),
-});
+const ref = (compiled) =>
+  JSON.parse(JSON.stringify(toStyleRef(compiled, 'ce023')));
 
 function diagnostics(run) {
   try {
@@ -267,17 +264,230 @@ test.each(['application-order', 'legacy-expand-shorthands'])(
       },
       options,
     );
-    const priority = (key) =>
-      compiled[key] &&
-      Object.values(compiled[key])
-        .filter((value) => typeof value === 'string')
-        .map((className) => injected[className].priority);
-    expect(priority('forward')[0]).toBeLessThan(priority('forward')[1]);
-    expect(priority('reverse')[0]).toBeLessThan(priority('reverse')[1]);
-    const native = ref(compiled.native);
-    const composite = ref(compiled.composite);
-    expect(props(native, composite)).toEqual(props(composite));
-    expect(props(composite, native)).toEqual(props(native));
+    const selected = (...keys) =>
+      system
+        .props(...keys.map((key) => compiled[key]))
+        .className.split(' ')
+        .map((name) => injected[name]);
+    expect(selected('forward')).toHaveLength(1);
+    const reverse = selected('reverse');
+    expect(reverse[0].priority).toBeLessThan(reverse[1].priority);
+    expect(selected('native', 'composite')).toEqual(selected('composite'));
+    if (styleResolution === 'application-order') {
+      expect(selected('composite', 'native')).toEqual(selected('native'));
+    } else {
+      // The legacy native ref has already replaced two physical edges
+      // with inline edges, which cannot replay a vertical margin.
+      expect(() => selected('composite', 'native')).toThrow(/one style block/);
+    }
+  },
+);
+
+test('native application-order keeps both shorthand removals and original priorities', () => {
+  const { compiled, injected } = compile(
+    {
+      left: { marginLeft: a },
+      both: { margin: b, marginTop: a },
+      block: { marginBlock: b },
+      top: { marginTop: a },
+    },
+    { styleResolution: 'application-order' },
+  );
+  expect(system.props(compiled.left, compiled.both)).toEqual(
+    system.props(compiled.both),
+  );
+  const top = system.props(compiled.top).className;
+  expect(
+    system.props(compiled.both, compiled.block).className.split(' '),
+  ).not.toContain(top);
+  expect(
+    system
+      .props(compiled.both)
+      .className.split(' ')
+      .map((name) => injected[name].priority),
+  ).toEqual([1000, 4000]);
+});
+
+test('native legacy margin still shares its inline start slot', () => {
+  const { compiled } = compile(
+    {
+      all: { margin: a },
+      side: { marginInlineStart: b },
+      both: { margin: a, marginInlineStart: b },
+    },
+    { styleResolution: 'legacy-expand-shorthands' },
+  );
+  const selected = system.props(compiled.all, compiled.side);
+  expect(selected).toEqual(system.props(compiled.both));
+  expect(selected.className.split(' ')).toContain(
+    system.props(compiled.side).className,
+  );
+  expect(selected.className.split(' ')).toHaveLength(4);
+});
+
+describe.each(['application-order', 'legacy-expand-shorthands'])(
+  '%s composite conflicts',
+  (styleResolution) => {
+    const options = { styleResolution };
+    test.each([
+      ['marginInlineStart', a, 'margin', [b]],
+      ['paddingInlineEnd', a, 'padding', [b]],
+      ['insetBlockStart', a, 'inset', [b]],
+      ['borderBlockStartWidth', 'thick', 'borderWidth', ['1px']],
+      [
+        'borderEndStartRadius',
+        token('radii.standard'),
+        'borderRadius',
+        [token('radii.standard')],
+      ],
+      ['rowGap', a, 'gap', [b]],
+      ['flexGrow', 3, 'flex', 'none'],
+      ['backgroundColor', token('colors.accent'), 'background', [{}]],
+      [
+        'fontStyle',
+        'italic',
+        'font',
+        [{ fontSize: 'small', fontFamily: 'serif' }],
+      ],
+      ['animationIterationCount', 'infinite', 'animation', 'none'],
+      ['transitionProperty', 'all', 'transition', 'none'],
+    ])('%s before and after %s', (side, first, whole, second) => {
+      const leaf = { [side]: first },
+        group = { [whole]: second };
+      const { compiled, injected } = compile(
+        {
+          leaf,
+          group,
+          forward: { ...leaf, ...group },
+          reverse: { ...group, ...leaf },
+        },
+        options,
+      );
+      const css = (...keys) => {
+        const classes = system
+          .props(null, ...keys.map((k) => compiled[k]))
+          .className.split(' ');
+        return classes
+          .map((k) => injected[k])
+          .sort((l, r) => l.priority - r.priority)
+          .map((rule) => rule.ltr.slice(rule.ltr.indexOf('{')));
+      };
+      expect(css('leaf', 'group')).toEqual(css('group'));
+      expect(css('forward')).toEqual(css('group'));
+      expect(css('group', 'leaf').at(-1)).toEqual(css('leaf')[0]);
+      expect(css('reverse').at(-1)).toEqual(css('leaf')[0]);
+    });
+
+    test('partial overlap follows reference order even when rule insertion is reversed', () => {
+      const { compiled, injected } = compile(
+        {
+          side: { borderInlineStart: [{ borderStyle: 'solid' }] },
+          color: { opacity: 1, borderColor: [token('colors.accent')] },
+          physical: { borderLeftStyle: 'none' },
+        },
+        options,
+      );
+      for (const other of ['color', 'physical']) {
+        for (const keys of [
+          ['side', other],
+          [other, 'side'],
+        ]) {
+          const ordered = system
+            .props(...keys.map((k) => compiled[k]))
+            .className.split(' ')
+            .map((name) => injected[name])
+            .filter(({ ltr }) => ltr.includes('border-'));
+          expect(ordered).toHaveLength(2);
+          expect(ordered[0].priority).toBeLessThan(ordered[1].priority);
+        }
+      }
+    });
+    test('serialized recipe choices preserve conditions, loss guards and both classes', () => {
+      const { compiled, injected } = compile(
+        {
+          base: { _hover: { marginInline: [a] } },
+          variant: { _hover: { marginLeft: b } },
+          lossy: { _hover: { marginBlockEnd: a } },
+          independent: { marginBlockEnd: a },
+        },
+        options,
+      );
+      const selector = defineRecipeSelector({
+        abiVersion: 1,
+        systemId: 'ce023',
+        recipeId: 'demo',
+        axisOrder: ['tone'],
+        variantMap: { tone: ['variant', 'lossy'] },
+        defaultVariants: {},
+        base: ref(compiled.base),
+        branches: {
+          tone: { variant: ref(compiled.variant), lossy: ref(compiled.lossy) },
+        },
+      });
+      const selected = selector({ tone: 'variant' });
+      const rules = props(selected)
+        .className.split(' ')
+        .map((key) => injected[key]);
+      expect(rules).toHaveLength(2);
+      expect(rules.every((rule) => rule.ltr.includes(':hover'))).toBe(true);
+      expect(rules[0].priority).toBeLessThan(rules[1].priority);
+      expect(() => props(selector({ tone: 'lossy' }))).toThrow(
+        /one style block/,
+      );
+      expect(
+        props(ref(compiled.independent), selected).className.split(' '),
+      ).toHaveLength(3);
+      const broken = ref(compiled.base);
+      broken.entries.pop();
+      expect(() => props(broken)).toThrow(/PMS_UNVERIFIED_PROPS_SOURCE/);
+      expect(() => props({ ...selected, orderLosses: [null] })).toThrow(
+        /PMS_UNVERIFIED_PROPS_SOURCE/,
+      );
+    });
+    test('a lossy native reference has an actionable refusal only when mixed', () => {
+      const { compiled } = compile(
+        {
+          lossy: { marginBlockEnd: a },
+          block: { marginBlock: [b] },
+          group: { marginInline: [b] },
+          together: { marginBlockEnd: a, marginInline: [b] },
+        },
+        options,
+      );
+      expect(system.props(compiled.lossy)).toHaveProperty('className');
+      expect(system.props(compiled.together)).toHaveProperty('className');
+      expect(() => system.props(compiled.lossy, compiled.block)).toThrow(
+        /one style block/,
+      );
+      expect(() => system.props(compiled.lossy, compiled.group)).toThrow(
+        /one style block/,
+      );
+    });
+    test('a later axis cannot hide a prior loss of an unrelated physical side', () => {
+      const { compiled } = compile(
+        {
+          native: { marginLeft: a, marginInlineEnd: b },
+          axis: { marginInline: [a] },
+          whole: { margin: [b] },
+        },
+        options,
+      );
+      expect(() => system.props(compiled.native, compiled.axis)).toThrow(
+        /one style block/,
+      );
+      expect(system.props(compiled.native, compiled.whole)).toEqual(
+        system.props(compiled.whole),
+      );
+    });
+    test('null remains a validation error before any removals', () => {
+      const errors = diagnostics(() =>
+        compile({ n: { marginInlineStart: null, margin: [b] } }, options),
+      );
+      expect(errors[0]).toMatchObject({
+        code: 'PMS_FORBIDDEN_VALUE',
+        context: { property: 'marginInlineStart' },
+      });
+    });
   },
 );
 
@@ -396,24 +606,23 @@ test('recipe diagnostics retain canonical spelling hints and constituent paths',
   ]);
 });
 
-// The property-specificity digest still matches #154. The other modes
-// include the added tombstones that align native and composite slots.
+// Native output from #154, excluding the three corrected logical starts.
 test.each([
   [{}, 'e6eef5c71b8338bb94af71dd7ec1bd17d7c8e0da25926c707563c105c5ace687'],
   [
     { styleResolution: 'application-order' },
-    'cea4ac16410ec9171aada068ac07ef9cedba02a00a15bc5d78a6ca9c6997b75f',
+    'a7b7a2773e462a14be233a2c948c2e7e48117edb8dda2a01bcb1e80db019f1d1',
   ],
   [
     { styleResolution: 'legacy-expand-shorthands' },
-    'bc5d8789997df18518074c68aae706e2fb7b91311d24b8879988e0ff4be9a410',
+    'fa021c3b4a13de87644d88a66a180526ed14e9b25a6106f4a0ff6d8e62b183fe',
   ],
   [
     {
       styleResolution: 'legacy-expand-shorthands',
       enableLogicalStylesPolyfill: true,
     },
-    '29220db41dd214b3440bc664730450635000e83d69442db1d048ae1801d9586c',
+    '67741b63675b5ad27e8422f750634cf168cacfe35814538f1f16d3823ff74afe',
   ],
 ])(
   'class, conflict slot, CSS and priority for 206 default values in %j',

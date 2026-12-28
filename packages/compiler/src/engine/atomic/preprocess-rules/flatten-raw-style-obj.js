@@ -10,13 +10,9 @@
 import type { EngineOptions, RawStyles, TStyleValue } from '../../types';
 
 import flatMapExpandedShorthands from './index';
+import { coveredShorthandsOf } from '../../../design-system/policy/descriptors';
+import { createShortHash } from '../hash';
 import { CompositeValue } from './CompositeValue';
-import {
-  applicationSlotsOf,
-  coveredShorthandsOf,
-  descriptorOf,
-  overlappingApplicationKeys,
-} from '../../../design-system/policy/descriptors';
 import { lastMediaQueryWinsTransform } from '../../ordering/media-query/media-query-transform';
 import * as messages from '../messages';
 
@@ -31,6 +27,7 @@ import {
 export function flattenRawStyleObject(
   style: RawStyles,
   options: EngineOptions,
+  losses?: Set<string>,
 ): $ReadOnlyArray<$ReadOnly<[string, IPreRule]>> {
   let processedStyle = style;
   try {
@@ -40,65 +37,93 @@ export function flattenRawStyleObject(
   } catch (error) {
     throw new Error(messages.INVALID_MEDIA_QUERY_SYNTAX);
   }
-  return _flattenRawStyleObject(processedStyle, [], options);
+  return _flattenRawStyleObject(processedStyle, [], options, losses);
 }
 
 export function _flattenRawStyleObject(
   style: RawStyles,
   keyPath: $ReadOnlyArray<string>,
   options: EngineOptions,
+  losses?: Set<string>,
 ): Array<$ReadOnly<[string, AnyPreRule]>> {
   const flattened: Array<$ReadOnly<[string, AnyPreRule]>> = [];
-  const sourceOrder: Map<string, number> =
+  const alternate =
     options.styleResolution === 'application-order' ||
-    options.styleResolution === 'legacy-expand-shorthands'
-      ? overlappingApplicationKeys(
-          Object.keys(style).filter(
-            (key) =>
-              style[key] instanceof CompositeValue ||
-              typeof style[key] === 'number' ||
-              typeof style[key] === 'string',
-          ),
-        )
-      : new Map();
+    options.styleResolution === 'legacy-expand-shorthands';
+  const ordered = alternate ? new Map<string, number>() : null;
+  if (ordered) {
+    for (const key in style) {
+      if (style[key] instanceof CompositeValue) {
+        const scope = coveredShorthandsOf(key);
+        if (scope) ordered.set(scope.group, 0);
+      }
+    }
+  }
+  const nativeGroups = alternate ? new Map<string, string>() : null;
+  const slot = (name: string): string =>
+    'k' + createShortHash('<>' + [...keyPath, name].join('_'));
   for (const _key in style) {
     const value = style[_key];
     const key: string = _key.match(/var\(--[a-z0-9]+\)/)
       ? _key.slice(4, -1)
       : _key;
 
-    const order = sourceOrder.get(key);
+    const scope = alternate ? coveredShorthandsOf(key) : null;
     if (
-      order != null &&
+      scope &&
+      ordered &&
+      ordered.has(scope.group) &&
       (value instanceof CompositeValue ||
         typeof value === 'string' ||
         typeof value === 'number')
     ) {
+      // Class order in an HTML attribute cannot order CSS. Supply a finite
+      // choice on either side of the native rules for composition.
       const declaration =
         value instanceof CompositeValue
           ? value
           : new CompositeValue([[key, value]]);
+      const path = [...keyPath, key];
+      const order = ordered.get(scope.group) ?? 0;
+      ordered.set(scope.group, order + 1);
+      const marker = [
+        slot(scope.group),
+        slot(key),
+        order === 0 ? 'start' : 'next',
+        order === 0 ? scope.slots.map(slot).join(',') : '',
+        scope.clears.map(slot).join(','),
+      ].join(':');
+      // Keep native priorities (1000 through 4000) between the two
+      // choices. A group has fewer than 1000 distinct catalog keys.
+      const offset = order / 1000;
       flattened.push([
-        key,
-        new PreRule(key, declaration, [...keyPath, key], order),
+        '\u0000order:' + marker,
+        new PreRule(key, declaration, path, 999 + offset),
+      ]);
+      flattened.push([
+        '\u0000order:after:' + slot(key),
+        new PreRule(key, declaration, path, 4001 + offset),
       ]);
       continue;
     }
     if (value instanceof CompositeValue) {
+      // The legacy gap shorthand expands to slots, unlike numeric flex.
+      if (
+        options.styleResolution === 'legacy-expand-shorthands' &&
+        key === 'gap'
+      ) {
+        for (const [member, component] of value.declarations) {
+          flattened.push([
+            member,
+            new PreRule(member, component, [...keyPath, key]),
+          ]);
+        }
+        continue;
+      }
       flattened.push([key, new PreRule(key, value, [...keyPath, key])]);
-      if (options.styleResolution === 'application-order') {
-        for (const [property] of value.declarations) {
-          flattened.push([property, new NullPreRule()]);
-        }
-        for (const shorthand of coveredShorthandsOf(key)) {
-          flattened.push([shorthand, new NullPreRule()]);
-        }
-        for (const slot of applicationSlotsOf(key)) {
-          flattened.push([slot, new NullPreRule()]);
-        }
-      } else if (options.styleResolution === 'legacy-expand-shorthands') {
-        for (const [slot] of flatMapExpandedShorthands([key, null], options)) {
-          if (slot !== key) flattened.push([slot, new NullPreRule()]);
+      if (alternate) {
+        for (const [member] of value.declarations) {
+          flattened.push([member, new NullPreRule()]);
         }
       }
       continue;
@@ -112,12 +137,26 @@ export function _flattenRawStyleObject(
     ) {
       const pairs: $ReadOnlyArray<[string, TStyleValue]> =
         flatMapExpandedShorthands([key, value], options);
-      if (
-        options.styleResolution === 'legacy-expand-shorthands' &&
-        descriptorOf(key)?.composite != null &&
-        !pairs.some(([slot]) => slot === key)
-      ) {
-        flattened.push([key, new NullPreRule()]);
+      if (scope && nativeGroups && value !== null) {
+        // Old projections can discard a preceding side or replace a logical
+        // key with a physical one. Preserve the original output, and flag
+        // groups that cannot be replayed as source-ordered declarations.
+        for (const [name, component] of pairs) {
+          if (component !== null && name !== key) {
+            // A later group must cover both the authored edge and its
+            // historical projection to discard this ambiguity.
+            losses?.add(slot(key));
+            losses?.add(slot(name));
+          }
+        }
+        for (const family of scope.families) {
+          const earlier = nativeGroups.get(family);
+          if (earlier != null) {
+            losses?.add(slot(earlier));
+            losses?.add(slot(key));
+          }
+          nativeGroups.set(family, key);
+        }
       }
       for (const [property, value] of pairs) {
         if (value === null) {
@@ -235,9 +274,17 @@ export function _flattenRawStyleObject(
       typeof value === 'object' &&
       (key.startsWith(':') || key.startsWith('@') || key.startsWith('['))
     ) {
-      const pairs = _flattenRawStyleObject(value, [...keyPath, _key], options);
+      const pairs = _flattenRawStyleObject(
+        value,
+        [...keyPath, _key],
+        options,
+        losses,
+      );
       for (const [property, preRule] of pairs) {
-        flattened.push([key + '_' + property, preRule]);
+        flattened.push([
+          property.startsWith('\u0000order:') ? property : key + '_' + property,
+          preRule,
+        ]);
       }
     }
   }

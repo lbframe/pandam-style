@@ -1233,30 +1233,60 @@ function deepFreeze(value) {
   return value;
 }
 
-const coveredShorthands = new Map();
-const applicationMembers = new Map();
+const compatibilityGroups = new Map();
 const CATALOG = (() => {
   const rows = ROWS.map(row);
   const byCss = new Map(rows.map((r) => [r.css, r.key]));
-  const composites = rows
-    .filter((r) => r.composite != null)
-    .map((r) => [r.key, new Set(compositeMembers(r.composite))]);
-  for (const [key, members] of composites) {
-    applicationMembers.set(key, [...members]);
-    for (const member of members)
-      if (!applicationMembers.has(member))
-        applicationMembers.set(member, [member]);
-    const contained = composites
-      .filter(
-        ([other, parts]) =>
-          other !== key && [...parts].every((part) => members.has(part)),
-      )
-      .map(([other]) => other);
-    coveredShorthands.set(key, Object.freeze(contained));
+  // A complete four-side bundle also covers logical members. An axis or
+  // side only covers the same coordinate system in every writing mode.
+  const family = (name) =>
+    /^(top|right|bottom|left)$/.test(name)
+      ? 'inset'
+      : name.replace(
+          /(?:BlockStart|BlockEnd|InlineStart|InlineEnd|TopLeft|TopRight|BottomLeft|BottomRight|StartStart|EndStart|StartEnd|EndEnd|Top|Bottom|Left|Right)/,
+          '',
+        );
+  const groups = new Map();
+  for (const { key, composite, direction } of rows) {
+    if (composite == null && direction == null) continue;
+    const members = composite == null ? [key] : compositeMembers(composite);
+    const parts = members.filter((name) => family(name) !== name);
+    if (!parts.length && key !== 'flex') continue;
+    const group =
+      key === 'flex'
+        ? 'flex'
+        : family(parts[0]).replace(
+            /^border(Width|Style|Color|Radius)$/,
+            'border',
+          );
+    if (!groups.has(group)) groups.set(group, new Map());
+    const entries = groups.get(group);
+    entries.set(key, members);
+    for (const member of key === 'flex' ? members : parts)
+      entries.set(member, [member]);
   }
-  for (const { applicationSlots } of rows) {
-    for (const slot of applicationSlots ?? NONE)
-      if (!applicationMembers.has(slot)) applicationMembers.set(slot, [slot]);
+  for (const [group, entries] of groups) {
+    const slots = [...entries.keys()];
+    for (const [key, members] of entries) {
+      const covered = new Set(members);
+      for (const name of slots) {
+        const whole = entries.get(family(name));
+        if (whole?.length === 4 && whole.every((k) => covered.has(k)))
+          covered.add(name);
+      }
+      compatibilityGroups.set(key, {
+        group,
+        slots,
+        families: [
+          ...new Set(
+            members.map((name) => (group === 'flex' ? group : family(name))),
+          ),
+        ],
+        clears: slots.filter((name) =>
+          entries.get(name).every((k) => covered.has(k)),
+        ),
+      });
+    }
   }
   const conflicts = new Map();
   for (const r of rows) {
@@ -1294,56 +1324,7 @@ export function applicationSlotsOf(key) {
 }
 
 export function coveredShorthandsOf(key) {
-  return coveredShorthands.get(key) ?? NONE;
-}
-
-const ANY_EDGE =
-  /(?:BlockStart|BlockEnd|InlineStart|InlineEnd|StartStart|EndStart|StartEnd|EndEnd|TopLeft|TopRight|BottomLeft|BottomRight|Top|Bottom|Left|Right)/;
-
-export function isCanonicalCompositeSide(key) {
-  return (
-    applicationMembers.has(key) &&
-    (ANY_EDGE.test(key) || /^(?:top|right|bottom|left)$/.test(key))
-  );
-}
-
-function applicationOverlap(left, right) {
-  if (left === right) return true;
-  const normalize = (key) =>
-    /^(?:top|right|bottom|left)$/.test(key)
-      ? 'inset'
-      : key.replace(ANY_EDGE, '');
-  return normalize(left) === normalize(right);
-}
-
-/**
- * Declarations in the same style block can keep both sides of a partial
- * overlap. Let CSS resolve the physical mapping, in the order written.
- */
-export function overlappingApplicationKeys(keys) {
-  const relevant = keys.filter((key) => applicationMembers.has(key));
-  const ordered = new Set();
-  for (let i = 0; i < relevant.length; i++) {
-    const left = relevant[i];
-    for (let j = i + 1; j < relevant.length; j++) {
-      const right = relevant[j];
-      if (
-        applicationMembers
-          .get(left)
-          .some((a) =>
-            applicationMembers.get(right).some((b) => applicationOverlap(a, b)),
-          )
-      ) {
-        ordered.add(left);
-        ordered.add(right);
-      }
-    }
-  }
-  return new Map(
-    relevant
-      .filter((key) => ordered.has(key))
-      .map((key, index) => [key, index]),
-  );
+  return compatibilityGroups.get(key);
 }
 
 /**

@@ -57,6 +57,12 @@ export function assertCompiledRef(value) {
   ) {
     throw malformedRef('missing theme identity', { kind: value.kind });
   }
+  if (
+    value.orderLosses !== undefined &&
+    (!Array.isArray(value.orderLosses) ||
+      value.orderLosses.some((key) => typeof key !== 'string'))
+  )
+    throw malformedRef('invalid ordering constraints');
   if (!Array.isArray(value.entries)) {
     throw malformedRef('entries must be an array', { kind: value.kind });
   }

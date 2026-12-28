@@ -72,6 +72,16 @@ composes finite style and theme references in order. Recipe, slot, compound
 variant, and pattern output is bounded by the authored design-system
 definitions.
 
+In the two compatibility modes the compiler can emit adjacent before/after
+class choices for a composite group. The reserved `\u0000order:` entry keys
+carry a group boundary, opaque slot identifiers and the slots fully covered.
+An optional `orderLosses` list names slots for which native lowering can lose
+source information. Recipes preserve these constraints. Core selects only
+among the emitted classes and rejects an unrepresentable overlap with
+`runtime.composite-order`. This encoding needs the matching core runtime.
+Existing native entries and the default specificity mode keep their prior
+composition behavior.
+
 Core owns the runtime reference shapes and composition behavior. Compiler owns
 generation, identity checks, static recognition, CSS extraction, and generated
 declarations. The application runtime does not depend on compiler code.

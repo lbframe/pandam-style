@@ -31,6 +31,7 @@ import { descriptorOf } from './descriptors';
 import { componentReason } from './literals';
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
 import { scalarShapeFacts } from './scalar-token-grammar';
+import { count } from '../../observability/metrics';
 
 /** The fact of a single non-finite identifier (`NaN`, `Infinity`). */
 export const NON_FINITE = Object.freeze({ nonFinite: true });
@@ -169,25 +170,30 @@ export function numericFactsOf(registry, tokenId) {
     registry.resolvedValues?.[tokenId],
     category,
   );
-  if (base != null) entries.push(Object.freeze({ theme: null, facts: base }));
+  if (base != null) entries.push({ theme: null, facts: base });
   const themes = registry.themes ?? {};
   for (const theme of record.themeNames) {
     if (!Object.hasOwn(themes[theme], tokenId)) continue;
     const facts = factsForCategory(record, themes[theme][tokenId], category);
-    if (facts != null) entries.push(Object.freeze({ theme, facts }));
+    if (facts != null) entries.push({ theme, facts });
   }
   const prior = record.previousEntries?.get(tokenId);
-  kept =
-    entries.length === 0
-      ? NO_FACTS
-      : prior != null &&
-          prior.length === entries.length &&
-          prior.every(
-            (e, i) =>
-              e.theme === entries[i].theme && e.facts === entries[i].facts,
-          )
-        ? prior
-        : Object.freeze(entries);
+  if (entries.length === 0) {
+    kept = NO_FACTS;
+  } else if (
+    prior != null &&
+    prior.length === entries.length &&
+    prior.every(
+      (e, i) => e.theme === entries[i].theme && e.facts === entries[i].facts,
+    )
+  ) {
+    kept = prior;
+  } else {
+    // Only the list that escapes needs freezing. A prior list is deep frozen.
+    count('numeric_fact_entry_freezes', entries.length);
+    for (const entry of entries) Object.freeze(entry);
+    kept = Object.freeze(entries);
+  }
   record.entries.set(tokenId, kept);
   return kept;
 }

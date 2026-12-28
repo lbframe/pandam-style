@@ -1086,7 +1086,12 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
           const entry = ds.registry.tokens[tokenId];
           expected =
             tokenId == null
-              ? ['PMS_FORBIDDEN_VALUE', 'property-domain']
+              ? [
+                  'PMS_FORBIDDEN_VALUE',
+                  property === 'opacity'
+                    ? 'structural-domain'
+                    : 'property-domain',
+                ]
               : entry?.visibility !== 'public'
                 ? ['PMS_UNKNOWN_TOKEN', 'registry.tokens']
                 : entry.category !== addedCategory

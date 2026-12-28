@@ -205,10 +205,10 @@ export const COMPOSITE_ALIASES = new Map([
   ['borderBottomEndRadius', 'borderEndEndRadius'],
 ]);
 
-const axes = (name, inline, block, sides) => [
+const axes = (name, inline, block) => [
   [`${name}Inline`, inline],
   [`${name}Block`, block],
-  [name, [`${name}Inline`, ...inline, `${name}Block`, ...block, ...sides]],
+  [name, [`${name}Inline`, ...inline, `${name}Block`, ...block]],
 ];
 
 // Compatibility projection for the existing application-order mode. Some
@@ -218,20 +218,17 @@ const historicalSlots = new Map([
   ...axes(
     'margin',
     ['marginInlineStart', 'marginLeft', 'marginInlineEnd', 'marginRight'],
-    ['marginTop', 'marginBottom', 'marginBlockStart', 'marginBlockEnd'],
-    [],
+    ['marginTop', 'marginBottom'],
   ),
   ...axes(
     'padding',
     ['paddingStart', 'paddingLeft', 'paddingEnd', 'paddingRight'],
-    ['paddingTop', 'paddingBottom', 'paddingBlockStart', 'paddingBlockEnd'],
-    ['paddingInlineStart', 'paddingInlineEnd'],
+    ['paddingTop', 'paddingBottom'],
   ),
   ...axes(
     'inset',
     ['insetInlineStart', 'insetInlineEnd', 'left', 'right'],
-    ['top', 'bottom', 'insetBlockStart', 'insetBlockEnd'],
-    ['left', 'right'],
+    ['top', 'bottom'],
   ),
   ...borderParts.flatMap((part) => [
     [

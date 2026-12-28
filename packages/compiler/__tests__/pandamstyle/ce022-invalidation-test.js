@@ -31,7 +31,12 @@ const fs = require('fs');
 const path = require('path');
 const v8 = require('v8');
 const vm = require('vm');
-const { openProject, fingerprint, loadCompiler } = require('./session-helpers');
+const {
+  openProject,
+  fingerprint,
+  loadCompiler,
+  measure,
+} = require('./session-helpers');
 
 const VERIFIED = {
   changed: [],
@@ -268,22 +273,29 @@ describe('CE-02.2 incremental validity equals a full rebuild', () => {
   test('an edit that flips no verdict revalidates nothing; a flip, its users', () => {
     const { h, definition } = project();
     const revision = (next) => {
-      h.session.applyChanges({ definition: next, mutation: VERIFIED });
+      const { counters } = measure(() =>
+        h.session.applyChanges({ definition: next, mutation: VERIFIED }),
+      );
       const { semanticFilesInvalidated, filesCompiled } =
         h.session.validate().counters;
-      return [semanticFilesInvalidated, filesCompiled];
+      return [
+        semanticFilesInvalidated,
+        filesCompiled,
+        counters.semantic_token_value_hashes ?? 0,
+        counters.semantic_token_input_hashes ?? 0,
+      ];
     };
     // spacing.xl: src/page.js (padding) and src/ce022-top.js (paddingTop).
     const wider = edited(definition, (d) => {
       d.tokens.spacing.xl.value = '40px';
     });
-    expect(revision(wider)).toEqual([0, 0]);
-    expect(revision(definition)).toEqual([0, 0]);
+    expect(revision(wider)).toEqual([0, 0, 1, 0]);
+    expect(revision(definition)).toEqual([0, 0, 1, 0]);
     const negative = edited(definition, (d) => {
       d.tokens.spacing.xl.value = '-32px';
     });
-    expect(revision(negative)).toEqual([2, 2]);
-    expect(revision(definition)).toEqual([2, 2]);
+    expect(revision(negative)).toEqual([2, 2, 1, 1]);
+    expect(revision(definition)).toEqual([2, 2, 1, 1]);
   });
 
   test('a theme value flips the verdict, both ways', () => {
