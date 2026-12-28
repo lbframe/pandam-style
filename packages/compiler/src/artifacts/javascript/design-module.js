@@ -25,6 +25,7 @@
  * usage fails loudly instead of silently degrading.
  */
 
+import { count } from '../../observability/metrics';
 import { DESIGN_SYSTEM_MARKER } from '../../project/graph/resolution';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { toRecipeSpec, toThemeRefs } from './refs';
@@ -43,6 +44,17 @@ function jsonLiteral(value) {
   return JSON.stringify(value, null, 2);
 }
 
+const propertyLiterals = new WeakMap();
+function propertyLiteral(properties) {
+  let text = propertyLiterals.get(properties);
+  if (text == null) {
+    count('property_literal_builds');
+    text = JSON.stringify(properties);
+    propertyLiterals.set(properties, text);
+  }
+  return text;
+}
+
 const PROPERTIES_SLOT = '\u0000pandamstyle:manifest.properties\u0000';
 
 /**
@@ -54,7 +66,7 @@ function manifestLiteral(manifest) {
   if (manifest.properties == null) return jsonLiteral(manifest);
   return jsonLiteral({ ...manifest, properties: PROPERTIES_SLOT }).replace(
     JSON.stringify(PROPERTIES_SLOT),
-    () => JSON.stringify(manifest.properties),
+    () => propertyLiteral(manifest.properties),
   );
 }
 

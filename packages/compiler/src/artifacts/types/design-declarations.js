@@ -5,11 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { count } from '../../observability/metrics';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
-import {
-  admittedCompositePresets,
-  literalTypeValues,
-} from '../../design-system/policy/domains';
+import { literalTypeValues } from '../../design-system/policy/domains';
 import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
 import {
   renderSemanticsDeclarations,
@@ -44,6 +42,7 @@ function typeRecord(entries, renderValue) {
 }
 
 function compositeType(form, presets) {
+  count('composite_type_builds');
   const member = (keys) =>
     keys.map((key) => `ScalarValue<${literal(key)}>`).join(' & ');
   const variants = [];
@@ -366,16 +365,61 @@ export function generateDesignSystemDeclarations(snapshot) {
   );
 }
 
+const typesByTable = new WeakMap();
+function propertyTypes(snapshot) {
+  const cached = typesByTable.get(snapshot.properties);
+  if (cached != null) return cached;
+  count('property_type_builds');
+  const propertyRows = Object.values(snapshot.properties.descriptors).filter(
+    (row) => row.domain != null,
+  );
+  // One alias holds the admission members. A property may appear in both (a
+  // mixed domain); `PropertyValue` is their union. Every domain is finite
+  // (CE-02.2): there is no `number` branch.
+  const propertyDomains = [
+    '{',
+    `  tokens: ${typeRecord(
+      propertyRows
+        .filter((row) => row.domain.tokens.length > 0)
+        .map((row) => [row.key, row.domain.tokens]),
+      (tokens) => union(tokens),
+    )};`,
+    `  values: ${typeRecord(
+      propertyRows
+        .filter((row) => row.domain.values.length > 0)
+        .map((row) => [row.key, literalTypeValues(row.domain)]),
+      (values) => union(values),
+    )};`,
+    '}',
+  ].join('\n');
+  // Manifest rows: every admitted property, plus the refused composite forms.
+  const refusedForms = Object.values(snapshot.properties.descriptors)
+    .filter((row) => row.form === 'rejected-composite')
+    .map((row) => row.key);
+  const composites = typeRecord(
+    Object.values(snapshot.properties.descriptors)
+      .filter((row) => row.composite != null)
+      .map((row) => [row.key, row]),
+    (row) =>
+      compositeType(
+        row.composite,
+        Object.keys(
+          snapshot.tooling.manifest.properties.byProperty[row.key].composite
+            .preset ?? {},
+        ),
+      ),
+  );
+  const types = { propertyDomains, refusedForms, composites };
+  typesByTable.set(snapshot.properties, types);
+  return types;
+}
+
 export function generateEnforcedDeclarations(snapshot) {
   const runtime = runtimeProjectionOf(snapshot);
   const identity = runtime.identity;
   const capabilities = snapshot.capabilities ?? {};
   const capabilityLiteral = `Readonly<{ slots: ${literal(capabilities.slots === true)}; compoundVariants: ${literal(capabilities.compoundVariants === true)}; patterns: ${literal(capabilities.patterns === true)}; rawDynamicStyles: false }>`;
   const categories = snapshot.vocabulary.tokenCategories;
-  // Every property type is a projection of the effective property table.
-  const propertyRows = Object.values(snapshot.properties.descriptors).filter(
-    (row) => row.domain != null,
-  );
   const conditions = snapshot.vocabulary.conditionNames;
   const recipeIds = snapshot.vocabulary.publicRecipeIds;
   const recipeAxisNames = [
@@ -412,39 +456,7 @@ export function generateEnforcedDeclarations(snapshot) {
     ]),
     (paths) => union(paths),
   );
-  // One alias holds the admission members. A property may appear in both (a
-  // mixed domain); `PropertyValue` is their union. Every domain is finite
-  // (CE-02.2): there is no `number` branch.
-  const propertyDomains = [
-    '{',
-    `  tokens: ${typeRecord(
-      propertyRows
-        .filter((row) => row.domain.tokens.length > 0)
-        .map((row) => [row.key, row.domain.tokens]),
-      (tokens) => union(tokens),
-    )};`,
-    `  values: ${typeRecord(
-      propertyRows
-        .filter((row) => row.domain.values.length > 0)
-        .map((row) => [row.key, literalTypeValues(row.domain)]),
-      (values) => union(values),
-    )};`,
-    '}',
-  ].join('\n');
-  // Manifest rows: every admitted property, plus the refused composite forms.
-  const refusedForms = Object.values(snapshot.properties.descriptors)
-    .filter((row) => row.form === 'rejected-composite')
-    .map((row) => row.key);
-  const composites = typeRecord(
-    Object.values(snapshot.properties.descriptors)
-      .filter((row) => row.composite != null)
-      .map((row) => [row.key, row]),
-    (row) =>
-      compositeType(
-        row.composite,
-        admittedCompositePresets(snapshot.properties, row),
-      ),
-  );
+  const { propertyDomains, refusedForms, composites } = propertyTypes(snapshot);
   const recipeMap = typeRecord(
     recipeIds.map((recipeId, index) => [recipeId, index]),
     (index) => `RecipeRef_${index}`,
@@ -572,6 +584,8 @@ export function designDeclarationCacheKey(snapshot) {
   // declarations preserve vocabulary and manifest order. Keep every input
   // consumed by generateDesignSystemDeclarations in this projection so a
   // remove/restore or reorder cannot reuse text produced for another snapshot.
+  // The session compares the immutable effective table by identity. Both
+  // property projections depend solely on that table.
   return JSON.stringify({
     identity,
     capabilities: snapshot.capabilities ?? {},
@@ -581,8 +595,11 @@ export function designDeclarationCacheKey(snapshot) {
       themes: snapshot.registry.themes,
     },
     tooling: {
-      candidateDomains: snapshot.tooling.candidateDomains,
-      manifest: snapshot.tooling.manifest,
+      candidateDomains: {
+        ...snapshot.tooling.candidateDomains,
+        properties: undefined,
+      },
+      manifest: { ...snapshot.tooling.manifest, properties: undefined },
     },
   });
 }

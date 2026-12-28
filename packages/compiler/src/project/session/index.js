@@ -597,6 +597,7 @@ export function createProjectSession(config, isolatedInputs) {
     // edits with it. The next revision then re-derives them from the disk.
     inputsPending: false,
     designDeclarationsKey: null,
+    declarationProperties: null,
     enforcedDeclarationsSource: null,
     semanticsDeclarations: null,
     // AG-01.1 freshness (I9). `designSystem` keeps the last SUCCESSFUL build,
@@ -863,12 +864,14 @@ export function createProjectSession(config, isolatedInputs) {
     let declarationsSource = state.enforcedDeclarationsSource;
     if (
       declarationsSource == null ||
+      state.declarationProperties !== designSystem.snapshot.properties ||
       state.designDeclarationsKey !== declarationsKey
     ) {
       declarationsSource = phase('ds_types_codegen_ms', () =>
         generateEnforcedDeclarations(designSystem.snapshot),
       );
       state.designDeclarationsKey = declarationsKey;
+      state.declarationProperties = designSystem.snapshot.properties;
       state.enforcedDeclarationsSource = declarationsSource;
       bump('generated_types_regenerated');
     } else {

@@ -136,6 +136,61 @@ test.each([0, 1, 3])(
   },
 );
 
+test('property projections survive token edits and follow approval and category changes', async () => {
+  const definition = baseDefinition();
+  definition.propertyDomains = { width: { values: ['100%', 'auto'] } };
+  const session = open(definition);
+  try {
+    const initial = await observe(() => initialize(session));
+    expect(initial.count('composite_manifest_builds')).toBe(36);
+    expect(initial.count('composite_type_builds')).toBe(36);
+    expect(initial.count('property_literal_builds')).toBe(1);
+    let revision = initial.result.revision;
+    const changed = baseDefinition();
+    changed.tokens.spacing.md.value = '18px';
+    const approved = {
+      ...changed,
+      propertyDomains: definition.propertyDomains,
+    };
+    const category = {
+      ...approved,
+      tokens: { ...approved.tokens, sizes: { panel: { value: '13px' } } },
+    };
+    for (const [next, sameTable] of [
+      [approved, true],
+      [category, true],
+      [approved, true],
+      [changed, false],
+      [approved, false],
+    ]) {
+      const base = revision;
+      const measured = await observe(() =>
+        edit(session, base, { definition: next }),
+      );
+      revision = measured.result.revision;
+      if (sameTable) {
+        for (const name of [
+          'property_type_builds',
+          'composite_type_builds',
+          'composite_manifest_builds',
+          'property_literal_builds',
+        ])
+          expect(measured.count(name)).toBe(0);
+      }
+      const fresh = open(next);
+      try {
+        expect(await files(session, measured.result)).toEqual(
+          await files(fresh, await initialize(fresh)),
+        );
+      } finally {
+        await fresh.close();
+      }
+    }
+  } finally {
+    await session.close();
+  }
+});
+
 const matrix = [
   [
     'add empty public metadata',

@@ -36,6 +36,7 @@ import {
   digestOfRows,
   grammarOf,
 } from './descriptors';
+import { count } from '../../observability/metrics';
 import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
 import { unsafeValueClass } from './value-safety';
@@ -800,6 +801,7 @@ export function propertyManifestOf(properties) {
         if (row.domain.tokens.length > 0) entry.tokens = [...row.domain.tokens];
       }
       if (row.composite != null) {
+        count('composite_manifest_builds');
         const { preset, ...shape } = row.composite;
         const names = admittedCompositePresets(properties, row);
         entry.composite =

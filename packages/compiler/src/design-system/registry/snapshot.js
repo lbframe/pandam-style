@@ -273,6 +273,7 @@ export function createCanonicalDesignSystemSnapshot({
     properties,
     manifest.properties,
     propertyDomains,
+    propertyDomains.byProperty,
   ]) {
     if (member != null && Object.isFrozen(member)) frozenMembers.add(member);
   }
