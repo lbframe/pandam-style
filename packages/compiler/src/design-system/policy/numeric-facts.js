@@ -28,7 +28,12 @@
 
 import { tokenize } from '@csstools/css-tokenizer';
 import { descriptorOf } from './descriptors';
-import { componentReason } from './literals';
+import { numericConstraint } from './grammar';
+import {
+  checkNumericLiteral,
+  componentReason,
+  isCanonicalSpelling,
+} from './literals';
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
 import { scalarShapeFacts, isSingleColor } from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
@@ -378,6 +383,44 @@ export function tokenValueRefusal(registry, property, tokenId) {
   const verdict = checkFacts(scalar, entries);
   byScalar.set(scalar, verdict);
   return verdict;
+}
+
+// CE-04.2: the sizes of a grid track, a length or percentage and a flex factor.
+const TRACK_SIZES = ['<length-percentage [0,\u221E]>', '<flex [0,\u221E]>'].map(
+  numericConstraint,
+);
+
+/**
+ * One size of a grid resource (CE-04.2): `{ type, text }` for a literal,
+ * `{ type, tokenId }` for a token that is one length or percentage in the base
+ * and in every theme, or `{ reason }`. `type` is 'fixed' or 'flex'. The
+ * resource graph has already resolved the token and checked its visibility.
+ */
+export function trackSize(registry, value, tokenId) {
+  if (tokenId != null) {
+    const { category } = registry.tokens[tokenId];
+    if (category !== 'sizes' && category !== 'spacing') {
+      return { reason: 'size-token-required' };
+    }
+    // The scalar of a padding: one nonnegative length or percentage, and no
+    // keyword. It is the catalog's, whatever the project approves for padding.
+    return tokenValueRefusal(registry, 'paddingTop', tokenId) == null
+      ? { type: 'fixed', tokenId }
+      : { reason: 'track-size' };
+  }
+  const size = checkNumericLiteral(TRACK_SIZES, value);
+  if (size?.ok !== true) {
+    return {
+      reason:
+        size?.reason ??
+        (typeof value === 'object' ? 'track-form' : 'track-size'),
+    };
+  }
+  if (!isCanonicalSpelling(value, size.canonical)) {
+    return { reason: 'non-canonical' };
+  }
+  const text = String(size.canonical);
+  return { type: text.endsWith('fr') ? 'flex' : 'fixed', text };
 }
 
 // properties table -> category -> the token's use contexts: one property per

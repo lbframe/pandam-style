@@ -32,6 +32,7 @@ import {
   isResourceReference,
   lowerResourceLayers,
   resourceFieldsOf,
+  resourceKinds,
   structuredResourceProperty,
   tupleComponentIndex,
 } from '../../design-system/policy/composite-forms';
@@ -59,6 +60,7 @@ import {
   resourceColorIsValid,
   scalarOf,
   tokenValueRefusal,
+  trackSize,
 } from '../../design-system/policy/numeric-facts';
 import {
   conditionKey,
@@ -520,7 +522,7 @@ function resourceUse(input, value, property, child) {
   return node;
 }
 
-function checkStructuredLayers(input, kind) {
+function checkStructuredResource(input, kind) {
   const { property, value, locate, source, diagnose, diagnostics } = input;
   const start = diagnostics.length;
   const refuse = (path, reason) => {
@@ -538,6 +540,25 @@ function checkStructuredLayers(input, kind) {
       ),
     );
   };
+  const { lower } = resourceKinds[kind];
+  if (lower != null) {
+    const text = lower(
+      value,
+      (size, path) => {
+        const { registry, varsByToken, refKind } = input;
+        const { reason, tokenId, text, type } = trackSize(
+          registry,
+          size,
+          tokenPathOf(size, refKind),
+        );
+        if (reason == null) return { text: text ?? varsByToken[tokenId], type };
+        refuse(path, reason);
+        return null;
+      },
+      refuse,
+    );
+    return diagnostics.length === start ? text : null;
+  }
   const result = lowerResourceLayers(
     kind,
     value,
@@ -623,7 +644,7 @@ function checkDeclaration(input) {
       (input.namedResource || registry.resourceGraph.layerKinds.includes(kind))
     ) {
       if (!input.namedResource) input.onResource?.(kind, 'resource-layer');
-      return checkStructuredLayers(input, kind);
+      return checkStructuredResource(input, kind);
     }
   }
   const form = row?.composite;

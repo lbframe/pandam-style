@@ -19,7 +19,9 @@ import {
   effectivePropertiesOf,
   normalizePropertyDomains,
   patternConflicts,
+  unresolvedPlacements,
 } from '../policy/domains';
+import { definedGridLines } from '../policy/grid-domains';
 import { createHash } from 'crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { count } from '../../observability/metrics';
@@ -864,6 +866,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       ]);
     }
   }
+  diagnostics.push(
+    ...unresolvedPlacements(propertyDomains, () =>
+      definedGridLines(Object.values(registry.resourceGraph?.nodes ?? {})),
+    ),
+  );
   // CE-02.2: the numeric facts of token values, derived from the S1 tokens on
   // a token's first use.
   recordNumericFacts(registry, inspect, authorTexts);

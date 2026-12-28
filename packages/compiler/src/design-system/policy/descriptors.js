@@ -71,8 +71,9 @@ import {
   compositeMembers,
 } from './composite-forms';
 import { LAYOUT_ROWS } from './layout-domains';
+import { GRID_ROWS } from './grid-domains';
 
-export const CATALOG_VERSION = 5;
+export const CATALOG_VERSION = 6;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -948,8 +949,9 @@ const ROWS = [
     ),
   ),
 
-  // CE-04.1: opt-in layout rows (policy/layout-domains.js).
-  ...LAYOUT_ROWS.map((entry) => [
+  // CE-04.1 and CE-04.2: opt-in layout rows (policy/layout-domains.js) and
+  // grid rows (policy/grid-domains.js).
+  ...[...LAYOUT_ROWS, ...GRID_ROWS].map((entry) => [
     entry.key,
     entry.grammar,
     entry.family,

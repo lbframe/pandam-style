@@ -40,6 +40,7 @@ import { count } from '../../observability/metrics';
 import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
 import { unsafeValueClass } from './value-safety';
+import { readGridLines, unresolvedGridNames } from './grid-domains';
 import {
   CSS_ZERO,
   checkNumericLiteral,
@@ -324,6 +325,24 @@ function approvableValue(descriptor, value) {
       };
     }
   }
+  // CE-04.2: a grid placement, one line or several.
+  const { lines } = grammarOf(property);
+  if (lines != null) {
+    const { rule, canonical } = readGridLines(value, lines);
+    if (rule != null) {
+      return {
+        rule,
+        message: `${shown} is not a value of ${property}: a line is auto, a nonzero integer, a name, or a span of at least 1.`,
+      };
+    }
+    return canonical === value
+      ? { stored: value }
+      : {
+          rule: 'non-canonical',
+          message: `${shown} is spelled ${JSON.stringify(canonical)}.`,
+          canonical,
+        };
+  }
   const numeric = checkNumericLiteral(standard.numeric, value);
   if (numeric != null) {
     if (numeric.ok) {
@@ -593,6 +612,35 @@ export function normalizePropertyDomains(input, tokens = {}) {
     if (ok) out[property] = normalized;
   }
   return { propertyDomains: deepFreeze(out), diagnostics };
+}
+
+/**
+ * CE-04.2: the approved grid placements that name an area or a line no resource
+ * of the definition defines. `definedLines` is called only when one has a name.
+ */
+export function unresolvedPlacements(propertyDomains, definedLines) {
+  const diagnostics = [];
+  let defined = null;
+  for (const [property, { values = [] }] of Object.entries(propertyDomains)) {
+    if (grammarOf(property).lines == null) continue;
+    for (const value of values) {
+      // A CSS-wide keyword is no name.
+      if (typeof value !== 'string' || CSS_WIDE_KEYWORDS.includes(value)) {
+        continue;
+      }
+      defined ??= definedLines();
+      for (const name of unresolvedGridNames(property, value, defined)) {
+        diagnostics.push(
+          domainError(
+            'unresolved-name',
+            `propertyDomains.${property} approves ${JSON.stringify(value)}, but no areas or tracks resource defines ${JSON.stringify(name)}.`,
+            { property, member: 'values', value, name },
+          ),
+        );
+      }
+    }
+  }
+  return diagnostics;
 }
 
 /**

@@ -14,8 +14,10 @@
  *
  *   keyword  an identifier, such as `auto`
  *   numeric  one of <length> <percentage> <length-percentage> <number>
- *            <integer> <time>, with optional CSS Values 4 range brackets,
- *            such as `<length-percentage [0,∞]>` or `<time [0s,∞]>`
+ *            <integer> <time> <flex>, with optional CSS Values 4 range
+ *            brackets, such as `<length-percentage [0,∞]>` or `<time [0s,∞]>`
+ *   lines    a grid placement (CE-04.2): `<grid-line>`, alone or followed by
+ *            one or three more after `/`
  *   opaque   anything else: juxtaposition, `&&`, `||`, `#`, multipliers,
  *            property references (`<'padding-top'>`), function productions
  *            and other data types
@@ -34,6 +36,14 @@ export const NUMERIC_TYPES = Object.freeze([
   'number',
   'integer',
   'time',
+  'flex',
+]);
+
+// The placement forms and how many lines each takes.
+const GRID_LINES = new Map([
+  ['<grid-line>', 1],
+  ['<grid-line> [ / <grid-line> ]?', 2],
+  ['<grid-line> [ / <grid-line> ]{0,3}', 4],
 ]);
 
 const KEYWORD = /^[A-Za-z][A-Za-z0-9-]*$/;
@@ -100,6 +110,8 @@ function unitsOf(type) {
       return Object.freeze([...unitsOfType('length'), '%']);
     case 'time':
       return unitsOfType('time');
+    case 'flex':
+      return unitsOfType('flex');
     default:
       return Object.freeze([]);
   }
@@ -144,6 +156,7 @@ export function compileGrammar(text) {
   const keywords = [];
   const numeric = [];
   const opaque = [];
+  const lines = GRID_LINES.get(text);
   for (const branch of alternatives(text)) {
     if (branch === '') throw new Error(`empty alternative in: ${text}`);
     if (KEYWORD.test(branch)) {
@@ -158,5 +171,6 @@ export function compileGrammar(text) {
     keywords: Object.freeze(keywords),
     numeric: Object.freeze(numeric),
     opaque: Object.freeze(opaque),
+    ...(lines == null ? {} : { lines }),
   });
 }
