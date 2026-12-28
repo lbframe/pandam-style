@@ -43,11 +43,8 @@ import {
 import { PATTERN_IDS } from '../patterns/compile';
 import { buildSemantics } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
-import {
-  isConditionalInput,
-  isTokenLeaf,
-  referringArms,
-} from '../tokens/conditional';
+import { referringArms } from '../tokens/conditional';
+import { isConditionalInput, isTokenLeaf } from '../tokens/leaf';
 import {
   definitionDiagnostic,
   definitionReferences,

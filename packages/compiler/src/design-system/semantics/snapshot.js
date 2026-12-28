@@ -19,7 +19,7 @@
  */
 
 import { PATTERN_IDS } from '../patterns/compile';
-import { isTokenLeaf } from '../tokens/conditional';
+import { isTokenLeaf } from '../tokens/leaf';
 
 /**
  * Caps. Identifier lengths in addresses belong to CE #134, which is open: the
