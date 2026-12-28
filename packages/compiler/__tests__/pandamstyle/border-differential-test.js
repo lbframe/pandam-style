@@ -9,13 +9,11 @@
  * CE-05.1 (#59): a style that uses none of the new vocabulary has the same
  * classes, rules, priorities, removals, published sheet and `props` results as
  * before, in the three style resolution modes. That holds for the border
- * longhands, colours, radii, part shorthands and the whole `border` record.
- * The axis and side records are left out: CE-05.1 changes their priority on
- * purpose (`border-cascade-test.js`).
+ * longhands, colours, radii, part shorthands and the border records.
  *
- * The digests below were computed by this file on `dd154194`, which it runs on
- * unchanged: it uses nothing that CE-05.1 adds. `:focus-visible` is left out,
- * as CE-07.2 changes its priority on purpose.
+ * The digests below were computed by this file on `main` at 5395aceb, which it
+ * runs on unchanged: it uses nothing that CE-05.1 adds. `:focus-visible` is
+ * left out, as CE-07.2 changes its priority on purpose.
  *
  * `PMS_DIFFERENTIAL_CASES` widens the run; the digests hold for 400 only.
  */
@@ -115,6 +113,15 @@ const COMPOSITES = [
     ],
   ],
   ['backgroundImage', [['$resource', 'fade']]],
+  // The axis and side records, whose order among themselves is the one of #488.
+  ...[
+    'borderBlock',
+    'borderInline',
+    'borderBlockStart',
+    'borderInlineEnd',
+    'borderTop',
+    'borderBottom',
+  ].map((key) => [key, [[{ borderStyle: 'solid', borderColor: d }]]]),
 ];
 const CONDITIONS = [null, null, null, 'list', 'not', 'before', 'grid', 'wide'];
 
@@ -149,7 +156,7 @@ function namespaces(mode) {
 test.each([
   [
     'property-specificity',
-    'fae1e2278645ff35239f8e15533939d93ffbc78b2108efff709b14e6c83a58af',
+    '0c4e35195b016ad026ce99c8b5485df0a16b82a59cb66234f0ccc3050ebe9e3b',
   ],
   [
     'application-order',
@@ -159,7 +166,7 @@ test.each([
     'legacy-expand-shorthands',
     'da30f99227fe9c4badb55815cc0e8c4ba7adec66b8bcbd7c53343641a694f5a7',
   ],
-])('%s output is the one of the base', (styleResolution, expected) => {
+])('%s output is the one of main', (styleResolution, expected) => {
   const result = compiler.compileStyles({
     registry: system.registry,
     varsByToken: system.varsByToken,

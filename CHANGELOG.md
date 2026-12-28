@@ -26,12 +26,10 @@
 - Borders and focus (#59): `propertyDomains` can approve `outlineStyle`,
   `outlineOffset`, `borderCollapse`, `borderSpacing` and the `borderImage`
   longhands, and the `outline` and `borderImage` records exist where their row is
-  approved. No value turns the focus ring off. No default domain changes. One order
-  changes: between border records on one element, an axis such as `borderInline` now
-  wins over `border`, a side record over the shorthands of one part such as
-  `borderColor`, and a physical side over a logical one. Before, the name of the
-  property decided. A style with one border record, or with longhands, renders as
-  before.
+  approved. No value turns the focus ring off. No default domain changes, and
+  no existing order changes. Between two border records that set the same
+  longhand, such as `border` and `borderInline`, `border` still wins (#488): do
+  not combine them on one element.
 - Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
   the grid templates and the automatic tracks, with fixed, flexible and intrinsic
   sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.

@@ -152,7 +152,7 @@ function page() {
   ].join('');
 }
 
-function measure() {
+async function measure() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-focus-'));
   try {
     const file = path.join(directory, 'page.html');
@@ -179,13 +179,19 @@ function measure() {
     }
     return JSON.parse(run.stdout);
   } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
+    // A helper process of the browser can still write in its profile.
+    await fs.promises.rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 20,
+      retryDelay: 100,
+    });
   }
 }
 
 let readings;
-beforeAll(() => {
-  readings = measure();
+beforeAll(async () => {
+  readings = await measure();
   if (process.env.PMS_FOCUS_REPORT) {
     fs.writeFileSync(
       process.env.PMS_FOCUS_REPORT,

@@ -269,9 +269,9 @@ propertyDomains: {
   browser's ring, which forced colours keep when they drop the shadow.
 - A ring for the whole system is a `declarations` resource whose longhands sit
   under a condition that names `:focus-visible`.
-- Between border records, the whole `border` yields to an axis, an axis to the
-  part shorthands such as `borderColor`, those to a side record, and a logical
-  side to a physical one. A longhand wins over all.
+- Do not combine two border records that set the same longhand on one element:
+  their order is not always the one of CSS (`border` wins over `borderInline`).
+  Write one record, and change single values with longhands.
 
 ## Composite declarations
 

@@ -12,15 +12,19 @@
  * left-to-right, right-to-left, `vertical-rl` and `vertical-lr`.
  *
  * The plain CSS and its precedence (`RANK`) are written here, not derived from
- * the compiler. The cases are every ordered pair of border requests that have
- * a defined precedence, then `PMS_BORDER_CASCADE_CASES` seeded groups of up to
- * four requests (200 by default).
+ * the compiler: the priority levels of `main`, and the later request wins
+ * within a level. The cases are:
  *
- * The default mode renders every case as the plain CSS. The two other modes
- * apply requests in order, and their historical expansions leave some logical
- * and physical requests side by side (CE-02.3): `INHERITED` is the number of
- * pair readings that differ there, counted with this file's pairs on
- * `dd154194`, before CE-05.1.
+ * - every ordered pair of border requests, in vocabulary that `main` has. The
+ *   pairs that `main` renders unlike the plain CSS are listed by name in
+ *   `border-cascade-known.v1.json` (issue #488, and CE-02.3 for the two modes
+ *   without records). A new difference fails, and so does a removed one;
+ * - `PMS_BORDER_CASCADE_CASES` seeded groups of up to four requests (200 by
+ *   default), with the rows of CE-05.1. A group holds no two requests of one
+ *   level that set a common longhand, as their order is the one of #488.
+ *
+ * `PMS_UPDATE_BORDER_CASCADE=1` rewrites the list. It was written by this
+ * file on `main` at 5395aceb, where the pair tests run unchanged.
  */
 
 const fs = require('fs');
@@ -46,7 +50,8 @@ const MODES = {
 const open = (value) => ({ value, visibility: 'public' });
 const COLORS = { red: '#ff0000', green: '#00ff00', blue: '#0000ff' };
 const WIDTHS = { thin: '2px', mid: '5px', big: '9px' };
-const definition = {
+// The vocabulary of `main`, for the pairs.
+const existing = {
   systemId: 'ce051-cascade',
   tokens: {
     colors: Object.fromEntries(
@@ -57,12 +62,6 @@ const definition = {
     ),
     radii: { r: open('6px'), s: open('12px') },
     spacing: { gap: open('7px'), in: open('-3px') },
-  },
-  resources: {
-    fade: {
-      kind: 'gradient',
-      value: [{ colors: [token('colors.red'), token('colors.blue')] }],
-    },
   },
   propertyDomains: {
     borderStyle: { values: ['solid', 'dashed', 'none'] },
@@ -81,6 +80,19 @@ const definition = {
         { values: ['solid', 'dashed', 'dotted', 'none'] },
       ]),
     ),
+  },
+};
+
+const definition = {
+  ...existing,
+  resources: {
+    fade: {
+      kind: 'gradient',
+      value: [{ colors: [token('colors.red'), token('colors.blue')] }],
+    },
+  },
+  propertyDomains: {
+    ...existing.propertyDomains,
     outlineStyle: { values: ['solid', 'dashed', 'auto'] },
     outlineOffset: { values: ['2px', '-4px'], tokens: ['spacing'] },
     borderCollapse: { values: ['collapse', 'separate'] },
@@ -105,19 +117,18 @@ const IMAGE = [
   'border-image-repeat',
 ];
 
-// Precedence of the requests, the lowest first. Two requests of one rank that
-// set a common longhand have no defined order, so no case holds both, except
-// the pairs that `PAIRED` names.
+// The priority levels of `main`, the lowest first: 1000, 2000, 3000, the
+// block-side longhands just above, then 4000.
 const RANK = {
   border: 1,
-  axisRecord: 2,
-  part: 3,
-  logicalSideRecord: 4,
-  physicalSideRecord: 5,
-  blockPart: 6,
-  logical: 6,
-  blockSide: 7,
-  physical: 8,
+  axisRecord: 1,
+  part: 2,
+  logicalSideRecord: 2,
+  physicalSideRecord: 2,
+  blockPart: 3,
+  logical: 3,
+  blockSide: 4,
+  physical: 5,
 };
 
 /** One request: the style, the plain declarations, and its precedence. */
@@ -307,30 +318,12 @@ function sets(one, mode) {
     );
 }
 
-// Equal rank, and the second is the narrower one: it wins, in either order.
-const PAIRED = [['borderColor', 'borderInlineColor']];
-
-const INHERITED = {
-  'property-specificity': 0,
-  'application-order': 100,
-  'legacy-expand-shorthands': 388,
-};
-const SIDE_LONGHAND = /^border-(top|right|bottom|left)-(width|style|color)$/;
-// Legacy `borderRadius` expands to logical corners, so an earlier physical
-// corner stays. Outlines, tables and border images are exact in every mode.
-const OTHER_INHERITED = {
-  'property-specificity': [],
-  'application-order': [],
-  'legacy-expand-shorthands': ['border-top-left-radius'],
-};
-
 function hasOrder(list) {
   return list.every((a, i) =>
     list.slice(i + 1).every(
       (b) =>
         a.key === b.key ||
         a.rank !== b.rank ||
-        PAIRED.some((pair) => pair.includes(a.key) && pair.includes(b.key)) ||
         Object.keys(MODES).every((mode) => {
           const own = sets(a, mode);
           return !sets(b, mode).some((name) => own.includes(name));
@@ -348,14 +341,13 @@ function plainCss(list, selector, styleResolution) {
       .join(';')}}`;
   }
   const last = new Map();
-  for (const one of list) last.set(one.key, one);
+  for (const one of list) {
+    last.delete(one.key);
+    last.set(one.key, one);
+  }
+  // The sort is stable: within a level the later request wins.
   return [...last.values()]
-    .sort(
-      (a, b) =>
-        a.rank - b.rank ||
-        (PAIRED.some(([, narrow]) => narrow === a.key) ? 1 : 0) -
-          (PAIRED.some(([, narrow]) => narrow === b.key) ? 1 : 0),
-    )
+    .sort((a, b) => a.rank - b.rank)
     .map(
       (one) =>
         `${selector}{${one.declarations.map((d) => d.join(':')).join(';')}}`,
@@ -363,29 +355,38 @@ function plainCss(list, selector, styleResolution) {
     .join('');
 }
 
-function cases(mode) {
+// What names a request in the list: its key, and for the two forms of one key
+// what sets them apart.
+const label = (one) =>
+  one.key === 'border' && one.style.border[0].borderColor == null
+    ? 'border(style)'
+    : one.key;
+
+function pairs(mode) {
   const borders = requests(mode);
-  const all = [...borders, ...others(mode)];
-  const out = [];
+  const list = [];
   for (const a of borders) {
-    for (const b of borders) {
-      if (a !== b && hasOrder([a, b])) out.push([a, b]);
-    }
+    for (const b of borders) if (a !== b) list.push([a, b]);
   }
-  const pairs = out.length;
+  return { list, all: borders };
+}
+
+function groups(mode) {
+  const all = [...requests(mode), ...others(mode)];
+  const list = [];
   let seed = 0x59;
   const next = (bound) => {
     seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
     return (seed >>> 8) % bound;
   };
-  while (out.length < pairs + RANDOM) {
-    const list = Array.from(
+  while (list.length < RANDOM) {
+    const one = Array.from(
       { length: 2 + next(3) },
       () => all[next(all.length)],
     );
-    if (hasOrder(list)) out.push(list);
+    if (hasOrder(one)) list.push(one);
   }
-  return { list: out, pairs, all };
+  return { list, all };
 }
 
 const READ = [
@@ -402,9 +403,8 @@ const READ = [
   'border-spacing',
 ];
 
-function compareInBrowser(styleResolution) {
-  const system = compiler.buildDesignSystem(definition);
-  const { list, pairs, all } = cases(styleResolution);
+async function compareInBrowser(styleResolution, design, { list, all }) {
+  const system = compiler.buildDesignSystem(design);
   // One namespace per request, composed by `props` in the order of the case.
   const result = compiler.compileStyles({
     registry: system.registry,
@@ -467,53 +467,94 @@ function compareInBrowser(styleResolution) {
     }
     const read = JSON.parse(Buffer.from(found[1], 'base64').toString());
     const differences = [];
-    const inPairs = [];
-    const elsewhere = new Set();
     for (const [mode, boxes] of Object.entries(read)) {
       boxes.forEach(([ours, plain], i) => {
         const names = READ.filter((_, n) => ours[n] !== plain[n]);
-        for (const name of names) {
-          if (!SIDE_LONGHAND.test(name)) elsewhere.add(name);
-        }
         if (names.length > 0) {
-          if (i < pairs) inPairs.push(mode);
-          differences.push(
-            `${mode} ${list[i].map((r) => JSON.stringify(r.style)).join(' + ')}: ${names
-              .map(
-                (n) =>
-                  `${n} ${ours[READ.indexOf(n)]} != ${plain[READ.indexOf(n)]}`,
-              )
-              .join(', ')}`,
-          );
+          differences.push({
+            mode,
+            case: list[i].map(label).join(' + '),
+            names,
+          });
         }
       });
     }
-    return {
-      differences,
-      elsewhere: [...elsewhere],
-      inPairs: inPairs.length,
-      pairs,
-      cases: list.length,
-    };
+    return differences;
   } finally {
-    fs.rmSync(directory, { recursive: true, force: true });
+    // A helper process of the browser can still write in its profile.
+    await fs.promises.rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 20,
+      retryDelay: 100,
+    });
   }
 }
 
-test.each([
+const KNOWN = path.join(__dirname, 'border-cascade-known.v1.json');
+const STYLE_RESOLUTIONS = [
   'property-specificity',
   'application-order',
   'legacy-expand-shorthands',
-])(
-  '%s renders borders as the plain CSS does',
-  (styleResolution) => {
-    const { differences, elsewhere, inPairs, pairs, cases } =
-      compareInBrowser(styleResolution);
+];
+
+/** One line a pair: the longhands that differ, in each writing mode. */
+function named(differences) {
+  const lines = new Map();
+  for (const { mode, case: pair, names } of differences) {
+    if (!lines.has(pair)) lines.set(pair, []);
+    lines.get(pair).push(`${mode}: ${names.join(' ')}`);
+  }
+  return [...lines].map(([pair, list]) => `${pair} | ${list.join(' | ')}`);
+}
+
+test.each(STYLE_RESOLUTIONS)(
+  '%s: the pairs that differ from plain CSS are the listed ones',
+  async (styleResolution) => {
+    const set = pairs(styleResolution);
+    const found = named(await compareInBrowser(styleResolution, existing, set));
     process.stdout.write(
-      `border cascade ${styleResolution}: ${cases} cases (${pairs} pairs) x ${Object.keys(MODES).length} writing modes, ${differences.length} differences, ${inPairs} in pairs\n`,
+      `border cascade ${styleResolution}: ${set.list.length} pairs x ${Object.keys(MODES).length} writing modes, ${found.length} pairs differ\n`,
     );
-    expect(elsewhere).toEqual(OTHER_INHERITED[styleResolution]);
-    expect(inPairs).toBe(INHERITED[styleResolution]);
+    const known = fs.existsSync(KNOWN)
+      ? JSON.parse(fs.readFileSync(KNOWN, 'utf8'))
+      : {};
+    if (process.env.PMS_UPDATE_BORDER_CASCADE === '1') {
+      known[styleResolution] = found;
+      fs.writeFileSync(KNOWN, `${JSON.stringify(known, null, 2)}\n`);
+    }
+    expect(found).toEqual(known[styleResolution]);
+  },
+  300000,
+);
+
+// Legacy `borderRadius` expands to logical corners, so an earlier physical
+// corner stays. Outlines, tables and border images are exact in every mode.
+const OTHER_INHERITED = {
+  'property-specificity': [],
+  'application-order': [],
+  'legacy-expand-shorthands': ['border-top-left-radius'],
+};
+const SIDE_LONGHAND = /^border-(top|right|bottom|left)-(width|style|color)$/;
+
+test.each(STYLE_RESOLUTIONS)(
+  '%s: groups with the new rows render as the plain CSS does',
+  async (styleResolution) => {
+    const set = groups(styleResolution);
+    const differences = await compareInBrowser(
+      styleResolution,
+      definition,
+      set,
+    );
+    process.stdout.write(
+      `border cascade ${styleResolution}: ${set.list.length} groups, ${differences.length} differences\n`,
+    );
+    const elsewhere = new Set(
+      differences.flatMap(({ names }) =>
+        names.filter((name) => !SIDE_LONGHAND.test(name)),
+      ),
+    );
+    expect([...elsewhere]).toEqual(OTHER_INHERITED[styleResolution]);
     if (styleResolution === 'property-specificity') {
       expect(differences.slice(0, 12)).toEqual([]);
     }

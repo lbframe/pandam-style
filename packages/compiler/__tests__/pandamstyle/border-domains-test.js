@@ -16,6 +16,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { loadCompiler } = require('./session-helpers');
 
 const compiler = loadCompiler();
@@ -205,6 +206,11 @@ describe('a record offers the fields that the system approves', () => {
   });
 });
 
+const hovered = compiler.buildDesignSystem({
+  ...definition,
+  conditions: { ...definition.conditions, hover: ':hover' },
+});
+
 describe('declarations', () => {
   test.each(
     ROWS.flatMap((property) =>
@@ -323,22 +329,27 @@ describe('declarations', () => {
     },
   );
 
-  test('the order of the border records', () => {
-    const priority = (property) =>
-      rules({
-        [property]: [{ borderStyle: 'solid' }],
-      })[0][0];
+  // Observed on `main` at 5395aceb: no condition, `:hover`, a media query.
+  // A change of one of these changes what an existing style renders (#488).
+  test.each([
+    ['border', 1000, 1130, 1200],
+    ['borderBlock', 1000, 1130, 1200],
+    ['borderInline', 1000, 1130, 1200],
+    ['borderBlockStart', 2000, 2130, 2200],
+    ['borderBlockEnd', 2000, 2130, 2200],
+    ['borderInlineStart', 2000, 2130, 2200],
+    ['borderInlineEnd', 2000, 2130, 2200],
+    ['borderTop', 2000, 2130, 2200],
+    ['borderRight', 2000, 2130, 2200],
+    ['borderBottom', 2000, 2130, 2200],
+    ['borderLeft', 2000, 2130, 2200],
+  ])('the %s record keeps the priority of main', (property, ...expected) => {
+    const record = [{ borderStyle: 'solid' }];
     expect(
-      [
-        'border',
-        'borderBlock',
-        'borderInline',
-        'borderBlockStart',
-        'borderInlineEnd',
-        'borderTop',
-        'borderLeft',
-      ].map(priority),
-    ).toEqual([1000, 1001, 1001, 2001, 2001, 2002, 2002]);
+      [record, { hover: record }, { wide: record }].map(
+        (value) => rules({ [property]: value }, undefined, hovered)[0][0],
+      ),
+    ).toEqual(expected);
   });
 });
 
@@ -526,6 +537,115 @@ describe('border images use the gradient resources of #50', () => {
       compiler.generateDesignSystemDeclarations(unapproved.snapshot),
     ).not.toContain('borderImage');
   });
+});
+
+describe('the generated types take what the compiler takes', () => {
+  // Forms are values for the compiler, and written out for TypeScript.
+  const paths = new Map();
+  const color = (path) => {
+    const value = token(path);
+    paths.set(value, path);
+    return value;
+  };
+  const write = (value) => {
+    if (paths.has(value)) return `token('${paths.get(value)}')`;
+    if (Array.isArray(value)) return `[${value.map(write).join(', ')}]`;
+    if (value == null || typeof value !== 'object') {
+      return JSON.stringify(value);
+    }
+    const members = Object.entries(value).map(
+      ([key, own]) => `${key}: ${write(own)}`,
+    );
+    return `{ ${members.join(', ')} }`;
+  };
+  const layers = [{ colors: [color('colors.c'), color('colors.d')] }];
+  const record = (fields) => ({ borderImage: [fields] });
+  const named = { borderImageSource: ref('fade') };
+  const forms = {
+    accepted: [
+      record(named),
+      record({ ...named, borderImageSlice: 1 }),
+      record({ borderImageSource: 'none' }),
+      { borderImage: { wide: [named] } },
+      named,
+      { borderImageSource: layers },
+    ],
+    refused: [
+      record({ borderImageSource: layers }),
+      record({ borderImageSource: ref('hidden') }),
+      record({ borderImageSource: ref('edge') }),
+      record({ borderImageSource: 'none', borderImageSlice: ref('fade') }),
+      record({ borderImageSlice: 1 }),
+    ],
+  };
+  const design = compiler.buildDesignSystem({
+    ...definition,
+    resources: {
+      ...definition.resources,
+      hidden: { ...definition.resources.fade, visibility: 'private' },
+      edge: { kind: 'border', value: [{ borderStyle: 'solid' }] },
+    },
+  });
+  test('the compiler', () => {
+    for (const style of forms.accepted) {
+      expect(
+        Object.keys(compile({ n: style }, {}, design).injected),
+      ).toHaveLength(1);
+    }
+    for (const style of forms.refused) {
+      expect(() =>
+        refusals(() => compile({ n: style }, {}, design)),
+      ).not.toThrow();
+    }
+  });
+
+  test('the types', () => {
+    const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-border-types-'));
+    try {
+      fs.symlinkSync(
+        path.resolve(__dirname, '../../../../node_modules'),
+        path.join(fixture, 'node_modules'),
+        'dir',
+      );
+      fs.writeFileSync(
+        path.join(fixture, 'design.d.ts'),
+        compiler.generateDesignSystemDeclarations(design.snapshot),
+      );
+      const source = path.join(fixture, 'page.ts');
+      fs.writeFileSync(
+        source,
+        [
+          "import { create, token } from './design';",
+          ...forms.accepted.map((form) => `create({ n: ${write(form)} });`),
+          // Each refused form is one line: an unused directive is an error.
+          ...forms.refused.flatMap((form) => [
+            '// @ts-expect-error the compiler refuses it',
+            `create({ n: ${write(form)} });`,
+          ]),
+        ].join('\n'),
+      );
+      const result = spawnSync(
+        process.execPath,
+        [
+          require.resolve('typescript/bin/tsc'),
+          '--noEmit',
+          '--strict',
+          '--module',
+          'nodenext',
+          '--target',
+          'es2022',
+          source,
+        ],
+        { encoding: 'utf8' },
+      );
+      expect({
+        status: result.status,
+        diagnostics: result.stdout + result.stderr,
+      }).toEqual({ status: 0, diagnostics: '' });
+    } finally {
+      fs.rmSync(fixture, { recursive: true, force: true });
+    }
+  }, 60000);
 });
 
 describe('recipes, slots and themes', () => {
