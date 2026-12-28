@@ -507,10 +507,14 @@ test('recipe diagnostics retain canonical spelling hints and constituent paths',
 
 // Differential fixture from 5ebb390d. Hash the entire output in source order,
 // including null entries, priorities, class paths and both orders of props().
+// The longhands that CE-04.1 (#51) made native in the default mode. The pinned
+// digests of that mode leave them out, so they hold for `main` before and after.
+const BLOCK_ENDS = /^(margin|padding|inset)BlockEnd$/;
+
 test.each([
   [
     'property-specificity',
-    '3da54a52abcbba70b991688e2aa3a92012770b113248c593397d4451552d389e',
+    '0b7bf57d4fb52551ee5a43f304c9d7f226d8076aa7090c87322d64958ac45600',
   ],
   [
     'application-order',
@@ -559,8 +563,11 @@ test.each([
         cases++;
       }
     }
+    const native = styleResolution === 'property-specificity';
     for (const family of families) {
-      const keys = family.split(' ');
+      const keys = family
+        .split(' ')
+        .filter((key) => !(native && BLOCK_ENDS.test(key)));
       const stride = Math.max(1, Math.floor(keys.length / 5));
       keys.forEach((left, i) =>
         keys.forEach((right, j) => {
@@ -574,14 +581,14 @@ test.each([
         compare(['margin', 'marginTop', 'marginBlock']);
       }
     }
-    expect(cases).toBe(1905);
+    expect(cases).toBe(native ? 1942 : 1905);
     expect(digest.digest('hex')).toBe(expected);
   },
 );
 
 // Native output from #154, excluding the three corrected logical starts.
 test.each([
-  [{}, 'e6eef5c71b8338bb94af71dd7ec1bd17d7c8e0da25926c707563c105c5ace687'],
+  [{}, '3ff58f56349cc2a0c5fd09bb163f5a6ebd1e64797981113d8fa2d4c04db9694e'],
   [
     { styleResolution: 'application-order' },
     'a7b7a2773e462a14be233a2c948c2e7e48117edb8dda2a01bcb1e80db019f1d1',
@@ -638,6 +645,7 @@ test.each([
       const row = compiler.descriptorOf(key);
       if (!included.has(row.css) || corrected.has(key) || row.default == null)
         continue;
+      if (options.styleResolution == null && BLOCK_ENDS.test(key)) continue;
       for (const value of [
         ...row.default.values,
         ...row.default.tokens
@@ -656,7 +664,7 @@ test.each([
         output.push([key, compiled.n, injected]);
       }
     }
-    expect(output).toHaveLength(206);
+    expect(output).toHaveLength(options.styleResolution == null ? 203 : 206);
     expect(
       createHash('sha256').update(JSON.stringify(output)).digest('hex'),
     ).toBe(expected);

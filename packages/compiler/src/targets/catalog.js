@@ -28,6 +28,7 @@ import caveatReviews from './catalog/caveats.v1.json';
 import inapplicableReviews from './catalog/inapplicable.v1.json';
 import subfeatureReviews from './catalog/subfeatures.v1.json';
 import { platformExtensions } from '../design-system/policy/descriptors';
+import { LAYOUT_ROWS } from '../design-system/policy/layout-domains';
 import { UNIT_PATHS } from './units';
 
 export const CATALOG_KIND = 'pandamstyle-feature-catalog';
@@ -472,6 +473,15 @@ export function tokenGrammars(varsByToken) {
   return grammars;
 }
 
+// A keyword of a `place-*` shorthand is a keyword of its first longhand,
+// `align-*`, where BCD records keyword support (CE-04.1).
+const KEYWORD_LONGHANDS = new Map(
+  LAYOUT_ROWS.filter((row) => row.longhands != null).map((row) => [
+    row.key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
+    row.longhands[0],
+  ]),
+);
+
 function keywordFeature(property, keyword, fn = null, grammar = null) {
   if (property.startsWith('@')) return null;
   const owner = propertyFeature(property);
@@ -493,6 +503,14 @@ function keywordFeature(property, keyword, fn = null, grammar = null) {
   if (named != null) {
     return record(`value:${property}/${keyword}`, 'value', owner.feature, [
       bcd(named.path, named.match),
+    ]);
+  }
+  const longhand = KEYWORD_LONGHANDS.get(property);
+  const inherited =
+    longhand == null ? null : childPath(`css.properties.${longhand}`, keyword);
+  if (inherited != null) {
+    return record(`value:${property}/${keyword}`, 'value', owner.feature, [
+      bcd(inherited),
     ]);
   }
   if (prefixOf(keyword) != null) {
