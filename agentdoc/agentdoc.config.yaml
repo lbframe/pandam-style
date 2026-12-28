@@ -106,7 +106,7 @@ reviewedOverrides:
     subject: component:pandamstyle/compiler
     key: requirement.reference-property-domains
     value: implemented
-    reason: "Outline, table-border and border-image rows are opt-in, and a record offers the fields whose rows are approved. No outline value turns the focus ring off. The cascade and focus suites compare border order and painted focus with plain CSS in Chromium."
+    reason: "Outline, table-border and border-image rows are opt-in, and a record offers the fields whose rows are approved. No outline value turns the focus ring off. The cascade and focus suites compare border order and painted focus with plain CSS in Chromium. Interaction and form-control rows are opt-in, except that userSelect and pointerEvents default to none, and WebkitAppRegion builds only when every declared target is the Electron profile. The interaction suite acts on real controls and compares them with plain CSS."
     reviewWhen: "When any pinned implementation or cited normative section changes."
     evidence:
       - path: packages/compiler/src/design-system/policy/domains.js
@@ -121,6 +121,12 @@ reviewedOverrides:
         sha256: 999e369ce03cfee88b28b22cdaf8158f8e5b24052ab192c6cb3b1e2440b40bef
       - path: packages/compiler/src/engine/ordering/property-priorities.js
         sha256: 46a0f80210c01a5493acb020487282ec49cddd02019941dc06a7669e805be81e
+      - path: packages/compiler/src/design-system/policy/interaction-domains.js
+        sha256: 2391e126483239fd0b012a3b3bfee193988ecccdc8e62211a7fa7cb87eb622a0
+      - path: packages/compiler/__tests__/pandamstyle/interaction-domains-test.js
+        sha256: cf461e04228ae22dfb32913b449962e2822eb18b52c1e4c4a84c4a8163dc7b23
+      - path: packages/compiler/__tests__/pandamstyle/interaction-controls-test.js
+        sha256: f1b7521761b3482f00e24fc9d69e8861dbdcfa3e99f8e1183cbdcee432b1143b
   - fact: requirement-satisfaction
     subject: component:pandamstyle/compiler
     key: requirement.reference-composite-declarations
