@@ -11,7 +11,12 @@ import type { EngineOptions, RawStyles, TStyleValue } from '../../types';
 
 import flatMapExpandedShorthands from './index';
 import { CompositeValue } from './CompositeValue';
-import { coveredShorthandsOf } from '../../../design-system/policy/descriptors';
+import {
+  applicationSlotsOf,
+  coveredShorthandsOf,
+  descriptorOf,
+  overlappingApplicationKeys,
+} from '../../../design-system/policy/descriptors';
 import { lastMediaQueryWinsTransform } from '../../ordering/media-query/media-query-transform';
 import * as messages from '../messages';
 
@@ -44,12 +49,41 @@ export function _flattenRawStyleObject(
   options: EngineOptions,
 ): Array<$ReadOnly<[string, AnyPreRule]>> {
   const flattened: Array<$ReadOnly<[string, AnyPreRule]>> = [];
+  const sourceOrder: Map<string, number> =
+    options.styleResolution === 'application-order' ||
+    options.styleResolution === 'legacy-expand-shorthands'
+      ? overlappingApplicationKeys(
+          Object.keys(style).filter(
+            (key) =>
+              style[key] instanceof CompositeValue ||
+              typeof style[key] === 'number' ||
+              typeof style[key] === 'string',
+          ),
+        )
+      : new Map();
   for (const _key in style) {
     const value = style[_key];
     const key: string = _key.match(/var\(--[a-z0-9]+\)/)
       ? _key.slice(4, -1)
       : _key;
 
+    const order = sourceOrder.get(key);
+    if (
+      order != null &&
+      (value instanceof CompositeValue ||
+        typeof value === 'string' ||
+        typeof value === 'number')
+    ) {
+      const declaration =
+        value instanceof CompositeValue
+          ? value
+          : new CompositeValue([[key, value]]);
+      flattened.push([
+        key,
+        new PreRule(key, declaration, [...keyPath, key], order),
+      ]);
+      continue;
+    }
     if (value instanceof CompositeValue) {
       flattened.push([key, new PreRule(key, value, [...keyPath, key])]);
       if (options.styleResolution === 'application-order') {
@@ -58,6 +92,13 @@ export function _flattenRawStyleObject(
         }
         for (const shorthand of coveredShorthandsOf(key)) {
           flattened.push([shorthand, new NullPreRule()]);
+        }
+        for (const slot of applicationSlotsOf(key)) {
+          flattened.push([slot, new NullPreRule()]);
+        }
+      } else if (options.styleResolution === 'legacy-expand-shorthands') {
+        for (const [slot] of flatMapExpandedShorthands([key, null], options)) {
+          if (slot !== key) flattened.push([slot, new NullPreRule()]);
         }
       }
       continue;
@@ -71,6 +112,13 @@ export function _flattenRawStyleObject(
     ) {
       const pairs: $ReadOnlyArray<[string, TStyleValue]> =
         flatMapExpandedShorthands([key, value], options);
+      if (
+        options.styleResolution === 'legacy-expand-shorthands' &&
+        descriptorOf(key)?.composite != null &&
+        !pairs.some(([slot]) => slot === key)
+      ) {
+        flattened.push([key, new NullPreRule()]);
+      }
       for (const [property, value] of pairs) {
         if (value === null) {
           flattened.push([property, new NullPreRule()]);

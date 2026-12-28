@@ -308,7 +308,7 @@ export function designSystemTargetSources(injected, varsByToken = null) {
   const grammars = tokenGrammars(varsByToken);
   const sources = [];
   for (const key of Object.keys(injected)) {
-    const { ltr, rtl } = injected[key];
+    const { ltr, rtl, generatedResets } = injected[key];
     const owner = {
       role: 'design-system',
       file: null,
@@ -316,8 +316,10 @@ export function designSystemTargetSources(injected, varsByToken = null) {
       column: null,
       label: 'design-system',
     };
-    if (typeof ltr === 'string') sources.push({ owner, css: ltr, grammars });
-    if (typeof rtl === 'string') sources.push({ owner, css: rtl, grammars });
+    if (typeof ltr === 'string')
+      sources.push({ owner, css: ltr, grammars, generatedResets });
+    if (typeof rtl === 'string')
+      sources.push({ owner, css: rtl, grammars, generatedResets });
   }
   return sources;
 }

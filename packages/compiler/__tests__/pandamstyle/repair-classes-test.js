@@ -197,8 +197,26 @@ const forms = {
   ],
   'value-computed': [box("['display']: 'flx'"), PLACEHOLDER],
   'value-that-is-a-call': [box("display: t('spacing.md')"), PLACEHOLDER],
-  // The range of the property holds no list to choose from.
-  'value-of-a-range': [box('flexGrow: -4'), PLACEHOLDER],
+  // Finite numeric domains offer exact-span edits using admitted values.
+  'value-of-finite-opacity': [
+    box('opacity: 0.33'),
+    'declaration-value',
+    '0.33',
+    '0',
+  ],
+  'value-of-finite-flex': [box('flex: 13'), 'declaration-value', '13', '0'],
+  'value-of-finite-flex-grow': [
+    box('flexGrow: -4'),
+    'declaration-value',
+    '-4',
+    '0',
+  ],
+  'value-of-finite-flex-shrink': [
+    box('flexShrink: 1.5'),
+    'declaration-value',
+    '1.5',
+    '0',
+  ],
   'pattern-value': [
     `${header}export const s = patterns.grid({ columns: 99 });\n`,
     'pattern-argument',
