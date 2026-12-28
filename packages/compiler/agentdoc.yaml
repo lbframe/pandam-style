@@ -447,7 +447,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 5eb729748cc57999a7dca1cceb056f793db05aa2c2071cf2ece213ec0ff24236
+        sha256: 0e40160da231a55eca2b0bb056909129cb3a2e28815a30b69943e22230b1c120
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
