@@ -525,6 +525,12 @@ export function generateEnforcedDeclarations(snapshot) {
   );
 
   const patternsTypes = patternTypeLines(snapshot);
+  // CE-07.2: markers are declared only for a system that lists some.
+  const markers = snapshot.vocabulary.markers;
+  const manifestMarkersField =
+    markers === undefined
+      ? ''
+      : `\n  markers: readonly [${markers.map(literal).join(', ')}];`;
   const manifestPatternsField = capabilities.patterns
     ? `\n  patterns: ${manifestPatternsType(snapshot)};`
     : '';
@@ -548,7 +554,7 @@ export function generateEnforcedDeclarations(snapshot) {
   tokens: { readonly [P in PublicTokenPath]: Readonly<{ readonly category: TokenCategoryForPath<P> }> };
   semanticTokens: ${manifestSemanticTokenType(snapshot)};
   tokenCategories: readonly [${categories.map(literal).join(', ')}];
-  conditions: ${manifestConditionsType(snapshot)};
+  conditions: ${manifestConditionsType(snapshot)};${manifestMarkersField}
   themes: readonly [${snapshot.tooling.manifest.themes.map(literal).join(', ')}];
   themeDetails: ${themeDetailsType(snapshot, false)};
   ${manifestPatternsField.trimStart()}
@@ -603,7 +609,7 @@ export function generateEnforcedDeclarations(snapshot) {
     'type CategoryTokenReference<Category extends string> = Category extends PublicTokenCategory ? CoreTokenRef<Category, TokenPathByCategory<Category>> : never;',
     "type ScalarValue<Property extends string> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never);",
     'type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never);',
-    "export type PmsConditionTree = Readonly<{ kind: 'all'; children: readonly Readonly<{ kind: 'selector' | 'media' | 'supports' | 'container'; css: string }>[] }>;",
+    `export type PmsConditionTree = Readonly<{ kind: 'all'; children: readonly Readonly<{ kind: 'selector' | 'media' | 'supports' | 'container'; css: string${markers === undefined ? '' : '; marker?: string'} }>[] }>;`,
     "type ConditionKey = PmsConditionName | 'base' | 'default';",
     'type ConditionBlock = `_${PmsConditionName}`;',
     'type PmsConditionMap<Value> = Readonly<{ [Key in ConditionKey]?: Value | PmsConditionMap<Value> }>;',
@@ -620,6 +626,12 @@ export function generateEnforcedDeclarations(snapshot) {
     'export declare const props: (...inputs: readonly PmsCompositionInput[]) => Readonly<{ className: string }> | Readonly<Record<string, never>>;',
     `export declare const recipes: ${recipeMap};`,
     `export declare const themes: ${themeMap};`,
+    markers === undefined
+      ? ''
+      : `export declare const markers: ${typeRecord(
+          markers.map((name) => [name, name]),
+          () => 'StyleRef',
+        )};`,
     ...patternsTypes,
     `export declare const manifest: ${manifestLiteral};`,
     `export declare const __pandamstyle: ${identityLiteral};`,

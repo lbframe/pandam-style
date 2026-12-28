@@ -6,6 +6,7 @@
  */
 
 import { inspectAuthorText } from './value-safety';
+import { MARKER_RELATIONS, markerSelector } from './markers';
 import { MAX_CONDITIONS, selectorProduct } from './condition-names';
 import { unitsOfType } from '../../targets/units';
 
@@ -45,7 +46,7 @@ const DIMENSIONS =
 const LENGTH_UNITS = new Set(unitsOfType('length'));
 const NUMBER = /^\+?(\d+(?:\.\d+)?|\.\d+)([a-z]+)?$/;
 const ATTRIBUTE =
-  /^((?:--|-?[a-z_])[\w-]*)(?:\s*(?:[~|^$*]?=)\s*(?:"[^"]*"|'[^']*'|(?:--|-?[a-z_])[\w-]*)(?:\s+[is])?)?$/i;
+  /^((?:--|-?[a-z_])[\w-]*)(?:\s*(?:[~|^$*]?=)\s*(?:"[^"]*"|'[^']*'|(?:--|-?[a-z_])[\w-]*)(?:\s+i)?)?$/i;
 const NAME = /^-?[a-z_][\w-]*/i;
 
 const TRIVIA = new Set(['whitespace-token', 'EOF-token']);
@@ -96,12 +97,16 @@ function compact(nodes) {
   return nodes.filter(({ type }) => !TRIVIA.has(type));
 }
 
-function functionalPseudo(node, element, depth) {
+function functionalPseudo(node, element, depth, inHas) {
   const name = node.text.slice(0, -1).toLowerCase();
   const arg = textOf(node.items).trim();
   if (element) return false;
-  if (['has', 'is', 'not', 'where'].includes(name))
-    return selectorList(node.items, true, depth + 1);
+  if (['has', 'is', 'not', 'where'].includes(name)) {
+    const has = name === 'has';
+    // `:has()` does not nest, and only its arguments start with a combinator.
+    if (has && inHas) return false;
+    return selectorList(node.items, true, depth + 1, has, has || inHas);
+  }
   if (name === 'dir') return /^(ltr|rtl)$/i.test(arg);
   if (name === 'lang')
     return splitList(node.items).every((item) =>
@@ -119,11 +124,31 @@ function functionalPseudo(node, element, depth) {
         ),
         true,
         depth + 1,
+        false,
+        inHas,
       ))
   );
 }
 
-function selectorList(nodes, relative = false, depth = 1) {
+const isCombinator = (text) => /^[>~+]$/.test(text);
+
+// A type selector or `*` opens its compound.
+function opensCompound(arm, node) {
+  const before = arm[arm.indexOf(node) - 1];
+  return (
+    before == null ||
+    before.type === 'whitespace-token' ||
+    isCombinator(before.text)
+  );
+}
+
+function selectorList(
+  nodes,
+  relative = false,
+  depth = 1,
+  leading = false,
+  inHas = false,
+) {
   const arms = splitList(nodes);
   if (
     depth > MAX_CONDITIONS ||
@@ -162,14 +187,16 @@ function selectorList(nodes, relative = false, depth = 1) {
           continue;
         if (
           term?.type === 'function-token' &&
-          functionalPseudo(term, element, depth)
+          functionalPseudo(term, element, depth, inHas)
         )
           continue;
         return false;
       }
+      if (relative && type === 'hash-token') continue;
       if (
         relative &&
-        (type === 'ident-token' || type === 'hash-token' || text === '*')
+        (type === 'ident-token' || text === '*') &&
+        opensCompound(arm, terms[index])
       )
         continue;
       if (
@@ -182,9 +209,10 @@ function selectorList(nodes, relative = false, depth = 1) {
       }
       if (
         relative &&
-        /^[>~+]$/.test(text) &&
+        isCombinator(text) &&
+        (leading || index > 0) &&
         index < terms.length - 1 &&
-        !/^[>~+]$/.test(terms[index + 1].text)
+        !isCombinator(terms[index + 1].text)
       )
         continue;
       return false;
@@ -283,7 +311,9 @@ function queryArm(nodes, kind, depth) {
       if (!featureAtom(test, kind) && !queryArm(node.items, kind, depth + 1))
         return false;
     } else if (kind === 'supports' && name === 'selector(') {
-      if (!selectorList(node.items, true)) return false;
+      // `selector()` takes one complex selector; a list never matches.
+      if (splitList(node.items).length > 1 || !selectorList(node.items, true))
+        return false;
     } else if (kind === 'container' && name === 'style(') {
       if (!/^--[\w-]+(?:\s*:\s*[^:]+)?$/.test(test)) return false;
     } else if (kind === 'container' && name === 'scroll-state(') {
@@ -340,6 +370,68 @@ export function parseCondition(text, inspect = null) {
     }
   }
   return { atom: { kind, css } };
+}
+
+// The question a relationship asks of its marker: one compound of states,
+// with no class, id, type, combinator, list, pseudo-element or `:has()`.
+function stateCompound(nodes, depth = 1) {
+  if (depth > MAX_CONDITIONS || nodes.length === 0) return false;
+  for (let index = 0; index < nodes.length; index += 1) {
+    const { type, items } = nodes[index];
+    if (type === '[-token' && ATTRIBUTE.test(textOf(items).trim())) continue;
+    if (type !== 'colon-token') return false;
+    const term = nodes[++index];
+    if (term?.type === 'ident-token' && PSEUDOS.has(term.text.toLowerCase()))
+      continue;
+    if (term?.type !== 'function-token') return false;
+    const name = term.text.slice(0, -1).toLowerCase();
+    if (['is', 'not', 'where'].includes(name)) {
+      if (
+        !splitList(term.items).every((arm) =>
+          stateCompound(trimmed(arm), depth + 1),
+        )
+      )
+        return false;
+    } else if (
+      name === 'has' ||
+      /\sof\s/i.test(textOf(term.items)) ||
+      !functionalPseudo(term, false, depth, false)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function trimmed(nodes) {
+  const solid = compact(nodes);
+  return nodes.slice(
+    nodes.indexOf(solid[0]),
+    nodes.lastIndexOf(solid.at(-1)) + 1,
+  );
+}
+
+/**
+ * The leaf of `{ marker, relation, selector }`: an ordinary selector leaf that
+ * also names its marker, so a reader of the vocabulary knows what to apply.
+ */
+export function parseRelation(
+  { systemId, marker, relation, selector },
+  inspect,
+) {
+  if (!Object.hasOwn(MARKER_RELATIONS, relation)) return fail('relation');
+  if (
+    typeof selector !== 'string' ||
+    selector.trim() === '' ||
+    selector.length > 1024
+  )
+    return fail('shape');
+  const { tokens, unsafe } = inspect(selector, 'condition');
+  if (unsafe != null) return { unsafe };
+  const nodes = trimmed(groups(tokens));
+  if (!stateCompound(nodes)) return fail('selector');
+  const css = markerSelector(systemId, marker, relation, textOf(nodes));
+  return { atom: { kind: 'selector', css, marker } };
 }
 
 // Cosmetic punctuation spacing is removed outside of quoted attribute values.

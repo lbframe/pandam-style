@@ -226,7 +226,12 @@ export function protocolDiagnostic(diagnostic, revision, options = {}) {
     } else if (diagnostic?.code === 'PMS_UNKNOWN_CONDITION') {
       const domain =
         options.repairDomain({
-          kind: context.themeName == null ? 'condition' : 'theme',
+          kind:
+            context.markerName != null
+              ? 'marker'
+              : context.themeName == null
+                ? 'condition'
+                : 'theme',
         }) ?? [];
       expected.domain = domain;
       if (context.admitted != null) context.admitted = domain;

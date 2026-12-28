@@ -11,6 +11,7 @@ import { traverseFast } from '@babel/types';
 const COMPILER_PACKAGE = '@pandamstyle/compiler';
 const definitionFields = new Set([
   'conditions',
+  'markers',
   'patterns',
   'propertyDomains',
   'recipes',

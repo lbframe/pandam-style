@@ -15,7 +15,8 @@
  * combinations of values that `main` admits, by default or approved, with the
  * text and box properties that the new bundles declare (`display`, `overflow`,
  * `whiteSpace`) among them, under a selector list, `:not()`, `@supports`,
- * `@media` and a pseudo-element.
+ * `@media` and a pseudo-element. `:focus-visible` is left out: CE-07.2 changes
+ * its priority on purpose.
  *
  * `PMS_DIFFERENTIAL_CASES` widens the run; the digests hold for 400 only.
  */
@@ -41,7 +42,7 @@ const definition = {
     fontFamilies: { m: open('monospace') },
   },
   conditions: {
-    list: ':hover, :focus-visible',
+    list: ':hover, :active',
     not: ':not(:disabled)',
     before: '::before',
     grid: '@supports (display: grid)',
@@ -128,15 +129,15 @@ function namespaces(mode) {
 test.each([
   [
     'property-specificity',
-    '2b049e994762dd62c28e67a80a6b44def83844a217b4beab8ea50a6f350baf8d',
+    'cc06676d7e90dc817853658188b7f72ebe7d9911e3bd8b7e5f012713c59208df',
   ],
   [
     'application-order',
-    'ea07c0f2f193ffb4d31e782a0b81ceaa486234750d3351f86992af657a694261',
+    '08164bac69432c9f50e897cbd2b70ca1f46388bfaf0081c6fd50287d374fb654',
   ],
   [
     'legacy-expand-shorthands',
-    '0212799be136c8977187300132767beff8ce3bfa2c3dcce0e8aa5fe72b1d46eb',
+    'f5f9728a673bb607967827214de282656e16e60524aaebc063fca4368dcda203',
   ],
 ])('%s output is the one of main', (styleResolution, expected) => {
   const result = compiler.compileStyles({

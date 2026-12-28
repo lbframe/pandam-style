@@ -246,6 +246,14 @@ const PAGES = {
     fixes: ['unknown not-applicable unknown'],
     next: ['discover'],
   },
+  'PMS_UNKNOWN_CONDITION/registry.markers': {
+    source: `${HEADER}import { markers } from '../generated/design.pandamstyle';\nexport const m = markers.absent;`,
+    accepted: `${HEADER}import { markers } from '../generated/design.pandamstyle';\nexport const m = markers.card;`,
+    cause: 'unknown',
+    reason: 'site-admissibility-unproven',
+    fixes: ['unknown not-applicable unknown'],
+    next: ['discover'],
+  },
   'PMS_UNSUPPORTED_FEATURE/registry.recipes': {
     source: `${HEADER}export const r = recipes.absent();`,
     accepted: `${HEADER}export const r = recipes.button();`,
@@ -481,6 +489,7 @@ function openPage() {
   const base = openProject('valid');
   return openAgentProject('valid', {
     definition: definitionWith(base, (definition) => {
+      definition.markers = ['card'];
       definition.recipes.card = {
         slots: ['root', 'label'],
         base: { root: { display: 'flex' } },
