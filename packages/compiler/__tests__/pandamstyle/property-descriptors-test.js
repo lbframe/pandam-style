@@ -56,6 +56,29 @@ const properties = compiler.effectivePropertiesOf(null);
 const rows = Object.values(properties.descriptors);
 const rowOf = (key) => compiler.propertyRow(properties, key);
 
+test('catalog and effective digests cover the canonical loaded rows', () => {
+  function canonical(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (value == null || typeof value !== 'object')
+      return JSON.stringify(value);
+    return (
+      '{' +
+      Object.keys(value)
+        .sort()
+        .map((key) => JSON.stringify(key) + ':' + canonical(value[key]))
+        .join(',') +
+      '}'
+    );
+  }
+  const digest = (data) =>
+    'sha256:' +
+    crypto.createHash('sha256').update(canonical(data)).digest('hex');
+  expect(properties.digest).toBe(digest(rows));
+  expect(properties.catalogDigest).toBe(
+    digest(rows.map((row) => compiler.descriptorOf(row.key))),
+  );
+});
+
 // ---------------------------------------------------------------------------
 // The pinned Alpha 1 policy, loaded from exactly the bytes CE-00.2 calibrated
 // (tools/coverage/classify.mjs pins its SHA-256).

@@ -9,14 +9,18 @@ import { unitsOfType } from '../../targets/units';
 import { numericConstraint } from './grammar';
 import { componentReason, MAGNITUDE } from './literals';
 
-const NUMBER = [numericConstraint('<number>')];
-const LENGTH = [numericConstraint('<length [0,\u221E]>')];
-const LENGTH_PERCENTAGE = [numericConstraint('<length-percentage>')];
-const ALPHA = [
-  numericConstraint('<number [0,1]>'),
-  numericConstraint('<percentage [0,100]>'),
-];
-const ANGLES = unitsOfType('angle');
+let number;
+let lengthPercentage;
+let transforms;
+let filters;
+function numbers() {
+  number ??= [numericConstraint('<number>')];
+  return number;
+}
+function lengths() {
+  lengthPercentage ??= [numericConstraint('<length-percentage>')];
+  return lengthPercentage;
+}
 
 // Reuse the S1 tokens. Spaces around binary plus/minus are significant to
 // CSS math even after the insignificant whitespace tokens are removed.
@@ -49,7 +53,7 @@ function ratioReason(tokens) {
   for (const token of tokens.length === 1 ? [first] : [first, second]) {
     const value = reading(token);
     if (value == null) return 'grammar';
-    const cause = componentReason(NUMBER, value);
+    const cause = componentReason(numbers(), value);
     if (cause != null) return cause;
     if (value.value <= 0) return 'out-of-bounds';
   }
@@ -57,22 +61,39 @@ function ratioReason(tokens) {
 }
 
 const angleReason = (value) =>
-  ANGLES.includes(value.unit) || (value.unit == null && value.value === 0)
-    ? componentReason(NUMBER, { value: value.value, unit: null })
+  unitsOfType('angle').includes(value.unit) ||
+  (value.unit == null && value.value === 0)
+    ? componentReason(numbers(), { value: value.value, unit: null })
     : 'unit-not-applicable';
 
 const numeric = (constraint) => (value) => componentReason(constraint, value);
-const transforms = new Map([
-  ['translate', [1, 2, numeric(LENGTH_PERCENTAGE)]],
-  ['translatex', [1, 1, numeric(LENGTH_PERCENTAGE)]],
-  ['translatey', [1, 1, numeric(LENGTH_PERCENTAGE)]],
-  ['scale', [1, 2, numeric(NUMBER)]],
-  ['rotate', [1, 1, angleReason]],
-]);
-const filters = new Map([
-  ['blur', [1, 1, numeric(LENGTH)]],
-  ['grayscale', [1, 1, numeric(ALPHA)]],
-]);
+function functionGrammar(category) {
+  if (category === 'filters') {
+    filters ??= new Map([
+      ['blur', [1, 1, numeric([numericConstraint('<length [0,\u221E]>')])]],
+      [
+        'grayscale',
+        [
+          1,
+          1,
+          numeric([
+            numericConstraint('<number [0,1]>'),
+            numericConstraint('<percentage [0,100]>'),
+          ]),
+        ],
+      ],
+    ]);
+    return filters;
+  }
+  transforms ??= new Map([
+    ['translate', [1, 2, numeric(lengths())]],
+    ['translatex', [1, 1, numeric(lengths())]],
+    ['translatey', [1, 1, numeric(lengths())]],
+    ['scale', [1, 2, numeric(numbers())]],
+    ['rotate', [1, 1, angleReason]],
+  ]);
+  return transforms;
+}
 
 function functionListReason(tokens, functions) {
   if (
@@ -186,7 +207,7 @@ function sizeExpressionReason(tokens) {
     let left;
     if (value != null) {
       const cause = componentReason(
-        value.unit == null ? NUMBER : LENGTH_PERCENTAGE,
+        value.unit == null ? numbers() : lengths(),
         value,
       );
       if (cause != null) throw new MathRefusal(cause);
@@ -255,10 +276,7 @@ export function scalarShapeFacts(category, tokens, numericFacts) {
   if (category === 'transforms' || category === 'filters') {
     return {
       shape: true,
-      cause: functionListReason(
-        significant(tokens),
-        category === 'transforms' ? transforms : filters,
-      ),
+      cause: functionListReason(significant(tokens), functionGrammar(category)),
     };
   }
   if (

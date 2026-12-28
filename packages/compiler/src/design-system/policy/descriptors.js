@@ -115,6 +115,18 @@ const CATALOG_FIELDS = Object.freeze([
   'targetFeature',
 ]);
 
+// Grammar texts repeat across longhands, including the numeric constraints
+// of their token categories. Only compiler-owned texts enter this table.
+const grammars = new Map();
+function catalogGrammar(text) {
+  let grammar = grammars.get(text);
+  if (grammar == null) {
+    grammar = compileGrammar(text);
+    grammars.set(text, grammar);
+  }
+  return grammar;
+}
+
 const ELEMENT = Object.freeze(['element']);
 const NONE = Object.freeze([]);
 
@@ -134,7 +146,7 @@ function domain({ values = NONE, tokens = NONE } = {}) {
  * grammar subset only.
  */
 function scalar(text, minCount = 1, maxCount = minCount) {
-  const compiled = compileGrammar(text);
+  const compiled = catalogGrammar(text);
   if (compiled.keywords.length > 0 || compiled.opaque.length > 0) {
     throw new Error(`a scalar holds numeric types only: ${text}`);
   }
@@ -1006,10 +1018,6 @@ const SCALARS = {
   transitionDelay: scalar('<time>'),
   animationDuration: scalar('<time [0s,\u221E]>'),
   animationDelay: scalar('<time>'),
-  width: scalar(NON_NEGATIVE),
-  height: scalar(NON_NEGATIVE),
-  minWidth: scalar(NON_NEGATIVE),
-  maxWidth: scalar(NON_NEGATIVE),
 };
 
 // Non-numeric shapes reuse the verdict memo, but supply shape facts instead
@@ -1158,15 +1166,18 @@ const OPAQUE_VALUES = {
   marginInline: ['auto', '0'],
 };
 
-const GRAMMARS = new Map();
+const aliasesByKey = new Map();
+for (const [alias, key] of COMPOSITE_ALIASES) {
+  if (!aliasesByKey.has(key)) aliasesByKey.set(key, []);
+  aliasesByKey.get(key).push(alias);
+}
 
 function row([key, grammar, family, spec]) {
   const css = kebab(key);
   const status = spec.status ?? 'standard';
   const form = spec.form ?? 'longhand';
   const admitted = status === 'standard' && form !== 'rejected-composite';
-  const compiled = compileGrammar(grammar);
-  GRAMMARS.set(key, compiled);
+  const compiled = admitted ? catalogGrammar(grammar) : null;
   const typedCategory = scalarTokenCategory(key);
   const scalarPolicy = SCALARS[key] ?? TYPED_SCALARS[typedCategory] ?? null;
   const def = admitted
@@ -1190,9 +1201,7 @@ function row([key, grammar, family, spec]) {
   return {
     key,
     css,
-    aliases: [...COMPOSITE_ALIASES]
-      .filter(([, canonical]) => canonical === key)
-      .map(([alias]) => alias),
+    aliases: aliasesByKey.get(key) ?? NONE,
     status,
     platform: spec.platform ?? null,
     grammar,
@@ -1267,7 +1276,8 @@ export function compositeAliasOf(key) {
  * `{ keywords, numeric, opaque }`, or null. Policy-internal.
  */
 export function grammarOf(key) {
-  return typeof key === 'string' ? (GRAMMARS.get(key) ?? null) : null;
+  const descriptor = descriptorOf(key);
+  return descriptor == null ? null : catalogGrammar(descriptor.grammar);
 }
 
 /** Every described authoring key, in catalog order. Policy-internal. */
@@ -1291,22 +1301,27 @@ export function platformExtensions() {
   return platformExtensionsMemo;
 }
 
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    return `{${Object.keys(value)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-/** sha256 digest over the named fields of rows, in the given row order. */
+// Sort only object keys. Arrays keep their authored order and the native
+// serializer writes all literals in one pass. Shared constraints and units
+// are visited once per digest, even when many rows have the same grammar.
 export function digestOfRows(rows, fields) {
-  const text = canonicalJson(
-    rows.map((r) => Object.fromEntries(fields.map((f) => [f, r[f]]))),
-  );
+  const seen = new WeakMap();
+  function canonical(value) {
+    if (value == null || typeof value !== 'object') return value;
+    if (seen.has(value)) return seen.get(value);
+    const copy = Array.isArray(value)
+      ? value.map(canonical)
+      : project(value, Object.keys(value).sort());
+    seen.set(value, copy);
+    return copy;
+  }
+  function project(row, keys) {
+    const out = {};
+    for (const key of keys) out[key] = canonical(row[key]);
+    return out;
+  }
+  const keys = [...fields].sort();
+  const text = JSON.stringify(rows.map((row) => project(row, keys)));
   return `sha256:${createHash('sha256').update(text).digest('hex')}`;
 }
 
