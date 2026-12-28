@@ -1,0 +1,11 @@
+/* What PandamStyle cannot write yet, one rule for each ticket. */
+
+/* #66 (CE-06.2): PMS_UNSUPPORTED_PROPERTY, listStyleType. */
+[data-testid='feed'] {
+  list-style-type: none;
+}
+
+/* #66 (CE-06.2): "fontVariantNumeric" is not a property the compiler describes. */
+[data-testid='nav-count'] {
+  font-variant-numeric: tabular-nums;
+}
