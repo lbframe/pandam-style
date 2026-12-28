@@ -81,3 +81,24 @@ The compiler checks the configured mode before emitting any classes.
 Use canonical property names. The manifest's `aliases` lists historical
 spellings that are refused with a replacement. Composite strings such as
 `'1px solid red'` remain refused.
+
+### Named resource selections
+
+Find public resources and their applicable properties in `manifest.resources`
+when the definition declares them. Select one with a static `['$resource', name]`
+tuple in the applicable property. A declaration set uses `$use` in the same
+position as an ordinary declaration. Put selections inside a named condition
+when they should apply only under that condition.
+
+```js fragment:consumer
+const styles = create({
+  card: { $use: ['$resource', 'surface'], borderLeftStyle: 'none' },
+});
+```
+
+Named border, font and animation values follow the same mode, resets and
+conflicts as their direct component tuples. The declaration set is applied
+at the authored `$use` position and still uses the property policy. The
+definition of a public shadow or gradient also admits its checked layer
+form on the corresponding property. Existing scalar token references keep
+their CSS variable behavior.

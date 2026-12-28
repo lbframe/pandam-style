@@ -100,6 +100,45 @@ enhancements: [
 decisions of its author, never a repair for page code. Each enters the registry
 digest when it is declared.
 
+### Named resources
+
+An optional `resources` collection declares reusable structured values and
+declaration sets. Each entry has a `kind`, a `value` and optional `visibility`
+of `public` (the default) or `private`. Names start with an ASCII letter or
+underscore and can contain up to 64 ASCII letters, digits, underscores and
+hyphens. To alias a resource, use `['$resource', name]` as the value and keep
+the same kind.
+
+```js fragment:definition
+resources: {
+  edge: { kind: 'border', value: [{ borderStyle: 'solid' }] },
+  surface: {
+    kind: 'declarations',
+    value: { border: ['$resource', 'edge'], display: 'flex' },
+  },
+},
+```
+
+| Kind | Checked value | Use in a style |
+| --- | --- | --- |
+| `shadow` | Ordered layers with `x`, `y`, `color`, optional `blur`, `spread` and boolean `inset` | `boxShadow` |
+| `gradient` | Ordered linear gradients, each with a `colors` list and optional `to …` direction | `backgroundImage` |
+| `border`, `font`, `animation` | The property’s existing one-item component tuple | `border`, `font`, `animation` respectively |
+| `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
+| `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
+
+Shadow lengths use zero or a `spacing` token with a single length in every
+theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
+Each gradient has two to sixteen colors, and each structured layer list has
+one to sixteen layers. Keyframes use static declarations and unique offsets.
+
+An undeclared, incompatible or cyclic reference stops compilation. A public
+resource cannot reference a private resource or select a private token.
+Recipes can use private resources for their compiled styles. The generated
+resource vocabulary contains only public names, kinds and properties.
+See [property values](property-values.md#named-resource-selections) for
+consumer syntax.
+
 ## Conditions
 
 `conditions` maps names to approved selector, media, supports or container
@@ -207,7 +246,7 @@ Import `patternStyles` from `@pandamstyle/compiler/config`.
 - In a selection, an axis that is left out or `undefined` takes its default, if it has
   one. `false` is a selection, not an absence. A value from a prop is checked at
   runtime, and an undeclared axis or value throws. Do not generate the keys.
-- The generated types hold the public token paths, theme names and parents, axes,
+- The generated types hold the public token paths, resource names, theme names and parents, axes,
   values, defaults, slots and compounds of recipes, and the parameters and conditions
   of patterns. Import them from the generated module. Do not write a parallel type or
   cast around one.

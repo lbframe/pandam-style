@@ -218,6 +218,11 @@ export function createCanonicalDesignSystemSnapshot({
     manifestSchemaVersion: MANIFEST_SCHEMA_VERSION,
   };
   const capabilities = { ...DESIGN_SYSTEM_CAPABILITIES };
+  const publicResources = registry.resourceGraph?.public;
+  const resourceVocabulary =
+    publicResources != null && Object.keys(publicResources).length > 0
+      ? { resources: publicResources }
+      : {};
   const manifest = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
     ...identity,
@@ -231,6 +236,7 @@ export function createCanonicalDesignSystemSnapshot({
     recipes: recipesCatalog,
     patterns: PATTERN_CATALOG,
     properties: propertyManifestOf(properties),
+    ...resourceVocabulary,
   };
   const propertyDomains = propertyDomainsOf(properties);
   const publicConditions = [...conditionNames];
@@ -263,6 +269,7 @@ export function createCanonicalDesignSystemSnapshot({
     conditions: publicConditions,
     patterns: { ids: [...PATTERN_IDS], byPattern: PATTERN_CATALOG },
     properties: propertyDomains,
+    ...resourceVocabulary,
   };
 
   // The target members arrive deep-frozen from their producers (resolution
@@ -294,6 +301,7 @@ export function createCanonicalDesignSystemSnapshot({
       properties,
       registry,
       vocabulary: {
+        ...resourceVocabulary,
         tokens,
         publicTokenPaths: publicTokens.map((token) => token.tokenId),
         tokenCategories,
