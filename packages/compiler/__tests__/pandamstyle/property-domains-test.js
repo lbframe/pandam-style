@@ -472,8 +472,9 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    expect(new Set(cases.map(([key]) => key)).size).toBe(135);
-    expect(cases.length).toBeGreaterThan(135);
+    // 135 default rows and the 11 opt-in text rows.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(146);
+    expect(cases.length).toBeGreaterThan(146);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

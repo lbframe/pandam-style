@@ -278,7 +278,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 4,
+      catalogVersion: 5,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -332,7 +332,7 @@ describe('the effective property table', () => {
   });
 
   test('every admitted row has a domain; other rows have none', () => {
-    const counts = { admitted: 0, composite: 0, platform: 0 };
+    const counts = { admitted: 0, composite: 0, platform: 0, optIn: 0 };
     for (const row of rows) {
       if (row.status === 'platform') {
         counts.platform += 1;
@@ -340,6 +340,9 @@ describe('the effective property table', () => {
       } else if (row.form === 'rejected-composite') {
         counts.composite += 1;
         expect(row.domain).toBe(null);
+      } else if (row.domain == null) {
+        // CE-04.1: an opt-in row has no domain until it is approved.
+        counts.optIn += 1;
       } else {
         counts.admitted += 1;
         expect(row.domain.resources).toEqual([]);
@@ -350,7 +353,12 @@ describe('the effective property table', () => {
       expect(row.origin).toBe('default');
       expect(row.contexts).toEqual(['element']);
     }
-    expect(counts).toEqual({ admitted: 135, composite: 21, platform: 3 });
+    expect(counts).toEqual({
+      admitted: 135,
+      composite: 21,
+      platform: 3,
+      optIn: 11,
+    });
   });
 
   // CE-02.2: every domain is finite; no row carries a range.
@@ -411,7 +419,12 @@ describe('the effective property table', () => {
     expect(manifest.properties.digest).toBe(properties.digest);
     for (const row of rows) {
       const entry = manifest.properties.byProperty[row.key];
-      if (row.status === 'platform') {
+      if (
+        row.status === 'platform' ||
+        (row.domain == null &&
+          row.composite == null &&
+          row.form !== 'rejected-composite')
+      ) {
         expect(entry).toBeUndefined();
         continue;
       }
@@ -573,7 +586,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3 slice', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3 and CE-06.1 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -582,8 +595,9 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
+    // 49 from CE-02.3 and before, 11 opt-in text rows from CE-06.1.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      49,
+      60,
     );
   });
 
@@ -616,6 +630,12 @@ describe('descriptors agree with their other sources', () => {
   test('conflicts are the inverse of shorthand writes and reset constituents', () => {
     const byCss = new Map(rows.map((row) => [row.css, row.key]));
     const constituents = (row) => {
+      // A bundle that no system approves is absent from its row, not from
+      // the catalog (CE-06.1).
+      const catalog = compiler.descriptorOf(row.key).composite;
+      if (catalog?.kind === 'bundle') {
+        return [...new Set(Object.values(catalog.sets).flatMap(Object.keys))];
+      }
       if (row.composite?.kind === 'record')
         return [
           ...Object.values(row.composite.fields).flat(),
@@ -689,8 +709,9 @@ describe('descriptors agree with the engine tables', () => {
         longhands: [...new Set(engine.map(kebab).map(physicalLtr))].sort(),
       });
     }
-    // The engine has no `flex` expansion; CE-02.3 owns flex tuples.
-    expect(unexpanded).toEqual(['flex']);
+    // The engine has no `flex` expansion; CE-02.3 owns flex tuples. `textWrap`
+    // stays native, so its longhands win by priority.
+    expect(unexpanded).toEqual(['flex', 'textWrap']);
   });
 
   test('an inline-axis side or a logical corner maps to the engine physical name', () => {
@@ -928,7 +949,7 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(159);
+        expect(effective).toHaveLength(170);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

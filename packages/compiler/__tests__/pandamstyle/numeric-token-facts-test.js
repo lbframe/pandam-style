@@ -128,6 +128,7 @@ const EXPECTED_SCALARS = {
   insetBlockStart: [SIGNED, 1, 1],
   insetBlockEnd: [SIGNED, 1, 1],
   textUnderlineOffset: [SIGNED, 1, 1],
+  textIndent: [SIGNED, 1, 1],
   gap: [NON_NEGATIVE, 1, 2],
   rowGap: [NON_NEGATIVE, 1, 1],
   columnGap: [NON_NEGATIVE, 1, 1],
