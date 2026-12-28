@@ -45,6 +45,8 @@ import { buildSemantics } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
 import { definitionDiagnostic, definitionReferences } from './diagnostics';
 import { assertCollections } from './ingress';
+import { buildResourceGraph } from './resources';
+import { digestTypedData } from '../semantics/fingerprints';
 
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -852,6 +854,16 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     diagnostics,
     registryDigest: registryDigest(payload),
   };
+  if (definition.resources !== undefined) {
+    const graph = buildResourceGraph(definition.resources, registry);
+    if (graph != null) {
+      registry.resourceGraph = graph;
+      registry.registryDigest = registryDigest([
+        registry.registryDigest,
+        digestTypedData(definition.resources),
+      ]);
+    }
+  }
   // CE-02.2: the numeric facts of token values, derived from the S1 tokens on
   // a token's first use.
   recordNumericFacts(registry, inspect, authorTexts);

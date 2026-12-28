@@ -237,6 +237,25 @@ const unreadFile = {
 // `sessionContracts`. A rule outside the three keeps the v1 projection and
 // carries no continuity claim.
 const contracts = new Map([
+  ...[
+    ['PMS_INVALID_RESOURCE/registry.resources', 'resource-reference-shape'],
+    ['PMS_MISSING_RESOURCE/registry.resources', 'resource-unavailable'],
+    ['PMS_RESOURCE_KIND/registry.resources', 'resource-kind-mismatch'],
+    [
+      'PMS_INVALID_RESOURCE/supported-properties.resource-form',
+      'resource-value-shape',
+    ],
+  ].map(([key, reason]) => [
+    key,
+    {
+      subject: ['property', 'componentPath'],
+      reason,
+      cause: established('composition'),
+      kind: 'unknown',
+      target: ['property'],
+      step: 'edit-source',
+    },
+  ]),
   [
     'PMS_FORBIDDEN_VALUE/category-strict',
     {
@@ -840,6 +859,21 @@ const contracts = new Map([
 ]);
 
 const definitionRules = {
+  PMS_INVALID_RESOURCE: [
+    'definition.resources',
+    'definition.recipes.css.registry.resources',
+    'definition.recipes.css.supported-properties.resource-form',
+  ],
+  PMS_MISSING_RESOURCE: [
+    'definition.resources',
+    'definition.recipes.css.registry.resources',
+  ],
+  PMS_RESOURCE_KIND: [
+    'definition.resources',
+    'definition.recipes.css.registry.resources',
+  ],
+  PMS_RESOURCE_CYCLE: ['definition.resources'],
+  PMS_PRIVATE_RESOURCE: ['definition.resources'],
   PMS_UNKNOWN_TOKEN: [
     'definition.tokens.empty-segment',
     'definition.tokens.reference',

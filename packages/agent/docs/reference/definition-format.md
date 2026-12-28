@@ -76,7 +76,8 @@ from a raw CSS value.
 
 A property accepts the token categories and literal choices in its effective domain.
 See [property values](property-values.md) for domain overrides, composite forms
-and their reset rules.
+and their reset rules, and for the schemas of
+[named `resources`](property-values.md#named-resource-selections).
 
 ### Enhancements
 
@@ -103,9 +104,8 @@ digest when it is declared.
 ## Conditions
 
 `conditions` maps names to approved selector, media, supports or container
-text. Only the definition author supplies this text. A definition can also
-name an intersection with `{ all: ['wide', 'hover'] }`. One name in `all`
-creates an alias. The manifest exposes the same normalized condition tree.
+text. A definition can also name an intersection with
+`{ all: ['wide', 'hover'] }`. One name in `all` creates an alias. The manifest exposes the same normalized condition tree.
 
 Pages, recipes and patterns use names. Use `_wide: { _hover: { opacity: 1 } }`
 in a style block or `opacity: { base: 0.8, wide: { hover: 1 } }` in a
@@ -132,8 +132,8 @@ parent, whose name is reserved. A theme authorizes no new value in a page.
 
 ## Recipes, slots and compounds
 
-The system owns its recipes, and they may use private tokens. They are declared under
-`recipes`, slot recipes too: there is no `slotRecipes`.
+The system owns its recipes. They are declared under `recipes`, slot recipes too:
+there is no `slotRecipes`.
 
 | Field | Content |
 | --- | --- |
@@ -174,8 +174,8 @@ equivalent predicate are refused.
 
 ## Layout patterns
 
-There are five patterns. Pages call them as `patterns.*`. A recipe uses one through
-`patternStyles()`, which returns declarations that the compiler validates.
+Pages call them as `patterns.*`. A recipe uses one through `patternStyles()`, which
+returns declarations that the compiler validates.
 
 | Pattern | Parameters |
 | --- | --- |

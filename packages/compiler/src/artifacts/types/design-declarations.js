@@ -13,6 +13,11 @@ import {
   renderSemanticsDeclarations,
   semanticsManifestOf,
 } from '../../design-system/semantics/projections';
+import {
+  DECLARATION_SET_KEY,
+  RESOURCE_MARKER,
+  resourceKinds,
+} from '../../design-system/policy/composite-forms';
 
 const BANNER = [
   '/**',
@@ -466,9 +471,65 @@ function propertyTypes(snapshot) {
   return types;
 }
 
+function resourceTypes(snapshot) {
+  if (snapshot.vocabulary.resources == null) return null;
+  const resources = Object.entries(snapshot.vocabulary.resources);
+  const byProperty = new Map();
+  const layers = new Set();
+  for (const [id, resource] of resources) {
+    for (const key of resource.properties) {
+      if (!byProperty.has(key)) byProperty.set(key, []);
+      byProperty.get(key).push(id);
+    }
+    if (resourceKinds[resource.kind].layers != null) layers.add(resource.kind);
+  }
+  const declarations = byProperty.get(DECLARATION_SET_KEY);
+  byProperty.delete(DECLARATION_SET_KEY);
+  const types = [
+    `type ResourceRef<Name extends string> = readonly [${literal(RESOURCE_MARKER)}, Name];`,
+    `type ResourceValues = ${typeRecord([...byProperty], (ids) => `ResourceRef<${union(ids)}>`)};`,
+  ];
+  types.push(
+    ...new Set([...layers].flatMap((kind) => resourceKinds[kind].layers.types)),
+  );
+  const variants = new Map();
+  for (const kind of layers) {
+    const { type } = resourceKinds[kind].layers;
+    for (const property of resourceKinds[kind].properties) {
+      variants.set(property, `readonly [${type},...${type}[]]`);
+    }
+  }
+  for (const { fieldsOf, properties } of Object.values(resourceKinds)) {
+    if (fieldsOf == null) continue;
+    const fields = properties.filter((key) => byProperty.has(key));
+    if (fields.length > 0) {
+      variants.set(
+        fieldsOf,
+        `readonly [Extract<CompositeValues[${literal(fieldsOf)}],readonly unknown[]>[0] & { ${fields.map((key) => `readonly ${key}: ResourceValues[${literal(key)}]`).join('; ')} }]`,
+      );
+    }
+  }
+  types.push(
+    `type ResourceForms = ${typeRecord([...variants], (variant) => variant)};`,
+  );
+  if (declarations != null)
+    types.push(`type DeclarationSetRef = ResourceRef<${union(declarations)}>;`);
+  const manifest = typeRecord(
+    resources,
+    ({ kind, properties }) =>
+      `Readonly<{kind:${literal(kind)};properties:readonly [${properties.map(literal).join(',')}]}>`,
+  );
+  return {
+    types: types.join('\n'),
+    declarations: declarations != null,
+    manifest,
+  };
+}
+
 export function generateEnforcedDeclarations(snapshot) {
   const runtime = runtimeProjectionOf(snapshot);
   const identity = runtime.identity;
+  const resource = resourceTypes(snapshot);
   const capabilities = snapshot.capabilities ?? {};
   const capabilityLiteral = `Readonly<{ slots: ${literal(capabilities.slots === true)}; compoundVariants: ${literal(capabilities.compoundVariants === true)}; patterns: ${literal(capabilities.patterns === true)}; rawDynamicStyles: false }>`;
   const categories = snapshot.vocabulary.tokenCategories;
@@ -559,7 +620,7 @@ export function generateEnforcedDeclarations(snapshot) {
   themeDetails: ${themeDetailsType(snapshot, false)};
   ${manifestPatternsField.trimStart()}
   recipes: ${manifestRecipeType(snapshot)};
-  properties: Readonly<{ catalogVersion: ${literal(snapshot.tooling.manifest.properties.catalogVersion)}; digest: ${literal(snapshot.tooling.manifest.properties.digest)}; byProperty: Readonly<{ [Property in ManifestProperty]: ManifestPropertyEntry<Property> }> }>;
+  properties: Readonly<{ catalogVersion: ${literal(snapshot.tooling.manifest.properties.catalogVersion)}; digest: ${literal(snapshot.tooling.manifest.properties.digest)}; byProperty: Readonly<{ [Property in ManifestProperty]: ManifestPropertyEntry<Property> }> }>;${resource == null ? '' : `\n  resources: ${resource.manifest};`}
 }>`;
   const categorySpecificTypes = categories
     .map((category) => {
@@ -605,20 +666,21 @@ export function generateEnforcedDeclarations(snapshot) {
     'type Tuple2<T> = readonly [T] | readonly [T,T];',
     'type Tuple4<T> = Tuple2<T> | readonly [T,T,T] | readonly [T,T,T,T];',
     `type CompositeValues = ${composites};`,
-    "type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | keyof CompositeValues;",
+    resource?.types,
+    `type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | keyof CompositeValues${resource == null ? '' : ' | keyof ResourceValues | keyof ResourceForms'};`,
     'type CategoryTokenReference<Category extends string> = Category extends PublicTokenCategory ? CoreTokenRef<Category, TokenPathByCategory<Category>> : never;',
     "type ScalarValue<Property extends string> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never);",
-    'type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never);',
+    `type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never)${resource == null ? '' : ' | (Property extends keyof ResourceValues ? ResourceValues[Property] : never) | (Property extends keyof ResourceForms ? ResourceForms[Property] : never)'};`,
     `export type PmsConditionTree = Readonly<{ kind: 'all'; children: readonly Readonly<{ kind: 'selector' | 'media' | 'supports' | 'container'; css: string${markers === undefined ? '' : '; marker?: string'} }>[] }>;`,
     "type ConditionKey = PmsConditionName | 'base' | 'default';",
     'type ConditionBlock = `_${PmsConditionName}`;',
     'type PmsConditionMap<Value> = Readonly<{ [Key in ConditionKey]?: Value | PmsConditionMap<Value> }>;',
-    `type ManifestProperty = StyleProperty | ${union(refusedForms)};`,
+    `type ManifestProperty = ${resource == null ? 'StyleProperty' : "keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | keyof CompositeValues"} | ${union(refusedForms)};`,
     `type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed'; aliases?: readonly string[]; composite?: Readonly<{ kind: 'tuple'; slots: readonly string[]; min: number; preset?: Readonly<Record<string, unknown>> } | { kind: 'record'; fields: Readonly<Record<string, readonly string[]>>; resets: readonly string[]; required: readonly string[]; preset?: Readonly<Record<string, unknown>> }${bundleShape}> } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;`,
-    'export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | PmsConditionMap<PropertyValue<Property>> } & { [Key in ConditionBlock]?: PmsStyleRule };',
+    `export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | PmsConditionMap<PropertyValue<Property>> } & { [Key in ConditionBlock]?: PmsStyleRule }${resource?.declarations ? ' & { $use?: DeclarationSetRef }' : ''};`,
     'export type PmsStyleSheet = Readonly<Record<string, PmsStyleRule>>;',
     'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
-    'type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : never };',
+    `type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : ${resource?.declarations ? "Key extends '$use' ? DeclarationSetRef : " : ''}never };`,
     '',
     'export declare function token<Path extends PublicTokenPath>(path: Path): CoreTokenRef<TokenCategoryForPath<Path>, Path>;',
     'export declare function create<Sheet extends PmsStyleSheet>(sheet: Sheet & { [Namespace in keyof Sheet]: CheckedRule<Sheet[Namespace]> }): Readonly<{ [Namespace in keyof Sheet]: StyleRef }>;',

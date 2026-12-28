@@ -39,6 +39,7 @@ const NAMED = {
     'conditions',
     'markers',
     'recipes',
+    'resources',
     'enhancements',
     'propertyDomains',
     'meta',
@@ -58,6 +59,7 @@ const NAMED = {
   ],
   domain: ['values', 'tokens', 'range', 'meta'],
   range: ['min', 'max'],
+  resource: ['kind', 'value', 'visibility'],
 };
 
 // The context of a child node. Contexts: root, categories (a token tree or a
@@ -68,6 +70,7 @@ const FROM_ROOT = {
   themes: 'themes',
   conditions: 'conditions',
   recipes: 'recipes',
+  resources: 'resources',
   propertyDomains: 'domains',
 };
 const COLLECTIONS = {
@@ -75,6 +78,7 @@ const COLLECTIONS = {
   themes: 'theme',
   conditions: 'condition',
   recipes: 'recipe',
+  resources: 'resource',
   domains: 'domain',
 };
 

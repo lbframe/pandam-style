@@ -246,10 +246,72 @@ export interface Definition {
    * authoring keys (`width`); they are validated by the compiler.
    */
   readonly propertyDomains?: Readonly<Record<string, PropertyDomainDefinition>>;
+  /** Named structured compiler values and declaration sets. */
+  readonly resources?: Readonly<Record<string, ResourceDefinition>>;
   /** AG-03.1: the design system's own metadata (see `SystemMetadata`). */
   readonly meta?: SystemMetadata;
   readonly [key: string]: unknown;
 }
+
+export type ResourceReference<Name extends string = string> = readonly [
+  '$resource',
+  Name,
+];
+
+type ResourceShadowLength =
+  | 0
+  | '0'
+  | import('./config.js').TokenRef<`spacing.${string}`>;
+type ResourceColor = import('./config.js').TokenRef<`colors.${string}`>;
+type ShadowLayer = Readonly<{
+  x: ResourceShadowLength;
+  y: ResourceShadowLength;
+  blur?: ResourceShadowLength;
+  spread?: ResourceShadowLength;
+  color: ResourceColor;
+  inset?: boolean;
+}>;
+type GradientLayer = Readonly<{
+  direction?:
+    | 'to top'
+    | 'to right'
+    | 'to bottom'
+    | 'to left'
+    | 'to top left'
+    | 'to top right'
+    | 'to bottom left'
+    | 'to bottom right';
+  colors: readonly [ResourceColor, ResourceColor, ...ResourceColor[]];
+}>;
+
+export type ResourceDefinition = Readonly<
+  {
+    visibility?: 'public' | 'private';
+  } & (
+    | {
+        kind: 'shadow';
+        value: ResourceReference | readonly [ShadowLayer, ...ShadowLayer[]];
+      }
+    | {
+        kind: 'gradient';
+        value: ResourceReference | readonly [GradientLayer, ...GradientLayer[]];
+      }
+    | {
+        kind: 'border' | 'font' | 'animation';
+        value: ResourceReference | readonly [Readonly<Record<string, unknown>>];
+      }
+    | {
+        kind: 'declarations';
+        value: ResourceReference | Readonly<Record<string, unknown>>;
+      }
+    | {
+        kind: 'keyframes';
+        value:
+          | ResourceReference
+          | Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      }
+  )
+>;
 
 export interface MutationTransaction {
   readonly baseRevision: RevisionIdentity;

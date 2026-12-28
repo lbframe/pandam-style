@@ -159,6 +159,10 @@ function compileNamespaces(namespaces, ctx, ds, source, locate) {
     source,
     refKind: CREATE_REF_KIND,
     locate,
+    onResource:
+      ds.registry.resourceGraph == null
+        ? null
+        : (id, scope = 'resource') => addSemanticUnit(ctx, `${scope}:${id}`),
     options: ctx.options.engineOptions ?? {},
   });
 }

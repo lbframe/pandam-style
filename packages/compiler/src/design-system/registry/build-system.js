@@ -14,6 +14,7 @@
 import { props as coreProps } from '@pandamstyle/core';
 
 import { buildRegistry } from './index';
+import { compileResourceRules } from './resource-rules';
 import { createCanonicalDesignSystemSnapshot, deepFreeze } from './snapshot';
 import {
   compileTokens,
@@ -75,6 +76,12 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   } = tokenCompilation;
 
   const injected = { ...tokenStyles };
+  if (registry.resourceGraph != null) {
+    Object.assign(
+      injected,
+      compileResourceRules(registry, varsByToken, options),
+    );
+  }
   const recipeInjected = {};
 
   const recipeReference = definitionReferences(

@@ -780,6 +780,24 @@ export function createProjectSession(config, isolatedInputs) {
       set(fileInputs, `pattern:${patternId}`, { pattern, systemId });
     }
 
+    if (registry.resourceGraph != null) {
+      for (const node of Object.values(registry.resourceGraph.nodes)) {
+        count('resource_semantic_units');
+        semanticUnits.set(`resource:${node.id}`, node.digest);
+        fileInputs.set(`resource:${node.id}`, node.digest);
+      }
+      for (const kind of registry.resourceGraph.layerKinds) {
+        set(fileInputs, `resource-layer:${kind}`, true);
+      }
+      if (registry.resourceGraph.components != null) {
+        for (const [id, digest] of Object.entries(
+          registry.resourceGraph.components,
+        )) {
+          fileInputs.set(`resource-component:${id}`, digest);
+        }
+      }
+    }
+
     const conditions = {
       definitions: registry.conditions,
       order: registry.conditionOrder,
