@@ -126,6 +126,42 @@ propertyDomains: {
   `overscrollBehavior` axes, `orphans`, `widows` and `breakBefore: avoid` give
   the target diagnostic.
 
+### Grid flow and placement
+
+`gridAutoFlow`, `gridRow`, `gridColumn`, `gridArea`, `gridRowStart`,
+`gridRowEnd`, `gridColumnStart` and `gridColumnEnd` have no default. Approve
+the values that pages need. Tracks and areas are
+[resources](#grid-tracks-and-areas).
+
+```js fragment:definition
+resources: {
+  page: { kind: 'areas', value: [['nav', 'main'], ['nav', 'foot']] },
+},
+propertyDomains: {
+  gridAutoFlow: { values: ['row', 'row dense'] },
+  gridColumn: { values: ['auto', 'span 2', '1 / -1'] },
+  gridArea: { values: ['auto', 'nav', 'main', 'foot'] },
+  gridRowStart: { values: [2] },
+},
+```
+
+- A line is `auto`, a number from 1 to 1000 or -1 to -1000, a name, a number
+  and a name (`'2 mark'`), or a span of at least 1 (`'span 2'`, `'span mark'`).
+  A lone number is a number, not a string. `gridRow` and `gridColumn` take one
+  or two lines, `gridArea` up to four, separated by `' / '`.
+- An `areas` or `tracks` resource of the definition must define each name, or
+  the approval is refused with `property-domains.unresolved-name`. The
+  area `'main'` gives the lines `'main-start'` and `'main-end'`, so `'main'` and
+  `'main-start'` resolve, and `'span main'` does not.
+- The compiler does not know the parent of an element. Check that the parent
+  uses the layout that defines the name: CSS puts an item with an unknown name
+  in an implicit track, without an error.
+- In the default style resolution `gridRowStart` wins over `gridRow`, and
+  `gridRow` over `gridArea`, in any order. In the two others the last one wins.
+  Undo a placement with `'auto'` on the same property.
+- `grid` and `gridTemplate` are refused. Group a layout in a `declarations`
+  resource.
+
 ### Text flow, ellipsis and clamp
 
 `textAlign` and `whiteSpace` have a default domain. The properties below have
@@ -261,6 +297,9 @@ resources: {
 | `shadow` | Ordered layers with `x`, `y`, `color`, optional `blur`, `spread` and boolean `inset` | `boxShadow` |
 | `gradient` | Ordered linear gradients, each with a `colors` list and optional `to …` direction | `backgroundImage` |
 | `border`, `font`, `animation` | The property’s existing one-item component tuple | `border`, `font`, `animation` respectively |
+| `tracks` | [Track list](#grid-tracks-and-areas) | `gridTemplateColumns`, `gridTemplateRows` |
+| `autoTracks` | Track sizes, without repeat or names | `gridAutoColumns`, `gridAutoRows` |
+| `areas` | Rows of area names | `gridTemplateAreas` |
 | `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
 | `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
 
@@ -291,3 +330,53 @@ at the authored `$use` position and still uses the property policy. The
 definition of a public shadow or gradient also admits its checked layer
 form on the corresponding property. Existing scalar token references keep
 their CSS variable behavior.
+
+### Grid tracks and areas
+
+```js fragment:definition
+resources: {
+  shell: { kind: 'tracks', value: ['232px', { min: 0, max: '1fr' }] },
+  thirds: {
+    kind: 'tracks',
+    value: [{ repeat: 3, tracks: [{ min: 0, max: '1fr' }] }],
+  },
+  cards: {
+    kind: 'tracks',
+    value: [
+      { repeat: 'auto-fill', tracks: [{ min: '12rem', max: '1fr' }] },
+    ],
+  },
+  shellAreas: { kind: 'areas', value: [['nav', 'main'], ['nav', '.']] },
+  noTracks: { kind: 'tracks', value: ['none'] },
+},
+```
+
+A page writes `gridTemplateColumns: ['$resource', 'shell']`, or one per
+condition: `{ base: ['$resource', 'noTracks'], wide: ['$resource', 'shell'] }`.
+Only the definition writes the structure.
+
+| Entry of a track list | CSS |
+| --- | --- |
+| `'232px'`, `'20%'`, `0`, a `sizes` or `spacing` token | A fixed size |
+| `'1fr'`, `'auto'`, `'min-content'`, `'max-content'` | The same |
+| `{ min, max }` | `minmax()`; `min` is not in `fr` |
+| `{ fitContent: '20rem' }` | `fit-content()` |
+| `{ repeat, tracks }` | `repeat()` with a count, `'auto-fill'` or `'auto-fit'` |
+| `{ names: ['main-start'] }` | Line names |
+| `{ subgrid: [['a'], ['b']] }`, alone | `subgrid` and its line names, or `[]` |
+
+- A bare `'1fr'` column grows with its content, such as a long word. Write
+  `{ min: 0, max: '1fr' }` to keep it in the container.
+- With `'auto-fill'` or `'auto-fit'`, every track of the list needs a fixed
+  size, or a fixed `min` or `max`.
+- A token must hold one nonnegative length or percentage in every theme.
+- `['none']` undoes a track list or an area map, `['auto']` automatic tracks.
+- Each area is one rectangle, all rows have the same length, and `'.'` is an
+  empty cell.
+- `subgrid` works only in a grid item that is itself a grid. The compiler checks
+  the browser targets of the project, not the parent of the element.
+- A `propertyDomains` entry for `gridTemplateColumns` is its whole domain: it
+  excludes `tracks` resources there. The `grid` pattern keeps its columns.
+
+A wrong entry is `PMS_INVALID_RESOURCE`: its context has the path in the value
+and a reason, such as `auto-repeat-fixed-size` or `area-rectangle`.

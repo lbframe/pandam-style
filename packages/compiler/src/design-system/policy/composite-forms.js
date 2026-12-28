@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { GRID_RESOURCE_KINDS } from './grid-domains.js';
+
 const PHYSICAL_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 const borderParts = ['Width', 'Style', 'Color'];
 
@@ -63,6 +65,8 @@ export const resourceKinds = Object.freeze({
   },
   asset: { properties: [], external: true },
   anchor: { properties: [], external: true },
+  // CE-04.2: tracks and areas (policy/grid-domains.js).
+  ...GRID_RESOURCE_KINDS,
 });
 
 export function isResourceReference(value) {
@@ -71,7 +75,8 @@ export function isResourceReference(value) {
 
 export function structuredResourceProperty(property) {
   return Object.entries(resourceKinds).find(
-    ([, kind]) => kind.layers != null && kind.properties.includes(property),
+    ([, kind]) =>
+      (kind.layers ?? kind.lower) != null && kind.properties.includes(property),
   )?.[0];
 }
 

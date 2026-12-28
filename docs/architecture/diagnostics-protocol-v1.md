@@ -386,8 +386,9 @@ CE-02.2 value and ownership refusals retain the protocol version.
   and `token-value-out-of-domain` or `non-finite`.
 - Approved-domain failures include `range-removed`, `grammar-mismatch`,
   `grammar-unsupported`, `unit-not-applicable`, `out-of-bounds`, `non-integer`,
-  `non-canonical`, `non-finite`, `precision`, `css-wide-unsupported` and
-  `unsafe-text`.
+  `non-canonical`, `non-finite`, `precision`, `css-wide-unsupported`,
+  `unsafe-text` and `unresolved-name` (a grid placement that names no declared
+  line or area).
 - Unsafe token or theme values are `PMS_FORBIDDEN_VALUE`; unsafe conditions
   are `PMS_UNKNOWN_CONDITION`. The `value-safety.*` rule carries the class, and
   its context includes the reason and offset. An otherwise safe raw key gets
