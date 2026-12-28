@@ -279,6 +279,10 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/composite-normalization-test.js',
         // CE-03.1 typed scalar tokens.
         'packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js',
+        // CE-06.1 text domains, their line layout and the parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/text-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/text-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/text-layout-test.js',
         // CE-07.1 canonical conditions.
         'packages/compiler/__tests__/pandamstyle/conditions-test.js',
         // AG-01.2 audit read, compute and materialize.
