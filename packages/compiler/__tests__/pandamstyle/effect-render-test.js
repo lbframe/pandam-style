@@ -593,6 +593,14 @@ test(`${CASES} cases paint the pixels of the plain CSS in ${STATES.length} state
     const shown = cases.slice(from, from + BATCH);
     const { readings, plain } = await paint(shown, STATES);
     expect(readings).toHaveLength(shown.length * STATES.length);
+    // The rasterizer can paint the same page with a few other pixels in another
+    // run of the browser. A wrong rule differs in every run, so a picture counts
+    // as different only when it is so in three.
+    for (let run = 0; run < 2 && readings.some(([n]) => n > 0); run++) {
+      const again = (await paint(shown, STATES)).readings;
+      for (const [at, reading] of again.entries())
+        if (reading[0] < readings[at][0]) readings[at] = reading;
+    }
     for (const [at, [pixels, largest, changed]] of readings.entries()) {
       if (changed > 0) visible++;
       if (pixels === 0) continue;

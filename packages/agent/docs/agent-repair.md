@@ -49,6 +49,11 @@ Prefer the structured diagnostic over parsing its message alone. Inspect
 - `next` is the step to take, and `identity` is what `diagnostics.compare`
   takes to follow a diagnostic across revisions.
 
+The compiler checks a definition in stages: token values, themes, conditions with
+property domains, values of resources, recipes, then the pages. Errors in one stage
+hide those of the later stages. Repair every error that you see, check again, and expect
+new ones until the pages are checked.
+
 A candidate list can be truncated: `candidatesQuery` is the input of
 `diagnostics.candidates`, which gives the rest. `autofix` is always `null`.
 
@@ -109,7 +114,7 @@ stay yours to edit.
 | Condition: `PMS_UNKNOWN_CONDITION` | Responsive/state name is not declared. | Correct to an existing declared condition; only add a condition through an authorized design-system change. |
 | Recipe: `PMS_INVALID_VARIANT_KEY`, `PMS_INVALID_VARIANT_VALUE`, `PMS_INVALID_RECIPE_SLOT`, `PMS_AMBIGUOUS_RECIPE_COMPOUND` | Unknown axis/value/slot or duplicate compound predicate. | Select an admitted value/slot or repair the recipe definition with the exact finite domain and predicate intended. Preserve declaration order where it affects precedence. |
 | Pattern: `PMS_UNKNOWN_PATTERN`, `PMS_INVALID_PATTERN_PARAMETER` | `context.problem` identifies the rejected name, call shape, parameter, value or responsive map. | Apply a `valid-choice` at the diagnosed source value. For a placeholder, use `next` and any public `expected.domain`, then validate the completed edit. |
-| Static/provenance: `PMS_NON_STATIC_VALUE`, `PMS_UNVERIFIED_PROPS_SOURCE`, `PMS_UNVERIFIED_PROVENANCE`, `PMS_FORBIDDEN_IMPORT` | Compiler cannot prove a finite source value or trusted generated reference. | Replace only the dynamic expression with a static local constant or generated module import when semantics match. Do not cast, alias around, or conceal uncertainty. |
+| Static/provenance: `PMS_NON_STATIC_VALUE`, `PMS_UNVERIFIED_PROPS_SOURCE`, `PMS_UNVERIFIED_PROVENANCE`, `PMS_FORBIDDEN_IMPORT` | Compiler cannot prove a finite source value or trusted generated reference. | Replace only the dynamic expression with a static local constant or generated module import when semantics match. Do not cast, alias around, or conceal uncertainty. A style of another file has no provenance: `props()` refuses a `create()` that another module exports. Put the `create()` in the file that uses it, or share a recipe or a component. |
 | Coverage/role: `PMS_COVERAGE_GAP`, `PMS_ROLE_VIOLATION`, `PMS_FORBIDDEN_STYLE_CHANNEL`, `PMS_UNVERIFIED_JSX_SPREAD` | Source is outside declared roots or uses an unverified style channel/spread. | Correct the bounded root/import/known `props()` spread if evidence supports it. Otherwise leave it out of PandamStyle and report it. |
 | Runtime selection: `PMS_INVALID_VARIANT_KEY`, `PMS_INVALID_VARIANT_VALUE`, `PMS_ABI_MISMATCH` | A finite selector received an invalid selection or generated/runtime ABI mismatch. | Correct the selected axis/value or rebuild through the qualified host so source and generated artifacts agree. Do not patch generated runtime data. |
 | Browser target: `PMS_TARGET_CAPABILITY_INCOMPATIBLE`, `PMS_TARGET_CAPABILITY_UNKNOWN` | An emitted feature (`context.feature`) is not native, or only unknown, on an engine of an announced target profile (`context.engines`). | Page role: apply a `replace-with-value` or `replace-condition` candidate when one is offered. Otherwise report it: declaring an enhancement, raising a floor or changing `targets` is a design-system or application decision. Without `targets` these are warnings; do not add `targets` to silence or to trigger them. |

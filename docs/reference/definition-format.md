@@ -105,13 +105,15 @@ digest when it is declared.
 
 `conditions` maps names to approved selector, media, supports or container
 text. A definition can also name an intersection with
-`{ all: ['wide', 'hover'] }`. One name in `all` creates an alias. The manifest exposes the same normalized condition tree.
+`{ all: ['wide', 'hover'] }`. One name in `all` creates an alias. The manifest has
+the same tree.
 
 Pages, recipes and patterns use names. Use `_wide: { _hover: { opacity: 1 } }`
 in a style block or `opacity: { base: 0.8, wide: { hover: 1 } }` in a
 property map. A map can omit the base. `base` and `default` name the same arm.
 The compiler rejects paths over eight conditions, repeated conditions in the
-same path, contradictory intersections and raw selector or query keys.
+same path, contradictory intersections and raw selector or query keys. Map order does
+not decide [which one wins](property-values.md#order-of-conditions).
 
 A selector qualifies the element carrying the generated class. Use
 `[data-open] &` for an ancestor test. Top-level descendant, child and
@@ -145,9 +147,8 @@ there is no `slotRecipes`.
 | `compoundVariants` | Optional ordered list of predicates, each with its `css` |
 
 Slot names are unique and safe: `constructor`, `prototype` and `__proto__` are
-refused, as a slot and as an axis. The diagnostic for a slot speaks only of unique
-names. With `slots`, `base`, each branch and each `css` map slot names to
-declarations. A slot that is left out has no style there.
+refused, as a slot and as an axis. With `slots`, `base`, each branch and each `css`
+map slot names to declarations. A slot that is left out has no style there.
 
 ```js fragment:definition
 recipes: {
@@ -218,9 +219,9 @@ Import `patternStyles` from `@pandamstyle/compiler/config`.
 
 ## Validation boundary
 
-The host build validates the definition with the pages. A change of it regenerates
-styles, manifest and types together. Without authorization for that change, report
-the missing vocabulary.
+The host build validates the definition, then the pages,
+[in stages](../agent-repair.md#read-the-diagnostic): an error hides the later ones.
+Without authorization for a change of the definition, report the missing vocabulary.
 
 An optional `meta` describes an entity for agents. It grants nothing and changes no
 style. [Metadata of a definition](compiler-api.md#metadata-of-a-definition) has its

@@ -958,6 +958,7 @@ test('every tracked browser launch states its sandbox in options a parser can re
   // cannot pass by seeing nothing.
   expect(launches).toEqual([
     'tests/core-evolution/check-references.mjs: playwright chromium.launch',
+    'tests/core-evolution/migration/run.mjs: playwright chromium.launch',
     'tools/pilot/qualify-rsbuild.mjs: playwright chromium.launch',
     'tools/pilot/rsbuild-start-boundary.mjs: playwright chromium.launch',
     'tools/pms/__tests__/next-browser-profile-test.js: test double launchWithNextBrowserProfile',

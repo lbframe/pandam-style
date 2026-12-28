@@ -1,17 +1,15 @@
 # Build or change a component
 
-This page is enough for that task.
-
 ## Vocabulary
 
 The host configuration (Vite, Next or Rsbuild) names the definition: the tokens,
-`conditions`, themes and recipes of the project. Read it, then the components near
+`conditions`, themes and recipes. Read it, then the components near
 your change, and keep their conventions, accessibility included. Above about 7 kB,
 ask [`context`](reference/agent-cli.md#read-the-vocabulary) instead.
 
 ## Example
 
-Import the generated module of the project. The names here are examples.
+Import the generated module. Names are examples.
 
 ```jsx
 import { create, token, props, recipes, patterns, themes } from '../.pandamstyle/design.pandamstyle.js';
@@ -44,7 +42,10 @@ export const Account = ({ dark, tone }) => (
   `undefined` for the default.
 - Use declared names such as `wide` in a property map and `_hover` in a block.
   `check` refuses raw selector and at-rule keys.
+  If two can match together, order does not decide:
+  [nest one](reference/property-values.md#order-of-conditions).
 - A `private` token is not for components: `check` calls it unknown.
+- A style belongs to its file. Share a component or a recipe, not a `create()`.
 - `props()` takes one slot (`card.label`), never `card`. The later argument wins.
 - A condition that names a marker matches only where an element applies it:
   `props(markers.card, styles.root)`, with `markers` from the generated module.
@@ -55,7 +56,7 @@ export const Account = ({ dark, tone }) => (
 
 ## Proof
 
-Where the host configuration is, run this, then the build of the project:
+Beside the host configuration, run this, then the project build:
 
 ```sh
 node_modules/.bin/pandamstyle-agent check --owner standalone
