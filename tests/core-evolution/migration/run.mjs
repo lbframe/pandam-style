@@ -98,6 +98,11 @@ function loadPlaywright(directory) {
  * item of the accepted vocabulary is refused with a message that names it.
  */
 async function vocabulary(app, work, fixture, whole, edits) {
+  const { output } = await must(process.execPath, [
+    path.join(here, 'diagnostics.mjs'),
+    whole.root,
+    whole.profile,
+  ]);
   const { tokens, conditions, resources } = fixture.acceptedVocabulary;
   const items = [
     ...tokens.map((t) => ['tokens', t.category, t.name]),
@@ -123,7 +128,7 @@ async function vocabulary(app, work, fixture, whole, edits) {
       message: messages[0] ?? null,
     };
   });
-  return { diagnostics: whole.messages, withdrawn };
+  return { diagnostics: JSON.parse(output), withdrawn };
 }
 
 /** The served files of one built page, under the names of its reference. */
@@ -543,7 +548,9 @@ async function main() {
         app,
         work,
         fixture,
-        web ? variants.get('web').result : first,
+        web
+          ? { root: variants.get('web').root, profile: WEB_TARGET.to }
+          : { root: app, profile: WEB_TARGET.from },
         web ? [...WEB_EDITS, WEB_TARGET] : [],
       ),
     );
