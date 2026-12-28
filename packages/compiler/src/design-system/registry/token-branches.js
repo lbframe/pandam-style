@@ -17,6 +17,11 @@ import {
   MAX_BRANCHES,
   resolveArms,
 } from '../tokens/conditional';
+import {
+  definitionWidthWarning,
+  mixedWidthPairs,
+  mixesWidthUnits,
+} from '../policy/width-units';
 import { definitionDiagnostic, valueSafetyDiagnostic } from './diagnostics';
 
 const SHAPE_MESSAGES = {
@@ -48,6 +53,7 @@ export function tokenBranches({
   const armsOf = new Map();
   const interned = new Map();
   const widths = new Map();
+  const widthWarnings = [];
 
   function refuse(theme, tokenId, path, reason, unsafe = null) {
     const token = tokenReference(tokenId);
@@ -117,6 +123,22 @@ export function tokenBranches({
       } else {
         declaration.branches = declared;
         armsOf.set(declaration, arms);
+        if (!mixesWidthUnits(conds)) continue;
+        const token = tokenReference(tokenId);
+        for (const pair of mixedWidthPairs(
+          arms.map(({ tree, conditions: names }) => ({ tree, names })),
+        ))
+          widthWarnings.push(
+            definitionWidthWarning(
+              pair,
+              tokens[tokenId]?.visibility === 'public',
+              {
+                field: 'tokens',
+                entity: theme == null ? token : themeReference(theme),
+                token,
+              },
+            ),
+          );
       }
     }
     pending.clear();
@@ -141,5 +163,5 @@ export function tokenBranches({
     );
   }
 
-  return { bind, valueOf };
+  return { bind, valueOf, widthWarnings };
 }

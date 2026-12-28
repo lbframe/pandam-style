@@ -69,6 +69,15 @@
   `paintOrder`, `shapeOutside`, `shapeMargin`, `shapeImageThreshold` and `none`
   on `fill` and `stroke`. New resource kinds `clipShape`, `floatShape` and
   `dashArray`. No default domain changes.
+- Order of breakpoints (#504): two widths in `rem` or `em` that match together on one
+  property, in a style, a recipe or a conditional token, now have the order of their
+  widths, as those in `px` do. Before, the declared value could decide, so
+  `{ medium: '24px', wide: '20px' }` gave `24px` on a wide screen. Range syntax and
+  `not` have the same order, and so do queries with both ends in `rem` or `em`. A media
+  condition without a width now wins over a width in `rem` or `em`. A width in `px`
+  against one in `rem` or `em` is ordered with `1rem` as `16px`, and the new warning
+  `PMS_MIXED_WIDTH_UNITS` reports each such pair once. **The output of a project with
+  `rem` or `em` breakpoints can change.** With `px` only, it does not.
 
 ### Definition and metadata
 

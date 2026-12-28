@@ -24,6 +24,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { processStylexRules } from '../../engine/index';
+import { widthWarnings } from '../../design-system/policy/width-units';
 import { PmsError, Codes, diagnostic } from '../../protocol/diagnostics';
 import {
   BUILD_REPORT_KIND,
@@ -631,6 +632,7 @@ function buildProjectInContext(config) {
             file,
             rules,
             ruleOrigins: result.metadata.pandamstyleRuleOrigins ?? [],
+            warnings: result.metadata.pandamstyleWarnings ?? [],
           });
           const coverageEntry = result.metadata.pandamstyleCoverage ?? {};
           coverage.push({
@@ -805,6 +807,7 @@ function buildProjectInContext(config) {
           manifest: manifestWithDigest,
           buildReport,
           targetDiagnostics: targetEvaluation.warnings,
+          widthWarnings: widthWarnings(designSystem.widthWarnings, targetPages),
           coverageReport: coverageDoc,
           designSystem,
           designSystemPath,

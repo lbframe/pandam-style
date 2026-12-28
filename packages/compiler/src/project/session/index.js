@@ -89,6 +89,7 @@ import * as path from 'path';
 
 import { processStylexRules } from '../../engine/index';
 import { createCssState } from '../css-state/index';
+import { widthWarnings } from '../../design-system/policy/width-units';
 import {
   DEFAULT_DIRTY_INPUT_MODE,
   existenceChangedPaths,
@@ -2930,7 +2931,16 @@ export function createProjectSession(config, isolatedInputs) {
           ...targetEvaluation.warnings,
         ]);
       }
-      active.diagnostics = targetEvaluation.warnings;
+      active.diagnostics = [
+        ...targetEvaluation.warnings,
+        ...widthWarnings(
+          state.designSystem.widthWarnings,
+          analysis.coveredFiles.map((file) => ({
+            file,
+            warnings: state.fileStates.get(file)?.contribution?.warnings ?? [],
+          })),
+        ),
+      ];
 
       active.coverage = analysis.coverage;
       active.outputs = analysis.outputs;
@@ -3202,6 +3212,7 @@ export function createProjectSession(config, isolatedInputs) {
           codeDigest: sha256(result.code),
           codeBytes: Buffer.byteLength(result.code, 'utf8'),
           rules,
+          warnings: result.metadata.pandamstyleWarnings ?? [],
           coverage: {
             file: relativeToCwd(file),
             origin,

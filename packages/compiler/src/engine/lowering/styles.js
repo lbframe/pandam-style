@@ -13,6 +13,7 @@
  */
 
 import {
+  createRuleComparator,
   lowerAtomicStyles,
   lowerTokenVariables,
   normalizeEngineOptions,
@@ -45,6 +46,10 @@ import {
   resourceSupports,
 } from '../../design-system/registry/resources';
 import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-domains';
+import {
+  mixedWidthPairs,
+  mixesWidthUnits,
+} from '../../design-system/policy/width-units';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import dashify from '../atomic/utils/dashify';
 import transformValue from '../atomic/utils/transform-value';
@@ -1213,7 +1218,9 @@ function policyDiagnostic(code, rule, details, _tokenId, _definitionFacts) {
 /**
  * Compiles PandamStyle declaration namespaces.
  * signature : compileStyles({ registry, varsByToken, namespaces, role, source, options })
- * Returns { compiled, injected, classPaths } or throws PmsError.
+ * Returns { compiled, injected, classPaths, mixedWidths } or throws PmsError.
+ * `mixedWidths` holds `{ property, pair, source }` for each pair of conditions of
+ * one property whose widths are in `px` and in `rem` or `em`.
  */
 export function compileStyles({
   registry,
@@ -1236,12 +1243,16 @@ export function compileStyles({
   count('style_compilations');
   const diagnostics = [];
   const normalized = {};
+  const mixedWidths = [];
+  const mixesUnits = mixesWidthUnits(registry.conditions);
   const systemId = registry.systemId;
   const policyStart = process.hrtime.bigint();
 
   for (const nsName of Object.keys(namespaces)) {
     const ns = namespaces[nsName];
     const outNs = {};
+    /** property -> condition key -> the arm that is emitted */
+    const armsOf = new Map();
     const sourceAt = (path, names, atKey = false, atValue = false) =>
       locate?.(
         nsName,
@@ -1303,6 +1314,18 @@ export function compileStyles({
         }
         if (lowered === null) delete destination[property];
         else setOwnStyleValue(destination, property, lowered);
+        if (mixesUnits && tree !== EMPTY_CONDITION) {
+          if (!armsOf.has(property)) armsOf.set(property, new Map());
+          const arms = armsOf.get(property);
+          const key = conditionKey(tree);
+          if (lowered === null) arms.delete(key);
+          else
+            arms.set(key, {
+              tree,
+              names: conditionPath,
+              source: () => sourceAt(path, conditionPath),
+            });
+        }
       },
       (reason, name, path, conditionPath, property) => {
         const where = sourceAt(path, conditionPath, true);
@@ -1409,6 +1432,9 @@ export function compileStyles({
       onCondition,
     );
     setOwnStyleValue(normalized, nsName, outNs);
+    for (const [property, arms] of armsOf)
+      for (const pair of mixedWidthPairs([...arms.values()]))
+        mixedWidths.push({ property, pair, source: pair.arms[1].source() });
   }
 
   if (diagnostics.length > 0) {
@@ -1438,7 +1464,7 @@ export function compileStyles({
       Number(process.hrtime.bigint() - policyStart) - lowerNs,
     );
   }
-  return { compiled, injected, classPaths };
+  return { compiled, injected, classPaths, mixedWidths };
 }
 
 export function lowerKeyframes(name, frames, options) {
@@ -1459,13 +1485,11 @@ export function lowerKeyframes(name, frames, options) {
   return { ltr: `@keyframes ${name}{${framesCss}}`, rtl: null, priority: 0 };
 }
 
-/** Collects and sorts injectable rules by priority -> CSS text. */
+/** Collects injectable rules in the order of the stylesheet -> CSS text. */
 export function renderCss(injectedByKey) {
-  const entries = Object.entries(injectedByKey).map(([key, s]) => ({
-    key,
-    ltr: s.ltr,
-    priority: s.priority ?? 0,
-  }));
-  entries.sort((a, b) => a.priority - b.priority);
-  return entries.map((e) => applyTransforms(e.ltr)).join('\n');
+  return Object.entries(injectedByKey)
+    .map(([key, rule]) => [key, rule, rule.priority ?? 0])
+    .sort(createRuleComparator())
+    .map(([, { ltr }]) => applyTransforms(ltr))
+    .join('\n');
 }

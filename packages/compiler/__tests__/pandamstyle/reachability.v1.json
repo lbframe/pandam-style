@@ -34,6 +34,7 @@
       "src/design-system/policy/surface-domains.js",
       "src/design-system/policy/text-domains.js",
       "src/design-system/policy/value-safety.js",
+      "src/design-system/policy/width-units.js",
       "src/design-system/recipes/compile.js",
       "src/design-system/recipes/validate.js",
       "src/design-system/registry/build-system.js",
