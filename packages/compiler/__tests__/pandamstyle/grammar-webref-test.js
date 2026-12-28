@@ -92,10 +92,14 @@ function bound(text) {
   return Number(m[1]) * (m[2] === 'ms' ? 0.001 : 1);
 }
 
-/** Whether `text` holds the numeric type of `c` with bounds at least as wide. */
+/**
+ * Whether `text` holds the numeric type of `c` with bounds at least as wide.
+ * A `<length-percentage>` holds every `<length>`.
+ */
 function hasNumeric(text, c) {
+  const type = c.type === 'length' ? 'length(?:-percentage)?' : escape(c.type);
   const re = new RegExp(
-    `<${escape(c.type)}(?:\\s*\\[\\s*([^,\\]]+?)\\s*,\\s*([^\\]]+?)\\s*\\])?>`,
+    `<${type}(?:\\s*\\[\\s*([^,\\]]+?)\\s*,\\s*([^\\]]+?)\\s*\\])?>`,
     'g',
   );
   for (const m of text.matchAll(re)) {
@@ -111,7 +115,8 @@ function hasNumeric(text, c) {
 const admitted = compiler
   .descriptorKeys()
   .map((key) => compiler.descriptorOf(key))
-  .filter((d) => d.standard != null);
+  // A platform extension is not in the specifications.
+  .filter((d) => d.standard != null && d.status === 'standard');
 
 describe('the pinned evidence', () => {
   test(`@webref/css is pinned at ${WEBREF_VERSION}, as a devDependency only`, () => {

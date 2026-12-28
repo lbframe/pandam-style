@@ -37,6 +37,7 @@ import {
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
 import { scalarShapeFacts, isSingleColor } from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
+import { branchesOf, branchLabel } from '../tokens/branches';
 
 /** The fact of a single non-finite identifier (`NaN`, `Infinity`). */
 export const NON_FINITE = Object.freeze({ nonFinite: true });
@@ -240,13 +241,34 @@ export function resourceColorIsValid(registry, tokenId) {
     }
     return result;
   }
-  return (
-    valid(registry.resolvedValues[tokenId]) &&
-    record.themeNames.every((name) => {
-      const theme = registry.themes[name];
-      return !Object.hasOwn(theme, tokenId) || valid(theme[tokenId]);
-    })
-  );
+  return tokenValuesOf(registry, tokenId).every(({ text }) => valid(text));
+}
+
+/**
+ * Every literal a token can take: `[{ theme, condition, text }]`, the base
+ * first (`theme` null), then each theme, with one row per conditional branch
+ * (`condition` null for the unconditional one).
+ */
+export function tokenValuesOf(registry, tokenId) {
+  const record = factsByRegistry.get(registry) ?? recordNumericFacts(registry);
+  const out = [];
+  const add = (theme, value) => {
+    if (typeof value !== 'object' || value === null) {
+      out.push({ theme, condition: null, text: value });
+      return;
+    }
+    for (const branch of branchesOf(value)) {
+      const condition =
+        branch.tree.children.length === 0 ? null : branchLabel(branch.tree);
+      out.push({ theme, condition, text: branch.value });
+    }
+  };
+  add(null, registry.resolvedValues?.[tokenId]);
+  for (const theme of record.themeNames) {
+    if (Object.hasOwn(registry.themes[theme], tokenId))
+      add(theme, registry.themes[theme][tokenId]);
+  }
+  return out;
 }
 
 /** The numeric facts of one token: `[{ theme, facts }]`, possibly empty. */
@@ -258,17 +280,12 @@ export function numericFactsOf(registry, tokenId) {
   if (!Object.hasOwn(registry.tokens ?? {}, tokenId)) return NO_FACTS;
   const entries = [];
   const { category } = registry.tokens[tokenId];
-  const base = factsForCategory(
-    record,
-    registry.resolvedValues?.[tokenId],
-    category,
-  );
-  if (base != null) entries.push({ theme: null, facts: base });
-  const themes = registry.themes ?? {};
-  for (const theme of record.themeNames) {
-    if (!Object.hasOwn(themes[theme], tokenId)) continue;
-    const facts = factsForCategory(record, themes[theme][tokenId], category);
-    if (facts != null) entries.push({ theme, facts });
+  for (const { theme, condition, text } of tokenValuesOf(registry, tokenId)) {
+    const facts = factsForCategory(record, text, category);
+    if (facts != null)
+      entries.push(
+        condition == null ? { theme, facts } : { theme, condition, facts },
+      );
   }
   const prior = record.previousEntries?.get(tokenId);
   if (entries.length === 0) {
@@ -277,7 +294,10 @@ export function numericFactsOf(registry, tokenId) {
     prior != null &&
     prior.length === entries.length &&
     prior.every(
-      (e, i) => e.theme === entries[i].theme && e.facts === entries[i].facts,
+      (e, i) =>
+        e.theme === entries[i].theme &&
+        e.condition === entries[i].condition &&
+        e.facts === entries[i].facts,
     )
   ) {
     kept = prior;
@@ -297,68 +317,74 @@ export function numericFactsOf(registry, tokenId) {
 const verdicts = new WeakMap();
 
 function checkFacts(scalar, entries) {
-  for (const { theme, facts } of entries) {
-    if (facts === NON_FINITE) {
-      return { reason: 'non-finite', theme, component: 0 };
-    }
-    if (facts.identifiers !== undefined) {
-      const [min, max] = scalar.count;
-      if (facts.count < min || facts.count > max) {
-        return {
-          reason: 'token-value-out-of-domain',
-          theme,
-          cause: 'component-count',
-          count: facts.count,
-        };
-      }
-      // The row's own keywords: its size keywords, or `identifiers`.
-      const taken = scalar.identifiers ?? scalar.keywords;
-      if (
-        facts.foreign ||
-        facts.identifiers.some((id) => !taken?.includes(id))
-      ) {
-        return {
-          reason: 'token-value-out-of-domain',
-          theme,
-          cause: 'grammar',
-        };
-      }
-      continue;
-    }
-    if (facts.shape === true) {
-      const cause =
-        facts.keyword != null && !scalar.keywords?.includes(facts.keyword)
-          ? 'grammar'
-          : facts.cause;
-      if (cause != null)
-        return {
-          reason:
-            cause === 'non-finite' ? 'non-finite' : 'token-value-out-of-domain',
-          theme,
-          cause,
-        };
-      continue;
-    }
+  for (const entry of entries) {
+    const refusal = refusalOfFacts(scalar, entry);
+    if (refusal != null)
+      return entry.condition == null
+        ? refusal
+        : { ...refusal, condition: entry.condition };
+  }
+  return null;
+}
+
+function refusalOfFacts(scalar, { theme, facts }) {
+  if (facts === NON_FINITE) {
+    return { reason: 'non-finite', theme, component: 0 };
+  }
+  if (facts.identifiers !== undefined) {
     const [min, max] = scalar.count;
-    if (facts.length < min || facts.length > max) {
+    if (facts.count < min || facts.count > max) {
       return {
         reason: 'token-value-out-of-domain',
         theme,
         cause: 'component-count',
-        count: facts.length,
+        count: facts.count,
       };
     }
-    for (let i = 0; i < facts.length; i++) {
-      const cause = componentReason(scalar.constraints, facts[i]);
-      if (cause != null) {
-        return {
-          reason:
-            cause === 'non-finite' ? 'non-finite' : 'token-value-out-of-domain',
-          theme,
-          component: i,
-          cause,
-        };
-      }
+    // The row's own keywords: its size keywords, or `identifiers`.
+    const taken = scalar.identifiers ?? scalar.keywords;
+    if (facts.foreign || facts.identifiers.some((id) => !taken?.includes(id))) {
+      return {
+        reason: 'token-value-out-of-domain',
+        theme,
+        cause: 'grammar',
+      };
+    }
+    return null;
+  }
+  if (facts.shape === true) {
+    const cause =
+      facts.keyword != null && !scalar.keywords?.includes(facts.keyword)
+        ? 'grammar'
+        : facts.cause;
+    if (cause != null)
+      return {
+        reason:
+          cause === 'non-finite' ? 'non-finite' : 'token-value-out-of-domain',
+        theme,
+        cause,
+      };
+    return null;
+  }
+  const [min, max] = scalar.count;
+  if (facts.length < min || facts.length > max) {
+    return {
+      reason: 'token-value-out-of-domain',
+      theme,
+      cause: 'component-count',
+      count: facts.length,
+    };
+  }
+  for (let i = 0; i < facts.length; i++) {
+    const cause = componentReason(scalar.constraints, facts[i]);
+    if (cause != null) {
+      return {
+        reason:
+          cause === 'non-finite' ? 'non-finite' : 'token-value-out-of-domain',
+        theme,
+        component: i,
+        cause,
+      };
     }
   }
   return null;
@@ -366,7 +392,7 @@ function checkFacts(scalar, entries) {
 
 /**
  * Why a token's value cannot be used on a property (CE-02.2 §3.5), or null.
- * `{ reason, theme, component?, cause?, count? }`; `reason` is
+ * `{ reason, theme, condition?, component?, cause?, count? }`; `reason` is
  * `token-value-out-of-domain` or `non-finite`. Memoised per entry list and
  * scalar, so a rebuild that kept a token's entries reuses its verdicts.
  */
@@ -414,6 +440,44 @@ export function resourceSize(registry, value, tokenId, grammar) {
   return isCanonicalSpelling(value, size.canonical)
     ? { text: String(size.canonical) }
     : { reason: 'non-canonical' };
+}
+
+// CE-04.2: the sizes of a grid track, a length or percentage and a flex factor.
+const TRACK_SIZES = ['<length-percentage [0,\u221E]>', '<flex [0,\u221E]>'].map(
+  numericConstraint,
+);
+
+/**
+ * One size of a grid resource (CE-04.2): `{ type, text }` for a literal,
+ * `{ type, tokenId }` for a token that is one length or percentage in the base
+ * and in every theme, or `{ reason }`. `type` is 'fixed' or 'flex'. The
+ * resource graph has already resolved the token and checked its visibility.
+ */
+export function trackSize(registry, value, tokenId) {
+  if (tokenId != null) {
+    const { category } = registry.tokens[tokenId];
+    if (category !== 'sizes' && category !== 'spacing') {
+      return { reason: 'size-token-required' };
+    }
+    // The scalar of a padding: one nonnegative length or percentage, and no
+    // keyword. It is the catalog's, whatever the project approves for padding.
+    return tokenValueRefusal(registry, 'paddingTop', tokenId) == null
+      ? { type: 'fixed', tokenId }
+      : { reason: 'track-size' };
+  }
+  const size = checkNumericLiteral(TRACK_SIZES, value);
+  if (size?.ok !== true) {
+    return {
+      reason:
+        size?.reason ??
+        (typeof value === 'object' ? 'track-form' : 'track-size'),
+    };
+  }
+  if (!isCanonicalSpelling(value, size.canonical)) {
+    return { reason: 'non-canonical' };
+  }
+  const text = String(size.canonical);
+  return { type: text.endsWith('fr') ? 'flex' : 'fixed', text };
 }
 
 // properties table -> category -> the token's use contexts: one property per

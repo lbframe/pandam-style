@@ -422,7 +422,7 @@ function page(cells, css, direction, script) {
   return { html, width: COLUMNS * CELL, height };
 }
 
-function chromium({ html, width, height }, mode) {
+async function chromium({ html, width, height }, mode) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-media-'));
   try {
     const file = path.join(dir, 'page.html');
@@ -449,7 +449,14 @@ function chromium({ html, width, height }, mode) {
     if (title == null) throw new Error('the page did not finish');
     return JSON.parse(Buffer.from(title[1], 'base64').toString('utf8'));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    // A helper process of the browser may still be writing its profile. Only
+    // the asynchronous form retries when a directory fills up again.
+    await fs.promises.rm(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 20,
+      retryDelay: 100,
+    });
   }
 }
 
@@ -545,15 +552,18 @@ addEventListener('load', () => {
   document.title = 'R' + btoa(JSON.stringify(probe()));
 });`;
 
-test.each(DIRECTIONS)('matches plain CSS, %s', (direction) => {
-  const sides = [
+test.each(DIRECTIONS)('matches plain CSS, %s', async (direction) => {
+  const sides = [];
+  for (const [cells, css] of [
     [ours, compiledCss],
     [plain, plainCss],
     [plain, ''],
-  ].map(([cells, css]) => ({
-    probe: chromium(page(cells, css, direction, PROBE_SCRIPT), 'dom'),
-    image: chromium(page(cells, css, direction, ''), 'pixels'),
-  }));
+  ]) {
+    sides.push({
+      probe: await chromium(page(cells, css, direction, PROBE_SCRIPT), 'dom'),
+      image: await chromium(page(cells, css, direction, ''), 'pixels'),
+    });
+  }
   const [a, b, none] = sides;
   const different = [];
   const changed = { pixels: 0, probe: 0 };

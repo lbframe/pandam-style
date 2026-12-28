@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 40,
+      optIn: 118,
     });
   });
 
@@ -586,7 +586,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-05.4 and CE-06.1 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-04.2, CE-04.3, CE-05.4 and CE-06.1 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -595,11 +595,12 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
-    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 11
-    // opt-in text rows from CE-06.1 and 17 opt-in media and SVG rows from
-    // CE-05.4.
+    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 8 opt-in
+    // grid rows from CE-04.2, 52 from CE-04.3, 11 opt-in text rows from
+    // CE-06.1, 11 opt-in border, outline and table rows from CE-05.1, 7
+    // interaction rows from CE-05.3 and 17 media and SVG rows from CE-05.4.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      89,
+      167,
     );
   });
 
@@ -719,7 +720,19 @@ describe('descriptors agree with the engine tables', () => {
       'placeItems',
       'placeContent',
       'placeSelf',
+      // CE-04.3: native in the default mode, ordered by priority.
+      'overscrollBehavior',
+      'scrollMargin',
+      'scrollMarginBlock',
+      'scrollMarginInline',
+      'scrollPadding',
+      'scrollPaddingBlock',
+      'scrollPaddingInline',
+      'columns',
       'textWrap',
+      // CE-05.1: records of the default mode, and no string value.
+      'outline',
+      'borderImage',
     ]);
   });
 
@@ -942,12 +955,12 @@ describe('CSS shorthand expansion warnings', () => {
       for (const [system, sampleCount] of [
         [defaults, 327],
         // CE-05.4: `none` on `fill` and on `stroke`.
-        [approved, 748],
+        [approved, 758],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(199);
+        expect(effective).toHaveLength(277);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

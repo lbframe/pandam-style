@@ -71,6 +71,9 @@ import {
   compositeMembers,
 } from './composite-forms';
 import { LAYOUT_ROWS } from './layout-domains';
+import { GRID_ROWS } from './grid-domains';
+import { SURFACE_ROWS } from './surface-domains';
+import { INTERACTION_ROWS } from './interaction-domains';
 import { MEDIA_ROWS } from './media-domains';
 
 export const CATALOG_VERSION = 6;
@@ -172,6 +175,18 @@ const NON_NEGATIVE = '<length-percentage [0,\u221E]>';
 const SIGNED = '<length-percentage>';
 const LENGTH = '<length [0,\u221E]>';
 const OPACITY = '<number [0,1]> | <percentage [0,100]>';
+const TABLE_DISPLAYS = [
+  'table',
+  'inline-table',
+  'table-caption',
+  'table-row',
+  'table-cell',
+  'table-column',
+  'table-column-group',
+  'table-row-group',
+  'table-header-group',
+  'table-footer-group',
+];
 const COLOR_VALUES = [
   'currentColor',
   'transparent',
@@ -614,7 +629,7 @@ const ROWS = [
     '[ <display-outside> || <display-inside> ] | <display-listitem> | <display-internal> | <display-box> | <display-legacy>',
     'display-box',
     ['flex', 'inline-flex', 'block', 'inline-block', 'grid', 'none'],
-    ['inline', 'inline-grid', 'contents', 'flow-root'],
+    ['inline', 'inline-grid', 'contents', 'flow-root', ...TABLE_DISPLAYS],
   ),
   SET('flexDirection', 'row | row-reverse | column | column-reverse', 'flex', [
     'row',
@@ -955,8 +970,9 @@ const ROWS = [
     ),
   ),
 
-  // CE-04.1: opt-in layout rows (policy/layout-domains.js).
-  ...LAYOUT_ROWS.map((entry) => [
+  // CE-04.1 and CE-04.2: opt-in layout rows (policy/layout-domains.js) and
+  // grid rows (policy/grid-domains.js).
+  ...[...LAYOUT_ROWS, ...GRID_ROWS].map((entry) => [
     entry.key,
     entry.grammar,
     entry.family,
@@ -967,8 +983,10 @@ const ROWS = [
           ...catalogGrammar(entry.grammar).keywords,
           ...(entry.opaqueValues ?? NONE),
         ],
+        tokens: entry.tokens,
       },
       opaqueValues: entry.opaqueValues ?? NONE,
+      ...(entry.scalar == null ? {} : { scalar: tokenScalar(entry) }),
       ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
     },
   ]),
@@ -1037,6 +1055,48 @@ const ROWS = [
     },
   ]),
 
+  // CE-05.1: opt-in border, outline and table rows
+  // (policy/surface-domains.js).
+  ...SURFACE_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: catalogGrammar(entry.grammar).keywords,
+        tokens: entry.tokens,
+      },
+      ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
+      ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
+    },
+  ]),
+
+  // CE-05.3: opt-in interaction and control rows (interaction-domains.js).
+  ...INTERACTION_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: [
+          ...(entry.values ?? [
+            ...catalogGrammar(entry.grammar).keywords,
+            ...(entry.opaqueValues ?? NONE),
+          ]),
+          ...(entry.colors ? COLOR_VALUES : NONE),
+        ],
+        tokens: entry.colors ? ['colors'] : NONE,
+      },
+      opaqueValues: [
+        ...(entry.opaqueValues ?? NONE),
+        ...(entry.colors ? COLOR_VALUES : NONE),
+      ],
+      ...(entry.closed ? { closed: true } : {}),
+    },
+  ]),
+
   // CE-05.4: opt-in media, shape and SVG paint rows (policy/media-domains.js).
   ...MEDIA_ROWS.map((entry) => [
     entry.key,
@@ -1056,8 +1116,20 @@ const ROWS = [
     },
   ]),
 
-  // Platform extensions: recognition-only (CE-01.1 D-BP-03 platform ids).
-  PLATFORM('WebkitAppRegion', 'drag | no-drag', 'interaction', 'electron'),
+  // Platform extensions (CE-01.1 D-BP-03 platform ids). `WebkitAppRegion` is
+  // opt-in, for the qualified Electron profile only (CE-05.3); the others are
+  // recognition-only.
+  [
+    'WebkitAppRegion',
+    'drag | no-drag',
+    'interaction',
+    {
+      status: 'platform',
+      platform: 'electron',
+      def: {},
+      std: { values: ['drag', 'no-drag'] },
+    },
+  ],
   PLATFORM(
     'WebkitUserDrag',
     'auto | element | none',
@@ -1073,6 +1145,16 @@ const ROWS = [
 ];
 
 const union = (a, b) => [...new Set([...a, ...b])];
+
+// The token constraint of an opt-in row that names its own (CE-04.3). A
+// `sizes` value that is one keyword is judged by `keywords`, a `spacing` one
+// by `identifiers`: both are the keywords the row takes.
+function tokenScalar({ scalar: text, count, identifiers = null, tokens }) {
+  return {
+    ...scalar(text, 1, count ?? 1, identifiers),
+    ...(tokens.includes('sizes') ? { keywords: identifiers ?? NONE } : {}),
+  };
+}
 
 // CE-02.2: the numeric constraint of a token value per row, and the number
 // of whitespace-separated components the row accepts. Every row whose token
@@ -1210,6 +1292,7 @@ const OPAQUE_VALUES = {
     'inline-grid',
     'contents',
     'flow-root',
+    ...TABLE_DISPLAYS,
   ],
   alignItems: [
     'flex-start',
@@ -1282,7 +1365,10 @@ function row([key, grammar, family, spec]) {
   const css = kebab(key);
   const status = spec.status ?? 'standard';
   const form = spec.form ?? 'longhand';
-  const admitted = status === 'standard' && form !== 'rejected-composite';
+  // A platform row has a domain only where its entry declares one (CE-05.3).
+  const admitted =
+    form !== 'rejected-composite' &&
+    (status === 'standard' || spec.def != null);
   const compiled = admitted ? catalogGrammar(grammar) : null;
   const typedCategory = scalarTokenCategory(key);
   const scalarPolicy =
@@ -1302,6 +1388,7 @@ function row([key, grammar, family, spec]) {
           tokens: union(def.tokens, spec.std?.tokens ?? NONE),
         }),
         numeric: compiled.numeric,
+        ...(spec.closed ? { closed: true } : {}),
       }
     : null;
   const composite =

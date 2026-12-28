@@ -244,7 +244,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: e880c759b1f6b21d45c2314d03be2b8f355924dd6e86eb9693430b5f2e0b63c6
+        sha256: 200779550965b31489fdedf4bddd6457d3999f2136857d7cef8a558a796d8509
     - id: diagnostics-protocol-v1-audit-and-protocol-evolution
       key: requirement.diagnostics-protocol-v1-audit-and-protocol-evolution
       value: implemented
@@ -426,14 +426,14 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: conditions
-        sha256: 540bdd9ec5450a51e2ac653a2b2e6e9ce2a0ea7a7dc71ca7222f3ad135f6bbcb
+        sha256: 2bc64fc2693e130ced9758412ed305805ba1e4c071553ca6e720c38522b143cd
     - id: design-system-themes
       key: requirement.design-system-themes
       value: implemented
       source:
         path: docs/reference/definition-format.md
         section: themes
-        sha256: 66169cd601a06e59d8cd176f283f99c3c1b9bb53bcf08cbe05d5a521261e45e5
+        sha256: 10dbae4631bacd2bbf1d3a62f8b34f77248c809e81e04e53df2451ba06de858d
     - id: design-system-validation-boundary
       key: requirement.design-system-validation-boundary
       value: implemented
@@ -447,14 +447,14 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: property-domains
-        sha256: 70db369bb3fe137a960f2d83fb89449f9aac43cd7e3c8b4e5398a612e6a27380
+        sha256: c82b2251142e169efddb1024a71091757e7359461f7a321f5eb942b184be8637
     - id: reference-composite-declarations
       key: requirement.reference-composite-declarations
       value: implemented
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: 1211588f109cfeb8764e933be5b04f52c6bb9be9a83725f1001e963dad279a5c
+        sha256: 12f08604cfb2d37ca814c8467f4d19583426ec92fc662c9690f7d43f3e1fd7f4
   context:
     docs:
       - docs/reference/compiler-api.md

@@ -124,7 +124,8 @@ function outcome(ds, property, value, role = 'consumer') {
 const admittedRows = compiler
   .descriptorKeys()
   .map((key) => compiler.descriptorOf(key))
-  .filter((d) => d.default != null);
+  // A platform row also needs its target profile: interaction-domains-test.js.
+  .filter((d) => d.default != null && d.status === 'standard');
 
 // The record a generated declaration gives one PropertyDomains member.
 function declarationMember(declarations, member) {
@@ -159,13 +160,13 @@ describe('the propertyDomains schema', () => {
     [
       'unknown-property',
       'a recognized, undescribed property',
-      { cursor: { values: ['pointer'] } },
+      { caretShape: { values: ['bar'] } },
     ],
     ['composite-form', 'background', { background: { values: ['red'] } }],
     [
       'platform-extension',
-      'WebkitAppRegion',
-      { WebkitAppRegion: { values: ['drag'] } },
+      'WebkitUserDrag',
+      { WebkitUserDrag: { values: ['none'] } },
     ],
     ['malformed-entry', 'a string entry', { width: 'auto' }],
     ['malformed-entry', 'a list entry', { width: ['auto'] }],
@@ -243,7 +244,7 @@ describe('the propertyDomains schema', () => {
     [
       'grammar-unsupported',
       'a keyword of an opaque production',
-      { display: { values: ['table'] } },
+      { display: { values: ['list-item'] } },
     ],
     [
       'grammar-unsupported',
@@ -472,11 +473,14 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    // 135 default rows, the 11 opt-in layout rows that list values (`order`
-    // takes approved integers only), the 11 opt-in text rows and the 14 media
-    // and SVG rows that list values.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(171);
-    expect(cases.length).toBeGreaterThan(171);
+    // 135 default rows and the opt-in rows that list values: 11 layout rows from
+    // CE-04.1 and 50 from CE-04.3 (`order`, `orphans` and `widows` take
+    // approved integers only), `gridAutoFlow` (the placement rows take approved
+    // lines only), the 11 text rows, the 7 border, outline
+    // and table rows of CE-05.1, the 7 interaction rows and the 14 media and
+    // SVG rows that list values.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(236);
+    expect(cases.length).toBeGreaterThan(236);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

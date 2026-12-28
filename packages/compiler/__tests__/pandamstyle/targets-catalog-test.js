@@ -394,6 +394,55 @@ describe('executed claims of the closures', () => {
         'firefox:unknown/no-data',
         'firefox_android:unknown/no-data',
       ],
+      orphans: [
+        'firefox:incompatible/no-support',
+        'firefox_android:incompatible/no-support',
+      ],
+      widows: [
+        'firefox:incompatible/no-support',
+        'firefox_android:incompatible/no-support',
+      ],
+      'overflow-clip-margin': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'edge:unknown/partial-implementation',
+        'safari:incompatible/no-support',
+        'safari_ios:incompatible/no-support',
+      ],
+      'overscroll-behavior-block': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'edge:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
+      'overscroll-behavior-inline': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'edge:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
+      'overscroll-behavior-x': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
+      'overscroll-behavior-y': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
     });
   });
 

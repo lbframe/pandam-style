@@ -64,9 +64,9 @@ export const LOGICAL_FLOAT_END_VAR = '--stylex-logical-end';
  * - [ ] font
  * - [ ] gap
  * - [ ] grid
- * - [ ] grid-area
- * - [ ] grid-column
- * - [ ] grid-row
+ * - [x] grid-area
+ * - [x] grid-column
+ * - [x] grid-row
  * - [ ] grid-template
  * - [ ] list-style
  * - [x] margin
@@ -95,6 +95,29 @@ const listStyleGlobalValues = new Set<string>([
 ]);
 const listStylePositionValues = new Set<string>(['inside', 'outside']);
 const listStyleTypeRegex = /^([a-z-]+|".*?"|'.*?')$/;
+
+// A line that a grid placement omits repeats the name of the line it completes
+// (a CSS-wide keyword is written alone, so it repeats too), or is `auto`.
+const gridLineName = /^[A-Za-z_][\w-]*$/;
+
+function gridLines(
+  value: TStyleValue,
+  count: 2 | 4,
+): $ReadOnlyArray<number | string | null> {
+  if (value == null) {
+    return Array.from({ length: count }, () => null);
+  }
+  const lines = String(value)
+    .split('/')
+    .map((part) => part.trim());
+  const omitted = (line: string) => (gridLineName.test(line) ? line : 'auto');
+  if (lines.length < 2) lines.push(omitted(lines[0]));
+  if (count === 4) {
+    if (lines.length < 3) lines.push(omitted(lines[0]));
+    if (lines.length < 4) lines.push(omitted(lines[1]));
+  }
+  return lines;
+}
 
 const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
   border: (rawValue: TStyleValue): TReturn => {
@@ -258,6 +281,33 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     return [
       ['rowGap', row],
       ['columnGap', column],
+    ];
+  },
+
+  gridArea: (rawValue: TStyleValue): TReturn => {
+    const [rowStart, columnStart, rowEnd, columnEnd] = gridLines(rawValue, 4);
+
+    return [
+      ['gridRowStart', rowStart],
+      ['gridColumnStart', columnStart],
+      ['gridRowEnd', rowEnd],
+      ['gridColumnEnd', columnEnd],
+    ];
+  },
+  gridRow: (rawValue: TStyleValue): TReturn => {
+    const [start, end] = gridLines(rawValue, 2);
+
+    return [
+      ['gridRowStart', start],
+      ['gridRowEnd', end],
+    ];
+  },
+  gridColumn: (rawValue: TStyleValue): TReturn => {
+    const [start, end] = gridLines(rawValue, 2);
+
+    return [
+      ['gridColumnStart', start],
+      ['gridColumnEnd', end],
     ];
   },
 

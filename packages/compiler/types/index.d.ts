@@ -314,6 +314,26 @@ type Shape<Box> =
   | Readonly<{ box: Box }>
   | 'none';
 
+/** A length or percentage such as `'232px'`, or a `sizes` or `spacing` token. */
+type FixedTrackSize =
+  | 0
+  | '0'
+  | `${number}${string}`
+  | import('./config.js').TokenRef<`${'sizes' | 'spacing'}.${string}`>;
+type TrackBreadth = FixedTrackSize | 'auto' | 'min-content' | 'max-content';
+type TrackSize =
+  | TrackBreadth
+  | Readonly<{ min: TrackBreadth; max: TrackBreadth }>
+  | Readonly<{ fitContent: FixedTrackSize }>;
+type LineNames = Readonly<{ names: readonly string[] }>;
+type TrackEntry =
+  | TrackSize
+  | LineNames
+  | Readonly<{
+      repeat: number | 'auto-fill' | 'auto-fit';
+      tracks: readonly (TrackSize | LineNames)[];
+    }>;
+
 export type ResourceDefinition = Readonly<
   {
     visibility?: 'public' | 'private';
@@ -339,6 +359,25 @@ export type ResourceDefinition = Readonly<
         value:
           | ResourceReference
           | Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      }
+    | {
+        kind: 'tracks';
+        value:
+          | ResourceReference
+          | readonly [TrackEntry, ...TrackEntry[]]
+          | readonly [Readonly<{ subgrid: readonly (readonly string[])[] }>]
+          | readonly ['none'];
+      }
+    | {
+        kind: 'autoTracks';
+        value: ResourceReference | readonly [TrackSize, ...TrackSize[]];
+      }
+    | {
+        kind: 'areas';
+        value:
+          | ResourceReference
+          | readonly [readonly string[], ...(readonly string[])[]]
+          | readonly ['none'];
       }
     | {
         kind: 'clipShape';

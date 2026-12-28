@@ -617,6 +617,14 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['overflowY', null],
   ],
 
+  overscrollBehavior: (value: TStyleValue): TReturn => [
+    ['overscrollBehavior', value],
+    ['overscrollBehaviorX', null],
+    ['overscrollBehaviorY', null],
+    ['overscrollBehaviorBlock', null],
+    ['overscrollBehaviorInline', null],
+  ],
+
   padding: (rawValue: TStyleValue): TReturn => {
     return [
       ['padding', rawValue],
@@ -715,6 +723,8 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
   ],
   scrollPaddingBlock: (value: TStyleValue): TReturn => [
     ['scrollPaddingBlock', value],
+    ['scrollPaddingBlockStart', null],
+    ['scrollPaddingBlockEnd', null],
     ['scrollPaddingTop', null],
     ['scrollPaddingBottom', null],
   ],

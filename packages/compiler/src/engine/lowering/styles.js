@@ -25,6 +25,7 @@ import {
   Codes,
   compositeModeMessage,
 } from '../../protocol/diagnostics';
+import { variableValueOf } from '../../design-system/tokens/conditional';
 import { tokenPathOf } from '../../design-system/tokens/ref';
 import { compositeAliasOf } from '../../design-system/policy/descriptors';
 import {
@@ -41,6 +42,7 @@ import {
   resourceMessage,
   resourceSupports,
 } from '../../design-system/registry/resources';
+import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-domains';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import dashify from '../atomic/utils/dashify';
 import transformValue from '../atomic/utils/transform-value';
@@ -61,6 +63,8 @@ import {
   resourceSize,
   scalarOf,
   tokenValueRefusal,
+  tokenValuesOf,
+  trackSize,
 } from '../../design-system/policy/numeric-facts';
 import {
   conditionKey,
@@ -99,7 +103,9 @@ export function compileTokens(registry, options = {}) {
   const tokenIds =
     registry.vocabularyDomains?.allTokenIds ?? Object.keys(registry.tokens);
   for (const tokenId of tokenIds) {
-    baseValues[varKeyOf(tokenId)] = registry.resolvedValues[tokenId];
+    baseValues[varKeyOf(tokenId)] = variableValueOf(
+      registry.resolvedValues[tokenId],
+    );
   }
   const [varsObj, varsStyles] = lowerTokenVariables(baseValues, {
     ...engineOptions,
@@ -121,7 +127,9 @@ export function compileTokens(registry, options = {}) {
     for (const tokenId of Object.keys(registry.themes[themeName]).sort(
       lexicalCompare,
     )) {
-      overrides[varKeyOf(tokenId)] = registry.themes[themeName][tokenId];
+      overrides[varKeyOf(tokenId)] = variableValueOf(
+        registry.themes[themeName][tokenId],
+      );
     }
     if (Object.keys(overrides).length === 0) {
       themeClasses[themeName] = varsObj.__varGroupHash__;
@@ -500,7 +508,7 @@ function resourceUse(input, value, property, child) {
   const { node, code } = resourceLookup(
     registry.resourceGraph,
     value,
-    (kind) => resourceSupports(kind, property),
+    (kind) => resourceSupports(kind, property, registry.propertyDomains),
     allowPrivateTokens,
     role,
   );
@@ -546,13 +554,16 @@ function checkStructuredResource(input, kind) {
       value,
       (size, path, grammar) => {
         const { registry, varsByToken, refKind } = input;
-        const { reason, tokenId, text } = resourceSize(
-          registry,
-          size,
-          tokenPathOf(size, refKind),
-          grammar,
-        );
-        if (reason == null) return text ?? varsByToken[tokenId];
+        const ref = tokenPathOf(size, refKind);
+        // A grid track says its type; the other structures name a grammar.
+        const { reason, tokenId, text, type } =
+          grammar == null
+            ? trackSize(registry, size, ref)
+            : resourceSize(registry, size, ref, grammar);
+        if (reason == null) {
+          const css = text ?? varsByToken[tokenId];
+          return grammar == null ? { text: css, type } : css;
+        }
         refuse(path, reason);
         return null;
       },
@@ -578,12 +589,10 @@ function checkStructuredResource(input, kind) {
       if (lowered == null) return null;
       input.onResource?.(tokenId, 'resource-component');
       if (grammar === 'length') {
-        const themes = Object.values(input.registry.themes).filter((theme) =>
-          Object.hasOwn(theme, tokenId),
-        );
+        const values = tokenValuesOf(input.registry, tokenId);
         const entries = numericFactsOf(input.registry, tokenId);
         if (
-          entries.length !== themes.length + 1 ||
+          entries.length !== values.length ||
           entries.some(
             ({ facts }) => facts.length !== 1 || facts[0].unit === '%',
           )
@@ -616,6 +625,18 @@ function checkDeclaration(input) {
     diagnostics,
     diagnose,
   } = input;
+  // CE-04.3: a name that a historical mode replaces by a physical property.
+  if (
+    input.styleResolution !== 'property-specificity' &&
+    PROPERTY_SPECIFICITY_ONLY.has(property)
+  ) {
+    const message = compositeModeMessage(input.styleResolution, property);
+    const domain = propertyRow(
+      effectivePropertiesOf(registry),
+      property,
+    )?.domain;
+    if (message != null && domain != null) return refuseInMode(input, message);
+  }
   // The common scalar path stays on the existing validator.
   if (!Array.isArray(value) && value !== 'none') return checkValue(input);
   const row = propertyRow(effectivePropertiesOf(registry), property);
@@ -638,11 +659,12 @@ function checkDeclaration(input) {
     Array.isArray(value) &&
     (input.namedResource || registry.resourceGraph != null)
   ) {
-    const kind = structuredResourceProperty(property);
+    const kind = structuredResourceProperty(property, registry.propertyDomains);
+    // CE-05.1, CE-05.4: a kind's `approved` property takes its resources where
+    // the system approves it, beside the approved keywords; on any other row an
+    // override is the whole domain.
     if (
       kind != null &&
-      // CE-05.4: a kind's `approved` property takes its resources also where
-      // the definition approves keywords of it.
       (row == null ||
         row.origin === 'default' ||
         resourceKinds[kind].approved?.includes(property)) &&
@@ -662,23 +684,7 @@ function checkDeclaration(input) {
   }
 
   const message = compositeModeMessage(input.styleResolution);
-  if (message != null) {
-    const facts = { property, styleResolution: input.styleResolution };
-    diagnostics.push(
-      diagnose(
-        Codes.UNSUPPORTED_PROPERTY_FORM,
-        'supported-properties.composite-mode',
-        () => ({
-          message,
-          source: locate?.([]) ?? source,
-          context: { ...facts, conditionPath },
-        }),
-        undefined,
-        facts,
-      ),
-    );
-    return null;
-  }
+  if (message != null) return refuseInMode(input, message);
 
   const start = diagnostics.length;
   const path =
@@ -788,6 +794,35 @@ function checkDeclaration(input) {
   }
   if (diagnostics.length !== start) return null;
   return new CompositeValue([...declarations], generatedResets);
+}
+
+function refuseInMode(
+  {
+    property,
+    styleResolution,
+    locate,
+    source,
+    conditionPath,
+    diagnostics,
+    diagnose,
+  },
+  message,
+) {
+  const facts = { property, styleResolution };
+  diagnostics.push(
+    diagnose(
+      Codes.UNSUPPORTED_PROPERTY_FORM,
+      'supported-properties.composite-mode',
+      () => ({
+        message,
+        source: locate?.([]) ?? source,
+        context: { ...facts, conditionPath },
+      }),
+      undefined,
+      facts,
+    ),
+  );
+  return null;
 }
 
 function checkValue({
@@ -1026,7 +1061,7 @@ function checkValue({
         Codes.FORBIDDEN_VALUE,
         'category-strict',
         () => ({
-          message: `${tokenId} cannot be used on ${property}: its ${refusal.theme == null ? 'value' : `value in theme ${refusal.theme}`} ${refusal.cause === 'component-count' ? `has ${refusal.count} components` : refusal.reason === 'non-finite' ? 'is not finite' : `is not a ${property} value (${refusal.cause})`}.`,
+          message: `${tokenId} cannot be used on ${property}: its value${refusal.theme == null ? '' : ` in theme ${refusal.theme}`}${refusal.condition == null ? '' : ` under ${refusal.condition}`} ${refusal.cause === 'component-count' ? `has ${refusal.count} components` : refusal.reason === 'non-finite' ? 'is not finite' : `is not a ${property} value (${refusal.cause})`}.`,
           source: where,
           valueKeys,
           context: {
