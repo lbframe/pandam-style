@@ -452,7 +452,6 @@ function compareInBrowser(styleResolution) {
       BROWSER,
       [
         '--headless=new',
-        '--no-sandbox',
         '--disable-gpu',
         `--user-data-dir=${path.join(directory, 'profile')}`,
         '--dump-dom',

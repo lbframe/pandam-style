@@ -545,8 +545,9 @@ async function launch([width, height]) {
     const exited = new Promise((resolve) => child.once('exit', resolve));
     child.kill();
     await exited;
-    // A helper process of the browser may still be writing its profile.
-    fs.rmSync(dir, {
+    // A helper process of the browser may still be writing its profile. Only
+    // the asynchronous form retries when a directory fills up again.
+    await fs.promises.rm(dir, {
       recursive: true,
       force: true,
       maxRetries: 20,

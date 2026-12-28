@@ -19,7 +19,6 @@ const browser = spawn(
   spec.browser,
   [
     '--headless=new',
-    '--no-sandbox',
     '--disable-gpu',
     `--user-data-dir=${spec.profile}`,
     '--remote-debugging-port=0',
