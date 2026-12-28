@@ -566,6 +566,58 @@ describe('recipes, slots and themes', () => {
   });
 });
 
+describe('the side and outline requests of Alpha 2', () => {
+  const sides = ['Top', 'Right', 'Bottom', 'Left'];
+  const style = {
+    ...Object.fromEntries(
+      sides.flatMap((side) => [
+        [`border${side}Width`, token('borderWidths.w')],
+        [`border${side}Style`, 'dashed'],
+        [`border${side}Color`, token('colors.c')],
+      ]),
+    ),
+    outlineWidth: token('borderWidths.w'),
+    outlineStyle: 'solid',
+    outlineColor: token('colors.d'),
+    outlineOffset: '2px',
+  };
+  const state = Object.fromEntries(
+    Object.entries(style).map(([key, value]) => [key, { focus: value }]),
+  );
+  const approved = {
+    ...definition,
+    propertyDomains: {
+      ...APPROVED,
+      ...Object.fromEntries(
+        sides.map((side) => [
+          `border${side}Style`,
+          { values: ['none', 'dashed'] },
+        ]),
+      ),
+    },
+  };
+
+  test('compile in base, state, recipe and slot contexts', () => {
+    const design = compiler.buildDesignSystem({
+      ...approved,
+      recipes: {
+        field: { base: style, variants: {} },
+        card: { slots: ['root'], base: { root: state }, variants: {} },
+      },
+    });
+    const published = new Set(
+      Object.values(design.injected).map((rule) => rule.ltr),
+    );
+    for (const context of [style, state]) {
+      const own = Object.values(
+        compile({ n: context }, undefined, design).injected,
+      ).map((rule) => rule.ltr);
+      expect(own).toHaveLength(16);
+      expect(own.filter((rule) => !published.has(rule))).toEqual([]);
+    }
+  });
+});
+
 describe('targets', () => {
   const sources = (style) =>
     Object.values(compile({ n: style }).injected).map(({ ltr }) => ({

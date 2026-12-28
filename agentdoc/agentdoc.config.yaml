@@ -94,7 +94,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/policy/surface-domains.js
         sha256: 6acb02cf07ec1bc71df24403809fbc0941fd9098ed757238d175a6b9c54cb03f
       - path: packages/compiler/__tests__/pandamstyle/border-domains-test.js
-        sha256: 6655794f698ca5921db065fe7e5a6919928dc4de9dd5954e9d18df5a15e87217
+        sha256: 469748f46361e07d031dbe925f2482e710beb87b6bdd7ce04d26cf63040eb341
       - path: packages/compiler/__tests__/pandamstyle/border-cascade-test.js
         sha256: 92a5e4599a8e18c0349fc47673e525a0c7171e1c74f62ad5041b9014f481e419
       - path: packages/compiler/__tests__/pandamstyle/focus-treatment-test.js
