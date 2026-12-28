@@ -410,8 +410,10 @@ resources: {
 
 | Kind | Checked value | Use in a style |
 | --- | --- | --- |
-| `shadow` | Ordered layers with `x`, `y`, `color`, optional `blur`, `spread` and boolean `inset` | `boxShadow` |
-| `gradient` | Ordered linear gradients, each with a `colors` list and optional `to …` direction | `backgroundImage` |
+| `shadow` | Ordered layers with `x`, `y`, `color`, optional `blur`, `spread` and boolean `inset` | `boxShadow`, and `textShadow` when no layer has `spread` or `inset` |
+| `gradient` | Ordered gradients, each with a `colors` list and the fields below | `backgroundImage` |
+| `background`, `mask` | Ordered layers, the first on top, with the fields below | `background`, `mask` |
+| `filter` | Ordered filter functions, one in each entry | `filter`, `backdropFilter` |
 | `border`, `font`, `animation` | The property’s existing one-item component tuple | `border`, `font`, `animation` respectively |
 | `tracks` | [Track list](#grid-tracks-and-areas) | `gridTemplateColumns`, `gridTemplateRows` |
 | `autoTracks` | Track sizes, without repeat or names | `gridAutoColumns`, `gridAutoRows` |
@@ -496,3 +498,77 @@ Only the definition writes the structure.
 
 A wrong entry is `PMS_INVALID_RESOURCE`: its context has the path in the value
 and a reason, such as `auto-repeat-fixed-size` or `area-rectangle`.
+
+### Layered effects
+
+A definition writes the layers and the numbers; a page selects the name.
+
+```js
+import { token } from '@pandamstyle/compiler/config';
+
+export default {
+  systemId: 'acme-effects@1',
+  tokens: {
+    colors: {
+      ink: { value: '#172033', visibility: 'public' },
+      haze: { value: 'rgb(23 32 51 / 0.2)', visibility: 'public' },
+    },
+  },
+  resources: {
+    glow: {
+      kind: 'gradient',
+      value: [{ type: 'radial', center: { x: 'left', y: '20%' },
+        colors: [token('colors.ink'), { color: token('colors.haze'), at: '60%' }] }],
+    },
+    hero: {
+      kind: 'background',
+      value: [
+        { image: ['$resource', 'glow'], blend: 'screen', repeat: 'no-repeat',
+          size: { width: '40px' }, position: { x: { right: '8px' }, y: 'top' } },
+        { image: { direction: '45deg',
+          colors: [token('colors.haze'), token('colors.ink')] },
+          color: token('colors.haze') },
+      ],
+    },
+    glass: { kind: 'filter', value: [{ blur: '8px' }, { saturate: 1.8 }] },
+    clear: { kind: 'filter', value: ['none'] },
+  },
+};
+```
+
+| Field | Values |
+| --- | --- |
+| `image` | One gradient, the name of a `gradient` resource that holds one, or `'none'` |
+| `position` | `{ x, y }`: an edge, `'center'`, an offset from left or top, or `{ right: '8px' }` |
+| `size` | `'auto'`, `'cover'`, `'contain'` or `{ width, height }` |
+| `repeat` | A CSS keyword, or `{ x, y }` |
+| `origin`, `clip` | A box; `clip` also takes `'text'` on a background, `'no-clip'` on a mask |
+| `attachment`, `blend`, `color` | Background only. The last layer alone takes `color` |
+| `composite` | Mask only: `add`, `subtract`, `intersect`, `exclude` |
+
+A gradient has a `type` (`linear`, the default, `radial` or `conic`) and an
+optional boolean `repeating`. A linear one takes a `direction`, a radial one
+`shape`, `extent` and `center`, a conic one `from` and `center`. A color is a
+token, or `{ color, at }` with one or two positions.
+
+Filter functions are `blur`, `brightness`, `contrast`, `saturate`, `grayscale`,
+`invert`, `opacity`, `sepia`, `hueRotate` and `dropShadow`. A length or
+percentage is a literal such as `'8px'` or, for a length, a `spacing` token.
+Shadow lengths stay tokens or zero. No field takes a URL.
+
+- `['none']` as the value of a list kind undoes the property. Select such a
+  resource under a condition to take the effect back there.
+- `background` and `mask` set every longhand, so each list undoes the others. A
+  page's own `backgroundColor` or `backgroundSize` wins over them, but not over
+  a list under a condition. They need `property-specificity`.
+- One of these properties that `propertyDomains` overrides takes no resource.
+- For one value over the layers of `backgroundImage`, approve
+  `backgroundPositionX`, `backgroundPositionY`, `backgroundSize`,
+  `backgroundRepeat`, `backgroundAttachment`, `backgroundOrigin` or
+  `backgroundBlendMode`. `mixBlendMode` is approved the same way.
+- The default browser targets refuse a stated `origin` or `clip` on a mask,
+  `clip: 'text'` and `attachment: 'fixed'`.
+- In forced colors the browser drops gradients and shadows. Text painted through
+  `clip: 'text'` with a transparent `color` then shows in the system color.
+- For right-to-left pages, select a mirrored resource under a `:dir(rtl)`
+  condition: CSS positions are physical.

@@ -14,7 +14,7 @@
  *
  *   keyword  an identifier, such as `auto`
  *   numeric  one of <length> <percentage> <length-percentage> <number>
- *            <integer> <time> <flex>, with optional CSS Values 4 range
+ *            <integer> <time> <angle> <flex>, with optional CSS Values 4 range
  *            brackets, such as `<length-percentage [0,∞]>` or `<time [0s,∞]>`
  *   lines    a grid placement (CE-04.2): `<grid-line>`, alone or followed by
  *            one or three more after `/`
@@ -36,6 +36,7 @@ export const NUMERIC_TYPES = Object.freeze([
   'number',
   'integer',
   'time',
+  'angle',
   'flex',
 ]);
 
@@ -109,9 +110,9 @@ function unitsOf(type) {
     case 'length-percentage':
       return Object.freeze([...unitsOfType('length'), '%']);
     case 'time':
-      return unitsOfType('time');
+    case 'angle':
     case 'flex':
-      return unitsOfType('flex');
+      return unitsOfType(type);
     default:
       return Object.freeze([]);
   }

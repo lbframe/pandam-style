@@ -1287,6 +1287,119 @@
       "note": "9c91058148bb271b",
       "disposition": "restricts",
       "rationale": "Since version 149 `auto` resolves to a fixed accent outside installed web apps, not to the accent of the user. The control stays tinted and usable. Recorded restriction."
+    },
+    {
+      "path": "css.properties.backdrop-filter",
+      "engines": [
+        "firefox"
+      ],
+      "note": "b5e046daee9a50b7",
+      "disposition": "restricts",
+      "rationale": "Below Firefox 123 the filter is not painted on a system whose GPU vendor is unknown: the element then shows its own background alone. Recorded restriction."
+    },
+    {
+      "path": "css.properties.backdrop-filter",
+      "engines": [
+        "firefox_android"
+      ],
+      "note": "20f7bef4461e9ed5",
+      "disposition": "restricts",
+      "rationale": "Below Firefox for Android 123 the filter is not painted on a system whose GPU vendor is unknown: the element then shows its own background alone. Recorded restriction."
+    },
+    {
+      "path": "css.properties.filter.saturate",
+      "engines": [
+        "chrome"
+      ],
+      "note": "3ff8034a0868725f",
+      "disposition": "irrelevant",
+      "effectiveFrom": "20",
+      "rationale": "Historical: integer arguments only in Chrome 18 and 19. Fixed in the version that the note names, so the review applies only to floors from that version."
+    },
+    {
+      "path": "css.properties.mask-composite",
+      "engines": [
+        "chrome",
+        "chrome_android",
+        "edge",
+        "safari",
+        "safari_ios",
+        "webview_android"
+      ],
+      "note": "3456ff8716d509f6",
+      "disposition": "irrelevant",
+      "rationale": "The note only points to -webkit-mask-composite, a different property with other keywords. It states no limit of mask-composite."
+    },
+    {
+      "path": "css.properties.text-shadow",
+      "engines": [
+        "firefox"
+      ],
+      "note": "2d6ece2432ee7e89",
+      "disposition": "restricts",
+      "effectiveFrom": "57",
+      "rationale": "Every shadow that the compiler emits states its color, as a token or a layer field, so the notes on a missing color do not apply; the others are about releases long before any floor. Firefox caps the blur radius at 300: recorded restriction."
+    },
+    {
+      "path": "css.properties.text-shadow",
+      "engines": [
+        "firefox_android"
+      ],
+      "note": "f66f9b31c239c350",
+      "disposition": "restricts",
+      "effectiveFrom": "57",
+      "rationale": "Every shadow that the compiler emits states its color, as a token or a layer field, so the notes on a missing color do not apply; the others are about releases long before any floor. Firefox for Android caps the blur radius at 300: recorded restriction."
+    },
+    {
+      "path": "css.properties.text-shadow",
+      "engines": [
+        "safari"
+      ],
+      "note": "4ef98e9c550664f5",
+      "disposition": "irrelevant",
+      "effectiveFrom": "4",
+      "rationale": "Every shadow that the compiler emits states its color, as a token or a layer field, so the notes on a missing color do not apply; the others are about releases long before any floor."
+    },
+    {
+      "path": "css.properties.text-shadow",
+      "engines": [
+        "safari_ios"
+      ],
+      "note": "afb68ff2c0986fbb",
+      "disposition": "irrelevant",
+      "effectiveFrom": "4",
+      "rationale": "Every shadow that the compiler emits states its color, as a token or a layer field, so the notes on a missing color do not apply; the others are about releases long before any floor."
+    },
+    {
+      "path": "css.types.gradient.repeating-linear-gradient",
+      "engines": [
+        "firefox"
+      ],
+      "note": "643c5a91ea2096a8",
+      "disposition": "irrelevant",
+      "effectiveFrom": "36",
+      "rationale": "Historical: colors were not interpolated premultiplied before Firefox 36. Fixed in the version that the note names, so the review applies only to floors from that version."
+    },
+    {
+      "path": "css.types.gradient.repeating-linear-gradient",
+      "engines": [
+        "firefox_android"
+      ],
+      "note": "c00b2b849c06b5d4",
+      "disposition": "irrelevant",
+      "effectiveFrom": "36",
+      "rationale": "Historical: colors were not interpolated premultiplied before Firefox for Android 36. Fixed in the version that the note names, so the review applies only to floors from that version."
+    },
+    {
+      "path": "css.types.gradient.repeating-radial-gradient",
+      "engines": [
+        "firefox",
+        "firefox_android"
+      ],
+      "note": "643c5a91ea2096a8",
+      "disposition": "irrelevant",
+      "effectiveFrom": "36",
+      "rationale": "Historical: colors were not interpolated premultiplied before Firefox 36. Fixed in the version that the note names, so the review applies only to floors from that version."
     }
   ],
   "compatData": {

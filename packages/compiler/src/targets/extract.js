@@ -1134,10 +1134,11 @@ function analyseValue(tokens, start, end, property, out, context) {
       advance();
       const name = String(value(token)).toLowerCase();
       // Relative color syntax: the first argument of a color function is
-      // the `from` keyword.
+      // the `from` keyword. The `from` of a conic gradient is its angle.
       let j = i + 1;
       while (j < end && isWs(tokens[j])) j += 1;
       const relative =
+        !GRADIENTS.has(name) &&
         j < end &&
         type(tokens[j]) === 'ident-token' &&
         String(value(tokens[j])).toLowerCase() === 'from';

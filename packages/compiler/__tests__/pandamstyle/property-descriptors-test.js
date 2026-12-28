@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 118,
+      optIn: 126,
     });
   });
 
@@ -598,9 +598,10 @@ describe('descriptors agree with their other sources', () => {
     // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 8 opt-in
     // grid rows from CE-04.2, 52 from CE-04.3, 11 opt-in text rows from
     // CE-06.1, 11 opt-in border, outline and table rows from CE-05.1, 7
-    // interaction rows from CE-05.3 and 17 media and SVG rows from CE-05.4.
+    // interaction rows from CE-05.3, 17 media and SVG rows from CE-05.4 and 8
+    // effect rows from CE-05.2.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      167,
+      175,
     );
   });
 
@@ -960,7 +961,7 @@ describe('CSS shorthand expansion warnings', () => {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(277);
+        expect(effective).toHaveLength(285);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

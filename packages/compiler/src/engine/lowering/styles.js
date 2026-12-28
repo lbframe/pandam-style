@@ -31,7 +31,9 @@ import { compositeAliasOf } from '../../design-system/policy/descriptors';
 import {
   DECLARATION_SET_KEY,
   isResourceReference,
+  lowerResourceLayer,
   lowerResourceLayers,
+  lowerShadowLayer,
   resourceFieldsOf,
   resourceKinds,
   structuredResourceProperty,
@@ -60,6 +62,7 @@ import {
 import {
   numericFactsOf,
   resourceColorIsValid,
+  resourceNumber,
   resourceSize,
   scalarOf,
   tokenValueRefusal,
@@ -369,7 +372,7 @@ export function occupiedStyleConditions(registry, styles, properties, refKind) {
       resourceLookup(
         registry.resourceGraph,
         value,
-        (kind) => resourceSupports(kind, DECLARATION_SET_KEY),
+        (_kind, node) => resourceSupports(node, DECLARATION_SET_KEY),
         false,
       ).node?.body,
   );
@@ -508,7 +511,7 @@ function resourceUse(input, value, property, child) {
   const { node, code } = resourceLookup(
     registry.resourceGraph,
     value,
-    (kind) => resourceSupports(kind, property, registry.propertyDomains),
+    (_kind, node) => resourceSupports(node, property, registry.propertyDomains),
     allowPrivateTokens,
     role,
   );
@@ -548,7 +551,7 @@ function checkStructuredResource(input, kind) {
       ),
     );
   };
-  const { lower } = resourceKinds[kind];
+  const { compose, lower } = resourceKinds[kind];
   if (lower != null) {
     const text = lower(
       value,
@@ -571,44 +574,113 @@ function checkStructuredResource(input, kind) {
     );
     return diagnostics.length === start ? text : null;
   }
-  const result = lowerResourceLayers(
-    kind,
-    value,
-    (key, component, path, grammar) => {
-      const tokenId = tokenPathOf(component, input.refKind);
-      if (tokenId == null) {
-        refuse(path, 'expected-token');
+  const component = (key, value, path, grammar) => {
+    const tokenId = tokenPathOf(value, input.refKind);
+    if (tokenId == null) {
+      refuse(path, 'expected-token');
+      return null;
+    }
+    // A part of a structure is no declaration of `key`: what the project
+    // approves for the property `color` says nothing of a shadow's color.
+    const lowered = checkValue({
+      ...input,
+      property: key,
+      value,
+      catalogRow: propertyRow(effectivePropertiesOf(null), key),
+      locate: () => locate?.(path),
+    });
+    if (lowered == null) return null;
+    input.onResource?.(tokenId, 'resource-component');
+    if (grammar === 'length') {
+      const values = tokenValuesOf(input.registry, tokenId);
+      const entries = numericFactsOf(input.registry, tokenId);
+      if (
+        entries.length !== values.length ||
+        entries.some(({ facts }) => facts.length !== 1 || facts[0].unit === '%')
+      ) {
+        refuse(path, 'length-required');
         return null;
       }
-      const lowered = checkValue({
-        ...input,
-        property: key,
-        value: component,
-        locate: () => locate?.(path),
-      });
-      if (lowered == null) return null;
-      input.onResource?.(tokenId, 'resource-component');
-      if (grammar === 'length') {
-        const values = tokenValuesOf(input.registry, tokenId);
-        const entries = numericFactsOf(input.registry, tokenId);
-        if (
-          entries.length !== values.length ||
-          entries.some(
-            ({ facts }) => facts.length !== 1 || facts[0].unit === '%',
-          )
-        ) {
-          refuse(path, 'length-required');
+    } else if (!resourceColorIsValid(input.registry, tokenId)) {
+      refuse(path, 'single-color-required');
+      return null;
+    }
+    return lowered;
+  };
+  // What a structure may hold besides closed keywords (policy/effect-domains).
+  const tools = {
+    refuse,
+    named: input.namedResource,
+    color: (value, path) => component('color', value, path, 'color'),
+    spacing: (value, path, signed) =>
+      component(signed ? 'marginLeft' : 'paddingLeft', value, path, 'length'),
+    numeric: (value, types, path) => {
+      const { text = null, reason } = resourceNumber(types, value);
+      if (text == null) refuse(path, reason);
+      return text;
+    },
+    shadow: (value, path) => {
+      if (
+        value === null ||
+        typeof value !== 'object' ||
+        Reflect.ownKeys(value).some(
+          (key) => !['x', 'y', 'blur', 'color'].includes(key),
+        )
+      ) {
+        refuse(path, 'layer-shape');
+        return null;
+      }
+      return lowerShadowLayer(value, path, tools);
+    },
+    image: (value, path) => {
+      let layers = [value];
+      if (isResourceReference(value)) {
+        const { node, code } = resourceLookup(
+          input.registry.resourceGraph,
+          value,
+          (kind) => kind === 'gradient',
+          input.allowPrivateTokens,
+          input.role,
+        );
+        if (node == null) {
+          diagnostics.push(
+            diagnose(code, 'registry.resources', () => ({
+              message: resourceMessage(code),
+              source: locate?.([...path, '1']) ?? source,
+              context: { property },
+            })),
+          );
           return null;
         }
-      } else if (!resourceColorIsValid(input.registry, tokenId)) {
-        refuse(path, 'single-color-required');
-        return null;
+        layers = node.body;
+        if (layers.length !== 1) {
+          refuse(path, 'single-gradient');
+          return null;
+        }
       }
-      return lowered;
+      return lowerResourceLayer('gradient', layers[0], path, tools);
     },
-    refuse,
-  );
-  return diagnostics.length === start ? result : null;
+  };
+  if (compose == null) {
+    const result = lowerResourceLayers(kind, value, property, tools);
+    return diagnostics.length === start ? result : null;
+  }
+  if (!Array.isArray(value)) {
+    refuse([], 'expected-list');
+    return null;
+  }
+  const result = compose(value, tools);
+  if (diagnostics.length !== start) return null;
+  if (typeof result === 'string') return result;
+  return new CompositeValue(result.declarations, result.resets);
+}
+
+/** Whether the style resolution has no composite values, with the diagnostic. */
+function refusesComposite(input) {
+  const message = compositeModeMessage(input.styleResolution);
+  if (message == null) return false;
+  refuseInMode(input, message);
+  return true;
 }
 
 function checkDeclaration(input) {
@@ -653,13 +725,22 @@ function checkDeclaration(input) {
       refKind: 'author',
       locate: () => locate?.(['1']),
       namedResource: true,
+      resourceKind: node.kind,
     });
   }
+  // CE-05.2: the value of a resource is read by its own kind. A property alone
+  // does not tell: `background` also takes a component record.
+  const { resourceKind } = input;
+  const composed = resourceKinds[resourceKind]?.compose != null;
   if (
-    Array.isArray(value) &&
-    (input.namedResource || registry.resourceGraph != null)
+    composed ||
+    (Array.isArray(value) &&
+      (input.namedResource || registry.resourceGraph != null))
   ) {
-    const kind = structuredResourceProperty(property, registry.propertyDomains);
+    const kind =
+      composed || resourceKinds[resourceKind]?.named != null
+        ? resourceKind
+        : structuredResourceProperty(property, registry.propertyDomains);
     // CE-05.1, CE-05.4: a kind's `approved` property takes its resources where
     // the system approves it, beside the approved keywords; on any other row an
     // override is the whole domain.
@@ -671,6 +752,8 @@ function checkDeclaration(input) {
       (input.namedResource || registry.resourceGraph.layerKinds.includes(kind))
     ) {
       if (!input.namedResource) input.onResource?.(kind, 'resource-layer');
+      // A group of declarations is a composite value.
+      if (resourceKinds[kind].group && refusesComposite(input)) return null;
       return checkStructuredResource(input, kind);
     }
   }
@@ -683,8 +766,7 @@ function checkDeclaration(input) {
     return checkValue(input);
   }
 
-  const message = compositeModeMessage(input.styleResolution);
-  if (message != null) return refuseInMode(input, message);
+  if (refusesComposite(input)) return null;
 
   const start = diagnostics.length;
   const path =
@@ -845,11 +927,12 @@ function checkValue({
   blockKey = null,
   entryKey = null,
   valueKeys = valueKeysOf(namespace, blockKey, property, entryKey),
+  catalogRow = null,
 }) {
   // Provenance: the location of the declaration inside the page, when known.
   const where = locate?.() ?? source;
   const properties = effectivePropertiesOf(registry);
-  const row = propertyRow(properties, property);
+  const row = catalogRow ?? propertyRow(properties, property);
 
   if (row != null && row.form === 'rejected-composite') {
     diagnostics.push(
@@ -1146,6 +1229,7 @@ export function compileStyles({
   onCondition = null,
   onNormalized = null,
   namedResource = false,
+  resourceKind = null,
   diagnose = policyDiagnostic,
   options = {},
 }) {
@@ -1207,6 +1291,7 @@ export function compileStyles({
           // A declaration set may hold a structure inline: the definition
           // checked it, so its use has the same verdict.
           namedResource: namedResource || resourceSite != null,
+          resourceKind,
         });
         if (lowered === null && blockKey == null) return;
         let destination = outNs;

@@ -35,6 +35,7 @@ import path from 'node:path';
 import { isMain } from '../pms/is-main.mjs';
 import { textPropertyNames } from '../../packages/compiler/src/design-system/policy/text-domains.js';
 import { surfacePropertyNames } from '../../packages/compiler/src/design-system/policy/surface-domains.js';
+import { effectPropertyNames } from '../../packages/compiler/src/design-system/policy/effect-domains.js';
 import { compositePropertyNames } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
 import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
@@ -156,6 +157,8 @@ export function includedProperties(bcdProperties = null) {
   for (const name of surfacePropertyNames()) add(name);
   // CE-05.3: the opt-in interaction and control rows.
   for (const name of interactionPropertyNames()) add(name);
+  // CE-05.2: the opt-in effect rows and what the effect resources declare.
+  for (const name of effectPropertyNames()) add(name);
   return [...names].sort();
 }
 

@@ -271,6 +271,29 @@ export function tokenValuesOf(registry, tokenId) {
   return out;
 }
 
+const constraintsByType = new Map();
+function constraintOf(type) {
+  let constraint = constraintsByType.get(type);
+  if (constraint == null) {
+    constraint = numericConstraint(type);
+    constraintsByType.set(type, constraint);
+  }
+  return constraint;
+}
+
+/**
+ * A numeric literal of a structured resource (CE-05.2), one of `types`:
+ * `{ text }` in its canonical spelling, or `{ reason }`.
+ */
+export function resourceNumber(types, value) {
+  const result = checkNumericLiteral(types.map(constraintOf), value);
+  if (result == null) return { reason: 'number' };
+  if (!result.ok) return { reason: result.reason };
+  return isCanonicalSpelling(value, result.canonical)
+    ? { text: String(result.canonical) }
+    : { reason: 'non-canonical' };
+}
+
 /** The numeric facts of one token: `[{ theme, facts }]`, possibly empty. */
 export function numericFactsOf(registry, tokenId) {
   // A registry built elsewhere: recorded now, without an inspector.

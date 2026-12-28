@@ -75,6 +75,7 @@ import { GRID_ROWS } from './grid-domains';
 import { SURFACE_ROWS } from './surface-domains';
 import { INTERACTION_ROWS } from './interaction-domains';
 import { MEDIA_ROWS } from './media-domains';
+import { EFFECT_ROWS } from './effect-domains';
 
 export const CATALOG_VERSION = 6;
 
@@ -1114,6 +1115,14 @@ const ROWS = [
       opaqueValues: entry.opaqueValues ?? NONE,
       ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
     },
+  ]),
+
+  // CE-05.2: opt-in background and blending rows (policy/effect-domains.js).
+  ...EFFECT_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    { def: {}, std: { values: catalogGrammar(entry.grammar).keywords } },
   ]),
 
   // Platform extensions (CE-01.1 D-BP-03 platform ids). `WebkitAppRegion` is

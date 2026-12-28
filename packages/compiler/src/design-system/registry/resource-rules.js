@@ -30,13 +30,14 @@ export function compileResourceRules(registry, varsByToken, options) {
         role: 'system',
         allowPrivateTokens: node.visibility === 'private',
         namedResource: true,
+        resourceKind: kind.frames ? null : node.kind,
         options: kind.frames
           ? options
           : { ...options, styleResolution: 'property-specificity' },
         locate: (_namespace, first, _arm, child) => [
           ...location,
           // A structure can serve several properties: its path is its own.
-          ...(kind.lower == null ? [first] : []),
+          ...(kind.lower == null && kind.compose == null ? [first] : []),
           ...(child ?? []),
         ],
         diagnose: (code, rule, details) => {

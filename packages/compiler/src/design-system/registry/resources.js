@@ -48,16 +48,16 @@ export function resourceLookup(
   if (!allowPrivate && node.visibility === 'private') {
     return { code: Codes.PRIVATE_RESOURCE };
   }
-  if (expected != null && !expected(node.kind)) {
+  if (expected != null && !expected(node.kind, node)) {
     return { code: Codes.RESOURCE_KIND };
   }
   return { node };
 }
 
-export function resourceSupports(kind, property, propertyDomains) {
+export function resourceSupports(node, property, propertyDomains) {
   return (
-    Object.hasOwn(resourceKinds, kind) &&
-    resourceProperties(kind, propertyDomains).includes(property)
+    Object.hasOwn(resourceKinds, node.kind) &&
+    resourceProperties(node.kind, node.body, propertyDomains).includes(property)
   );
 }
 
@@ -228,7 +228,11 @@ export function buildResourceGraph(input, registry) {
     if (node.visibility === 'public') {
       graph.public[node.id] = {
         kind: node.kind,
-        properties: resourceProperties(node.kind, registry.propertyDomains),
+        properties: resourceProperties(
+          node.kind,
+          node.body,
+          registry.propertyDomains,
+        ),
       };
       const { layers } = resourceKinds[node.kind];
       if (layers != null && !graph.layerKinds.includes(node.kind))

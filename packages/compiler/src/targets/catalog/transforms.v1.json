@@ -4,7 +4,7 @@
   "decision": "D-BP-07, D-BP-09 (docs/architecture/ce-01.2-transformation-stage.md)",
   "policy": [
     "Every rewrite the compiler applies to emitted CSS is an entry here; the stage applies nothing else. The rewrite takes no target, host, file or ordering input, so CSS bytes never depend on targets.",
-    "kind prefix-alias: a declaration of `property` whose value is in `values` is preceded, in the same declaration block, by `variant` with the identical value. The standard form stays last, so an engine that parses both uses it.",
+    "kind prefix-alias: a declaration of `property` whose value is in `values` (`any` for a property without a closed list) is preceded, in the same declaration block, by `variant` with the identical value. The standard form stays last, so an engine that parses both uses it.",
     "An entry requires: the variant is, on every announced engine at the O13 floor, an alias of the base (CE-00.1 vendor-legacy-variant, never divergent-legacy-variant), the only form, or dropped at parse time; every admitted value of the base is in `values`; and a proof with a rationale, fixture ids and the evidence classes executed and deferred.",
     "A renamed value (an alternative name such as -webkit-fill-available) is never a prefix alias."
   ],
@@ -36,6 +36,35 @@
               "engines": ["safari", "safari_ios"],
               "issue": 81,
               "check": "Whether WebKit treats -webkit-user-select as inherited, and that a descendant's paired value overrides an ancestor's none (computed value and selection behavior)."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "prefix-alias:backdrop-filter:-webkit-",
+      "kind": "prefix-alias",
+      "property": "backdrop-filter",
+      "variant": "-webkit-backdrop-filter",
+      "prefix": "-webkit-",
+      "values": "any",
+      "proof": {
+        "rationale": "BCD 8.1.6 records unprefixed backdrop-filter on Chromium 76+ and Firefox 103+, and on Safari and iOS Safari only from 18; -webkit-backdrop-filter ships on Safari and iOS Safari from 9, so it is the only form between the O13 floor (15.4) and 18. CE-00.1 classifies -webkit-backdrop-filter as vendor-legacy-variant of backdrop-filter (docs/research/core-evolution-registry.v1.json). No other announced engine records it at the floor, so it is dropped at parse time there. Both forms take the same filter list and the pair is in one block, so the cascade picks the same rule for both, and every value is paired.",
+        "fixtures": ["TX-1c backdrop-filter pair"],
+        "evidence": {
+          "executed": [
+            {
+              "class": "E4",
+              "engines": ["chrome"],
+              "test": "packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js"
+            }
+          ],
+          "deferred": [
+            {
+              "class": "E4",
+              "engines": ["safari", "safari_ios"],
+              "issue": 81,
+              "check": "That WebKit 15.4 to 17 paints -webkit-backdrop-filter with the emitted list, custom properties in it included."
             }
           ]
         }

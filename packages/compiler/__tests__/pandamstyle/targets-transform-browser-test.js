@@ -18,6 +18,8 @@
  *     conflicting classes, in ladder and layer modes;
  *   - TX-1b user-select descendant override: parent `none`, child `text`; the
  *     child stays selectable with every CSS form;
+ *   - TX-1c backdrop-filter pair: base-only CSS and the stage's pair compute
+ *     the same list, custom properties included, on nested elements;
  *   - TX-2 layers vs ladder: why no layer lowering is equivalent (external
  *     unlayered CSS and `!important` reversal);
  *   - TX-3 inheritance of tokens: a registered `<length>` token computes at
@@ -270,6 +272,34 @@ describe.each(['ladder', 'layers'])(
     });
   },
 );
+
+test('TX-1c backdrop-filter pair: computes exactly like the base', () => {
+  const base = [
+    '.a{backdrop-filter:blur(var(--r)) saturate(1.8)}',
+    '.b{backdrop-filter:none}',
+  ].join('');
+  const pair = targets.applyTransforms(base);
+  expect(pair).toContain('-webkit-backdrop-filter:none;backdrop-filter:none');
+  const probe = probeOf({
+    outer: ['o', 'backdrop-filter'],
+    inner: ['i', 'backdrop-filter'],
+    undone: ['u', 'backdrop-filter'],
+  });
+  const body =
+    '<div id="o" class="a" style="--r:4px"><p id="i" class="a">x</p><p id="u" class="a b">x</p></div>';
+  const expected = {
+    outer: 'blur(4px) saturate(1.8)',
+    inner: 'blur(4px) saturate(1.8)',
+    undone: 'none',
+  };
+  expect(observe(page(base, body, probe))).toEqual(expected);
+  expect(observe(page(pair, body, probe))).toEqual(expected);
+  evidence(
+    'TX-1c backdrop-filter pair',
+    'property:backdrop-filter/prefix-alias',
+    true,
+  );
+});
 
 // ------------------------------------------------------------------ TX-2 ----
 

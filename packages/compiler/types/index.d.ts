@@ -271,18 +271,144 @@ type ShadowLayer = Readonly<{
   color: ResourceColor;
   inset?: boolean;
 }>;
-type GradientLayer = Readonly<{
-  direction?:
-    | 'to top'
-    | 'to right'
-    | 'to bottom'
-    | 'to left'
-    | 'to top left'
-    | 'to top right'
-    | 'to bottom left'
-    | 'to bottom right';
-  colors: readonly [ResourceColor, ResourceColor, ...ResourceColor[]];
+/** A shadow without `spread` and `inset` is also a `textShadow`. */
+type PlainShadow = Omit<ShadowLayer, 'spread' | 'inset'>;
+type Angle = `${number}${'deg' | 'grad' | 'rad' | 'turn'}`;
+/** A CSS length or percentage such as `'8px'`, or a `spacing` token. */
+type Measure =
+  | 0
+  | '0'
+  | `${number}${string}`
+  | import('./config.js').TokenRef<`spacing.${string}`>;
+/** An offset is measured from the left or top edge, or from the named one. */
+type LayerPosition = Readonly<{
+  x?:
+    | 'left'
+    | 'center'
+    | 'right'
+    | Measure
+    | Readonly<{ left: Measure }>
+    | Readonly<{ right: Measure }>;
+  y?:
+    | 'top'
+    | 'center'
+    | 'bottom'
+    | Measure
+    | Readonly<{ top: Measure }>
+    | Readonly<{ bottom: Measure }>;
 }>;
+type GradientStops<Position extends string> = readonly [
+  GradientStop<Position>,
+  GradientStop<Position>,
+  ...GradientStop<Position>[],
+];
+type GradientStop<Position extends string> =
+  | ResourceColor
+  | Readonly<{
+      color: ResourceColor;
+      at: Position | 0 | '0' | readonly [Position, Position];
+    }>;
+type GradientLayer = Readonly<
+  { repeating?: boolean } & (
+    | {
+        type?: 'linear';
+        direction?:
+          | 'to top'
+          | 'to right'
+          | 'to bottom'
+          | 'to left'
+          | 'to top left'
+          | 'to top right'
+          | 'to bottom left'
+          | 'to bottom right'
+          | Angle;
+        colors: GradientStops<`${number}${string}`>;
+      }
+    | {
+        type: 'radial';
+        shape?: 'circle' | 'ellipse';
+        extent?:
+          | 'closest-side'
+          | 'closest-corner'
+          | 'farthest-side'
+          | 'farthest-corner';
+        center?: LayerPosition;
+        colors: GradientStops<`${number}${string}`>;
+      }
+    | {
+        type: 'conic';
+        from?: Angle;
+        center?: LayerPosition;
+        colors: GradientStops<Angle | `${number}%`>;
+      }
+  )
+>;
+
+type LayerBox = 'border-box' | 'padding-box' | 'content-box';
+type LayerTiling = 'repeat' | 'no-repeat' | 'space' | 'round';
+type BlendMode =
+  | 'normal'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity';
+type PaintLayer = Readonly<{
+  /** One gradient, or the name of a `gradient` resource that holds one. */
+  image?: 'none' | GradientLayer | ResourceReference;
+  position?: LayerPosition;
+  size?:
+    | 'auto'
+    | 'cover'
+    | 'contain'
+    | Readonly<{ width?: 'auto' | Measure; height?: 'auto' | Measure }>;
+  repeat?:
+    | LayerTiling
+    | 'repeat-x'
+    | 'repeat-y'
+    | Readonly<{ x?: LayerTiling; y?: LayerTiling }>;
+  origin?: LayerBox;
+}>;
+/** The first layer is on top. Only the last one takes a `color`. */
+type BackgroundLayer = PaintLayer &
+  Readonly<{
+    clip?: LayerBox | 'text';
+    attachment?: 'scroll' | 'fixed' | 'local';
+    blend?: BlendMode;
+    color?: ResourceColor;
+  }>;
+type MaskLayer = PaintLayer &
+  Readonly<{
+    clip?: LayerBox | 'no-clip';
+    composite?: 'add' | 'subtract' | 'intersect' | 'exclude';
+  }>;
+type FilterAmount = number | `${number}%`;
+type FilterFunction =
+  | Readonly<{ blur: Measure }>
+  | Readonly<{ brightness: FilterAmount }>
+  | Readonly<{ contrast: FilterAmount }>
+  | Readonly<{ saturate: FilterAmount }>
+  | Readonly<{ grayscale: FilterAmount }>
+  | Readonly<{ invert: FilterAmount }>
+  | Readonly<{ opacity: FilterAmount }>
+  | Readonly<{ sepia: FilterAmount }>
+  | Readonly<{ hueRotate: Angle }>
+  | Readonly<{ dropShadow: PlainShadow }>;
+/** `['none']` undoes the property under a condition. */
+type ResourceList<Entry> =
+  | ResourceReference
+  | readonly ['none']
+  | readonly [Entry, ...Entry[]];
 
 /** A length or percentage such as `'8px'`, or a `spacing` token. */
 type ShapeSize =
@@ -340,12 +466,15 @@ export type ResourceDefinition = Readonly<
   } & (
     | {
         kind: 'shadow';
-        value: ResourceReference | readonly [ShadowLayer, ...ShadowLayer[]];
+        value: ResourceList<ShadowLayer>;
       }
     | {
         kind: 'gradient';
-        value: ResourceReference | readonly [GradientLayer, ...GradientLayer[]];
+        value: ResourceList<GradientLayer>;
       }
+    | { kind: 'background'; value: ResourceList<BackgroundLayer> }
+    | { kind: 'mask'; value: ResourceList<MaskLayer> }
+    | { kind: 'filter'; value: ResourceList<FilterFunction> }
     | {
         kind: 'border' | 'font' | 'animation';
         value: ResourceReference | readonly [Readonly<Record<string, unknown>>];

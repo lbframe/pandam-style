@@ -40,6 +40,17 @@
   `paintOrder`, `shapeOutside`, `shapeMargin`, `shapeImageThreshold` and `none`
   on `fill` and `stroke`. New resource kinds `clipShape`, `floatShape` and
   `dashArray`. No default domain changes.
+- Effects (#60): the resource kinds `background`, `mask` and `filter` hold layered
+  backgrounds, masks and filter lists, and a page selects them by name on
+  `background`, `mask`, `filter` and `backdropFilter`. A `gradient` resource can be
+  radial, conic or repeating, with angles and stop positions, and a `shadow`
+  resource without `spread` and `inset` is also a `textShadow`: the generated types
+  and manifest of a definition with such a shadow name the new property.
+  `propertyDomains` can approve `backgroundPositionX`, `backgroundPositionY`,
+  `backgroundSize`, `backgroundRepeat`, `backgroundAttachment`, `backgroundOrigin`,
+  `backgroundBlendMode` and `mixBlendMode`. The CSS of `backdrop-filter` also holds
+  the `-webkit-` form. A project's `propertyDomains` no longer limit the colors and
+  lengths inside a resource, and `text-shadow` passes the default browser targets.
 - Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
   the grid templates and the automatic tracks, with fixed, flexible and intrinsic
   sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.
