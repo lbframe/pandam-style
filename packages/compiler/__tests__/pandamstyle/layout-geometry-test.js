@@ -198,6 +198,15 @@ function keywordCases() {
     cases.push(single('block', 'item', { contain: value }));
     cases.push(single('flex', 'box', { contain: value }));
   }
+  // Containment makes the box the containing block of a fixed child.
+  for (const value of ['none', 'strict', 'content', 'layout', 'paint']) {
+    for (const position of ['fixed', 'absolute']) {
+      cases.push({
+        ...single('flex', 'box', { contain: value }),
+        ...single('flex', 'item', { position, insetBlockStart: s }),
+      });
+    }
+  }
   for (const value of ['auto', 'isolate']) {
     cases.push(single('flex', 'box', { isolation: value }));
   }
@@ -521,16 +530,18 @@ function measure({ scenes, compiledCss }, viewport) {
         if (JSON.stringify(b) !== JSON.stringify(none)) moved++;
       }
     }
-    // A control: in a vertical writing mode, the end of the block axis is not
-    // the bottom. The comparison must be able to tell the two apart.
+    // Controls: in a vertical writing mode the end of the block axis is not the
+    // bottom, and a sticky box moves. The comparison must see both.
     const side = (css) => JSON.stringify(boxes('vertical-rl', 'flex',
       FIXTURES_HTML, '.p-item.p-item{' + css + '}'));
-    const control = side('margin-block-end:19px') !== side('margin-bottom:19px');
+    const stuck = (css) => JSON.stringify(boxes('ltr', 'sticky',
+      STICKY_HTML, '.p-box.p-box{' + css + '}'));
+    const control = side('margin-block-end:19px') !== side('margin-bottom:19px') &&
+      stuck('position:sticky;top:7px') !== stuck('position:static');
     document.title = 'R' + btoa(JSON.stringify({ compared, moved, control, different: different.slice(0, 5), count: different.length }));
-  </script>`.replace(
-    'FIXTURES_HTML',
-    JSON.stringify(FIXTURES.flex.html('', 'p-item')),
-  );
+  </script>`
+    .replace('FIXTURES_HTML', JSON.stringify(FIXTURES.flex.html('', 'p-item')))
+    .replace('STICKY_HTML', JSON.stringify(FIXTURES.sticky.html('p-box')));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-geometry-'));
   try {
     const file = path.join(dir, 'page.html');

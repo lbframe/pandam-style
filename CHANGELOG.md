@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Layout (#51): `propertyDomains` can approve `visibility`, `contentVisibility`,
+  `contain`, `isolation`, `flexWrap`, `order`, `alignContent`, `justifyItems`,
+  `justifySelf` and the `place*` shorthands, percentages and lengths on every
+  width and height row, signed offsets on logical margins and insets, and
+  `first baseline` and `last baseline`. No default domain changes. Two outputs
+  change. In the default style resolution `marginBlockEnd`, `paddingBlockEnd`
+  and `insetBlockEnd` emit the logical property instead of the bottom side: use
+  `marginBottom`, `paddingBottom` or `bottom` for the physical side. A `spacing`
+  token that holds a keyword, such as `auto` on `paddingTop`, is refused on a
+  property that does not take it, where it emitted invalid CSS before.
 - Agent (#444): `pandamstyle-agent <operation> --owner standalone` answers without a
   session module and without `--rev session`. The definition, the roots and the
   output directory come from the Vite, Rsbuild or Next configuration, which the
