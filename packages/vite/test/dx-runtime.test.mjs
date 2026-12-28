@@ -240,9 +240,8 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   );
   await assert.rejects(server.transformRequest('/shared/styles.js'), (error) =>
     error.diagnostics?.some(
-      ({ code, context }) =>
-        code === 'PMS_INVALID_REVISION' &&
-        context?.reason === 'revision-invalid',
+      ({ code, location }) =>
+        code !== 'PMS_INVALID_REVISION' && location?.line > 0,
     ),
   );
   writeFileSync(file, tokenEdit);

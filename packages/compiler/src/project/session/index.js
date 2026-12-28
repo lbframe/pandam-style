@@ -162,6 +162,7 @@ import {
   coverageGapDiagnostics,
   leavesBase,
   relativeToCwd,
+  relativeToRoot,
   walkFiles,
 } from './fresh';
 import {
@@ -3707,7 +3708,9 @@ export function createProjectSession(config, isolatedInputs) {
           return {
             expectedCount: active.consistency.expectedCount,
             analysedCount: active.consistency.transformedCount,
-            missing: active.consistency.missing.map(relativeToCwd),
+            missing: active.consistency.missing.map((file) =>
+              relativeToRoot(cfg.rootDir, file),
+            ),
             classification:
               'a covered file that the CLI did not analyse fails the build',
           };
@@ -3716,13 +3719,13 @@ export function createProjectSession(config, isolatedInputs) {
           return (state.covered?.external ?? []).map((e) => ({
             request: e.request,
             form: e.form,
-            from: relativeToCwd(e.from),
+            from: relativeToRoot(cfg.rootDir, e.from),
           }));
         }
         function relayEdgesOf() {
           return (state.covered?.relayEdges ?? []).map((e) => ({
-            from: relativeToCwd(e.from),
-            to: relativeToCwd(e.to),
+            from: relativeToRoot(cfg.rootDir, e.from),
+            to: relativeToRoot(cfg.rootDir, e.to),
             form: e.form,
           }));
         }
