@@ -43,6 +43,54 @@
       "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox for Android 50."
     },
     {
+      "path": "css.properties.border-image-slice",
+      "engines": ["firefox"],
+      "note": "30adb7732a71de72",
+      "disposition": "irrelevant",
+      "effectiveFrom": "57",
+      "rationale": "The note is about SVG images as the border image, and about releases below 57 for one without a viewport. The compiler emits a gradient or `none` as the source, never an image file."
+    },
+    {
+      "path": "css.properties.border-image-slice",
+      "engines": ["firefox_android"],
+      "note": "f5d6c34106e17981",
+      "disposition": "irrelevant",
+      "effectiveFrom": "57",
+      "rationale": "The note is about SVG images as the border image, and about releases below 57 for one without a viewport. The compiler emits a gradient or `none` as the source, never an image file."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["chrome"],
+      "note": "5162d2aa34075367",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["chrome_android"],
+      "note": "2a7a0658fba15081",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["edge"],
+      "note": "eec8a0f2ea5eefbe",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["webview_android"],
+      "note": "3787a76ff49c930e",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
       "path": "css.properties.border-left-style",
       "engines": ["firefox", "firefox_android"],
       "note": "52e047118ef31a09",

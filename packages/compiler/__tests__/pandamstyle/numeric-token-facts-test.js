@@ -181,6 +181,9 @@ const EXPECTED_SCALARS = {
   aspectRatio: [null, 1, 1],
   transform: [null, 1, 1],
   filter: [null, 1, 1],
+  // CE-05.1: opt-in border and outline rows that take tokens.
+  outlineOffset: ['<length>', 1, 1],
+  borderSpacing: ['<length [0,\u221E]>', 1, 2],
 };
 
 // CE-04.3: a scroll margin is a signed length, a scroll padding never

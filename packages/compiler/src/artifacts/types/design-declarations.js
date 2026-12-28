@@ -496,12 +496,16 @@ function resourceTypes(snapshot) {
   const resources = Object.entries(snapshot.vocabulary.resources);
   const byProperty = new Map();
   const layers = new Set();
+  const layered = new Map();
   for (const [id, resource] of resources) {
     for (const key of resource.properties) {
       if (!byProperty.has(key)) byProperty.set(key, []);
       byProperty.get(key).push(id);
     }
-    if (resourceKinds[resource.kind].layers != null) layers.add(resource.kind);
+    if (resourceKinds[resource.kind].layers != null) {
+      layers.add(resource.kind);
+      layered.set(resource.kind, resource.properties);
+    }
   }
   const declarations = byProperty.get(DECLARATION_SET_KEY);
   byProperty.delete(DECLARATION_SET_KEY);
@@ -515,7 +519,7 @@ function resourceTypes(snapshot) {
   const variants = new Map();
   for (const kind of layers) {
     const { type } = resourceKinds[kind].layers;
-    for (const property of resourceKinds[kind].properties) {
+    for (const property of layered.get(kind)) {
       variants.set(property, `readonly [${type},...${type}[]]`);
     }
   }
@@ -528,6 +532,24 @@ function resourceTypes(snapshot) {
         `readonly [Extract<CompositeValues[${literal(fieldsOf)}],readonly unknown[]>[0] & { ${fields.map((key) => `readonly ${key}: ResourceValues[${literal(key)}]`).join('; ')} }]`,
       );
     }
+  }
+  // A record field whose longhands all take a named resource takes it too:
+  // `borderImageSource` of `borderImage` (CE-05.1). Layers stay direct only.
+  for (const row of Object.values(snapshot.properties.descriptors)) {
+    if (row.composite?.kind !== 'record') continue;
+    const fields = Object.entries(row.composite.fields).filter(([, keys]) =>
+      keys.every((key) => byProperty.has(key)),
+    );
+    if (fields.length === 0) continue;
+    const names = fields.map(([field]) => literal(field)).join('|');
+    const values = fields.map(
+      ([field]) =>
+        `readonly ${field}${row.composite.required.includes(field) ? '' : '?'}: ResourceValues[${literal(field)}]`,
+    );
+    variants.set(
+      row.key,
+      `readonly [Omit<Extract<CompositeValues[${literal(row.key)}],readonly unknown[]>[0],${names}> & { ${values.join('; ')} }]`,
+    );
   }
   types.push(
     `type ResourceForms = ${typeRecord([...variants], (variant) => variant)};`,

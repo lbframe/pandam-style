@@ -41,6 +41,7 @@ import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
 import { unsafeValueClass } from './value-safety';
 import { readGridLines, unresolvedGridNames } from './grid-domains';
+import { SURFACE_ROWS } from './surface-domains';
 import {
   CSS_ZERO,
   checkNumericLiteral,
@@ -61,6 +62,11 @@ export const CSS_WIDE_KEYWORDS = Object.freeze([
 ]);
 // Its meaning depends on cascade layers (CE-07): never approvable here.
 const CSS_WIDE_UNSUPPORTED = Object.freeze(['revert-layer']);
+
+// CE-05.1: rows on which a CSS-wide keyword would turn the focus ring off.
+const KEEPS_RING = new Set(
+  SURFACE_ROWS.filter((row) => row.keepsRing).map((row) => row.key),
+);
 
 /**
  * The effective domain of a descriptor. With an override, exactly the
@@ -120,7 +126,31 @@ function domainWithin(a, b) {
   );
 }
 
-function effectiveRow(descriptor, override = null) {
+// A form that is vocabulary only where a row is approved: a bundle (CE-06.1)
+// on its own row, a record on the row `when` names (CE-05.1).
+function approvedForm(form, domain, overrides) {
+  if (form?.kind === 'bundle') return domain == null ? null : form;
+  if (form?.when == null) return form;
+  if (overrides == null || !Object.hasOwn(overrides, form.when)) return null;
+  // A record offers the fields whose rows are admitted, and resets the others.
+  const admits = (key) =>
+    effectiveDomain(
+      descriptorOf(key),
+      Object.hasOwn(overrides, key) ? overrides[key] : null,
+    ) != null;
+  const fields = Object.entries(form.fields);
+  const offered = fields.filter(([, keys]) => keys.every(admits));
+  return {
+    ...form,
+    fields: Object.fromEntries(offered),
+    resets: [
+      ...form.resets,
+      ...fields.filter((e) => !offered.includes(e)).flatMap(([, keys]) => keys),
+    ],
+  };
+}
+
+function effectiveRow(descriptor, override = null, overrides = null) {
   const domain = effectiveDomain(descriptor, override);
   const out = {};
   for (const field of ENFORCED_FIELDS) {
@@ -134,10 +164,8 @@ function effectiveRow(descriptor, override = null) {
           : domainWithin(domain, descriptor.default)
             ? 'narrowed'
             : 'approved';
-    } else if (field === 'composite' && domain == null) {
-      // CE-06.1: a bundle is vocabulary only where its row is approved.
-      const form = descriptor.composite;
-      out.composite = form?.kind === 'bundle' ? null : form;
+    } else if (field === 'composite') {
+      out.composite = approvedForm(descriptor.composite, domain, overrides);
     } else out[field] = descriptor[field];
   }
   return Object.freeze(out);
@@ -155,9 +183,11 @@ function buildProperties(overrides) {
         ? overrides[key]
         : null;
     const row =
-      override == null && defaultProperties != null
+      override == null &&
+      defaultProperties != null &&
+      descriptor.composite?.when == null
         ? defaultProperties.descriptors[key]
-        : effectiveRow(descriptor, override);
+        : effectiveRow(descriptor, override, overrides);
     descriptors[key] = row;
     rows.push(row);
   }
@@ -299,8 +329,9 @@ function approvableValue(descriptor, value) {
   }
   // CE-06.1: a value of a bundle row undoes what another value sets, and a
   // CSS-wide keyword would undo nothing.
+  // CE-05.1: `initial`, `unset` and `inherit` can turn an outline off.
   if (
-    descriptor.composite?.kind === 'bundle' &&
+    (descriptor.composite?.kind === 'bundle' || KEEPS_RING.has(property)) &&
     CSS_WIDE_KEYWORDS.includes(String(value).trim().toLowerCase())
   ) {
     return {
@@ -913,7 +944,7 @@ export function propertyManifestOf(properties) {
       }
       if (row.composite != null) {
         count('composite_manifest_builds');
-        const { preset, ...shape } = row.composite;
+        const { preset, when: _when, ...shape } = row.composite;
         const names = admittedCompositePresets(properties, row);
         entry.composite =
           names.length === 0

@@ -43,6 +43,8 @@ export const resourceKinds = Object.freeze({
   },
   gradient: {
     properties: ['backgroundImage'],
+    // Taken only where the design system approves the row (CE-05.1).
+    approved: ['borderImageSource'],
     layers: {
       fields: ['direction', 'colors'],
       tokenCategories: ['colors'],
@@ -73,11 +75,20 @@ export function isResourceReference(value) {
   return Array.isArray(value) && value[0] === RESOURCE_MARKER;
 }
 
-export function structuredResourceProperty(property) {
-  return Object.entries(resourceKinds).find(
-    ([, kind]) =>
-      (kind.layers ?? kind.lower) != null && kind.properties.includes(property),
-  )?.[0];
+/** The properties a kind supplies in a system with these `propertyDomains`. */
+export function resourceProperties(kind, propertyDomains) {
+  const { properties, approved } = resourceKinds[kind];
+  if (approved == null || propertyDomains == null) return properties;
+  const own = approved.filter((key) => Object.hasOwn(propertyDomains, key));
+  return own.length === 0 ? properties : [...properties, ...own];
+}
+
+export function structuredResourceProperty(property, propertyDomains) {
+  return Object.keys(resourceKinds).find(
+    (kind) =>
+      (resourceKinds[kind].layers ?? resourceKinds[kind].lower) != null &&
+      resourceProperties(kind, propertyDomains).includes(property),
+  );
 }
 
 export function resourceFieldsOf(shorthand) {
@@ -183,7 +194,8 @@ const borderImage = ['Source', 'Slice', 'Width', 'Outset', 'Repeat'].map(
   (part) => `borderImage${part}`,
 );
 
-const record = (fields, { resets = [], required = [], preset } = {}) => ({
+// `when` names the row whose approval makes the record vocabulary (CE-05.1).
+const record = (fields, { resets = [], required = [], preset, when } = {}) => ({
   kind: 'record',
   fields: Array.isArray(fields)
     ? Object.fromEntries(fields.map((key) => [key, [key]]))
@@ -191,6 +203,7 @@ const record = (fields, { resets = [], required = [], preset } = {}) => ({
   resets,
   required,
   ...(preset == null ? {} : { preset }),
+  ...(when == null ? {} : { when }),
 });
 
 // Every component name resolves to one or more canonical longhand keys.
@@ -246,6 +259,20 @@ const sideTuples = new Set([
 ]);
 
 const recordForms = new Map([
+  [
+    'outline',
+    record(['outlineWidth', 'outlineStyle', 'outlineColor'], {
+      required: ['outlineStyle'],
+      when: 'outlineStyle',
+    }),
+  ],
+  [
+    'borderImage',
+    record(borderImage, {
+      required: ['borderImageSource'],
+      when: 'borderImageSource',
+    }),
+  ],
   [
     'background',
     record(['backgroundColor', 'backgroundClip'], {
