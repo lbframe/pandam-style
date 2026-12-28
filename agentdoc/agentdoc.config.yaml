@@ -2151,7 +2151,7 @@ reviewedOverrides:
       - path: packages/compiler/__tests__/pandamstyle/phase-15b-patterns-test.js
         sha256: c6b7c527e6e662b39cec234abf627ddedcbff291e3f4ef90d2a8e4e57502ba92
       - path: packages/compiler/src/design-system/registry/build-system.js
-        sha256: 79d5a48ebbee61c6958e8895058b228f632d20c5161c2b7c593de49bc94a3ff4
+        sha256: 24e5ce9f61e4c755d42f2f7ffbc7ccbe38f0ad1ac921ff138b36a2adb84ad839
       - path: packages/compiler/src/engine/lowering/styles.js
         sha256: 54203d0582faad274bb3e58017f2ef539664c85f1ced975b9aa88ff739d9edc0
       - path: packages/compiler/src/protocol/diagnostics-result-v1.js
@@ -3451,7 +3451,7 @@ reviewedOverrides:
       - path: packages/compiler/src/design-system/tokens/conditional.js
         sha256: d0e873d87e284593b8cba9fb5689d4c557d08292e8b92ac9676d1c91b9d06159
       - path: packages/compiler/src/design-system/registry/token-branches.js
-        sha256: 6359deb5b0e6c49a580a68491b53d6b29d02ac1385c5a56cdec16a0de680a68a
+        sha256: f40033ceb6c0d04739e2a5a72664752dbbf9e94c97796b92af9ad91f33977f6b
       - path: packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js
         sha256: 5abb65a16d12a1eb00ff882a01af1b1fb0c563fa7883674defa46fa3b167fca1
   - fact: requirement-satisfaction
@@ -3512,7 +3512,7 @@ reviewedOverrides:
       - path: packages/compiler/src/agent/handlers/describe.js
         sha256: 8394ff330d781603b8484a44d2ac61c99c40b8ab2aedfec46323cd3973165788
       - path: packages/compiler/src/design-system/registry/build-system.js
-        sha256: 79d5a48ebbee61c6958e8895058b228f632d20c5161c2b7c593de49bc94a3ff4
+        sha256: 24e5ce9f61e4c755d42f2f7ffbc7ccbe38f0ad1ac921ff138b36a2adb84ad839
       - path: packages/compiler/src/design-system/policy/descriptors.js
         sha256: b182b3c9170583f7c36d9449be3c1711a6c388c59f450cf28eaa685ad6096c21
       - path: packages/compiler/src/engine/lowering/styles.js

@@ -219,7 +219,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
             options,
           });
           Object.assign(recipeInjected, rules);
-          const isPublic = registry.recipes[recipeId].visibility === 'public';
+          const isPublic = !isPrivate('recipe', recipeId);
           // The first recipe or token is enough.
           for (const { property, pair } of mixedWidths)
             if (!widthWarnings.some(({ key }) => key === pair.key))

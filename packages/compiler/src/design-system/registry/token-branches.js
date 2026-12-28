@@ -135,15 +135,11 @@ export function tokenBranches({
           arms.map(({ tree, conditions: names }) => ({ tree, names })),
         ))
           widthWarnings.push(
-            definitionWidthWarning(
-              pair,
-              tokens[tokenId]?.visibility === 'public',
-              {
-                field: 'tokens',
-                entity: theme == null ? token : themeReference(theme),
-                token,
-              },
-            ),
+            definitionWidthWarning(pair, isPublicToken(tokenId), {
+              field: 'tokens',
+              entity: theme == null ? token : themeReference(theme),
+              token,
+            }),
           );
       }
     }
