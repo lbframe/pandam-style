@@ -1026,6 +1026,9 @@ const DEFINITIONS = {
   'PMS_UNKNOWN_CONDITION/definition.conditions.shape': (def) => {
     def.conditions.probe = {};
   },
+  'PMS_UNKNOWN_CONDITION/definition.tokens.condition': spacing('probe', {
+    value: { default: '1px', absent: '2px' },
+  }),
   'PMS_UNKNOWN_CONDITION/definition.recipes.css.conditions.named-only': recipe({
     base: { _absent: { display: 'flex' } },
   }),
@@ -1097,7 +1100,7 @@ const DEFINITIONS = {
     background: { values: ['red'] },
   }),
   'PMS_INVALID_PROPERTY_DOMAIN/property-domains.platform-extension': domains({
-    WebkitAppRegion: { values: ['drag'] },
+    WebkitUserDrag: { values: ['none'] },
   }),
   'PMS_INVALID_PROPERTY_DOMAIN/property-domains.malformed-entry': domains({
     width: 'auto',
@@ -1136,6 +1139,7 @@ const DEFINITIONS = {
       precision: { opacity: { values: [0.12345] } },
       'css-wide-unsupported': { width: { values: ['revert-layer'] } },
       'unsafe-text': { width: { values: ['18px;'] } },
+      'unresolved-name': { gridArea: { values: ['main'] } },
     }).map(([reason, override]) => [
       `PMS_INVALID_PROPERTY_DOMAIN/property-domains.${reason}`,
       domains(override),

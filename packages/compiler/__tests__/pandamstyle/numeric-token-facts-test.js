@@ -128,6 +128,12 @@ const EXPECTED_SCALARS = {
   insetBlockStart: [SIGNED, 1, 1],
   insetBlockEnd: [SIGNED, 1, 1],
   textUnderlineOffset: [SIGNED, 1, 1],
+  // CE-05.4: an SVG length takes a user unit without `px`.
+  fillOpacity: ['<number [0,1]> | <percentage [0,100]>', 1, 1],
+  strokeOpacity: ['<number [0,1]> | <percentage [0,100]>', 1, 1],
+  strokeWidth: ['<number [0,\u221E]> | <length-percentage [0,\u221E]>', 1, 1],
+  strokeDashoffset: ['<number> | <length-percentage>', 1, 1],
+  shapeMargin: ['<length-percentage [0,\u221E]>', 1, 1],
   textIndent: [SIGNED, 1, 1],
   gap: [NON_NEGATIVE, 1, 2],
   rowGap: [NON_NEGATIVE, 1, 1],
@@ -181,7 +187,35 @@ const EXPECTED_SCALARS = {
   aspectRatio: [null, 1, 1],
   transform: [null, 1, 1],
   filter: [null, 1, 1],
+  // CE-05.1: opt-in border and outline rows that take tokens.
+  outlineOffset: ['<length>', 1, 1],
+  borderSpacing: ['<length [0,\u221E]>', 1, 2],
 };
+
+// CE-04.3: a scroll margin is a signed length, a scroll padding never
+// negative, a clip margin and a column width lengths of zero or more.
+EXPECTED_SCALARS.overflowClipMargin = ['<length [0,\u221E]>', 1, 1];
+EXPECTED_SCALARS.columnWidth = ['<length [0,\u221E]>', 1, 1];
+for (const [base, text] of [
+  ['scrollMargin', '<length>'],
+  ['scrollPadding', '<length-percentage [0,\u221E]>'],
+]) {
+  for (const [suffix, count] of [
+    ['', 4],
+    ['Top', 1],
+    ['Right', 1],
+    ['Bottom', 1],
+    ['Left', 1],
+    ['Block', 2],
+    ['BlockStart', 1],
+    ['BlockEnd', 1],
+    ['Inline', 2],
+    ['InlineStart', 1],
+    ['InlineEnd', 1],
+  ]) {
+    EXPECTED_SCALARS[base + suffix] = [text, 1, count];
+  }
+}
 
 describe('scalar constraints', () => {
   test('every row admitting a numeric-capable category has a scalar, and only those', () => {

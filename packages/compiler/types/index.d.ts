@@ -410,6 +410,56 @@ type ResourceList<Entry> =
   | readonly ['none']
   | readonly [Entry, ...Entry[]];
 
+/** A length or percentage such as `'8px'`, or a `spacing` token. */
+type ShapeSize =
+  | 0
+  | '0'
+  | `${number}${string}`
+  | import('./config.js').TokenRef<`spacing.${string}`>;
+type ShapeRadius = ShapeSize | 'closest-side' | 'farthest-side';
+type ShapePoint = readonly [ShapeSize, ShapeSize];
+type GeometryBox = ShapeBox | 'fill-box' | 'stroke-box' | 'view-box';
+type ShapeBox = 'margin-box' | 'border-box' | 'padding-box' | 'content-box';
+type Shape<Box> =
+  | Readonly<{
+      inset: readonly ShapeSize[];
+      round?: readonly ShapeSize[];
+      box?: Box;
+    }>
+  | Readonly<{ circle: ShapeRadius; at?: ShapePoint; box?: Box }>
+  | Readonly<{
+      ellipse: readonly [ShapeRadius, ShapeRadius];
+      at?: ShapePoint;
+      box?: Box;
+    }>
+  | Readonly<{
+      polygon: readonly ShapePoint[];
+      fillRule?: 'nonzero' | 'evenodd';
+      box?: Box;
+    }>
+  | Readonly<{ box: Box }>
+  | 'none';
+
+/** A length or percentage such as `'232px'`, or a `sizes` or `spacing` token. */
+type FixedTrackSize =
+  | 0
+  | '0'
+  | `${number}${string}`
+  | import('./config.js').TokenRef<`${'sizes' | 'spacing'}.${string}`>;
+type TrackBreadth = FixedTrackSize | 'auto' | 'min-content' | 'max-content';
+type TrackSize =
+  | TrackBreadth
+  | Readonly<{ min: TrackBreadth; max: TrackBreadth }>
+  | Readonly<{ fitContent: FixedTrackSize }>;
+type LineNames = Readonly<{ names: readonly string[] }>;
+type TrackEntry =
+  | TrackSize
+  | LineNames
+  | Readonly<{
+      repeat: number | 'auto-fill' | 'auto-fit';
+      tracks: readonly (TrackSize | LineNames)[];
+    }>;
+
 export type ResourceDefinition = Readonly<
   {
     visibility?: 'public' | 'private';
@@ -438,6 +488,40 @@ export type ResourceDefinition = Readonly<
         value:
           | ResourceReference
           | Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      }
+    | {
+        kind: 'tracks';
+        value:
+          | ResourceReference
+          | readonly [TrackEntry, ...TrackEntry[]]
+          | readonly [Readonly<{ subgrid: readonly (readonly string[])[] }>]
+          | readonly ['none'];
+      }
+    | {
+        kind: 'autoTracks';
+        value: ResourceReference | readonly [TrackSize, ...TrackSize[]];
+      }
+    | {
+        kind: 'areas';
+        value:
+          | ResourceReference
+          | readonly [readonly string[], ...(readonly string[])[]]
+          | readonly ['none'];
+      }
+    | {
+        kind: 'clipShape';
+        value: ResourceReference | readonly [Shape<GeometryBox>];
+      }
+    | {
+        kind: 'floatShape';
+        value: ResourceReference | readonly [Shape<ShapeBox>];
+      }
+    | {
+        kind: 'dashArray';
+        value:
+          | ResourceReference
+          | readonly [ShapeSize | number, ...(ShapeSize | number)[]]
+          | readonly ['none'];
       }
   )
 >;

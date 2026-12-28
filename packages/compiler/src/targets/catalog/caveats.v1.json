@@ -43,6 +43,54 @@
       "rationale": "The rounded-corner border-style bug in the note was fixed in Firefox for Android 50."
     },
     {
+      "path": "css.properties.border-image-slice",
+      "engines": ["firefox"],
+      "note": "30adb7732a71de72",
+      "disposition": "irrelevant",
+      "effectiveFrom": "57",
+      "rationale": "The note is about SVG images as the border image, and about releases below 57 for one without a viewport. The compiler emits a gradient or `none` as the source, never an image file."
+    },
+    {
+      "path": "css.properties.border-image-slice",
+      "engines": ["firefox_android"],
+      "note": "f5d6c34106e17981",
+      "disposition": "irrelevant",
+      "effectiveFrom": "57",
+      "rationale": "The note is about SVG images as the border image, and about releases below 57 for one without a viewport. The compiler emits a gradient or `none` as the source, never an image file."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["chrome"],
+      "note": "5162d2aa34075367",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["chrome_android"],
+      "note": "2a7a0658fba15081",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["edge"],
+      "note": "eec8a0f2ea5eefbe",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
+      "path": "css.properties.border-image-width",
+      "engines": ["webview_android"],
+      "note": "3787a76ff49c930e",
+      "disposition": "irrelevant",
+      "effectiveFrom": "112",
+      "rationale": "The precedence over a narrower border-width that the note reports was fixed in release 112."
+    },
+    {
       "path": "css.properties.border-left-style",
       "engines": ["firefox", "firefox_android"],
       "note": "52e047118ef31a09",
@@ -1155,6 +1203,90 @@
       "note": "818f6a329a730c5b",
       "disposition": "irrelevant",
       "rationale": "Only invalid inside @page, which the compiler does not emit."
+    },
+    {
+      "path": "css.properties.touch-action.none",
+      "engines": [
+        "firefox"
+      ],
+      "note": "18f12d3fb85ea9fb",
+      "disposition": "irrelevant",
+      "rationale": "Only states that platforms without pointer or touch input have nothing to apply."
+    },
+    {
+      "path": "css.properties.touch-action.pan-x",
+      "engines": [
+        "firefox"
+      ],
+      "note": "18f12d3fb85ea9fb",
+      "disposition": "irrelevant",
+      "rationale": "Only states that platforms without pointer or touch input have nothing to apply."
+    },
+    {
+      "path": "css.properties.touch-action.pan-y",
+      "engines": [
+        "firefox"
+      ],
+      "note": "18f12d3fb85ea9fb",
+      "disposition": "irrelevant",
+      "rationale": "Only states that platforms without pointer or touch input have nothing to apply."
+    },
+    {
+      "path": "css.properties.touch-action.pinch-zoom",
+      "engines": [
+        "firefox"
+      ],
+      "note": "18f12d3fb85ea9fb",
+      "disposition": "irrelevant",
+      "rationale": "Only states that platforms without pointer or touch input have nothing to apply."
+    },
+    {
+      "path": "css.properties.touch-action.pinch-zoom",
+      "engines": [
+        "firefox_android"
+      ],
+      "note": "80b3a05b72c773f9",
+      "disposition": "irrelevant",
+      "rationale": "Only states that platforms without pointer or touch input have nothing to apply."
+    },
+    {
+      "path": "css.properties.cursor.context-menu",
+      "engines": [
+        "chrome",
+        "chrome_android",
+        "firefox"
+      ],
+      "note": "b428bb7fcf5350fc",
+      "disposition": "restricts",
+      "rationale": "The context-menu cursor is drawn on macOS and Linux only; elsewhere the pointer keeps the platform default. Recorded restriction."
+    },
+    {
+      "path": "css.properties.cursor.grab",
+      "engines": [
+        "chrome"
+      ],
+      "note": "8ea52df024288e03",
+      "disposition": "irrelevant",
+      "rationale": "Only states that the prefixed spelling still works; the compiler emits the unprefixed keyword."
+    },
+    {
+      "path": "css.properties.cursor.grab",
+      "engines": [
+        "chrome_android"
+      ],
+      "note": "a59454ac3c130076",
+      "disposition": "irrelevant",
+      "rationale": "Only states that the prefixed spelling still works; the compiler emits the unprefixed keyword."
+    },
+    {
+      "path": "css.properties.accent-color.auto",
+      "engines": [
+        "chrome",
+        "edge"
+      ],
+      "note": "9c91058148bb271b",
+      "disposition": "restricts",
+      "rationale": "Since version 149 `auto` resolves to a fixed accent outside installed web apps, not to the accent of the user. The control stays tinted and usable. Recorded restriction."
     },
     {
       "path": "css.properties.backdrop-filter",

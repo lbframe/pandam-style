@@ -7,6 +7,7 @@
 
 // Private oracle/test access. This module is bundled to a CJS file by the
 // compiler build, outside the published package and its export map.
+export { resourceKinds } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
 export { compareRepair } from '../../packages/compiler/src/project/candidate/target-data-entry.js';
 export { prepareDiagnosticRepairProposals } from '../../packages/compiler/src/agent/repair/diagnostic-proposals.js';
 export {

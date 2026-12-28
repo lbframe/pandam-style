@@ -19,7 +19,9 @@ import {
   effectivePropertiesOf,
   normalizePropertyDomains,
   patternConflicts,
+  unresolvedPlacements,
 } from '../policy/domains';
+import { definedGridLines } from '../policy/grid-domains';
 import { createHash } from 'crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { count } from '../../observability/metrics';
@@ -43,7 +45,14 @@ import {
 import { PATTERN_IDS } from '../patterns/compile';
 import { buildSemantics } from '../semantics/build';
 import { vocabularyShapeOf } from '../semantics/references';
-import { definitionDiagnostic, definitionReferences } from './diagnostics';
+import { referringArms } from '../tokens/conditional';
+import { isConditionalInput, isTokenLeaf } from '../tokens/leaf';
+import {
+  definitionDiagnostic,
+  definitionReferences,
+  valueSafetyDiagnostic,
+} from './diagnostics';
+import { tokenBranches } from './token-branches';
 import { assertCollections } from './ingress';
 import { buildResourceGraph } from './resources';
 import { digestTypedData } from '../semantics/fingerprints';
@@ -68,19 +77,6 @@ function canonicalize(value) {
 export function registryDigest(registryPayload) {
   const json = JSON.stringify(canonicalize(registryPayload));
   return createHash('sha256').update(json).digest('hex').slice(0, 16);
-}
-
-// CE-02.2 S1: an author text that fails the safety predicate never reaches
-// the emitted CSS (policy/value-safety.js).
-function valueSafetyDiagnostic(code, unsafe, message, site) {
-  return definitionDiagnostic({
-    code,
-    message,
-    rule: `value-safety.${unsafe.reason}`,
-    reason: unsafe.reason,
-    offset: unsafe.offset,
-    ...site,
-  });
 }
 
 function flattenTokens(
@@ -111,15 +107,12 @@ function flattenTokens(
     }
     const path = prefix === '' ? key : `${prefix}.${key}`;
     const entry = node[key];
-    if (
-      entry !== null &&
-      typeof entry === 'object' &&
-      (typeof entry.value === 'string' ||
-        typeof entry.value === 'number' ||
-        typeof entry.ref === 'string')
-    ) {
+    if (isTokenLeaf(entry)) {
       const tokenId = `${category}.${path}`;
+      const conditional =
+        typeof entry.ref !== 'string' && isConditionalInput(entry.value);
       if (
+        !conditional &&
         entry.value != null &&
         typeof entry.value !== 'string' &&
         typeof entry.value !== 'number'
@@ -132,7 +125,7 @@ function flattenTokens(
         continue;
       }
       // S1 tokenizes the value once; its numeric facts reuse the tokens.
-      if (entry.value != null) {
+      if (entry.value != null && !conditional) {
         const { unsafe } = safety.inspect(entry.value, 'value');
         if (unsafe != null) safety.refusals.set(tokenId, unsafe);
       }
@@ -150,9 +143,10 @@ function flattenTokens(
         category,
         path,
         visibility: entry.visibility === 'private' ? 'private' : 'public',
-        value: entry.value != null ? String(entry.value) : null,
+        value: entry.value != null && !conditional ? String(entry.value) : null,
         ref: typeof entry.ref === 'string' ? entry.ref : null,
       };
+      if (conditional) safety.conditional.set(tokenId, entry.value);
     } else if (entry !== null && typeof entry === 'object') {
       flattenTokens(
         category,
@@ -220,7 +214,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   // S1 for the token, theme and condition texts; the numeric facts reuse
   // its tokens.
   const inspect = authorTextInspector(authorTexts);
-  const safety = { inspect, refusals: new Map() };
+  const safety = { inspect, refusals: new Map(), conditional: new Map() };
   const duplicateTokenIds = new Set();
 
   for (const category of Object.keys(tokens)) {
@@ -257,6 +251,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     if (safety.refusals.size > 0) throw new PmsError(diagnostics);
   };
   assertSafeTokens(null);
+  // The branch of a public conditional token that holds a bad reference.
+  const branchSite = (tokenId, arm) =>
+    arm?.conditions === undefined || tokensOut[tokenId].visibility === 'private'
+      ? {}
+      : { conditionPath: arm.conditions };
   const failToken = (code, rule, message, tokenId, facts = {}) => {
     throw new PmsError([
       definitionDiagnostic({
@@ -269,6 +268,22 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       }),
     ]);
   };
+  const renderTheme = definitionReferences('theme', themes, () => 'public');
+  const themeReference = (name) => (name === 'base' ? null : renderTheme(name));
+  // Resolved before the tokens only when one of them uses a condition.
+  let conditionTable = null;
+
+  const branches = tokenBranches({
+    tokens: tokensOut,
+    conditions,
+    conditionTable: () => (conditionTable ??= resolveConditions()),
+    tokenReference,
+    themeReference,
+    inspect,
+    diagnostics,
+  });
+  branches.bind(safety.conditional, tokensOut, null);
+
   // Reference and cycle resolution (ARC-08). No silent fallback.
   const resolved = {};
   const visiting = [];
@@ -299,29 +314,33 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       );
     }
     visiting.push(tokenId);
-    let value = t.value;
-    if (t.ref != null) {
-      const target = Object.hasOwn(tokensOut, t.ref) ? tokensOut[t.ref] : null;
-      if (target == null) {
-        failToken(
-          Codes.UNKNOWN_TOKEN,
-          'definition.tokens.reference',
-          'A token references an undeclared token.',
-          tokenId,
-          { reference: null },
-        );
-      }
-      if (target.category !== t.category) {
-        failToken(
-          Codes.INVALID_TOKEN_CATEGORY,
-          'definition.tokens.category',
-          'A token references a different token category.',
-          tokenId,
-          { reference: tokenReference(t.ref) },
-        );
-      }
-      value = resolveToken(t.ref);
-    }
+    const value = branches.valueOf(
+      t,
+      (ref, arm) => {
+        const target = Object.hasOwn(tokensOut, ref) ? tokensOut[ref] : null;
+        if (target == null) {
+          failToken(
+            Codes.UNKNOWN_TOKEN,
+            'definition.tokens.reference',
+            'A token references an undeclared token.',
+            tokenId,
+            { reference: null, ...branchSite(tokenId, arm) },
+          );
+        }
+        if (target.category !== t.category) {
+          failToken(
+            Codes.INVALID_TOKEN_CATEGORY,
+            'definition.tokens.category',
+            'A token references a different token category.',
+            tokenId,
+            { reference: tokenReference(ref), ...branchSite(tokenId, arm) },
+          );
+        }
+        return resolveToken(ref);
+      },
+      null,
+      tokenId,
+    );
     visiting.pop();
     resolved[tokenId] = value;
     return value;
@@ -336,8 +355,6 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   const themeNames = Object.keys(themes).sort(lexicalCompare);
   const themeParents = {};
   const themeOverrides = {};
-  const renderTheme = definitionReferences('theme', themes, () => 'public');
-  const themeReference = (name) => (name === 'base' ? null : renderTheme(name));
   const failTheme = (code, themeName, rule, field, message, facts = {}) => {
     throw new PmsError([
       definitionDiagnostic({
@@ -410,6 +427,7 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       );
     }
     assertSafeTokens(themeReference(themeName));
+    branches.bind(safety.conditional, flat, themeName);
     themeOverrides[themeName] = flat;
     for (const tokenId of Object.keys(flat)) {
       const base = tokensOut[tokenId];
@@ -424,10 +442,9 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         );
       }
       const override = flat[tokenId];
-      if (override.ref != null) {
-        const target = Object.hasOwn(tokensOut, override.ref)
-          ? tokensOut[override.ref]
-          : null;
+      for (const arm of referringArms(override)) {
+        const { ref } = arm;
+        const target = Object.hasOwn(tokensOut, ref) ? tokensOut[ref] : null;
         if (target == null) {
           failTheme(
             Codes.UNKNOWN_TOKEN,
@@ -435,7 +452,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
             'definition.themes.reference',
             'tokens',
             'A theme override references an undeclared token.',
-            { token: tokenReference(tokenId), reference: null },
+            {
+              token: tokenReference(tokenId),
+              reference: null,
+              ...branchSite(tokenId, arm),
+            },
           );
         }
         if (target.category !== base.category) {
@@ -447,7 +468,8 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
             'A theme override references a different token category.',
             {
               token: tokenReference(tokenId),
-              reference: tokenReference(override.ref),
+              reference: tokenReference(ref),
+              ...branchSite(tokenId, arm),
             },
           );
         }
@@ -500,10 +522,12 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   ) => {
     const override = themeOverrides[sourceTheme][tokenId];
     if (override != null) {
-      if (override.ref != null) {
-        return resolveThemeToken(contextTheme, override.ref, visiting);
-      }
-      if (override.value != null) return override.value;
+      return branches.valueOf(
+        override,
+        (ref) => resolveThemeToken(contextTheme, ref, visiting),
+        contextTheme,
+        tokenId,
+      );
     }
     const parent = themeParents[sourceTheme];
     if (parent !== 'base') {
@@ -511,7 +535,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     }
     return resolved[tokenId];
   };
+  // The tokens already resolved in the theme being compiled. Without it, two
+  // arms that refer to one chain would each walk it again.
+  let themeValues = new Map();
   const resolveThemeToken = (themeName, tokenId, visiting = []) => {
+    if (themeValues.has(tokenId)) return themeValues.get(tokenId);
     if (visiting.includes(tokenId)) {
       const cycle = [...visiting.slice(visiting.indexOf(tokenId)), tokenId];
       failTheme(
@@ -526,15 +554,18 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
         },
       );
     }
-    return resolveThemeOverride(themeName, themeName, tokenId, [
+    const value = resolveThemeOverride(themeName, themeName, tokenId, [
       ...visiting,
       tokenId,
     ]);
+    themeValues.set(tokenId, value);
+    return value;
   };
 
   const themeDefs = {};
   const themeMetadata = {};
   for (const themeName of themeOrder) {
+    themeValues = new Map();
     const inheritedTokens = new Set();
     let ancestor = themeName;
     while (ancestor !== 'base') {
@@ -571,162 +602,173 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
     };
   }
 
-  // Resolve by name before publication. Ingress has already copied the
-  // author-owned condition objects and removed metadata.
-  // Only successful resolutions are shared. Compare the entire graph, so
-  // indirect aliases invalidate too. Rebuild the ordered list and references
-  // from this revision's input even when only key order changed.
-  const prior = authorTexts?.conditions;
-  // A relationship also depends on the markers and on the system they hash.
-  const markerInputs = markers.length === 0 ? null : [systemId, ...markers];
-  const resolvedConditions =
-    prior != null &&
-    isDeepStrictEqual(prior.inputs, conditions) &&
-    isDeepStrictEqual(prior.markers, markerInputs)
-      ? prior.resolved
-      : new Map();
-  const conditionReference = definitionReferences(
-    'condition',
-    conditions,
-    () => 'public',
-  );
-  function resolveCondition(name, path) {
-    if (path.includes(name)) return { problem: { reason: 'cycle', offset: 0 } };
-    if (path.length >= MAX_CONDITIONS)
-      return { problem: { reason: 'depth', offset: 0 } };
-    if (resolvedConditions.has(name)) {
-      const cached = resolvedConditions.get(name);
-      return cached.height + path.length > MAX_CONDITIONS
-        ? { problem: { reason: 'depth', offset: 0 } }
-        : cached;
-    }
-    const c = conditions[name];
-    let result;
-    if (
-      isBaseCondition(name) ||
-      !/^[\w-]+$/.test(name) ||
-      !Object.hasOwn(conditions, name)
-    ) {
-      result = { problem: { reason: 'name', offset: 0 } };
-    } else if (c != null && typeof c === 'object' && Object.hasOwn(c, 'all')) {
+  function resolveConditions() {
+    // Resolve by name before publication. Ingress has already copied the
+    // author-owned condition objects and removed metadata.
+    // Only successful resolutions are shared. Compare the entire graph, so
+    // indirect aliases invalidate too. Rebuild the ordered list and references
+    // from this revision's input even when only key order changed.
+    const prior = authorTexts?.conditions;
+    // A relationship also depends on the markers and on the system they hash.
+    const markerInputs = markers.length === 0 ? null : [systemId, ...markers];
+    const resolvedConditions =
+      prior != null &&
+      isDeepStrictEqual(prior.inputs, conditions) &&
+      isDeepStrictEqual(prior.markers, markerInputs)
+        ? prior.resolved
+        : new Map();
+    const conditionReference = definitionReferences(
+      'condition',
+      conditions,
+      () => 'public',
+    );
+    function resolveCondition(name, path) {
+      if (path.includes(name))
+        return { problem: { reason: 'cycle', offset: 0 } };
+      if (path.length >= MAX_CONDITIONS)
+        return { problem: { reason: 'depth', offset: 0 } };
+      if (resolvedConditions.has(name)) {
+        const cached = resolvedConditions.get(name);
+        return cached.height + path.length > MAX_CONDITIONS
+          ? { problem: { reason: 'depth', offset: 0 } }
+          : cached;
+      }
+      const c = conditions[name];
+      let result;
       if (
-        c.selector != null ||
-        c.atRule != null ||
-        !Array.isArray(c.all) ||
-        c.all.length === 0 ||
-        c.all.length > MAX_CONDITIONS ||
-        Array.from(c.all).some((entry) => typeof entry !== 'string')
+        isBaseCondition(name) ||
+        !/^[\w-]+$/.test(name) ||
+        !Object.hasOwn(conditions, name)
       ) {
+        result = { problem: { reason: 'name', offset: 0 } };
+      } else if (
+        c != null &&
+        typeof c === 'object' &&
+        Object.hasOwn(c, 'all')
+      ) {
+        if (
+          c.selector != null ||
+          c.atRule != null ||
+          !Array.isArray(c.all) ||
+          c.all.length === 0 ||
+          c.all.length > MAX_CONDITIONS ||
+          Array.from(c.all).some((entry) => typeof entry !== 'string')
+        ) {
+          result = { problem: { reason: 'shape', offset: 0 } };
+        } else {
+          const branches = c.all.map((entry) =>
+            resolveCondition(entry, [...path, name]),
+          );
+          result = branches.find((branch) => branch.tree == null) ?? {
+            ...joinConditions(branches.map(({ tree }) => tree)),
+            height: 1 + Math.max(...branches.map(({ height }) => height)),
+          };
+        }
+      } else if (c?.marker !== undefined || c?.relation !== undefined) {
+        count('condition_parses');
+        const parsed =
+          c.atRule != null
+            ? { problem: { reason: 'shape', offset: 0 } }
+            : !markers.includes(c.marker)
+              ? { problem: { reason: 'marker', offset: 0 } }
+              : parseRelation(
+                  {
+                    systemId,
+                    marker: c.marker,
+                    relation: c.relation,
+                    selector: c.selector,
+                  },
+                  inspect,
+                );
+        result =
+          parsed.atom == null
+            ? parsed
+            : {
+                ...joinConditions([{ children: [parsed.atom] }]),
+                height: 1,
+              };
+      } else if (c?.selector != null && c?.atRule != null) {
         result = { problem: { reason: 'shape', offset: 0 } };
       } else {
-        const branches = c.all.map((entry) =>
-          resolveCondition(entry, [...path, name]),
+        const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
+        count('condition_parses');
+        const parsed = parseCondition(def, inspect);
+        const atom = parsed.atom;
+        if (atom == null) result = parsed;
+        else if (
+          (c?.selector != null && atom.kind !== 'selector') ||
+          (c?.atRule != null && atom.kind === 'selector')
+        ) {
+          result = { problem: { reason: 'shape', offset: 0 } };
+        } else {
+          result = { ...joinConditions([{ children: [atom] }]), height: 1 };
+        }
+      }
+      if (result.tree != null || path.length === 0)
+        resolvedConditions.set(name, result);
+      return result;
+    }
+    const problems = [];
+    const conds = {};
+    const conditionOrder = [];
+    for (const name of Object.keys(conditions)) {
+      const { tree, problem, unsafe } = resolveCondition(name, []);
+      if (problem != null) {
+        problems.push(
+          definitionDiagnostic({
+            code: Codes.UNKNOWN_CONDITION,
+            rule: 'definition.conditions.shape',
+            message:
+              `Invalid condition definition (${problem.reason}). ${conditionHint(problem.reason)}`.trim(),
+            field: 'conditions',
+            entity: conditionReference(name),
+            reason: problem.reason,
+            offset: problem.offset,
+          }),
         );
-        result = branches.find((branch) => branch.tree == null) ?? {
-          ...joinConditions(branches.map(({ tree }) => tree)),
-          height: 1 + Math.max(...branches.map(({ height }) => height)),
-        };
+        continue;
       }
-    } else if (c?.marker !== undefined || c?.relation !== undefined) {
-      count('condition_parses');
-      const parsed =
-        c.atRule != null
-          ? { problem: { reason: 'shape', offset: 0 } }
-          : !markers.includes(c.marker)
-            ? { problem: { reason: 'marker', offset: 0 } }
-            : parseRelation(
-                {
-                  systemId,
-                  marker: c.marker,
-                  relation: c.relation,
-                  selector: c.selector,
-                },
-                inspect,
-              );
-      result =
-        parsed.atom == null
-          ? parsed
-          : {
-              ...joinConditions([{ children: [parsed.atom] }]),
-              height: 1,
-            };
-    } else if (c?.selector != null && c?.atRule != null) {
-      result = { problem: { reason: 'shape', offset: 0 } };
-    } else {
-      const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
-      count('condition_parses');
-      const parsed = parseCondition(def, inspect);
-      const atom = parsed.atom;
-      if (atom == null) result = parsed;
-      else if (
-        (c?.selector != null && atom.kind !== 'selector') ||
-        (c?.atRule != null && atom.kind === 'selector')
-      ) {
-        result = { problem: { reason: 'shape', offset: 0 } };
-      } else {
-        result = { ...joinConditions([{ children: [atom] }]), height: 1 };
+      if (unsafe != null) {
+        problems.push(
+          valueSafetyDiagnostic(
+            Codes.UNKNOWN_CONDITION,
+            unsafe,
+            'A condition cannot be serialized as safe CSS.',
+            { field: 'conditions', entity: conditionReference(name) },
+          ),
+        );
+        continue;
       }
+      const atom = tree.children.length === 1 ? tree.children[0] : null;
+      conds[name] = {
+        name,
+        definition: atom?.css ?? null,
+        kind:
+          atom == null
+            ? 'intersection'
+            : atom.kind === 'selector'
+              ? 'selector'
+              : 'at-rule',
+        tree,
+      };
+      conditionOrder.push(name);
     }
-    if (result.tree != null || path.length === 0)
-      resolvedConditions.set(name, result);
-    return result;
-  }
-  const beforeConditions = diagnostics.length;
-  const conds = {};
-  const conditionOrder = [];
-  for (const name of Object.keys(conditions)) {
-    const { tree, problem, unsafe } = resolveCondition(name, []);
-    if (problem != null) {
-      diagnostics.push(
-        definitionDiagnostic({
-          code: Codes.UNKNOWN_CONDITION,
-          rule: 'definition.conditions.shape',
-          message:
-            `Invalid condition definition (${problem.reason}). ${conditionHint(problem.reason)}`.trim(),
-          field: 'conditions',
-          entity: conditionReference(name),
-          reason: problem.reason,
-          offset: problem.offset,
-        }),
-      );
-      continue;
-    }
-    if (unsafe != null) {
-      diagnostics.push(
-        valueSafetyDiagnostic(
-          Codes.UNKNOWN_CONDITION,
-          unsafe,
-          'A condition cannot be serialized as safe CSS.',
-          { field: 'conditions', entity: conditionReference(name) },
-        ),
-      );
-      continue;
-    }
-    const atom = tree.children.length === 1 ? tree.children[0] : null;
-    conds[name] = {
-      name,
-      definition: atom?.css ?? null,
-      kind:
-        atom == null
-          ? 'intersection'
-          : atom.kind === 'selector'
-            ? 'selector'
-            : 'at-rule',
-      tree,
-    };
-    conditionOrder.push(name);
-  }
 
-  if (authorTexts != null) {
-    authorTexts.conditions =
-      diagnostics.length === beforeConditions && conditionOrder.length > 0
-        ? {
-            inputs: conditions,
-            markers: markerInputs,
-            resolved: resolvedConditions,
-          }
-        : null;
+    if (authorTexts != null) {
+      authorTexts.conditions =
+        problems.length === 0 && conditionOrder.length > 0
+          ? {
+              inputs: conditions,
+              markers: markerInputs,
+              resolved: resolvedConditions,
+            }
+          : null;
+    }
+    return { conds, conditionOrder, problems };
   }
+  conditionTable ??= resolveConditions();
+  const { conds, conditionOrder, problems } = conditionTable;
+  diagnostics.push(...problems);
 
   // Recipes: base + axes + defaults; axisOrder = declaration order (ARC-10).
   const recs = {};
@@ -864,6 +906,11 @@ export function buildRegistry(definition, metadataInputs, authorTexts = null) {
       ]);
     }
   }
+  diagnostics.push(
+    ...unresolvedPlacements(propertyDomains, () =>
+      definedGridLines(Object.values(registry.resourceGraph?.nodes ?? {})),
+    ),
+  );
   // CE-02.2: the numeric facts of token values, derived from the S1 tokens on
   // a token's first use.
   recordNumericFacts(registry, inspect, authorTexts);

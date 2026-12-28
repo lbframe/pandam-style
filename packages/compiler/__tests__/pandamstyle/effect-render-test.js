@@ -459,7 +459,7 @@ const VARIABLES = system.renderCss();
 const COLUMNS = 6;
 const TILE = [150, 100];
 
-function paint(shown, states, flags = []) {
+async function paint(shown, states, flags = []) {
   const sheet = system.create(
     Object.fromEntries(
       shown.flatMap(({ outer, inner }, i) => [
@@ -564,7 +564,14 @@ window.show = (side, { dir, narrow, theme }) => {
     }
     return { readings: JSON.parse(child.stdout), plain };
   } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
+    // A helper process of the browser may still be writing its profile. Only
+    // the asynchronous form retries when a directory fills up again.
+    await fs.promises.rm(scratch, {
+      recursive: true,
+      force: true,
+      maxRetries: 20,
+      retryDelay: 100,
+    });
   }
 }
 
@@ -578,13 +585,13 @@ const STATES = ['ltr', 'rtl'].flatMap((dir) =>
   ),
 );
 
-test(`${CASES} cases paint the pixels of the plain CSS in ${STATES.length} states`, () => {
+test(`${CASES} cases paint the pixels of the plain CSS in ${STATES.length} states`, async () => {
   const BATCH = 72;
   const different = [];
   let visible = 0;
   for (let from = 0; from < cases.length; from += BATCH) {
     const shown = cases.slice(from, from + BATCH);
-    const { readings, plain } = paint(shown, STATES);
+    const { readings, plain } = await paint(shown, STATES);
     expect(readings).toHaveLength(shown.length * STATES.length);
     for (const [at, [pixels, largest, changed]] of readings.entries()) {
       if (changed > 0) visible++;
@@ -609,7 +616,7 @@ test(`${CASES} cases paint the pixels of the plain CSS in ${STATES.length} state
   expect(visible).toBeGreaterThan(cases.length * STATES.length * 0.95);
 }, 120000);
 
-test('text painted with a clipped gradient stays visible in forced colors', () => {
+test('text painted with a clipped gradient stays visible in forced colors', async () => {
   const clipped = {
     label: 'Clipped text',
     outer: {
@@ -623,8 +630,9 @@ test('text painted with a clipped gradient stays visible in forced colors', () =
   ];
   // With colors the gradient shows through the text; in forced colors the same
   // text is painted in the system color, as text without the effect is.
-  const [colors] = paint([clipped], states).readings;
-  const [forced] = paint([clipped], states, ['--force-high-contrast']).readings;
+  const [colors] = (await paint([clipped], states)).readings;
+  const [forced] = (await paint([clipped], states, ['--force-high-contrast']))
+    .readings;
   expect(colors[0]).toBeGreaterThan(100);
   expect(forced.slice(0, 2)).toEqual([0, 0]);
 });

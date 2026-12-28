@@ -260,6 +260,19 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/layout-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/layout-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/layout-geometry-test.js',
+        // CE-04.3 scrolling and data layouts, their geometry and parity.
+        'packages/compiler/__tests__/pandamstyle/scroll-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/scroll-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/scroll-geometry-test.js',
+        // CE-04.2 grid vocabulary, its geometry and the parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/grid-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/grid-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/grid-geometry-test.js',
+        // CE-05.4 media, shapes and SVG paint, the browser comparison and the
+        // parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/media-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/media-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/media-geometry-test.js',
         // CE-01.2 transformation stage.
         'packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js',
@@ -287,11 +300,21 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/scalar-tokens-test.js',
         // CE-03.2 named resources.
         'packages/compiler/__tests__/pandamstyle/resources-test.js',
+        // CE-03.3 conditional tokens and nested themes.
+        'packages/compiler/__tests__/pandamstyle/conditional-tokens-test.js',
         // CE-06.1 text domains, their line layout and the parity with `main`.
         'packages/compiler/__tests__/pandamstyle/text-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/text-domains-test.js',
         'packages/compiler/__tests__/pandamstyle/text-layout-test.js',
         'packages/compiler/__tests__/pandamstyle/text-reset-test.js',
+        'packages/compiler/__tests__/pandamstyle/border-cascade-test.js',
+        'packages/compiler/__tests__/pandamstyle/border-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/border-domains-test.js',
+        'packages/compiler/__tests__/pandamstyle/focus-treatment-test.js',
+        // CE-05.3 interaction rows, real controls and the parity with `main`.
+        'packages/compiler/__tests__/pandamstyle/interaction-controls-test.js',
+        'packages/compiler/__tests__/pandamstyle/interaction-differential-test.js',
+        'packages/compiler/__tests__/pandamstyle/interaction-domains-test.js',
         // CE-05.2 layered backgrounds, masks, shadows and effects.
         'packages/compiler/__tests__/pandamstyle/effect-differential-test.js',
         'packages/compiler/__tests__/pandamstyle/effect-domains-test.js',

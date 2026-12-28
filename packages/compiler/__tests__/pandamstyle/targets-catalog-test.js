@@ -329,8 +329,14 @@ describe('executed claims of the closures', () => {
           .map((o) => `${o.engine}:${o.state}/${o.reason}`);
         // An engine the registry lists without an unprefixed release is never
         // native.
-        for (const engine of entry.targetDecision
-          .enginesWithoutUnprefixedRelease ?? []) {
+        // A ranged release (`≤15`, `clip-rule` since CE-05.4) is one: the
+        // registry's derivation reads only an exact version.
+        const unreleased = (
+          entry.targetDecision.enginesWithoutUnprefixedRelease ?? []
+        ).filter(
+          (engine) => !String(entry.bcd?.engines[engine]).startsWith('\u2264'),
+        );
+        for (const engine of unreleased) {
           for (const o of profile.engines.filter((x) =>
             x.engine.startsWith(engine),
           )) {
@@ -362,6 +368,7 @@ describe('executed claims of the closures', () => {
         'safari:incompatible/support-after-floor',
         'safari_ios:incompatible/support-after-floor',
       ],
+      'clip-rule': [],
       'font-language-override': [
         'chrome:incompatible/support-after-floor',
         'chrome_android:incompatible/support-after-floor',
@@ -386,6 +393,55 @@ describe('executed claims of the closures', () => {
       'transition-behavior': [
         'firefox:unknown/no-data',
         'firefox_android:unknown/no-data',
+      ],
+      orphans: [
+        'firefox:incompatible/no-support',
+        'firefox_android:incompatible/no-support',
+      ],
+      widows: [
+        'firefox:incompatible/no-support',
+        'firefox_android:incompatible/no-support',
+      ],
+      'overflow-clip-margin': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'edge:unknown/partial-implementation',
+        'safari:incompatible/no-support',
+        'safari_ios:incompatible/no-support',
+      ],
+      'overscroll-behavior-block': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'edge:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
+      'overscroll-behavior-inline': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'edge:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
+      'overscroll-behavior-x': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
+      ],
+      'overscroll-behavior-y': [
+        'chrome:unknown/partial-implementation',
+        'chrome_android:unknown/partial-implementation',
+        'firefox:unknown/partial-implementation',
+        'firefox_android:unknown/partial-implementation',
+        'safari:unknown/partial-implementation',
+        'safari_ios:unknown/partial-implementation',
       ],
     });
   });

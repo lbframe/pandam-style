@@ -20,7 +20,9 @@ function ownDeclarations({ registry, vocabulary }) {
         tokenId,
         [
           kind,
-          kind === 'alias' ? ref : resolvedValue,
+          kind === 'alias'
+            ? ref
+            : (registry.tokens[tokenId].branches ?? resolvedValue),
           Object.entries(registry.themeOverrides ?? {})
             .filter(([, overrides]) => Object.hasOwn(overrides, tokenId))
             .map(([theme, overrides]) => [theme, overrides[tokenId]]),

@@ -14,7 +14,15 @@
  * approves a member through `propertyDomains`. Its approvable values are the
  * keyword and numeric branches of `grammar`, plus `opaqueValues`. A branch
  * that names CSS the compiler does not admit stays opaque, so approving such a
- * value is `grammar-unsupported` and not a claim that CSS lacks it.
+ * value is `grammar-unsupported` and not a claim that CSS lacks it. A
+ * `<custom-ident>` branch admits the identifiers a definition names.
+ *
+ * A row that takes tokens (CE-04.3) names their categories, the numeric
+ * constraint of one value (`scalar`), the number of values (`count`) and the
+ * keywords a token may hold (`identifiers`).
+ *
+ * A keyword that no pinned support statement records, and that came after its
+ * property, is left out: it would pass every target in silence.
  */
 
 // One keyword for each of align-*, justify-* and place-*: a `place*` row takes
@@ -24,6 +32,147 @@ const SELF_POSITION = `${SELF} | self-start | self-end`;
 const DISTRIBUTION = 'space-between | space-around | space-evenly | stretch';
 const BASELINES = ['first baseline', 'last baseline'];
 const OVERFLOW_SELF = '<overflow-position> <self-position>';
+
+// CE-04.3 (#56): scrolling, overflow, tables, columns and containers.
+const OVERFLOW = 'visible | hidden | clip | scroll | auto';
+const OVERSCROLL = 'auto | contain | none';
+const AXES = ['X', 'Y', 'Block', 'Inline'];
+const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
+const SNAP_AXES = ['x', 'y', 'block', 'inline', 'both'];
+const SNAP_TYPES = SNAP_AXES.flatMap((axis) =>
+  ['mandatory', 'proximity'].map((strictness) => `${axis} ${strictness}`),
+);
+const SNAP = ['none', 'start', 'end', 'center'];
+// One value for both axes, or a different one for each.
+const SNAP_PAIRS = SNAP.flatMap((block) =>
+  SNAP.filter((inline) => inline !== block).map(
+    (inline) => `${block} ${inline}`,
+  ),
+);
+const BREAKS =
+  'auto | avoid | avoid-page | page | left | right | recto | verso | avoid-column | column';
+
+const kebab = (key) =>
+  key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+
+/** A shorthand over its two or four longhands, as `css` names. */
+const over = (base, suffixes) => suffixes.map((s) => kebab(base + s));
+
+/**
+ * The eleven forms of `scrollMargin` or `scrollPadding`: the shorthand, its
+ * sides, and the two logical pairs with their ends.
+ */
+function scrollBox(base, row) {
+  const box = (suffix, count, longhands) => ({
+    key: base + suffix,
+    family: 'overflow-scroll',
+    tokens: ['spacing'],
+    count,
+    ...row,
+    ...(longhands == null ? {} : { longhands: over(base, longhands) }),
+  });
+  return [
+    box('', 4, SIDES),
+    ...SIDES.map((side) => box(side, 1)),
+    ...['Block', 'Inline'].flatMap((axis) => [
+      box(axis, 2, [`${axis}Start`, `${axis}End`]),
+      box(`${axis}Start`, 1),
+      box(`${axis}End`, 1),
+    ]),
+  ];
+}
+
+const keywordRow = (key, grammar, family = 'overflow-scroll') => ({
+  key,
+  grammar,
+  family,
+});
+
+const SCROLL_ROWS = [
+  ...AXES.map((axis) => keywordRow(`overflow${axis}`, OVERFLOW)),
+  {
+    key: 'overflowClipMargin',
+    grammar: 'content-box | padding-box | border-box | <length [0,\u221E]>',
+    family: 'overflow-scroll',
+    tokens: ['spacing'],
+    scalar: '<length [0,\u221E]>',
+  },
+  {
+    ...keywordRow('overscrollBehavior', OVERSCROLL),
+    longhands: over('overscrollBehavior', ['X', 'Y']),
+  },
+  ...AXES.map((axis) => keywordRow(`overscrollBehavior${axis}`, OVERSCROLL)),
+  {
+    ...keywordRow(
+      'scrollSnapType',
+      `none | ${SNAP_AXES.join(' | ')} | [ x | y | block | inline | both ] [ mandatory | proximity ]`,
+    ),
+    opaqueValues: SNAP_TYPES,
+  },
+  {
+    ...keywordRow(
+      'scrollSnapAlign',
+      `${SNAP.join(' | ')} | [ none | start | end | center ]{2}`,
+    ),
+    opaqueValues: SNAP_PAIRS,
+  },
+  keywordRow('scrollSnapStop', 'normal | always'),
+  {
+    ...keywordRow('scrollbarGutter', 'auto | stable | stable && both-edges'),
+    opaqueValues: ['stable both-edges'],
+  },
+  keywordRow('scrollBehavior', 'auto | smooth'),
+  ...scrollBox('scrollMargin', { grammar: '<length>', scalar: '<length>' }),
+  ...scrollBox('scrollPadding', {
+    grammar: 'auto | <length-percentage [0,\u221E]>',
+    scalar: '<length-percentage [0,\u221E]>',
+    identifiers: ['auto'],
+  }),
+  keywordRow('tableLayout', 'auto | fixed', 'tables'),
+  keywordRow('captionSide', 'top | bottom', 'tables'),
+  keywordRow('emptyCells', 'show | hide', 'tables'),
+  {
+    ...keywordRow(
+      'columns',
+      'auto | <length [0,\u221E]> | <integer [1,\u221E]>',
+      'multicol',
+    ),
+    longhands: ['column-width', 'column-count'],
+  },
+  keywordRow('columnCount', 'auto | <integer [1,\u221E]>', 'multicol'),
+  {
+    ...keywordRow('columnWidth', 'auto | <length [0,\u221E]>', 'multicol'),
+    tokens: ['sizes', 'spacing'],
+    scalar: '<length [0,\u221E]>',
+    identifiers: ['auto'],
+  },
+  keywordRow('columnFill', 'auto | balance', 'multicol'),
+  keywordRow('columnSpan', 'none | all', 'multicol'),
+  keywordRow('breakBefore', BREAKS, 'fragmentation-print'),
+  keywordRow('breakAfter', BREAKS, 'fragmentation-print'),
+  keywordRow(
+    'breakInside',
+    'auto | avoid | avoid-page | avoid-column',
+    'fragmentation-print',
+  ),
+  keywordRow('orphans', '<integer [1,\u221E]>', 'fragmentation-print'),
+  keywordRow('widows', '<integer [1,\u221E]>', 'fragmentation-print'),
+  keywordRow('containerType', 'normal | size | inline-size', 'containers'),
+  keywordRow('containerName', 'none | <custom-ident>', 'containers'),
+];
+
+/**
+ * The names that the two historical resolution modes replace by a physical
+ * property, the wrong one in a vertical writing mode: refused there.
+ */
+export const PROPERTY_SPECIFICITY_ONLY = Object.freeze(
+  new Set([
+    'overflowBlock',
+    'overflowInline',
+    'scrollMarginBlockStart',
+    'scrollMarginBlockEnd',
+  ]),
+);
 
 export const LAYOUT_ROWS = Object.freeze([
   {
@@ -79,11 +228,10 @@ export const LAYOUT_ROWS = Object.freeze([
     family: 'alignment',
     longhands: ['align-self', 'justify-self'],
   },
+  ...SCROLL_ROWS,
 ]);
 
 /** The CSS names of these rows. */
 export function layoutPropertyNames() {
-  return LAYOUT_ROWS.map(({ key }) =>
-    key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`),
-  );
+  return LAYOUT_ROWS.map(({ key }) => kebab(key));
 }

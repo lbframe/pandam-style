@@ -54,8 +54,11 @@ export function resourceLookup(
   return { node };
 }
 
-export function resourceSupports(node, property) {
-  return resourceProperties(node.kind, node.body).includes(property);
+export function resourceSupports(node, property, propertyDomains) {
+  return (
+    Object.hasOwn(resourceKinds, node.kind) &&
+    resourceProperties(node.kind, node.body, propertyDomains).includes(property)
+  );
 }
 
 export function resourceDefinitionError(code, node, path, facts = {}) {
@@ -225,7 +228,11 @@ export function buildResourceGraph(input, registry) {
     if (node.visibility === 'public') {
       graph.public[node.id] = {
         kind: node.kind,
-        properties: resourceProperties(node.kind, node.body),
+        properties: resourceProperties(
+          node.kind,
+          node.body,
+          registry.propertyDomains,
+        ),
       };
       const { layers } = resourceKinds[node.kind];
       if (layers != null && !graph.layerKinds.includes(node.kind))

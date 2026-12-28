@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { GRID_RESOURCE_KINDS } from './grid-domains.js';
+import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
 import {
   EFFECT_RESOURCE_KINDS,
   GRADIENT_FIELDS,
@@ -49,6 +51,8 @@ export const resourceKinds = Object.freeze({
   },
   gradient: {
     properties: ['backgroundImage'],
+    // Taken only where the design system approves the row (CE-05.1).
+    approved: ['borderImageSource'],
     layers: {
       fields: ['direction', 'colors'],
       // CE-05.2: what only a definition writes, since it holds numbers.
@@ -74,32 +78,52 @@ export const resourceKinds = Object.freeze({
   ...EFFECT_RESOURCE_KINDS,
   asset: { properties: [], external: true },
   anchor: { properties: [], external: true },
+  // CE-04.2: tracks and areas (policy/grid-domains.js).
+  ...GRID_RESOURCE_KINDS,
+  // CE-05.4: shapes and dash lists (policy/media-domains.js).
+  ...MEDIA_RESOURCE_KINDS,
 });
 
 export function isResourceReference(value) {
   return Array.isArray(value) && value[0] === RESOURCE_MARKER;
 }
 
-export function structuredResourceProperty(property) {
-  return Object.entries(resourceKinds).find(
-    ([, kind]) => kind.layers != null && kind.properties.includes(property),
-  )?.[0];
+/**
+ * The properties that a resource supplies, `body` being its value, in a system
+ * with these `propertyDomains`.
+ */
+export function resourceProperties(kind, body, propertyDomains) {
+  const { properties, named = {}, approved = [] } = resourceKinds[kind];
+  const others = [
+    ...approved.filter(
+      (key) =>
+        propertyDomains != null &&
+        !properties.includes(key) &&
+        Object.hasOwn(propertyDomains, key),
+    ),
+    ...Object.keys(named).filter(
+      (key) =>
+        Array.isArray(body) &&
+        body.every((layer) =>
+          named[key].every((name) => layer?.[name] == null),
+        ),
+    ),
+  ];
+  return others.length === 0 ? properties : [...properties, ...others];
+}
+
+export function structuredResourceProperty(property, propertyDomains) {
+  return Object.keys(resourceKinds).find(
+    (kind) =>
+      (resourceKinds[kind].layers ?? resourceKinds[kind].lower) != null &&
+      resourceProperties(kind, null, propertyDomains).includes(property),
+  );
 }
 
 export function resourceFieldsOf(shorthand) {
   return Object.values(resourceKinds).find(
     (kind) => kind.fieldsOf === shorthand,
   )?.properties;
-}
-
-/** The properties that a resource supplies, `body` being its value. */
-export function resourceProperties(kind, body) {
-  const { properties, named } = resourceKinds[kind];
-  if (named == null || !Array.isArray(body)) return properties;
-  const fitting = Object.keys(named).filter((key) =>
-    body.every((layer) => named[key].every((name) => layer?.[name] == null)),
-  );
-  return fitting.length === 0 ? properties : [...properties, ...fitting];
 }
 
 // A layer can emit only fixed punctuation and ordinary checked declarations.
@@ -211,7 +235,8 @@ const borderImage = ['Source', 'Slice', 'Width', 'Outset', 'Repeat'].map(
   (part) => `borderImage${part}`,
 );
 
-const record = (fields, { resets = [], required = [], preset } = {}) => ({
+// `when` names the row whose approval makes the record vocabulary (CE-05.1).
+const record = (fields, { resets = [], required = [], preset, when } = {}) => ({
   kind: 'record',
   fields: Array.isArray(fields)
     ? Object.fromEntries(fields.map((key) => [key, [key]]))
@@ -219,6 +244,7 @@ const record = (fields, { resets = [], required = [], preset } = {}) => ({
   resets,
   required,
   ...(preset == null ? {} : { preset }),
+  ...(when == null ? {} : { when }),
 });
 
 // Every component name resolves to one or more canonical longhand keys.
@@ -274,6 +300,20 @@ const sideTuples = new Set([
 ]);
 
 const recordForms = new Map([
+  [
+    'outline',
+    record(['outlineWidth', 'outlineStyle', 'outlineColor'], {
+      required: ['outlineStyle'],
+      when: 'outlineStyle',
+    }),
+  ],
+  [
+    'borderImage',
+    record(borderImage, {
+      required: ['borderImageSource'],
+      when: 'borderImageSource',
+    }),
+  ],
   [
     'background',
     record(['backgroundColor', 'backgroundClip'], {

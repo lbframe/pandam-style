@@ -906,6 +906,7 @@ const definitionRules = {
   PMS_THEME_TOKEN_CYCLE: ['definition.themes.token-cycle'],
   PMS_UNKNOWN_CONDITION: [
     'definition.conditions.shape',
+    'definition.tokens.condition',
     'definition.recipes.css.conditions.named-only',
     'definition.recipes.css.conditions.raw-key',
     'definition.recipes.css.conditions.intersection',
@@ -974,6 +975,7 @@ const definitionRules = {
     'property-domains.precision',
     'property-domains.css-wide-unsupported',
     'property-domains.unsafe-text',
+    'property-domains.unresolved-name',
   ],
   PMS_INVALID_METADATA: [
     'metadata.malformed',

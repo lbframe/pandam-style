@@ -18,7 +18,7 @@
  * running the evaluator on BCD 8.1.6 before it was written here.
  *
  * Constructs whose property lies outside the emittable data set
- * (`container-type`, `mask`, `anchor-name`, `view-transition-name`) are
+ * (`mask`, `anchor-name`, `view-transition-name`) are
  * `unknown/unrecognized-construct`: they fail closed and borrow nothing.
  */
 
@@ -106,7 +106,7 @@ const CASES = {
       },
     },
     '.x{container-type:inline-size}': {
-      'property:container-type': 'unknown/unrecognized-construct',
+      'property:container-type': 'native',
     },
   },
   'typed custom properties: @property and its descriptors': {

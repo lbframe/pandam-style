@@ -166,20 +166,10 @@ const aliases = {
   marginHorizontal: (val: TStyleValue): TReturn => [['marginInline', val]],
   marginVertical: (val: TStyleValue): TReturn => [['marginBlock', val]],
 
-  overflowBlock: (value: TStyleValue): TReturn => [['overflowY', value]],
-  overflowInline: (value: TStyleValue): TReturn => [['overflowX', value]],
-
   paddingStart: (val: TStyleValue): TReturn => [['paddingInlineStart', val]],
   paddingEnd: (val: TStyleValue): TReturn => [['paddingInlineEnd', val]],
   paddingHorizontal: (val: TStyleValue): TReturn => [['paddingInline', val]],
   paddingVertical: (val: TStyleValue): TReturn => [['paddingBlock', val]],
-
-  scrollMarginBlockStart: (value: TStyleValue): TReturn => [
-    ['scrollMarginTop', value],
-  ],
-  scrollMarginBlockEnd: (value: TStyleValue): TReturn => [
-    ['scrollMarginBottom', value],
-  ],
 
   start: (val: TStyleValue): TReturn => [['insetInlineStart', val]],
   end: (val: TStyleValue): TReturn => [['insetInlineEnd', val]],
