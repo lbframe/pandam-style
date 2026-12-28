@@ -46,10 +46,7 @@ import {
   resourceSupports,
 } from '../../design-system/registry/resources';
 import { PROPERTY_SPECIFICITY_ONLY } from '../../design-system/policy/layout-domains';
-import {
-  mixedWidthPairs,
-  mixesWidthUnits,
-} from '../../design-system/policy/width-units';
+import { mixedWidthFinder } from '../../design-system/policy/width-units';
 import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import dashify from '../atomic/utils/dashify';
 import transformValue from '../atomic/utils/transform-value';
@@ -1219,8 +1216,9 @@ function policyDiagnostic(code, rule, details, _tokenId, _definitionFacts) {
  * Compiles PandamStyle declaration namespaces.
  * signature : compileStyles({ registry, varsByToken, namespaces, role, source, options })
  * Returns { compiled, injected, classPaths, mixedWidths } or throws PmsError.
- * `mixedWidths` holds `{ property, pair, source }` for each pair of conditions of
- * one property whose widths are in `px` and in `rem` or `em`.
+ * `mixedWidths` holds `{ property, pair, source }`, once for each pair of
+ * conditions of one property whose widths are in `px` and in `rem` or `em`.
+ * `source()` finds the place.
  */
 export function compileStyles({
   registry,
@@ -1244,14 +1242,14 @@ export function compileStyles({
   const diagnostics = [];
   const normalized = {};
   const mixedWidths = [];
-  const mixesUnits = mixesWidthUnits(registry.conditions);
+  const findMixed = mixedWidthFinder(registry.conditions);
   const systemId = registry.systemId;
   const policyStart = process.hrtime.bigint();
 
   for (const nsName of Object.keys(namespaces)) {
     const ns = namespaces[nsName];
     const outNs = {};
-    /** property -> condition key -> the arm that is emitted */
+    /** property -> its conditional arms */
     const armsOf = new Map();
     const sourceAt = (path, names, atKey = false, atValue = false) =>
       locate?.(
@@ -1314,17 +1312,18 @@ export function compileStyles({
         }
         if (lowered === null) delete destination[property];
         else setOwnStyleValue(destination, property, lowered);
-        if (mixesUnits && tree !== EMPTY_CONDITION) {
-          if (!armsOf.has(property)) armsOf.set(property, new Map());
-          const arms = armsOf.get(property);
-          const key = conditionKey(tree);
-          if (lowered === null) arms.delete(key);
-          else
-            arms.set(key, {
-              tree,
-              names: conditionPath,
-              source: () => sourceAt(path, conditionPath),
-            });
+        if (
+          findMixed != null &&
+          tree !== EMPTY_CONDITION &&
+          // A refused value: this compilation gives no style.
+          lowered !== null
+        ) {
+          if (!armsOf.has(property)) armsOf.set(property, []);
+          armsOf.get(property).push({
+            tree,
+            names: conditionPath,
+            source: () => sourceAt(path, conditionPath),
+          });
         }
       },
       (reason, name, path, conditionPath, property) => {
@@ -1433,8 +1432,8 @@ export function compileStyles({
     );
     setOwnStyleValue(normalized, nsName, outNs);
     for (const [property, arms] of armsOf)
-      for (const pair of mixedWidthPairs([...arms.values()]))
-        mixedWidths.push({ property, pair, source: pair.arms[1].source() });
+      for (const pair of findMixed(arms))
+        mixedWidths.push({ property, pair, source: pair.arms[1].source });
   }
 
   if (diagnostics.length > 0) {

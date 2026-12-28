@@ -12,17 +12,61 @@
  * The compiler reports each such pair once and refuses nothing.
  */
 
-import { mixedWidthWinner } from '../../engine/ordering/rules';
+import {
+  mixedWidthWinner,
+  readWidthSpan,
+  widthSpanForChain,
+} from '../../engine/ordering/rules';
 import { Codes, diagnostic } from '../../protocol/diagnostics';
 import { isBaseCondition } from './condition-names';
 import { conditionKey } from './conditions';
 
 const RULE = 'conditions.mixed-width-units';
 
+// The kinds of units, as bits.
+const PIXELS = 1;
+const RELATIVE = 2;
+const BOTH = PIXELS | RELATIVE;
+
+const readers = new WeakMap();
+
+/**
+ * Reads the widths of a query, once for each query of a design system. Every
+ * query comes from its conditions, which bound the answers and hold them.
+ */
+export function widthReaderOf(conditions) {
+  let read = readers.get(conditions);
+  if (read === undefined) {
+    const spans = new Map();
+    read = (css) => {
+      if (!spans.has(css)) spans.set(css, readWidthSpan(css));
+      return spans.get(css);
+    };
+    readers.set(conditions, read);
+  }
+  return read;
+}
+
+const kindOf = (limit) =>
+  limit?.unit == null ? 0 : limit.unit === 'px' ? PIXELS : RELATIVE;
+
+function kindsOf(tree, read) {
+  let kinds = 0;
+  for (const { kind, css } of tree.children) {
+    if (kind !== 'media') continue;
+    const span = read(css);
+    if (span != null) kinds |= kindOf(span.min) | kindOf(span.max);
+  }
+  return kinds;
+}
+
 const mixing = new WeakMap();
 
-/** Whether the conditions of a registry have widths in both kinds of units. */
-export function mixesWidthUnits(conditions) {
+/**
+ * Whether the conditions of a registry can have widths in both kinds of units.
+ * This looks at the text, so that a design system with one unit parses nothing.
+ */
+function mixesWidthUnits(conditions) {
   if (!mixing.has(conditions)) {
     const widths = Object.values(conditions)
       .flatMap(({ tree }) => tree?.children ?? [])
@@ -38,28 +82,49 @@ export function mixesWidthUnits(conditions) {
 }
 
 /**
- * The pairs of arms of one value that mix units: `{ key, arms }`, with the arm
- * that wins last. `key` identifies the two queries.
+ * Finds the pairs of arms of one value that mix units, or null for a design
+ * system whose conditions cannot. The finder takes the arms `{ tree, names }`
+ * and gives `{ key, arms }`, with the arm that wins last; `key` identifies the
+ * two queries. It gives a pair of queries only once.
  */
-export function mixedWidthPairs(arms) {
-  const pairs = [];
-  arms.forEach((second, index) => {
-    for (const first of arms.slice(0, index)) {
-      const chains = [first, second].map(({ tree }) =>
-        tree.children.map(({ css }) => css),
-      );
-      const winner = mixedWidthWinner(chains[0], chains[1]);
-      if (winner == null) continue;
-      pairs.push({
-        key: [first, second]
-          .map(({ tree }) => conditionKey(tree))
+export function mixedWidthFinder(conditions) {
+  if (!mixesWidthUnits(conditions)) return null;
+  const read = widthReaderOf(conditions);
+  const seenValues = new Set();
+  const seenPairs = new Set();
+  return (arms) => {
+    let kinds = 0;
+    for (const { tree } of arms) kinds |= kindsOf(tree, read);
+    if (kinds !== BOTH) return [];
+    // Most values repeat the conditions of an earlier one.
+    const value = JSON.stringify(arms.map(({ names }) => names));
+    if (seenValues.has(value)) return [];
+    seenValues.add(value);
+    const widths = arms
+      .map((arm) => ({
+        arm,
+        span: widthSpanForChain(
+          arm.tree.children.map(({ css }) => css),
+          read,
+        ),
+      }))
+      .filter(({ span }) => span != null);
+    const pairs = [];
+    widths.forEach((second, index) => {
+      for (const first of widths.slice(0, index)) {
+        const winner = mixedWidthWinner(first.span, second.span);
+        if (winner == null) continue;
+        const [a, b] = [first.arm, second.arm];
+        const key = [conditionKey(a.tree), conditionKey(b.tree)]
           .sort()
-          .join('\n'),
-        arms: winner === 0 ? [second, first] : [first, second],
-      });
-    }
-  });
-  return pairs;
+          .join('\n');
+        if (seenPairs.has(key)) continue;
+        seenPairs.add(key);
+        pairs.push({ key, arms: winner === 0 ? [b, a] : [a, b] });
+      }
+    });
+    return pairs;
+  };
 }
 
 const REASON =
@@ -120,9 +185,9 @@ export function widthWarnings(definition, pages) {
   const add = (entry) => {
     if (!byKey.has(entry.key)) byKey.set(entry.key, entry.diagnostic);
   };
-  for (const { warnings } of [...pages].sort((a, b) =>
-    a.file < b.file ? -1 : a.file > b.file ? 1 : 0,
-  ))
+  for (const { warnings } of pages
+    .filter((page) => page.warnings.length > 0)
+    .sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)))
     [...warnings]
       .sort((a, b) => byPlace(a.diagnostic, b.diagnostic))
       .forEach(add);

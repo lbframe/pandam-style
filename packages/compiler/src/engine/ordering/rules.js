@@ -13,6 +13,7 @@
 
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
+import { count } from '../../observability/metrics';
 import type { SelectorGroups } from '../types';
 import type { MediaQueryRule } from './media-query/media-query';
 import {
@@ -210,8 +211,11 @@ function compareLimits(a: WidthLimit | null, b: WidthLimit | null): number {
   );
 }
 
-// The widths a media query matches, or null if it has none to sort by.
-function mediaQueryWidthSpan(prelude: string): WidthSpan | null {
+// Reads the widths of a media query, or null if it has none to sort by. This
+// parses the query: a caller with many declarations keeps the answers.
+export type WidthReader = (prelude: string) => WidthSpan | null;
+export function readWidthSpan(prelude: string): WidthSpan | null {
+  count('width_queries_parsed');
   let parsed;
   try {
     parsed = MediaQuery.parser.parseToEnd(prelude);
@@ -264,7 +268,10 @@ function atRulePreludes(rule: string): Array<string> {
 // The widths of a rule's at-rule chain, or null if it has no single `@media`
 // to read. Media queries nested in other at-rules still sort, but only against
 // rules sharing the same surrounding conditions.
-function widthSpanForChain(preludes: Array<string>): WidthSortKey | null {
+export function widthSpanForChain(
+  preludes: $ReadOnlyArray<string>,
+  read: WidthReader = readWidthSpan,
+): WidthSortKey | null {
   const mediaIndexes = [];
   preludes.forEach((prelude, i) => {
     if (prelude.startsWith('@media ')) {
@@ -278,7 +285,7 @@ function widthSpanForChain(preludes: Array<string>): WidthSortKey | null {
   }
 
   const mediaIndex = mediaIndexes[0];
-  const span = mediaQueryWidthSpan(preludes[mediaIndex]);
+  const span = read(preludes[mediaIndex]);
   if (span == null) {
     return null;
   }
@@ -293,9 +300,10 @@ function widthSpanForChain(preludes: Array<string>): WidthSortKey | null {
 
 /** The sort key of an at-rule chain, or null if no width orders it. */
 export function widthSortKeyForChain(
-  preludes: Array<string>,
+  preludes: $ReadOnlyArray<string>,
+  read?: WidthReader,
 ): WidthSortKey | null {
-  const key = widthSpanForChain(preludes);
+  const key = widthSpanForChain(preludes, read);
   return key?.span.ordered === true ? key : null;
 }
 
@@ -311,14 +319,12 @@ const mixesUnits = (a: WidthLimit | null, b: WidthLimit | null): boolean =>
 /**
  * Which of two at-rule chains wins when both match, 0 or 1, if the font size
  * that a reader sets in the browser can change which width is the larger one;
- * otherwise null.
+ * otherwise null. The keys come from `widthSpanForChain`.
  */
 export function mixedWidthWinner(
-  first: Array<string>,
-  second: Array<string>,
+  a: WidthSortKey | null,
+  b: WidthSortKey | null,
 ): 0 | 1 | null {
-  const a = widthSpanForChain(first);
-  const b = widthSpanForChain(second);
   if (
     a == null ||
     b == null ||

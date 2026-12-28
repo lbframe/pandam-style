@@ -188,14 +188,16 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
           });
           Object.assign(recipeInjected, rules);
           const isPublic = registry.recipes[recipeId].visibility === 'public';
+          // The first recipe or token is enough.
           for (const { property, pair } of mixedWidths)
-            widthWarnings.push(
-              definitionWidthWarning(pair, isPublic, {
-                entity: recipeReference(recipeId),
-                field,
-                ...(isPublic ? { property } : {}),
-              }),
-            );
+            if (!widthWarnings.some(({ key }) => key === pair.key))
+              widthWarnings.push(
+                definitionWidthWarning(pair, isPublic, {
+                  entity: recipeReference(recipeId),
+                  field,
+                  ...(isPublic ? { property } : {}),
+                }),
+              );
           return compiled[namespace];
         },
       );

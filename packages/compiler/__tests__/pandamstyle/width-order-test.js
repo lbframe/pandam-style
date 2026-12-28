@@ -17,7 +17,7 @@ const {
   emptyMutation,
   openAgentProject,
 } = require('./agent-helpers');
-const { differential, openProject } = require('./session-helpers');
+const { differential, measure, openProject } = require('./session-helpers');
 
 const MODES = [
   'property-specificity',
@@ -139,6 +139,15 @@ const ORDERED = {
   ],
   'not, lower': ['not (max-width: 9rem)', 'not (max-width: 30rem)'],
   'not, upper': ['not (min-width: 30rem)', '(not (min-width: 9rem))'],
+  // The complement of an inclusive bound is a strict one.
+  'not against its inclusive bound': [
+    '(min-width: 30rem)',
+    'not (max-width: 30rem)',
+  ],
+  'not against its inclusive upper bound': [
+    '(max-width: 30rem)',
+    'not (min-width: 30rem)',
+  ],
   'px only': ['(min-width: 480px)', '(min-width: 768px)'],
   'px only, strict': ['(width >= 480px)', '(width > 480px)'],
 };
@@ -251,6 +260,47 @@ test('the comparator is a total order over mixed keys', () => {
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
     expect(compiler.processStylexRules(shuffled, {})).toBe(expected);
+  }
+});
+
+// ------------------------------------------------------------- the work ---
+
+test('the number of parsed queries does not grow with the declarations', () => {
+  const parsed = (units, size) => {
+    const queries = units.map((unit) => `(min-width: ${unit})`);
+    const map = (i) =>
+      Object.fromEntries(
+        queries.map((_, k) => [`c${k}`, (((i + k) % 20) * 5) / 100]),
+      );
+    const list = Array.from({ length: size }, (_, i) => i);
+    const { counters } = measure(() => {
+      const design = compiler.buildDesignSystem({
+        systemId: 'width-work',
+        conditions: conditionsOf(queries),
+        tokens: {
+          opacities: Object.fromEntries(
+            list.map((i) => [`t${i}`, { value: { default: '1', ...map(i) } }]),
+          ),
+        },
+        recipes: Object.fromEntries(
+          list.map((i) => [`r${i}`, { base: { opacity: map(i) } }]),
+        ),
+      });
+      // One call for each declaration, as in many files.
+      for (const i of list) design.create({ n: { opacity: map(i) } });
+      compiler.processStylexRules(tuplesOf(design.injected), {});
+      return design;
+    });
+    return counters.width_queries_parsed;
+  };
+  for (const units of [
+    ['480px', '768px'],
+    ['30rem', '48rem'],
+    ['30rem', '48rem', '900px'],
+  ]) {
+    // Once for the design system and once for the sort of the stylesheet.
+    expect(parsed(units, 2)).toBeLessThanOrEqual(2 * units.length);
+    expect(parsed(units, 40)).toBe(parsed(units, 2));
   }
 });
 
@@ -485,6 +535,34 @@ test('a private recipe or token names no condition in its warning', async () => 
     }
   }
 }, 120000);
+
+test('the warning goes when an edit removes an arm, and comes back with it', () => {
+  const project = openProject('valid');
+  const source = fs.readFileSync(project.sharedDefinitionPath, 'utf8');
+  fs.writeFileSync(
+    project.sharedDefinitionPath,
+    source.replace(
+      'conditions: {',
+      `conditions: { ...${JSON.stringify(WIDTHS)},`,
+    ),
+  );
+  const definition = project.reloadDefinition();
+  const step = (map, changes = {}) => {
+    fs.writeFileSync(
+      project.src('src/width-order.tsx'),
+      `${PAGE_HEAD}export const s = create({ box: { display: ${map} } });\n`,
+    );
+    const { findings, validation } = differential(project, map, changes);
+    expect(findings).toEqual([]);
+    expect(validation.ok).toBe(true);
+    return mixed(validation.diagnostics).length;
+  };
+  const both = "{ medium: 'flex', wide: 'grid' }";
+  expect(step(both, { definition })).toBe(1);
+  expect(step("{ medium: 'flex' }")).toBe(0);
+  expect(step("{ medium: 'flex', larger: 'grid' }")).toBe(0);
+  expect(step(both)).toBe(1);
+}, 60000);
 
 test('the session and the full build agree, also after an edit', () => {
   for (const useCSSLayers of [false, true]) {

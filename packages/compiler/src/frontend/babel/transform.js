@@ -150,8 +150,12 @@ function registerRules(pluginPass, injected, callPath) {
 function registerWidthWarnings(pluginPass, mixedWidths) {
   const { metadata } = pluginPass.file;
   metadata.pandamstyleWarnings = metadata.pandamstyleWarnings ?? [];
+  // One place in a file is enough, and finding it walks the source.
   for (const { property, pair, source } of mixedWidths)
-    metadata.pandamstyleWarnings.push(pageWidthWarning(pair, property, source));
+    if (!metadata.pandamstyleWarnings.some(({ key }) => key === pair.key))
+      metadata.pandamstyleWarnings.push(
+        pageWidthWarning(pair, property, source()),
+      );
 }
 
 /**

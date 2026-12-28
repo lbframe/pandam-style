@@ -19,8 +19,8 @@ import {
 } from '../tokens/conditional';
 import {
   definitionWidthWarning,
-  mixedWidthPairs,
-  mixesWidthUnits,
+  mixedWidthFinder,
+  widthReaderOf,
 } from '../policy/width-units';
 import { definitionDiagnostic, valueSafetyDiagnostic } from './diagnostics';
 
@@ -52,8 +52,8 @@ export function tokenBranches({
 }) {
   const armsOf = new Map();
   const interned = new Map();
-  const widths = new Map();
   const widthWarnings = [];
+  let findMixed = null;
 
   function refuse(theme, tokenId, path, reason, unsafe = null) {
     const token = tokenReference(tokenId);
@@ -95,9 +95,11 @@ export function tokenBranches({
     if (pending.size === 0) return;
     const { conds, problems } = conditionTable();
     const start = diagnostics.length;
+    const readWidth = widthReaderOf(conds);
+    findMixed ??= { find: mixedWidthFinder(conds) };
     for (const [tokenId, input] of pending) {
       const arms = conditionArms(input, {
-        widths,
+        readWidth,
         treeOf(name) {
           // A declared condition that is itself invalid is reported as such.
           if (Object.hasOwn(conditions, name) && problems.length > 0)
@@ -123,9 +125,9 @@ export function tokenBranches({
       } else {
         declaration.branches = declared;
         armsOf.set(declaration, arms);
-        if (!mixesWidthUnits(conds)) continue;
+        if (findMixed.find == null) continue;
         const token = tokenReference(tokenId);
-        for (const pair of mixedWidthPairs(
+        for (const pair of findMixed.find(
           arms.map(({ tree, conditions: names }) => ({ tree, names })),
         ))
           widthWarnings.push(
