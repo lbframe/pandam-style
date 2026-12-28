@@ -74,9 +74,8 @@ from a raw CSS value.
 
 ### Property domains
 
-A property accepts the token categories and literal choices in its effective domain.
-See [property values](property-values.md) for domain overrides, composite forms
-and their reset rules.
+[Property values](property-values.md) lists the token categories and literals of a
+property, the overrides of a domain and the composite forms.
 
 ### Enhancements
 
@@ -97,8 +96,7 @@ enhancements: [
   `alternative-value` is reserved and refused.
 
 `propertyDomains` and `enhancements` change what the system promises. They are
-decisions of its author, never a repair for page code. Each enters the registry
-digest when it is declared.
+decisions of its author, never a repair for page code.
 
 ### Named resources
 
@@ -122,8 +120,6 @@ A selector qualifies the element carrying the generated class. Use
 sibling combinators after the class are refused. Quote numeric attribute
 values. A pseudo-element must come last in its branch, outside functions.
 For example, `:hover::before, :focus::before` anchors each branch separately.
-An intersection can expand to at most 64 branches. Use separate rules if a
-branch would require different pseudo-elements.
 
 `markers` and `{ marker, relation, selector }` conditions relate elements; see
 [relationships](compiler-api.md#markers-and-relationships).
@@ -133,6 +129,9 @@ branch would require different pseudo-elements.
 A theme overrides declared tokens with values or references of the same category.
 `extends` names its parent: another theme without a cycle, or `base`, the implicit
 parent, whose name is reserved. A theme authorizes no new value in a page.
+
+The `value` of a token, also in a theme, can be a
+[condition map](property-values.md#conditional-token-values).
 
 ## Recipes, slots and compounds
 
