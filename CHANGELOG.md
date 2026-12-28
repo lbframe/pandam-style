@@ -206,6 +206,14 @@
 
 ### Hosts
 
+- Vite (#496): after a refused edit, the log of the development server and the page
+  give the diagnostics of that edit, as a build does, and no longer
+  `PMS_INVALID_REVISION: readArtifact() requires a valid current revision.` A page
+  that loads in that state keeps the last accepted stylesheet.
+- Vite and build report (#499): a build prints each warning once with its code, file
+  and line, and the number of its notes. In `build-report.json`, the paths of
+  `relayEdges`, `externalRequests` and `coverageConsistency.missing` start at the
+  project root, whatever the directory in which Node starts.
 - Breaking, Vite (AG-13.2, #32): the development client no longer renders a
   diagnostic overlay in the page, and the server no longer sends
   `pandamstyle:diagnostics`, `pandamstyle:revision`, `pandamstyle:transform` and

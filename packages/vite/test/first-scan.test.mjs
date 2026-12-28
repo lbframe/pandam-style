@@ -20,11 +20,8 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-// What a request for a page with an unknown token gets: the diagnostic, or the
-// refusal of its revision once that one is validated.
-const REFUSED_PAGE = {
-  message: /^PMS_(?:INVALID_REVISION|UNKNOWN_TOKEN): /,
-};
+// What each request for a page with an unknown token gets.
+const REFUSED_PAGE = { message: /^PMS_UNKNOWN_TOKEN: / };
 
 // The watcher takes `readdir` and `stat` when Vite loads. A held path waits for
 // `release()`: `before` reads the disk after it, and `stale` gives the list

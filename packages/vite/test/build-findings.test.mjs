@@ -1,0 +1,145 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+/**
+ * #499: a build prints its warnings and counts its notes, and its report is the
+ * same from any directory. Each build is the command of Vite.
+ */
+
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const modules = fileURLToPath(
+  new URL('../../../node_modules', import.meta.url),
+);
+const run = promisify(execFile);
+const page = (
+  name,
+  wrap,
+) => `import { create } from '../.pandamstyle/design.pandamstyle.js';
+import { shared } from './lib/shared.js';
+export const ${name} = [
+  shared,
+  create({ root: { textWrap: '${wrap}' } }),
+];
+`;
+
+function project(t, { wrap = 'balance', enhancements = [] } = {}) {
+  const root = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'pms-vite-findings-')),
+  );
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), text);
+  };
+  fs.symlinkSync(modules, path.join(root, 'node_modules'), 'dir');
+  write('package.json', '{"type":"module"}');
+  write(
+    'ds.js',
+    `export default ${JSON.stringify({
+      systemId: 'findings@1',
+      propertyDomains: { textWrap: { values: ['pretty', 'balance'] } },
+      enhancements: enhancements.map((feature) => ({
+        feature,
+        fallback: { kind: 'degrade' },
+      })),
+    })};`,
+  );
+  write('src/a.js', page('a', wrap));
+  write('src/b.js', page('b', wrap));
+  write('src/lib/shared.js', "export { version as shared } from 'react';\n");
+  write('index.html', '<script type="module" src="/src/a.js"></script>');
+  write(
+    'vite.config.js',
+    `import { pandamstyle } from '@pandamstyle/vite';
+export default { root: import.meta.dirname, plugins: [
+  pandamstyle({ definition: './ds.js', roots: ['src/a.js', 'src/b.js'], agent: false }),
+] };`,
+  );
+  /** The lines that PandamStyle printed for a build started in `cwd`. */
+  const build = async (cwd = root) => {
+    const { stdout, stderr } = await run(
+      process.execPath,
+      [
+        path.join(modules, 'vite/bin/vite.js'),
+        'build',
+        '--config',
+        path.join(root, 'vite.config.js'),
+      ],
+      { cwd, env: { ...process.env, NO_COLOR: '1' } },
+    );
+    return `${stdout}\n${stderr}`
+      .split('\n')
+      .filter((line) => /PMS_|PandamStyle/.test(line));
+  };
+  const report = () =>
+    JSON.parse(
+      fs.readFileSync(
+        path.join(root, '.pandamstyle/build-report.json'),
+        'utf8',
+      ),
+    );
+  return { root, build, report };
+}
+
+test('a build with no warning prints nothing', async (t) => {
+  assert.deepEqual(await project(t).build(), []);
+});
+
+test('a build prints each warning once with its code, file and line, and counts its notes', async (t) => {
+  const { root, build, report } = project(t, {
+    wrap: 'pretty',
+    enhancements: ['property:text-wrap'],
+  });
+  const lines = await build();
+  assert.equal(lines.length, 3, lines.join('\n'));
+  for (const name of ['a', 'b']) {
+    const place = `(${path.join(root, `src/${name}.js`)}:5:3)`;
+    const own = lines.filter((line) => line.endsWith(place));
+    assert.equal(own.length, 1, lines.join('\n'));
+    assert.match(
+      own[0],
+      /^PMS_TARGET_CAPABILITY_INCOMPATIBLE: value:text-wrap/,
+    );
+  }
+  assert.ok(
+    lines.includes(
+      'PandamStyle: 1 note. Run `pandamstyle-agent check --owner standalone` to read it.',
+    ),
+    lines.join('\n'),
+  );
+  assert.equal(report().targets.enforcement, 'advisory');
+});
+
+test('the paths of the build report start at the project root from any directory', async (t) => {
+  const { root, build, report } = project(t);
+  const reports = [];
+  for (const cwd of [root, os.tmpdir(), path.join(root, 'src/lib')]) {
+    await build(cwd);
+    const { relayEdges, externalRequests } = report();
+    reports.push({ relayEdges, externalRequests });
+  }
+  const [first] = reports;
+  assert.deepEqual(first.relayEdges.map(({ to }) => to).sort(), [
+    '.pandamstyle/design.pandamstyle.js',
+    'src/lib/shared.js',
+  ]);
+  for (const { from } of first.relayEdges)
+    assert.match(from, /^src\/[ab]\.js$/);
+  assert.deepEqual(
+    first.externalRequests.map(({ from }) => from),
+    ['src/lib/shared.js'],
+  );
+  for (const other of reports.slice(1)) assert.deepEqual(other, first);
+});

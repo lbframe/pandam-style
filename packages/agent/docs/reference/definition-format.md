@@ -82,7 +82,7 @@ and their reset rules, and for the schemas of
 ### Enhancements
 
 `enhancements` names emitted features that are optional, with a fallback. The browser
-targets of the application require every other one.
+targets require every other one.
 
 ```js fragment:definition
 enhancements: [
@@ -100,7 +100,7 @@ enhancements: [
 
 `propertyDomains` and `enhancements` change what the system promises. They are
 decisions of its author, never a repair for page code. Each enters the registry
-digest when it is declared.
+digest when declared.
 
 ## Conditions
 

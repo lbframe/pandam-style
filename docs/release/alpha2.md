@@ -119,12 +119,9 @@ Two of the faults found are repaired in this version: a refusal names what it
 refused (#497), and the policy of a system color is written with the name of its
 token (#498). These are still present:
 
-- After a refused edit, the Vite development server answers `PMS_INVALID_REVISION`
-  without the cause (#496). Run `pandamstyle-agent check --rev session`.
 - `:active` wins over `:disabled`, and conditions of equal weight have no useful
   order. See the next section.
-- A Vite build does not print its warnings, and `relayEdges` paths in
-  `build-report.json` depend on the start directory (#499).
+- `vite build --watch` fails its second build with `PMS_SESSION_CLOSED` (#506).
 
 ### Two conditions that match together
 
@@ -157,7 +154,7 @@ the issue. The others were seen again with the compiler of this draft.
 | #488 | An empty condition map, `{ value: {} }`, is dropped without an error. A typing error in a `propertyDomains` key does not suggest the opt-in properties. With an entry for `gridTemplateColumns`, the compiler refuses `tracks` and the types still offer them. * |
 | #489 | Two border records on one element do not follow the order of writing. |
 | #493 | With declared targets, `paintOrder`, the `fill-box` and `stroke-box` clips, a repeating radial gradient with a `center`, and the `grab` cursor on Android WebView are refused as unknown. The types accept some shapes and dash lists that the compiler refuses. * |
-| #496 to #499 | See the faults above. |
+| #497, #498, #506 | See the faults above. |
 
 #481 is an unstable test of this repository. A project does not meet it.
 

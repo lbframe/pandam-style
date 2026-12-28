@@ -1564,6 +1564,26 @@ export default function Client() { return <p {...props(styles.box)}>owner fixtur
     );
     served = await until(null);
 
+    // #496: the log of Next has the cause of each refused edit.
+    for (const name of ['absent', 'other']) {
+      writeClient(
+        client(
+          'grid',
+          `const refused = create({ a: { color: token('colors.${name}') } });`,
+        ).replace('create, props', 'create, props, token'),
+      );
+      const cause = `PMS_UNKNOWN_TOKEN: Unknown token: colors.${name}. (app/client.jsx:4:`;
+      await host.until(() => host.output().includes(cause));
+      expect((await status()).result.generationId).toBe(served.generationId);
+    }
+    expect(host.output()).not.toContain('requires a valid current revision');
+    writeClient(client('flex'));
+    await host.wait(
+      'committed',
+      ({ receipt }) => receipt.generationId > served.generationId,
+    );
+    served = await until(null);
+
     // `check` gives an invalid page, so it is no failure of the host.
     for (const statement of [
       "import './absent.js';",

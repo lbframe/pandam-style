@@ -45,6 +45,8 @@ const DX_SUITES = [
   'packages/vite/test/dx-runtime.test.mjs',
   'packages/vite/test/rename-pairing.test.mjs',
   'packages/vite/test/first-scan.test.mjs',
+  'packages/vite/test/refused-edit.test.mjs',
+  'packages/vite/test/build-findings.test.mjs',
   'packages/vite/test/agent-owner.test.mjs',
   'packages/vite/test/repair-apply.test.mjs',
   'packages/vite/test/extend-apply.test.mjs',
