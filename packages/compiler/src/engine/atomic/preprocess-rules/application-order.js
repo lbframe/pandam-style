@@ -8,6 +8,7 @@
  */
 
 import type { TStyleValue } from '../../types';
+import { applicationSlotsOf } from '../../../design-system/policy/descriptors';
 
 /**
  * Shorthand properties:
@@ -62,6 +63,13 @@ import type { TStyleValue } from '../../types';
  */
 
 type TReturn = $ReadOnlyArray<[string, TStyleValue]>;
+
+const nativeShorthand =
+  (key: string) =>
+  (value: TStyleValue): TReturn => [
+    [key, value],
+    ...applicationSlotsOf(key).map((slot) => [slot, null]),
+  ];
 
 const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
   all: (_: TStyleValue): TReturn => {
@@ -168,57 +176,15 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ...shorthands.borderLeftStyle(null),
     ...shorthands.borderLeftColor(null),
   ],
-  borderInlineWidth: (rawValue: TStyleValue): TReturn => [
-    ['borderInlineWidth', rawValue],
-    ['borderInlineStartWidth', null],
-    ['borderLeftWidth', null],
-    ['borderInlineEndWidth', null],
-    ['borderRightWidth', null],
-  ],
-  borderInlineStyle: (rawValue: TStyleValue): TReturn => [
-    ['borderInlineStyle', rawValue],
-    ['borderInlineStartStyle', null],
-    ['borderLeftStyle', null],
-    ['borderInlineEndStyle', null],
-    ['borderRightStyle', null],
-  ],
-  borderInlineColor: (rawValue: TStyleValue): TReturn => [
-    ['borderInlineColor', rawValue],
-    ['borderInlineStartColor', null],
-    ['borderLeftColor', null],
-    ['borderInlineEndColor', null],
-    ['borderRightColor', null],
-  ],
-  borderBlockWidth: (rawValue: TStyleValue): TReturn => [
-    ['borderBlockWidth', rawValue],
-    ['borderTopWidth', null],
-    ['borderBottomWidth', null],
-  ],
-  borderBlockStyle: (rawValue: TStyleValue): TReturn => [
-    ['borderBlockStyle', rawValue],
-    ['borderTopStyle', null],
-    ['borderBottomStyle', null],
-  ],
-  borderBlockColor: (rawValue: TStyleValue): TReturn => [
-    ['borderBlockColor', rawValue],
-    ['borderTopColor', null],
-    ['borderBottomColor', null],
-  ],
-  borderColor: (value: TStyleValue): TReturn => [
-    ['borderColor', value],
-    ...shorthands.borderInlineColor(null),
-    ...shorthands.borderBlockColor(null),
-  ],
-  borderStyle: (value: TStyleValue): TReturn => [
-    ['borderStyle', value],
-    ...shorthands.borderInlineStyle(null),
-    ...shorthands.borderBlockStyle(null),
-  ],
-  borderWidth: (value: TStyleValue): TReturn => [
-    ['borderWidth', value],
-    ...shorthands.borderInlineWidth(null),
-    ...shorthands.borderBlockWidth(null),
-  ],
+  borderInlineWidth: nativeShorthand('borderInlineWidth'),
+  borderInlineStyle: nativeShorthand('borderInlineStyle'),
+  borderInlineColor: nativeShorthand('borderInlineColor'),
+  borderBlockWidth: nativeShorthand('borderBlockWidth'),
+  borderBlockStyle: nativeShorthand('borderBlockStyle'),
+  borderBlockColor: nativeShorthand('borderBlockColor'),
+  borderColor: nativeShorthand('borderColor'),
+  borderStyle: nativeShorthand('borderStyle'),
+  borderWidth: nativeShorthand('borderWidth'),
   borderInlineStartColor: (value: TStyleValue): TReturn => [
     ['borderInlineStartColor', value],
     ['borderLeftColor', null],
@@ -280,19 +246,7 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['borderInlineEndWidth', null],
   ],
 
-  borderRadius: (value: TStyleValue): TReturn => [
-    ['borderRadius', value],
-    // // logical constituents
-    ['borderStartStartRadius', null],
-    ['borderStartEndRadius', null],
-    ['borderEndStartRadius', null],
-    ['borderEndEndRadius', null],
-    // physical constituents
-    ['borderTopLeftRadius', null],
-    ['borderTopRightRadius', null],
-    ['borderBottomLeftRadius', null],
-    ['borderBottomRightRadius', null],
-  ],
+  borderRadius: nativeShorthand('borderRadius'),
 
   borderStartStartRadius: (value: TStyleValue): TReturn => [
     ['borderStartStartRadius', value],
@@ -420,12 +374,7 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['containIntrinsicHeight', null],
   ],
 
-  flex: (value: TStyleValue): TReturn => [
-    ['flex', value],
-    ['flexGrow', null],
-    ['flexShrink', null],
-    ['flexBasis', null],
-  ],
+  flex: nativeShorthand('flex'),
   flexFlow: (value: TStyleValue): TReturn => [
     ['flexFlow', value],
     ['flexDirection', null],
@@ -452,11 +401,7 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['fontVariantNumeric', null],
     ['fontVariantPosition', null],
   ],
-  gap: (value: TStyleValue): TReturn => [
-    ['gap', value],
-    ['rowGap', null],
-    ['columnGap', null],
-  ],
+  gap: nativeShorthand('gap'),
   grid: (value: TStyleValue): TReturn => [
     ['grid', value],
     ...shorthands.gridTemplate(null),
@@ -489,23 +434,9 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['gridTemplateColumns', null],
     ['gridTemplateRows', null],
   ],
-  inset: (value: TStyleValue): TReturn => [
-    ['inset', value],
-    ...shorthands.insetInline(null),
-    ...shorthands.insetBlock(null),
-  ],
-  insetInline: (value: TStyleValue): TReturn => [
-    ['insetInline', value],
-    ['insetInlineStart', null],
-    ['insetInlineEnd', null],
-    ['left', null],
-    ['right', null],
-  ],
-  insetBlock: (value: TStyleValue): TReturn => [
-    ['insetBlock', value],
-    ['top', null],
-    ['bottom', null],
-  ],
+  inset: nativeShorthand('inset'),
+  insetInline: nativeShorthand('insetInline'),
+  insetBlock: nativeShorthand('insetBlock'),
   insetInlineStart: (value: TStyleValue): TReturn => [
     ['insetInlineStart', value],
     ['left', null],
@@ -534,23 +465,9 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['listStyleType', null],
   ],
 
-  margin: (value: TStyleValue): TReturn => [
-    ['margin', value],
-    ...shorthands.marginInline(null),
-    ...shorthands.marginBlock(null),
-  ],
-  marginInline: (value: TStyleValue): TReturn => [
-    ['marginInline', value],
-    ['marginInlineStart', null],
-    ['marginLeft', null],
-    ['marginInlineEnd', null],
-    ['marginRight', null],
-  ],
-  marginBlock: (value: TStyleValue): TReturn => [
-    ['marginBlock', value],
-    ['marginTop', null],
-    ['marginBottom', null],
-  ],
+  margin: nativeShorthand('margin'),
+  marginInline: nativeShorthand('marginInline'),
+  marginBlock: nativeShorthand('marginBlock'),
   marginInlineStart: (value: TStyleValue): TReturn => [
     ['marginInlineStart', value],
     ['marginLeft', null],
@@ -617,25 +534,9 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
     ['overflowY', null],
   ],
 
-  padding: (rawValue: TStyleValue): TReturn => {
-    return [
-      ['padding', rawValue],
-      ...shorthands.paddingInline(null),
-      ...shorthands.paddingBlock(null),
-    ];
-  },
-  paddingInline: (rawValue: TStyleValue): TReturn => [
-    ['paddingInline', rawValue],
-    ['paddingStart', null],
-    ['paddingLeft', null],
-    ['paddingEnd', null],
-    ['paddingRight', null],
-  ],
-  paddingBlock: (rawValue: TStyleValue): TReturn => [
-    ['paddingBlock', rawValue],
-    ['paddingTop', null],
-    ['paddingBottom', null],
-  ],
+  padding: nativeShorthand('padding'),
+  paddingInline: nativeShorthand('paddingInline'),
+  paddingBlock: nativeShorthand('paddingBlock'),
   paddingInlineStart: (value: TStyleValue): TReturn => [
     ['paddingInlineStart', value],
     ['paddingLeft', null],
@@ -805,25 +706,6 @@ const aliases = {
   borderVerticalStyle: shorthands.borderBlockStyle,
   borderVerticalColor: shorthands.borderBlockColor,
 
-  borderBlockStartColor: (value: TStyleValue): TReturn => [
-    ['borderTopColor', value],
-  ],
-  borderBlockEndColor: (value: TStyleValue): TReturn => [
-    ['borderBottomColor', value],
-  ],
-  borderBlockStartStyle: (value: TStyleValue): TReturn => [
-    ['borderTopStyle', value],
-  ],
-  borderBlockEndStyle: (value: TStyleValue): TReturn => [
-    ['borderBottomStyle', value],
-  ],
-  borderBlockStartWidth: (value: TStyleValue): TReturn => [
-    ['borderTopWidth', value],
-  ],
-  borderBlockEndWidth: (value: TStyleValue): TReturn => [
-    ['borderBottomWidth', value],
-  ],
-
   borderStartColor: shorthands.borderInlineStartColor,
   borderEndColor: shorthands.borderInlineEndColor,
   borderStartStyle: shorthands.borderInlineStartStyle,
@@ -855,7 +737,6 @@ const aliases = {
   gridRowGap: (value: TStyleValue): TReturn => [['rowGap', value]],
   gridColumnGap: (value: TStyleValue): TReturn => [['columnGap', value]],
 
-  marginBlockStart: (value: TStyleValue): TReturn => [['marginTop', value]],
   marginBlockEnd: (value: TStyleValue): TReturn => [['marginBottom', value]],
   marginStart: shorthands.marginInlineStart,
   marginEnd: shorthands.marginInlineEnd,
@@ -865,9 +746,6 @@ const aliases = {
   overflowBlock: (value: TStyleValue): TReturn => [['overflowY', value]],
   overflowInline: (value: TStyleValue): TReturn => [['overflowX', value]],
 
-  paddingBlockStart: (rawValue: TStyleValue): TReturn => [
-    ['paddingTop', rawValue],
-  ],
   paddingBlockEnd: (rawValue: TStyleValue): TReturn => [
     ['paddingBottom', rawValue],
   ],
@@ -883,7 +761,6 @@ const aliases = {
     ['scrollMarginBottom', value],
   ],
 
-  insetBlockStart: (value: TStyleValue): TReturn => [['top', value]],
   insetBlockEnd: (value: TStyleValue): TReturn => [['bottom', value]],
   start: shorthands.insetInlineStart,
   end: shorthands.insetInlineEnd,

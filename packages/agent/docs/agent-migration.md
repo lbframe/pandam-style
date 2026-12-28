@@ -300,6 +300,25 @@ During migration, do not widen `propertyDomains` to make page code compile:
 report the refused value and its reason, and change a domain only under
 design-system authorization.
 
+## Composite declarations and logical sides (CE-02.3)
+
+- Keep `flex: 1` for the existing native declaration. Use `flex: 'none'` for
+  grow and shrink of zero with an automatic basis, or `flex: [1, 1, '0%']`
+  for three explicit components.
+- Replace a refused border string with a finite record, for example
+  `border: [{ borderWidth: '1px', borderStyle: 'solid' }]`. The whole border
+  resets any border image. Use explicit side properties if the image should
+  stay in effect.
+- `marginBlockStart`, `paddingBlockStart` and `insetBlockStart` now emit
+  native logical properties in the default and application-order modes.
+  For a physical top edge in every writing mode, use `marginTop`,
+  `paddingTop` or `top`, respectively.
+- Replace `gridGap`, `marginStart` and `paddingHorizontal` with `gap`,
+  `marginInlineStart` and `paddingInline`. The old spellings remain refused.
+
+Regenerate the design artifacts as a set. Use the existing longhand domain
+when a diagnostic points at a component.
+
 ## Rollback expectations
 
 Before each batch, preserve the user's existing changes. Use the repository's

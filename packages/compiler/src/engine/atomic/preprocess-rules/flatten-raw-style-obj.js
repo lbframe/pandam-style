@@ -10,6 +10,7 @@
 import type { EngineOptions, RawStyles, TStyleValue } from '../../types';
 
 import flatMapExpandedShorthands from './index';
+import { CompositeValue } from './CompositeValue';
 import { lastMediaQueryWinsTransform } from '../../ordering/media-query/media-query-transform';
 import * as messages from '../messages';
 
@@ -47,6 +48,16 @@ export function _flattenRawStyleObject(
     const key: string = _key.match(/var\(--[a-z0-9]+\)/)
       ? _key.slice(4, -1)
       : _key;
+
+    if (value instanceof CompositeValue) {
+      flattened.push([key, new PreRule(key, value, [...keyPath, key])]);
+      if (options.styleResolution === 'application-order') {
+        for (const [property] of value.declarations) {
+          flattened.push([property, new NullPreRule()]);
+        }
+      }
+      continue;
+    }
 
     // Default styles
     if (

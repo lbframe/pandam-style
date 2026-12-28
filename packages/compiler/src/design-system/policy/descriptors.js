@@ -54,8 +54,14 @@
 
 import { createHash } from 'crypto';
 import { compileGrammar } from './grammar';
+import {
+  BORDER_SIDES,
+  COMPOSITE_ALIASES,
+  compositeForm,
+  nativeApplicationSlots,
+} from './composite-forms';
 
-export const CATALOG_VERSION = 2;
+export const CATALOG_VERSION = 3;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -77,6 +83,8 @@ export const ENFORCED_FIELDS = Object.freeze([
   'longhands',
   'family',
   'conflicts',
+  'composite',
+  'applicationSlots',
   'direction',
   'targetFeature',
 ]);
@@ -98,6 +106,8 @@ const CATALOG_FIELDS = Object.freeze([
   'longhands',
   'family',
   'conflicts',
+  'composite',
+  'applicationSlots',
   'direction',
   'targetFeature',
 ]);
@@ -745,8 +755,7 @@ const ROWS = [
     'transitionProperty',
     'none | <single-transition-property>#',
     'transitions',
-    ['all'],
-    ['none'],
+    ['all', 'none'],
   ),
   SET('marginInline', `${MARGIN}{1,2}`, 'spacing', ['auto'], ['0'], {
     std: { values: ['0'], tokens: ['spacing'] },
@@ -771,6 +780,77 @@ const ROWS = [
   ),
   SET('flexGrow', '<number [0,\u221E]>', 'flex', FLEX_INTEGERS),
   SET('flexShrink', '<number [0,\u221E]>', 'flex', FLEX_INTEGERS),
+  SET('flexBasis', `auto | ${NON_NEGATIVE}`, 'flex', ['auto', '0%', '0']),
+
+  SET('fontStyle', 'normal | italic', 'text-basic', ['normal', 'italic']),
+  ...['Block', 'Inline'].map((axis) => [
+    `inset${axis}`,
+    INSET,
+    'position',
+    {
+      form: 'rejected-composite',
+      longhands: ['start', 'end'].map(
+        (part) => `inset-${axis.toLowerCase()}-${part}`,
+      ),
+      direction: side(axis.toLowerCase(), null),
+    },
+  ]),
+  ...Object.keys(BORDER_SIDES)
+    .filter((key) => key !== 'border')
+    .map((key) =>
+      COMPOSITE(key, '<line-width> || <line-style> || <color>', 'borders', []),
+    ),
+  ...[
+    'Top',
+    'Right',
+    'Bottom',
+    'Left',
+    'BlockStart',
+    'BlockEnd',
+    'InlineStart',
+    'InlineEnd',
+  ].flatMap((suffix) => {
+    const direction =
+      suffix.startsWith('Block') || suffix.startsWith('Inline')
+        ? side(
+            suffix.replace(/Start|End/, '').toLowerCase(),
+            suffix.endsWith('Start') ? 'start' : 'end',
+          )
+        : physical(suffix.toLowerCase());
+    return [
+      SET(
+        `border${suffix}Width`,
+        '<length [0,\u221E]> | thin | medium | thick',
+        'borders',
+        ['1px', '0', 'thin', 'medium', 'thick'],
+        [],
+        { direction },
+      ),
+      SET(
+        `border${suffix}Style`,
+        'none | hidden | dotted | dashed | solid | double | groove | ridge | inset | outset',
+        'borders',
+        ['none', 'solid'],
+        [],
+        { direction },
+      ),
+      ...(direction.physical == null
+        ? [COLOR(`border${suffix}Color`, '<color>', 'borders', { direction })]
+        : []),
+    ];
+  }),
+  ...['Block', 'Inline'].flatMap((axis) =>
+    ['Width', 'Style'].map((part) =>
+      COMPOSITE(
+        `border${axis}${part}`,
+        '<line-width> | <line-style>',
+        'borders',
+        ['start', 'end'].map(
+          (end) => `border-${axis.toLowerCase()}-${end}-${part.toLowerCase()}`,
+        ),
+      ),
+    ),
+  ),
 
   // Composite forms, refused (Alpha 1 `COMPOSITE_FORMS`).
   COMPOSITE('background', '<bg-layer>#? , <final-bg-layer>', 'backgrounds', [
@@ -912,6 +992,10 @@ const OPAQUE_VALUES = {
   borderRightColor: ['currentColor', 'transparent'],
   borderBottomColor: ['currentColor', 'transparent'],
   borderLeftColor: ['currentColor', 'transparent'],
+  borderBlockStartColor: ['currentColor', 'transparent'],
+  borderBlockEndColor: ['currentColor', 'transparent'],
+  borderInlineStartColor: ['currentColor', 'transparent'],
+  borderInlineEndColor: ['currentColor', 'transparent'],
   borderInlineColor: ['currentColor', 'transparent'],
   borderBlockColor: ['currentColor', 'transparent'],
   outlineColor: ['currentColor', 'transparent'],
@@ -1066,10 +1150,13 @@ function row([key, grammar, family, spec]) {
         numeric: compiled.numeric,
       }
     : null;
+  const composite = compositeForm(key, spec.longhands);
   return {
     key,
     css,
-    aliases: NONE,
+    aliases: [...COMPOSITE_ALIASES]
+      .filter(([, canonical]) => canonical === key)
+      .map(([alias]) => alias),
     status,
     platform: spec.platform ?? null,
     grammar,
@@ -1082,6 +1169,8 @@ function row([key, grammar, family, spec]) {
     longhands: spec.longhands ?? null,
     family,
     conflicts: NONE,
+    composite,
+    applicationSlots: nativeApplicationSlots(key, composite),
     direction: spec.direction ?? null,
     targetFeature:
       status === 'platform'
@@ -1105,9 +1194,13 @@ const CATALOG = (() => {
   // row's property. Never authored separately.
   const conflicts = new Map();
   for (const r of rows) {
-    if (r.form !== 'shorthand') continue;
-    for (const longhand of r.longhands) {
-      const key = byCss.get(longhand);
+    const components =
+      r.composite?.kind === 'record'
+        ? [...Object.values(r.composite.fields).flat(), ...r.composite.resets]
+        : (r.composite?.slots ??
+          r.longhands?.map((css) => byCss.get(css)) ??
+          NONE);
+    for (const key of components) {
       if (key == null) continue;
       if (!conflicts.has(key)) conflicts.set(key, []);
       conflicts.get(key).push(r.key);
@@ -1126,6 +1219,14 @@ const KEYS = Object.freeze([...CATALOG.keys()]);
 /** The descriptor of an authoring key, or null. Policy-internal. */
 export function descriptorOf(key) {
   return typeof key === 'string' ? (CATALOG.get(key) ?? null) : null;
+}
+
+export function compositeAliasOf(key) {
+  return COMPOSITE_ALIASES.get(key) ?? null;
+}
+
+export function applicationSlotsOf(key) {
+  return descriptorOf(key)?.applicationSlots ?? NONE;
 }
 
 /**

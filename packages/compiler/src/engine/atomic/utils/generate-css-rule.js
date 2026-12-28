@@ -83,6 +83,26 @@ export function generateCSSRule(
     ? value.map((eachValue) => [key, eachValue])
     : [[key, value]];
 
+  return generateDeclarationRule(
+    className,
+    key,
+    pairs,
+    pseudos,
+    atRules,
+    constRules,
+    options,
+  );
+}
+
+export function generateDeclarationRule(
+  className: string,
+  key: string,
+  pairs: $ReadOnlyArray<[string, string]>,
+  pseudos: $ReadOnlyArray<string>,
+  atRules: $ReadOnlyArray<string>,
+  constRules: $ReadOnlyArray<string>,
+  options: EngineOptions,
+): InjectableStyle {
   const ltrPairs = pairs.map((pair) => generateLtr(pair, options));
   const ltrDecls = ltrPairs.map((pair) => pair.join(':')).join(';');
 

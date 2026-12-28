@@ -462,8 +462,8 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    expect(new Set(cases.map(([key]) => key)).size).toBe(102);
-    expect(cases.length).toBeGreaterThan(102);
+    expect(new Set(cases.map(([key]) => key)).size).toBe(124);
+    expect(cases.length).toBeGreaterThan(124);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {
@@ -571,7 +571,9 @@ describe('the four former ranges under an override (CE-02.2)', () => {
         ['PMS_FORBIDDEN_VALUE', 'structural-domain'],
       ]);
     }
-    expect(ds.snapshot.tooling.manifest.properties.byProperty[key]).toEqual({
+    expect(
+      ds.snapshot.tooling.manifest.properties.byProperty[key],
+    ).toMatchObject({
       values,
       origin,
     });
@@ -629,7 +631,7 @@ describe('the CSS zero', () => {
   test('the class: every row whose standard domain lists the CSS zero', () => {
     // 46 rows: margin and padding forms, physical and logical insets, row and
     // column gaps, border radii, borderWidth, minWidth, textUnderlineOffset.
-    expect(ZERO_ROWS.length).toBe(46);
+    expect(ZERO_ROWS.length).toBe(55);
     expect(ZERO_ROWS.map((d) => d.key)).toEqual(
       expect.arrayContaining([
         'margin',

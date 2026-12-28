@@ -24,7 +24,7 @@ projection of the compiler's effective property table:
 
 ```text
 properties: { catalogVersion, digest, byProperty: { [authoring key]: entry } }
-entry:      { css?, values?, tokens?, form?, origin? }
+entry:      { css?, values?, tokens?, form?, origin?, composite?, aliases? }
 ```
 
 - `values` are the admitted finite literal values and `tokens` the admitted
@@ -35,7 +35,9 @@ entry:      { css?, values?, tokens?, form?, origin? }
   (`{ min, max?, legacy: true }`) with finite bounds, and its generated
   declarations require `range` on those rows. Version 3 entries carry
   `values` there instead, so a version 2 reader cannot read them: the version
-  changed. `properties.catalogVersion` is 1 in CE-02.1 and 2 since CE-02.2.
+  changed. `properties.catalogVersion` is 1 in CE-02.1, 2 in CE-02.2 and 3
+  in CE-02.3. Catalog version 3 adds optional `composite` shape and reset
+  metadata and `aliases` diagnostic spellings. The manifest schema stays at 3.
 - A reader validates exactly its own manifest schema version and refuses a
   newer one explicitly (`manifest schema version N is newer than this
   reader's version M`). The CE-02.1 reader refuses a version 3 artifact set;
@@ -44,7 +46,9 @@ entry:      { css?, values?, tokens?, form?, origin? }
   generated declarations typed it as `1`; since CE-02.2 they type it from the
   manifest.
 - Generated declarations type a property's values as the union of its finite
-  literals and token references; there is no `number` branch.
+  literals, token references and supported composite shapes. A component's
+  type comes from the same effective longhand domain. An alias is never a
+  generated style key.
 - `form: 'rejected-composite'` marks a refused composite form.
 - `origin` is `approved` or `narrowed` for a property the design system's
   `propertyDomains` overrides: the entry is then the whole admitted domain.

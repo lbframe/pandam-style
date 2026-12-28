@@ -102,6 +102,26 @@ Use `ref` for token aliases. Values refuse `var()`, `url()`, comments, escapes,
 rule delimiters and `!important`. Numeric tokens must fit the property in every
 theme. A `-4px` spacing token works on margins and offsets.
 
+### Composite declarations
+
+Pages and recipes use finite tuples or component records for the composite
+forms in `manifest.properties.byProperty`. Examples include `flex: [1, 1, '0%']`,
+`paddingBlock: [token('spacing.sm')]` and
+`border: [{ borderWidth: '1px', borderStyle: 'solid' }]`. Each supplied
+component uses the effective domain of every longhand it sets. A component
+record for `font` requires `fontSize` and `fontFamily`.
+
+Omitted record components reset to their CSS initial values. Whole `border`
+also resets the border-image properties. `background`, `font`, `animation`
+and `transition` reset the constituents listed in their manifest entries.
+Native scalar and token shorthand forms keep their existing CSS declaration.
+A shorthand and its expanded form occupy the same property-specificity slot.
+An explicit longhand can override an individual constituent.
+
+Use canonical property names. The manifest's `aliases` lists historical
+spellings that are refused with a replacement. Composite strings such as
+`'1px solid red'` remain refused.
+
 ### Enhancements
 
 `enhancements` names emitted features that are optional, with a fallback. The browser

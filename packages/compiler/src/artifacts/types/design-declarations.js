@@ -6,7 +6,11 @@
  */
 
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
-import { literalTypeValues } from '../../design-system/policy/domains';
+import {
+  admittedCompositePresets,
+  literalTypeValues,
+} from '../../design-system/policy/domains';
+import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
 import {
   renderSemanticsDeclarations,
   semanticsManifestOf,
@@ -37,6 +41,29 @@ function typeRecord(entries, renderValue) {
     ),
     '}',
   ].join('\n');
+}
+
+function compositeType(form, presets) {
+  const member = (keys) =>
+    keys.map((key) => `ScalarValue<${literal(key)}>`).join(' & ');
+  const variants = [];
+  if (form.kind === 'tuple') {
+    for (let length = form.min; length <= form.slots.length; length++) {
+      const components = Array.from({ length }, () => []);
+      form.slots.forEach((key, index) =>
+        components[tupleComponentIndex(index, length)].push(key),
+      );
+      variants.push(`readonly [${components.map(member).join(', ')}]`);
+    }
+  } else {
+    const fields = Object.entries(form.fields).map(
+      ([field, keys]) =>
+        `readonly ${field}${form.required.includes(field) ? '' : '?'}: ${member(keys)}`,
+    );
+    variants.push(`readonly [{ ${fields.join('; ')} }]`);
+  }
+  if (presets.length > 0) variants.push(union(presets));
+  return variants.join(' | ');
 }
 
 function recipeDomainType(snapshot) {
@@ -408,6 +435,16 @@ export function generateEnforcedDeclarations(snapshot) {
   const refusedForms = Object.values(snapshot.properties.descriptors)
     .filter((row) => row.form === 'rejected-composite')
     .map((row) => row.key);
+  const composites = typeRecord(
+    Object.values(snapshot.properties.descriptors)
+      .filter((row) => row.composite != null)
+      .map((row) => [row.key, row]),
+    (row) =>
+      compositeType(
+        row.composite,
+        admittedCompositePresets(snapshot.properties, row),
+      ),
+  );
   const recipeMap = typeRecord(
     recipeIds.map((recipeId, index) => [recipeId, index]),
     (index) => `RecipeRef_${index}`,
@@ -488,12 +525,14 @@ export function generateEnforcedDeclarations(snapshot) {
     `export type RecipeAxisValue = ${recipeAxisValueTypes.length === 0 ? 'never' : recipeAxisValueTypes.join(' | ')};`,
     '',
     `type PropertyDomains = ${propertyDomains};`,
-    "type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'];",
+    `type CompositeValues = ${composites};`,
+    "type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | keyof CompositeValues;",
     'type CategoryTokenReference<Category extends string> = Category extends PublicTokenCategory ? CoreTokenRef<Category, TokenPathByCategory<Category>> : never;',
-    "type PropertyValue<Property extends StyleProperty> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never);",
+    "type ScalarValue<Property extends string> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never);",
+    'type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never);',
     "type ConditionValue<Property extends StyleProperty> = Partial<Record<PmsConditionName | 'base' | 'default', PropertyValue<Property>>>;",
     `type ManifestProperty = StyleProperty | ${union(refusedForms)};`,
-    "type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed' } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;",
+    "type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed'; aliases?: readonly string[]; composite?: Readonly<{ kind: 'tuple'; slots: readonly string[]; min: number; preset?: Readonly<Record<string, unknown>> } | { kind: 'record'; fields: Readonly<Record<string, readonly string[]>>; resets: readonly string[]; required: readonly string[]; preset?: Readonly<Record<string, unknown>> }> } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;",
     'export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | ConditionValue<Property> };',
     'export type PmsStyleSheet = Readonly<Record<string, PmsStyleRule>>;',
     '',

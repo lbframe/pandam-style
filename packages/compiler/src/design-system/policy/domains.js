@@ -762,6 +762,24 @@ function deepFreeze(value) {
 const kebab = (key) => key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 const manifestCache = new WeakMap();
 
+export function admittedCompositePresets(properties, row) {
+  const form = row.composite;
+  if (form?.preset == null || row.origin !== 'default') return [];
+  return Object.entries(form.preset)
+    .filter(([, values]) => {
+      const members =
+        form.kind === 'tuple'
+          ? form.slots.map((key, index) => [key, values[index]])
+          : Object.entries(values).flatMap(([field, value]) =>
+              form.fields[field].map((key) => [key, value]),
+            );
+      return members.every(([key, value]) =>
+        literalAllowed(propertyRow(properties, key).domain, value),
+      );
+    })
+    .map(([name]) => name);
+}
+
 /**
  * The manifest projection of an effective table: admitted rows and refused
  * composite forms, keyed by authoring key. Empty members, a `css` equal to the
@@ -781,7 +799,20 @@ export function propertyManifestOf(properties) {
         if (row.domain.values.length > 0) entry.values = [...row.domain.values];
         if (row.domain.tokens.length > 0) entry.tokens = [...row.domain.tokens];
       }
-      if (row.form === 'rejected-composite') entry.form = row.form;
+      if (row.composite != null) {
+        const { preset, ...shape } = row.composite;
+        const names = admittedCompositePresets(properties, row);
+        entry.composite =
+          names.length === 0
+            ? shape
+            : {
+                ...shape,
+                preset: Object.fromEntries(
+                  names.map((name) => [name, preset[name]]),
+                ),
+              };
+      } else if (row.form === 'rejected-composite') entry.form = row.form;
+      if (row.aliases.length > 0) entry.aliases = row.aliases;
       if (row.origin !== 'default') entry.origin = row.origin;
       byProperty[row.key] = entry;
     }
@@ -807,9 +838,13 @@ export function propertyDomainsOf(properties) {
     const keys = [];
     const byProperty = {};
     for (const row of Object.values(properties.descriptors)) {
-      if (!isAdmitted(row)) continue;
+      if (!isAdmitted(row) && row.composite == null) continue;
       keys.push(row.key);
-      byProperty[row.key] = row.domain;
+      byProperty[row.key] = row.domain ?? {
+        values: [],
+        tokens: [],
+        resources: [],
+      };
     }
     domains = deepFreeze({ keys, byProperty });
     domainsCache.set(properties, domains);

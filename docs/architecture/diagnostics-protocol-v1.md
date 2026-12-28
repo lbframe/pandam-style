@@ -396,6 +396,16 @@ CE-02.2 value and ownership refusals retain the protocol version.
   vendor key uses `supported-properties.vendor-extension`, with a replacement
   when the standard property is admitted.
 
+CE-02.3 uses `PMS_UNSUPPORTED_PROPERTY_FORM` and
+`supported-properties.composite-forms` for a malformed composite shape or
+an unsupported shorthand string. For a refused constituent the ordinary
+longhand code and rule apply, with the canonical longhand in `context.property`,
+its enclosing shorthand in `context.shorthand` and the tuple index or
+component path in `context.componentPath`. Location identifies the authored
+value when statically available. Each constituent is validated before
+conflict resolution. Historical spellings use `supported-properties.alias`
+and show the canonical authoring key in `context.replacement`.
+
 Lifecycle and ABI codes use the same structured format, with an empty `fixes`
 list and a null identity. Unknown repairs return
 `kind: 'unknown', applicable: false` with

@@ -173,9 +173,12 @@ const SOURCES = {
   'src/ce022-opacity.js': 'opacity: 0.5',
 };
 
-function project() {
+function project(extraSources = {}, editDefinition = () => {}) {
   const h = openProject('valid');
-  for (const [file, declaration] of Object.entries(SOURCES)) {
+  for (const [file, declaration] of Object.entries({
+    ...SOURCES,
+    ...extraSources,
+  })) {
     fs.writeFileSync(
       h.src(file),
       [
@@ -185,7 +188,7 @@ function project() {
       ].join('\n'),
     );
   }
-  const definition = h.reloadDefinition();
+  const definition = edited(h.reloadDefinition(), editDefinition);
   const first = step(
     h,
     { definition, mutation: { ...VERIFIED, mode: 'full-discovery' } },
@@ -217,6 +220,22 @@ const REFUSED = {
 };
 
 describe('CE-02.2 incremental validity equals a full rebuild', () => {
+  test('a token used only in a CE-02.3 composite invalidates and recovers', () => {
+    const { h, definition } = project(
+      {
+        'src/ce023.js':
+          "paddingBlock: [token('spacing.ce023'), token('spacing.ce023')]",
+      },
+      (d) => {
+        d.tokens.spacing.ce023 = { value: '12px', visibility: 'public' };
+      },
+    );
+    const negative = edited(definition, (d) => {
+      d.tokens.spacing.ce023.value = '-32px';
+    });
+    expect(flips(h, [negative, definition])).toEqual([REFUSED, OK]);
+  });
+
   test('a token value flips its use-site verdict, both ways', () => {
     const { h, definition } = project();
     const negative = edited(definition, (d) => {

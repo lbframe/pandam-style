@@ -245,7 +245,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 2,
+      catalogVersion: 3,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -317,9 +317,7 @@ describe('the effective property table', () => {
       expect(row.origin).toBe('default');
       expect(row.contexts).toEqual(['element']);
     }
-    // Alpha 1: 102 admitted names, 5 refused composite forms; CE-01.1: 3
-    // platform extensions.
-    expect(counts).toEqual({ admitted: 102, composite: 5, platform: 3 });
+    expect(counts).toEqual({ admitted: 124, composite: 21, platform: 3 });
   });
 
   // CE-02.2: every domain is finite; no row carries a range.
@@ -345,17 +343,23 @@ describe('the effective property table', () => {
   ])('%s default is finite in every serialization', (key, values) => {
     expect(rowOf(key).domain).toEqual({ values, tokens: [], resources: [] });
     const manifest = ds.snapshot.tooling.manifest;
-    expect(manifest.properties.byProperty[key]).toEqual({ values });
+    const entry = {
+      values,
+      ...(rowOf(key).composite == null
+        ? {}
+        : { composite: rowOf(key).composite }),
+    };
+    expect(manifest.properties.byProperty[key]).toEqual(entry);
     expect(
       JSON.parse(JSON.stringify(manifest)).properties.byProperty[key],
-    ).toEqual({ values });
+    ).toEqual(entry);
     const module = compiler.generateDesignSystemModule({ designSystem: ds });
     const embedded = JSON.parse(
       /export const manifest = ([\s\S]*?);\n\nexport const props/.exec(
         module,
       )[1],
     );
-    expect(embedded.properties.byProperty[key]).toEqual({ values });
+    expect(embedded.properties.byProperty[key]).toEqual(entry);
     expect(
       compiler.repairDomainOf(ds.snapshot, { kind: 'property', property: key }),
     ).toEqual({ values, tokens: [], resources: [] });
@@ -383,9 +387,8 @@ describe('the effective property table', () => {
       expect(entry.values ?? []).toEqual(row.domain?.values ?? []);
       expect(entry.tokens ?? []).toEqual(row.domain?.tokens ?? []);
       expect(entry).not.toHaveProperty('range');
-      expect(entry.form ?? 'admitted').toBe(
-        row.form === 'rejected-composite' ? row.form : 'admitted',
-      );
+      expect(entry.composite ?? null).toEqual(row.composite);
+      expect(entry.aliases ?? []).toEqual(row.aliases);
     }
     // The generated module embeds the same object.
     const module = compiler.generateDesignSystemModule({ designSystem: ds });
@@ -401,8 +404,14 @@ describe('the effective property table', () => {
   test('candidate and repair domains read the same domain objects', () => {
     const repair = compiler.repairDomainOf(ds.snapshot, { kind: 'property' });
     for (const row of rows) {
-      if (row.domain == null) {
+      if (row.domain == null && row.composite == null) {
         expect(Object.hasOwn(repair, row.key)).toBe(false);
+      } else if (row.domain == null) {
+        expect(repair[row.key]).toEqual({
+          values: [],
+          tokens: [],
+          resources: [],
+        });
       } else {
         expect(repair[row.key]).toBe(row.domain);
         expect(
@@ -422,7 +431,9 @@ describe('the effective property table', () => {
       ).toBe(null);
     }
     expect(ds.snapshot.tooling.candidateDomains.properties.keys).toEqual(
-      rows.filter((row) => row.domain != null).map((row) => row.key),
+      rows
+        .filter((row) => row.domain != null || row.composite != null)
+        .map((row) => row.key),
     );
   });
 
@@ -568,17 +579,18 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the Alpha 1 rows are exactly the registry rows Alpha 1 did not leave unsupported', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3 slice', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
       .sort();
-    expect(
-      rows
-        .filter((row) => row.status === 'standard')
-        .map((row) => row.css)
-        .sort(),
-    ).toEqual(alpha1Names);
+    const standard = rows
+      .filter((row) => row.status === 'standard')
+      .map((row) => row.css);
+    expect(standard).toEqual(expect.arrayContaining(alpha1Names));
+    expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
+      38,
+    );
   });
 
   test('PLATFORM_FEATURES is derived and content-identical to CE-01.1', () => {
@@ -607,21 +619,32 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('conflicts are the inverse of shorthand longhands', () => {
+  test('conflicts are the inverse of shorthand writes and reset constituents', () => {
     const byCss = new Map(rows.map((row) => [row.css, row.key]));
+    const constituents = (row) => {
+      if (row.composite?.kind === 'record')
+        return [
+          ...Object.values(row.composite.fields).flat(),
+          ...row.composite.resets,
+        ];
+      return (
+        row.composite?.slots ??
+        row.longhands?.map((css) => byCss.get(css)) ??
+        []
+      );
+    };
     for (const row of rows) {
       const expected = rows
-        .filter((r) => r.form === 'shorthand' && r.longhands.includes(row.css))
+        .filter((r) => constituents(r).includes(row.key))
         .map((r) => r.key)
         .sort();
       expect({ key: row.key, conflicts: row.conflicts }).toEqual({
         key: row.key,
         conflicts: expected,
       });
-      if (row.form !== 'shorthand') continue;
-      for (const longhand of row.longhands) {
-        if (byCss.has(longhand)) {
-          expect(rowOf(byCss.get(longhand)).conflicts).toContain(row.key);
+      for (const key of constituents(row)) {
+        if (rowOf(key) != null) {
+          expect(rowOf(key).conflicts).toContain(row.key);
         }
       }
     }
@@ -706,10 +729,10 @@ describe('descriptors agree with the engine tables', () => {
         ltr: expected,
       });
     }
-    expect(checked).toBe(10);
+    expect(checked).toBe(16);
   });
 
-  test('a block-axis side is the physical property the default resolution writes', () => {
+  test('block starts are native; the historical layout block ends still resolve physically', () => {
     const BLOCK = { start: 'top', end: 'bottom' };
     let checked = 0;
     for (const row of rows) {
@@ -725,10 +748,14 @@ describe('descriptors agree with the engine tables', () => {
         out: expand(row.key, SPECIFICITY).map(([k]) => kebab(k)),
       }).toEqual({
         key: row.key,
-        out: [physical],
+        out: [
+          d.side === 'end' && /^(margin|padding|inset)/.test(row.key)
+            ? physical
+            : row.css,
+        ],
       });
     }
-    expect(checked).toBe(6);
+    expect(checked).toBe(12);
   });
 
   test('other rows pass through the default resolution; composite forms never expand', () => {
@@ -895,15 +922,15 @@ describe('CSS shorthand expansion warnings', () => {
         propertyValidationMode: 'throw',
       };
       for (const [system, sampleCount] of [
-        [defaults, 211],
-        [approved, 480],
+        [defaults, 286],
+        [approved, 562],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(110);
+        expect(effective).toHaveLength(148);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
-          102,
+          124,
         );
         const cases = effective.flatMap(({ key, domain }) =>
           domain == null ? [] : samples(domain).map((value) => [key, value]),
@@ -962,7 +989,7 @@ describe('CSS shorthand expansion warnings', () => {
         {
           key: 'borderTop',
           value: '1px solid red',
-          code: 'PMS_UNSUPPORTED_PROPERTY',
+          code: 'PMS_UNSUPPORTED_PROPERTY_FORM',
         },
         { key: 'overflow', value: 'clip', code: 'PMS_FORBIDDEN_VALUE' },
       ]) {
@@ -1099,26 +1126,37 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
   });
 
   test.each(UNSUPPORTED.map((e) => [e.name, e]))(
-    '%s stays rejected; only the rule gains its suffix',
+    '%s retains the historic refusal or has a finite CE-02.3 form',
     (name, entry) => {
       const key = camel(name);
+      const newRow = rowOf(key);
+      if (newRow?.domain != null) {
+        expect(newOutcome(key, 'unapproved')).toEqual([
+          'PMS_FORBIDDEN_VALUE',
+          newRow.domain.tokens.length === 0
+            ? 'structural-domain'
+            : 'category-strict',
+        ]);
+        return;
+      }
+      const expected =
+        newRow?.composite != null
+          ? [
+              'PMS_UNSUPPORTED_PROPERTY_FORM',
+              'supported-properties.composite-forms',
+            ]
+          : ['PMS_UNSUPPORTED_PROPERTY', RULES[entry.disposition]];
       for (const value of ['x', 0, compiler.token('colors.a')]) {
         expect(alpha1Outcome(ds.registry, key, value)).toEqual([
           'PMS_UNSUPPORTED_PROPERTY',
           'supported-properties',
         ]);
-        expect(newOutcome(key, value)).toEqual([
-          'PMS_UNSUPPORTED_PROPERTY',
-          RULES[entry.disposition],
-        ]);
+        expect(newOutcome(key, value)).toEqual(expected);
       }
       // Inside a named-condition block and an engine condition block, the
       // name is checked by the same policy and stays rejected.
       for (const block of ['_hover', ':hover']) {
-        expect(newOutcomeIn(block, key, 'x')).toEqual([
-          'PMS_UNSUPPORTED_PROPERTY',
-          RULES[entry.disposition],
-        ]);
+        expect(newOutcomeIn(block, key, 'x')).toEqual(expected);
       }
     },
   );
@@ -1465,7 +1503,11 @@ describe('one property authority in the source tree', () => {
   });
 
   test('only policy/ reads the catalog; others import only named helpers', () => {
-    const ALLOWED = new Set(['platformExtensions']);
+    const ALLOWED = new Set([
+      'platformExtensions',
+      'applicationSlotsOf',
+      'compositeAliasOf',
+    ]);
     for (const file of compilerFiles.filter((f) => !inPolicy(f))) {
       const text = fs.readFileSync(file, 'utf8');
       const re =

@@ -1,0 +1,475 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * This source code is licensed under the MIT license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { loadCompiler, openProject } = require('./session-helpers');
+const { props } = require('../../../core/src/props.js');
+
+const compiler = loadCompiler();
+const definition = {
+  systemId: 'ce023',
+  tokens: {
+    spacing: {
+      a: { value: '4px', visibility: 'public' },
+      b: { value: '8px', visibility: 'public' },
+    },
+    colors: {
+      accent: { value: '#123456', visibility: 'public' },
+      private: { value: '#000', visibility: 'private' },
+    },
+  },
+  conditions: { hover: ':hover', wide: '@media (min-width: 700px)' },
+  propertyDomains: {
+    fontSize: { values: ['small'] },
+    fontFamily: { values: ['serif'] },
+  },
+};
+const system = compiler.buildDesignSystem(definition);
+const token = compiler.token;
+const a = token('spacing.a');
+const b = token('spacing.b');
+
+function compile(styles, options, design = system) {
+  return compiler.compileStyles({
+    registry: design.registry,
+    varsByToken: design.varsByToken,
+    namespaces: styles,
+    options,
+  });
+}
+
+function declarations(style) {
+  const { injected } = compile({ n: style });
+  return Object.values(injected).flatMap(({ ltr }) =>
+    ltr.slice(ltr.indexOf('{') + 1, -1).split(';'),
+  );
+}
+
+const ref = ({ $$css: _marker, ...slots }) => ({
+  kind: 'pandamstyle-style-ref',
+  abiVersion: 1,
+  systemId: 'ce023',
+  entries: Object.entries(slots),
+});
+
+function diagnostics(run) {
+  try {
+    run();
+  } catch (error) {
+    if (Array.isArray(error.diagnostics)) return error.diagnostics;
+    throw error;
+  }
+  throw new Error('Expected the compiler to refuse this input.');
+}
+
+test.each([
+  ['flex', 'none', ['flex-grow:0', 'flex-shrink:0', 'flex-basis:auto']],
+  ['flex', [1, 1, '0%'], ['flex-grow:1', 'flex-shrink:1', 'flex-basis:0%']],
+  [
+    'margin',
+    [a, b, a],
+    [
+      'margin-top:VAR_A',
+      'margin-right:VAR_B',
+      'margin-bottom:VAR_A',
+      'margin-left:VAR_B',
+    ],
+  ],
+  [
+    'paddingBlock',
+    [b, a],
+    ['padding-block-start:VAR_B', 'padding-block-end:VAR_A'],
+  ],
+  ['insetInline', [a], ['inset-inline-start:VAR_A', 'inset-inline-end:VAR_A']],
+  ['gap', [a, b], ['row-gap:VAR_A', 'column-gap:VAR_B']],
+])('%s normalizes %j in canonical component order', (key, value, expected) => {
+  expect(declarations({ [key]: value })).toEqual(
+    expected.map((part) =>
+      part
+        .replace('VAR_A', system.varsByToken['spacing.a'])
+        .replace('VAR_B', system.varsByToken['spacing.b']),
+    ),
+  );
+});
+
+test.each([
+  [
+    'border',
+    [{ borderStyle: 'solid' }],
+    [
+      'border-image-source:initial',
+      'border-left-style:solid',
+      'border-top-color:initial',
+    ],
+    ['border-top-left-radius:initial'],
+  ],
+  [
+    'borderInlineStart',
+    [{ borderStyle: 'solid' }],
+    ['border-inline-start-width:initial', 'border-inline-start-style:solid'],
+    ['border-image-source:initial', 'border-left-style:solid'],
+  ],
+  [
+    'background',
+    [{ backgroundColor: token('colors.accent') }],
+    [
+      'background-image:initial',
+      'background-position-y:initial',
+      'background-size:initial',
+    ],
+    ['background-blend-mode:initial'],
+  ],
+  [
+    'font',
+    [{ fontSize: 'small', fontFamily: 'serif' }],
+    [
+      'font-family:serif',
+      'font-size:small',
+      'font-kerning:initial',
+      'font-variation-settings:initial',
+    ],
+    ['font-palette:initial'],
+  ],
+  [
+    'animation',
+    'none',
+    [
+      'animation-name:initial',
+      'animation-duration:initial',
+      'animation-range-start:initial',
+      'animation-timeline:initial',
+    ],
+    ['transition-property:initial'],
+  ],
+  [
+    'transition',
+    'none',
+    [
+      'transition-property:none',
+      'transition-duration:initial',
+      'transition-behavior:initial',
+    ],
+    ['animation-name:initial'],
+  ],
+])('%s resets its constituents', (key, value, positive, negative) => {
+  const emitted = declarations({ [key]: value });
+  expect(emitted).toEqual(expect.arrayContaining(positive));
+  for (const part of negative) expect(emitted).not.toContain(part);
+  expect(new Set(emitted).size).toBe(emitted.length);
+});
+
+test('native and normalized references replace by shorthand slot, with explicit longhands at their existing priorities', () => {
+  const { compiled, injected } = compile({
+    group: { flex: [1, 1, '0%'] },
+    native: { flex: 2 },
+    leaf: { flexGrow: 3 },
+  });
+  const [group, native, leaf] = ['group', 'native', 'leaf'].map((key) =>
+    ref(compiled[key]),
+  );
+  expect(group.entries[0][0]).toBe(native.entries[0][0]);
+  expect(props(group, native)).toEqual(props(native));
+  expect(props(native, group)).toEqual(props(group));
+  expect(props(group, leaf).className.split(' ')).toHaveLength(2);
+  expect(props(leaf, group).className.split(' ')).toHaveLength(2);
+  expect(injected[group.entries[0][1]].priority).toBe(2000);
+  expect(injected[native.entries[0][1]].priority).toBe(2000);
+  expect(injected[leaf.entries[0][1]].priority).toBe(3000);
+  const alternate = compile(
+    { group: { flex: 'none' }, leaf: { flexGrow: 3 } },
+    { styleResolution: 'application-order' },
+  );
+  expect(
+    props(ref(alternate.compiled.leaf), ref(alternate.compiled.group)),
+  ).toEqual(props(ref(alternate.compiled.group)));
+});
+
+test('native logical and physical sides keep distinct conflict slots in either order', () => {
+  const { compiled, injected } = compile({
+    native: { insetBlockStart: a, paddingBlockStart: a, marginBlockStart: a },
+    physical: { top: b, paddingTop: b, marginTop: b },
+  });
+  const css = compiler.renderCss(injected);
+  for (const [logical, physical] of [
+    ['inset-block-start', 'top'],
+    ['padding-block-start', 'padding-top'],
+    ['margin-block-start', 'margin-top'],
+  ]) {
+    expect(css.indexOf(`{${logical}:`)).toBeGreaterThan(-1);
+    expect(css.indexOf(`{${physical}:`)).toBeGreaterThan(
+      css.indexOf(`{${logical}:`),
+    );
+  }
+  for (const order of [
+    Object.values(compiled),
+    Object.values(compiled).reverse(),
+  ]) {
+    expect(props(...order.map(ref)).className.split(' ')).toHaveLength(6);
+  }
+});
+
+// Captured against the #154 pre-merge head 85230dddf146133e3af1905cc374787b8d976b9c.
+test.each([
+  [{}, 'e6eef5c71b8338bb94af71dd7ec1bd17d7c8e0da25926c707563c105c5ace687'],
+  [
+    { styleResolution: 'application-order' },
+    'a7b7a2773e462a14be233a2c948c2e7e48117edb8dda2a01bcb1e80db019f1d1',
+  ],
+  [
+    { styleResolution: 'legacy-expand-shorthands' },
+    'fa021c3b4a13de87644d88a66a180526ed14e9b25a6106f4a0ff6d8e62b183fe',
+  ],
+  [
+    {
+      styleResolution: 'legacy-expand-shorthands',
+      enableLogicalStylesPolyfill: true,
+    },
+    '67741b63675b5ad27e8422f750634cf168cacfe35814538f1f16d3823ff74afe',
+  ],
+])(
+  'the 206 unchanged default values preserve class, conflict slot, CSS and priority in %j',
+  (options, expected) => {
+    const values = {
+      colors: '#123456',
+      spacing: '4px',
+      radii: '4px',
+      fontFamilies: 'serif',
+      fontSizes: '16px',
+      fontWeights: '400',
+      lineHeights: '1.5',
+      letterSpacings: '1px',
+      shadows: '0 1px 2px #123456',
+      durations: '1s',
+      easings: 'ease',
+      sizes: '24px',
+    };
+    const baseline = compiler.buildDesignSystem({
+      systemId: 'native-parity',
+      tokens: Object.fromEntries(
+        Object.entries(values).map(([category, value]) => [
+          category,
+          { sample: { value, visibility: 'public' } },
+        ]),
+      ),
+    });
+    const included = new Set(
+      require('../../../../docs/research/core-evolution-registry.v1.json')
+        .entries.filter((entry) => entry.alpha1.kind !== 'unsupported')
+        .map((entry) => entry.name),
+    );
+    const corrected = new Set([
+      'paddingBlockStart',
+      'marginBlockStart',
+      'insetBlockStart',
+    ]);
+    const output = [];
+    for (const key of compiler.descriptorKeys()) {
+      const row = compiler.descriptorOf(key);
+      if (!included.has(row.css) || corrected.has(key) || row.default == null)
+        continue;
+      for (const value of [
+        ...row.default.values,
+        ...row.default.tokens.map((category) => token(`${category}.sample`)),
+      ]) {
+        if (key === 'transitionProperty' && value === 'none') continue;
+        const { compiled, injected } = compile(
+          { n: { [key]: value } },
+          options,
+          baseline,
+        );
+        output.push([key, compiled.n, injected]);
+      }
+    }
+    expect(output).toHaveLength(206);
+    expect(
+      createHash('sha256').update(JSON.stringify(output)).digest('hex'),
+    ).toBe(expected);
+  },
+);
+
+test.each([
+  ['gridGap', 'gap'],
+  ['marginStart', 'marginInlineStart'],
+  ['paddingHorizontal', 'paddingInline'],
+  ['borderVerticalStyle', 'borderBlockStyle'],
+])(
+  'the spelling %s is refused with its canonical replacement',
+  (alias, replacement) => {
+    expect(diagnostics(() => compile({ n: { [alias]: a } }))).toEqual([
+      expect.objectContaining({
+        rule: 'supported-properties.alias',
+        context: expect.objectContaining({ replacement }),
+      }),
+    ]);
+    const entry =
+      system.snapshot.tooling.manifest.properties.byProperty[replacement];
+    expect(entry.aliases).toContain(alias);
+  },
+);
+
+test('nested invalid values carry each authored leaf location before any merge', () => {
+  const project = openProject('valid');
+  const filename = project.src('src', 'composites.js');
+  const source = [
+    "import { create, token } from '../generated/design.pandamstyle';",
+    'export const styles = create({',
+    '  n: {',
+    '    flex: { hover: [',
+    '      999,',
+    '      998,',
+    "      'raw',",
+    '    ] },',
+    '    _hover: { flex: 1, background: [{',
+    "      backgroundColor: token('colors.white'),",
+    '      backgroundClip: 71,',
+    '      wrong: 42,',
+    '    }] },',
+    '  },',
+    '});',
+  ].join('\n');
+  fs.writeFileSync(filename, source);
+  const errors = diagnostics(() => project.full()).filter(
+    (entry) => entry.location.file === filename,
+  );
+  expect(
+    errors.map(({ location, context }) => [
+      location.line,
+      context.property,
+      context.componentPath,
+    ]),
+  ).toEqual([
+    [5, 'flexGrow', ['0']],
+    [6, 'flexShrink', ['1']],
+    [7, 'flexBasis', ['2']],
+    [12, 'background', ['0', 'wrong']],
+    [10, 'backgroundColor', ['0', 'backgroundColor']],
+    [11, 'backgroundClip', ['0', 'backgroundClip']],
+  ]);
+  expect(errors.map(({ location }) => location.column)).toEqual([
+    7, 7, 7, 14, 24, 23,
+  ]);
+});
+
+test('a narrowed side domain applies inside a bundle and a forged value cannot come from a token', () => {
+  const narrowed = compiler.buildDesignSystem({
+    ...definition,
+    propertyDomains: {
+      flexGrow: { values: [2] },
+      borderTopColor: { values: ['transparent'] },
+    },
+  });
+  const errors = diagnostics(() =>
+    compile(
+      {
+        n: {
+          flex: [1, 1, '0%'],
+          border: [{ borderColor: token('colors.accent') }],
+          background: [{ backgroundColor: { path: 'colors.accent' } }],
+        },
+      },
+      {},
+      narrowed,
+    ),
+  );
+  expect(
+    errors.map(({ context }) => [context.shorthand, context.property]),
+  ).toEqual([
+    ['flex', 'flexGrow'],
+    ['border', 'borderTopColor'],
+    ['background', 'backgroundColor'],
+  ]);
+  expect(
+    narrowed.snapshot.tooling.manifest.properties.byProperty.flex.composite,
+  ).not.toHaveProperty('preset');
+});
+
+test('a conditional normalized rule survives media ordering and is visible in the canonical manifest', () => {
+  const { injected } = compile(
+    { n: { flex: { wide: [1, 1, '0%'] } } },
+    { enableMediaQueryOrder: true },
+  );
+  expect(compiler.renderCss(injected)).toMatch(
+    /@media[^{}]+\{[^{}]+\{flex-grow:1;flex-shrink:1;flex-basis:0%\}\}/,
+  );
+  expect(
+    system.snapshot.tooling.manifest.properties.byProperty.flex.composite,
+  ).toEqual(system.snapshot.properties.descriptors.flex.composite);
+});
+
+test('generated declarations and target requirements describe the emitted tuple', () => {
+  const project = openProject('valid');
+  fs.writeFileSync(
+    project.src('src', 'ce023.js'),
+    [
+      "import { create, token } from '../generated/design.pandamstyle';",
+      "export const s = create({ n: { flex: [1, 1, '0%'], paddingBlock: [token('spacing.xs')] } });",
+    ].join('\n'),
+  );
+  const projectDefinition = project.reloadDefinition();
+  project.full({
+    definition: {
+      ...projectDefinition,
+      recipes: {
+        ...projectDefinition.recipes,
+        compositeExample: {
+          visibility: 'public',
+          base: {
+            flex: [1, 1, '0%'],
+            paddingBlock: [token('spacing.xs')],
+          },
+        },
+      },
+    },
+  });
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(project.outDir, 'manifest.json'), 'utf8'),
+  );
+  expect(manifest.targetRequirements.features).toEqual(
+    expect.arrayContaining([
+      'property:flex-basis',
+      'property:padding-block-start',
+      'property:padding-block-end',
+    ]),
+  );
+  const typed = project.src('ce023-types.ts');
+  fs.writeFileSync(
+    typed,
+    [
+      "import { type PmsStyleRule, token } from './generated/design.pandamstyle';",
+      "const valid: PmsStyleRule = { flex: [1, 1, '0%'], paddingBlock: [token('spacing.xs')] };",
+      '// @ts-expect-error CSS text is outside the domain',
+      "const free: PmsStyleRule = { flex: '1 1 0%' };",
+      '// @ts-expect-error missing basis',
+      'const incomplete: PmsStyleRule = { flex: [1, 1] };',
+      '// @ts-expect-error the tuple uses the longhand domain',
+      "const bad: PmsStyleRule = { flex: [99, 1, '0%'] };",
+      '// @ts-expect-error use the canonical property',
+      "const alias: PmsStyleRule = { paddingHorizontal: token('spacing.xs') };",
+    ].join('\n'),
+  );
+  const result = spawnSync(
+    process.execPath,
+    [
+      require.resolve('typescript/bin/tsc'),
+      '--noEmit',
+      '--strict',
+      '--skipLibCheck',
+      '--module',
+      'nodenext',
+      typed,
+    ],
+    { encoding: 'utf8' },
+  );
+  expect({
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  }).toEqual({ status: 0, stdout: '', stderr: '' });
+});

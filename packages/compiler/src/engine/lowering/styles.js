@@ -21,6 +21,9 @@ import {
 
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
 import { tokenPathOf } from '../../design-system/tokens/ref';
+import { compositeAliasOf } from '../../design-system/policy/descriptors';
+import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
+import { CompositeValue } from '../atomic/preprocess-rules/CompositeValue';
 import {
   admittedValues,
   effectivePropertiesOf,
@@ -291,6 +294,26 @@ function unprefixedKey(property) {
 }
 
 function unsupportedProperty(property, properties, row, where, diagnose) {
+  const replacement = row == null ? compositeAliasOf(property) : null;
+  if (replacement != null) {
+    return diagnose(
+      Codes.UNSUPPORTED_PROPERTY,
+      'supported-properties.alias',
+      () => ({
+        message: `Use ${replacement} in place of ${property}.`,
+        source: where,
+        context: {
+          property,
+          css: property.replace(
+            /[A-Z]/g,
+            (letter) => `-${letter.toLowerCase()}`,
+          ),
+          disposition: 'normalized-alias',
+          replacement,
+        },
+      }),
+    );
+  }
   // The compiler owns every emitted custom property: a page or recipe key
   // `--*` is never a property.
   if (row == null && property.startsWith('--')) {
@@ -357,6 +380,120 @@ function valueKeysOf(...keys) {
   return keys.filter((key) => key != null);
 }
 
+function checkDeclaration(input) {
+  const {
+    property,
+    value,
+    registry,
+    locate,
+    source,
+    namespace,
+    blockKey,
+    entryKey,
+    conditionPath,
+    diagnostics,
+    diagnose,
+  } = input;
+  // The common scalar path stays on the existing validator.
+  if (!Array.isArray(value) && value !== 'none') return checkValue(input);
+  const row = propertyRow(effectivePropertiesOf(registry), property);
+  const form = row?.composite;
+  if (form == null) return checkValue(input);
+  const preset = value === 'none' && Object.hasOwn(form.preset ?? {}, value);
+  if (!Array.isArray(value) && !preset) return checkValue(input);
+  if (preset && row.domain != null && row.origin !== 'default') {
+    return checkValue(input);
+  }
+
+  const start = diagnostics.length;
+  const path = valueKeysOf(namespace, blockKey, property, entryKey);
+  const fail = (child, reason) => {
+    diagnostics.push(
+      diagnose(
+        Codes.UNSUPPORTED_PROPERTY_FORM,
+        'supported-properties.composite-forms',
+        () => ({
+          message: `Invalid ${property} composite: ${reason}.`,
+          source: locate?.(child) ?? source,
+          context: { property, conditionPath, componentPath: child, reason },
+        }),
+      ),
+    );
+  };
+  const declarations = new Map();
+  function write(key, component, child) {
+    const lowered = checkValue({
+      ...input,
+      property: key,
+      value: component,
+      valueKeys: [...path, ...child],
+      locate: () => locate?.(child),
+      diagnose: (code, rule, details, ...rest) =>
+        diagnose(
+          code,
+          rule,
+          () => {
+            const detail = details();
+            return {
+              ...detail,
+              context: {
+                ...detail.context,
+                shorthand: property,
+                componentPath: child,
+              },
+            };
+          },
+          ...rest,
+        ),
+    });
+    if (lowered !== null) declarations.set(key, lowered);
+  }
+  if (form.kind === 'tuple') {
+    const tuple = preset ? form.preset.none : value;
+    if (tuple.length < form.min || tuple.length > form.slots.length) {
+      fail(
+        [],
+        `expected ${form.min === form.slots.length ? form.min : `${form.min} to ${form.slots.length}`} components`,
+      );
+    }
+    form.slots.forEach((key, index) => {
+      const sourceIndex = tupleComponentIndex(index, tuple.length);
+      if (sourceIndex < tuple.length)
+        write(key, tuple[sourceIndex], preset ? [] : [String(sourceIndex)]);
+    });
+  } else {
+    const fields = preset ? form.preset.none : value[0];
+    const plain =
+      fields != null &&
+      typeof fields === 'object' &&
+      !Array.isArray(fields) &&
+      (Object.getPrototypeOf(fields) === Object.prototype ||
+        Object.getPrototypeOf(fields) === null) &&
+      Reflect.ownKeys(fields).every((key) => typeof key === 'string');
+    if ((!preset && value.length !== 1) || !plain) {
+      fail([], 'expected one component record');
+      return null;
+    }
+    for (const key of form.required) {
+      if (!Object.hasOwn(fields, key)) fail(['0'], `missing ${key}`);
+    }
+    for (const key of Object.keys(fields)) {
+      if (!Object.hasOwn(form.fields, key))
+        fail(['0', key], `unknown component ${key}`);
+    }
+    for (const [field, keys] of Object.entries(form.fields)) {
+      for (const key of keys) {
+        if (Object.hasOwn(fields, field))
+          write(key, fields[field], preset ? [] : ['0', field]);
+        else declarations.set(key, 'initial');
+      }
+    }
+    for (const key of form.resets) declarations.set(key, 'initial');
+  }
+  if (diagnostics.length !== start) return null;
+  return new CompositeValue([...declarations]);
+}
+
 function checkValue({
   property,
   value,
@@ -375,6 +512,7 @@ function checkValue({
   namespace,
   blockKey = null,
   entryKey = null,
+  valueKeys = valueKeysOf(namespace, blockKey, property, entryKey),
 }) {
   // Provenance: the location of the declaration inside the page, when known.
   const where = locate?.() ?? source;
@@ -444,7 +582,7 @@ function checkValue({
         diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
           message: `${JSON.stringify(value)} is not a value that ${property} takes.`,
           source: where,
-          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+          valueKeys,
           context: {
             property,
             value,
@@ -465,7 +603,7 @@ function checkValue({
           ? `${JSON.stringify(value)} is not allowed for ${property}. It takes a token of ${category ?? categories.join(' or ')}.`
           : `${JSON.stringify(value)} is not allowed for ${property}.`,
         source: where,
-        valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+        valueKeys,
         context: {
           property,
           category,
@@ -487,7 +625,7 @@ function checkValue({
       diagnose(Codes.UNKNOWN_TOKEN, 'registry.tokens', () => ({
         message: `Unknown token: ${tokenId}.`,
         source: where,
-        valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+        valueKeys,
         context: {
           property,
           tokenId,
@@ -509,7 +647,7 @@ function checkValue({
         () => ({
           message: `${property} exige un token ${category ?? categories.join(' | ')} ; ${tokenId} est ${entry.category}.`,
           source: where,
-          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+          valueKeys,
           context: {
             property,
             systemId,
@@ -538,7 +676,7 @@ function checkValue({
         () => ({
           message: `${tokenId} cannot be used on ${property}: its ${refusal.theme == null ? 'value' : `value in theme ${refusal.theme}`} ${refusal.cause === 'component-count' ? `has ${refusal.count} components` : refusal.reason === 'non-finite' ? 'is not finite' : `is not a ${property} value (${refusal.cause})`}.`,
           source: where,
-          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+          valueKeys,
           context: {
             property,
             tokenId,
@@ -677,7 +815,7 @@ export function compileStyles({
         }
         const conditionStyles = outNs[condDef];
         for (const prop of Object.keys(value)) {
-          const lowered = checkValue({
+          const lowered = checkDeclaration({
             property: prop,
             value: value[prop],
             role,
@@ -687,7 +825,15 @@ export function compileStyles({
             source,
             refKind,
             systemId,
-            locate: locate && (() => locate(nsName, key, null)),
+            locate:
+              locate &&
+              ((child) =>
+                locate(
+                  nsName,
+                  key,
+                  null,
+                  child == null ? null : [prop, ...child],
+                )),
             namespace: nsName,
             blockKey: key,
             conditionPath: [condName],
@@ -731,7 +877,7 @@ export function compileStyles({
           continue;
         }
         for (const prop of Object.keys(value)) {
-          const lowered = checkValue({
+          const lowered = checkDeclaration({
             property: prop,
             value: value[prop],
             role,
@@ -741,7 +887,15 @@ export function compileStyles({
             source,
             refKind,
             systemId,
-            locate: locate && (() => locate(nsName, key, null)),
+            locate:
+              locate &&
+              ((child) =>
+                locate(
+                  nsName,
+                  key,
+                  null,
+                  child == null ? null : [prop, ...child],
+                )),
             namespace: nsName,
             blockKey: key,
             conditionPath: [key],
@@ -772,7 +926,7 @@ export function compileStyles({
           condName == null || !hasCondition(registry, condName)
             ? null
             : registry.conditions[condName].definition;
-        const lowered = checkValue({
+        const lowered = checkDeclaration({
           property: key,
           value: inner,
           role,
@@ -782,7 +936,15 @@ export function compileStyles({
           source,
           refKind,
           systemId,
-          locate: locate && (() => locate(nsName, key, condName)),
+          locate:
+            locate &&
+            ((child) =>
+              locate(
+                nsName,
+                key,
+                condName,
+                child == null ? null : valueKeysOf(entryKey, ...child),
+              )),
           namespace: nsName,
           entryKey,
           conditionPath: condName == null ? [] : [condName],

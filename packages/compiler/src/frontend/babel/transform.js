@@ -184,6 +184,18 @@ function conditionKeyPath(object, keys) {
   return object.get('key');
 }
 
+function authoredValuePath(argument, keys) {
+  let value = argument;
+  for (const key of keys) {
+    value =
+      value?.isArrayExpression() && /^(?:0|[1-9]\d*)$/.test(key)
+        ? value.get('elements')[Number(key)]
+        : conditionKeyPath(value, [key])?.parentPath.get('value');
+    if (value?.node == null) return null;
+  }
+  return value;
+}
+
 function nodeOf({ node }) {
   return { start: node.start, end: node.end, type: node.type };
 }
@@ -257,7 +269,7 @@ function valueDiagnostics(errors, ctx, ds, callPath, scope, source) {
     )
       return entry;
     const keys = scope === 'pattern' ? valueKeys.slice(1) : valueKeys;
-    const value = conditionKeyPath(argument, keys)?.parentPath.get('value');
+    const value = authoredValuePath(argument, keys);
     const literal = byToken ? null : authoredLiteral(value);
     const site = byToken
       ? authoredTokenSite(value, ctx)
@@ -541,8 +553,24 @@ function transformCreateCall(callPath, ctx, ds) {
   let result;
   try {
     result = perfPhase('policy_ms', () =>
-      compileNamespaces(namespaces, ctx, ds, source, (ns, prop, cond) =>
-        locateOrigin(ctx, ns, prop, cond),
+      compileNamespaces(
+        namespaces,
+        ctx,
+        ds,
+        source,
+        (ns, prop, cond, child) => {
+          if (child != null) {
+            for (let length = child.length; length >= 0; length--) {
+              const node = authoredValuePath(argPath, [
+                ns,
+                prop,
+                ...child.slice(0, length),
+              ]);
+              if (node != null) return fullLoc(ctx, node);
+            }
+          }
+          return locateOrigin(ctx, ns, prop, cond);
+        },
       ),
     );
   } catch (err) {
