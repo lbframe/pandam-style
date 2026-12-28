@@ -146,7 +146,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: what-a-page-gets
-        sha256: 7f5c595b576ee7c8404dfd30337c4d209e482f9392bb2efbeb34b0a0ef45a8c0
+        sha256: a28b249c72c8a334fe6a128698041bb0df4670a2e1ee14145bd4c2f37d7ca10e
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented

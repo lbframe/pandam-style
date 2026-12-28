@@ -84,17 +84,50 @@ spellings that are refused with a replacement. Composite strings such as
 
 ### Named resource selections
 
+An optional `resources` collection declares reusable structured values and
+declaration sets. Each entry has a `kind`, a `value` and optional `visibility`
+of `public` (the default) or `private`. Names start with an ASCII letter or
+underscore and can contain up to 64 ASCII letters, digits, underscores and
+hyphens. To alias a resource, use `['$resource', name]` as the value and keep
+the same kind.
+
+```js fragment:definition
+resources: {
+  edge: { kind: 'border', value: [{ borderStyle: 'solid' }] },
+  surface: {
+    kind: 'declarations',
+    value: { border: ['$resource', 'edge'], display: 'flex' },
+  },
+},
+```
+
+| Kind | Checked value | Use in a style |
+| --- | --- | --- |
+| `shadow` | Ordered layers with `x`, `y`, `color`, optional `blur`, `spread` and boolean `inset` | `boxShadow` |
+| `gradient` | Ordered linear gradients, each with a `colors` list and optional `to …` direction | `backgroundImage` |
+| `border`, `font`, `animation` | The property’s existing one-item component tuple | `border`, `font`, `animation` respectively |
+| `declarations` | A style rule with ordinary declarations, named conditions and optional `$use` | `$use` |
+| `keyframes` | A record of declarations keyed by `from`, `to` or offsets from `0%` to `100%` | `animationName` or the `animationName` component of an animation tuple |
+
+Shadow lengths use zero or a `spacing` token with a single length in every
+theme. Blur is nonnegative. Shadow and gradient colors use `colors` tokens.
+Each gradient has two to sixteen colors, and each structured layer list has
+one to sixteen layers. Keyframes use static declarations and unique offsets.
+
+An undeclared, incompatible or cyclic reference stops compilation. A public
+resource cannot reference a private resource or select a private token.
+Recipes can use private resources for their compiled styles. The generated
+resource vocabulary contains only public names, kinds and properties.
+
 Find public resources and their applicable properties in `manifest.resources`
 when the definition declares them. Select one with a static `['$resource', name]`
 tuple in the applicable property. A declaration set uses `$use` in the same
 position as an ordinary declaration. Put selections inside a named condition
 when they should apply only under that condition.
 
-```js fragment:consumer
-const styles = create({
-  card: { $use: ['$resource', 'surface'], borderLeftStyle: 'none' },
-});
-```
+For the definition above, select the set in a style with
+`$use: ['$resource', 'surface']`. The generated types include public resource
+names and their applicable properties.
 
 Named border, font and animation values follow the same mode, resets and
 conflicts as their direct component tuples. The declaration set is applied

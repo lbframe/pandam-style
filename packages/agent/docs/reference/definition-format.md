@@ -100,6 +100,10 @@ enhancements: [
 decisions of its author, never a repair for page code. Each enters the registry
 digest when it is declared.
 
+### Named resources
+
+Declare `resources` using the [resource schemas](property-values.md#named-resource-selections).
+
 ## Conditions
 
 `conditions` maps names to approved selector, media, supports or container

@@ -370,7 +370,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: definition-shape
-        sha256: 845975748b5f1c06234626a53cc9b47f881a252218b39fb6e1a52618537bee1e
+        sha256: 6b3b2cb6e6c4e1b81fb4bdcf77da0988891adbf0f685a2f1f6fad3d57bc20908
     - id: authoring-recipes-slots-and-compounds
       key: requirement.authoring-recipes-slots-and-compounds
       value: implemented
@@ -391,7 +391,7 @@ spec:
       source:
         path: docs/reference/definition-format.md
         section: what-a-page-gets
-        sha256: 7f5c595b576ee7c8404dfd30337c4d209e482f9392bb2efbeb34b0a0ef45a8c0
+        sha256: a28b249c72c8a334fe6a128698041bb0df4670a2e1ee14145bd4c2f37d7ca10e
     - id: compiler-api-public-package-exports
       key: requirement.compiler-api-public-package-exports
       value: implemented
@@ -454,7 +454,7 @@ spec:
       source:
         path: docs/reference/property-values.md
         section: composite-declarations
-        sha256: 2df5415d7f9b0cecab36f974c233e2326bc47e0a8a68e6bf1ec4c6aeef8c7efa
+        sha256: 857b0146eece1da8664a15d31de990acf18cba304ae686bb771015ad32cae060
   context:
     docs:
       - docs/reference/compiler-api.md
