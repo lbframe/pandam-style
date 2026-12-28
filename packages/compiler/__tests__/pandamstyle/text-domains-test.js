@@ -12,6 +12,8 @@
  */
 
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { loadCompiler, openProject } = require('./session-helpers');
 const { props } = require('../../../core/src/index.js');
 const { toStyleRef } = require('../../src/artifacts/javascript/refs');
@@ -595,4 +597,89 @@ describe('targets', () => {
       ]),
     );
   });
+});
+
+describe('incremental builds', () => {
+  test('a token edit and a page edit match a fresh build', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-text-rows-'));
+    const page = (lines) =>
+      [
+        "import { create, token } from '../generated/design.pandamstyle';",
+        'export const s = create({ n: {',
+        `  lineClamp: ${lines},`,
+        "  textOverflow: 'ellipsis',",
+        "  textIndent: token('spacing.a'),",
+        '} });',
+      ].join('\n');
+    const project = (name, lines, value) => {
+      const dir = path.join(root, name);
+      fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
+      fs.writeFileSync(path.join(dir, 'src', 'page.js'), page(lines));
+      const tokens = {
+        ...definition.tokens,
+        spacing: { ...definition.tokens.spacing, a: open(value) },
+      };
+      return { dir, definition: { ...definition, tokens } };
+    };
+    const session = ({ dir, definition: own }) =>
+      compiler.createProjectSession({
+        rootDir: dir,
+        definition: own,
+        roots: [path.join(dir, 'src')],
+        outDir: path.join(dir, 'generated'),
+        designSystemFile: 'design.pandamstyle.js',
+      });
+    const output = (dir) =>
+      ['styles.css', 'design.pandamstyle.js', 'design.pandamstyle.d.ts'].map(
+        (file) => fs.readFileSync(path.join(dir, 'generated', file), 'utf8'),
+      );
+    async function build(current, revision) {
+      const validation = await current.validate(revision);
+      expect(validation.diagnostics ?? []).toEqual([]);
+      await current.compile(revision);
+    }
+    async function fresh(name, lines, value) {
+      const own = project(name, lines, value);
+      const current = session(own);
+      try {
+        await build(current, (await current.initialize()).revision);
+        return output(own.dir);
+      } finally {
+        await current.close();
+      }
+    }
+
+    const edited = project('edited', 2, '4px');
+    const current = session(edited);
+    try {
+      let { revision } = await current.initialize();
+      await build(current, revision);
+      const apply = async (change) => {
+        ({ revision } = await current.applyChanges({
+          baseRevision: revision,
+          mode: 'verified-explicit',
+          changed: [],
+          added: [],
+          removed: [],
+          renamed: [],
+          ...change,
+        }));
+        await build(current, revision);
+      };
+
+      await apply({ definition: project('unused', 2, '12px').definition });
+      expect(output(edited.dir)).toEqual(await fresh('token', 2, '12px'));
+      expect(output(edited.dir)[0]).toContain('12px');
+
+      fs.writeFileSync(path.join(edited.dir, 'src', 'page.js'), page(3));
+      await apply({ changed: ['src/page.js'] });
+      expect(output(edited.dir)).toEqual(await fresh('page', 3, '12px'));
+      expect(output(edited.dir)[0]).toContain('-webkit-line-clamp:3');
+      expect(output(edited.dir)[0]).not.toContain('-webkit-line-clamp:2');
+    } finally {
+      await current.close();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 60000);
 });
