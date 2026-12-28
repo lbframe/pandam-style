@@ -132,6 +132,44 @@ properties' domains, and take no CSS-wide keyword.
   and spaces. `'pretty'` has no equivalent.
 - An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
 
+### Interaction and form controls
+
+`cursor`, `touchAction`, `resize`, `appearance`, `accentColor`, `colorScheme`,
+`fieldSizing` and `WebkitAppRegion` exist only once `propertyDomains` approves a
+value. `userSelect` and `pointerEvents` default to `'none'`: approve `'text'`,
+`'all'` or `'auto'` the same way. `caretColor` takes `colors` tokens, and
+`'auto'` when approved.
+
+```js fragment:definition
+propertyDomains: {
+  cursor: { values: ['pointer', 'default', 'not-allowed', 'text'] },
+  userSelect: { values: ['none', 'text'] },
+  touchAction: { values: ['manipulation', 'pan-x pan-y'] },
+  accentColor: { values: ['auto'], tokens: ['colors'] },
+},
+```
+
+- `cursor` takes the CSS keywords, not images.
+- `touchAction` takes `auto`, `none`, `manipulation`, or `pan-x`, `pan-left` or
+  `pan-right`, then `pan-y`, `pan-up` or `pan-down`, then `pinch-zoom`, each
+  optional and in that order.
+- `resize` takes `none`, `both`, `horizontal`, `vertical`, `block`, `inline`.
+- `appearance` takes `none`, `auto`, `textfield`, `menulist-button`. Vendor
+  forms such as `-webkit-user-select` are written by the compiler, never by a
+  page.
+- `appearance: 'none'` removes what draws a control. The focus ring stays. A
+  checkbox or radio loses its box, its checked mark and, without a size, the
+  area a pointer can hit: give it a size and style `:checked`, or keep `auto`.
+- `colorScheme` takes `normal`, `light`, `dark`, `light dark`, `dark light`,
+  `only light`, `only dark`.
+- The default browser targets refuse `fieldSizing` and the one-way pans such as
+  `pan-left`.
+
+`WebkitAppRegion` (`'drag'`, `'no-drag'`) is Electron CSS. A definition that
+approves it builds only when the declared targets are
+`{ profiles: ['pandamstyle:electron@1'] }` and nothing else; otherwise it is
+refused with `PMS_TARGET_CAPABILITY_INCOMPATIBLE`.
+
 ## Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite forms
