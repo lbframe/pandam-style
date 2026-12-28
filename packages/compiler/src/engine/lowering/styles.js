@@ -28,7 +28,14 @@ import {
   literalAllowed,
   propertyDomainsOf,
   propertyRow,
+  refusalReason,
+  describeConstraint,
 } from '../../design-system/policy/domains';
+import {
+  scalarOf,
+  tokenValueRefusal,
+} from '../../design-system/policy/numeric-facts';
+import { unsafeValueClass } from '../../design-system/policy/value-safety';
 import { recognizedProperty } from '../../design-system/policy/recognized';
 // Benchmark-only measurement hooks (Spike 1).
 import { count, perfCollector } from '../../observability/metrics';
@@ -272,8 +279,49 @@ const UNSUPPORTED_RULES = Object.freeze({
  * profile), a recognized name, or an unrecognized one (prototype keys
  * included).
  */
+// CE-02.2 §4.3: a vendor-prefixed authoring key with no recognized row, and
+// the authoring key of the standard property it would prefix.
+const VENDOR_KEY =
+  /^(?:(?:Webkit|Moz|O)(?=[A-Z])|ms(?=[A-Z])|-(?:webkit|moz|ms|o)-)/;
+function unprefixedKey(property) {
+  return property
+    .replace(VENDOR_KEY, '')
+    .replace(/-([a-z])/g, (_, c) => c.toUpperCase())
+    .replace(/^./, (c) => c.toLowerCase());
+}
+
 function unsupportedProperty(property, properties, row, where, diagnose) {
+  // The compiler owns every emitted custom property: a page or recipe key
+  // `--*` is never a property.
+  if (row == null && property.startsWith('--')) {
+    return diagnose(
+      Codes.UNSUPPORTED_PROPERTY,
+      'supported-properties.custom-property',
+      () => ({
+        message: `Custom properties are compiler-owned; ${property} cannot be declared.`,
+        source: where,
+        context: { property },
+      }),
+    );
+  }
   const recognized = row == null ? recognizedProperty(property) : null;
+  if (row == null && recognized == null && VENDOR_KEY.test(property)) {
+    const standard = propertyRow(properties, unprefixedKey(property));
+    return diagnose(
+      Codes.UNSUPPORTED_PROPERTY,
+      'supported-properties.vendor-extension',
+      () => ({
+        message: `The vendor extension ${property} is not a supported property.`,
+        source: where,
+        context: {
+          property,
+          ...(standard != null && standard.status === 'standard'
+            ? { replacement: standard.css }
+            : {}),
+        },
+      }),
+    );
+  }
   const disposition =
     row != null
       ? 'scoped-platform-extension'
@@ -356,12 +404,9 @@ function checkValue({
 
   const domain = row.domain;
   // The rule names the shape of the domain, as Alpha 1 did: `category-strict`
-  // for a token-only domain, `structural-domain` for literal values or a
-  // range, `property-domain` for a domain that mixes both.
-  const tokenOnly =
-    domain.tokens.length > 0 &&
-    domain.values.length === 0 &&
-    domain.range == null;
+  // for a token-only domain, `structural-domain` for literal values,
+  // `property-domain` for a domain that mixes both.
+  const tokenOnly = domain.tokens.length > 0 && domain.values.length === 0;
   const literalOnly = domain.tokens.length === 0;
   const valueRule = tokenOnly
     ? 'category-strict'
@@ -376,6 +421,24 @@ function checkValue({
   const tokenId = tokenPathOf(value, refKind);
   if (tokenId == null || literalOnly) {
     if (tokenId == null && literalAllowed(domain, value)) return value;
+    // CE-02.2: why the literal is refused, computed on this path only, and
+    // the in-domain spelling of a value written differently, first.
+    const refusal = tokenId == null ? refusalReason(row, value) : null;
+    const why =
+      refusal == null
+        ? {}
+        : {
+            reason: refusal.reason,
+            ...(refusal.canonical === undefined
+              ? {}
+              : { canonical: refusal.canonical }),
+          };
+    const admitted = admittedValues(domain);
+    const at =
+      refusal?.canonical === undefined
+        ? -1
+        : admitted.indexOf(refusal.canonical);
+    if (at > 0) admitted.unshift(...admitted.splice(at, 1));
     if (literalOnly) {
       diagnostics.push(
         diagnose(Codes.FORBIDDEN_VALUE, valueRule, () => ({
@@ -385,7 +448,8 @@ function checkValue({
           context: {
             property,
             value,
-            admitted: admittedValues(domain),
+            ...why,
+            admitted,
             conditionPath,
             ...(row.origin === 'default' ? {} : { origin: row.origin }),
           },
@@ -405,8 +469,9 @@ function checkValue({
         context: {
           property,
           category,
-          ...(tokenOnly ? {} : { admitted: admittedValues(domain) }),
+          ...(tokenOnly ? {} : { admitted }),
           value,
+          ...why,
           systemId,
           candidates: admittedTokens(registry, categories, allowPrivateTokens),
           conditionPath,
@@ -460,8 +525,68 @@ function checkValue({
     );
     return null;
   }
+  // CE-02.2 §3.5: the token's numeric value, in the base and in every theme,
+  // must be a value of the property (a negative spacing token is a margin,
+  // never a padding).
+  const refusal = tokenValueRefusal(registry, property, tokenId);
+  if (refusal != null) {
+    const scalar = scalarOf(property);
+    diagnostics.push(
+      diagnose(
+        Codes.FORBIDDEN_VALUE,
+        'category-strict',
+        () => ({
+          message: `${tokenId} cannot be used on ${property}: its ${refusal.theme == null ? 'value' : `value in theme ${refusal.theme}`} ${refusal.cause === 'component-count' ? `has ${refusal.count} components` : refusal.reason === 'non-finite' ? 'is not finite' : `is not a ${property} value (${refusal.cause})`}.`,
+          source: where,
+          valueKeys: valueKeysOf(namespace, blockKey, property, entryKey),
+          context: {
+            property,
+            tokenId,
+            systemId,
+            category: entry.category,
+            reason: refusal.reason,
+            theme: refusal.theme,
+            ...(refusal.component === undefined
+              ? {}
+              : { component: refusal.component }),
+            ...(refusal.cause === undefined ? {} : { cause: refusal.cause }),
+            constraint: {
+              count: [...scalar.count],
+              constraints: scalar.constraints.map(describeConstraint),
+            },
+            candidates: admittedTokens(
+              registry,
+              categories,
+              allowPrivateTokens,
+            ).filter(
+              (candidate) =>
+                tokenValueRefusal(registry, property, candidate) == null,
+            ),
+            conditionPath,
+          },
+        }),
+        tokenId,
+        { reason: refusal.reason },
+      ),
+    );
+    return null;
+  }
   onToken?.(tokenId);
   return varsByToken[tokenId];
+}
+
+// CE-02.2 S1 on condition-block keys, the one compile-path entry of the
+// safety predicate: memoised per key string per registry, so each distinct
+// key is tokenized once per design-system revision.
+const conditionKeySafety = new WeakMap();
+function unsafeConditionKey(registry, key) {
+  let byKey = conditionKeySafety.get(registry);
+  if (byKey == null) {
+    byKey = new Map();
+    conditionKeySafety.set(registry, byKey);
+  }
+  if (!byKey.has(key)) byKey.set(key, unsafeValueClass(key, 'condition'));
+  return byKey.get(key);
 }
 
 function setOwnStyleValue(target, key, value) {
@@ -579,7 +704,32 @@ export function compileStyles({
         continue;
       }
       if (blockKind === 'literal') {
-        // Literal blocks already carry the CSS condition definition.
+        // The literal key reaches the emitted selector verbatim.
+        const unsafe = unsafeConditionKey(registry, key);
+        if (unsafe != null) {
+          diagnostics.push(
+            diagnose(
+              Codes.UNKNOWN_CONDITION,
+              `value-safety.${unsafe.reason}`,
+              () => ({
+                message: `The condition block ${JSON.stringify(key)} is not safe CSS (${unsafe.reason}${unsafe.function === undefined ? '' : `: ${unsafe.function}`}).`,
+                source: locate?.(nsName, key, null) ?? source,
+                context: {
+                  key,
+                  reason: unsafe.reason,
+                  offset: unsafe.offset,
+                  ...(unsafe.function === undefined
+                    ? {}
+                    : { function: unsafe.function }),
+                  conditionPath: [key],
+                },
+              }),
+              undefined,
+              { reason: unsafe.reason, offset: unsafe.offset },
+            ),
+          );
+          continue;
+        }
         for (const prop of Object.keys(value)) {
           const lowered = checkValue({
             property: prop,

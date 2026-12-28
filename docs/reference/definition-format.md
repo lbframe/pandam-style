@@ -90,11 +90,17 @@ propertyDomains: {
 },
 ```
 
-- An entry has `values`, `tokens` or `range`, inside the standard domain of the
-  compiler. `range`, `{ min, max }` or `{ min }`, and free numbers exist only for
-  `opacity`, `flex`, `flexGrow` and `flexShrink`.
+- Use `values`, `tokens`, or both. Replace `range` with explicit values.
+  Defaults are 0 to 1 in 0.05 steps for `opacity` and integers 0 to 12 for
+  `flex`, `flexGrow` and `flexShrink`.
+- List canonical literals such as `'18px'` or `'0'`, or explicitly approve
+  `inherit`, `initial`, `unset` or `revert`.
 - It cannot remove what a pattern emits, and one invalid entry refuses the whole
   definition.
+
+Use `ref` for token aliases. Values refuse `var()`, `url()`, comments, escapes,
+rule delimiters and `!important`. Numeric tokens must fit the property in every
+theme. A `-4px` spacing token works on margins and offsets.
 
 ### Enhancements
 
@@ -120,8 +126,8 @@ digest when it is declared.
 
 ## Conditions
 
-`conditions` maps a name to the text of a selector or an at-rule. `base` is the
-default key of a responsive map, not a condition.
+`conditions` maps names to safe selector or at-rule text. `base` is the default
+key of a responsive map. Literal condition blocks use the same safety check.
 
 ## Themes
 
