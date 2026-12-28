@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Media and SVG (#53): `propertyDomains` can approve `objectFit`,
+  `objectPosition`, `clipRule`, the SVG fill and stroke rows, `vectorEffect`,
+  `paintOrder`, `shapeOutside`, `shapeMargin`, `shapeImageThreshold` and `none`
+  on `fill` and `stroke`. New resource kinds `clipShape`, `floatShape` and
+  `dashArray`. No default domain changes. The catalog version is 6.
 - Compiler (#480): a full compile needs less memory, about 6 MB at its peak on the
   `ce-corpus` workload, and the import of the compiler is about a quarter shorter.
   Babel is loaded with `require`, and its first pass is no longer printed. The

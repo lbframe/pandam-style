@@ -18,7 +18,7 @@
 // Included paths:
 //   - `css.properties.<p>` (with every subfeature) for the properties Alpha 1
 //     admits (registry `alpha1.kind` is not `unsupported`), the composite,
-//     scalar-token and opt-in layout properties, the registry entries the
+//     scalar-token, opt-in layout and media properties, the registry entries the
 //     accepted CE-00.2 corpus and both Wacando declaration sets exercise,
 //     and `custom-property`;
 //   - `css.selectors`, `css.at-rules` and `css.types`, because condition
@@ -37,6 +37,7 @@ import { textPropertyNames } from '../../packages/compiler/src/design-system/pol
 import { compositePropertyNames } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
 import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
+import { mediaPropertyNames } from '../../packages/compiler/src/design-system/policy/media-domains.js';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -134,6 +135,7 @@ export function includedProperties(bcdProperties = null) {
   for (const name of compositePropertyNames()) add(name);
   for (const name of scalarTokenPropertyNames()) add(name);
   for (const name of layoutPropertyNames()) add(name);
+  for (const name of mediaPropertyNames()) add(name);
   for (const name of Object.keys(
     readJson(ACCOUNTING).totals.registryEntriesExercised,
   )) {

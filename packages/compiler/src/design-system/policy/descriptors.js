@@ -71,8 +71,9 @@ import {
   compositeMembers,
 } from './composite-forms';
 import { LAYOUT_ROWS } from './layout-domains';
+import { MEDIA_ROWS } from './media-domains';
 
-export const CATALOG_VERSION = 5;
+export const CATALOG_VERSION = 6;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -196,6 +197,12 @@ const COLOR = (key, grammar, family, extra = {}) => [
     ...extra,
   },
 ];
+// CE-05.4: `fill` and `stroke` also take `none` where approved.
+const PAINT_VALUES = [...COLOR_VALUES, 'none'];
+const PAINT = {
+  std: { values: PAINT_VALUES, tokens: ['colors'] },
+  opaqueValues: PAINT_VALUES,
+};
 const SPACING = (key, grammar, family, values, extra = {}) => [
   key,
   grammar,
@@ -336,8 +343,8 @@ const ROWS = [
   COLOR('outlineColor', 'auto | <color>', 'outlines'),
   COLOR('textDecorationColor', '<color>', 'text-basic'),
   COLOR('caretColor', 'auto | <color>', 'form-controls'),
-  COLOR('fill', '<paint>', 'svg-icon-paint'),
-  COLOR('stroke', '<paint>', 'svg-icon-paint'),
+  COLOR('fill', '<paint>', 'svg-icon-paint', PAINT),
+  COLOR('stroke', '<paint>', 'svg-icon-paint', PAINT),
 
   // Spacing (Alpha 1: token category `spacing`).
   SPACING('padding', PADDING_SIDES(4), 'spacing', ['0'], {
@@ -1027,6 +1034,25 @@ const ROWS = [
       ...(entry.scalar == null ? {} : { scalar: scalar(entry.scalar) }),
       ...(entry.bundle == null ? {} : { bundle: entry.bundle }),
       ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
+    },
+  ]),
+
+  // CE-05.4: opt-in media, shape and SVG paint rows (policy/media-domains.js).
+  ...MEDIA_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: [
+          ...catalogGrammar(entry.grammar).keywords,
+          ...(entry.opaqueValues ?? NONE),
+        ],
+        tokens: entry.tokens,
+      },
+      opaqueValues: entry.opaqueValues ?? NONE,
+      ...(entry.scalar == null ? {} : { scalar: scalar(...entry.scalar) }),
     },
   ]),
 

@@ -278,7 +278,7 @@ describe('the effective property table', () => {
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
       schemaVersion: 2,
-      catalogVersion: 5,
+      catalogVersion: 6,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 23,
+      optIn: 40,
     });
   });
 
@@ -586,7 +586,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1 and CE-06.1 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1, CE-05.4 and CE-06.1 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -595,10 +595,11 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
-    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1 and 11
-    // opt-in text rows from CE-06.1.
+    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1, 11
+    // opt-in text rows from CE-06.1 and 17 opt-in media and SVG rows from
+    // CE-05.4.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      72,
+      89,
     );
   });
 
@@ -940,12 +941,13 @@ describe('CSS shorthand expansion warnings', () => {
       };
       for (const [system, sampleCount] of [
         [defaults, 327],
-        [approved, 746],
+        // CE-05.4: `none` on `fill` and on `stroke`.
+        [approved, 748],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(182);
+        expect(effective).toHaveLength(199);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

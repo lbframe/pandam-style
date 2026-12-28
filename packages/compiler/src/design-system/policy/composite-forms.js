@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { MEDIA_RESOURCE_KINDS } from './media-domains.js';
+
 const PHYSICAL_SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 const borderParts = ['Width', 'Style', 'Color'];
 
@@ -63,6 +65,8 @@ export const resourceKinds = Object.freeze({
   },
   asset: { properties: [], external: true },
   anchor: { properties: [], external: true },
+  // CE-05.4: shapes and dash lists (policy/media-domains.js).
+  ...MEDIA_RESOURCE_KINDS,
 });
 
 export function isResourceReference(value) {
@@ -71,7 +75,8 @@ export function isResourceReference(value) {
 
 export function structuredResourceProperty(property) {
   return Object.entries(resourceKinds).find(
-    ([, kind]) => kind.layers != null && kind.properties.includes(property),
+    ([, kind]) =>
+      (kind.layers ?? kind.lower) != null && kind.properties.includes(property),
   )?.[0];
 }
 

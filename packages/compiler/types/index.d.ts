@@ -284,6 +284,36 @@ type GradientLayer = Readonly<{
   colors: readonly [ResourceColor, ResourceColor, ...ResourceColor[]];
 }>;
 
+/** A length or percentage such as `'8px'`, or a `spacing` token. */
+type ShapeSize =
+  | 0
+  | '0'
+  | `${number}${string}`
+  | import('./config.js').TokenRef<`spacing.${string}`>;
+type ShapeRadius = ShapeSize | 'closest-side' | 'farthest-side';
+type ShapePoint = readonly [ShapeSize, ShapeSize];
+type GeometryBox = ShapeBox | 'fill-box' | 'stroke-box' | 'view-box';
+type ShapeBox = 'margin-box' | 'border-box' | 'padding-box' | 'content-box';
+type Shape<Box> =
+  | Readonly<{
+      inset: readonly ShapeSize[];
+      round?: readonly ShapeSize[];
+      box?: Box;
+    }>
+  | Readonly<{ circle: ShapeRadius; at?: ShapePoint; box?: Box }>
+  | Readonly<{
+      ellipse: readonly [ShapeRadius, ShapeRadius];
+      at?: ShapePoint;
+      box?: Box;
+    }>
+  | Readonly<{
+      polygon: readonly ShapePoint[];
+      fillRule?: 'nonzero' | 'evenodd';
+      box?: Box;
+    }>
+  | Readonly<{ box: Box }>
+  | 'none';
+
 export type ResourceDefinition = Readonly<
   {
     visibility?: 'public' | 'private';
@@ -309,6 +339,21 @@ export type ResourceDefinition = Readonly<
         value:
           | ResourceReference
           | Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+      }
+    | {
+        kind: 'clipShape';
+        value: ResourceReference | readonly [Shape<GeometryBox>];
+      }
+    | {
+        kind: 'floatShape';
+        value: ResourceReference | readonly [Shape<ShapeBox>];
+      }
+    | {
+        kind: 'dashArray';
+        value:
+          | ResourceReference
+          | readonly [ShapeSize | number, ...(ShapeSize | number)[]]
+          | readonly ['none'];
       }
   )
 >;

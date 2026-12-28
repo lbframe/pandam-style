@@ -35,7 +35,8 @@ export function compileResourceRules(registry, varsByToken, options) {
           : { ...options, styleResolution: 'property-specificity' },
         locate: (_namespace, first, _arm, child) => [
           ...location,
-          first,
+          // A structure has its own path inside the resource value.
+          ...(kind.lower == null ? [first] : []),
           ...(child ?? []),
         ],
         diagnose: (code, rule, details) => {

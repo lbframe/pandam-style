@@ -40,6 +40,8 @@ import { count } from '../../observability/metrics';
 import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
 import { unsafeValueClass } from './value-safety';
+import { readPosition } from './media-domains';
+import { numericConstraint } from './grammar';
 import {
   CSS_ZERO,
   checkNumericLiteral,
@@ -254,6 +256,14 @@ const NUMERIC_RULE_MESSAGES = {
   precision: 'has more than 4 fraction digits',
 };
 
+const LENGTH_PERCENTAGE = [numericConstraint('<length-percentage>')];
+
+/** The canonical text of one length-percentage word, or null (CE-05.4). */
+function positionSize(word) {
+  const size = checkNumericLiteral(LENGTH_PERCENTAGE, word);
+  return size?.ok === true ? String(size.canonical) : null;
+}
+
 /**
  * Whether an author literal is a value of a descriptor's `standard` domain
  * (CE-02.2). Returns `{ stored }` (its one canonical spelling) or
@@ -347,6 +357,22 @@ function approvableValue(descriptor, value) {
   }
   // Only an opaque branch could match: a compiler gap, not an authoring error.
   const grammar = grammarOf(property);
+  // CE-05.4: a `<position>` branch has its own reader.
+  if (grammar.opaque.includes('<position>')) {
+    const position = readPosition(value, positionSize);
+    if (position.canonical === String(value)) return { stored: value };
+    if (position.canonical != null) {
+      return {
+        rule: 'non-canonical',
+        message: `${shown} is spelled ${JSON.stringify(position.canonical)}.`,
+        canonical: position.canonical,
+      };
+    }
+    return {
+      rule: position.rule,
+      message: `${shown} is not an admitted value of ${property} (${descriptor.grammar}).`,
+    };
+  }
   if (grammar.opaque.length > 0) {
     return {
       rule: 'grammar-unsupported',
@@ -406,9 +432,15 @@ export function normalizePropertyDomains(input, tokens = {}) {
         `"${property}" is not a property the compiler describes.`,
         {
           ...at,
-          admitted: descriptorKeys().filter(
-            (k) => descriptorOf(k).default != null,
-          ),
+          // The rows admitted by default: an opt-in row has an empty default,
+          // and naming them all would not fit the byte budget of one
+          // diagnostic.
+          admitted: descriptorKeys().filter((k) => {
+            const domain = descriptorOf(k).default;
+            return (
+              domain != null && domain.values.length + domain.tokens.length > 0
+            );
+          }),
         },
       );
       continue;

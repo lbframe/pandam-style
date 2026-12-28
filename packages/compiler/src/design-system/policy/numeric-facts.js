@@ -28,7 +28,12 @@
 
 import { tokenize } from '@csstools/css-tokenizer';
 import { descriptorOf } from './descriptors';
-import { componentReason } from './literals';
+import { numericConstraint } from './grammar';
+import {
+  checkNumericLiteral,
+  componentReason,
+  isCanonicalSpelling,
+} from './literals';
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
 import { scalarShapeFacts, isSingleColor } from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
@@ -378,6 +383,37 @@ export function tokenValueRefusal(registry, property, tokenId) {
   const verdict = checkFacts(scalar, entries);
   byScalar.set(scalar, verdict);
   return verdict;
+}
+
+const sizeConstraints = new Map();
+
+/**
+ * One size of a structured resource (CE-05.4): `{ text }` for a canonical
+ * literal of `grammar`, `{ tokenId }` for a `spacing` token that is one
+ * non-negative length or percentage in the base and in every theme, or
+ * `{ reason }`. The resource graph has already resolved the token and checked
+ * its visibility.
+ */
+export function resourceSize(registry, value, tokenId, grammar) {
+  if (tokenId != null) {
+    if (registry.tokens[tokenId].category !== 'spacing') {
+      return { reason: 'spacing-token-required' };
+    }
+    // The scalar of a padding, whatever the project approves for padding.
+    return tokenValueRefusal(registry, 'paddingTop', tokenId) == null
+      ? { tokenId }
+      : { reason: 'token-size' };
+  }
+  let constraints = sizeConstraints.get(grammar);
+  if (constraints == null) {
+    constraints = grammar.split(' | ').map(numericConstraint);
+    sizeConstraints.set(grammar, constraints);
+  }
+  const size = checkNumericLiteral(constraints, value);
+  if (size?.ok !== true) return { reason: size?.reason ?? 'size-form' };
+  return isCanonicalSpelling(value, size.canonical)
+    ? { text: String(size.canonical) }
+    : { reason: 'non-canonical' };
 }
 
 // properties table -> category -> the token's use contexts: one property per
