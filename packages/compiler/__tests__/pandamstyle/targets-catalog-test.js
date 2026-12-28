@@ -344,11 +344,49 @@ describe('executed claims of the closures', () => {
       }
     }
     expect(evaluated).toEqual({
+      'animation-range-end': [
+        'firefox:unknown/preview-only',
+        'firefox_android:incompatible/no-support',
+        'safari:incompatible/support-after-floor',
+        'safari_ios:incompatible/support-after-floor',
+      ],
+      'animation-range-start': [
+        'firefox:unknown/preview-only',
+        'firefox_android:incompatible/no-support',
+        'safari:incompatible/support-after-floor',
+        'safari_ios:incompatible/support-after-floor',
+      ],
+      'animation-timeline': [
+        'firefox:unknown/preview-only',
+        'firefox_android:incompatible/no-support',
+        'safari:incompatible/support-after-floor',
+        'safari_ios:incompatible/support-after-floor',
+      ],
+      'font-language-override': [
+        'chrome:incompatible/support-after-floor',
+        'chrome_android:incompatible/support-after-floor',
+        'edge:incompatible/support-after-floor',
+        'safari:incompatible/no-support',
+        'safari_ios:incompatible/no-support',
+      ],
+      'font-variant-emoji': [
+        'chrome:incompatible/support-after-floor',
+        'chrome_android:incompatible/support-after-floor',
+        'edge:incompatible/support-after-floor',
+        'firefox:incompatible/support-after-floor',
+        'firefox_android:incompatible/support-after-floor',
+        'safari:incompatible/flagged-only',
+        'safari_ios:incompatible/flagged-only',
+      ],
       'forced-color-adjust': [
         'safari:equivalent-fallback/platform-inapplicable',
         'safari_ios:equivalent-fallback/platform-inapplicable',
       ],
       'overscroll-behavior': [],
+      'transition-behavior': [
+        'firefox:unknown/no-data',
+        'firefox_android:unknown/no-data',
+      ],
     });
   });
 

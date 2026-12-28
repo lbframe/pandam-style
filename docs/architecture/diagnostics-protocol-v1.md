@@ -358,8 +358,8 @@ incompatibility.
 | Codes                                                                                 | Structured expectation/repair                                                                                                            |
 | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | PMS_UNKNOWN_TOKEN, PMS_DUPLICATE_TOKEN, PMS_TOKEN_CYCLE                               | Declared unique acyclic token graph; choose known token/rename definition/break cycle; global graph defects may lack local repair        |
-| PMS_INVALID_TOKEN_CATEGORY, PMS_TOKEN_NOT_PUBLIC, PMS_FORBIDDEN_VALUE                 | Category/visibility or structural domain; choose admissible public token/value; never suggest enabling page access to private vocabulary. A forbidden value's rule names the property's effective domain (CE-02.1): `category-strict` for tokens only, `structural-domain` for literal values or a legacy range, `property-domain` for a mixed domain |
-| PMS_INVALID_PROPERTY_DOMAIN | Phase `registry`, design-system role only (CE-02.1). A `propertyDomains` entry is refused; the rule names the class (`property-domains.unknown-property`, `composite-form`, `platform-extension`, `malformed`, `malformed-entry`, `unknown-member`, `empty`, `malformed-member`, `malformed-value`, `duplicate`, `outside-standard`, `empty-category`, `pattern-conflict`). `context`: `property`, `member`, `value`, `admitted`, `patternId`. Repair `edit-design-system-definition`, never applicable for the page role. Through the public API, a value that is not plain data (a function, `Map`, prototyped object, accessor or symbol key) is caught earlier as `PMS_INVALID_DEFINITION`, rule `definition.shape` (AG-03.1); malformed plain data keeps its own rule: `malformed` (the map is not a plain object), `malformed-entry` (an entry is not an object), `unknown-member`, `empty` (no domain member, including an entry holding only `meta`), `malformed-member` (a member that is not a non-empty array, or an invalid `range`), `malformed-value` (a value that is not a string or finite number, or a category name that is not a string) and `duplicate` |
+| PMS_INVALID_TOKEN_CATEGORY, PMS_TOKEN_NOT_PUBLIC, PMS_FORBIDDEN_VALUE                 | Category/visibility or structural domain; choose admissible public token/value; never suggest enabling page access to private vocabulary. A forbidden value's rule names the property's effective domain: `category-strict` for tokens only, `structural-domain` for literal values, `property-domain` for a mixed domain |
+| PMS_INVALID_PROPERTY_DOMAIN | Phase `registry`, design-system role only. The `property-domains.*` rule names the class of refusal, with applicable fields in `context`. An entry holding only `meta` is `empty`. Non-plain data at public ingress (a function, Map, prototyped object, accessor or symbol key) is `PMS_INVALID_DEFINITION` / `definition.shape`. Repair `edit-design-system-definition` requires the design-system role |
 | PMS_UNSUPPORTED_PROPERTY, PMS_UNSUPPORTED_PROPERTY_FORM                               | Supported property/longhand form; no arbitrary raw CSS escape. Since CE-02.1 the PMS_UNSUPPORTED_PROPERTY rule is `supported-properties.` followed by `unrecognized` (`context.admitted` lists the admitted properties), `not-admitted`, `alias`, `deprecated` or `platform-extension`, from the name's CE-00.1 disposition (`context.disposition`, `css`, `replacement`, `platform`). Recognition authorizes nothing: platform extensions are rejected under every target profile |
 | PMS_UNKNOWN_CONDITION                                                                 | Named declared condition; choose manifest condition                                                                                      |
 | PMS_INVALID_VARIANT_KEY, PMS_INVALID_VARIANT_VALUE                                    | Declared recipe axis/domain/defaults; choose generated selection                                                                         |
@@ -375,6 +375,46 @@ incompatibility.
 | PMS_TARGET_CAPABILITY_INCOMPATIBLE, PMS_TARGET_CAPABILITY_UNKNOWN | Phase `targets`. A required emitted feature is `incompatible` or only `unknown` on a profile; `context` names feature, profile, per-engine state/reason/floor, property, value, selector, at-rules and conditions. Required page diagnostics carry cause and passing states without a substitution offer. Advisory page diagnostics retain the legacy value or condition alternatives native on every profile. The design-system role receives `declare-enhancement`. Explicit `targets` make these errors. The default profile reports advisory warnings |
 | PMS_TARGET_ENHANCEMENT_DEGRADED, PMS_TARGET_ENHANCEMENT_INEFFECTIVE | Phase `targets`. Warning: an author enhancement is not native on a profile and its fallback applies. Info: the policy covers a feature native everywhere. No repair |
 | PMS_INVALID_ENHANCEMENT_POLICY | Phase `targets`, design-system role only. An `enhancements` entry names an unknown feature key, has no or an invalid fallback, or uses `alternative-value`, whose emission CE-01.2 re-deferred to CE-07.3, #62 (`context.deferredTo`) |
+
+CE-02.2 value and ownership refusals retain the protocol version.
+
+- A forbidden literal has a `context.reason` such as `not-in-domain`,
+  `number-not-length`, `non-finite`, `precision`, `css-wide-keyword`,
+  `null-value` or `unsafe-text`. A `non-canonical` literal reports its
+  canonical spelling. If admitted, that spelling comes first in the choices.
+  Tokens that fail property-specific numeric validation use `category-strict`
+  and `token-value-out-of-domain` or `non-finite`.
+- Approved-domain failures include `range-removed`, `grammar-mismatch`,
+  `grammar-unsupported`, `unit-not-applicable`, `out-of-bounds`, `non-integer`,
+  `non-canonical`, `non-finite`, `precision`, `css-wide-unsupported` and
+  `unsafe-text`.
+- Unsafe token or theme values are `PMS_FORBIDDEN_VALUE`; unsafe conditions
+  are `PMS_UNKNOWN_CONDITION`. The `value-safety.*` rule carries the class, and
+  its context includes the reason and offset. An otherwise safe raw key gets
+  `conditions.raw-key` or `patterns.raw-condition-key`. The message names a
+  matching declared condition when available. `conditions.intersection`
+  reports an invalid nested path. A recipe condition uses the
+  `definition.recipes.css.` prefix and the safe definition reference.
+- A `--*` key uses `supported-properties.custom-property`. An unrecognized
+  vendor key uses `supported-properties.vendor-extension`, with a replacement
+  when the standard property is admitted.
+
+CE-02.3 uses `PMS_UNSUPPORTED_PROPERTY_FORM` and
+`supported-properties.composite-forms` for a malformed composite shape or
+an unsupported shorthand string. For a refused constituent the ordinary
+longhand code and rule apply, with the canonical longhand in `context.property`,
+its enclosing shorthand in `context.shorthand` and the tuple index or
+component path in `context.componentPath`. Location identifies the authored
+value when statically available. Each constituent is validated before
+conflict resolution. Historical spellings use `supported-properties.alias`
+and show the canonical authoring key in `context.replacement`.
+
+CE-03.1 typed token grammar failures use the existing `PMS_FORBIDDEN_VALUE`
+and `category-strict` rule. The reason is `token-value-out-of-domain` with
+`context.cause` such as `grammar`, `unit-not-applicable`, `non-integer` or
+`out-of-bounds`. A non-finite value uses the existing `non-finite` reason.
+`context.theme` identifies the resolved value that fails, or is null for
+the base value.
 
 Lifecycle and ABI codes use the same structured format, with an empty `fixes`
 list and a null identity. Unknown repairs return

@@ -23,6 +23,16 @@
  */
 
 const crypto = require('crypto');
+const vm = require('vm');
+
+function embeddedManifest(source) {
+  const start = source.indexOf('export const __pandamstyle');
+  const end = source.indexOf('export const props');
+  const declarations = source
+    .slice(start, end)
+    .replace(/^export const /gm, 'const ');
+  return vm.runInNewContext(declarations + '\nmanifest;');
+}
 const fs = require('fs');
 const path = require('path');
 const { loadCompiler, openProject } = require('./session-helpers');
@@ -45,6 +55,29 @@ const PROTOTYPE_NAMES = [...PROTOTYPE_KEYS, 'prototype'];
 const properties = compiler.effectivePropertiesOf(null);
 const rows = Object.values(properties.descriptors);
 const rowOf = (key) => compiler.propertyRow(properties, key);
+
+test('catalog and effective digests cover the canonical loaded rows', () => {
+  function canonical(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+    if (value == null || typeof value !== 'object')
+      return JSON.stringify(value);
+    return (
+      '{' +
+      Object.keys(value)
+        .sort()
+        .map((key) => JSON.stringify(key) + ':' + canonical(value[key]))
+        .join(',') +
+      '}'
+    );
+  }
+  const digest = (data) =>
+    'sha256:' +
+    crypto.createHash('sha256').update(canonical(data)).digest('hex');
+  expect(properties.digest).toBe(digest(rows));
+  expect(properties.catalogDigest).toBe(
+    digest(rows.map((row) => compiler.descriptorOf(row.key))),
+  );
+});
 
 // ---------------------------------------------------------------------------
 // The pinned Alpha 1 policy, loaded from exactly the bytes CE-00.2 calibrated
@@ -70,6 +103,43 @@ function loadAlpha1Policy() {
 }
 
 const alpha1 = loadAlpha1Policy();
+
+// CE-02.2 intended deltas from Alpha 1, stated independently of the
+// implementation:
+//  - the four former continuous ranges are finite: opacity in steps of 0.05,
+//    flex/flexGrow/flexShrink the integers 0 to 12;
+//  - a token whose value is not a value of the property is refused at use.
+//    In this suite every token's value is '1px'/'2px', which is not a
+//    font-weight (a number) nor a time.
+const CE022_FINITE = {
+  opacity: Array.from({ length: 21 }, (_, i) => (i * 5) / 100),
+  flex: Array.from({ length: 13 }, (_, i) => i),
+  flexGrow: Array.from({ length: 13 }, (_, i) => i),
+  flexShrink: Array.from({ length: 13 }, (_, i) => i),
+};
+const CE022_LENGTH_TOKEN_REFUSED = new Set([
+  'fontWeight',
+  'transitionDuration',
+  'transitionDelay',
+  'animationDuration',
+  'animationDelay',
+]);
+function ce022Outcome(registry, property, value) {
+  const outcome = alpha1Outcome(registry, property, value);
+  if (outcome != null) return outcome;
+  if (Object.hasOwn(CE022_FINITE, property)) {
+    return CE022_FINITE[property].includes(value)
+      ? null
+      : ['PMS_FORBIDDEN_VALUE', 'structural-domain'];
+  }
+  if (
+    CE022_LENGTH_TOKEN_REFUSED.has(property) &&
+    compiler.tokenPathOf(value, 'author') != null
+  ) {
+    return ['PMS_FORBIDDEN_VALUE', 'category-strict'];
+  }
+  return null;
+}
 
 // Alpha 1's policy with the consumer privacy projection. Unavailable tokens
 // take the same path before any category is inspected.
@@ -207,8 +277,8 @@ describe('the effective property table', () => {
     expect(ds.snapshot.properties).toBe(properties);
     expect(properties).toMatchObject({
       kind: 'pandamstyle-property-catalog',
-      schemaVersion: 1,
-      catalogVersion: 1,
+      schemaVersion: 2,
+      catalogVersion: 4,
     });
     expect(properties.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(properties.catalogDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -252,7 +322,7 @@ describe('the effective property table', () => {
     }).toThrow(TypeError);
     expect(newOutcome('width', 'auto')).toEqual([
       'PMS_FORBIDDEN_VALUE',
-      'structural-domain',
+      'property-domain',
     ]);
   });
 
@@ -274,73 +344,69 @@ describe('the effective property table', () => {
         counts.admitted += 1;
         expect(row.domain.resources).toEqual([]);
         expect(
-          row.domain.values.length +
-            row.domain.tokens.length +
-            (row.domain.range == null ? 0 : 1),
+          row.domain.values.length + row.domain.tokens.length,
         ).toBeGreaterThan(0);
       }
       expect(row.origin).toBe('default');
       expect(row.contexts).toEqual(['element']);
     }
-    // Alpha 1: 102 admitted names, 5 refused composite forms; CE-01.1: 3
-    // platform extensions.
-    expect(counts).toEqual({ admitted: 102, composite: 5, platform: 3 });
+    expect(counts).toEqual({ admitted: 135, composite: 21, platform: 3 });
   });
 
-  test('only the four legacy rows carry a range', () => {
-    expect(
-      rows
-        .filter((row) => row.domain?.range != null)
-        .map((row) => row.key)
-        .sort(),
-    ).toEqual(['flex', 'flexGrow', 'flexShrink', 'opacity']);
-  });
-
-  // An unbounded range omits `max`: no Infinity anywhere it is published.
-  test.each([
-    ['opacity', { min: 0, max: 1 }],
-    ['flex', { min: 0 }],
-    ['flexGrow', { min: 0 }],
-    ['flexShrink', { min: 0 }],
-  ])('%s range round-trips through every serialization', (key, range) => {
-    expect(rowOf(key).domain.range).toEqual(range);
-    const manifest = ds.snapshot.tooling.manifest;
-    const entry = { ...range, legacy: true };
-    expect(manifest.properties.byProperty[key].range).toEqual(entry);
-    // manifest.json and the embedded module manifest parse back to the same
-    // range, with no `null` bound.
-    expect(
-      JSON.parse(JSON.stringify(manifest)).properties.byProperty[key].range,
-    ).toEqual(entry);
-    const module = compiler.generateDesignSystemModule({ designSystem: ds });
-    const embedded = JSON.parse(
-      /export const manifest = ([\s\S]*?);\n\nexport const props/.exec(
-        module,
-      )[1],
-    );
-    expect(embedded.properties.byProperty[key].range).toEqual(entry);
-    expect(
-      JSON.parse(
-        JSON.stringify(
-          compiler.repairDomainOf(ds.snapshot, {
-            kind: 'property',
-            property: key,
-          }),
-        ),
-      ).range,
-    ).toEqual(range);
-    const declarations = compiler.generateDesignSystemDeclarations(ds.snapshot);
-    expect(declarations).toContain(
-      'range: Readonly<{ min: number; max?: number; legacy: true }>',
-    );
-    for (const text of [JSON.stringify(manifest), module]) {
-      expect(text).not.toMatch(/"max":\s*null/);
+  // CE-02.2: every domain is finite; no row carries a range.
+  test('every domain is exactly { values, tokens, resources }', () => {
+    for (const row of rows) {
+      if (row.domain == null) continue;
+      expect(Object.keys(row.domain).sort()).toEqual([
+        'resources',
+        'tokens',
+        'values',
+      ]);
     }
   });
 
-  test('the manifest is the projection of the table, as manifest version 2', () => {
+  // The four former ranges are finite numbers everywhere they are published.
+  const OPACITY_GRID = Array.from({ length: 21 }, (_, i) => (i * 5) / 100);
+  const FLEX_INTEGERS = Array.from({ length: 13 }, (_, i) => i);
+  test.each([
+    ['opacity', OPACITY_GRID],
+    ['flex', FLEX_INTEGERS],
+    ['flexGrow', FLEX_INTEGERS],
+    ['flexShrink', FLEX_INTEGERS],
+  ])('%s default is finite in every serialization', (key, values) => {
+    const tokens = key === 'opacity' ? ['opacities'] : [];
+    expect(rowOf(key).domain).toEqual({ values, tokens, resources: [] });
     const manifest = ds.snapshot.tooling.manifest;
-    expect(manifest.manifestSchemaVersion).toBe(2);
+    const entry = {
+      values,
+      ...(tokens.length > 0 ? { tokens } : {}),
+      ...(rowOf(key).composite == null
+        ? {}
+        : { composite: rowOf(key).composite }),
+    };
+    expect(manifest.properties.byProperty[key]).toEqual(entry);
+    expect(
+      JSON.parse(JSON.stringify(manifest)).properties.byProperty[key],
+    ).toEqual(entry);
+    const module = compiler.generateDesignSystemModule({ designSystem: ds });
+    const embedded = embeddedManifest(module);
+    expect(embedded.properties.byProperty[key]).toEqual(entry);
+    expect(
+      compiler.repairDomainOf(ds.snapshot, { kind: 'property', property: key }),
+    ).toEqual({ values, tokens, resources: [] });
+    const declarations = compiler.generateDesignSystemDeclarations(ds.snapshot);
+    expect(declarations).toContain(
+      `readonly ${JSON.stringify(key)}: ${values.map((v) => JSON.stringify(v)).join(' | ')};`,
+    );
+    expect(declarations).not.toMatch(/ranges|legacy: true/);
+    for (const text of [JSON.stringify(manifest), module]) {
+      expect(text).not.toMatch(/"range"|Infinity/);
+    }
+  });
+
+  test('the manifest is the projection of the table, as manifest version 3', () => {
+    const manifest = ds.snapshot.tooling.manifest;
+    expect(manifest.manifestSchemaVersion).toBe(3);
     expect(manifest).not.toHaveProperty('supportedProperties');
     expect(manifest.properties.digest).toBe(properties.digest);
     for (const row of rows) {
@@ -351,31 +417,30 @@ describe('the effective property table', () => {
       }
       expect(entry.values ?? []).toEqual(row.domain?.values ?? []);
       expect(entry.tokens ?? []).toEqual(row.domain?.tokens ?? []);
-      expect(entry.range ?? null).toEqual(
-        row.domain?.range == null
-          ? null
-          : { ...row.domain.range, legacy: true },
-      );
-      expect(entry.form ?? 'admitted').toBe(
-        row.form === 'rejected-composite' ? row.form : 'admitted',
-      );
+      expect(entry).not.toHaveProperty('range');
+      expect(entry.composite ?? null).toEqual(row.composite);
+      expect(entry.aliases ?? []).toEqual(row.aliases);
     }
     // The generated module embeds the same object.
     const module = compiler.generateDesignSystemModule({ designSystem: ds });
-    const embedded =
-      /export const manifest = ([\s\S]*?);\n\nexport const props/.exec(
-        module,
-      )[1];
-    expect(JSON.parse(embedded).properties).toEqual(
-      JSON.parse(JSON.stringify(manifest.properties)),
+    const embedded = embeddedManifest(module);
+    expect(embedded).toEqual(JSON.parse(JSON.stringify(manifest)));
+    expect(embedded.properties.byProperty.marginTop.tokens).not.toBe(
+      embedded.properties.byProperty.marginBottom.tokens,
     );
   });
 
   test('candidate and repair domains read the same domain objects', () => {
     const repair = compiler.repairDomainOf(ds.snapshot, { kind: 'property' });
     for (const row of rows) {
-      if (row.domain == null) {
+      if (row.domain == null && row.composite == null) {
         expect(Object.hasOwn(repair, row.key)).toBe(false);
+      } else if (row.domain == null) {
+        expect(repair[row.key]).toEqual({
+          values: [],
+          tokens: [],
+          resources: [],
+        });
       } else {
         expect(repair[row.key]).toBe(row.domain);
         expect(
@@ -395,7 +460,9 @@ describe('the effective property table', () => {
       ).toBe(null);
     }
     expect(ds.snapshot.tooling.candidateDomains.properties.keys).toEqual(
-      rows.filter((row) => row.domain != null).map((row) => row.key),
+      rows
+        .filter((row) => row.domain != null || row.composite != null)
+        .map((row) => row.key),
     );
   });
 
@@ -405,12 +472,19 @@ describe('the effective property table', () => {
     expect(domainOf.digest).toBe(properties.digest);
     expect(domainOf('display')).toBe(rowOf('display').domain.values);
     expect(domainOf('color')).toBe(null);
-    expect(domainOf('opacity')).toBe(null);
+    // CE-02.2: the former range rows have finite candidates.
+    expect(domainOf('opacity')).toBe(rowOf('opacity').domain.values);
     expect(domainOf('constructor')).toBe(null);
   });
 });
 
-describe('validateArtifactSet and legacy range bounds', () => {
+describe('validateArtifactSet and finite property domains', () => {
+  const LEGACY = {
+    opacity: { min: 0, max: 1, legacy: true },
+    flex: { min: 0, legacy: true },
+    flexGrow: { min: 0, legacy: true },
+    flexShrink: { min: 0, legacy: true },
+  };
   const setWith = (manifestText) =>
     compiler.createArtifactSet(ds.snapshot, {
       designModuleFile: 'design.js',
@@ -428,36 +502,19 @@ describe('validateArtifactSet and legacy range bounds', () => {
   test('the generated manifest is valid', () => {
     const set = setWith(manifestText);
     expect(compiler.validateArtifactSet(set.metadata, set.contents)).toBe(true);
+    expect(manifestText).not.toMatch(/"range"/);
   });
 
-  test.each([
-    ['flex max null', 'flex', (r) => ({ ...r, max: null })],
-    ['opacity max null', 'opacity', (r) => ({ ...r, max: null })],
-    ['flexGrow max as text', 'flexGrow', (r) => ({ ...r, max: 'Infinity' })],
-    ['flexShrink min null', 'flexShrink', (r) => ({ ...r, min: null })],
-    ['opacity min absent', 'opacity', ({ min: _min, ...r }) => r],
-  ])('%s is refused', (_, key, tamper) => {
-    const manifest = JSON.parse(manifestText);
-    manifest.properties.byProperty[key].range = tamper(
-      manifest.properties.byProperty[key].range,
-    );
-    // createArtifactSet validates the set it builds (validateArtifactSet):
-    // a manifest with such a bound cannot become an artifact set.
-    expect(() => setWith(`${JSON.stringify(manifest, null, 2)}\n`)).toThrow(
-      /range bounds of .* are not finite numbers/,
-    );
-  });
-
-  test('a bound that parses to Infinity is refused', () => {
-    const tampered = manifestText.replace(
-      /("flex": \{[^}]*"range": \{\s*"min": 0)/,
-      '$1,\n        "max": 1e999',
-    );
-    expect(tampered).not.toBe(manifestText);
-    expect(() => setWith(tampered)).toThrow(
-      /range bounds of flex are not finite numbers/,
-    );
-  });
+  test.each([...Object.entries(LEGACY), ['opacity', null]])(
+    'a v3 range on %s is refused',
+    (key, range) => {
+      const manifest = JSON.parse(manifestText);
+      manifest.properties.byProperty[key] = { range };
+      expect(() => setWith(JSON.stringify(manifest))).toThrow(
+        /must have a finite domain/,
+      );
+    },
+  );
 });
 
 describe('effectiveDomain', () => {
@@ -466,7 +523,6 @@ describe('effectiveDomain', () => {
       values: ['a'],
       tokens: ['spacing'],
       resources: [],
-      range: { min: 0, max: 1 },
     },
   };
   test('without an override it is the default object', () => {
@@ -477,10 +533,9 @@ describe('effectiveDomain', () => {
   const MEMBERS = {
     values: ['b'],
     tokens: ['sizes'],
-    range: { min: 0, max: 0.5 },
   };
   const subsets = [];
-  for (let mask = 1; mask < 8; mask++) {
+  for (let mask = 1; mask < 4; mask++) {
     subsets.push(Object.keys(MEMBERS).filter((_, i) => mask & (1 << i)));
   }
   test.each(subsets.map((s) => [s.join('+'), s]))(
@@ -492,7 +547,6 @@ describe('effectiveDomain', () => {
         values: members.includes('values') ? ['b'] : [],
         tokens: members.includes('tokens') ? ['sizes'] : [],
         resources: [],
-        range: members.includes('range') ? { min: 0, max: 0.5 } : null,
       });
       expect(Object.isFrozen(effective)).toBe(true);
       expect(Object.isFrozen(effective.values)).toBe(true);
@@ -519,17 +573,18 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the Alpha 1 rows are exactly the registry rows Alpha 1 did not leave unsupported', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3 slice', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
       .sort();
-    expect(
-      rows
-        .filter((row) => row.status === 'standard')
-        .map((row) => row.css)
-        .sort(),
-    ).toEqual(alpha1Names);
+    const standard = rows
+      .filter((row) => row.status === 'standard')
+      .map((row) => row.css);
+    expect(standard).toEqual(expect.arrayContaining(alpha1Names));
+    expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
+      49,
+    );
   });
 
   test('PLATFORM_FEATURES is derived and content-identical to CE-01.1', () => {
@@ -558,21 +613,32 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('conflicts are the inverse of shorthand longhands', () => {
+  test('conflicts are the inverse of shorthand writes and reset constituents', () => {
     const byCss = new Map(rows.map((row) => [row.css, row.key]));
+    const constituents = (row) => {
+      if (row.composite?.kind === 'record')
+        return [
+          ...Object.values(row.composite.fields).flat(),
+          ...row.composite.resets,
+        ];
+      return (
+        row.composite?.slots ??
+        row.longhands?.map((css) => byCss.get(css)) ??
+        []
+      );
+    };
     for (const row of rows) {
       const expected = rows
-        .filter((r) => r.form === 'shorthand' && r.longhands.includes(row.css))
+        .filter((r) => constituents(r).includes(row.key))
         .map((r) => r.key)
         .sort();
       expect({ key: row.key, conflicts: row.conflicts }).toEqual({
         key: row.key,
         conflicts: expected,
       });
-      if (row.form !== 'shorthand') continue;
-      for (const longhand of row.longhands) {
-        if (byCss.has(longhand)) {
-          expect(rowOf(byCss.get(longhand)).conflicts).toContain(row.key);
+      for (const key of constituents(row)) {
+        if (rowOf(key) != null) {
+          expect(rowOf(key).conflicts).toContain(row.key);
         }
       }
     }
@@ -657,10 +723,10 @@ describe('descriptors agree with the engine tables', () => {
         ltr: expected,
       });
     }
-    expect(checked).toBe(10);
+    expect(checked).toBe(16);
   });
 
-  test('a block-axis side is the physical property the default resolution writes', () => {
+  test('block starts are native; the historical layout block ends still resolve physically', () => {
     const BLOCK = { start: 'top', end: 'bottom' };
     let checked = 0;
     for (const row of rows) {
@@ -676,10 +742,14 @@ describe('descriptors agree with the engine tables', () => {
         out: expand(row.key, SPECIFICITY).map(([k]) => kebab(k)),
       }).toEqual({
         key: row.key,
-        out: [physical],
+        out: [
+          d.side === 'end' && /^(margin|padding|inset)/.test(row.key)
+            ? physical
+            : row.css,
+        ],
       });
     }
-    expect(checked).toBe(6);
+    expect(checked).toBe(12);
   });
 
   test('other rows pass through the default resolution; composite forms never expand', () => {
@@ -722,6 +792,12 @@ describe('CSS shorthand expansion warnings', () => {
     durations: '150ms',
     easings: 'ease-in-out',
     sizes: '16rem',
+    opacities: '0.5',
+    zIndices: '1',
+    borderWidths: '1px',
+    ratios: '16 / 9',
+    transforms: 'translateX(1px)',
+    filters: 'blur(1px)',
   };
   const definition = {
     systemId: 'css-shorthand-warnings',
@@ -736,13 +812,12 @@ describe('CSS shorthand expansion warnings', () => {
   const admitted = rows.filter((row) => row.domain != null);
   const allApprovals = Object.fromEntries(
     admitted.map(({ key }) => {
-      const { values, tokens, range } = compiler.descriptorOf(key).standard;
+      const { values, tokens } = compiler.descriptorOf(key).standard;
       return [
         key,
         {
           ...(values.length > 0 && { values }),
           ...(tokens.length > 0 && { tokens }),
-          ...(range != null && { range }),
         },
       ];
     }),
@@ -793,17 +868,12 @@ describe('CSS shorthand expansion warnings', () => {
     },
   ];
 
-  function samples({ values, tokens, range }) {
+  function samples({ values, tokens }) {
     const literals = values.includes('0') ? [...values, 0] : values;
     const references = tokens.map((category) =>
       compiler.token(`${category}.sample`),
     );
-    if (range == null) return [...literals, ...references];
-    const end = range.max ?? range.min + 2;
-    return [
-      ...new Set([...literals, range.min, (range.min + end) / 2, end]),
-      ...references,
-    ];
+    return [...literals, ...references];
   }
 
   function compile(system, declarations, options) {
@@ -852,15 +922,15 @@ describe('CSS shorthand expansion warnings', () => {
         propertyValidationMode: 'throw',
       };
       for (const [system, sampleCount] of [
-        [defaults, 163],
-        [approved, 432],
+        [defaults, 327],
+        [approved, 731],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(110);
+        expect(effective).toHaveLength(159);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
-          102,
+          135,
         );
         const cases = effective.flatMap(({ key, domain }) =>
           domain == null ? [] : samples(domain).map((value) => [key, value]),
@@ -919,7 +989,7 @@ describe('CSS shorthand expansion warnings', () => {
         {
           key: 'borderTop',
           value: '1px solid red',
-          code: 'PMS_UNSUPPORTED_PROPERTY',
+          code: 'PMS_UNSUPPORTED_PROPERTY_FORM',
         },
         { key: 'overflow', value: 'clip', code: 'PMS_FORBIDDEN_VALUE' },
       ]) {
@@ -992,16 +1062,75 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
     expect(new Set(ALPHA1_NAMES).size).toBe(107);
   });
 
-  test.each(ALPHA1_NAMES.map((name) => [name]))(
-    '%s: every probe has the expected outcome, code and rule',
-    (property) => {
+  test('the CE-02.2 deltas are exercised by the probes', () => {
+    const deltas = [];
+    for (const property of ALPHA1_NAMES) {
       for (const value of probesOf(property)) {
+        const a = alpha1Outcome(ds.registry, property, value);
+        const b = ce022Outcome(ds.registry, property, value);
+        if (JSON.stringify(a) !== JSON.stringify(b)) {
+          deltas.push(`${property}=${describeValue(value)}`);
+        }
+      }
+    }
+    // flex*: 0.5 and 1e308 (Alpha 1 accepted any number >= 0); opacity: none
+    // of the probes in [0, 1] is off the grid; the public token of the
+    // length-valued category on five number/time rows.
+    expect(deltas.sort()).toEqual(
+      [
+        'flex=0.5',
+        'flex=1e+308',
+        'flexGrow=0.5',
+        'flexGrow=1e+308',
+        'flexShrink=0.5',
+        'flexShrink=1e+308',
+        'fontWeight=fontWeights.a',
+        'transitionDuration=durations.a',
+        'transitionDelay=durations.a',
+        'animationDuration=durations.a',
+        'animationDelay=durations.a',
+      ].sort(),
+    );
+  });
+
+  test.each(ALPHA1_NAMES.map((name) => [name]))(
+    '%s: previous outcomes with explicit finite numeric and token binding deltas',
+    (property) => {
+      const addedCategory = {
+        width: 'sizes',
+        height: 'sizes',
+        minWidth: 'sizes',
+        maxWidth: 'sizes',
+        opacity: 'opacities',
+        borderWidth: 'borderWidths',
+        transform: 'transforms',
+        filter: 'filters',
+      }[property];
+      for (const value of probesOf(property)) {
+        let expected = ce022Outcome(ds.registry, property, value);
+        if (addedCategory != null && expected?.[1] === 'structural-domain') {
+          const tokenId = compiler.tokenPathOf(value, 'author');
+          const entry = ds.registry.tokens[tokenId];
+          expected =
+            tokenId == null
+              ? [
+                  'PMS_FORBIDDEN_VALUE',
+                  property === 'opacity'
+                    ? 'structural-domain'
+                    : 'property-domain',
+                ]
+              : entry?.visibility !== 'public'
+                ? ['PMS_UNKNOWN_TOKEN', 'registry.tokens']
+                : entry.category !== addedCategory
+                  ? ['PMS_INVALID_TOKEN_CATEGORY', 'category-strict']
+                  : null;
+        }
         expect({
           value: describeValue(value),
           outcome: newOutcome(property, value),
         }).toEqual({
           value: describeValue(value),
-          outcome: alpha1Outcome(ds.registry, property, value),
+          outcome: expected,
         });
       }
     },
@@ -1025,27 +1154,41 @@ describe('Alpha 1 policy with consumer privacy projection', () => {
   });
 
   test.each(UNSUPPORTED.map((e) => [e.name, e]))(
-    '%s stays rejected; only the rule gains its suffix',
+    '%s retains the historic refusal or has a finite CE-02.3 form',
     (name, entry) => {
       const key = camel(name);
+      const newRow = rowOf(key);
+      if (newRow?.domain != null) {
+        expect(newOutcome(key, 'unapproved')).toEqual([
+          'PMS_FORBIDDEN_VALUE',
+          newRow.domain.tokens.length === 0
+            ? 'structural-domain'
+            : newRow.domain.values.length === 0
+              ? 'category-strict'
+              : 'property-domain',
+        ]);
+        return;
+      }
+      const expected =
+        newRow?.composite != null
+          ? [
+              'PMS_UNSUPPORTED_PROPERTY_FORM',
+              'supported-properties.composite-forms',
+            ]
+          : ['PMS_UNSUPPORTED_PROPERTY', RULES[entry.disposition]];
       for (const value of ['x', 0, compiler.token('colors.a')]) {
         expect(alpha1Outcome(ds.registry, key, value)).toEqual([
           'PMS_UNSUPPORTED_PROPERTY',
           'supported-properties',
         ]);
-        expect(newOutcome(key, value)).toEqual([
-          'PMS_UNSUPPORTED_PROPERTY',
-          RULES[entry.disposition],
-        ]);
+        expect(newOutcome(key, value)).toEqual(expected);
       }
-      // Inside a named-condition block and an engine condition block, the
-      // name is checked by the same policy and stays rejected.
-      for (const block of ['_hover', ':hover']) {
-        expect(newOutcomeIn(block, key, 'x')).toEqual([
-          'PMS_UNSUPPORTED_PROPERTY',
-          RULES[entry.disposition],
-        ]);
-      }
+      expect(newOutcomeIn('_hover', key, 'x')).toEqual(expected);
+      // A raw block is rejected before the nested property is visited.
+      expect(newOutcomeIn(':hover', key, 'x')).toEqual([
+        'PMS_UNKNOWN_CONDITION',
+        'conditions.raw-key',
+      ]);
     },
   );
 
@@ -1391,7 +1534,7 @@ describe('one property authority in the source tree', () => {
   });
 
   test('only policy/ reads the catalog; others import only named helpers', () => {
-    const ALLOWED = new Set(['platformExtensions']);
+    const ALLOWED = new Set(['platformExtensions', 'compositeAliasOf']);
     for (const file of compilerFiles.filter((f) => !inPolicy(f))) {
       const text = fs.readFileSync(file, 'utf8');
       const re =

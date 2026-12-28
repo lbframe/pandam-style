@@ -407,6 +407,39 @@ qualifiedTest(
   },
 );
 
+qualifiedTest(
+  'a migration candidate retains value-policy refusal reasons',
+  async () => {
+    for (const [declaration, reason] of [
+      ['opacity: 0.33', 'not-in-domain'],
+      ['opacity: 0.12345', 'precision'],
+      ["width: '16.0px'", 'non-canonical'],
+      ["width: '16px;'", 'unsafe-text'],
+    ]) {
+      const text = `import { create } from '../generated/design.pandamstyle';
+export const styles = create({ box: { ${declaration} } });`;
+      const result = await bound.call(
+        'migration.plan',
+        await batch({ changes: [change(page, text)] }),
+      );
+      expect(reasonOf(result)).toEqual([
+        'constraint-violation',
+        'candidate-invalid',
+      ]);
+      expect(result.result).toMatchObject({
+        planId: null,
+        diagnostics: {
+          total: 1,
+          entries: [
+            { code: 'PMS_FORBIDDEN_VALUE', reason, file: page, line: 2 },
+          ],
+        },
+      });
+    }
+    expect(read(page)).toBe(OLD);
+  },
+);
+
 qualifiedTest('gaps alone need no edit, and are measured', async () => {
   const response = await bound.call(
     'migration.plan',

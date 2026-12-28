@@ -265,7 +265,7 @@ describe('Phase 6 canonical design-system projections', () => {
       registryDigest: ds.registry.registryDigest,
       abiVersion: 1,
       compilerContractVersion: 'pms-0.1',
-      manifestSchemaVersion: 2,
+      manifestSchemaVersion: 3,
     });
     expect(snapshot.capabilities).toEqual({
       slots: true,
@@ -283,11 +283,20 @@ describe('Phase 6 canonical design-system projections', () => {
       }),
     );
     expect(snapshot.vocabulary.conditions).toEqual([
-      { name: 'hover', definition: ':hover', kind: 'selector' },
+      {
+        name: 'hover',
+        definition: ':hover',
+        kind: 'selector',
+        tree: { kind: 'all', children: [{ kind: 'selector', css: ':hover' }] },
+      },
       {
         name: 'wide',
         definition: '@media (min-width: 768px)',
         kind: 'at-rule',
+        tree: {
+          kind: 'all',
+          children: [{ kind: 'media', css: '@media (min-width: 768px)' }],
+        },
       },
     ]);
     expect(snapshot.tooling.manifest.tokens['colors.brand']).toEqual({

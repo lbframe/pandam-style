@@ -5,8 +5,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Codes, diagnostic, PmsError } from '../../protocol/diagnostics';
+import {
+  Codes,
+  diagnostic,
+  PmsError,
+  compositeModeMessage,
+} from '../../protocol/diagnostics';
 import { tokenPathOf } from '../tokens/ref';
+import {
+  isBaseCondition,
+  MAX_CONDITIONS,
+  rawConditionKey,
+} from '../policy/condition-names';
 
 const ALIGN = {
   start: 'flex-start',
@@ -79,6 +89,7 @@ export function patternDiagnostic({
   patternId,
   parameter = null,
   condition = null,
+  conditionPath = [],
   source,
   phase = 'patterns',
 }) {
@@ -104,6 +115,7 @@ export function patternDiagnostic({
       patternId: pattern?.patternId ?? null,
       parameter: domain == null ? null : parameter,
       condition,
+      ...(conditionPath.length > 1 ? { conditionPath } : {}),
       ...(domain?.category == null ? {} : { category: domain.category }),
     },
   });
@@ -115,10 +127,21 @@ export function patternDiagnostic({
  * `registry` adds named-condition validation for consumer compilation.
  */
 export function createPatternIR(patternId, parameters = {}, options = {}) {
-  const { registry, source = 'design-system:patterns', locate } = options;
+  const {
+    registry,
+    source = 'design-system:patterns',
+    locate,
+    aliasesOf,
+  } = options;
   const diagnostics = [];
   const schema = Object.hasOwn(SCHEMAS, patternId) ? SCHEMAS[patternId] : null;
-  const fail = (problem, message, parameter = null, condition = null) => {
+  const fail = (
+    problem,
+    message,
+    parameter = null,
+    condition = null,
+    conditionPath = [],
+  ) => {
     diagnostics.push(
       patternDiagnostic({
         problem,
@@ -131,7 +154,13 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
           (registry != null && Object.hasOwn(registry.conditions, condition))
             ? condition
             : null,
-        source: locate?.(parameter, condition, problem) ?? source,
+        conditionPath,
+        source:
+          locate?.(
+            parameter,
+            conditionPath.length > 1 ? conditionPath : condition,
+            problem,
+          ) ?? source,
       }),
     );
   };
@@ -148,9 +177,36 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
   }
   if (diagnostics.length) throw new PmsError(diagnostics);
 
-  const scalar = (parameter, value, condition) => {
+  const scalar = (parameter, value, condition, conditionPath) => {
     const domain = schema[parameter];
     if (domain === 'spacing') {
+      if (Array.isArray(value)) {
+        const { styleResolution } = options;
+        const message = compositeModeMessage(styleResolution);
+        if (message != null) {
+          diagnostics.push(
+            diagnostic({
+              code: Codes.UNSUPPORTED_PROPERTY_FORM,
+              phase: 'patterns',
+              rule: 'supported-properties.composite-mode',
+              source:
+                locate?.(
+                  parameter,
+                  conditionPath.length > 1 ? conditionPath : condition,
+                ) ?? source,
+              message,
+              context: {
+                property: parameter,
+                conditionPath,
+                patternId,
+                condition,
+                styleResolution,
+              },
+            }),
+          );
+          return undefined;
+        }
+      }
       // Category, visibility and existence are checked by compileStyles.
       if (tokenPathOf(value, options.refKind ?? 'author') != null) return value;
       fail(
@@ -158,6 +214,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
         `patterns.${patternId}.${parameter} requires a spacing token reference; use token('spacing.<name>').`,
         parameter,
         condition,
+        conditionPath,
       );
     } else if (domain === 'columns') {
       if (Number.isInteger(value) && value >= 1 && value <= 6) {
@@ -168,6 +225,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
         'patterns.grid.columns requires an integer from 1 through 6.',
         parameter,
         condition,
+        conditionPath,
       );
     } else if (domain === 'boolean') {
       if (typeof value === 'boolean') return value;
@@ -176,6 +234,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
         `patterns.${patternId}.${parameter} requires a static boolean; responsive maps are not supported.`,
         parameter,
         condition,
+        conditionPath,
       );
     } else if (typeof value === 'string' && Object.hasOwn(domain, value)) {
       return domain[value];
@@ -185,10 +244,83 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
         `Invalid patterns.${patternId}.${parameter} value. Choose ${Object.keys(domain).join(', ')}.`,
         parameter,
         condition,
+        conditionPath,
       );
     }
     return undefined;
   };
+  function mapValue(parameter, value, path) {
+    const condition = path[path.length - 1] ?? null;
+    if (
+      schema[parameter] === 'boolean' ||
+      !isRecord(value) ||
+      tokenPathOf(value, options.refKind ?? 'author') != null
+    ) {
+      return scalar(parameter, value, condition, path);
+    }
+    const names = Object.keys(value).sort();
+    const previous = diagnostics.length;
+    if (names.length === 0 || path.length >= MAX_CONDITIONS) {
+      fail(
+        names.length === 0 ? 'empty-condition-map' : 'condition-depth',
+        `patterns.${patternId}.${parameter} requires a finite, nonempty named-condition map.`,
+        parameter,
+        condition,
+        path,
+      );
+    }
+    if (names.includes('base') && names.includes('default')) {
+      fail(
+        'conflicting-base-entries',
+        `patterns.${patternId}.${parameter} cannot specify both base and default. Choose one base value.`,
+        parameter,
+        condition,
+        path,
+      );
+    }
+    if (diagnostics.length !== previous) return undefined;
+    const entries = [];
+    for (const name of names) {
+      const next = [...path, name];
+      const raw = rawConditionKey(name);
+      if (
+        raw ||
+        (registry != null &&
+          !isBaseCondition(name) &&
+          !Object.hasOwn(registry.conditions, name))
+      ) {
+        const equivalent = raw ? (aliasesOf?.(name) ?? []) : [];
+        const hint =
+          equivalent.length === 0
+            ? 'Use a declared condition or request one with extend.request.'
+            : `Use ${equivalent.join(' or ')}.`;
+        diagnostics.push(
+          diagnostic({
+            code: Codes.UNKNOWN_CONDITION,
+            phase: 'patterns',
+            message: `${raw ? 'Raw condition key' : 'Unknown condition'} ${JSON.stringify(name)} on patterns.${patternId}.${parameter}. ${hint}`,
+            source: locate?.(parameter, next, 'condition-key') ?? source,
+            rule: raw
+              ? 'patterns.raw-condition-key'
+              : 'patterns.constrained-domain',
+            context: {
+              patternId,
+              parameter,
+              condition: name,
+              ...(next.length > 1 ? { conditionPath: next } : {}),
+              admitted: raw ? equivalent : Object.keys(registry.conditions),
+              ...(schema[parameter] === 'spacing'
+                ? { category: 'spacing' }
+                : {}),
+            },
+          }),
+        );
+      } else {
+        entries.push([name, mapValue(parameter, value[name], next)]);
+      }
+    }
+    return Object.fromEntries(entries);
+  }
   const mapped = {};
   for (const parameter of Object.keys(parameters).sort()) {
     if (!Object.hasOwn(schema, parameter)) {
@@ -199,64 +331,7 @@ export function createPatternIR(patternId, parameters = {}, options = {}) {
       );
       continue;
     }
-    const value = parameters[parameter];
-    if (
-      schema[parameter] !== 'boolean' &&
-      isRecord(value) &&
-      tokenPathOf(value, options.refKind ?? 'author') == null
-    ) {
-      const conditions = Object.keys(value).sort();
-      if (conditions.length === 0) {
-        fail(
-          'empty-condition-map',
-          `patterns.${patternId}.${parameter} requires a value or a non-empty named-condition map.`,
-          parameter,
-        );
-      }
-      if (conditions.includes('base') && conditions.includes('default')) {
-        fail(
-          'conflicting-base-entries',
-          `patterns.${patternId}.${parameter} cannot specify both base and default. Choose one base value.`,
-          parameter,
-        );
-      }
-      mapped[parameter] = {};
-      for (const condition of conditions) {
-        if (
-          registry != null &&
-          condition !== 'base' &&
-          condition !== 'default' &&
-          !Object.hasOwn(registry.conditions, condition)
-        ) {
-          diagnostics.push(
-            diagnostic({
-              code: Codes.UNKNOWN_CONDITION,
-              phase: 'patterns',
-              message: `Unknown condition "${condition}" on patterns.${patternId}.${parameter}. Use a registered condition.`,
-              source: locate?.(parameter, condition) ?? source,
-              rule: 'patterns.constrained-domain',
-              context: {
-                patternId,
-                parameter,
-                condition,
-                admitted: Object.keys(registry.conditions),
-                ...(schema[parameter] === 'spacing'
-                  ? { category: 'spacing' }
-                  : {}),
-              },
-            }),
-          );
-          continue;
-        }
-        mapped[parameter][condition] = scalar(
-          parameter,
-          value[condition],
-          condition,
-        );
-      }
-    } else {
-      mapped[parameter] = scalar(parameter, value, null);
-    }
+    mapped[parameter] = mapValue(parameter, parameters[parameter], []);
   }
   if (diagnostics.length) throw new PmsError(diagnostics);
 

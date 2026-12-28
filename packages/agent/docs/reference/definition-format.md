@@ -74,27 +74,9 @@ from a raw CSS value.
 
 ### Property domains
 
-Each property has one finite domain: token categories (`gap`), literal values
-(`display`), or both (`width` can admit a `sizes` token or `'auto'`). The compiler
-sets the default domains, and not all CSS is supported. The generated module exports
-those of the project in `manifest.properties.byProperty`.
-
-`propertyDomains` replaces the domain of a property, for recipes and pages alike. A
-member that the entry does not restate is no longer admitted.
-
-```js fragment:definition
-propertyDomains: {
-  width: { values: ['auto', 'min-content'] }, // approve
-  display: { values: ['flex', 'inline-flex', 'grid', 'none'] }, // narrow
-  opacity: { values: [0, 0.8, 1] }, // finite numbers
-},
-```
-
-- An entry has `values`, `tokens` or `range`, inside the standard domain of the
-  compiler. `range`, `{ min, max }` or `{ min }`, and free numbers exist only for
-  `opacity`, `flex`, `flexGrow` and `flexShrink`.
-- It cannot remove what a pattern emits, and one invalid entry refuses the whole
-  definition.
+A property accepts the token categories and literal choices in its effective domain.
+See [property values](property-values.md) for domain overrides, composite forms
+and their reset rules.
 
 ### Enhancements
 
@@ -120,8 +102,24 @@ digest when it is declared.
 
 ## Conditions
 
-`conditions` maps a name to the text of a selector or an at-rule. `base` is the
-default key of a responsive map, not a condition.
+`conditions` maps names to approved selector, media, supports or container
+text. Only the definition author supplies this text. A definition can also
+name an intersection with `{ all: ['wide', 'hover'] }`. One name in `all`
+creates an alias. The manifest exposes the same normalized condition tree.
+
+Pages, recipes and patterns use names. Use `_wide: { _hover: { opacity: 1 } }`
+in a style block or `opacity: { base: 0.8, wide: { hover: 1 } }` in a
+property map. A map can omit the base. `base` and `default` name the same arm.
+The compiler rejects paths over eight conditions, repeated conditions in the
+same path, contradictory intersections and raw selector or query keys.
+
+A selector qualifies the element carrying the generated class. Use
+`[data-open] &` for an ancestor test. Top-level descendant, child and
+sibling combinators after the class are refused. Quote numeric attribute
+values. A pseudo-element must come last in its branch, outside functions.
+For example, `:hover::before, :focus::before` anchors each branch separately.
+An intersection can expand to at most 64 branches. Use separate rules if a
+branch would require different pseudo-elements.
 
 ## Themes
 

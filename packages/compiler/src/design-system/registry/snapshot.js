@@ -14,15 +14,21 @@
  * generated artifact.
  */
 
+import { count } from '../../observability/metrics';
 import { PATTERN_CATALOG, PATTERN_IDS } from '../patterns/compile';
 import { propertyDomainsOf, propertyManifestOf } from '../policy/domains';
+import { tokenValueRefusal } from '../policy/numeric-facts';
 import { semanticsManifestOf } from '../semantics/projections';
 
 const ABI_VERSION = 1;
 const COMPILER_CONTRACT_VERSION = 'pms-0.1';
 // Version 2 (CE-02.1): `supportedProperties` is replaced by `properties`, the
 // projection of the effective property table.
-export const MANIFEST_SCHEMA_VERSION = 2;
+// Version 3 (CE-02.2): every property domain is finite. The four former range
+// rows (`opacity`, `flex`, `flexGrow`, `flexShrink`) carry `values` where a
+// version 2 manifest required `range`, so a reader typed against version 2
+// cannot read them: the version changes.
+export const MANIFEST_SCHEMA_VERSION = 3;
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const DESIGN_SYSTEM_CAPABILITIES = Object.freeze({
@@ -155,6 +161,7 @@ export function createCanonicalDesignSystemSnapshot({
     name,
     definition: registry.conditions[name].definition,
     kind: registry.conditions[name].kind,
+    tree: registry.conditions[name].tree,
   }));
   const themeIds = [
     'base',
@@ -267,6 +274,7 @@ export function createCanonicalDesignSystemSnapshot({
     properties,
     manifest.properties,
     propertyDomains,
+    propertyDomains.byProperty,
   ]) {
     if (member != null && Object.isFrozen(member)) frozenMembers.add(member);
   }
@@ -320,6 +328,25 @@ export function createCanonicalDesignSystemSnapshot({
       },
     },
     frozenMembers,
+  );
+}
+
+// Match JSON.stringify(document, null, 2) exactly. Only the top-level
+// properties member is substituted. JSON escapes newlines inside strings.
+const propertyDocuments = new WeakMap();
+export function serializeManifest(document) {
+  const properties = document.properties;
+  let member = propertyDocuments.get(properties);
+  if (member == null) {
+    count('property_document_serializations');
+    member = JSON.stringify(properties, null, 2).replaceAll('\n', '\n  ');
+    propertyDocuments.set(properties, member);
+  }
+  return (
+    JSON.stringify({ ...document, properties: null }, null, 2).replace(
+      '\n  "properties": null',
+      () => '\n  "properties": ' + member,
+    ) + '\n'
   );
 }
 
@@ -387,10 +414,17 @@ export function candidateDomainOf(snapshot, query = {}) {
 export function repairDomainOf(snapshot, query = {}) {
   const domains = snapshot.tooling.repairDomains;
   switch (query.kind) {
-    case 'token':
-      return query.category == null
-        ? domains.tokensByCategory
-        : (domains.tokensByCategory[query.category] ?? []);
+    case 'token': {
+      if (query.category == null) return domains.tokensByCategory;
+      const ids = Object.hasOwn(domains.tokensByCategory, query.category)
+        ? domains.tokensByCategory[query.category]
+        : [];
+      if (query.property == null) return ids;
+      return ids.filter(
+        (id) =>
+          tokenValueRefusal(snapshot.registry, query.property, id) == null,
+      );
+    }
     case 'recipe':
       return query.recipeId == null
         ? domains.recipeAxes

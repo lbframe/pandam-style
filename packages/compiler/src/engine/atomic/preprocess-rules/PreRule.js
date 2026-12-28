@@ -10,6 +10,11 @@
 import type { EngineOptions, InjectableStyle } from '../../types';
 
 import { convertStyleToClassName } from '../utils/convert-to-className';
+import { generateDeclarationRule } from '../utils/generate-css-rule';
+import { CompositeValue } from './CompositeValue';
+import createHash from '../hash';
+import dashify from '../utils/dashify';
+import transformValue from '../utils/transform-value';
 import { arrayEquals } from '../utils/object-utils';
 import { sortAtRules, sortPseudos } from '../utils/rule-utils';
 
@@ -45,12 +50,12 @@ export class NullPreRule implements IPreRule {
 
 export class PreRule implements IPreRule {
   +property: string;
-  +value: string | number | $ReadOnlyArray<string | number>;
+  +value: string | number | $ReadOnlyArray<string | number> | CompositeValue;
   +keyPath: $ReadOnlyArray<string>;
 
   constructor(
     property: string,
-    value: string | number | $ReadOnlyArray<string | number>,
+    value: string | number | $ReadOnlyArray<string | number> | CompositeValue,
     keyPath?: $ReadOnlyArray<string>,
   ) {
     this.property = property;
@@ -78,8 +83,49 @@ export class PreRule implements IPreRule {
   compiled(
     options: EngineOptions,
   ): $ReadOnlyArray<[string, InjectableStyle, ClassesToOriginalPaths]> {
+    const value = this.value;
+    if (value instanceof CompositeValue) {
+      const { pseudos, atRules, constRules } = this;
+      const key = dashify(this.property);
+      const pairs = value.declarations.map(
+        ([name, component]): [string, string] => [
+          dashify(name),
+          transformValue(name, component, options),
+        ],
+      );
+      const generatedResets = value.generatedResets.map(dashify);
+      const identity = JSON.stringify([
+        key,
+        pairs,
+        pseudos,
+        atRules,
+        constRules,
+        ...(generatedResets.length === 0 ? [] : [generatedResets]),
+      ]);
+      const className =
+        (options.classNamePrefix ?? 'x') + createHash(`composite:${identity}`);
+      const rule = generateDeclarationRule(
+        className,
+        key,
+        pairs,
+        pseudos,
+        atRules,
+        constRules,
+        options,
+      );
+      return [
+        [
+          className,
+          {
+            ...rule,
+            ...(generatedResets.length === 0 ? {} : { generatedResets }),
+          },
+          { [className]: this.keyPath },
+        ],
+      ];
+    }
     const [_key, className, rule] = convertStyleToClassName(
-      [this.property, this.value],
+      [this.property, value],
       this.pseudos ?? [],
       this.atRules ?? [],
       this.constRules ?? [],

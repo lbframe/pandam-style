@@ -852,7 +852,7 @@ async function artifactRules(project) {
   return css.flatMap(({ content }) => content.split('}'));
 }
 
-const literalConditionBlocks = [
+const namedConditionSelectors = [
   ':hover',
   '@media (min-width: 40rem)',
   '[data-busy]',
@@ -863,16 +863,16 @@ const conditionEdits = [
 ];
 
 test.each(
-  literalConditionBlocks.flatMap((selector) =>
+  namedConditionSelectors.flatMap((selector) =>
     conditionEdits.flatMap((edit) => {
-      const literal = `${JSON.stringify(selector)}: { display: 'grid' }`;
+      const named = "_aAlias: { display: 'grid' }";
       return [
-        [selector, `${literal}, ${edit}`],
-        [selector, `${edit}, ${literal}`],
+        [selector, `${named}, ${edit}`],
+        [selector, `${edit}, ${named}`],
       ];
     }),
   ),
-)('preserves the literal CSS condition %s in %s', async (selector, styles) => {
+)('preserves the named CSS condition %s in %s', async (selector, styles) => {
   const text = `export const sheet = create({ root: { ${styles} } });`;
   const other =
     "\nexport const other = create({ root: { display: 'bad-value' } });";
@@ -904,10 +904,10 @@ test.each(
   );
 });
 
-test('literal conditions in other properties and namespaces leave aliases available', async () => {
+test('named conditions in other properties and namespaces leave aliases available', async () => {
   const text = `export const sheet = create({
-    root: { ':hover': { opacity: 1 }, display: { typo: 'block' } },
-    sibling: { ':hover': { display: 'grid' } }
+    root: { _aAlias: { opacity: 1 }, display: { typo: 'block' } },
+    sibling: { _aAlias: { display: 'grid' } }
   });`;
   await withPage(
     text,

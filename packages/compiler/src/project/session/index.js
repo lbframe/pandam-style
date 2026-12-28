@@ -108,6 +108,7 @@ import {
 } from '../../targets/project';
 import { createTargetAccumulator } from '../../targets/evaluate';
 import { PATTERN_CATALOG } from '../../design-system/patterns/compile';
+import { tokenUseVerdicts } from '../../design-system/policy/numeric-facts';
 import { definitionFingerprints } from '../../design-system/semantics/fingerprints';
 import { generateDesignSystemModule } from '../../artifacts/javascript/design-module';
 import {
@@ -124,6 +125,7 @@ import { consumerViewOf } from '../../design-system/registry/consumer-view';
 import {
   candidateDomainOf,
   manifestDocumentOf,
+  serializeManifest,
   repairDomainOf,
 } from '../../design-system/registry/snapshot';
 import {
@@ -167,6 +169,7 @@ import {
   clearModuleOverlay,
   createModuleGraphContext,
   moduleSummaryOfCode,
+  moduleSummaryOfFile,
   relayAnswerKey,
   registerServiceOwnedGeneratedArtifact,
   resolveDesignSystemModule,
@@ -315,6 +318,18 @@ function stableJson(value) {
 
 function digestOf(value) {
   return sha256(stableJson(value));
+}
+
+function sameTokenDeclaration(previous, next) {
+  if (previous == null) return false;
+  const keys = Object.keys(next);
+  return (
+    keys.length === Object.keys(previous).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(previous, key) && Object.is(previous[key], next[key]),
+    )
+  );
 }
 
 function normalizeConfig(input) {
@@ -494,6 +509,9 @@ export function createProjectSession(config, isolatedInputs) {
     designSystemSource: null,
     designDeclarationsFile: null,
     designDeclarationsSource: null,
+    // S1 results and numeric facts of the definition's token texts, reused
+    // by the next rebuild for the texts an edit did not change (CE-02.2).
+    authorTexts: { texts: null, facts: null, entries: null },
     generatedModulePath: null,
     overlay: new Map(),
     // Source text explicitly supplied by a host is scoped to this Project
@@ -581,6 +599,7 @@ export function createProjectSession(config, isolatedInputs) {
     // edits with it. The next revision then re-derives them from the disk.
     inputsPending: false,
     designDeclarationsKey: null,
+    declarationProperties: null,
     enforcedDeclarationsSource: null,
     semanticsDeclarations: null,
     // AG-01.1 freshness (I9). `designSystem` keeps the last SUCCESSFUL build,
@@ -655,19 +674,53 @@ export function createProjectSession(config, isolatedInputs) {
     set(semanticUnits, 'runtime-identity', systemId);
     set(fileInputs, 'runtime-identity', systemId);
 
+    const properties = designSystem.snapshot.properties;
+    // Both maps describe the last successful snapshot, even after a refused
+    // rebuild. Compare its immutable token inputs before hashing them again.
+    const previous = state.designSystem;
     for (const [tokenId, token] of Object.entries(registry.tokens)) {
-      set(semanticUnits, `token:${tokenId}`, {
-        token,
-        resolvedValue: registry.resolvedValues[tokenId],
-      });
+      const key = `token:${tokenId}`;
+      const prior = previous?.registry.tokens[tokenId];
+      const oldSemantic = dsv.semanticUnitFingerprints.get(key);
+      const resolvedValue = registry.resolvedValues[tokenId];
+      if (
+        oldSemantic !== undefined &&
+        sameTokenDeclaration(prior, token) &&
+        previous.registry.resolvedValues[tokenId] === resolvedValue
+      ) {
+        semanticUnits.set(key, oldSemantic);
+      } else {
+        count('semantic_token_value_hashes');
+        set(semanticUnits, key, { token, resolvedValue });
+      }
       // A source transform emits a variable reference and validates category,
       // visibility, and existence. The token's current CSS value is owned by
-      // the design-system stylesheet and does not change that emitted source.
-      set(fileInputs, `token:${tokenId}`, {
-        category: token.category,
-        visibility: token.visibility,
-        variable: designSystem.varsByToken[tokenId] ?? null,
-      });
+      // the design-system stylesheet and does not change that emitted source;
+      // since CE-02.2 its numeric value decides each use site's verdict, so
+      // the verdicts are part of the key (never the value itself: an edit
+      // that changes no verdict revalidates nothing). A refusal's
+      // `candidates` (the other tokens' verdicts) need no key: a file with
+      // diagnostics is compiled again at every revision.
+      const { category, visibility } = token;
+      const variable = designSystem.varsByToken[tokenId] ?? null;
+      const verdicts = tokenUseVerdicts(registry, tokenId, properties);
+      const oldInput = dsv.fileInputFingerprints.get(key);
+      if (
+        oldInput !== undefined &&
+        prior?.category === category &&
+        prior.visibility === visibility &&
+        (previous.varsByToken[tokenId] ?? null) === variable &&
+        tokenUseVerdicts(
+          previous.registry,
+          tokenId,
+          previous.snapshot.properties,
+        ) === verdicts
+      ) {
+        fileInputs.set(key, oldInput);
+      } else {
+        count('semantic_token_input_hashes');
+        set(fileInputs, key, { category, visibility, variable, verdicts });
+      }
     }
 
     const themeNames = Object.keys(designSystem.themes);
@@ -724,7 +777,6 @@ export function createProjectSession(config, isolatedInputs) {
     // CE-02.1: the effective property domains every compiled declaration is
     // checked against. One coarse unit (design note D9): a domain edit
     // revalidates every file that compiles declarations, and nothing else.
-    const properties = designSystem.snapshot.properties;
     set(semanticUnits, 'property-domains', properties.digest);
     set(fileInputs, 'property-domains', properties.digest);
 
@@ -794,6 +846,7 @@ export function createProjectSession(config, isolatedInputs) {
           targets: targetResolution.record,
           previous,
           inputs: fingerprints.inputs,
+          authorTexts: state.authorTexts,
         },
       ),
     );
@@ -813,12 +866,14 @@ export function createProjectSession(config, isolatedInputs) {
     let declarationsSource = state.enforcedDeclarationsSource;
     if (
       declarationsSource == null ||
+      state.declarationProperties !== designSystem.snapshot.properties ||
       state.designDeclarationsKey !== declarationsKey
     ) {
       declarationsSource = phase('ds_types_codegen_ms', () =>
         generateEnforcedDeclarations(designSystem.snapshot),
       );
       state.designDeclarationsKey = declarationsKey;
+      state.declarationProperties = designSystem.snapshot.properties;
       state.enforcedDeclarationsSource = declarationsSource;
       bump('generated_types_regenerated');
     } else {
@@ -1552,13 +1607,21 @@ export function createProjectSession(config, isolatedInputs) {
       summary = { unreadable: true, edges: [], importSources: [] };
     } else {
       const start = perfNow();
-      summary = moduleSummaryOfCode(entry.text);
-      const elapsed = perfNow() - start;
-      count('parse_calls');
-      count('parsed_files');
-      // Attributed to the pipeline where the parse happened, so the parse
-      // accounting stays directly comparable with a full build's.
-      recordParse(file, 'module-graph', elapsed);
+      // The service-owned module is never transformed. Coverage and binding
+      // resolution can read the same AST for these exact overlay bytes.
+      // parseModuleFile counts the parse and validate clears it each revision.
+      if (
+        file === state.generatedModulePath &&
+        state.overlay.get(file) === entry.text
+      ) {
+        summary = moduleSummaryOfFile(file);
+      } else {
+        summary = moduleSummaryOfCode(entry.text);
+        const elapsed = perfNow() - start;
+        count('parse_calls');
+        count('parsed_files');
+        recordParse(file, 'module-graph', elapsed);
+      }
       bump('files_reparsed');
     }
     bump('coverage_summaries_rebuilt');
@@ -3385,6 +3448,20 @@ export function createProjectSession(config, isolatedInputs) {
     return publish(active, options);
   }
 
+  // A candidate, artifact read and publication of this revision all derive
+  // the same document. Never use this text to verify staged or committed files.
+  function manifestFor(active, snapshot) {
+    if (active.manifestSource?.snapshot !== snapshot) {
+      const document = manifestDocumentOf(snapshot);
+      const text = phase('ds_manifest_codegen_ms', () => {
+        count('manifest_serializations');
+        return serializeManifest(document);
+      });
+      active.manifestSource = { snapshot, document, text };
+    }
+    return active.manifestSource;
+  }
+
   function publish(
     active,
     {
@@ -3597,11 +3674,8 @@ export function createProjectSession(config, isolatedInputs) {
           };
         }
 
-        const manifestWithDigest = manifestDocumentOf(designSystem.snapshot);
-        const manifestText = phase(
-          'ds_manifest_codegen_ms',
-          () => JSON.stringify(manifestWithDigest, null, 2) + '\n',
-        );
+        const { document: manifestWithDigest, text: manifestText } =
+          manifestFor(active, designSystem.snapshot);
         const artifactSet = phase('ds_artifact_set_ms', () =>
           createArtifactSet(designSystem.snapshot, {
             designModuleFile: cfg.designSystemFile,
@@ -3686,10 +3760,7 @@ export function createProjectSession(config, isolatedInputs) {
         count(
           'metadata_bytes_written',
           Buffer.byteLength(reportText, 'utf8') +
-            Buffer.byteLength(
-              JSON.stringify(manifestWithDigest, null, 2),
-              'utf8',
-            ) +
+            (Buffer.byteLength(manifestText, 'utf8') - 1) +
             Buffer.byteLength(artifactSet.text, 'utf8') +
             Buffer.byteLength(state.designDeclarationsSource, 'utf8') +
             Buffer.byteLength(state.designSystemSource, 'utf8'),
@@ -5481,8 +5552,7 @@ export function createProjectSession(config, isolatedInputs) {
         aggregateCssFull(active.allRules, state.config),
         snapshot.identity,
       );
-      const manifest =
-        JSON.stringify(manifestDocumentOf(snapshot), null, 2) + '\n';
+      const manifest = manifestFor(active, snapshot).text;
       const artifactSet = createArtifactSet(snapshot, {
         designModuleFile: state.config.designSystemFile,
         declarationsFile: state.designDeclarationsFile,
@@ -5576,7 +5646,7 @@ export function createProjectSession(config, isolatedInputs) {
         declarationsFile: state.designDeclarationsFile,
         designModule: state.designSystemSource,
         declarations: state.designDeclarationsSource,
-        manifest: JSON.stringify(manifestDocumentOf(snapshot), null, 2) + '\n',
+        manifest: manifestFor(active, snapshot).text,
         css,
       });
       return sha256(

@@ -26,7 +26,7 @@
  *
  * THE MODEL
  *
- *   RuleRecord  one atomic rule: its class name, its priority, its rendered
+ *   RuleRecord  one atomic rule: its collection key, its priority, its rendered
  *               text, and the SET of files that contribute it.
  *
  *   A file owns a rule while the file's contribution names it. The rule exists
@@ -37,14 +37,10 @@
  *
  * RULE IDENTITY
  *
- * The class name, and that is not an assumption. The aggregator's own
- * deduplication is `new Map(rules.map(([a, b]) => [a, b]))` - keyed on `a`, the
- * class name, which is StyleX's content hash of the atomic declaration. This
- * module keys on the same thing, and then VERIFIES it: when a second owner
- * arrives, the rendered text and priority it carries are compared against the
- * ones already recorded, and a disagreement is a fallback rather than a silent
- * pick. If the class name were ever not sufficient, the fallback fires and the
- * output is still correct.
+ * The aggregator deduplicates by collection key. The first priority group
+ * uses the atomic class name and any further groups use that name plus their
+ * priority. Each owner contributes all groups. When a second owner arrives,
+ * differing text or priority triggers a full rebuild.
  *
  * ORDERING
  *
@@ -119,7 +115,7 @@ export function createCssState(config) {
   const compare = createRuleComparator();
   const transform = transformRuleEntry;
 
-  /** className -> record. */
+  /** Rule key (className plus an optional branch priority) -> record. */
   let records = new Map();
   /** file -> Set<className> */
   let ownerIndex = new Map();
@@ -283,6 +279,7 @@ export function createCssState(config) {
       priority: priority ?? 0,
       ltr,
       rtl,
+      selectorGroups: styleObj.selectorGroups,
       textDigest: digestOfRuleText(ltr, rtl),
       owners: new Set(),
       hasLogicalFloat,
@@ -613,11 +610,7 @@ export function createCssState(config) {
       const record = ordered[i];
       if (seen.has(record.className)) continue;
       seen.add(record.className);
-      for (const text of transform(
-        { ltr: record.ltr, rtl: record.rtl },
-        index,
-        config,
-      )) {
+      for (const text of transform(record, index, config)) {
         parts.push(text);
       }
     }
@@ -628,11 +621,7 @@ export function createCssState(config) {
     const parts = [];
     for (let i = start; i < end; i++) {
       if (ordered[i].priority <= 0) continue;
-      for (const text of transform(
-        { ltr: ordered[i].ltr, rtl: ordered[i].rtl },
-        0,
-        config,
-      )) {
+      for (const text of transform(ordered[i], 0, config)) {
         parts.push(text);
       }
     }
@@ -643,11 +632,7 @@ export function createCssState(config) {
     const parts = [];
     for (let i = start; i < end; i++) {
       if (ordered[i].priority !== 0) continue;
-      for (const text of transform(
-        { ltr: ordered[i].ltr, rtl: ordered[i].rtl },
-        0,
-        config,
-      )) {
+      for (const text of transform(ordered[i], 0, config)) {
         parts.push(text);
       }
     }

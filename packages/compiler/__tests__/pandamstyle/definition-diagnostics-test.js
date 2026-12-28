@@ -433,9 +433,24 @@ test('warm SDK, check views and indexed reads share safe definition evidence and
 });
 
 test.each([
-  ['PMS_FORBIDDEN_VALUE', 'structural-domain', { display: secret }],
-  ['PMS_FORBIDDEN_VALUE', 'category-strict', { padding: secret }],
-  ['PMS_FORBIDDEN_VALUE', 'property-domain', { width: secret }],
+  [
+    'PMS_FORBIDDEN_VALUE',
+    'structural-domain',
+    { display: secret },
+    { reason: 'not-in-domain' },
+  ],
+  [
+    'PMS_FORBIDDEN_VALUE',
+    'category-strict',
+    { padding: secret },
+    { reason: 'not-in-domain' },
+  ],
+  [
+    'PMS_FORBIDDEN_VALUE',
+    'property-domain',
+    { width: secret },
+    { reason: 'not-in-domain' },
+  ],
   [
     'PMS_UNSUPPORTED_PROPERTY_FORM',
     'supported-properties.composite-forms',
@@ -444,7 +459,7 @@ test.each([
   [
     'PMS_UNSUPPORTED_PROPERTY',
     'supported-properties.not-admitted',
-    { zIndex: secret },
+    { objectFit: secret },
   ],
   [
     'PMS_UNSUPPORTED_PROPERTY',

@@ -5,8 +5,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { count } from '../../observability/metrics';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { literalTypeValues } from '../../design-system/policy/domains';
+import { tupleComponentIndex } from '../../design-system/policy/composite-forms';
 import {
   renderSemanticsDeclarations,
   semanticsManifestOf,
@@ -37,6 +39,53 @@ function typeRecord(entries, renderValue) {
     ),
     '}',
   ].join('\n');
+}
+
+// Group only identical rendered domains. Narrowing a single side splits
+// its group, including in the intersections used by shorter tuples.
+function groupedRecord(entries) {
+  const groups = new Map();
+  for (const [key, type] of entries) {
+    if (!groups.has(type)) groups.set(type, []);
+    groups.get(type).push(literal(key));
+  }
+  return (
+    Array.from(
+      groups,
+      ([type, keys]) => `{readonly [K in ${keys.join('|')}]:${type}}`,
+    ).join('&') || 'Readonly<Record<never, never>>'
+  );
+}
+
+function compositeType(form, presets, scalar) {
+  count('composite_type_builds');
+  const member = (keys) => [...new Set(keys.map(scalar))].join('&');
+  const variants = [];
+  if (form.kind === 'tuple') {
+    const slots = form.slots.map(scalar);
+    if (
+      form.min === 1 &&
+      presets.length === 0 &&
+      [2, 4].includes(slots.length) &&
+      new Set(slots).size === 1
+    )
+      return `Tuple${slots.length}<${slots[0]}>`;
+    for (let length = form.min; length <= form.slots.length; length++) {
+      const components = Array.from({ length }, () => []);
+      form.slots.forEach((key, index) =>
+        components[tupleComponentIndex(index, length)].push(key),
+      );
+      variants.push(`readonly [${components.map(member).join(', ')}]`);
+    }
+  } else {
+    const fields = Object.entries(form.fields).map(
+      ([field, keys]) =>
+        `readonly ${field}${form.required.includes(field) ? '' : '?'}: ${member(keys)}`,
+    );
+    variants.push(`readonly [{ ${fields.join('; ')} }]`);
+  }
+  if (presets.length > 0) variants.push(union(presets));
+  return variants.join(' | ');
 }
 
 function recipeDomainType(snapshot) {
@@ -128,15 +177,6 @@ function recipeRuntimeType(snapshot) {
     .join('\n\n');
 }
 
-function manifestTokenType(snapshot) {
-  return typeRecord(
-    snapshot.vocabulary.tokens
-      .filter((token) => token.visibility === 'public')
-      .map((token) => [token.tokenId, token]),
-    (token) => `Readonly<{ readonly category: ${literal(token.category)} }>`,
-  );
-}
-
 function manifestSemanticTokenType(snapshot) {
   const publicTargets = new Set(snapshot.vocabulary.publicTokenPaths);
   return typeRecord(
@@ -219,20 +259,32 @@ function themeDetailsType(snapshot, includeBase = true) {
 }
 
 function themeTokenValueType(snapshot) {
-  const publicPaths = snapshot.vocabulary.publicTokenPaths;
-  return typeRecord(
-    snapshot.vocabulary.themes.map((themeName) => {
-      const values = publicPaths.map((tokenId) => [
-        tokenId,
-        themeName === 'base'
-          ? snapshot.registry.resolvedValues[tokenId]
-          : (snapshot.registry.themes[themeName]?.[tokenId] ??
-            snapshot.registry.resolvedValues[tokenId]),
-      ]);
-      return [themeName, typeRecord(values, (value) => literal(value))];
+  const { resolvedValues, themes } = snapshot.registry;
+  const paths = snapshot.vocabulary.publicTokenPaths;
+  const base = typeRecord(
+    paths.map((path) => [path, resolvedValues[path]]),
+    literal,
+  );
+  const values = typeRecord(
+    snapshot.vocabulary.themes.map((name) => {
+      const changed =
+        name === 'base'
+          ? []
+          : paths.filter(
+              (path) =>
+                themes[name]?.[path] != null &&
+                themes[name][path] !== resolvedValues[path],
+            );
+      if (changed.length === 0) return [name, 'BaseTokenValues'];
+      const overrides = typeRecord(
+        changed.map((path) => [path, themes[name][path]]),
+        literal,
+      );
+      return [name, `Omit<BaseTokenValues, ${union(changed)}> & ${overrides}`];
     }),
     (value) => value,
   );
+  return `type BaseTokenValues = ${base};\ntype ThemeTokenValues = ${values};`;
 }
 
 function themeTokenRemapType(snapshot) {
@@ -316,7 +368,7 @@ function patternTypeLines(snapshot) {
     return `${literal(patternId)}(options?: ${typeName}): StyleRef;`;
   });
   return [
-    'export type PmsResponsive<Value> = Value | Readonly<{ base?: Value; default?: Value } & Partial<Record<PmsConditionName, Value>>>;',
+    'export type PmsResponsive<Value> = Value | PmsConditionMap<Value>;',
     `export type PatternName = ${union(patternIds)};`,
     ...declarations,
     `export declare const patterns: Readonly<{ ${namespaceMembers.join(' ')} }>;`,
@@ -326,7 +378,7 @@ function patternTypeLines(snapshot) {
 function manifestConditionsType(snapshot) {
   const rows = snapshot.vocabulary.conditions.map(
     (condition) =>
-      `Readonly<{ name: ${literal(condition.name)}; definition: ${literal(condition.definition)}; kind: ${literal(condition.kind)} }>`,
+      `Readonly<{ name: ${literal(condition.name)}; definition: ${literal(condition.definition)}; kind: ${literal(condition.kind)}; tree: PmsConditionTree }>`,
   );
   return rows.length === 0 ? 'readonly []' : `readonly [${rows.join(', ')}]`;
 }
@@ -339,16 +391,74 @@ export function generateDesignSystemDeclarations(snapshot) {
   );
 }
 
+const typesByTable = new WeakMap();
+function propertyTypes(snapshot) {
+  const cached = typesByTable.get(snapshot.properties);
+  if (cached != null) return cached;
+  count('property_type_builds');
+  const propertyRows = Object.values(snapshot.properties.descriptors).filter(
+    (row) => row.domain != null,
+  );
+  // One alias holds the admission members. A property may appear in both (a
+  // mixed domain); `PropertyValue` is their union. Every domain is finite
+  // (CE-02.2): there is no `number` branch.
+  const propertyDomains = [
+    '{',
+    `  tokens: ${groupedRecord(
+      propertyRows
+        .filter((row) => row.domain.tokens.length > 0)
+        .map((row) => [row.key, union(row.domain.tokens)]),
+    )};`,
+    `  values: ${typeRecord(
+      propertyRows
+        .filter((row) => row.domain.values.length > 0)
+        .map((row) => [row.key, literalTypeValues(row.domain)]),
+      (values) => union(values),
+    )};`,
+    '}',
+  ].join('\n');
+  // Manifest rows: every admitted property, plus the refused composite forms.
+  const refusedForms = Object.values(snapshot.properties.descriptors)
+    .filter((row) => row.form === 'rejected-composite')
+    .map((row) => row.key);
+  const aliases = new Map();
+  function scalar(key) {
+    const domain = snapshot.properties.descriptors[key].domain;
+    const signature = JSON.stringify([domain.tokens, domain.values]);
+    if (!aliases.has(signature))
+      aliases.set(signature, { name: 'S' + aliases.size, key });
+    return aliases.get(signature).name;
+  }
+  const composites = groupedRecord(
+    Object.values(snapshot.properties.descriptors)
+      .filter((row) => row.composite != null)
+      .map((row) => [
+        row.key,
+        compositeType(
+          row.composite,
+          Object.keys(
+            snapshot.tooling.manifest.properties.byProperty[row.key].composite
+              .preset ?? {},
+          ),
+          scalar,
+        ),
+      ]),
+  );
+  const scalarTypes = Array.from(
+    aliases.values(),
+    ({ name, key }) => `type ${name}=ScalarValue<${literal(key)}>;`,
+  ).join('\n');
+  const types = { propertyDomains, refusedForms, composites, scalarTypes };
+  typesByTable.set(snapshot.properties, types);
+  return types;
+}
+
 export function generateEnforcedDeclarations(snapshot) {
   const runtime = runtimeProjectionOf(snapshot);
   const identity = runtime.identity;
   const capabilities = snapshot.capabilities ?? {};
   const capabilityLiteral = `Readonly<{ slots: ${literal(capabilities.slots === true)}; compoundVariants: ${literal(capabilities.compoundVariants === true)}; patterns: ${literal(capabilities.patterns === true)}; rawDynamicStyles: false }>`;
   const categories = snapshot.vocabulary.tokenCategories;
-  // Every property type is a projection of the effective property table.
-  const propertyRows = Object.values(snapshot.properties.descriptors).filter(
-    (row) => row.domain != null,
-  );
   const conditions = snapshot.vocabulary.conditionNames;
   const recipeIds = snapshot.vocabulary.publicRecipeIds;
   const recipeAxisNames = [
@@ -385,34 +495,8 @@ export function generateEnforcedDeclarations(snapshot) {
     ]),
     (paths) => union(paths),
   );
-  // One alias holds the three admission members. A property may appear in
-  // several of them (a mixed domain); `PropertyValue` is their union.
-  const propertyDomains = [
-    '{',
-    `  tokens: ${typeRecord(
-      propertyRows
-        .filter((row) => row.domain.tokens.length > 0)
-        .map((row) => [row.key, row.domain.tokens]),
-      (tokens) => union(tokens),
-    )};`,
-    `  values: ${typeRecord(
-      propertyRows
-        .filter((row) => row.domain.values.length > 0)
-        .map((row) => [row.key, literalTypeValues(row.domain)]),
-      (values) => union(values),
-    )};`,
-    // A legacy continuous range (CE-02.2 replaces it): any number.
-    `  ranges: ${union(
-      propertyRows
-        .filter((row) => row.domain.range != null)
-        .map((row) => row.key),
-    )};`,
-    '}',
-  ].join('\n');
-  // Manifest rows: every admitted property, plus the refused composite forms.
-  const refusedForms = Object.values(snapshot.properties.descriptors)
-    .filter((row) => row.form === 'rejected-composite')
-    .map((row) => row.key);
+  const { propertyDomains, refusedForms, composites, scalarTypes } =
+    propertyTypes(snapshot);
   const recipeMap = typeRecord(
     recipeIds.map((recipeId, index) => [recipeId, index]),
     (index) => `RecipeRef_${index}`,
@@ -421,7 +505,7 @@ export function generateEnforcedDeclarations(snapshot) {
     themeIds.map((themeId) => [themeId, themeId]),
     (themeId) => `ThemeRef & Readonly<{ themeId: ${literal(themeId)} }>`,
   );
-  const tokenPaths = snapshot.vocabulary.publicTokenPaths;
+
   const patternsTypes = patternTypeLines(snapshot);
   const manifestPatternsField = capabilities.patterns
     ? `\n  patterns: ${manifestPatternsType(snapshot)};`
@@ -433,15 +517,17 @@ export function generateEnforcedDeclarations(snapshot) {
   manifestSchemaVersion: ${literal(identity.manifestSchemaVersion)};
   capabilities: ${capabilityLiteral};
 }>`;
+  // The manifest's own `schemaVersion` is its schema version (snapshot.js);
+  // it was written here as the literal 1 through CE-02.1.
   const manifestLiteral = `Readonly<{
-  schemaVersion: 1;
+  schemaVersion: ${literal(snapshot.tooling.manifest.schemaVersion)};
   systemId: ${literal(identity.systemId)};
   registryDigest: ${literal(identity.registryDigest)};
   abiVersion: 1;
   compilerContractVersion: 'pms-0.1';
   manifestSchemaVersion: ${literal(identity.manifestSchemaVersion)};
   capabilities: ${capabilityLiteral};
-  tokens: ${manifestTokenType(snapshot)};
+  tokens: { readonly [P in PublicTokenPath]: Readonly<{ readonly category: TokenCategoryForPath<P> }> };
   semanticTokens: ${manifestSemanticTokenType(snapshot)};
   tokenCategories: readonly [${categories.map(literal).join(', ')}];
   conditions: ${manifestConditionsType(snapshot)};
@@ -462,7 +548,7 @@ export function generateEnforcedDeclarations(snapshot) {
     BANNER,
     "import type { StyleRef, ThemeRef, TokenRef as CoreTokenRef } from '@pandamstyle/core';",
     '',
-    `export type PublicTokenPath = ${union(tokenPaths)};`,
+    'export type PublicTokenPath = TokenPathDomains[PublicTokenCategory];',
     `export type PublicTokenCategory = ${union(categories)};`,
     `type TokenPathDomains = ${tokenPathByCategory};`,
     'export type TokenPathByCategory<Category extends PublicTokenCategory> = TokenPathDomains[Category];',
@@ -473,7 +559,7 @@ export function generateEnforcedDeclarations(snapshot) {
     `export type PmsConditionName = ${union(conditions)};`,
     `export type ThemeName = ${union(themeIds)};`,
     `type ThemeDetails = ${themeDetailsType(snapshot)};`,
-    `type ThemeTokenValues = ${themeTokenValueType(snapshot)};`,
+    themeTokenValueType(snapshot),
     `type ThemeTokenRemaps = ${themeTokenRemapType(snapshot)};`,
     "export type ThemeParent<Name extends ThemeName> = ThemeDetails[Name]['extends'];",
     "export type ThemeOverrideTokenPath<Name extends ThemeName> = ThemeDetails[Name]['overrides'][number];",
@@ -491,17 +577,27 @@ export function generateEnforcedDeclarations(snapshot) {
     `export type RecipeAxisValue = ${recipeAxisValueTypes.length === 0 ? 'never' : recipeAxisValueTypes.join(' | ')};`,
     '',
     `type PropertyDomains = ${propertyDomains};`,
-    "type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | PropertyDomains['ranges'];",
+    scalarTypes,
+    'type Tuple2<T> = readonly [T] | readonly [T,T];',
+    'type Tuple4<T> = Tuple2<T> | readonly [T,T,T] | readonly [T,T,T,T];',
+    `type CompositeValues = ${composites};`,
+    "type StyleProperty = keyof PropertyDomains['tokens'] | keyof PropertyDomains['values'] | keyof CompositeValues;",
     'type CategoryTokenReference<Category extends string> = Category extends PublicTokenCategory ? CoreTokenRef<Category, TokenPathByCategory<Category>> : never;',
-    "type PropertyValue<Property extends StyleProperty> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never) | (Property extends PropertyDomains['ranges'] ? number : never);",
-    "type ConditionValue<Property extends StyleProperty> = Partial<Record<PmsConditionName | 'base' | 'default', PropertyValue<Property>>>;",
+    "type ScalarValue<Property extends string> = (Property extends keyof PropertyDomains['tokens'] ? CategoryTokenReference<PropertyDomains['tokens'][Property]> : never) | (Property extends keyof PropertyDomains['values'] ? PropertyDomains['values'][Property] : never);",
+    'type PropertyValue<Property extends StyleProperty> = ScalarValue<Property> | (Property extends keyof CompositeValues ? CompositeValues[Property] : never);',
+    "export type PmsConditionTree = Readonly<{ kind: 'all'; children: readonly Readonly<{ kind: 'selector' | 'media' | 'supports' | 'container'; css: string }>[] }>;",
+    "type ConditionKey = PmsConditionName | 'base' | 'default';",
+    'type ConditionBlock = `_${PmsConditionName}`;',
+    'type PmsConditionMap<Value> = Readonly<{ [Key in ConditionKey]?: Value | PmsConditionMap<Value> }>;',
     `type ManifestProperty = StyleProperty | ${union(refusedForms)};`,
-    "type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed' } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {}) & (Property extends PropertyDomains['ranges'] ? { range: Readonly<{ min: number; max?: number; legacy: true }> } : {})>;",
-    'export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | ConditionValue<Property> };',
+    "type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed'; aliases?: readonly string[]; composite?: Readonly<{ kind: 'tuple'; slots: readonly string[]; min: number; preset?: Readonly<Record<string, unknown>> } | { kind: 'record'; fields: Readonly<Record<string, readonly string[]>>; resets: readonly string[]; required: readonly string[]; preset?: Readonly<Record<string, unknown>> }> } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;",
+    'export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | PmsConditionMap<PropertyValue<Property>> } & { [Key in ConditionBlock]?: PmsStyleRule };',
     'export type PmsStyleSheet = Readonly<Record<string, PmsStyleRule>>;',
+    'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
+    'type CheckedRule<Rule> = { [Key in keyof Rule]: Key extends StyleProperty ? Rule[Key] extends PropertyValue<Key> ? Rule[Key] : CheckedConditionMap<PropertyValue<Key>, Rule[Key]> : Key extends ConditionBlock ? CheckedRule<Rule[Key]> : never };',
     '',
     'export declare function token<Path extends PublicTokenPath>(path: Path): CoreTokenRef<TokenCategoryForPath<Path>, Path>;',
-    'export declare function create<Sheet extends PmsStyleSheet>(sheet: Sheet): Readonly<{ [Namespace in keyof Sheet]: StyleRef }>;',
+    'export declare function create<Sheet extends PmsStyleSheet>(sheet: Sheet & { [Namespace in keyof Sheet]: CheckedRule<Sheet[Namespace]> }): Readonly<{ [Namespace in keyof Sheet]: StyleRef }>;',
     'export type PmsCompositionInput = StyleRef | ThemeRef | readonly PmsCompositionInput[] | null | undefined | false;',
     'export declare const props: (...inputs: readonly PmsCompositionInput[]) => Readonly<{ className: string }> | Readonly<Record<string, never>>;',
     `export declare const recipes: ${recipeMap};`,
@@ -531,6 +627,8 @@ export function designDeclarationCacheKey(snapshot) {
   // declarations preserve vocabulary and manifest order. Keep every input
   // consumed by generateDesignSystemDeclarations in this projection so a
   // remove/restore or reorder cannot reuse text produced for another snapshot.
+  // The session compares the immutable effective table by identity. Both
+  // property projections depend solely on that table.
   return JSON.stringify({
     identity,
     capabilities: snapshot.capabilities ?? {},
@@ -540,8 +638,11 @@ export function designDeclarationCacheKey(snapshot) {
       themes: snapshot.registry.themes,
     },
     tooling: {
-      candidateDomains: snapshot.tooling.candidateDomains,
-      manifest: snapshot.tooling.manifest,
+      candidateDomains: {
+        ...snapshot.tooling.candidateDomains,
+        properties: undefined,
+      },
+      manifest: { ...snapshot.tooling.manifest, properties: undefined },
     },
   });
 }

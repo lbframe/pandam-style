@@ -21,7 +21,17 @@ import {
   patternConflicts,
 } from '../policy/domains';
 import { createHash } from 'crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { count } from '../../observability/metrics';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
+import { recordNumericFacts } from '../policy/numeric-facts';
+import { joinConditions, parseCondition } from '../policy/conditions';
+import {
+  conditionHint,
+  isBaseCondition,
+  MAX_CONDITIONS,
+} from '../policy/condition-names';
+import { authorTextInspector } from '../policy/value-safety';
 import {
   recipeVisibility,
   validateRecipeDefinition,
@@ -54,6 +64,19 @@ export function registryDigest(registryPayload) {
   return createHash('sha256').update(json).digest('hex').slice(0, 16);
 }
 
+// CE-02.2 S1: an author text that fails the safety predicate never reaches
+// the emitted CSS (policy/value-safety.js).
+function valueSafetyDiagnostic(code, unsafe, message, site) {
+  return definitionDiagnostic({
+    code,
+    message,
+    rule: `value-safety.${unsafe.reason}`,
+    reason: unsafe.reason,
+    offset: unsafe.offset,
+    ...site,
+  });
+}
+
 function flattenTokens(
   category,
   node,
@@ -61,6 +84,7 @@ function flattenTokens(
   out,
   diagnostics,
   duplicates,
+  safety,
   entity = null,
 ) {
   const report = (code, rule, message) =>
@@ -89,6 +113,23 @@ function flattenTokens(
         typeof entry.ref === 'string')
     ) {
       const tokenId = `${category}.${path}`;
+      if (
+        entry.value != null &&
+        typeof entry.value !== 'string' &&
+        typeof entry.value !== 'number'
+      ) {
+        report(
+          Codes.FORBIDDEN_VALUE,
+          'definition.tokens.shape',
+          'A token declaration must contain a supported value or reference.',
+        );
+        continue;
+      }
+      // S1 tokenizes the value once; its numeric facts reuse the tokens.
+      if (entry.value != null) {
+        const { unsafe } = safety.inspect(entry.value, 'value');
+        if (unsafe != null) safety.refusals.set(tokenId, unsafe);
+      }
       if (out[tokenId] != null) {
         duplicates.add(tokenId);
         report(
@@ -114,6 +155,7 @@ function flattenTokens(
         out,
         diagnostics,
         duplicates,
+        safety,
         entity,
       );
     } else {
@@ -150,7 +192,13 @@ function assertSystemId(definition) {
   ]);
 }
 
-export function buildRegistry(definition, metadataInputs) {
+/**
+ * `authorTexts` is a holder the caller keeps across builds of one
+ * definition (a session): S1 results and numeric facts of the token texts
+ * that did not change are reused (policy/value-safety.js
+ * `authorTextInspector`, policy/numeric-facts.js `recordNumericFacts`).
+ */
+export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   assertSystemId(definition);
   assertCollections(definition);
   const diagnostics = [];
@@ -162,6 +210,10 @@ export function buildRegistry(definition, metadataInputs) {
     recipes = {},
   } = definition;
   const tokensOut = {};
+  // S1 for the token, theme and condition texts; the numeric facts reuse
+  // its tokens.
+  const inspect = authorTextInspector(authorTexts);
+  const safety = { inspect, refusals: new Map() };
   const duplicateTokenIds = new Set();
 
   for (const category of Object.keys(tokens)) {
@@ -173,6 +225,7 @@ export function buildRegistry(definition, metadataInputs) {
       tokensOut,
       diagnostics,
       duplicateTokenIds,
+      safety,
     );
   }
 
@@ -182,6 +235,21 @@ export function buildRegistry(definition, metadataInputs) {
     (entry) => entry.visibility,
     duplicateTokenIds,
   );
+  const assertSafeTokens = (entity) => {
+    for (const [tokenId, unsafe] of safety.refusals) {
+      const token = tokenReference(tokenId);
+      diagnostics.push(
+        valueSafetyDiagnostic(
+          Codes.FORBIDDEN_VALUE,
+          unsafe,
+          'A token value cannot be serialized as safe CSS.',
+          { field: 'tokens', entity: entity ?? token, token },
+        ),
+      );
+    }
+    if (safety.refusals.size > 0) throw new PmsError(diagnostics);
+  };
+  assertSafeTokens(null);
   const failToken = (code, rule, message, tokenId, facts = {}) => {
     throw new PmsError([
       definitionDiagnostic({
@@ -330,9 +398,11 @@ export function buildRegistry(definition, metadataInputs) {
         flat,
         diagnostics,
         duplicates,
+        safety,
         themeReference(themeName),
       );
     }
+    assertSafeTokens(themeReference(themeName));
     themeOverrides[themeName] = flat;
     for (const tokenId of Object.keys(flat)) {
       const base = tokensOut[tokenId];
@@ -494,40 +564,130 @@ export function buildRegistry(definition, metadataInputs) {
     };
   }
 
-  // Conditions: name -> canonical definition, P0 subset (D-14).
-  const conds = {};
-  const conditionOrder = [];
+  // Resolve by name before publication. Ingress has already copied the
+  // author-owned condition objects and removed metadata.
+  // Only successful resolutions are shared. Compare the entire graph, so
+  // indirect aliases invalidate too. Rebuild the ordered list and references
+  // from this revision's input even when only key order changed.
+  const prior = authorTexts?.conditions;
+  const resolvedConditions =
+    prior != null && isDeepStrictEqual(prior.inputs, conditions)
+      ? prior.resolved
+      : new Map();
   const conditionReference = definitionReferences(
     'condition',
     conditions,
     () => 'public',
   );
-  for (const name of Object.keys(conditions)) {
+  function resolveCondition(name, path) {
+    if (path.includes(name)) return { problem: { reason: 'cycle', offset: 0 } };
+    if (path.length >= MAX_CONDITIONS)
+      return { problem: { reason: 'depth', offset: 0 } };
+    if (resolvedConditions.has(name)) {
+      const cached = resolvedConditions.get(name);
+      return cached.height + path.length > MAX_CONDITIONS
+        ? { problem: { reason: 'depth', offset: 0 } }
+        : cached;
+    }
     const c = conditions[name];
-    const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
-    if (typeof def !== 'string' || def === '') {
+    let result;
+    if (
+      isBaseCondition(name) ||
+      !/^[\w-]+$/.test(name) ||
+      !Object.hasOwn(conditions, name)
+    ) {
+      result = { problem: { reason: 'name', offset: 0 } };
+    } else if (c != null && typeof c === 'object' && Object.hasOwn(c, 'all')) {
+      if (
+        c.selector != null ||
+        c.atRule != null ||
+        !Array.isArray(c.all) ||
+        c.all.length === 0 ||
+        c.all.length > MAX_CONDITIONS ||
+        Array.from(c.all).some((entry) => typeof entry !== 'string')
+      ) {
+        result = { problem: { reason: 'shape', offset: 0 } };
+      } else {
+        const branches = c.all.map((entry) =>
+          resolveCondition(entry, [...path, name]),
+        );
+        result = branches.find((branch) => branch.tree == null) ?? {
+          ...joinConditions(branches.map(({ tree }) => tree)),
+          height: 1 + Math.max(...branches.map(({ height }) => height)),
+        };
+      }
+    } else if (c?.selector != null && c?.atRule != null) {
+      result = { problem: { reason: 'shape', offset: 0 } };
+    } else {
+      const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
+      count('condition_parses');
+      const parsed = parseCondition(def, inspect);
+      const atom = parsed.atom;
+      if (atom == null) result = parsed;
+      else if (
+        (c?.selector != null && atom.kind !== 'selector') ||
+        (c?.atRule != null && atom.kind === 'selector')
+      ) {
+        result = { problem: { reason: 'shape', offset: 0 } };
+      } else {
+        result = { ...joinConditions([{ children: [atom] }]), height: 1 };
+      }
+    }
+    if (result.tree != null || path.length === 0)
+      resolvedConditions.set(name, result);
+    return result;
+  }
+  const beforeConditions = diagnostics.length;
+  const conds = {};
+  const conditionOrder = [];
+  for (const name of Object.keys(conditions)) {
+    const { tree, problem, unsafe } = resolveCondition(name, []);
+    if (problem != null) {
       diagnostics.push(
         definitionDiagnostic({
           code: Codes.UNKNOWN_CONDITION,
           rule: 'definition.conditions.shape',
-          message: 'A condition requires a selector or at-rule.',
+          message:
+            `Invalid condition definition (${problem.reason}). ${conditionHint(problem.reason)}`.trim(),
           field: 'conditions',
           entity: conditionReference(name),
+          reason: problem.reason,
+          offset: problem.offset,
         }),
       );
       continue;
     }
-    const kind =
-      typeof c === 'object' &&
-      c != null &&
-      c.selector == null &&
-      c.atRule != null
-        ? 'at-rule'
-        : def.trimStart().startsWith('@')
-          ? 'at-rule'
-          : 'selector';
-    conds[name] = { name, definition: def, kind };
+    if (unsafe != null) {
+      diagnostics.push(
+        valueSafetyDiagnostic(
+          Codes.UNKNOWN_CONDITION,
+          unsafe,
+          'A condition cannot be serialized as safe CSS.',
+          { field: 'conditions', entity: conditionReference(name) },
+        ),
+      );
+      continue;
+    }
+    const atom = tree.children.length === 1 ? tree.children[0] : null;
+    conds[name] = {
+      name,
+      definition: atom?.css ?? null,
+      kind:
+        atom == null
+          ? 'intersection'
+          : atom.kind === 'selector'
+            ? 'selector'
+            : 'at-rule',
+      tree,
+    };
     conditionOrder.push(name);
+  }
+
+  if (authorTexts != null) {
+    authorTexts.conditions =
+      diagnostics.length === beforeConditions && conditionOrder.length > 0
+        ? { inputs: conditions, resolved: resolvedConditions }
+        : null;
   }
 
   // Recipes: base + axes + defaults; axisOrder = declaration order (ARC-10).
@@ -592,7 +752,14 @@ export function buildRegistry(definition, metadataInputs) {
     themeDefs,
     themeParents,
     themeOverrides,
-    conds,
+    // Singleton trees are a derivation of the previously hashed CSS. Keep
+    // that identity while including the members of new intersections.
+    conds: Object.fromEntries(
+      Object.entries(conds).map(([name, { tree, ...condition }]) => [
+        name,
+        condition.kind === 'intersection' ? { ...condition, tree } : condition,
+      ]),
+    ),
     // Condition order is retained because it can affect stable projection and
     // cascade tie-breaking even though the condition map is canonicalized by
     // key for the digest.
@@ -629,7 +796,7 @@ export function buildRegistry(definition, metadataInputs) {
       .filter((recipeId) => recs[recipeId].visibility === 'public')
       .sort(lexicalCompare),
   };
-  return {
+  const registry = {
     systemId,
     tokens: tokensOut,
     resolvedValues: resolved,
@@ -647,4 +814,8 @@ export function buildRegistry(definition, metadataInputs) {
     diagnostics,
     registryDigest: registryDigest(payload),
   };
+  // CE-02.2: the numeric facts of token values, derived from the S1 tokens on
+  // a token's first use.
+  recordNumericFacts(registry, inspect, authorTexts);
+  return registry;
 }

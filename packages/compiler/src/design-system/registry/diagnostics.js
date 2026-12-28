@@ -5,7 +5,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Codes, diagnostic } from '../../protocol/diagnostics';
+import {
+  Codes,
+  diagnostic,
+  compositeModeMessage,
+} from '../../protocol/diagnostics';
+import { conditionHint } from '../policy/condition-names';
 import { addressKey, canonicalAddress } from '../semantics/schema';
 
 const CYCLE_LIMIT = 16;
@@ -63,6 +68,13 @@ export function definitionDiagnostic({
   cycle,
   compoundIndex,
   earlierCompoundIndex,
+  reason,
+  offset,
+  property,
+  styleResolution,
+  shorthand,
+  componentPath,
+  replacement,
 }) {
   return {
     ...diagnostic({
@@ -84,6 +96,13 @@ export function definitionDiagnostic({
             }),
         ...(compoundIndex === undefined ? {} : { compoundIndex }),
         ...(earlierCompoundIndex === undefined ? {} : { earlierCompoundIndex }),
+        ...(reason === undefined ? {} : { reason }),
+        ...(offset === undefined ? {} : { offset }),
+        ...(property === undefined ? {} : { property }),
+        ...(styleResolution === undefined ? {} : { styleResolution }),
+        ...(shorthand === undefined ? {} : { shorthand }),
+        ...(componentPath === undefined ? {} : { componentPath }),
+        ...(replacement === undefined ? {} : { replacement }),
       },
     }),
     repair: {
@@ -103,6 +122,10 @@ const RECIPE_STYLE_MESSAGES = {
   [Codes.UNKNOWN_CONDITION]: {
     'conditions.named-only':
       'A recipe style uses an undeclared condition. Check the named conditions in the design system.',
+    'conditions.raw-key':
+      'A recipe style uses a raw condition key. Use a declared condition or request one.',
+    'conditions.intersection':
+      'A recipe style uses an invalid condition intersection.',
   },
   [Codes.UNKNOWN_TOKEN]: {
     'registry.tokens':
@@ -135,18 +158,34 @@ const RECIPE_STYLE_MESSAGES = {
       'A recipe style uses a platform extension without an admitted domain. Check the property policy.',
     'supported-properties.unrecognized':
       'A recipe style uses an unrecognized property. Check the property spelling and the supported profile.',
+    'supported-properties.custom-property':
+      'A recipe style declares a custom property. Only the compiler can declare custom properties.',
+    'supported-properties.vendor-extension':
+      'A recipe style uses an unsupported vendor property.',
   },
 };
 
-export function recipeStyleDiagnostic(code, policyRule, site) {
-  const message = RECIPE_STYLE_MESSAGES[code]?.[policyRule];
+export function recipeStyleDiagnostic(code, policyRule, site, facts) {
+  const unsafeCondition =
+    code === Codes.UNKNOWN_CONDITION && policyRule.startsWith('value-safety.');
+  const message = unsafeCondition
+    ? 'A recipe condition cannot be serialized as safe CSS.'
+    : policyRule === 'supported-properties.composite-mode'
+      ? compositeModeMessage(facts.styleResolution)
+      : RECIPE_STYLE_MESSAGES[code]?.[policyRule];
   if (message === undefined)
     throw new Error('Unregistered recipe style diagnostic.');
   return definitionDiagnostic({
     code,
     rule: `definition.recipes.css.${policyRule}`,
-    message,
+    message:
+      policyRule === 'conditions.raw-key' && facts?.replacement != null
+        ? `${message} Use ${facts.replacement} here.`
+        : policyRule === 'conditions.intersection'
+          ? (message + ' ' + conditionHint(facts?.reason)).trim()
+          : message,
     ...site,
+    ...facts,
     ...(code === Codes.UNKNOWN_TOKEN ? { token: null } : {}),
   });
 }

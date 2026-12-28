@@ -23,9 +23,21 @@ function declaredTokens({ context: { property } }, { repairDomain }) {
   const domain = repairDomain?.({ kind: 'property', property });
   if (domain == null) return undefined;
   return domain.tokens.flatMap(
-    (category) => repairDomain({ kind: 'token', category }) ?? [],
+    (category) => repairDomain({ kind: 'token', category, property }) ?? [],
   );
 }
+
+const CONDITION_SAFETY_RULES = [
+  'tokenizer-error',
+  'unbalanced',
+  'token-kind',
+  'breakout',
+  'important',
+  'comment',
+  'escape',
+  'function-not-approved',
+  'url-token',
+].map((reason) => `value-safety.${reason}`);
 
 function patternDomain(record, { repairDomain }) {
   if (!record.coverage.analysed) return undefined;
@@ -81,6 +93,7 @@ const patternParameters = {
     step: 'discover',
   },
   'empty-condition-map': { kind: 'supply-pattern-parameter-value' },
+  'condition-depth': { kind: 'supply-pattern-parameter-value' },
   'conflicting-base-entries': { kind: 'choose-pattern-base-entry' },
 };
 
@@ -224,7 +237,22 @@ const unreadFile = {
 // `sessionContracts`. A rule outside the three keeps the v1 projection and
 // carries no continuity claim.
 const contracts = new Map([
-  ['PMS_FORBIDDEN_VALUE/category-strict', replaceWithToken],
+  [
+    'PMS_FORBIDDEN_VALUE/category-strict',
+    {
+      ...replaceWithToken,
+      variant: ({ context }) =>
+        context.tokenId == null
+          ? null
+          : {
+              subject: ['property', 'conditionPath', 'tokenId'],
+              reason: context.reason,
+              kind: 'use-token-of-category',
+              step: 'edit-source',
+              validate: true,
+            },
+    },
+  ],
   [
     'PMS_FORBIDDEN_VALUE/property-domain',
     {
@@ -243,7 +271,12 @@ const contracts = new Map([
           kind: 'property',
           property: context.property,
         })?.tokens.filter(
-          (category) => repairDomain({ kind: 'token', category }).length > 0,
+          (category) =>
+            repairDomain({
+              kind: 'token',
+              category,
+              property: context.property,
+            }).length > 0,
         );
         return categories == null || categories.length === 0
           ? null
@@ -276,6 +309,34 @@ const contracts = new Map([
   ],
   ['PMS_UNSUPPORTED_PROPERTY/supported-properties.alias', renamedProperty],
   ['PMS_UNSUPPORTED_PROPERTY/supported-properties.deprecated', renamedProperty],
+  [
+    'PMS_UNSUPPORTED_PROPERTY/supported-properties.vendor-extension',
+    renamedProperty,
+  ],
+  [
+    'PMS_UNSUPPORTED_PROPERTY/supported-properties.custom-property',
+    {
+      subject: ['property'],
+      positionIncludesSubject: true,
+      reason: 'compiler-owned-custom-property',
+      cause: established('composition'),
+      kind: 'unknown',
+      target: ['property'],
+      step: 'report',
+    },
+  ],
+  ...CONDITION_SAFETY_RULES.map((rule) => [
+    `PMS_UNKNOWN_CONDITION/${rule}`,
+    {
+      subject: ['key'],
+      positionIncludesSubject: true,
+      reason: rule.slice('value-safety.'.length),
+      cause: established('composition'),
+      kind: 'unknown',
+      target: [],
+      step: 'report',
+    },
+  ]),
   [
     'PMS_UNSUPPORTED_PROPERTY/supported-properties.unrecognized',
     {
@@ -589,6 +650,17 @@ const contracts = new Map([
     },
   ],
   [
+    'PMS_UNSUPPORTED_PROPERTY_FORM/supported-properties.composite-mode',
+    {
+      subject: ['property'],
+      reason: 'composite-property-refused',
+      cause: established('composition'),
+      kind: 'use-longhand',
+      target: ['property'],
+      step: 'edit-source',
+    },
+  ],
+  [
     'PMS_UNSUPPORTED_PROPERTY/supported-properties.not-admitted',
     {
       subject: ['property'],
@@ -660,6 +732,44 @@ const contracts = new Map([
       target: ['namespace', 'property', 'condition'],
       step: 'discover',
       validate: true,
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/conditions.raw-key',
+    {
+      phases: ['policy'],
+      subject: ['namespace', 'property', 'condition'],
+      positionIncludesSubject: true,
+      vocabulary: 'condition',
+      kind: 'use-declared-condition',
+      list: 'condition',
+      target: ['namespace', 'property', 'condition'],
+      step: 'discover',
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/conditions.intersection',
+    {
+      phases: ['policy'],
+      subject: ['namespace', 'property', 'condition'],
+      positionIncludesSubject: true,
+      reason: 'condition-intersection',
+      kind: 'use-declared-condition',
+      target: ['namespace', 'property', 'condition'],
+      step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/patterns.raw-condition-key',
+    {
+      phases: ['patterns'],
+      subject: ['patternId', 'parameter', 'condition'],
+      positionIncludesSubject: true,
+      vocabulary: 'condition',
+      kind: 'use-declared-condition',
+      list: 'condition',
+      target: ['patternId', 'parameter', 'condition'],
+      step: 'discover',
     },
   ],
   [
@@ -735,6 +845,8 @@ const definitionRules = {
   ],
   PMS_FORBIDDEN_VALUE: [
     'definition.tokens.shape',
+    ...CONDITION_SAFETY_RULES,
+    'value-safety.non-finite',
     'definition.recipes.css.category-strict',
     'definition.recipes.css.structural-domain',
     'definition.recipes.css.property-domain',
@@ -750,6 +862,10 @@ const definitionRules = {
   PMS_UNKNOWN_CONDITION: [
     'definition.conditions.shape',
     'definition.recipes.css.conditions.named-only',
+    'definition.recipes.css.conditions.raw-key',
+    'definition.recipes.css.conditions.intersection',
+    ...CONDITION_SAFETY_RULES,
+    ...CONDITION_SAFETY_RULES.map((rule) => `definition.recipes.css.${rule}`),
   ],
   PMS_INVALID_RECIPE: [
     'definition.recipes.shape',
@@ -776,6 +892,7 @@ const definitionRules = {
   PMS_UNSUPPORTED_FEATURE: ['definition.recipes.jsx'],
   PMS_UNSUPPORTED_PROPERTY_FORM: [
     'definition.recipes.css.supported-properties.composite-forms',
+    'definition.recipes.css.supported-properties.composite-mode',
   ],
   PMS_UNSUPPORTED_PROPERTY: [
     'definition.recipes.css.supported-properties.not-admitted',
@@ -783,6 +900,8 @@ const definitionRules = {
     'definition.recipes.css.supported-properties.deprecated',
     'definition.recipes.css.supported-properties.platform-extension',
     'definition.recipes.css.supported-properties.unrecognized',
+    'definition.recipes.css.supported-properties.custom-property',
+    'definition.recipes.css.supported-properties.vendor-extension',
   ],
   PMS_INVALID_DEFINITION: ['definition.system-id', 'definition.shape'],
   PMS_INVALID_PROPERTY_DOMAIN: [
@@ -799,6 +918,17 @@ const definitionRules = {
     'property-domains.outside-standard',
     'property-domains.empty-category',
     'property-domains.pattern-conflict',
+    'property-domains.range-removed',
+    'property-domains.grammar-mismatch',
+    'property-domains.grammar-unsupported',
+    'property-domains.unit-not-applicable',
+    'property-domains.out-of-bounds',
+    'property-domains.non-integer',
+    'property-domains.non-canonical',
+    'property-domains.non-finite',
+    'property-domains.precision',
+    'property-domains.css-wide-unsupported',
+    'property-domains.unsafe-text',
   ],
   PMS_INVALID_METADATA: [
     'metadata.malformed',
@@ -945,8 +1075,14 @@ export function diagnosticContractKeys() {
 }
 
 /** A diagnostic of the design-system definition or the target configuration. */
-export function isDefinitionDiagnostic({ code, rule } = {}) {
-  return definitionContracts.has(`${code}/${rule}`);
+function definitionContractOf({ code, rule, phase } = {}) {
+  // The same condition safety rule applies to registry text and page keys.
+  if (phase === 'policy' && rule?.startsWith('value-safety.')) return undefined;
+  return definitionContracts.get(`${code}/${rule}`);
+}
+
+export function isDefinitionDiagnostic(diagnostic) {
+  return definitionContractOf(diagnostic) != null;
 }
 
 const hasPrivateReference = (value) =>
@@ -1237,7 +1373,7 @@ export function compareDiagnostics(
 export function actionableDiagnostic(record, diagnostic, options) {
   const { code, rule, role, context } = record;
   const key = `${code}/${rule}`;
-  const definition = definitionContracts.get(key);
+  const definition = definitionContractOf(record);
   if (definition != null)
     return definitionRecord(record, definition, diagnostic);
   const base = contracts.get(key);
@@ -1342,6 +1478,10 @@ export function actionableDiagnostic(record, diagnostic, options) {
           list: domain.list,
         };
   const entries = domain?.values.map((value) => ({ value })) ?? [];
+  if (contract.list === 'value' && context.canonical !== undefined) {
+    const index = entries.findIndex(({ value }) => value === context.canonical);
+    if (index > 0) entries.unshift(...entries.splice(index, 1));
+  }
   // Token prefixes are ordered by name. Paging uses the declaration order.
   const inline =
     contract.list === 'token'
@@ -1380,9 +1520,7 @@ export function actionableDiagnostic(record, diagnostic, options) {
   }
   if (contract.list === 'value') {
     expected.visibility = null;
-    expected.range =
-      options.repairDomain?.({ kind: 'property', property: context.property })
-        ?.range ?? null;
+    expected.range = null;
   }
   const fix = {
     kind: contract.kind,

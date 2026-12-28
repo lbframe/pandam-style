@@ -371,7 +371,7 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
             base: { display: 'block' },
             variants: {
               tone: Object.fromEntries(
-                values.map((value, index) => [value, { opacity: index / 8 }]),
+                values.map((value, index) => [value, { opacity: index / 10 }]),
               ),
             },
           },
@@ -416,7 +416,7 @@ describe('AG-06.1 diagnostic availability and verdict under projection', () => {
   }
 
   function opacityValueDomain() {
-    const values = [0.75, 0, 1, 0.125, 0.625, 0.25, 0.875, 0.375, 0.5];
+    const values = [0.75, 0, 1, 0.15, 0.65, 0.25, 0.85, 0.35, 0.5];
     // Behind a constant, the list is discovery and not a validated choice.
     const beforeValue = 'const dim = ';
     return {

@@ -285,6 +285,80 @@ test('a diagnostic of the definition is not counted, since a private token can c
   expect(answers[0]).toEqual(answers[1]);
 });
 
+test('a numeric token refusal is located in context and incompatible in property queries', async () => {
+  const system = {
+    ...definition('public'),
+    themes: {
+      dark: { tokens: { spacing: { probe: { value: '-4px' } } } },
+    },
+  };
+  const source = `${imports}export const styles = create({
+  box: {
+    _wide: {
+      paddingTop: token('spacing.probe'),
+    },
+  },
+});`;
+  await withProject(
+    system,
+    { 'page.js': source },
+    async ({ project, rev, context, diagnostics }) => {
+      expect(diagnostics).toMatchObject([
+        {
+          code: 'PMS_FORBIDDEN_VALUE',
+          context: { reason: 'token-value-out-of-domain' },
+          source: { file: PAGE, line: 5, column: 19 },
+        },
+      ]);
+      const scoped = assertPage(await context({ diagnostics: [index(0)] }));
+      expect(scoped.page.records[0].body).toEqual({
+        index: 0,
+        severity: 'error',
+        file: PAGE,
+        line: 5,
+        column: 19,
+      });
+
+      const query = async (revid, show) =>
+        (
+          await project.dispatch('query', {
+            rev: revid,
+            filter: { kinds: ['token'], property: { key: 'paddingTop', show } },
+          })
+        ).result.page.records;
+      expect(
+        (await query(rev, 'compatible')).map(({ entity }) => entity),
+      ).toEqual([{ token: 'spacing.sm' }]);
+      expect(await query(rev, 'all')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            entity: { token: 'spacing.probe' },
+            status: expect.objectContaining({ compatibility: 'incompatible' }),
+            why: expect.arrayContaining([
+              expect.objectContaining({
+                via: 'filter.property',
+                reason: 'token-value-out-of-domain',
+              }),
+            ]),
+          }),
+        ]),
+      );
+      const repaired = {
+        ...system,
+        themes: { dark: { tokens: { spacing: { probe: { value: '4px' } } } } },
+      };
+      const { revision } = await project.session.applyChanges({
+        ...emptyMutation(rev),
+        definition: repaired,
+      });
+      expect((await project.session.validate(revision)).ok).toBe(true);
+      expect(
+        (await query(revision, 'compatible')).map(({ entity }) => entity),
+      ).toEqual(expect.arrayContaining([{ token: 'spacing.probe' }]));
+    },
+  );
+});
+
 /** A page whose one error is on `line`. */
 const broken = (line) =>
   `${imports}${'\n'.repeat(line - 2)}${box("token('spacing.absent')")}`;

@@ -22,6 +22,7 @@
 
 import crypto from 'crypto';
 
+import { selectorProduct } from '../design-system/policy/condition-names';
 import { applyTransforms } from './transforms';
 import { featuresOf } from './catalog';
 import { constructKey, extractConstructs } from './extract';
@@ -176,14 +177,18 @@ function conditionsUsing(context, conditions) {
     ...(context.atRules ?? []).map((a) => `@${a.name} ${a.prelude}`),
   ];
   return conditions
-    .filter(({ definition }) =>
-      fragments.some(
-        (fragment) =>
-          typeof definition === 'string' &&
-          definition.length > 0 &&
-          fragment
-            .replace(/\s+/g, '')
-            .includes(definition.replace(/^&/, '').replace(/\s+/g, '')),
+    .filter(({ definition, tree }) =>
+      (tree?.children ?? [{ css: definition }]).every(
+        ({ css }) =>
+          typeof css === 'string' &&
+          css.length > 0 &&
+          (context.selectorConditions && !css.startsWith('@')
+            ? context.selectorConditions.includes(css)
+            : fragments.some((fragment) =>
+                fragment
+                  .replace(/\s+/g, '')
+                  .includes(css.replace(/^&/, '').replace(/\s+/g, '')),
+              )),
       ),
     )
     .map(({ name }) => name)
@@ -212,6 +217,8 @@ function nativeEverywhere(cssText, resolution) {
 // A use backed by a fallback written in the value is tracked apart from a
 // required use of the same feature.
 function useKeyOf(record) {
+  if (record.generatedReset === true)
+    return `${record.feature}\u0000generated-reset`;
   return record.fallback == null
     ? record.feature
     : `${record.feature}\u0000${record.fallback.kind}`;
@@ -228,15 +235,24 @@ function useKeyOf(record) {
  */
 function ownerGroupsOf(sources) {
   const building = new Map();
-  for (const { owner, css, grammars } of sources) {
+  for (const {
+    owner,
+    css,
+    grammars,
+    generatedResets,
+    selectorConditions,
+  } of sources) {
     const oKey = ownerKey(owner);
     const gKey = `${owner.role}|${owner.file ?? ''}|${roleOf(owner)}`;
     // Claims attach to the CSS the compiler emits: the transformed text.
     for (const entry of featuresOfCss(applyTransforms(css), grammars)) {
-      const key = useKeyOf(entry.record);
+      const record = generatedResets?.includes(entry.context.property)
+        ? { ...entry.record, generatedReset: true }
+        : entry.record;
+      const key = useKeyOf(record);
       let use = building.get(key);
       if (use == null) {
-        use = { record: entry.record, occurrences: 0, groups: new Map() };
+        use = { record, occurrences: 0, groups: new Map() };
         building.set(key, use);
       }
       use.occurrences += 1;
@@ -245,7 +261,14 @@ function ownerGroupsOf(sources) {
         group = new Map();
         use.groups.set(gKey, group);
       }
-      if (!group.has(oKey)) group.set(oKey, { owner, context: entry.context });
+      if (!group.has(oKey))
+        group.set(oKey, {
+          owner,
+          context:
+            selectorConditions == null
+              ? entry.context
+              : { ...entry.context, selectorConditions },
+        });
     }
   }
   const uses = new Map();
@@ -652,7 +675,8 @@ function featureEntry(resolution, use, mapKey, policy, keys) {
     kind: use.record.kind,
     parent: use.record.parent,
     recognized: use.record.recognized,
-    required: policy == null,
+    required: policy == null && use.record.generatedReset !== true,
+    ...(use.record.generatedReset === true ? { generatedReset: true } : {}),
     enhancement: policy == null ? null : policy.fallback,
     occurrences: use.occurrences,
     // Owner counts by role, never file paths: the facts and their digest
@@ -708,7 +732,25 @@ function valueCandidates(property, domainOf, resolution) {
 
 function conditionCandidates(conditions, resolution) {
   return conditions
-    .filter(({ definition }) => {
+    .filter(({ definition, tree }) => {
+      if (tree != null) {
+        const { branches } = selectorProduct(
+          tree.children
+            .filter(({ kind }) => kind === 'selector')
+            .map(({ css }) => css),
+        );
+        if (branches == null) return false;
+        const selector = branches
+          .map(({ suffix, element }) => '.x' + suffix + element)
+          .join(', ');
+        const css = tree.children
+          .filter(({ kind }) => kind !== 'selector')
+          .reduce(
+            (rule, { css }) => `${css}{${rule}}`,
+            `${selector}{color:red}`,
+          );
+        return nativeEverywhere(css, resolution);
+      }
       if (typeof definition !== 'string') return false;
       const css = definition.startsWith('@')
         ? `${definition}{.x{color:red}}`
@@ -762,13 +804,17 @@ function evaluateKey(mapKey, use, ctx) {
   const key = use.record.feature;
   // An author-declared fallback: a design-system enhancement policy, or a
   // fallback chain written in the value itself (font stacks).
-  const policy =
-    use.record.fallback != null
+  const generatedReset = use.record.generatedReset === true;
+  const policy = generatedReset
+    ? null
+    : use.record.fallback != null
       ? { feature: key, fallback: use.record.fallback }
       : (policies.get(key) ?? inheritedPolicy(use.record, policies));
   const profiles = profileOutcomes(use.record, resolution);
   const entryKeys = [];
   const entry = featureEntry(resolution, use, mapKey, policy, entryKeys);
+  if (generatedReset)
+    return { entry, entryKey: entryKeys[0], errors, warnings };
   // Owner groups are read only where a diagnostic needs them.
   let groups = null;
   const groupsOf = () => (groups ??= ownerGroups(target.groupsOf(mapKey)));
@@ -1063,7 +1109,7 @@ function factsOf(resolution, features) {
     counts: {
       features: features.length,
       required: features.filter((f) => f.required).length,
-      enhancements: features.filter((f) => !f.required).length,
+      enhancements: features.filter((f) => f.enhancement != null).length,
       failingRequired: features.filter(
         (f) =>
           f.required &&

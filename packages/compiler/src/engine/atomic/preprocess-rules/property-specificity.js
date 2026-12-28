@@ -103,13 +103,6 @@ const aliases = {
   // @Deprecated
   borderStart: shorthands.borderInlineStart,
 
-  blockSize: (val: TStyleValue): TReturn => [['height', val]],
-  inlineSize: (val: TStyleValue): TReturn => [['width', val]],
-  minBlockSize: (val: TStyleValue): TReturn => [['minHeight', val]],
-  minInlineSize: (val: TStyleValue): TReturn => [['minWidth', val]],
-  maxBlockSize: (val: TStyleValue): TReturn => [['maxHeight', val]],
-  maxInlineSize: (val: TStyleValue): TReturn => [['maxWidth', val]],
-
   borderHorizontalWidth: (val: TStyleValue): TReturn => [
     ['borderInlineWidth', val],
   ],
@@ -127,25 +120,6 @@ const aliases = {
   ],
   borderVerticalColor: (val: TStyleValue): TReturn => [
     ['borderBlockColor', val],
-  ],
-
-  borderBlockStartColor: (value: TStyleValue): TReturn => [
-    ['borderTopColor', value],
-  ],
-  borderBlockEndColor: (value: TStyleValue): TReturn => [
-    ['borderBottomColor', value],
-  ],
-  borderBlockStartStyle: (value: TStyleValue): TReturn => [
-    ['borderTopStyle', value],
-  ],
-  borderBlockEndStyle: (value: TStyleValue): TReturn => [
-    ['borderBottomStyle', value],
-  ],
-  borderBlockStartWidth: (value: TStyleValue): TReturn => [
-    ['borderTopWidth', value],
-  ],
-  borderBlockEndWidth: (value: TStyleValue): TReturn => [
-    ['borderBottomWidth', value],
   ],
 
   borderStartColor: (val: TStyleValue): TReturn => [
@@ -187,7 +161,6 @@ const aliases = {
     ['containIntrinsicWidth', value],
   ],
 
-  marginBlockStart: (value: TStyleValue): TReturn => [['marginTop', value]],
   marginBlockEnd: (value: TStyleValue): TReturn => [['marginBottom', value]],
   marginStart: (val: TStyleValue): TReturn => [['marginInlineStart', val]],
   marginEnd: (val: TStyleValue): TReturn => [['marginInlineEnd', val]],
@@ -197,9 +170,6 @@ const aliases = {
   overflowBlock: (value: TStyleValue): TReturn => [['overflowY', value]],
   overflowInline: (value: TStyleValue): TReturn => [['overflowX', value]],
 
-  paddingBlockStart: (rawValue: TStyleValue): TReturn => [
-    ['paddingTop', rawValue],
-  ],
   paddingBlockEnd: (rawValue: TStyleValue): TReturn => [
     ['paddingBottom', rawValue],
   ],
@@ -215,7 +185,6 @@ const aliases = {
     ['scrollMarginBottom', value],
   ],
 
-  insetBlockStart: (value: TStyleValue): TReturn => [['top', value]],
   insetBlockEnd: (value: TStyleValue): TReturn => [['bottom', value]],
   start: (val: TStyleValue): TReturn => [['insetInlineStart', val]],
   end: (val: TStyleValue): TReturn => [['insetInlineEnd', val]],

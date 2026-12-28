@@ -25,6 +25,7 @@
  * usage fails loudly instead of silently degrading.
  */
 
+import { count } from '../../observability/metrics';
 import { DESIGN_SYSTEM_MARKER } from '../../project/graph/resolution';
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { toRecipeSpec, toThemeRefs } from './refs';
@@ -39,22 +40,101 @@ const BANNER = [
   ' */',
 ].join('\n');
 
-function jsonLiteral(value) {
-  return JSON.stringify(value, null, 2);
+// Only compiler-owned field names are emitted as identifiers. Every author
+// string remains a JSON literal. Factories, rather than shared object
+// references, preserve each manifest entry's independent mutable arrays.
+const propertyLiterals = new WeakMap();
+function propertyLiteral(properties) {
+  let cached = propertyLiterals.get(properties);
+  if (cached != null) return cached;
+  count('property_literal_builds');
+  const factories = new Map();
+  const rows = [];
+  for (const [key, entry] of Object.entries(properties.byProperty)) {
+    const args = [];
+    const params = [];
+    const fields = Object.entries(entry).map(([field, value]) => {
+      if (field === 'composite' || field === 'aliases') {
+        args.push(
+          field === 'composite'
+            ? compositeLiteral(value)
+            : JSON.stringify(value),
+        );
+        params.push(field);
+        return field;
+      }
+      return field + ':' + JSON.stringify(value);
+    });
+    const body = '{' + fields.join(',') + '}';
+    let factory = factories.get(body);
+    if (!factory) {
+      factory = { name: 'p' + factories.size, params, count: 0 };
+      factories.set(body, factory);
+    }
+    factory.count++;
+    rows.push({ key, fields, factory, args });
+  }
+  const lines = [
+    'const t=(...slots)=>({kind:"tuple",slots,min:1}),r=(fields,resets=[],required=[])=>({kind:"record",fields,resets,required});',
+  ];
+  for (const [body, { name, params, count: uses }] of factories) {
+    if (uses > 1) lines.push(`const ${name}=(${params.join(',')})=>(${body});`);
+  }
+  const members = rows.map(({ key, fields, factory, args }) => {
+    const text =
+      factory.count > 1
+        ? factory.name + '(' + args.join(',') + ')'
+        : '{' +
+          fields
+            .map((field) => {
+              const i = factory.params.indexOf(field);
+              return i < 0 ? field : field + ':' + args[i];
+            })
+            .join(',') +
+          '}';
+    return key + ':' + text;
+  });
+  const { catalogVersion, digest } = properties;
+  cached = {
+    helpers: lines.join('\n'),
+    literal:
+      JSON.stringify({ catalogVersion, digest }).slice(0, -1) +
+      ',byProperty:{' +
+      members.join(',') +
+      '}}',
+  };
+  propertyLiterals.set(properties, cached);
+  return cached;
 }
 
-const PROPERTIES_SLOT = '\u0000pandamstyle:manifest.properties\u0000';
+function compositeLiteral(shape) {
+  if (shape.preset != null) return JSON.stringify(shape);
+  if (shape.kind === 'tuple' && shape.min === 1)
+    return 't(' + shape.slots.map((key) => JSON.stringify(key)).join(',') + ')';
+  if (shape.kind !== 'record') return JSON.stringify(shape);
+  const fields = Object.entries(shape.fields).map(
+    ([key, values]) => key + ':' + JSON.stringify(values),
+  );
+  const args = ['{' + fields.join(',') + '}'];
+  if (shape.resets.length || shape.required.length)
+    args.push(JSON.stringify(shape.resets));
+  if (shape.required.length) args.push(JSON.stringify(shape.required));
+  return 'r(' + args.join(',') + ')';
+}
 
-/**
- * The manifest, indented, except its `properties` table, which is written on
- * one line: one row per property would otherwise dominate the module bytes.
- * The parsed value is the same object either way.
- */
-function manifestLiteral(manifest) {
-  if (manifest.properties == null) return jsonLiteral(manifest);
-  return jsonLiteral({ ...manifest, properties: PROPERTIES_SLOT }).replace(
-    JSON.stringify(PROPERTIES_SLOT),
-    () => JSON.stringify(manifest.properties),
+function manifestSource(manifest) {
+  const { properties, ...rest } = manifest;
+  const { helpers, literal } = propertyLiteral(properties);
+  // Keep the factory calls in one pure initializer so a props-only client
+  // can discard the entire manifest, including its local helpers.
+  return (
+    'export const manifest = /*#__PURE__*/ (() => {\n' +
+    helpers +
+    '\nreturn ' +
+    JSON.stringify(rest).slice(0, -1) +
+    ',properties:' +
+    literal +
+    '};\n})();'
   );
 }
 
@@ -82,7 +162,7 @@ export function generateDesignSystemModule({ designSystem }) {
     const spec = toRecipeSpec(recipe, systemId);
     recipeEntries.push(
       [
-        `const __pmsRecipe_${index} = /*#__PURE__*/ defineRecipeSelector(${jsonLiteral(spec)});`,
+        `const __pmsRecipe_${index} = /*#__PURE__*/ defineRecipeSelector(${JSON.stringify(spec)});`,
         '',
       ].join('\n'),
     );
@@ -95,13 +175,13 @@ export function generateDesignSystemModule({ designSystem }) {
     '',
     'assertAbi(1);',
     '',
-    `export const ${DESIGN_SYSTEM_MARKER} = ${jsonLiteral(marker)};`,
+    `export const ${DESIGN_SYSTEM_MARKER} = ${JSON.stringify(marker, null, 2)};`,
     '',
-    `export const manifest = ${manifestLiteral(runtime.manifest)};`,
+    manifestSource(runtime.manifest),
     '',
     'export const props = __pmsProps;',
     '',
-    `export const themes = ${jsonLiteral(
+    `export const themes = ${JSON.stringify(
       toThemeRefs(Object.fromEntries(runtime.themes), systemId),
     )};`,
     '',
@@ -110,8 +190,6 @@ export function generateDesignSystemModule({ designSystem }) {
       .map(([id], index) => `[${JSON.stringify(id)}]: __pmsRecipe_${index}`)
       .join(', ')} };`,
     '',
-    '// Compile-time only: reaching either at runtime means the PandamStyle',
-    '// compiler did not transform this file.',
     'export const token = function token(path) {',
     "  throw new PmsSelectionError({ code: 'PMS_TOKEN_RUNTIME', message: 'token() is compile-time only.', rule: 'generated.token-runtime', context: { path } });",
     '};',
@@ -121,11 +199,11 @@ export function generateDesignSystemModule({ designSystem }) {
     '};',
     '',
     'export const patterns = Object.freeze({',
-    ...PATTERN_IDS.map(
-      (id) =>
-        `  ${id}() { throw new PmsSelectionError({ code: 'PMS_UNCOMPILED_PATTERN', message: 'patterns.${id}() must be transformed by the PandamStyle compiler.', rule: 'generated.pattern-runtime', context: { patternId: '${id}' } }); },`,
-    ),
+    ...PATTERN_IDS.map((id) => `  ${id}() { uncompiledPattern('${id}'); },`),
     '});',
+    'function uncompiledPattern(patternId) {',
+    "  throw new PmsSelectionError({ code: 'PMS_UNCOMPILED_PATTERN', message: 'patterns.' + patternId + '() must be transformed by the PandamStyle compiler.', rule: 'generated.pattern-runtime', context: { patternId } });",
+    '}',
     '',
   ];
 

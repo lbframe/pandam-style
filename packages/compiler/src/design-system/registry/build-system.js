@@ -25,6 +25,7 @@ import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { effectivePropertiesOf } from '../policy/domains';
+import { reuseNumericFacts } from '../policy/numeric-facts';
 import { designSystemTargetFacts, unitSummary } from '../../targets/evaluate';
 import { tokenGrammars } from '../../targets/catalog';
 import { PmsError } from '../../protocol/diagnostics';
@@ -48,7 +49,8 @@ import { count, phase as perfPhase } from '../../observability/metrics';
 /**
  * `context.targets` is the project's target resolution record (CE-01.1). When
  * present, the snapshot records it and the target facts of the design
- * system's own emitted rules.
+ * system's own emitted rules. `context.authorTexts` is a holder a session
+ * keeps across rebuilds; see buildRegistry.
  */
 export function buildDesignSystem(definition, options = {}, context = {}) {
   if (context.previous != null)
@@ -56,7 +58,7 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
 
   count('design_system_builds');
   const registry = perfPhase('ds_build_registry_ms', () =>
-    buildRegistry(definition, context.inputs),
+    buildRegistry(definition, context.inputs, context.authorTexts),
   );
   if (registry.diagnostics.some((d) => d.severity === 'error')) {
     throw new PmsError(registry.diagnostics);
@@ -102,15 +104,20 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
             namespaces: { [namespace]: style },
             role: 'system',
             allowPrivateTokens: true,
-            diagnose: (code, rule, _details, tokenId) =>
-              recipeStyleDiagnostic(code, rule, {
-                entity: recipeReference(recipeId),
-                field,
-                compoundIndex,
-                ...(tokenId === undefined
-                  ? {}
-                  : { token: tokenReference(tokenId) }),
-              }),
+            diagnose: (code, rule, _details, tokenId, facts) =>
+              recipeStyleDiagnostic(
+                code,
+                rule,
+                {
+                  entity: recipeReference(recipeId),
+                  field,
+                  compoundIndex,
+                  ...(tokenId === undefined
+                    ? {}
+                    : { token: tokenReference(tokenId) }),
+                },
+                facts,
+              ),
             options,
           });
           Object.assign(recipeInjected, rules);
@@ -241,6 +248,7 @@ function refreshDesignSystemMetadata(
     ...snapshot.registry,
     semantics: policy.semantics,
   });
+  reuseNumericFacts(registry, snapshot.registry);
   const exampleDiagnostics = metadataExampleDiagnostics(
     definition,
     registry,
@@ -300,7 +308,7 @@ export function designSystemTargetSources(injected, varsByToken = null) {
   const grammars = tokenGrammars(varsByToken);
   const sources = [];
   for (const key of Object.keys(injected)) {
-    const { ltr, rtl } = injected[key];
+    const { ltr, rtl, generatedResets, selectorConditions } = injected[key];
     const owner = {
       role: 'design-system',
       file: null,
@@ -308,21 +316,33 @@ export function designSystemTargetSources(injected, varsByToken = null) {
       column: null,
       label: 'design-system',
     };
-    if (typeof ltr === 'string') sources.push({ owner, css: ltr, grammars });
-    if (typeof rtl === 'string') sources.push({ owner, css: rtl, grammars });
+    if (typeof ltr === 'string')
+      sources.push({
+        owner,
+        css: ltr,
+        grammars,
+        generatedResets,
+        selectorConditions,
+      });
+    if (typeof rtl === 'string')
+      sources.push({
+        owner,
+        css: rtl,
+        grammars,
+        generatedResets,
+        selectorConditions,
+      });
   }
   return sources;
 }
 
 /**
- * Registry conditions as `{ name, definition }` (the registry stores
- * `{ name, definition, kind }`), for diagnostics context.
+ * The condition catalog used by target evaluation and diagnostics.
  */
 export function conditionDefinitions(registry) {
-  return (registry.conditionOrder ?? []).map((name) => ({
-    name,
-    definition: registry.conditions[name]?.definition ?? null,
-  }));
+  return (registry.conditionOrder ?? []).map(
+    (name) => registry.conditions[name],
+  );
 }
 
 const designSystemFactsCache = new WeakMap();

@@ -121,7 +121,7 @@ describe('Phase 15A: recipe compiler domains', () => {
             },
           },
         }),
-      ).toThrow('Invalid pseudo or at-rule.');
+      ).toThrow('Invalid condition definition (selector).');
 
       expect(Object.hasOwn(Object.prototype, 'display')).toBe(false);
     } finally {

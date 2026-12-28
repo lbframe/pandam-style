@@ -2470,6 +2470,11 @@
   dependencies:
     "@rolldown/pluginutils" "^1.0.1"
 
+"@webref/css@8.7.7":
+  version "8.7.7"
+  resolved "https://registry.yarnpkg.com/@webref/css/-/css-8.7.7.tgz#fc04cb66bd17c3eb8401cf2daba02ed54a2ccdc0"
+  integrity sha512-ogXTnLVHBXTsMX4HYY55jWandh41SiPsMSVBLnh5Q0f9k3WRpa/PICmLgGtYC0vvG4eWtpYlCbr/vN/sJCZqAQ==
+
 accepts@^2.0.0:
   version "2.0.0"
   resolved "https://registry.yarnpkg.com/accepts/-/accepts-2.0.0.tgz#bbcf4ba5075467f3f2131eab3cffc73c2f5d7895"

@@ -38,11 +38,12 @@ export const Account = ({ dark, tone }) => (
 
 - Prefer a recipe to a new style, a pattern (`stack`, `inline`, `grid`, `center`,
   `box`) to layout CSS, a theme to color overrides.
-- A style value is a token, a literal that the property admits, or a local constant.
+- Use a token or finite literal admitted by the property, directly or in a constant.
+  A token's value must fit the property in every theme.
   Only a recipe selection can come from a prop, like `tone`: a declared value, or
   `undefined` for the default.
-- `wide` and `_hover` are `conditions` of the definition; only `base` is built in.
-  A selector or an at-rule as a key is forbidden, though `check` accepts it.
+- Use declared names such as `wide` in a property map and `_hover` in a block.
+  `check` refuses raw selector and at-rule keys.
 - A `private` token is not for components: `check` calls it unknown.
 - `props()` takes one slot (`card.label`), never `card`. The later argument wins.
 - Do not edit generated files, cast a refusal away, or change what was not asked.

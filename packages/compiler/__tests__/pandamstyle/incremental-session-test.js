@@ -135,6 +135,16 @@ describe('project session: a no-change revision performs zero real parses', () =
     h.revise({ initial: true });
     const cold = collector.events.length;
     expect(cold).toBeGreaterThan(0);
+    const generated = path.resolve(
+      h.outDir,
+      h.config.designSystemFile ?? 'design.pandamstyle.js',
+    );
+    expect(
+      collector.events.filter(
+        ({ file, pipeline }) =>
+          file === generated && pipeline === 'module-graph',
+      ),
+    ).toHaveLength(1);
 
     collector.reset();
     const v = h.revise();

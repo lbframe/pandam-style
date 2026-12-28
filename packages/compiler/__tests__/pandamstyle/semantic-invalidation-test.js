@@ -136,6 +136,141 @@ test.each([0, 1, 3])(
   },
 );
 
+test('reuse successful condition trees only for an equivalent graph', async () => {
+  const definition = baseDefinition();
+  const session = open(definition);
+  try {
+    const initial = await observe(() => initialize(session));
+    expect(initial.count('condition_parses')).toBe(2);
+    let revision = initial.result.revision;
+    const { wide, hover } = definition.conditions;
+    const both = { all: ['wide', 'hover'] };
+    for (const [conditions, parses] of [
+      [{ wide, hover }, 0],
+      [{ hover, wide }, 0],
+      [{ wide, hover, both }, 2],
+      [{ wide, hover: ':focus', both }, 2],
+      [{ wide, hover }, 2],
+      [{}, 0],
+      [{ hover }, 1],
+    ]) {
+      const next = baseDefinition();
+      next.tokens.spacing.md.value = '13px';
+      next.conditions = conditions;
+      const base = revision;
+      const measured = await observe(() =>
+        edit(session, base, { definition: next }),
+      );
+      revision = measured.result.revision;
+      expect(measured.count('condition_parses')).toBe(parses);
+      expect(measured.count('condition_key_probes')).toBe(0);
+      const fresh = open(next);
+      try {
+        expect(await files(session, measured.result)).toEqual(
+          await files(fresh, await initialize(fresh)),
+        );
+      } finally {
+        await fresh.close();
+      }
+    }
+    const invalid = baseDefinition();
+    invalid.conditions = { hover: { selector: ':hover', all: undefined } };
+    const bad = await edit(session, revision, { definition: invalid });
+    const fresh = open(invalid);
+    try {
+      expect(bad.ok).toBe(false);
+      expect(bad.diagnostics).toEqual((await initialize(fresh)).diagnostics);
+    } finally {
+      await fresh.close();
+    }
+  } finally {
+    await session.close();
+  }
+});
+
+test('artifact reads, candidate binding and publication serialize once per revision', async () => {
+  const session = open(baseDefinition());
+  let checked = await initialize(session);
+  try {
+    for (const value of ['16px', '17px']) {
+      const definition = baseDefinition();
+      definition.tokens.spacing.md.value = value;
+      if (value !== '16px')
+        checked = await edit(session, checked.revision, { definition });
+      const revision = checked.revision;
+      const measured = await observe(async () => {
+        const first = await session.readGeneratedArtifacts(revision);
+        const text = first.files.find(
+          (file) => file.kind === 'manifest',
+        ).content;
+        expect(text).toBe(JSON.stringify(JSON.parse(text), null, 2) + '\n');
+        await session.readGeneratedArtifacts(revision);
+        await session.compile(revision);
+      });
+      expect(measured.count('manifest_serializations')).toBe(1);
+      if (value === '17px')
+        expect(measured.count('property_document_serializations')).toBe(0);
+    }
+  } finally {
+    await session.close();
+  }
+});
+
+test('property projections survive token edits and follow approval and category changes', async () => {
+  const definition = baseDefinition();
+  definition.propertyDomains = { width: { values: ['100%', 'auto'] } };
+  const session = open(definition);
+  try {
+    const initial = await observe(() => initialize(session));
+    expect(initial.count('composite_manifest_builds')).toBe(36);
+    expect(initial.count('composite_type_builds')).toBe(36);
+    expect(initial.count('property_literal_builds')).toBe(1);
+    let revision = initial.result.revision;
+    const changed = baseDefinition();
+    changed.tokens.spacing.md.value = '18px';
+    const approved = {
+      ...changed,
+      propertyDomains: definition.propertyDomains,
+    };
+    const category = {
+      ...approved,
+      tokens: { ...approved.tokens, sizes: { panel: { value: '13px' } } },
+    };
+    for (const [next, sameTable] of [
+      [approved, true],
+      [category, true],
+      [approved, true],
+      [changed, false],
+      [approved, false],
+    ]) {
+      const base = revision;
+      const measured = await observe(() =>
+        edit(session, base, { definition: next }),
+      );
+      revision = measured.result.revision;
+      if (sameTable) {
+        for (const name of [
+          'property_type_builds',
+          'composite_type_builds',
+          'composite_manifest_builds',
+          'property_literal_builds',
+        ])
+          expect(measured.count(name)).toBe(0);
+      }
+      const fresh = open(next);
+      try {
+        expect(await files(session, measured.result)).toEqual(
+          await files(fresh, await initialize(fresh)),
+        );
+      } finally {
+        await fresh.close();
+      }
+    }
+  } finally {
+    await session.close();
+  }
+});
+
 const matrix = [
   [
     'add empty public metadata',
@@ -308,22 +443,39 @@ describe.each(['definition', 'config.definition'])(
 );
 
 test('#161: NaN to Infinity cannot keep the old snapshot', async () => {
-  const initial = baseDefinition();
-  initial.tokens.spacing.sm.value = NaN;
-  const next = baseDefinition();
-  next.tokens.spacing.sm.value = Infinity;
-  const session = open(initial);
-  const fresh = open(next);
+  const nan = baseDefinition();
+  nan.tokens.spacing.sm.value = NaN;
+  const infinity = baseDefinition();
+  infinity.tokens.spacing.sm.value = Infinity;
+  expect(compiler.definitionFingerprints(nan).compilation).not.toBe(
+    compiler.definitionFingerprints(infinity).compilation,
+  );
+  const session = open(baseDefinition());
+  const fresh = open(infinity);
   try {
     const first = await initialize(session);
-    const before = await files(session, first);
+    expect(await discovery(session)).toBeDefined();
+    const invalid = await edit(session, first.revision, { definition: nan });
+    expect(invalid).toMatchObject({
+      ok: false,
+      diagnostics: [
+        { code: 'PMS_FORBIDDEN_VALUE', rule: 'value-safety.non-finite' },
+      ],
+    });
+    expect(await discovery(session)).toBeUndefined();
     const measured = await observe(() =>
-      edit(session, first.revision, { definition: next }),
+      edit(session, invalid.revision, { definition: infinity }),
     );
-    const after = await files(session, measured.result);
-    expect(after.css).not.toBe(before.css);
-    expect(after).toEqual(await files(fresh, await initialize(fresh)));
+    expect(measured.result.ok).toBe(false);
+    expect(measured.result.diagnostics).toEqual(
+      (await initialize(fresh)).diagnostics,
+    );
+    expect(await discovery(session)).toBeUndefined();
     expect(work(measured)).toMatchObject({ builds: 1, refreshes: 0 });
+    const recovered = await edit(session, measured.result.revision, {
+      definition: baseDefinition(),
+    });
+    expect(await files(session, recovered)).toBeDefined();
   } finally {
     await session.close();
     await fresh.close();

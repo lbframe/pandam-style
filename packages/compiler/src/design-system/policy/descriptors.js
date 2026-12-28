@@ -6,17 +6,24 @@
  */
 
 /**
- * PandamStyle - canonical property descriptors (CE-02.1).
+ * PandamStyle - canonical property descriptors (CE-02).
  *
  * The only property authority of the compiler. One record per property the
  * compiler describes:
  *
  *   key, css      authoring key (camelCase) and emitted CSS name
- *   aliases       accepted authoring spellings (none yet; CE-02.3)
+ *   aliases       refused historical spellings with this canonical replacement
  *   status        'standard' | 'platform'
  *   platform      CE-01.1 platform id of a platform extension, else null
- *   grammar       CSS value definition, transcribed from the specification.
- *                 Informative here; CE-02.2 validates against it
+ *   grammar       CSS value definition, transcribed from the specification
+ *                 (narrowed where policy says so: `opacity`, `flex`). Its
+ *                 closed subset (policy/grammar.js) decides which keywords
+ *                 and numeric literals an author may approve
+ *   scalar        CE-02.2: { constraints, count } a numeric token value must
+ *                 satisfy on this row, per whitespace-separated component;
+ *                 null on rows whose token categories carry no number
+ *   opaqueValues  CE-02.2: the reviewed `standard` values that only an
+ *                 opaque grammar branch matches (exact strings)
  *   contexts      applicable contexts; 'element' only until CE-07
  *   standard      the maximum domain a design system may approve
  *   default       the domain admitted without an override: Alpha 1's
@@ -24,17 +31,19 @@
  *   longhands     CSS longhands a shorthand sets (parity-tested against the
  *                 engine expansion)
  *   family        CE-00.1 registry family
- *   conflicts     derived: shorthand rows whose longhands include this row
+ *   conflicts     derived: shorthand rows that set or reset this row
+ *   composite     optional closed tuple or component record and its resets
  *   direction     { axis: 'inline' | 'block', side: 'start' | 'end' | null }
  *                 | { corner } (logical) | { physical } | null
  *   targetFeature target feature key of the emitted property
  *
- * A domain has four members: `values` (finite literal values; numeric 0 is the
- * same value as '0'), `tokens` (token categories), `resources` (resource
- * kinds, empty until CE-03) and `range`. `range` exists only on the four Alpha
- * 1 rows `opacity`, `flex`, `flexGrow` and `flexShrink`: it is a continuous
- * legacy interval, never a finite domain, and CE-02.2 replaces it. Its `max` is
- * omitted when the interval has no upper bound (`{ min: 0 }`).
+ * A domain has three members: `values` (finite literal values; numeric 0 is
+ * the same value as '0'), `tokens` (token categories) and `resources`
+ * (resource kinds, empty until CE-03). Every domain is finite: CE-02.2
+ * replaced the four Alpha 1 continuous ranges (`opacity`, `flex`, `flexGrow`,
+ * `flexShrink`) with finite default values. `standard` also carries
+ * `numeric`, the numeric constraints compiled from the grammar, which decide
+ * the numeric literals an author may approve.
  *
  * Platform-extension rows are recognition-only in CE-02.1: they have no
  * domain and every use is rejected.
@@ -45,8 +54,19 @@
  */
 
 import { createHash } from 'crypto';
+import { compileGrammar } from './grammar';
+import {
+  EXTRA_SIZE_PROPERTIES,
+  scalarTokenCategory,
+} from './scalar-token-bindings';
+import {
+  BORDER_SIDES,
+  COMPOSITE_ALIASES,
+  compositeForm,
+  compositeMembers,
+} from './composite-forms';
 
-export const CATALOG_VERSION = 1;
+export const CATALOG_VERSION = 4;
 
 /**
  * The fields of an effective row (the snapshot's `properties.descriptors`)
@@ -68,6 +88,7 @@ export const ENFORCED_FIELDS = Object.freeze([
   'longhands',
   'family',
   'conflicts',
+  'composite',
   'direction',
   'targetFeature',
 ]);
@@ -83,13 +104,28 @@ const CATALOG_FIELDS = Object.freeze([
   'contexts',
   'standard',
   'default',
+  'scalar',
+  'opaqueValues',
   'form',
   'longhands',
   'family',
   'conflicts',
+  'composite',
   'direction',
   'targetFeature',
 ]);
+
+// Grammar texts repeat across longhands, including the numeric constraints
+// of their token categories. Only compiler-owned texts enter this table.
+const grammars = new Map();
+function catalogGrammar(text) {
+  let grammar = grammars.get(text);
+  if (grammar == null) {
+    grammar = compileGrammar(text);
+    grammars.set(text, grammar);
+  }
+  return grammar;
+}
 
 const ELEMENT = Object.freeze(['element']);
 const NONE = Object.freeze([]);
@@ -99,9 +135,38 @@ const kebab = (key) =>
     .replace(/^(Webkit|Moz)/, (m) => `-${m.toLowerCase()}`)
     .replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 
-function domain({ values = NONE, tokens = NONE, range = null } = {}) {
-  return { values: [...values], tokens: [...tokens], resources: [], range };
+function domain({ values = NONE, tokens = NONE } = {}) {
+  return { values: [...values], tokens: [...tokens], resources: [] };
 }
+
+/**
+ * The numeric constraint a token value must satisfy on a row, per component,
+ * and the number of whitespace-separated components the row accepts (CSS Box
+ * 4 and CSS Logical 1 shorthand forms). `text` uses the numeric types of the
+ * grammar subset only.
+ */
+function scalar(text, minCount = 1, maxCount = minCount) {
+  const compiled = catalogGrammar(text);
+  if (compiled.keywords.length > 0 || compiled.opaque.length > 0) {
+    throw new Error(`a scalar holds numeric types only: ${text}`);
+  }
+  return { constraints: compiled.numeric, count: [minCount, maxCount] };
+}
+
+const NON_NEGATIVE = '<length-percentage [0,\u221E]>';
+const SIGNED = '<length-percentage>';
+const LENGTH = '<length [0,\u221E]>';
+const OPACITY = '<number [0,1]> | <percentage [0,100]>';
+const COLOR_VALUES = [
+  'currentColor',
+  'transparent',
+  'Canvas',
+  'CanvasText',
+  'ButtonFace',
+  'ButtonText',
+  'Highlight',
+  'HighlightText',
+];
 
 // Each row: [key, grammar, family, { std, def, form, longhands, direction }].
 // `def` is the Alpha 1 domain; `std` adds what a design system may approve.
@@ -112,7 +177,8 @@ const COLOR = (key, grammar, family, extra = {}) => [
   family,
   {
     def: { tokens: ['colors'] },
-    std: { values: ['currentColor', 'transparent'], tokens: ['colors'] },
+    std: { values: COLOR_VALUES, tokens: ['colors'] },
+    opaqueValues: COLOR_VALUES,
     ...extra,
   },
 ];
@@ -169,19 +235,6 @@ const SET = (key, grammar, family, def, std = [], extra = {}) => [
   family,
   { def: { values: def }, std: { values: std }, ...extra },
 ];
-// A range with no upper bound omits `max`: the domain stays JSON-safe, with
-// no Infinity to serialize as null.
-const rangeOf = (min, max) => (max === Infinity ? { min } : { min, max });
-const RANGE = (key, grammar, family, min, max, extra = {}) => [
-  key,
-  grammar,
-  family,
-  {
-    def: { range: rangeOf(min, max) },
-    std: { range: rangeOf(min, max) },
-    ...extra,
-  },
-];
 const COMPOSITE = (key, grammar, family, longhands) => [
   key,
   grammar,
@@ -211,6 +264,12 @@ const MARGIN = "<'margin-top'>";
 const INSET = "<'top'>";
 const LENGTH_PERCENTAGE_0 = '<length-percentage [0,\u221E]>';
 const RADIUS = '<length-percentage [0,\u221E]>{1,2}';
+
+// CE-02.2 finite defaults of the former ranges: opacity in steps of 0.05 and
+// the flex factors as the integers 0 to 12. A design system approves other
+// values of `standard` through `propertyDomains`.
+const OPACITY_GRID = Array.from({ length: 21 }, (_, i) => (i * 5) / 100);
+const FLEX_INTEGERS = Array.from({ length: 13 }, (_, i) => i);
 
 const ROWS = [
   // Colors (Alpha 1: token category `colors`).
@@ -583,6 +642,16 @@ const ROWS = [
       },
     },
   ),
+  ...EXTRA_SIZE_PROPERTIES.map((key) => {
+    const max = key.startsWith('max');
+    return SET(
+      key,
+      `${max ? 'none' : 'auto'} | <size> | min-content | max-content | fit-content`,
+      'sizing',
+      max ? ['none'] : ['auto'],
+      ['min-content', 'max-content', 'fit-content'],
+    );
+  }),
   SET(
     'position',
     'static | relative | absolute | sticky | fixed',
@@ -724,8 +793,7 @@ const ROWS = [
     'transitionProperty',
     'none | <single-transition-property>#',
     'transitions',
-    ['all'],
-    ['none'],
+    ['all', 'none'],
   ),
   SET('marginInline', `${MARGIN}{1,2}`, 'spacing', ['auto'], ['0'], {
     std: { values: ['0'], tokens: ['spacing'] },
@@ -735,18 +803,99 @@ const ROWS = [
     ),
   }),
 
-  // Legacy continuous ranges (Alpha 1 `STRUCTURAL_NUMBER_RANGES`).
-  RANGE('opacity', '<number> | <percentage>', 'effects', 0, 1),
-  RANGE(
+  // Finite numeric domains (CE-02.2), replacing Alpha 1's continuous
+  // `STRUCTURAL_NUMBER_RANGES`. The grammar is the policy's: `opacity` takes
+  // a number in [0, 1] (percentages are follow-up work), and `flex` its
+  // single-number form (the full shorthand belongs to CE-02.3).
+  SET('opacity', '<number [0,1]>', 'effects', OPACITY_GRID),
+  SET('zIndex', 'auto | <stack-level>', 'position', ['auto']),
+  SET('outlineWidth', '<line-width> | thin | medium | thick', 'outlines', [
+    'thin',
+    'medium',
+    'thick',
+  ]),
+  SET('aspectRatio', 'auto | <ratio>', 'media-objects', ['auto']),
+  SET(
     'flex',
-    "none | [ <'flex-grow'> <'flex-shrink'>? || <'flex-basis'> ]",
+    'none | <number [0,\u221E]>',
     'flex',
-    0,
-    Infinity,
+    FLEX_INTEGERS,
+    [],
     shorthand(['flex-grow', 'flex-shrink', 'flex-basis']),
   ),
-  RANGE('flexGrow', '<number [0,\u221E]>', 'flex', 0, Infinity),
-  RANGE('flexShrink', '<number [0,\u221E]>', 'flex', 0, Infinity),
+  SET('flexGrow', '<number [0,\u221E]>', 'flex', FLEX_INTEGERS),
+  SET('flexShrink', '<number [0,\u221E]>', 'flex', FLEX_INTEGERS),
+  SET('flexBasis', `auto | ${NON_NEGATIVE}`, 'flex', ['auto', '0%', '0']),
+
+  SET('fontStyle', 'normal | italic', 'text-basic', ['normal', 'italic']),
+  ...['Block', 'Inline'].map((axis) => [
+    `inset${axis}`,
+    INSET,
+    'position',
+    {
+      form: 'rejected-composite',
+      longhands: ['start', 'end'].map(
+        (part) => `inset-${axis.toLowerCase()}-${part}`,
+      ),
+      direction: side(axis.toLowerCase(), null),
+    },
+  ]),
+  ...Object.keys(BORDER_SIDES)
+    .filter((key) => key !== 'border')
+    .map((key) =>
+      COMPOSITE(key, '<line-width> || <line-style> || <color>', 'borders', []),
+    ),
+  ...[
+    'Top',
+    'Right',
+    'Bottom',
+    'Left',
+    'BlockStart',
+    'BlockEnd',
+    'InlineStart',
+    'InlineEnd',
+  ].flatMap((suffix) => {
+    const direction =
+      suffix.startsWith('Block') || suffix.startsWith('Inline')
+        ? side(
+            suffix.replace(/Start|End/, '').toLowerCase(),
+            suffix.endsWith('Start') ? 'start' : 'end',
+          )
+        : physical(suffix.toLowerCase());
+    return [
+      SET(
+        `border${suffix}Width`,
+        '<length [0,\u221E]> | thin | medium | thick',
+        'borders',
+        ['1px', '0', 'thin', 'medium', 'thick'],
+        [],
+        { direction },
+      ),
+      SET(
+        `border${suffix}Style`,
+        'none | hidden | dotted | dashed | solid | double | groove | ridge | inset | outset',
+        'borders',
+        ['none', 'solid'],
+        [],
+        { direction },
+      ),
+      ...(direction.physical == null
+        ? [COLOR(`border${suffix}Color`, '<color>', 'borders', { direction })]
+        : []),
+    ];
+  }),
+  ...['Block', 'Inline'].flatMap((axis) =>
+    ['Width', 'Style'].map((part) =>
+      COMPOSITE(
+        `border${axis}${part}`,
+        '<line-width> | <line-style>',
+        'borders',
+        ['start', 'end'].map(
+          (end) => `border-${axis.toLowerCase()}-${end}-${part.toLowerCase()}`,
+        ),
+      ),
+    ),
+  ),
 
   // Composite forms, refused (Alpha 1 `COMPOSITE_FORMS`).
   COMPOSITE('background', '<bg-layer>#? , <final-bg-layer>', 'backgrounds', [
@@ -813,33 +962,265 @@ const ROWS = [
 
 const union = (a, b) => [...new Set([...a, ...b])];
 
+// CE-02.2: the numeric constraint of a token value per row, and the number
+// of whitespace-separated components the row accepts. Every row whose token
+// categories can carry a number has one; a catalog test enforces it.
+const SCALARS = {
+  padding: scalar(NON_NEGATIVE, 1, 4),
+  paddingTop: scalar(NON_NEGATIVE),
+  paddingRight: scalar(NON_NEGATIVE),
+  paddingBottom: scalar(NON_NEGATIVE),
+  paddingLeft: scalar(NON_NEGATIVE),
+  paddingInline: scalar(NON_NEGATIVE, 1, 2),
+  paddingInlineStart: scalar(NON_NEGATIVE),
+  paddingInlineEnd: scalar(NON_NEGATIVE),
+  paddingBlock: scalar(NON_NEGATIVE, 1, 2),
+  paddingBlockStart: scalar(NON_NEGATIVE),
+  paddingBlockEnd: scalar(NON_NEGATIVE),
+  margin: scalar(SIGNED, 1, 4),
+  marginTop: scalar(SIGNED),
+  marginRight: scalar(SIGNED),
+  marginBottom: scalar(SIGNED),
+  marginLeft: scalar(SIGNED),
+  marginInline: scalar(SIGNED, 1, 2),
+  marginInlineStart: scalar(SIGNED),
+  marginInlineEnd: scalar(SIGNED),
+  marginBlock: scalar(SIGNED, 1, 2),
+  marginBlockStart: scalar(SIGNED),
+  marginBlockEnd: scalar(SIGNED),
+  top: scalar(SIGNED),
+  right: scalar(SIGNED),
+  bottom: scalar(SIGNED),
+  left: scalar(SIGNED),
+  inset: scalar(SIGNED, 1, 4),
+  insetInlineStart: scalar(SIGNED),
+  insetInlineEnd: scalar(SIGNED),
+  insetBlockStart: scalar(SIGNED),
+  insetBlockEnd: scalar(SIGNED),
+  textUnderlineOffset: scalar(SIGNED),
+  gap: scalar(NON_NEGATIVE, 1, 2),
+  rowGap: scalar(NON_NEGATIVE),
+  columnGap: scalar(NON_NEGATIVE),
+  borderRadius: scalar(NON_NEGATIVE, 1, 4),
+  borderTopLeftRadius: scalar(NON_NEGATIVE, 1, 2),
+  borderTopRightRadius: scalar(NON_NEGATIVE, 1, 2),
+  borderBottomLeftRadius: scalar(NON_NEGATIVE, 1, 2),
+  borderBottomRightRadius: scalar(NON_NEGATIVE, 1, 2),
+  borderStartStartRadius: scalar(NON_NEGATIVE, 1, 2),
+  borderStartEndRadius: scalar(NON_NEGATIVE, 1, 2),
+  borderEndStartRadius: scalar(NON_NEGATIVE, 1, 2),
+  borderEndEndRadius: scalar(NON_NEGATIVE, 1, 2),
+  fontSize: scalar(NON_NEGATIVE),
+  fontWeight: scalar('<number [1,1000]>'),
+  lineHeight: scalar(`<number [0,\u221E]> | ${NON_NEGATIVE}`),
+  letterSpacing: scalar(SIGNED),
+  transitionDuration: scalar('<time [0s,\u221E]>'),
+  transitionDelay: scalar('<time>'),
+  animationDuration: scalar('<time [0s,\u221E]>'),
+  animationDelay: scalar('<time>'),
+};
+
+// Non-numeric shapes reuse the verdict memo, but supply shape facts instead
+// of scalar components. These properties have no legacy token categories.
+const TYPED_SCALARS = {
+  sizes: scalar(NON_NEGATIVE),
+  opacities: scalar(OPACITY),
+  zIndices: scalar('<integer>'),
+  borderWidths: scalar(LENGTH),
+  ratios: { constraints: [], count: [1, 1] },
+  transforms: { constraints: [], count: [1, 1] },
+  filters: { constraints: [], count: [1, 1] },
+};
+
+// CE-02.2: the reviewed `standard` values that only an opaque grammar branch
+// matches (a property reference, a multiplier, a function or another data
+// type). They are admitted as exact strings, never by grammar. A catalog test
+// checks that this table is exactly the residue of `standard.values` that no
+// keyword or numeric branch matches.
+const OPAQUE_VALUES = {
+  padding: ['0'],
+  paddingInline: ['0'],
+  paddingInlineStart: ['0'],
+  paddingInlineEnd: ['0'],
+  paddingBlock: ['0'],
+  paddingBlockStart: ['0'],
+  paddingBlockEnd: ['0'],
+  margin: ['0', 'auto'],
+  marginInlineStart: ['0', 'auto'],
+  marginInlineEnd: ['0', 'auto'],
+  marginBlock: ['0', 'auto'],
+  marginBlockStart: ['0', 'auto'],
+  marginBlockEnd: ['0', 'auto'],
+  insetInlineStart: ['0', 'auto'],
+  insetInlineEnd: ['0', 'auto'],
+  insetBlockStart: ['0', 'auto'],
+  insetBlockEnd: ['0', 'auto'],
+  gap: ['0', 'normal'],
+  borderRadius: ['0'],
+  borderTopLeftRadius: ['0'],
+  borderTopRightRadius: ['0'],
+  borderBottomLeftRadius: ['0'],
+  borderBottomRightRadius: ['0'],
+  borderStartStartRadius: ['0'],
+  borderStartEndRadius: ['0'],
+  borderEndStartRadius: ['0'],
+  borderEndEndRadius: ['0'],
+  fontFamily: ['serif', 'sans-serif', 'monospace', 'system-ui'],
+  fontSize: [
+    'xx-small',
+    'x-small',
+    'small',
+    'medium',
+    'large',
+    'x-large',
+    'xx-large',
+    'smaller',
+    'larger',
+  ],
+  fontWeight: ['normal', 'bold'],
+  transitionTimingFunction: [
+    'linear',
+    'ease',
+    'ease-in',
+    'ease-out',
+    'ease-in-out',
+    'step-start',
+    'step-end',
+  ],
+  animationTimingFunction: [
+    'linear',
+    'ease',
+    'ease-in',
+    'ease-out',
+    'ease-in-out',
+    'step-start',
+    'step-end',
+  ],
+  gridTemplateColumns: [
+    'repeat(1, minmax(0, 1fr))',
+    'repeat(2, minmax(0, 1fr))',
+    'repeat(3, minmax(0, 1fr))',
+    'repeat(4, minmax(0, 1fr))',
+    'repeat(5, minmax(0, 1fr))',
+    'repeat(6, minmax(0, 1fr))',
+  ],
+  display: [
+    'flex',
+    'inline-flex',
+    'block',
+    'inline-block',
+    'grid',
+    'none',
+    'inline',
+    'inline-grid',
+    'contents',
+    'flow-root',
+  ],
+  alignItems: [
+    'flex-start',
+    'flex-end',
+    'center',
+    'baseline',
+    'start',
+    'end',
+    'self-start',
+    'self-end',
+  ],
+  justifyContent: [
+    'flex-start',
+    'flex-end',
+    'center',
+    'space-between',
+    'space-around',
+    'start',
+    'end',
+    'space-evenly',
+    'stretch',
+    'left',
+    'right',
+  ],
+  inset: ['0', 'auto'],
+  overflow: ['hidden', 'visible', 'clip', 'scroll', 'auto'],
+  clipPath: ['inset(50%)'],
+  whiteSpace: ['nowrap', 'break-spaces'],
+  backgroundClip: ['padding-box', 'border-box', 'content-box', 'text'],
+  borderWidth: ['1px', '0', 'thin', 'medium', 'thick'],
+  borderStyle: [
+    'solid',
+    'none',
+    'hidden',
+    'dotted',
+    'dashed',
+    'double',
+    'groove',
+    'ridge',
+    'inset',
+    'outset',
+  ],
+  filter: ['grayscale(1)'],
+  transform: ['translateY(1px)'],
+  textDecorationLine: ['underline', 'overline', 'line-through'],
+  animationName: ['spin', 'pulse', 'none'],
+  alignSelf: ['flex-start', 'baseline', 'center', 'flex-end', 'start', 'end'],
+  transitionProperty: ['all'],
+  marginInline: ['auto', '0'],
+};
+
+const aliasesByKey = new Map();
+for (const [alias, key] of COMPOSITE_ALIASES) {
+  if (!aliasesByKey.has(key)) aliasesByKey.set(key, []);
+  aliasesByKey.get(key).push(alias);
+}
+
 function row([key, grammar, family, spec]) {
   const css = kebab(key);
   const status = spec.status ?? 'standard';
   const form = spec.form ?? 'longhand';
   const admitted = status === 'standard' && form !== 'rejected-composite';
-  const def = admitted ? domain(spec.def) : null;
-  const std = admitted
+  const compiled = admitted ? catalogGrammar(grammar) : null;
+  const typedCategory = scalarTokenCategory(key);
+  const scalarPolicy = SCALARS[key] ?? TYPED_SCALARS[typedCategory] ?? null;
+  const def = admitted
     ? domain({
-        values: union(def.values, spec.std?.values ?? NONE),
-        tokens: union(def.tokens, spec.std?.tokens ?? NONE),
-        range: spec.std?.range ?? def.range,
+        ...spec.def,
+        ...(typedCategory == null
+          ? {}
+          : { tokens: union(spec.def?.tokens ?? NONE, [typedCategory]) }),
       })
     : null;
+  const std = admitted
+    ? {
+        ...domain({
+          values: union(def.values, spec.std?.values ?? NONE),
+          tokens: union(def.tokens, spec.std?.tokens ?? NONE),
+        }),
+        numeric: compiled.numeric,
+      }
+    : null;
+  const composite = compositeForm(key, spec.longhands);
   return {
     key,
     css,
-    aliases: NONE,
+    aliases: aliasesByKey.get(key) ?? NONE,
     status,
     platform: spec.platform ?? null,
     grammar,
     contexts: ELEMENT,
     standard: std,
     default: def,
+    scalar: !admitted
+      ? null
+      : typedCategory === 'sizes'
+        ? { ...scalarPolicy, keywords: compiled.keywords }
+        : scalarPolicy,
+    opaqueValues: admitted
+      ? (spec.opaqueValues ?? OPAQUE_VALUES[key] ?? NONE)
+      : NONE,
     form,
     longhands: spec.longhands ?? null,
     family,
     conflicts: NONE,
+    composite,
     direction: spec.direction ?? null,
     targetFeature:
       status === 'platform'
@@ -859,13 +1240,13 @@ function deepFreeze(value) {
 const CATALOG = (() => {
   const rows = ROWS.map(row);
   const byCss = new Map(rows.map((r) => [r.css, r.key]));
-  // `conflicts` is derived from `longhands`: the shorthand rows that set this
-  // row's property. Never authored separately.
   const conflicts = new Map();
   for (const r of rows) {
-    if (r.form !== 'shorthand') continue;
-    for (const longhand of r.longhands) {
-      const key = byCss.get(longhand);
+    const components =
+      r.composite != null
+        ? compositeMembers(r.composite)
+        : (r.longhands?.map((css) => byCss.get(css)) ?? NONE);
+    for (const key of components) {
       if (key == null) continue;
       if (!conflicts.has(key)) conflicts.set(key, []);
       conflicts.get(key).push(r.key);
@@ -884,6 +1265,19 @@ const KEYS = Object.freeze([...CATALOG.keys()]);
 /** The descriptor of an authoring key, or null. Policy-internal. */
 export function descriptorOf(key) {
   return typeof key === 'string' ? (CATALOG.get(key) ?? null) : null;
+}
+
+export function compositeAliasOf(key) {
+  return COMPOSITE_ALIASES.get(key) ?? null;
+}
+
+/**
+ * The compiled grammar subset of a described key (policy/grammar.js):
+ * `{ keywords, numeric, opaque }`, or null. Policy-internal.
+ */
+export function grammarOf(key) {
+  const descriptor = descriptorOf(key);
+  return descriptor == null ? null : catalogGrammar(descriptor.grammar);
 }
 
 /** Every described authoring key, in catalog order. Policy-internal. */
@@ -907,22 +1301,27 @@ export function platformExtensions() {
   return platformExtensionsMemo;
 }
 
-function canonicalJson(value) {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    return `{${Object.keys(value)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-/** sha256 digest over the named fields of rows, in the given row order. */
+// Sort only object keys. Arrays keep their authored order and the native
+// serializer writes all literals in one pass. Shared constraints and units
+// are visited once per digest, even when many rows have the same grammar.
 export function digestOfRows(rows, fields) {
-  const text = canonicalJson(
-    rows.map((r) => Object.fromEntries(fields.map((f) => [f, r[f]]))),
-  );
+  const seen = new WeakMap();
+  function canonical(value) {
+    if (value == null || typeof value !== 'object') return value;
+    if (seen.has(value)) return seen.get(value);
+    const copy = Array.isArray(value)
+      ? value.map(canonical)
+      : project(value, Object.keys(value).sort());
+    seen.set(value, copy);
+    return copy;
+  }
+  function project(row, keys) {
+    const out = {};
+    for (const key of keys) out[key] = canonical(row[key]);
+    return out;
+  }
+  const keys = [...fields].sort();
+  const text = JSON.stringify(rows.map((row) => project(row, keys)));
   return `sha256:${createHash('sha256').update(text).digest('hex')}`;
 }
 
