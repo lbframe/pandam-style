@@ -262,6 +262,8 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/targets-transform-test.js',
         // #130 Babel path-cache eviction.
         'packages/compiler/__tests__/pandamstyle/babel-path-cache-test.js',
+        // #480 modules a full compile loads and prints.
+        'packages/compiler/__tests__/pandamstyle/compile-loading-test.js',
         // CE-02.1 property descriptors.
         'packages/compiler/__tests__/pandamstyle/property-descriptors-test.js',
         'packages/compiler/__tests__/pandamstyle/property-domains-test.js',
