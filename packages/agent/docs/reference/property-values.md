@@ -52,6 +52,45 @@ Length units include viewport and container units. Size expressions can nest
 products by a number and division by a nonzero number. Every resolved base and
 theme value must fit its property. Use `ref` for a whole-value alias.
 
+### Layout domains
+
+A layout value beyond the defaults is admitted by `propertyDomains`, like any
+other. These properties have no default at all, so a page cannot use them until
+the definition approves a value: `visibility`, `contentVisibility`, `contain`,
+`isolation`, `flexWrap`, `order`, `alignContent`, `justifyItems`,
+`justifySelf`, `placeItems`, `placeContent` and `placeSelf`. Until then they
+are absent from the manifest and the types.
+
+```js fragment:definition
+propertyDomains: {
+  flexWrap: { values: ['nowrap', 'wrap'] },
+  position: { values: ['relative', 'absolute', 'sticky', 'fixed'] },
+  minBlockSize: { values: ['0', '50%', 'min-content'] },
+},
+```
+
+- Every width and height row, physical or logical, takes a nonnegative length
+  or percentage, `auto` or `none` as CSS has it, `min-content`, `max-content`,
+  `fit-content` and `stretch`, and `sizes` or `spacing` tokens.
+- A logical margin, padding or inset longhand takes what the physical one takes:
+  margins and insets are signed and take `auto`; padding is neither.
+- Each alignment property takes its own keywords. The `safe` and `unsafe`
+  positions and anchor centering are not admitted. A `place*` shorthand takes
+  one keyword that both of its longhands take.
+- A `spacing` token that holds a keyword is usable only where the property
+  takes it: `auto` on margins and insets, `normal` on gaps. One that holds a
+  colour, a list or a function that gives no length is usable on none of them.
+- An `alignItems` or `justifyContent` override must keep the values that the
+  patterns emit.
+- In the default style resolution, block and inline longhands emit their logical
+  property, so they follow the writing mode. `application-order` and
+  `legacy-expand-shorthands` still emit the bottom side for
+  `marginBlockEnd`, `paddingBlockEnd` and `insetBlockEnd`.
+
+A value that the browser targets of the project lack is refused by the target
+diagnostic. On the default targets this includes `stretch`,
+`contentVisibility` and `last baseline` on `alignContent`.
+
 ### Text flow, ellipsis and clamp
 
 `textAlign` and `whiteSpace` have a default domain. The properties below have

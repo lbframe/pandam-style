@@ -1016,7 +1016,7 @@ const DEFINITIONS = {
     Object.entries({
       'range-removed': { opacity: { range: { min: 0, max: 1 } } },
       'grammar-mismatch': { opacity: { values: ['unsupported'] } },
-      'grammar-unsupported': { paddingInlineStart: { values: ['4px'] } },
+      'grammar-unsupported': { paddingInline: { values: ['4px 8px'] } },
       'unit-not-applicable': { width: { values: ['2deg'] } },
       'out-of-bounds': { opacity: { values: [2] } },
       'non-canonical': { width: { values: ['18.0px'] } },

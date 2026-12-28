@@ -357,7 +357,7 @@ describe('the effective property table', () => {
       admitted: 135,
       composite: 21,
       platform: 3,
-      optIn: 11,
+      optIn: 23,
     });
   });
 
@@ -586,7 +586,7 @@ describe('descriptors agree with their other sources', () => {
     }
   });
 
-  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3 and CE-06.1 slices', () => {
+  test('the catalog retains all described Alpha 1 properties and adds the CE-02.3, CE-04.1 and CE-06.1 slices', () => {
     const alpha1Names = REGISTRY.entries
       .filter((e) => e.alpha1.kind !== 'unsupported')
       .map((e) => e.name)
@@ -595,9 +595,10 @@ describe('descriptors agree with their other sources', () => {
       .filter((row) => row.status === 'standard')
       .map((row) => row.css);
     expect(standard).toEqual(expect.arrayContaining(alpha1Names));
-    // 49 from CE-02.3 and before, 11 opt-in text rows from CE-06.1.
+    // 49 from CE-02.3 and before, 12 opt-in layout rows from CE-04.1 and 11
+    // opt-in text rows from CE-06.1.
     expect(standard.filter((name) => !alpha1Names.includes(name))).toHaveLength(
-      60,
+      72,
     );
   });
 
@@ -709,9 +710,16 @@ describe('descriptors agree with the engine tables', () => {
         longhands: [...new Set(engine.map(kebab).map(physicalLtr))].sort(),
       });
     }
-    // The engine has no `flex` expansion; CE-02.3 owns flex tuples. `textWrap`
-    // stays native, so its longhands win by priority.
-    expect(unexpanded).toEqual(['flex', 'textWrap']);
+    // The engine has no `flex` expansion; CE-02.3 owns flex tuples. The
+    // `place*` shorthands and `textWrap` stay native where the engine has no
+    // expansion, so their longhands win by priority.
+    expect(unexpanded).toEqual([
+      'flex',
+      'placeItems',
+      'placeContent',
+      'placeSelf',
+      'textWrap',
+    ]);
   });
 
   test('an inline-axis side or a logical corner maps to the engine physical name', () => {
@@ -747,28 +755,16 @@ describe('descriptors agree with the engine tables', () => {
     expect(checked).toBe(16);
   });
 
-  test('block starts are native; the historical layout block ends still resolve physically', () => {
-    const BLOCK = { start: 'top', end: 'bottom' };
+  test('every block-axis side is native in the default resolution', () => {
     let checked = 0;
     for (const row of rows) {
       const d = row.direction;
       if (d?.axis !== 'block' || d.side == null) continue;
       checked += 1;
-      const physical =
-        row.css === `inset-block-${d.side}`
-          ? BLOCK[d.side]
-          : row.css.replace(`block-${d.side}`, BLOCK[d.side]);
       expect({
         key: row.key,
         out: expand(row.key, SPECIFICITY).map(([k]) => kebab(k)),
-      }).toEqual({
-        key: row.key,
-        out: [
-          d.side === 'end' && /^(margin|padding|inset)/.test(row.key)
-            ? physical
-            : row.css,
-        ],
-      });
+      }).toEqual({ key: row.key, out: [row.css] });
     }
     expect(checked).toBe(12);
   });
@@ -944,12 +940,12 @@ describe('CSS shorthand expansion warnings', () => {
       };
       for (const [system, sampleCount] of [
         [defaults, 327],
-        [approved, 731],
+        [approved, 746],
       ]) {
         const effective = Object.values(
           compiler.effectivePropertiesOf(system.registry).descriptors,
         );
-        expect(effective).toHaveLength(170);
+        expect(effective).toHaveLength(182);
         expect(effective.filter(({ domain }) => domain != null)).toHaveLength(
           135,
         );

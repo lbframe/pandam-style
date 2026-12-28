@@ -247,8 +247,8 @@ describe('the propertyDomains schema', () => {
     ],
     [
       'grammar-unsupported',
-      'a length on a property-reference row',
-      { paddingInlineStart: { values: ['4px'] } },
+      'two lengths on a shorthand',
+      { paddingInline: { values: ['4px 8px'] } },
     ],
     [
       'grammar-mismatch',
@@ -472,9 +472,10 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    // 135 default rows and the 11 opt-in text rows.
-    expect(new Set(cases.map(([key]) => key)).size).toBe(146);
-    expect(cases.length).toBeGreaterThan(146);
+    // 135 default rows, the 11 opt-in layout rows that list values (`order`
+    // takes approved integers only) and the 11 opt-in text rows.
+    expect(new Set(cases.map(([key]) => key)).size).toBe(157);
+    expect(cases.length).toBeGreaterThan(157);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {

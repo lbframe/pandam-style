@@ -21,7 +21,9 @@
  *                 and numeric literals an author may approve
  *   scalar        CE-02.2: { constraints, count } a numeric token value must
  *                 satisfy on this row, per whitespace-separated component;
- *                 null on rows whose token categories carry no number
+ *                 null on rows whose token categories carry no number.
+ *                 `keywords` (size rows) or `identifiers`, when present, are
+ *                 the identifiers a token value may hold on this row
  *   opaqueValues  CE-02.2: the reviewed `standard` values that only an
  *                 opaque grammar branch matches (exact strings)
  *   contexts      applicable contexts; 'element' only until CE-07
@@ -68,6 +70,7 @@ import {
   compositeForm,
   compositeMembers,
 } from './composite-forms';
+import { LAYOUT_ROWS } from './layout-domains';
 
 export const CATALOG_VERSION = 5;
 
@@ -148,13 +151,21 @@ function domain({ values = NONE, tokens = NONE } = {}) {
  * 4 and CSS Logical 1 shorthand forms). `text` uses the numeric types of the
  * grammar subset only.
  */
-function scalar(text, minCount = 1, maxCount = minCount) {
+function scalar(text, minCount = 1, maxCount = minCount, identifiers = null) {
   const compiled = catalogGrammar(text);
   if (compiled.keywords.length > 0 || compiled.opaque.length > 0) {
     throw new Error(`a scalar holds numeric types only: ${text}`);
   }
-  return { constraints: compiled.numeric, count: [minCount, maxCount] };
+  return {
+    constraints: compiled.numeric,
+    count: [minCount, maxCount],
+    ...(identifiers == null ? {} : { identifiers }),
+  };
 }
+
+// The identifiers a token value may hold on a margin or an inset, and on a gap.
+const AUTO = ['auto'];
+const NORMAL = ['normal'];
 
 const NON_NEGATIVE = '<length-percentage [0,\u221E]>';
 const SIGNED = '<length-percentage>';
@@ -196,6 +207,13 @@ const SPACING = (key, grammar, family, values, extra = {}) => [
   },
 ];
 const SIZE_KEYWORDS = ['auto', 'min-content', 'max-content', 'fit-content'];
+const INTRINSIC = 'min-content | max-content | fit-content';
+// One grammar for every width and height row; only the initial keyword differs.
+const sizeGrammar = (initial) =>
+  `${initial} | ${NON_NEGATIVE} | ${INTRINSIC} | stretch | fit-content(${NON_NEGATIVE})`;
+// Keywords a page writes but a token never holds: target facts are read from
+// the declaration's value, not from the custom property behind it.
+const LITERAL_ONLY = ['stretch', 'content'];
 const ALPHA1_SIZES = [
   '1px',
   '16px',
@@ -236,7 +254,11 @@ const SET = (key, grammar, family, def, std = [], extra = {}) => [
   key,
   grammar,
   family,
-  { def: { values: def }, std: { values: std }, ...extra },
+  {
+    def: { values: def },
+    ...extra,
+    std: { ...(extra.std ?? {}), values: extra.std?.values ?? std },
+  },
 ];
 const COMPOSITE = (key, grammar, family, longhands) => [
   key,
@@ -262,10 +284,16 @@ const shorthand = (longhands, direction = null) => ({
 const sides = (prefix, suffix = '') =>
   ['top', 'right', 'bottom', 'left'].map((s) => `${prefix}${s}${suffix}`);
 
-const PADDING = "<'padding-top'>";
-const MARGIN = "<'margin-top'>";
-const INSET = "<'top'>";
 const LENGTH_PERCENTAGE_0 = '<length-percentage [0,\u221E]>';
+// A logical longhand takes the values of its physical one.
+const PADDING = LENGTH_PERCENTAGE_0;
+const MARGIN = '<length-percentage> | auto';
+const INSET = 'auto | <length-percentage>';
+// A side shorthand: the single value of its longhand, or several of them.
+const sideGrammar = (single, longhand, last) =>
+  `${single} | <'${longhand}'>{2${last === 2 ? '' : `,${last}`}}`;
+const PADDING_SIDES = (last) => sideGrammar(PADDING, 'padding-top', last);
+const MARGIN_SIDES = (last) => sideGrammar(MARGIN, 'margin-top', last);
 const RADIUS = '<length-percentage [0,\u221E]>{1,2}';
 
 // CE-02.2 finite defaults of the former ranges: opacity in steps of 0.05 and
@@ -312,7 +340,7 @@ const ROWS = [
   COLOR('stroke', '<paint>', 'svg-icon-paint'),
 
   // Spacing (Alpha 1: token category `spacing`).
-  SPACING('padding', `${PADDING}{1,4}`, 'spacing', ['0'], {
+  SPACING('padding', PADDING_SIDES(4), 'spacing', ['0'], {
     ...shorthand(sides('padding-')),
   }),
   SPACING('paddingTop', LENGTH_PERCENTAGE_0, 'spacing', ['0'], {
@@ -327,7 +355,7 @@ const ROWS = [
   SPACING('paddingLeft', LENGTH_PERCENTAGE_0, 'spacing', ['0'], {
     direction: physical('left'),
   }),
-  SPACING('paddingInline', `${PADDING}{1,2}`, 'spacing', ['0'], {
+  SPACING('paddingInline', PADDING_SIDES(2), 'spacing', ['0'], {
     ...shorthand(
       ['padding-inline-start', 'padding-inline-end'],
       side('inline', null),
@@ -339,7 +367,7 @@ const ROWS = [
   SPACING('paddingInlineEnd', PADDING, 'spacing', ['0'], {
     direction: side('inline', 'end'),
   }),
-  SPACING('paddingBlock', `${PADDING}{1,2}`, 'spacing', ['0'], {
+  SPACING('paddingBlock', PADDING_SIDES(2), 'spacing', ['0'], {
     ...shorthand(
       ['padding-block-start', 'padding-block-end'],
       side('block', null),
@@ -351,7 +379,7 @@ const ROWS = [
   SPACING('paddingBlockEnd', PADDING, 'spacing', ['0'], {
     direction: side('block', 'end'),
   }),
-  SPACING('margin', `${MARGIN}{1,4}`, 'spacing', ['0', 'auto'], {
+  SPACING('margin', MARGIN_SIDES(4), 'spacing', ['0', 'auto'], {
     ...shorthand(sides('margin-')),
   }),
   SPACING('marginTop', '<length-percentage> | auto', 'spacing', ['0', 'auto'], {
@@ -384,7 +412,7 @@ const ROWS = [
   SPACING('marginInlineEnd', MARGIN, 'spacing', ['0', 'auto'], {
     direction: side('inline', 'end'),
   }),
-  SPACING('marginBlock', `${MARGIN}{1,2}`, 'spacing', ['0', 'auto'], {
+  SPACING('marginBlock', MARGIN_SIDES(2), 'spacing', ['0', 'auto'], {
     ...shorthand(
       ['margin-block-start', 'margin-block-end'],
       side('block', null),
@@ -592,7 +620,15 @@ const ROWS = [
     'normal | stretch | <baseline-position> | [ <overflow-position>? <self-position> ]',
     'alignment',
     ['flex-start', 'flex-end', 'center', 'baseline', 'stretch'],
-    ['normal', 'start', 'end', 'self-start', 'self-end'],
+    [
+      'normal',
+      'start',
+      'end',
+      'self-start',
+      'self-end',
+      'first baseline',
+      'last baseline',
+    ],
   ),
   SET(
     'justifyContent',
@@ -610,7 +646,7 @@ const ROWS = [
   ),
   SET(
     'width',
-    `auto | ${LENGTH_PERCENTAGE_0} | min-content | max-content | fit-content | fit-content(${LENGTH_PERCENTAGE_0})`,
+    sizeGrammar('auto'),
     'sizing',
     ['100%', 'fit-content', ...ALPHA1_SIZES],
     SIZE_KEYWORDS,
@@ -618,7 +654,7 @@ const ROWS = [
   ),
   SET(
     'height',
-    `auto | ${LENGTH_PERCENTAGE_0} | min-content | max-content | fit-content | fit-content(${LENGTH_PERCENTAGE_0})`,
+    sizeGrammar('auto'),
     'sizing',
     [...ALPHA1_SIZES.slice(1), '1px', '100%'],
     SIZE_KEYWORDS,
@@ -626,7 +662,7 @@ const ROWS = [
   ),
   SET(
     'minWidth',
-    `auto | ${LENGTH_PERCENTAGE_0} | min-content | max-content | fit-content | fit-content(${LENGTH_PERCENTAGE_0})`,
+    sizeGrammar('auto'),
     'sizing',
     ['0', ...ALPHA1_SIZES.slice(1), '100%'],
     SIZE_KEYWORDS,
@@ -634,7 +670,7 @@ const ROWS = [
   ),
   SET(
     'maxWidth',
-    `none | ${LENGTH_PERCENTAGE_0} | min-content | max-content | fit-content | fit-content(${LENGTH_PERCENTAGE_0})`,
+    sizeGrammar('none'),
     'sizing',
     ['100%', '240px', '320px'],
     ['none', 'min-content', 'max-content', 'fit-content'],
@@ -649,10 +685,11 @@ const ROWS = [
     const max = key.startsWith('max');
     return SET(
       key,
-      `${max ? 'none' : 'auto'} | <size> | min-content | max-content | fit-content`,
+      sizeGrammar(max ? 'none' : 'auto'),
       'sizing',
       max ? ['none'] : ['auto'],
       ['min-content', 'max-content', 'fit-content'],
+      { std: { tokens: ['sizes', 'spacing'] } },
     );
   }),
   SET(
@@ -662,7 +699,7 @@ const ROWS = [
     ['relative', 'absolute'],
     ['static', 'sticky', 'fixed'],
   ),
-  SET('inset', `${INSET}{1,4}`, 'position', ['0'], ['auto'], {
+  SET('inset', sideGrammar(INSET, 'top', 4), 'position', ['0'], ['auto'], {
     std: { values: ['auto'], tokens: ['spacing'] },
     ...shorthand(['top', 'right', 'bottom', 'left']),
   }),
@@ -790,6 +827,10 @@ const ROWS = [
       'flex-end',
       'start',
       'end',
+      'self-start',
+      'self-end',
+      'first baseline',
+      'last baseline',
     ],
   ),
   SET(
@@ -798,7 +839,7 @@ const ROWS = [
     'transitions',
     ['all', 'none'],
   ),
-  SET('marginInline', `${MARGIN}{1,2}`, 'spacing', ['auto'], ['0'], {
+  SET('marginInline', MARGIN_SIDES(2), 'spacing', ['auto'], ['0'], {
     std: { values: ['0'], tokens: ['spacing'] },
     ...shorthand(
       ['margin-inline-start', 'margin-inline-end'],
@@ -828,7 +869,14 @@ const ROWS = [
   ),
   SET('flexGrow', '<number [0,\u221E]>', 'flex', FLEX_INTEGERS),
   SET('flexShrink', '<number [0,\u221E]>', 'flex', FLEX_INTEGERS),
-  SET('flexBasis', `auto | ${NON_NEGATIVE}`, 'flex', ['auto', '0%', '0']),
+  SET(
+    'flexBasis',
+    `auto | content | ${NON_NEGATIVE} | ${INTRINSIC} | stretch`,
+    'flex',
+    ['auto', '0%', '0'],
+    [],
+    { std: { tokens: ['spacing'] }, tokenKeywords: AUTO },
+  ),
 
   SET('fontStyle', 'normal | italic', 'text-basic', ['normal', 'italic']),
   ...['Block', 'Inline'].map((axis) => [
@@ -899,6 +947,24 @@ const ROWS = [
       ),
     ),
   ),
+
+  // CE-04.1: opt-in layout rows (policy/layout-domains.js).
+  ...LAYOUT_ROWS.map((entry) => [
+    entry.key,
+    entry.grammar,
+    entry.family,
+    {
+      def: {},
+      std: {
+        values: [
+          ...catalogGrammar(entry.grammar).keywords,
+          ...(entry.opaqueValues ?? NONE),
+        ],
+      },
+      opaqueValues: entry.opaqueValues ?? NONE,
+      ...(entry.longhands == null ? {} : shorthand(entry.longhands)),
+    },
+  ]),
 
   // Composite forms, refused (Alpha 1 `COMPOSITE_FORMS`).
   COMPOSITE('background', '<bg-layer>#? , <final-bg-layer>', 'backgrounds', [
@@ -997,30 +1063,30 @@ const SCALARS = {
   paddingBlock: scalar(NON_NEGATIVE, 1, 2),
   paddingBlockStart: scalar(NON_NEGATIVE),
   paddingBlockEnd: scalar(NON_NEGATIVE),
-  margin: scalar(SIGNED, 1, 4),
-  marginTop: scalar(SIGNED),
-  marginRight: scalar(SIGNED),
-  marginBottom: scalar(SIGNED),
-  marginLeft: scalar(SIGNED),
-  marginInline: scalar(SIGNED, 1, 2),
-  marginInlineStart: scalar(SIGNED),
-  marginInlineEnd: scalar(SIGNED),
-  marginBlock: scalar(SIGNED, 1, 2),
-  marginBlockStart: scalar(SIGNED),
-  marginBlockEnd: scalar(SIGNED),
-  top: scalar(SIGNED),
-  right: scalar(SIGNED),
-  bottom: scalar(SIGNED),
-  left: scalar(SIGNED),
-  inset: scalar(SIGNED, 1, 4),
-  insetInlineStart: scalar(SIGNED),
-  insetInlineEnd: scalar(SIGNED),
-  insetBlockStart: scalar(SIGNED),
-  insetBlockEnd: scalar(SIGNED),
-  textUnderlineOffset: scalar(SIGNED),
-  gap: scalar(NON_NEGATIVE, 1, 2),
-  rowGap: scalar(NON_NEGATIVE),
-  columnGap: scalar(NON_NEGATIVE),
+  margin: scalar(SIGNED, 1, 4, AUTO),
+  marginTop: scalar(SIGNED, 1, 1, AUTO),
+  marginRight: scalar(SIGNED, 1, 1, AUTO),
+  marginBottom: scalar(SIGNED, 1, 1, AUTO),
+  marginLeft: scalar(SIGNED, 1, 1, AUTO),
+  marginInline: scalar(SIGNED, 1, 2, AUTO),
+  marginInlineStart: scalar(SIGNED, 1, 1, AUTO),
+  marginInlineEnd: scalar(SIGNED, 1, 1, AUTO),
+  marginBlock: scalar(SIGNED, 1, 2, AUTO),
+  marginBlockStart: scalar(SIGNED, 1, 1, AUTO),
+  marginBlockEnd: scalar(SIGNED, 1, 1, AUTO),
+  top: scalar(SIGNED, 1, 1, AUTO),
+  right: scalar(SIGNED, 1, 1, AUTO),
+  bottom: scalar(SIGNED, 1, 1, AUTO),
+  left: scalar(SIGNED, 1, 1, AUTO),
+  inset: scalar(SIGNED, 1, 4, AUTO),
+  insetInlineStart: scalar(SIGNED, 1, 1, AUTO),
+  insetInlineEnd: scalar(SIGNED, 1, 1, AUTO),
+  insetBlockStart: scalar(SIGNED, 1, 1, AUTO),
+  insetBlockEnd: scalar(SIGNED, 1, 1, AUTO),
+  textUnderlineOffset: scalar(SIGNED, 1, 1, AUTO),
+  gap: scalar(NON_NEGATIVE, 1, 2, NORMAL),
+  rowGap: scalar(NON_NEGATIVE, 1, 1, NORMAL),
+  columnGap: scalar(NON_NEGATIVE, 1, 1, NORMAL),
   borderRadius: scalar(NON_NEGATIVE, 1, 4),
   borderTopLeftRadius: scalar(NON_NEGATIVE, 1, 2),
   borderTopRightRadius: scalar(NON_NEGATIVE, 1, 2),
@@ -1058,23 +1124,6 @@ const TYPED_SCALARS = {
 // checks that this table is exactly the residue of `standard.values` that no
 // keyword or numeric branch matches.
 const OPAQUE_VALUES = {
-  padding: ['0'],
-  paddingInline: ['0'],
-  paddingInlineStart: ['0'],
-  paddingInlineEnd: ['0'],
-  paddingBlock: ['0'],
-  paddingBlockStart: ['0'],
-  paddingBlockEnd: ['0'],
-  margin: ['0', 'auto'],
-  marginInlineStart: ['0', 'auto'],
-  marginInlineEnd: ['0', 'auto'],
-  marginBlock: ['0', 'auto'],
-  marginBlockStart: ['0', 'auto'],
-  marginBlockEnd: ['0', 'auto'],
-  insetInlineStart: ['0', 'auto'],
-  insetInlineEnd: ['0', 'auto'],
-  insetBlockStart: ['0', 'auto'],
-  insetBlockEnd: ['0', 'auto'],
   gap: ['0', 'normal'],
   borderRadius: ['0'],
   borderTopLeftRadius: ['0'],
@@ -1145,6 +1194,8 @@ const OPAQUE_VALUES = {
     'end',
     'self-start',
     'self-end',
+    'first baseline',
+    'last baseline',
   ],
   justifyContent: [
     'flex-start',
@@ -1159,7 +1210,6 @@ const OPAQUE_VALUES = {
     'left',
     'right',
   ],
-  inset: ['0', 'auto'],
   overflow: ['hidden', 'visible', 'clip', 'scroll', 'auto'],
   clipPath: ['inset(50%)'],
   whiteSpace: ['nowrap', 'break-spaces'],
@@ -1181,9 +1231,19 @@ const OPAQUE_VALUES = {
   transform: ['translateY(1px)'],
   textDecorationLine: ['underline', 'overline', 'line-through'],
   animationName: ['spin', 'pulse', 'none'],
-  alignSelf: ['flex-start', 'baseline', 'center', 'flex-end', 'start', 'end'],
+  alignSelf: [
+    'flex-start',
+    'baseline',
+    'center',
+    'flex-end',
+    'start',
+    'end',
+    'self-start',
+    'self-end',
+    'first baseline',
+    'last baseline',
+  ],
   transitionProperty: ['all'],
-  marginInline: ['auto', '0'],
 };
 
 const aliasesByKey = new Map();
@@ -1235,7 +1295,12 @@ function row([key, grammar, family, spec]) {
     scalar: !admitted
       ? null
       : typedCategory === 'sizes'
-        ? { ...scalarPolicy, keywords: compiled.keywords }
+        ? {
+            ...scalarPolicy,
+            keywords:
+              spec.tokenKeywords ??
+              compiled.keywords.filter((k) => !LITERAL_ONLY.includes(k)),
+          }
         : scalarPolicy,
     opaqueValues: admitted
       ? (spec.opaqueValues ?? OPAQUE_VALUES[key] ?? NONE)
