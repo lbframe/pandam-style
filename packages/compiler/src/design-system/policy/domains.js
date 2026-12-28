@@ -279,10 +279,10 @@ function approvableValue(descriptor, value) {
       };
     }
   }
-  // CE-06.1: a bundle that carries its value in another property than its key
-  // is no CSS property, so it takes no CSS-wide keyword.
+  // CE-06.1: a value of a bundle row undoes what another value sets, and a
+  // CSS-wide keyword would undo nothing.
   if (
-    descriptor.composite?.property != null &&
+    descriptor.composite?.kind === 'bundle' &&
     CSS_WIDE_KEYWORDS.includes(String(value).trim().toLowerCase())
   ) {
     return {

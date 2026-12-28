@@ -18,9 +18,13 @@
  * A `bundle` is a composite form (CE-02.3) for a value that has no effect
  * alone. `sets` maps the value, or `<integer>` for any number, to the other
  * declarations it needs; all of them lower to one class in the row's conflict
- * slot. A value without an entry is an ordinary declaration. `property` names
- * the declaration that carries the value, where it is not the row's own CSS;
- * an entry that sets it itself replaces the value.
+ * slot. `property` names the declaration that carries the value, where it is
+ * not the row's own CSS; an entry that sets it itself replaces the value.
+ *
+ * A condition adds rules and removes none, so every value a definition can
+ * approve has an entry that declares over what the other values set, and a
+ * bundle row takes no CSS-wide keyword. An entry of `revert` only gives back:
+ * a mode without bundles writes its value alone.
  */
 
 export const TEXT_ROWS = Object.freeze([
@@ -63,9 +67,14 @@ export const TEXT_ROWS = Object.freeze([
     key: 'textOverflow',
     grammar: 'clip | ellipsis',
     family: 'text-basic',
-    // The ellipsis shows where one unwrapped line is clipped.
+    // The ellipsis shows where one unwrapped line is clipped. `clip` gives
+    // both back with `revert`, which leaves the element as without them:
+    // `normal` would collapse the spaces of preformatted text.
     bundle: {
-      sets: { ellipsis: { overflow: 'hidden', whiteSpace: 'nowrap' } },
+      sets: {
+        ellipsis: { overflow: 'hidden', whiteSpace: 'nowrap' },
+        clip: { overflow: 'revert', whiteSpace: 'revert' },
+      },
     },
   },
   {

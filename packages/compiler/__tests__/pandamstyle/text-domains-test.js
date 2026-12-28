@@ -144,7 +144,12 @@ describe('declarations', () => {
     ['hyphens', 'auto', 3000, 'hyphens:auto'],
     ['textIndent', '2em', 3000, 'text-indent:2em'],
     ['textIndent', 0, 3000, 'text-indent:0'],
-    ['textOverflow', 'clip', 1000, 'text-overflow:clip'],
+    [
+      'textOverflow',
+      'clip',
+      1000,
+      'overflow:revert;white-space:revert;text-overflow:clip',
+    ],
     [
       'textOverflow',
       'ellipsis',
@@ -200,7 +205,7 @@ describe('declarations', () => {
         `&::before{${ellipsis}}`,
         `&:focus-visible{${ellipsis}}`,
         `&:hover{${ellipsis}}`,
-        '&:not(:disabled){text-overflow:clip}',
+        '&:not(:disabled){overflow:revert;white-space:revert;text-overflow:clip}',
       ]),
     );
     expect(css).toHaveLength(7);
@@ -219,6 +224,70 @@ describe('declarations', () => {
   });
 });
 
+// A class rule over the rows: a condition cannot remove the declarations of
+// another value, so each value of a bundle row has to declare over all of them.
+describe('every value of a bundle row undoes what another value sets', () => {
+  // Inert once `display` is given back, which every value without it does.
+  const INERT = { lineClamp: ['-webkit-box-orient'] };
+  const bundles = compiler
+    .descriptorKeys()
+    .filter((key) => compiler.descriptorOf(key).composite?.kind === 'bundle');
+
+  const design = (property, values) =>
+    compiler.buildDesignSystem({
+      ...BASE,
+      propertyDomains: { [property]: { values } },
+    });
+
+  test('the rows that are checked', () => {
+    expect(bundles).toEqual(['textOverflow', 'lineClamp']);
+  });
+
+  test.each(bundles)('%s', (property) => {
+    const { keywords, numeric } = compiler.grammarOf(property);
+    // Every value that a definition may approve, asked one at a time.
+    const approvable = [
+      ...keywords,
+      ...(numeric.length > 0 ? [1, 3] : []),
+      ...compiler.CSS_WIDE_KEYWORDS,
+    ].filter((value) => {
+      try {
+        design(property, [value]);
+        return true;
+      } catch (error) {
+        if (Array.isArray(error.diagnostics)) return false;
+        throw error;
+      }
+    });
+    const system = design(property, approvable);
+    const declared = approvable.map((value) => {
+      const { injected } = compile(
+        { n: { [property]: value } },
+        undefined,
+        system,
+      );
+      const [rule] = Object.values(injected);
+      return [
+        value,
+        rule.ltr
+          .slice(rule.ltr.indexOf('{') + 1, -1)
+          .split(';')
+          .map((declaration) => declaration.split(':')[0]),
+      ];
+    });
+    const all = [...new Set(declared.flatMap(([, names]) => names))];
+    expect(
+      declared.map(([value, names]) => ({
+        value,
+        leaves: all.filter(
+          (name) =>
+            !names.includes(name) && !(INERT[property] ?? []).includes(name),
+        ),
+      })),
+    ).toEqual(approvable.map((value) => ({ value, leaves: [] })));
+  });
+});
+
 describe('composition', () => {
   const styles = {
     two: { lineClamp: 2 },
@@ -234,7 +303,9 @@ describe('composition', () => {
   test('one bundle replaces another in its slot', () => {
     expect(applied(styles, 'two', 'three')).toEqual(applied(styles, 'three'));
     expect(applied(styles, 'two', 'none')).toEqual(applied(styles, 'none'));
-    expect(applied(styles, 'dots', 'clip')).toEqual(['&{text-overflow:clip}']);
+    expect(applied(styles, 'dots', 'clip')).toEqual([
+      '&{overflow:revert;white-space:revert;text-overflow:clip}',
+    ]);
   });
 
   test.each([
@@ -367,6 +438,8 @@ describe('refusals', () => {
     ['lineClamp', 'unset', 'grammar-mismatch'],
     ['lineClamp', 'Initial', 'grammar-mismatch'],
     ['textOverflow', 'fade', 'grammar-mismatch'],
+    ['textOverflow', 'initial', 'grammar-mismatch'],
+    ['textOverflow', 'inherit', 'grammar-mismatch'],
     ['textOverflow', '"..."', 'grammar-mismatch'],
     ['wordBreak', 'manual', 'grammar-mismatch'],
     ['textWrapStyle', 'avoid-short-last-line', 'grammar-mismatch'],
@@ -466,8 +539,11 @@ describe.each(['application-order', 'legacy-expand-shorthands'])(
     });
 
     test('keeps the values that need no bundle', () => {
+      // `clip` has nothing to give back here: it is written alone.
+      expect(rules({ textOverflow: 'clip' }, { styleResolution })).toEqual([
+        [1000, '&{text-overflow:clip}'],
+      ]);
       for (const [property, value] of [
-        ['textOverflow', 'clip'],
         ['textWrap', 'balance'],
         ['overflowWrap', 'anywhere'],
         ['textIndent', '2em'],
@@ -489,7 +565,10 @@ describe('generated vocabulary', () => {
       values: ['clip', 'ellipsis'],
       composite: {
         kind: 'bundle',
-        sets: { ellipsis: { overflow: 'hidden', whiteSpace: 'nowrap' } },
+        sets: {
+          ellipsis: { overflow: 'hidden', whiteSpace: 'nowrap' },
+          clip: { overflow: 'revert', whiteSpace: 'revert' },
+        },
       },
       origin: 'approved',
     });
@@ -580,6 +659,31 @@ describe('targets', () => {
     else {
       expect(found).toContain(`PMS_TARGET_CAPABILITY_INCOMPATIBLE ${expected}`);
     }
+  });
+
+  test('a CSS-wide keyword is not the two-value `white-space`', () => {
+    const subfeatures = (value) =>
+      targets
+        .evaluateTargets({
+          resolution,
+          sources: [
+            {
+              owner: { role: 'page', file: 'page.js' },
+              css: `.x{white-space:${value}}`,
+            },
+          ],
+        })
+        .facts.features.map(({ feature }) => feature)
+        .filter(
+          (feature) => feature === 'property:white-space/shorthand-values',
+        );
+    for (const value of ['revert', 'initial', 'inherit', 'unset']) {
+      expect({ value, found: subfeatures(value) }).toEqual({
+        value,
+        found: [],
+      });
+    }
+    expect(subfeatures('preserve nowrap')).toHaveLength(1);
   });
 
   test('the clamp is judged by its prefixed statement', () => {

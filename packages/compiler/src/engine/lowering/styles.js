@@ -625,6 +625,14 @@ function checkValue({
       const sets = form.sets[typeof value === 'number' ? '<integer>' : value];
       if (sets == null) return value;
       const message = compositeModeMessage(styleResolution);
+      // An entry of `revert` only gives back what another value set, and a
+      // mode without bundles set nothing.
+      if (
+        message != null &&
+        Object.values(sets).every((own) => own === 'revert')
+      ) {
+        return value;
+      }
       if (message == null) {
         const own = form.property ?? property;
         return new CompositeValue(

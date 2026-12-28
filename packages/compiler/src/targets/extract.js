@@ -928,9 +928,12 @@ function valueForms(property, tokens, start, end, out, context) {
       break;
     }
     case 'white-space':
+      // A CSS-wide keyword is not the two-value form: it has its own fact.
       if (
         parts.length > 1 ||
-        idents.some((word) => !LEGACY_WHITE_SPACE.has(word))
+        idents.some(
+          (word) => !LEGACY_WHITE_SPACE.has(word) && !GLOBAL_KEYWORDS.has(word),
+        )
       ) {
         add('shorthand-values');
       }

@@ -34,6 +34,7 @@ const compiler = loadCompiler();
 const BROWSER = process.env.PMS_CHROMIUM ?? 'chromium';
 const RANDOM_CASES = Number(process.env.PMS_TEXT_LAYOUT_CASES ?? 150);
 const WIDE = '@media (min-width: 700px)';
+const NARROW = '@media not all and (min-width: 700px)';
 
 const MODES = {
   ltr: 'writing-mode:horizontal-tb;direction:ltr',
@@ -227,17 +228,23 @@ function randomCases(count) {
 /** The plain rules of a case, under the class `selector`. */
 function plainCss(style, selector) {
   return Object.entries(style)
-    .flatMap(([key, value]) =>
-      Object.entries(
-        typeof value === 'object' ? value : { default: value },
-      ).map(([branch, own]) => {
+    .flatMap(([key, value]) => {
+      const branches = typeof value === 'object' ? value : { default: value };
+      // A condition cannot remove the declarations of `ellipsis`: a value
+      // that leaves it declares nothing where the ellipsis does not hold.
+      const leaves =
+        key === 'textOverflow' &&
+        branches.wide !== undefined &&
+        branches.default !== branches.wide;
+      return Object.entries(branches).map(([branch, own]) => {
         const rule = `${selector}{${plain(key, own)}}`;
+        const where = branch === 'wide' ? WIDE : leaves ? NARROW : undefined;
         return {
           priority: priorityOf(key, branch),
-          css: branch === 'wide' ? `${WIDE}{${rule}}` : rule,
+          css: where === undefined ? rule : `${where}{${rule}}`,
         };
-      }),
-    )
+      });
+    })
     .sort((a, b) => a.priority - b.priority)
     .map(({ css }) => css)
     .join('');
