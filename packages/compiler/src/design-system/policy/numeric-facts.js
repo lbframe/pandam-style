@@ -32,7 +32,7 @@ import { componentReason } from './literals';
 import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
 import { scalarShapeFacts, isSingleColor } from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
-import { branchesOf, branchLabel } from '../tokens/conditional';
+import { branchesOf, branchLabel } from '../tokens/branches';
 
 /** The fact of a single non-finite identifier (`NaN`, `Infinity`). */
 export const NON_FINITE = Object.freeze({ nonFinite: true });
