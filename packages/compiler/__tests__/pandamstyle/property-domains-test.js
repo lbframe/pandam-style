@@ -955,7 +955,11 @@ describe('ce021-narrowed-domain', () => {
       expect.objectContaining({
         code: 'PMS_FORBIDDEN_VALUE',
         rule: 'definition.recipes.css.structural-domain',
-        context: { entity: { recipe: 'badge' }, field: 'base' },
+        context: {
+          entity: { recipe: 'badge' },
+          field: 'base',
+          reason: 'not-in-domain',
+        },
       }),
     );
   });

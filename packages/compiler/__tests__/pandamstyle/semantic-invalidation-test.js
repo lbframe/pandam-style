@@ -308,22 +308,39 @@ describe.each(['definition', 'config.definition'])(
 );
 
 test('#161: NaN to Infinity cannot keep the old snapshot', async () => {
-  const initial = baseDefinition();
-  initial.tokens.spacing.sm.value = NaN;
-  const next = baseDefinition();
-  next.tokens.spacing.sm.value = Infinity;
-  const session = open(initial);
-  const fresh = open(next);
+  const nan = baseDefinition();
+  nan.tokens.spacing.sm.value = NaN;
+  const infinity = baseDefinition();
+  infinity.tokens.spacing.sm.value = Infinity;
+  expect(compiler.definitionFingerprints(nan).compilation).not.toBe(
+    compiler.definitionFingerprints(infinity).compilation,
+  );
+  const session = open(baseDefinition());
+  const fresh = open(infinity);
   try {
     const first = await initialize(session);
-    const before = await files(session, first);
+    expect(await discovery(session)).toBeDefined();
+    const invalid = await edit(session, first.revision, { definition: nan });
+    expect(invalid).toMatchObject({
+      ok: false,
+      diagnostics: [
+        { code: 'PMS_FORBIDDEN_VALUE', rule: 'value-safety.non-finite' },
+      ],
+    });
+    expect(await discovery(session)).toBeUndefined();
     const measured = await observe(() =>
-      edit(session, first.revision, { definition: next }),
+      edit(session, invalid.revision, { definition: infinity }),
     );
-    const after = await files(session, measured.result);
-    expect(after.css).not.toBe(before.css);
-    expect(after).toEqual(await files(fresh, await initialize(fresh)));
+    expect(measured.result.ok).toBe(false);
+    expect(measured.result.diagnostics).toEqual(
+      (await initialize(fresh)).diagnostics,
+    );
+    expect(await discovery(session)).toBeUndefined();
     expect(work(measured)).toMatchObject({ builds: 1, refreshes: 0 });
+    const recovered = await edit(session, measured.result.revision, {
+      definition: baseDefinition(),
+    });
+    expect(await files(session, recovered)).toBeDefined();
   } finally {
     await session.close();
     await fresh.close();
