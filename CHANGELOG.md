@@ -23,6 +23,15 @@
   outputs do not change. When a dependency of the compiler is not installed, the
   import still fails and names it, with the code `MODULE_NOT_FOUND` instead of
   `ERR_MODULE_NOT_FOUND`.
+- Borders and focus (#59): `propertyDomains` can approve `outlineStyle`,
+  `outlineOffset`, `borderCollapse`, `borderSpacing` and the `borderImage`
+  longhands, and the `outline` and `borderImage` records exist where their row is
+  approved. No value turns the focus ring off. No default domain changes. One order
+  changes: between border records on one element, an axis such as `borderInline` now
+  wins over `border`, a side record over the shorthands of one part such as
+  `borderColor`, and a physical side over a logical one. Before, the name of the
+  property decided. A style with one border record, or with longhands, renders as
+  before.
 - Grid (#52): three kinds of resources, `tracks`, `autoTracks` and `areas`, define
   the grid templates and the automatic tracks, with fixed, flexible and intrinsic
   sizes, `minmax`, `repeat`, `fit-content`, line names and `subgrid`.

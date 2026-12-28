@@ -873,6 +873,29 @@ function getRelationPriority(key: string): number | void {
   return RELATION_PRIORITIES[read.relation] + weight / 100;
 }
 
+// CE-05.1: border records that share a priority level and a longhand. Without a
+// step the sheet orders them by declaration name, and `border` wins over
+// `border-inline`. An axis sits above the whole border, a side above the
+// shorthands of one part, and a physical side above a logical one, as its
+// longhands do.
+const recordSteps = new Map<string, number>([
+  ['border-block', 1],
+  ['border-inline', 1],
+  ['border-block-start', 1],
+  ['border-block-end', 1],
+  ['border-inline-start', 1],
+  ['border-inline-end', 1],
+  ['border-top', 2],
+  ['border-right', 2],
+  ['border-bottom', 2],
+  ['border-left', 2],
+]);
+
+/** What a composite record adds to the priority of its shorthand. */
+export function getRecordStep(key: string): number {
+  return recordSteps.get(key) ?? 0;
+}
+
 export default function getPriority(key: string): number {
   if (blockBorderLonghands.has(key) || whiteSpaceLonghands.has(key)) {
     return 3001;

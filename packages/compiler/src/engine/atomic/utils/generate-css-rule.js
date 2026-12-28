@@ -100,6 +100,7 @@ export function generateDeclarationRule(
   atRules: $ReadOnlyArray<string>,
   constRules: $ReadOnlyArray<string>,
   options: EngineOptions,
+  step: number = 0,
 ): InjectableStyle {
   const ltrPairs = pairs.map((pair) => generateLtr(pair, options));
   const ltrDecls = ltrPairs.map((pair) => pair.join(':')).join(';');
@@ -114,6 +115,7 @@ export function generateDeclarationRule(
   const base = ('.' + className).repeat(wrappers.length + 1);
   const priority =
     getPriority(key) +
+    step +
     atRules.map(getPriority).reduce((a, b) => a + b, 0) +
     constRules.map(getPriority).reduce((a, b) => a + b, 0);
   const wrap = (css: string) =>

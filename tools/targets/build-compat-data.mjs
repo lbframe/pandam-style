@@ -34,6 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../pms/is-main.mjs';
 import { textPropertyNames } from '../../packages/compiler/src/design-system/policy/text-domains.js';
+import { surfacePropertyNames } from '../../packages/compiler/src/design-system/policy/surface-domains.js';
 import { compositePropertyNames } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
 import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
@@ -148,6 +149,8 @@ export function includedProperties(bcdProperties = null) {
   }
   // CE-06.1: the opt-in text rows and what their bundles declare.
   for (const name of textPropertyNames()) add(name);
+  // CE-05.1: the opt-in border, outline and table rows.
+  for (const name of surfacePropertyNames()) add(name);
   return [...names].sort();
 }
 
