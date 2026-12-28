@@ -91,13 +91,6 @@ requires non-regression and browser/host evidence for the expanded language.
 | CAP-47 | Performance and output size | Existing tooling, no new measurements | Frozen budgets; expansion, compile/incremental, runtime and CSS-size evidence on varied projects | CE-00/12/14 |
 | CAP-48 | Production packages and version migration | Alpha 1 package/release machinery | Exact consistent versions, reviewed archives, changes/migration notes and published evidence | CE-15 |
 
-The CE-02.3 slice implements finite shorthand forms for CAP-04, CAP-09 and
-CAP-18, plus physical/logical side bundles and reference conflict handling
-for CAP-08 and CAP-28. CAP-27 ordered fallbacks, condition intersections,
-named composite resources and wider capability domains have separate owners.
-See the [CE-02.3 design and migration](../research/ce-02.3-design-note.md)
-for the emitted forms and verification scope.
-
 ## Explicit architecture dispositions
 
 | Upstream mechanism | PandamStyle disposition | Required evidence or consequence |
