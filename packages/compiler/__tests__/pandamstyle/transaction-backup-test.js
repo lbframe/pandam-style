@@ -388,7 +388,7 @@ describe('Phase 17B transaction backup and recovery', () => {
   test('invalid journal is rejected without destroying recovery data', () => {
     const pending = path.join(root, '.out.pms-state.pending.json');
     fs.writeFileSync(pending, '{broken');
-    expect(() => recover()).toThrow();
+    expect(() => recover()).toThrow(/invalid publication transaction journal/);
     expect(tree()).toEqual(original);
     expect(fs.readFileSync(pending, 'utf8')).toBe('{broken');
   });

@@ -14,7 +14,10 @@ import { Codes, PmsError, createProjectSession } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
 
 const NAME = 'pandamstyle-rsbuild';
+// Shared with `./project.js`, which this module does not load.
+const PROJECT = Symbol.for('pandamstyle.project');
 const SOURCE = /\.(?:[cm]?js|jsx|ts|tsx)$/;
+const WATCH_GLOB = /[*?{}[\]()!+|]/;
 const digest = (text) => createHash('sha256').update(text).digest('hex');
 const member = (set, kind) => set.files.find((file) => file.kind === kind);
 const sameRevision = (a, b) =>
@@ -123,40 +126,48 @@ function inside(root, file) {
   );
 }
 
-function ignoreGeneratedWatchPaths(config, root, generatedPaths) {
-  const existing = config.watchOptions?.ignored;
-  const generated = generatedPaths.map((entry) => {
-    const absolute = path.resolve(root, entry);
-    // A trailing star marks atomic-write temporary files, which do not exist
-    // yet and therefore cannot be canonicalized through the filesystem.
-    return absolute.endsWith('*') ? absolute : canonical(absolute);
-  });
-  const ignored = (entry) => {
-    const absolute = canonical(path.resolve(root, entry));
-    if (
-      generated.some((item) =>
-        item.endsWith('*')
-          ? absolute.startsWith(item.slice(0, -1))
-          : absolute === item || inside(item, absolute),
-      )
-    )
-      return true;
-    if (typeof existing === 'function') return existing(entry);
-    if (existing instanceof RegExp) {
-      existing.lastIndex = 0;
-      return existing.test(absolute.split(path.sep).join('/'));
-    }
-    return false;
-  };
+function generatedWatchPaths(output) {
+  const prefix = path.join(path.dirname(output), `.${path.basename(output)}`);
+  const state = `${prefix}.pms-state.json`;
+  const pending = `${prefix}.pms-state.pending.json`;
+  return [
+    output,
+    `${prefix}.pms-staging`,
+    `${prefix}.pms-backup`,
+    `${prefix}.pms-audit`,
+    `${prefix}.pms-source`,
+    state,
+    `${state}.tmp`,
+    pending,
+    `${pending}.tmp`,
+  ];
+}
 
+function ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated) {
+  const existing = config.watchOptions?.ignored;
   config.watchOptions ??= {};
   if (typeof existing === 'function' || existing instanceof RegExp) {
-    config.watchOptions.ignored = ignored;
+    config.watchOptions.ignored = (entry) => {
+      const absolute = path.resolve(root, entry);
+      const resolved = canonical(absolute);
+      if (isGenerated(absolute) || isGenerated(resolved)) return true;
+      if (typeof existing === 'function') return existing(entry);
+      existing.lastIndex = 0;
+      return existing.test(resolved.split(path.sep).join('/'));
+    };
     return;
   }
   const patterns =
     existing == null ? [] : Array.isArray(existing) ? existing : [existing];
-  config.watchOptions.ignored = [...patterns, ...generatedPaths];
+  // Watchpack interprets strings as globs. Keep caller globs intact and
+  // encode metacharacters in the compiler's literal filesystem paths.
+  const literals = generatedPaths.map((entry) =>
+    entry
+      .split(path.sep)
+      .join('/')
+      .replace(/[*?[\]{}]/g, (char) => `\\x${char.charCodeAt(0).toString(16)}`),
+  );
+  config.watchOptions.ignored = [...patterns, ...literals];
 }
 
 function fail(code, message, context = {}) {
@@ -175,7 +186,88 @@ function fail(code, message, context = {}) {
   ]);
 }
 
-/** One public Project Service; all other state is host transport/lifecycle. */
+const STALE = ['PMS_STALE_REVISION', 'PMS_STALE_PUBLICATION'];
+
+/** The code of a failure, without the text or the path of a system error. */
+function publicCode(error) {
+  const code = error?.diagnostics?.[0]?.code ?? error?.code;
+  return typeof code === 'string' && /^PMS_[A-Z_]+$/.test(code) ? code : null;
+}
+
+const BUILD_GRANTS = ['consult', 'materialize-audit'];
+const DEV_GRANTS = [
+  ...BUILD_GRANTS,
+  'simulate',
+  'mutate-sources',
+  'extend-design-system',
+  'run-checks',
+];
+const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
+// A declared check reads the accepted publication of the current revision only.
+const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
+// How long an applied edit waits for the compilation of its own write.
+const APPLY_SETTLE_MS = 30_000;
+
+function agentGrants(agent) {
+  if (agent === false) return null;
+  if (agent === undefined) return ['consult'];
+  const grants = agent?.grants;
+  if (
+    typeof agent !== 'object' ||
+    agent === null ||
+    Reflect.ownKeys(agent).some((key) => !AGENT_OPTIONS.includes(key)) ||
+    !Array.isArray(grants) ||
+    !grants.includes('consult') ||
+    [...grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
+    (grants.includes('mutate-sources') && !grants.includes('simulate')) ||
+    (grants.includes('extend-design-system') &&
+      !grants.includes('mutate-sources')) ||
+    !['undefined', 'function'].includes(typeof agent.onCheckEvidence)
+  ) {
+    throw fail(
+      Codes.UNSUPPORTED_FEATURE,
+      'Rsbuild agent must be false or specify grants containing consult and optionally materialize-audit, simulate, mutate-sources with simulate, extend-design-system with both, or run-checks, and optionally checks and an onCheckEvidence function.',
+    );
+  }
+  return [...new Set(grants)];
+}
+
+function agentWatchRoots(api, root, definitionFile, distPaths) {
+  const { configFile, configFileDependencies } = api.context;
+  const { dev, server } = api.getNormalizedConfig();
+  const directories = [
+    ...distPaths,
+    ...server.publicDir.map(({ name }) => path.resolve(root, name)),
+    ...[definitionFile, configFile, ...configFileDependencies]
+      .filter(Boolean)
+      .map((file) => path.dirname(path.resolve(root, file))),
+  ];
+  // Rsbuild also puts loaded env files into dev.watchFiles as restart paths.
+  for (const { paths, options } of [dev.watchFiles ?? []].flat()) {
+    for (const entry of [paths].flat()) {
+      const glob = entry.search(WATCH_GLOB);
+      if (glob !== -1) {
+        const prefix = entry.slice(0, glob);
+        directories.push(
+          path.resolve(root, prefix.slice(0, prefix.lastIndexOf('/') + 1)),
+        );
+        continue;
+      }
+      const absolute = path.resolve(options?.cwd ?? process.cwd(), entry);
+      const directory = fs
+        .statSync(absolute, { throwIfNoEntry: false })
+        ?.isDirectory();
+      directories.push(directory ? absolute : path.dirname(absolute));
+    }
+  }
+  return directories;
+}
+
+/**
+ * One public Project Service; all other state is host transport/lifecycle.
+ *
+ * @param {import('../types/index.d.ts').PandamStyleRsbuildOptions} [options]
+ */
 export function pandamstyle(options = {}) {
   if (options.publicationMode === 'semantic-dev') {
     throw fail(
@@ -190,8 +282,21 @@ export function pandamstyle(options = {}) {
     );
   }
   const input = { ...options };
+  const grants = agentGrants(input.agent);
+  const { checks, onCheckEvidence } = input.agent || {};
+  delete input.agent;
+  const projectInput = { ...input };
+  delete projectInput.passthroughUncovered;
+  /** What the options say of a session, for this host and `readProjects`. */
+  const sessionConfig = (rootDir) => ({
+    ...projectInput,
+    rootDir,
+    outDir: input.outDir ?? '.pandamstyle',
+    designSystemFile: input.designSystemFile ?? 'design.pandamstyle.js',
+  });
   return {
     name: NAME,
+    [PROJECT]: sessionConfig,
     // Pre-loaders run right to left. Register after the framework so the
     // PandamStyle pre-loader sees original source before framework wrappers.
     enforce: 'post',
@@ -200,6 +305,9 @@ export function pandamstyle(options = {}) {
       const output = canonical(
         path.resolve(root, input.outDir ?? '.pandamstyle'),
       );
+      const generatedPaths = generatedWatchPaths(output);
+      const isGenerated = (file) =>
+        generatedPaths.some((entry) => inside(entry, file));
       const designFile = path.join(
         output,
         input.designSystemFile ?? 'design.pandamstyle.js',
@@ -223,9 +331,23 @@ export function pandamstyle(options = {}) {
         );
       }
       let definitionBytes = null;
-      async function loadDefinition() {
+      // An earlier server can have died while it replaced this file for
+      // extend.apply.
+      async function readDefinition() {
+        try {
+          return await fsp.readFile(definitionFile, 'utf8');
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          const { restoreInterruptedSource } = await import(
+            '@pandamstyle/compiler/agent'
+          );
+          await restoreInterruptedSource({ rootDir: root, outDir: output });
+          return fsp.readFile(definitionFile, 'utf8');
+        }
+      }
+      async function loadDefinition(bytes) {
         if (definitionFile === null) return input.definition;
-        const bytes = await fsp.readFile(definitionFile, 'utf8');
+        bytes ??= await readDefinition();
         const url = pathToFileURL(definitionFile);
         url.searchParams.set('pms', digest(bytes));
         const loaded = await import(url.href);
@@ -241,20 +363,39 @@ export function pandamstyle(options = {}) {
           'A design-system definition is required.',
         );
       }
-      const projectInput = { ...input };
-      delete projectInput.passthroughUncovered;
-      const project = createProjectSession({
-        ...projectInput,
-        rootDir: root,
-        definition,
-        outDir: output,
-        designSystemFile: path.basename(designFile),
-      });
-      const host = createHostBridge(project);
+      let declaredChecks = null;
+      if (checks !== undefined) {
+        const { declareApplicationChecks } = await import(
+          '@pandamstyle/compiler/agent'
+        );
+        try {
+          declaredChecks = declareApplicationChecks(checks);
+        } catch (error) {
+          throw fail(Codes.UNSUPPORTED_FEATURE, error.message);
+        }
+      }
+      // Builds never start a check: only a development server does.
+      const servesChecks =
+        declaredChecks != null &&
+        api.context.action === 'dev' &&
+        grants.includes('run-checks');
+      const createSession = (definition) =>
+        createProjectSession({
+          ...sessionConfig(root),
+          definition,
+          outDir: output,
+          designSystemFile: path.basename(designFile),
+          ...(servesChecks
+            ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS }
+            : {}),
+        });
+      let project = createSession(definition);
+      let host = createHostBridge(project);
       let revision = null;
       let round = null;
       let lastSet = null;
       let compilers = [];
+      const distPaths = new Set();
       let devEnvironments = null;
       const watchers = [];
       const pendingFiles = new Set();
@@ -264,14 +405,24 @@ export function pandamstyle(options = {}) {
       const compilationRounds = new WeakMap();
       const compilationFiles = new WeakMap();
       const environmentRounds = new Map();
-      let closed = false;
+      let state = 'pending';
+      let commitPromise = null;
+      let ownerBridge = null;
+      let closeRequested = false;
+      const isClosing = () =>
+        closeRequested || state === 'closing' || state === 'closed';
+      const assertOpen = () => {
+        if (isClosing())
+          throw fail(Codes.SESSION_CLOSED, 'The Rsbuild project is closed.');
+      };
       let queue = Promise.resolve();
       let closePromise = null;
-      const virtuals = new Map();
       // These are exact loaded-input observations for settlement authentication,
       // not a coverage graph, semantic cache or reuse decision.
       const loadedInputs = new Map();
       const observedFiles = new Set();
+      // The repair.apply requests that wait for the compilation of their write.
+      const applying = new Set();
       const watchedObservedFiles = new Set();
       const sourceFileRootsByDirectory = new Map();
       const sourceDirectoryWatchers = new Map();
@@ -283,15 +434,67 @@ export function pandamstyle(options = {}) {
           /* observation callbacks have no authority */
         }
       };
+      // What the development host refused, for `session.status`. A publication
+      // answers for a refused compilation. Only a sent reload answers for a
+      // reload that was not.
+      let compilationFailure = null;
+      let reloadFailure = null;
+      // A supersession that a newer compilation can still settle. It becomes a
+      // failure only when that compilation dies.
+      let supersession = null;
+      // A newer compilation that the watcher announced or that has started.
+      let awaited = false;
+      const failureRecord = (reason, causeCode) =>
+        Object.freeze({
+          code: Codes.WATCHER_UNAVAILABLE,
+          rule: 'rsbuild.compilation',
+          reason,
+          causeCode,
+        });
+      const isSuperseded = (failure) =>
+        failure?.reason === 'superseded-host-compilation' ||
+        STALE.includes(failure?.causeCode);
+      const compilationRefused = (reason, causeCode = null) => {
+        if (api.context.action !== 'dev' || isClosing()) return;
+        const failure = failureRecord(reason, causeCode);
+        if (awaited && isSuperseded(failure)) supersession = failure;
+        // A newer state says nothing about the one that failed before it.
+        else if (isSuperseded(failure)) compilationFailure ??= failure;
+        else compilationFailure = failure;
+      };
+      const compilationEnded = () => {
+        supersession = null;
+        awaited = pendingFiles.size > 0 || pendingDiscovery;
+      };
+      const compilationDied = (error) => {
+        awaited = false;
+        compilationFailure ??= supersession;
+        supersession = null;
+        if (compilationFailure === null)
+          compilationRefused('host-compilation', publicCode(error));
+      };
       const enqueue = (operation) => {
         const result = queue.then(() => {
-          if (closed)
-            throw fail(Codes.SESSION_CLOSED, 'The Rsbuild project is closed.');
+          assertOpen();
           return operation();
         });
         queue = result.catch(() => {});
         return result;
       };
+      // Rspack keeps only the text of what a transform or an asset hook throws:
+      // the round keeps the code.
+      const inRound = (item, operation) =>
+        enqueue(operation).catch((error) => {
+          const target =
+            compilationRounds.get(item) ??
+            environmentRounds.get(item.environment?.name);
+          if (target)
+            target.refusal ??= {
+              reason: 'host-compilation',
+              causeCode: publicCode(error),
+            };
+          throw error;
+        });
       const relative = (file) =>
         path.relative(root, file).split(path.sep).join('/');
       const isLocal = (file) =>
@@ -332,43 +535,207 @@ export function pandamstyle(options = {}) {
         if (round?.ticket) await host.abortPrepared(round.ticket);
         if (round) round.ticket = null;
       }
-      async function close() {
-        if (closePromise) return closePromise;
-        closed = true;
-        clearTimeout(watchTimer);
-        clearTimeout(reloadTimer);
-        for (const watcher of watchers) watcher.close();
-        closePromise = (async () => {
-          await queue;
+      // The host step of repair.apply and extend.apply. The file is pending before the queue is
+      // free, so the first compilation after the write takes its revision. A
+      // later watcher event then finds the bytes that this revision has.
+      async function applySources(write) {
+        await commitPromise;
+        const request = { files: [], round: null, settle: null };
+        const outcome = new Promise((resolve) => {
+          request.settle = (publication, generationId = null) => {
+            applying.delete(request);
+            clearTimeout(request.timer);
+            resolve({
+              revision: request.round?.revision ?? null,
+              ok: request.round?.validation.ok ?? null,
+              publication,
+              generationId,
+            });
+          };
+        });
+        await enqueue(async () => {
+          request.files = (await write()).files;
+          if (request.files.length === 0) return;
+          applying.add(request);
+          request.timer = setTimeout(
+            () => request.settle('not-observed'),
+            APPLY_SETTLE_MS,
+          );
+          // The next compilation compares the bytes of the definition itself,
+          // which is a source too only when a source root holds it.
+          for (const file of request.files) {
+            const absolute = path.resolve(root, file);
+            if (absolute !== definitionFile || covered(absolute))
+              pendingFiles.add(absolute);
+          }
+          for (const item of compilers) item.watching?.invalidate();
+        });
+        return request.files.length === 0 ? null : outcome;
+      }
+      // Gives each request the round of its write. A later round ends the ones
+      // that still wait: their own compilation will not publish any more.
+      function applyStarted() {
+        for (const request of [...applying]) {
+          if (request.round === round) continue;
+          if (request.round) {
+            request.settle('not-observed');
+            continue;
+          }
+          request.round = round;
+          if (!round.validation.ok) request.settle('not-published');
+        }
+      }
+      function applySettled(target, publication, generationId) {
+        for (const request of [...applying])
+          if (request.round && request.round === target)
+            request.settle(publication, generationId);
+      }
+      function bridgeWarning(detail) {
+        api.logger.warn(
+          JSON.stringify({ pandamstyle: 'agent-bridge', ...detail }),
+        );
+      }
+      async function release() {
+        state = 'closing';
+        try {
           try {
+            await ownerBridge?.close();
+          } catch {
+            bridgeWarning({ closed: false, reason: 'bridge-close-fault' });
+          }
+        } finally {
+          ownerBridge = null;
+          clearTimeout(watchTimer);
+          clearTimeout(reloadTimer);
+          for (const request of [...applying]) request.settle('not-observed');
+          try {
+            for (const watcher of watchers.splice(0)) watcher.close();
+            await queue;
             await abort();
           } finally {
-            await project.close();
-            loadedInputs.clear();
-            devEnvironments = null;
-            observedFiles.clear();
-            watchedObservedFiles.clear();
-            sourceFileRootsByDirectory.clear();
-            sourceDirectoryWatchers.clear();
-            virtuals.clear();
-            emit('closed');
-            lastSet = null;
-            round = null;
+            try {
+              await project.close();
+            } finally {
+              state = 'closed';
+              loadedInputs.clear();
+              devEnvironments = null;
+              observedFiles.clear();
+              watchedObservedFiles.clear();
+              sourceFileRootsByDirectory.clear();
+              sourceDirectoryWatchers.clear();
+              emit('closed');
+              lastSet = null;
+              round = null;
+            }
+          }
+        }
+      }
+      function close() {
+        closeRequested = true;
+        return (closePromise ??= (async () => {
+          // A failed/interrupted commit releases its own resources. Waiting
+          // here keeps the lease alive until a bridge start in flight settles.
+          await commitPromise?.catch(() => {});
+          if (state !== 'closed') await release();
+        })());
+      }
+      async function startAgentBridge() {
+        if (!grants) return;
+        let result;
+        try {
+          const watchRoots = agentWatchRoots(
+            api,
+            root,
+            definitionFile,
+            distPaths,
+          );
+          const { startOwnerBridge } = await import(
+            '@pandamstyle/compiler/agent'
+          );
+          if (isClosing()) return;
+          result = await startOwnerBridge({
+            session: project,
+            host: 'rsbuild',
+            grants:
+              api.context.action === 'dev'
+                ? grants
+                : grants.filter((grant) => BUILD_GRANTS.includes(grant)),
+            watchRoots,
+            hostFailure: () => compilationFailure ?? reloadFailure,
+            ...(api.context.action === 'dev' &&
+            grants.includes('mutate-sources')
+              ? { applySources }
+              : {}),
+            ...(api.context.action === 'dev' &&
+            definitionFile &&
+            grants.includes('extend-design-system')
+              ? { definitionFile }
+              : {}),
+            ...(servesChecks
+              ? { checks: declaredChecks, onCheckEvidence }
+              : {}),
+          });
+        } catch {
+          bridgeWarning({ started: false, reason: 'bridge-fault' });
+          return;
+        }
+        if (result.started) {
+          ownerBridge = result;
+          if (result.sourceRecovery != null)
+            api.logger.warn(
+              JSON.stringify({
+                pandamstyle: 'agent-repair',
+                recovered: result.sourceRecovery,
+              }),
+            );
+        } else bridgeWarning({ started: false, reason: result.reason });
+      }
+      async function commit() {
+        assertOpen();
+        if (commitPromise) return commitPromise;
+        state = 'committing';
+        commitPromise = (async () => {
+          try {
+            if (definitionFile) {
+              const bytes = await fsp.readFile(definitionFile, 'utf8');
+              assertOpen();
+              if (bytes !== definitionBytes) {
+                const currentDefinition = await loadDefinition(bytes);
+                assertOpen();
+                await project.close();
+                assertOpen();
+                project = createSession(currentDefinition);
+                host = createHostBridge(project);
+              }
+            }
+            revision = (await project.initialize()).revision;
+            assertOpen();
+            const validation = await project.validate(revision);
+            assertOpen();
+            if (validation.ok) {
+              lastSet = await host.readGeneratedArtifacts(revision);
+              assertOpen();
+            }
+            openWatchers();
+            await startAgentBridge();
+            assertOpen();
+            state = 'committed';
+          } catch (error) {
+            await release();
+            throw error;
           }
         })();
-        return closePromise;
-      }
-      try {
-        revision = (await project.initialize()).revision;
-        const validation = await project.validate(revision);
-        if (validation.ok)
-          lastSet = await host.readGeneratedArtifacts(revision);
-      } catch (error) {
-        await close();
-        throw error;
+        return commitPromise;
       }
 
       async function begin() {
+        await commitPromise;
+        assertOpen();
+        if (state !== 'committed')
+          throw fail(
+            Codes.UNSUPPORTED_FEATURE,
+            'The Rsbuild project has not started.',
+          );
         return enqueue(async () => {
           const started = performance.now();
           const current = await project.current();
@@ -444,7 +811,10 @@ export function pandamstyle(options = {}) {
               loadedInputs.delete(file);
             }
           } else revision = current.revision;
-          if (sameRevision(round?.revision, revision)) return;
+          if (sameRevision(round?.revision, revision)) {
+            applyStarted();
+            return;
+          }
           await abort();
           const validation = await project.validate(revision);
           const diagnostics = await project.agentResult(revision);
@@ -464,7 +834,9 @@ export function pandamstyle(options = {}) {
             definitionBytes,
             definitionChanged: nextDefinition !== undefined,
             reloadSent: false,
+            refusal: null,
           };
+          applyStarted();
           emit('revision', {
             diagnostics,
             counters: validation.counters ?? accepted?.counters ?? {},
@@ -539,10 +911,14 @@ export function pandamstyle(options = {}) {
             )
           ) {
             await abort();
+            applySettled(target, 'not-published');
+            compilationEnded();
+            compilationRefused('mixed-host-revisions');
             emit('rejected', { reason: 'mixed-host-revisions' });
             return;
           }
           if (target !== round) {
+            compilationRefused('superseded-host-compilation');
             emit('rejected', { reason: 'superseded-host-compilation' });
             return;
           }
@@ -553,6 +929,18 @@ export function pandamstyle(options = {}) {
             );
           if (!stats || stats.hasErrors()) {
             await abort();
+            applySettled(target, 'not-published');
+
+            compilationEnded();
+            // `check` gives the diagnostics of an invalid revision.
+            if (target.validation.ok)
+              compilationRefused(
+                target.refusal?.reason ?? 'host-compilation',
+                target.refusal?.causeCode,
+              );
+            // An invalid revision answers for the ones that it superseded.
+            else if (isSuperseded(compilationFailure))
+              compilationFailure = null;
             emit('rejected', {
               reason: 'rspack-compilation',
               diagnostics: round.diagnostics,
@@ -587,6 +975,9 @@ export function pandamstyle(options = {}) {
             const ticket = round.ticket;
             const receipt = await host.commitPrepared(ticket);
             round.ticket = null;
+            compilationFailure = null;
+            compilationEnded();
+            applySettled(target, 'published', receipt.generationId);
             lastSet = round.set;
             for (const file of loadedInputs.keys())
               if (!activeFiles.has(file)) loadedInputs.delete(file);
@@ -613,7 +1004,7 @@ export function pandamstyle(options = {}) {
               reloadTimer = setTimeout(() => {
                 void enqueue(async () => {
                   if (
-                    closed ||
+                    isClosing() ||
                     target !== round ||
                     pendingFiles.size ||
                     pendingDiscovery
@@ -625,6 +1016,7 @@ export function pandamstyle(options = {}) {
                   for (const environment of Object.values(devEnvironments))
                     environment.hot.send('full-reload');
                   target.reloadSent = true;
+                  reloadFailure = null;
                   emit('reload', {
                     revision: target.revision,
                     generation: receipt.generationId,
@@ -633,17 +1025,27 @@ export function pandamstyle(options = {}) {
                     hostMs: performance.now() - target.started,
                   });
                 }).catch((error) => {
-                  if (!closed)
-                    emit('rejected', {
-                      revision: target.revision,
-                      reason: 'reload-transport',
-                      message: error.message,
-                    });
+                  if (isClosing()) return;
+                  const causeCode = publicCode(error);
+                  // The awaited compilation sends its own reload.
+                  if (!awaited || !STALE.includes(causeCode))
+                    reloadFailure = failureRecord(
+                      'reload-transport',
+                      causeCode,
+                    );
+                  emit('rejected', {
+                    revision: target.revision,
+                    reason: 'reload-transport',
+                    message: error.message,
+                  });
                 });
               }, 100);
             }
           } catch (error) {
             await abort();
+            applySettled(target, 'not-published');
+            compilationEnded();
+            compilationRefused('publication', publicCode(error));
             emit('rejected', { reason: 'publication', message: error.message });
             if (api.context.action !== 'dev') throw error;
           }
@@ -676,27 +1078,11 @@ export function pandamstyle(options = {}) {
           // bundle with error stubs that can destroy its reload client.
           config.optimization ??= {};
           config.optimization.emitOnErrors = false;
-          const outputBase = path.basename(output);
-          const parent = path.dirname(output);
-          const currentState = path.join(
-            parent,
-            `.${outputBase}.pms-state.json`,
-          );
-          const pendingState = path.join(
-            parent,
-            `.${outputBase}.pms-state.pending.json`,
-          );
-          ignoreGeneratedWatchPaths(config, root, [
-            output,
-            path.join(parent, `.${outputBase}.pms-staging`),
-            path.join(parent, `.${outputBase}.pms-backup`),
-            currentState,
-            `${currentState}.tmp-*`,
-            pendingState,
-            `${pendingState}.tmp-*`,
-          ]);
+          ignoreGeneratedWatchPaths(config, root, generatedPaths, isGenerated);
         }
         const destination = canonical(config.output.path);
+        distPaths.add(environment.distPath);
+        distPaths.add(destination);
         if (inside(output, destination) || inside(destination, output)) {
           await close();
           throw fail(
@@ -705,20 +1091,17 @@ export function pandamstyle(options = {}) {
           );
         }
         // The compiler owns the content; the plugin owns in-memory delivery.
-        const modules = {
-          [designFile]: lastSet
-            ? member(lastSet, 'design-module').content
-            : 'export {};',
-          [cssFile]: lastSet ? member(lastSet, 'css').content : '',
-        };
+        const modules = { [designFile]: 'export {};', [cssFile]: '' };
         const virtual = new rspack.experiments.VirtualModulesPlugin(modules);
-        virtuals.set(environment.name, virtual);
         let transportedDesign = modules[designFile];
         let transportedCss = modules[cssFile];
         config.plugins ??= [];
         config.plugins.push(virtual, {
           apply(compiler) {
+            compiler.hooks.beforeRun.tapPromise(NAME, commit);
+            compiler.hooks.watchRun.tapPromise(NAME, commit);
             compiler.hooks.thisCompilation.tap(NAME, (compilation) => {
+              awaited = true;
               compilationRounds.set(compilation, round);
               environmentRounds.set(environment.name, round);
               compilation.hooks.finishModules.tap(NAME, (modules) => {
@@ -750,7 +1133,8 @@ export function pandamstyle(options = {}) {
                 }
               }
             });
-            compiler.hooks.failed.tap(NAME, () => {
+            compiler.hooks.failed.tap(NAME, (error) => {
+              compilationDied(error);
               void enqueue(abort).catch(() => {});
             });
             compiler.hooks.shutdown.tapPromise(NAME, close);
@@ -784,17 +1168,20 @@ export function pandamstyle(options = {}) {
       });
       api.onAfterCreateCompiler(({ compiler }) => {
         compilers = compiler.compilers ?? [compiler];
+      });
+      function openWatchers() {
         if (api.context.action === 'dev') {
           // File notifications are host evidence only. Advancing the service
           // here would race a prepared compilation; begin() alone applies it.
           const notify = (file) => {
-            if (closed) return;
+            if (isClosing() || isGenerated(file)) return;
             const owned = covered(file) || observedFiles.has(file);
             if (!owned && file !== definitionFile && !pendingDiscovery) return;
             if (owned) pendingFiles.add(file);
+            awaited = true;
             clearTimeout(watchTimer);
             watchTimer = setTimeout(() => {
-              if (!closed)
+              if (!isClosing())
                 for (const item of compilers) item.watching?.invalidate();
             }, 50);
           };
@@ -825,7 +1212,7 @@ export function pandamstyle(options = {}) {
                     notify(target);
                     return;
                   }
-                  if (!isLocal(target) || !SOURCE.test(target)) return;
+                  if (isGenerated(target) || !isLocal(target)) return;
                   if (event === 'rename') pendingDiscovery = true;
                   notify(target);
                 });
@@ -839,11 +1226,14 @@ export function pandamstyle(options = {}) {
             // resources only. The Service still owns source discovery.
             const directories = new Map();
             const refreshDirectories = (base) => {
-              if (!fs.existsSync(base)) return;
+              if (isGenerated(base) || !fs.existsSync(base)) return;
               if (!directories.has(base)) {
                 const watcher = fs.watch(base, (event, file) => {
-                  if (!file || closed) return;
+                  if (!file || isClosing()) return;
                   const target = path.join(base, String(file));
+                  // Publication renames directories under the source root.
+                  // Filter before refresh can mark source discovery pending.
+                  if (isGenerated(target)) return;
                   if (event === 'rename') {
                     const wasDirectory = directories.has(target);
                     let isDirectory = false;
@@ -866,8 +1256,7 @@ export function pandamstyle(options = {}) {
                 withFileTypes: true,
               })) {
                 if (entry.isDirectory() && entry.name !== 'node_modules') {
-                  const child = path.join(base, entry.name);
-                  if (!inside(output, child)) refreshDirectories(child);
+                  refreshDirectories(path.join(base, entry.name));
                 }
               }
               for (const [watched, watcher] of directories) {
@@ -881,7 +1270,12 @@ export function pandamstyle(options = {}) {
             refreshDirectories(sourceRoot);
           };
           watchObservedFile = (file) => {
-            if (watchedObservedFiles.has(file) || !fs.existsSync(file)) return;
+            if (
+              isGenerated(file) ||
+              watchedObservedFiles.has(file) ||
+              !fs.existsSync(file)
+            )
+              return;
             watchedObservedFiles.add(file);
             watchers.push(
               fs.watch(path.dirname(file), (_event, name) => {
@@ -898,9 +1292,21 @@ export function pandamstyle(options = {}) {
               }),
             );
         }
-      });
+      }
       api.onBeforeBuild({ order: 'post', handler: begin });
-      api.onBeforeDevCompile({ order: 'post', handler: begin });
+      api.onBeforeDevCompile({
+        order: 'post',
+        handler: async () => {
+          try {
+            await begin();
+            // Each compilation of a round tells its own cause.
+            round.refusal = null;
+          } catch (error) {
+            compilationRefused('refresh-failed', publicCode(error));
+            throw error;
+          }
+        },
+      });
       api.transform(
         { test: (file) => canonical(file) === cssFile, order: 'pre' },
         (context) =>
@@ -927,7 +1333,7 @@ export function pandamstyle(options = {}) {
           }),
       );
       api.transform({ test: SOURCE, order: 'pre' }, async (context) =>
-        enqueue(async () => {
+        inRound(context, async () => {
           const target = environmentRounds.get(context.environment.name);
           const file = canonical(context.resourcePath);
           if (file === designFile) {
@@ -975,6 +1381,12 @@ export function pandamstyle(options = {}) {
             artifact.sourceDigest !== digest(context.code) ||
             !sameRevision(artifact.revision, target.revision)
           ) {
+            // An edit after the start of the round: the watcher announces it.
+            if (artifact.sourceDigest !== digest(await fsp.readFile(file)))
+              target.refusal = {
+                reason: 'superseded-host-compilation',
+                causeCode: null,
+              };
             throw fail(
               Codes.COVERAGE_GAP,
               'Host source bytes differ from the exact compilation revision; source-transform ordering or a concurrent edit must be repaired.',
@@ -1016,7 +1428,7 @@ export function pandamstyle(options = {}) {
         markStylesheetAssetsMinimized(compilation, cssFile);
       });
       api.processAssets({ stage: 'report' }, async ({ compilation, sources }) =>
-        enqueue(async () => {
+        inRound(compilation, async () => {
           if (compilationRounds.get(compilation) !== round) {
             compilation.errors.push(
               fail(
@@ -1043,7 +1455,15 @@ export function pandamstyle(options = {}) {
             new sources.RawSource(css.content),
           );
           if (!round.ticket)
-            round.ticket = await host.preparePublication(round.revision);
+            try {
+              round.ticket = await host.preparePublication(round.revision);
+            } catch (error) {
+              round.refusal = {
+                reason: 'publication',
+                causeCode: publicCode(error),
+              };
+              throw error;
+            }
         }),
       );
       api.onAfterBuild({ order: 'post', handler: settle });

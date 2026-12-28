@@ -16,8 +16,9 @@ const { spawnSync } = require('child_process');
 // run, and report, the same executable.
 const DEFAULT_BROWSER = '/opt/google/chrome/chrome';
 const REPO = path.resolve(__dirname, '../..');
-// The CI browser is managed on the runner host, outside this repository. Its
-// identity is committed here and checked, not downloaded.
+// The CI job installs the browser this pin identifies, from an archive it
+// verifies (tools/pms/ci-browser/). This module downloads nothing: it checks
+// the identity the binary reports against the pin.
 const CI_PIN = 'tools/pms/ci-browser.json';
 // Real crash output (stack dumps, sandbox and zygote diagnostics) is far
 // longer than a short tail.
@@ -126,10 +127,10 @@ function qualifyBrowser({
     const message =
       pin === CI_PIN
         ? `BROWSER_VERSION_UNEXPECTED: ${found}; the CI browser is pinned to ` +
-          `${expected.product} ${expected.version}. If the runner browser was ` +
-          'upgraded deliberately, set "product" and "version" in ' +
-          `${CI_PIN} from \`${executable} --version\` on the CI host and ` +
-          'commit the change.'
+          `${expected.product} ${expected.version}. If the CI browser was ` +
+          'changed deliberately, set "product" and "version" in ' +
+          `${CI_PIN} from \`${executable} --version\` and commit the ` +
+          'change with the checksum of the new archive.'
         : `BROWSER_VERSION_UNEXPECTED: ${found}; ${pin} pins ` +
           `${expected.product} ${expected.version}. Set PMS_CHROMIUM to the ` +
           'pinned browser.';

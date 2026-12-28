@@ -16,6 +16,7 @@ import {
   createTransportStore,
   transportError,
 } from './transport-snapshot.js';
+import { hostFailure } from './host-error.js';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const same = (a, b) =>
@@ -105,7 +106,13 @@ async function readDefinition(definitionPath, value) {
 export async function createCoordinator(
   root,
   options,
-  { command = 'dev', distDir = '.next', onEvent } = {},
+  {
+    command = 'dev',
+    distDir = '.next',
+    onEvent,
+    isStopping = () => false,
+    loadAgentBridge = () => import('@pandamstyle/compiler/agent'),
+  } = {},
 ) {
   if (
     options?.backend !== 'turbopack' ||
@@ -116,6 +123,7 @@ export async function createCoordinator(
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Coordinator requires explicit Turbopack semantic-dev development or strict production.',
+      { reason: 'command-or-bundler' },
     );
   if (
     options.publicationMode != null &&
@@ -124,6 +132,7 @@ export async function createCoordinator(
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Unsupported publication mode.',
+      { option: 'publicationMode' },
     );
   root = canonicalPath(root);
   const outDir = canonicalPath(
@@ -134,9 +143,14 @@ export async function createCoordinator(
   const roots = (options.roots ?? []).map((file) =>
     canonicalPath(path.resolve(root, file)),
   );
+  const required =
+    roots.length === 0
+      ? 'roots'
+      : options.definition == null
+        ? 'definition'
+        : null;
   if (
-    roots.length === 0 ||
-    options.definition == null ||
+    required != null ||
     within(outDir, nextDir) ||
     within(nextDir, outDir) ||
     within(outDir, hostDir) ||
@@ -145,21 +159,29 @@ export async function createCoordinator(
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Explicit source roots and separate canonical/Next/transport outputs are required.',
+      required == null
+        ? { option: 'outDir', reason: 'overlaps-output' }
+        : { option: required, reason: 'required' },
     );
-  for (const directory of roots) {
-    if (
-      !within(root, directory) ||
+  for (const [index, directory] of roots.entries()) {
+    let reason = null;
+    if (!within(root, directory)) reason = 'outside-project';
+    else if (
       within(outDir, directory) ||
       within(directory, outDir) ||
       within(nextDir, directory) ||
       within(directory, nextDir) ||
       within(directory, hostDir) ||
-      within(hostDir, directory) ||
-      !fs.statSync(directory).isDirectory()
+      within(hostDir, directory)
     )
+      reason = 'overlaps-output';
+    else if (!fs.statSync(directory, { throwIfNoEntry: false })?.isDirectory())
+      reason = 'not-a-directory';
+    if (reason != null)
       throw transportError(
         'PMS_UNSUPPORTED_FEATURE',
         'Semantic-dev roots must be project directories outside generated outputs.',
+        { option: 'roots', index, reason },
       );
   }
   // Project Service now owns cross-process output exclusion for every host.
@@ -172,6 +194,7 @@ export async function createCoordinator(
   let watcher;
   let definitionWatcher;
   let transport;
+  let agentBridge;
   let tail = Promise.resolve();
   let scheduled = false;
   let closing = false;
@@ -187,6 +210,17 @@ export async function createCoordinator(
   let currentRecord = null;
   let completedProduction = false;
   let statusText = null;
+  let transportDirectory = null;
+  let transportRefused = false;
+  let transportRecoveries = 0;
+  let refusalWatch = null;
+  let statusFailure = null;
+  // What an attached agent reads in `session.status`. Only the status `ready`
+  // clears the first one: the host then serves the current revision. The next
+  // two are watcher events that were lost, until a complete resync.
+  let servingFailure = null;
+  let sourceWatchFailure = null;
+  let definitionWatchFailure = null;
   let definitionDigest;
   const definitionPath =
     typeof options.definition === 'string'
@@ -249,6 +283,8 @@ export async function createCoordinator(
     }
   }
   async function status(state, error = null) {
+    const recovered = state === 'ready' && transportRefused;
+    const recoveries = transportRecoveries + (recovered ? 1 : 0);
     const value = {
       schemaVersion: 1,
       projectId: project.projectId,
@@ -262,12 +298,32 @@ export async function createCoordinator(
         definitionPath == null
           ? null
           : { file: definitionPath, digest: definitionDigest },
+      // Every loader evaluation declares this file. A recovered transport has
+      // the revision it had before the refusal, so without this count the file
+      // would return to its former bytes, and a host that compares content
+      // could keep the refused evaluation.
+      transportRecoveries: recoveries,
       error: error == null ? null : errorDetails(error),
     };
     const text = JSON.stringify(value);
-    if (text === statusText) return;
-    await atomicJSON(statusFile, value);
+    if (text === statusText) {
+      if (state === 'ready') servingFailure = null;
+      return;
+    }
+    try {
+      await atomicJSON(statusFile, value);
+    } catch (failure) {
+      statusFailure = failure;
+      throw failure;
+    }
     statusText = text;
+    if (state === 'ready') servingFailure = null;
+    // The refusal ends only when the host can read that it has ended.
+    if (recovered) {
+      transportRefused = false;
+      transportRecoveries = recoveries;
+      closeRefusalWatch();
+    }
   }
   function enqueue(operation) {
     if (closing || closed)
@@ -288,6 +344,116 @@ export async function createCoordinator(
       scheduled = false;
       await refresh();
     }).catch(() => {});
+  }
+  function closeRefusalWatch() {
+    refusalWatch?.sessions?.close();
+    refusalWatch?.session?.close();
+    refusalWatch?.snapshot?.close();
+    refusalWatch = null;
+  }
+  // The restoration of a published member is not a source revision, so no other
+  // watcher reports it. Observe the storage only while a refusal stands. An
+  // event authorizes nothing: it asks for one more complete verification.
+  function transportRefusal(error) {
+    // An evaluation can already hold this refusal, so it stands at once, even
+    // if the status that announces it cannot be written.
+    transportRefused = true;
+    servingFailure = hostFailure('publication', error);
+    if (
+      command !== 'dev' ||
+      closing ||
+      closed ||
+      // The storage was verified and only its announcement failed. No storage
+      // event repairs that, and a new attempt here would repeat the failure.
+      error === statusFailure ||
+      transportDirectory == null ||
+      (refusalWatch != null && refusalWatch.directory === transportDirectory) ||
+      // Only a new owner releases exhausted retention, and an error before the
+      // canonical commit does not concern the storage of the transport.
+      error.code === 'PMS_TRANSPORT_RETENTION_LIMIT' ||
+      error.diagnostics?.[0]?.context?.reason === 'retention-limit' ||
+      !same(receipt?.associationRevision, revision)
+    )
+      return;
+    closeRefusalWatch();
+    const { sessionDir } = transport;
+    const watch = {
+      directory: transportDirectory,
+      sessions: null,
+      session: null,
+      snapshot: null,
+    };
+    refusalWatch = watch;
+    // A lost observation starts no work: a watcher that fails each time would
+    // repeat it. The next request or source revision still verifies.
+    const lost = (directory, failure) =>
+      emit('transport-watch-error', {
+        directory,
+        error: errorDetails(failure),
+      });
+    const observe = (directory, listener) => {
+      try {
+        const handle = fs.watch(
+          directory,
+          { persistent: false },
+          (_eventType, filename) => {
+            if (refusalWatch === watch)
+              listener(filename == null ? null : String(filename));
+          },
+        );
+        handle.on('error', (failure) => {
+          handle.close();
+          if (refusalWatch === watch) lost(directory, failure);
+        });
+        return handle;
+      } catch (failure) {
+        // An absent directory is reported by its parent when it returns.
+        if (failure.code !== 'ENOENT') lost(directory, failure);
+        return null;
+      }
+    };
+    // The coordinator itself writes its event log and temporary snapshots in
+    // the session directory. An event without a name can be one of these
+    // writes, so it counts only if an observed directory is another one or has
+    // other access rights. Otherwise a refusal would answer its own log.
+    const identity = () =>
+      JSON.stringify(
+        [sessionDir, transportDirectory].map((directory) => {
+          try {
+            const { dev, ino, mode, uid, gid } = fs.statSync(directory);
+            return [dev, ino, mode, uid, gid];
+          } catch (failure) {
+            return failure.code;
+          }
+        }),
+      );
+    let observed = null;
+    const concerns = (name, directories) =>
+      name == null
+        ? identity() !== observed
+        : directories.some((directory) => name === path.basename(directory));
+    const observeSnapshot = () => {
+      watch.snapshot?.close();
+      watch.snapshot = observe(transportDirectory, schedule);
+      observed = identity();
+    };
+    const observeSession = () => {
+      watch.session?.close();
+      watch.session = observe(sessionDir, (name) => {
+        if (!concerns(name, [sessionDir, transportDirectory])) return;
+        observeSnapshot();
+        schedule();
+      });
+      observeSnapshot();
+    };
+    watch.sessions = observe(path.dirname(sessionDir), (name) => {
+      if (!concerns(name, [sessionDir])) return;
+      observeSession();
+      schedule();
+    });
+    observeSession();
+    // The storage can have recovered before the watchers were established.
+    schedule();
   }
   function acceptedRevision(result) {
     revision = result.revision;
@@ -366,6 +532,7 @@ export async function createCoordinator(
       definitionDigest = hash;
       error.details = { ...error.details, revision: observed.revision };
       definitionError = error;
+      servingFailure = hostFailure('refresh-failed', error);
       invalidRevision = null;
       emit('revision-accepted', { inputOwner: 'coordinator-definition-input' });
       emit('definition-input-error', {
@@ -388,8 +555,27 @@ export async function createCoordinator(
       definitionInput: { file: definitionPath, digest: definitionDigest },
     });
   }
+  // The service drops a transaction of its watcher that it cannot apply. If the
+  // full discovery fails too, the failure stays and the host goes on as before.
+  async function resynchronize() {
+    if (sourceWatchFailure == null) return;
+    try {
+      const current = await project.current();
+      await project.applyChanges({
+        ...mutation(current.revision),
+        mode: 'full-discovery',
+        forceFullDiscovery: true,
+      });
+      // The status `ready` ends it: the files that were lost are then served.
+      servingFailure ??= sourceWatchFailure;
+      sourceWatchFailure = null;
+    } catch {
+      /* the recorded failure stays */
+    }
+  }
   async function flushInputs() {
     await watcher.flush();
+    await resynchronize();
     await synchronizeDefinition();
     await reconcileObservedInputs();
     revision = (await project.current()).revision;
@@ -401,6 +587,11 @@ export async function createCoordinator(
     );
     let owned = false;
     try {
+      // Known before the first verification, which can already refuse it.
+      transportDirectory = path.join(
+        transport.sessionDir,
+        pin.snapshot.snapshotId,
+      );
       const descriptor = await transport.materialize(pin.snapshot);
       emit('transport-complete', { descriptor });
       await transport.offer(descriptor);
@@ -470,11 +661,6 @@ export async function createCoordinator(
           fullFallback: result.fullFallback,
           fullFallbackReason: result.fullFallbackReason,
         });
-        try {
-          options.onDiagnostics?.(protocol);
-        } catch {
-          /* diagnostics are observations */
-        }
         if (!result.ok) {
           invalidRevision = result.revision;
           invalidError = new PmsError(protocol.diagnostics);
@@ -526,6 +712,7 @@ export async function createCoordinator(
         error !== definitionError
       ) {
         emit('transport-failed', { receipt, error: errorDetails(error) });
+        transportRefusal(error);
         await status('transport-error', error);
       }
       throw error;
@@ -595,6 +782,7 @@ export async function createCoordinator(
       debounceMs: 30,
       onRevision: acceptedRevision,
       onError(error) {
+        sourceWatchFailure = hostFailure('refresh-failed', error);
         emit('watcher-error', { error: errorDetails(error) });
         schedule();
       },
@@ -618,6 +806,7 @@ export async function createCoordinator(
         },
       );
       definitionWatcher.on('error', (error) => {
+        definitionWatchFailure = hostFailure('resync-failed', error);
         emit('definition-watch-error', { error: errorDetails(error) });
         schedule();
       });
@@ -634,6 +823,7 @@ export async function createCoordinator(
     for (const cleanup of [
       () => watcher?.close(),
       () => definitionWatcher?.close(),
+      closeRefusalWatch,
       () => transport?.close(),
       () => project?.close(),
     ]) {
@@ -645,6 +835,54 @@ export async function createCoordinator(
     }
     throw error;
   }
+
+  function agentBridgeIssue(details) {
+    emit('agent-bridge', details);
+    process.stderr.write(
+      `${JSON.stringify({ pandamstyle: 'agent-bridge', ...details })}\n`,
+    );
+  }
+  async function closeAgentBridge(handle) {
+    try {
+      await handle.close();
+      emit('agent-bridge', { closed: true });
+    } catch {
+      agentBridgeIssue({ closed: false, reason: 'bridge-close-fault' });
+    }
+  }
+  if (options.agent !== false) {
+    let start;
+    try {
+      if (!isStopping()) {
+        const { startOwnerBridge } = await loadAgentBridge();
+        if (!isStopping())
+          start = await startOwnerBridge({
+            session: project,
+            host: 'next-turbopack',
+            grants: ['consult'],
+            hostFailure: () =>
+              servingFailure ?? sourceWatchFailure ?? definitionWatchFailure,
+            watchRoots: [
+              nextDir,
+              ...roots,
+              ...(definitionPath == null ? [] : [path.dirname(definitionPath)]),
+            ],
+          });
+      }
+    } catch {
+      start = { started: false, reason: 'bridge-fault' };
+    }
+    if (isStopping()) {
+      if (start?.started) await closeAgentBridge(start);
+      agentBridgeIssue({ started: false, reason: 'stopped' });
+    } else if (start.started) {
+      agentBridge = start;
+      emit('agent-bridge', { started: true, name: start.name });
+    } else {
+      agentBridgeIssue({ started: false, reason: start.reason });
+    }
+  }
+
   function requireIdentity(request) {
     if (
       request?.projectId !== project.projectId ||
@@ -687,6 +925,9 @@ export async function createCoordinator(
     currentFile,
     eventsFile,
     events,
+    get agentAdvertised() {
+      return agentBridge != null;
+    },
     registerDescription() {
       return {
         protocol: 1,
@@ -903,7 +1144,13 @@ export async function createCoordinator(
           // notification. Public Service mutation makes any old ticket stale.
           observations.set(relative, artifact.sourceDigest);
         }
-        await transport.verify(record.descriptor);
+        try {
+          await transport.verify(record.descriptor);
+        } catch (error) {
+          // The member changed after `refresh` verified it.
+          if (record === currentRecord) transportRefusal(error);
+          throw error;
+        }
         emit('module-transformed', {
           file: relative,
           sourceDigest: request.sourceDigest,
@@ -1039,8 +1286,13 @@ export async function createCoordinator(
             firstError ??= error;
           }
         };
+        if (agentBridge != null) {
+          await cleanup(() => closeAgentBridge(agentBridge));
+          agentBridge = null;
+        }
         await cleanup(() => watcher.close());
         await cleanup(() => definitionWatcher?.close());
+        await cleanup(closeRefusalWatch);
         await cleanup(() => tail);
         await cleanup(async () => {
           if (ticket != null) {

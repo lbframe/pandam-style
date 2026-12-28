@@ -99,6 +99,12 @@ export function recordNumericFacts(registry, inspect = null, holder = null) {
   return record;
 }
 
+/** A metadata-only refresh keeps the same token and theme values. */
+export function reuseNumericFacts(registry, previous) {
+  const record = factsByRegistry.get(previous);
+  if (record != null) factsByRegistry.set(registry, record);
+}
+
 function factsOfText(record, text) {
   if (typeof text !== 'string') return numericFactsOfValue(text);
   let facts = record.facts.get(text);

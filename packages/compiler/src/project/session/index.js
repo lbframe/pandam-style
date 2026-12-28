@@ -97,6 +97,10 @@ import {
 } from '../mutations/transaction';
 import { createFilesystemWatcher } from '../../hosts/watcher/index';
 import { buildDesignSystem } from '../../design-system/registry/build-system';
+import {
+  renderSemanticsDeclarations,
+  semanticsManifestOf,
+} from '../../design-system/semantics/projections';
 import { resolveTargets } from '../../targets/resolve';
 import {
   evaluateProjectTargets,
@@ -105,11 +109,11 @@ import {
 import { createTargetAccumulator } from '../../targets/evaluate';
 import { PATTERN_CATALOG } from '../../design-system/patterns/compile';
 import { tokenUseVerdicts } from '../../design-system/policy/numeric-facts';
-import { isTokenRef, tokenRefPath } from '../../design-system/tokens/ref';
+import { definitionFingerprints } from '../../design-system/semantics/fingerprints';
 import { generateDesignSystemModule } from '../../artifacts/javascript/design-module';
 import {
   designDeclarationCacheKey,
-  generateDesignSystemDeclarations,
+  generateEnforcedDeclarations,
 } from '../../artifacts/types/design-declarations';
 import { toRecipeSpec, toThemeRef } from '../../artifacts/javascript/refs';
 import {
@@ -117,16 +121,24 @@ import {
   designDeclarationFile,
   withDesignSystemCssIdentity,
 } from '../../artifacts/metadata/artifact-set';
+import { consumerViewOf } from '../../design-system/registry/consumer-view';
 import {
   candidateDomainOf,
   manifestDocumentOf,
   repairDomainOf,
 } from '../../design-system/registry/snapshot';
-import { PmsError, Codes, diagnostic } from '../../protocol/diagnostics';
+import {
+  PmsError,
+  Codes,
+  configRefusal,
+  diagnostic,
+} from '../../protocol/diagnostics';
 import {
   BUILD_REPORT_KIND,
   BUILD_REPORT_SCHEMA_VERSION,
   COVERAGE_REPORT_FILE,
+  COVERAGE_REPORT_KIND,
+  COVERAGE_REPORT_SCHEMA_VERSION,
   DEFAULT_AFFECTED_ENTRY_LIMIT,
   auditBlock,
   buildAgentResult,
@@ -142,10 +154,14 @@ import {
   assertCoverageConsistency,
   commonBase,
   coverageGapDiagnostics,
+  leavesBase,
   relativeToCwd,
   walkFiles,
 } from './fresh';
-import { compileFile } from '../../frontend/babel/compile-file';
+import {
+  compileFile,
+  resolveBabelTargets,
+} from '../../frontend/babel/compile-file';
 import { cssSourceMap } from '../../artifacts/css/source-map';
 import {
   clearModuleCache,
@@ -190,6 +206,20 @@ const SEMANTIC_CONFIG_KEYS = [
   'targets',
 ];
 
+/**
+ * Why results derived under `previous` cannot be kept under `next`, or null.
+ * The first reason in this order is the one a report names.
+ */
+function configFallbackReason(previous, next) {
+  for (const key of SEMANTIC_CONFIG_KEYS) {
+    if (previous[key] === next[key]) continue;
+    if (digestOf(previous[key]) !== digestOf(next[key]))
+      return 'compiler-configuration';
+  }
+  if (stableJson(previous.roots) !== stableJson(next.roots)) return 'roots';
+  return previous.outDir === next.outDir ? null : 'output-directory';
+}
+
 function sameArray(a, b) {
   if (a == null || b == null) return a === b;
   if (a.length !== b.length) return false;
@@ -199,6 +229,79 @@ function sameArray(a, b) {
 
 function sha256(text) {
   return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+// ------------------------------------------------ AG-01.2 audit helpers ----
+
+// The module-private step hook of the anchored audit writer and reader
+// (AG-01.2 §5.2). It is null in production and set only through the private
+// inspection bundle. A hook that throws makes the step it precedes fail as that
+// system call would; before a `write`, a positive integer it returns caps the
+// chunk, so a test can force short writes.
+let auditStepHook = null;
+
+export function setAuditStepHook(hook) {
+  auditStepHook = typeof hook === 'function' ? hook : null;
+}
+
+function auditStep(step, at) {
+  return auditStepHook == null ? undefined : auditStepHook(step, at);
+}
+
+/** One name under a directory descriptor (AG-01.2 §3.8). */
+const anchoredPath = (fd, name) => `/proc/self/fd/${fd}/${name}`;
+
+const MISSING_ENTRY = new Set(['ENOENT', 'ENOTDIR']);
+const NOT_A_DIRECTORY = new Set(['ELOOP', 'ENOTDIR', 'ENOENT']);
+const NOT_A_FILE = new Set(['ELOOP', 'ENXIO', 'EISDIR', 'EOPNOTSUPP']);
+const RENAME_ONTO_DIRECTORY = new Set([
+  'EISDIR',
+  'ENOTEMPTY',
+  'EEXIST',
+  'ENOTDIR',
+]);
+
+const UNSAFE_AUDIT_MESSAGES = {
+  'anchoring-unavailable':
+    'The coverage audit needs directory-anchored file access (/proc/self/fd), which this platform or session does not provide.',
+  'audit-directory-not-directory':
+    'The audit directory is a symbolic link or not a directory.',
+  'audit-temp-exists': "The audit writer's temporary file name already exists.",
+  'audit-file-not-file': 'The audit file name is a directory.',
+  'audit-directory-moved':
+    'The audit directory was moved or replaced while the document was written.',
+  'audit-file-replaced':
+    'The written audit file was replaced before it could be verified.',
+  'audit-content-mismatch':
+    'The written audit file does not hold the canonical document.',
+  'audit-write-failed': 'The coverage audit document could not be written.',
+};
+
+/**
+ * `PMS_UNSAFE_AUDIT_PATH`: the audit document was not written, and nothing
+ * this call created is left. `context.reason` is closed; `errno` is a system
+ * error code only, never a path or message.
+ */
+function unsafeAuditPath(reason, errno = null) {
+  return new PmsError([
+    diagnostic({
+      code: Codes.UNSAFE_AUDIT_PATH,
+      phase: 'audit',
+      rule: 'audit.anchored-io',
+      message: UNSAFE_AUDIT_MESSAGES[reason],
+      context: {
+        reason,
+        ...(reason === 'audit-write-failed'
+          ? {
+              errno:
+                typeof errno === 'string' && /^E[A-Z0-9]{1,15}$/.test(errno)
+                  ? errno
+                  : null,
+            }
+          : {}),
+      },
+    }),
+  ]);
 }
 
 function stableJson(value) {
@@ -213,38 +316,6 @@ function stableJson(value) {
 
 function digestOf(value) {
   return sha256(stableJson(value));
-}
-
-/**
- * The CONTENT identity of a design-system definition.
- *
- * Object identity would be the wrong question, and not only for the caller that
- * hands back an equal object: a build tool reloads its configuration module on
- * every revision, so the same definition arrives as a NEW object every time.
- * Keying a full fallback on identity would therefore invalidate the entire
- * project on every revision and make the session a very expensive no-op.
- *
- * Functions are serialized by their source, because a definition expresses a
- * token reference through a helper (`t("spacing.md")`) and two calls to the
- * same helper with different arguments are different designs while two equal
- * calls are the same design. A definition that cannot be serialized at all
- * returns null, and the caller falls back to identity rather than pretending
- * two unserializable objects are equal.
- */
-function definitionDigest(definition) {
-  try {
-    return sha256(
-      JSON.stringify(definition, (key, value) =>
-        isTokenRef(value)
-          ? `token-ref:${tokenRefPath(value)}`
-          : typeof value === 'function'
-            ? `fn:${Function.prototype.toString.call(value)}`
-            : value,
-      ) ?? 'undefined',
-    );
-  } catch {
-    return null;
-  }
 }
 
 function normalizeConfig(input) {
@@ -299,8 +370,11 @@ const AUDIT_POLICIES = Object.freeze(['reference', 'inline']);
 function resolveAuditPolicy(name) {
   if (name == null) return 'reference';
   if (typeof name === 'string' && AUDIT_POLICIES.includes(name)) return name;
-  throw new Error(
-    `pandamstyle: unknown auditPolicy ${JSON.stringify(name)}; expected one of ${AUDIT_POLICIES.join(', ')}.`,
+  throw configRefusal(
+    'auditPolicy',
+    'unknown-value',
+    `unknown auditPolicy; expected one of ${AUDIT_POLICIES.join(', ')}.`,
+    { admitted: [...AUDIT_POLICIES] },
   );
 }
 
@@ -335,8 +409,11 @@ function resolvePublishVariant(name) {
     const trimmed = name.trim();
     if (trimmed === '') return 'session_full_publish';
     if (!PUBLISH_VARIANTS.includes(trimmed)) {
-      throw new Error(
-        `pandamstyle: unknown publishVariant ${JSON.stringify(name)}; expected one of ${PUBLISH_VARIANTS.join(', ')}.`,
+      throw configRefusal(
+        'publishVariant',
+        'unknown-value',
+        `unknown publishVariant; expected one of ${PUBLISH_VARIANTS.join(', ')}.`,
+        { admitted: [...PUBLISH_VARIANTS] },
       );
     }
     return trimmed;
@@ -352,20 +429,43 @@ function resolvePublishVariant(name) {
         : 'session_incremental_publish';
     }
     if (incrementalCss) {
-      throw new Error(
-        'pandamstyle: incrementalCss requires incrementalPublish; incremental CSS without incremental publication has nothing to be incremental about.',
+      throw configRefusal(
+        'publishVariant',
+        'incompatible-values',
+        'incrementalCss requires incrementalPublish; incremental CSS without incremental publication has nothing to be incremental about.',
       );
     }
     return 'session_full_publish';
   }
-  throw new Error('pandamstyle: publishVariant must be a string or an object.');
+  throw configRefusal(
+    'publishVariant',
+    'malformed',
+    'publishVariant must be a string or an object.',
+  );
+}
+
+/** Refuses a policy that no session has, before a revision opens. */
+export function checkSessionPolicies(input) {
+  resolveAuditPolicy(input.auditPolicy);
+  resolvePublishVariant(input.publishVariant);
 }
 
 const publishesDelta = (variant) => variant !== 'session_full_publish';
 const usesIncrementalCss = (variant) =>
   variant === 'session_incremental_publish_css';
 
-export function createProjectSession(config) {
+// What the shared-definition impact graph never follows (AG-09.1).
+const UNFOLLOWED_DEPENDENCIES = Object.freeze([
+  'conditions-not-followed',
+  'property-domains-not-followed',
+  'css-cascade-not-followed',
+  'local-composition-not-followed',
+  'bundler-not-followed',
+  'runtime-selection-not-followed',
+  'non-consumer-definitions-not-followed',
+]);
+
+export function createProjectSession(config, isolatedInputs) {
   const graphContext = createModuleGraphContext();
   let cssMapCache = null;
   function sourceMapForCss(css) {
@@ -478,8 +578,15 @@ export function createProjectSession(config) {
     dirtyInputMode: DEFAULT_DIRTY_INPUT_MODE,
     lastMutation: null,
     auditDue: false,
-    definitionDigest: null,
+    // True from the moment a revision is opened until its inputs are absorbed:
+    // hashed, in the coverage graph and in the design-system views. A declared
+    // mutation set describes ONE step, and the next one does not repeat it, so
+    // a revision that is superseded or refused before that point would take its
+    // edits with it. The next revision then re-derives them from the disk.
+    inputsPending: false,
     designDeclarationsKey: null,
+    enforcedDeclarationsSource: null,
+    semanticsDeclarations: null,
     // AG-01.1 freshness (I9). `designSystem` keeps the last SUCCESSFUL build,
     // and these say whether that build is the current revision's: false from
     // the start of a rebuild until it completes, and the revision that ran it.
@@ -659,66 +766,105 @@ export function createProjectSession(config) {
       `${stableJson(designSystemBindingMarker(info.marker))}|` +
       `${(info.exports ?? []).join(',')}|` +
       `${stableJson(info.exportsOfRelay ?? null)}|` +
+      `${stableJson(info.unknownExports ?? null)}|` +
       `${stableJson(info.issues ?? [])}`
     );
   }
 
   // ------------------------------------------------------------ design ------
 
-  function rebuildDesignSystem() {
+  function rebuildDesignSystem(
+    fingerprints = definitionFingerprints(state.config.definition),
+    previous = null,
+  ) {
     const cfg = state.config;
     const outDirAbs = path.resolve(cfg.outDir);
     const generatedModulePath = path.join(outDirAbs, cfg.designSystemFile);
     // Keep the generation counter for reports and output ownership. A
     // definition edit does not by itself change helper binding views; file
     // output dependencies are represented by semantic units below.
-    state.dsv.designSystemEpoch += 1;
+    if (previous == null) state.dsv.designSystemEpoch += 1;
     // Any throw below leaves the last good build in place but NOT current, so
     // it is never reported, served or published for this revision.
     state.designSystemCurrent = false;
 
-    const targetResolution = phase('targets_resolve_ms', () =>
-      resolveTargets(cfg.targets),
-    );
+    const targetResolution =
+      previous == null
+        ? phase(
+            'targets_resolve_ms',
+            () =>
+              isolatedInputs?.targetResolution ?? resolveTargets(cfg.targets),
+          )
+        : state.targetResolution;
     const designSystem = phase('boundary_ms', () =>
       buildDesignSystem(
         cfg.definition,
         { ...cfg.engineOptions },
-        { targets: targetResolution.record, authorTexts: state.authorTexts },
+        {
+          targets: targetResolution.record,
+          previous,
+          inputs: fingerprints.inputs,
+          authorTexts: state.authorTexts,
+        },
       ),
     );
     state.targetResolution = targetResolution;
     state.targetAccumulator ??= createTargetAccumulator();
-    const designSystemSource = phase('ds_module_codegen_ms', () =>
-      generateDesignSystemModule({ designSystem }),
-    );
+    const designSystemSource =
+      previous == null
+        ? phase('ds_module_codegen_ms', () =>
+            generateDesignSystemModule({ designSystem }),
+          )
+        : state.designSystemSource;
     const declarationsFile = designDeclarationFile(cfg.designSystemFile);
-    const declarationsKey = designDeclarationCacheKey(designSystem.snapshot);
-    let declarationsSource = state.designDeclarationsSource;
+    const declarationsKey =
+      previous == null
+        ? designDeclarationCacheKey(designSystem.snapshot)
+        : state.designDeclarationsKey;
+    let declarationsSource = state.enforcedDeclarationsSource;
     if (
       declarationsSource == null ||
       state.designDeclarationsKey !== declarationsKey
     ) {
       declarationsSource = phase('ds_types_codegen_ms', () =>
-        generateDesignSystemDeclarations(designSystem.snapshot),
+        generateEnforcedDeclarations(designSystem.snapshot),
       );
       state.designDeclarationsKey = declarationsKey;
+      state.enforcedDeclarationsSource = declarationsSource;
       bump('generated_types_regenerated');
     } else {
       bump('generated_types_reused');
     }
+    const semantics = semanticsManifestOf(designSystem.snapshot);
+    if (semantics == null) {
+      state.semanticsDeclarations = null;
+    } else if (
+      state.semanticsDeclarations?.digest !== semantics.discoveryDigest
+    ) {
+      state.semanticsDeclarations = {
+        digest: semantics.discoveryDigest,
+        source: renderSemanticsDeclarations(semantics),
+      };
+      bump('semantics_types_regenerated');
+    } else {
+      bump('semantics_types_reused');
+    }
 
-    const semanticState = designSystemSemanticStateOf(designSystem);
-    const changedSemanticUnits = changedMapKeys(
-      state.dsv.semanticUnitFingerprints,
-      semanticState.semanticUnits,
-    );
-    const changedFileInputs = changedMapKeys(
-      state.dsv.fileInputFingerprints,
-      semanticState.fileInputs,
-    );
-    state.dsv.semanticUnitFingerprints = semanticState.semanticUnits;
-    state.dsv.fileInputFingerprints = semanticState.fileInputs;
+    let changedSemanticUnits = new Set();
+    let changedFileInputs = new Set();
+    if (previous == null) {
+      const semanticState = designSystemSemanticStateOf(designSystem);
+      changedSemanticUnits = changedMapKeys(
+        state.dsv.semanticUnitFingerprints,
+        semanticState.semanticUnits,
+      );
+      changedFileInputs = changedMapKeys(
+        state.dsv.fileInputFingerprints,
+        semanticState.fileInputs,
+      );
+      state.dsv.semanticUnitFingerprints = semanticState.semanticUnits;
+      state.dsv.fileInputFingerprints = semanticState.fileInputs;
+    }
     if (changedSemanticUnits.size > 0)
       bump('semantic_entities_changed', changedSemanticUnits.size);
     if (changedFileInputs.size > 0)
@@ -732,12 +878,17 @@ export function createProjectSession(config) {
     // must NOT be on disk yet: that is the whole of the transactional
     // publication guarantee. The overlay serves it, exactly as the full build
     // does. See module-graph.js and generation.js.
-    state.designSystem = designSystem;
+    state.designSystem = {
+      ...designSystem,
+      version: fingerprints.version,
+      compilation: fingerprints.compilation,
+    };
     state.designSystemSource = designSystemSource;
     state.designDeclarationsFile = declarationsFile;
-    state.designDeclarationsSource = declarationsSource;
+    state.designDeclarationsSource =
+      declarationsSource + (state.semanticsDeclarations?.source ?? '');
     state.generatedModulePath = generatedModulePath;
-    refreshModuleOverlay();
+    if (previous == null) refreshModuleOverlay();
     state.designSystemRevisionId = state.active?.revisionId ?? state.revisionId;
     state.designSystemCurrent = true;
     return { changedSemanticUnits, changedFileInputs };
@@ -786,7 +937,7 @@ export function createProjectSession(config) {
 
   function isUnderDir(file, dir) {
     const rel = path.relative(dir, file);
-    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+    return rel !== '' && !leavesBase(rel);
   }
 
   function statOrNull(file) {
@@ -796,10 +947,12 @@ export function createProjectSession(config) {
       return null;
     }
   }
-  // The project's incremental CSS state. Null until a variant asks for it.
-  let cssState = null;
-  let cssStateKey = null;
-  let cssStateLastCss = null;
+  // The published stylesheet, once a variant has published one incrementally:
+  // the incremental state that derived it, the key of the configuration that
+  // state is built on, its text, and the configuration it was published under.
+  let publishedCss = null;
+  // A full fallback a caller asked for in a revision not published yet.
+  let requestedCssFallback = null;
 
   function listingOf(dir) {
     let names = dirListings.get(dir);
@@ -921,6 +1074,7 @@ export function createProjectSession(config) {
   }
 
   function readProjectSource(file) {
+    if (isolatedInputs != null) return isolatedInputs.readSource(file);
     if (!state.config.rootDirBoundary) {
       try {
         return fs.readFileSync(file, 'utf8');
@@ -987,8 +1141,7 @@ export function createProjectSession(config) {
     return realPathWithinProjectRoot(candidate) === true;
   }
 
-  function probeResolution(fromFile, request) {
-    const base = path.resolve(path.dirname(fromFile), request);
+  function probeResolution(base) {
     for (const candidate of candidatesOf(base)) {
       const generatedOverlay =
         candidate === state.generatedModulePath && state.overlay.has(candidate);
@@ -1044,8 +1197,7 @@ export function createProjectSession(config) {
    */
   function indexResolutionKey(key, entry) {
     unindexResolutionKey(key);
-    const base = path.resolve(path.dirname(entry.fromFile), entry.request);
-    for (const candidate of candidatesOf(base)) {
+    for (const candidate of candidatesOf(entry.base)) {
       let set = resolutionCandidates.get(candidate);
       if (set === undefined) {
         set = new Set();
@@ -1059,8 +1211,7 @@ export function createProjectSession(config) {
   function unindexResolutionKey(key) {
     const entry = resolutionKeys.get(key);
     if (entry == null || entry.candidatesIndexed !== true) return;
-    const base = path.resolve(path.dirname(entry.fromFile), entry.request);
-    for (const candidate of candidatesOf(base)) {
+    for (const candidate of candidatesOf(entry.base)) {
       const set = resolutionCandidates.get(candidate);
       if (set === undefined) continue;
       set.delete(key);
@@ -1110,11 +1261,21 @@ export function createProjectSession(config) {
     return `${path.dirname(fromFile)}\u0000${request}`;
   }
 
+  /**
+   * Answers `request` for `fromFile`, and remembers that `fromFile` asked.
+   *
+   * A key is shared by every file of one directory that writes the same
+   * request, so an answer has as many readers as it has importers. All of them
+   * are kept: the file that happened to ask first is not the only one whose
+   * edge moves when the answer does, and it can leave the project before the
+   * others do.
+   */
   function resolveLocal(fromFile, request) {
     if (!request.startsWith('.')) return null;
     const key = resolutionKeyOf(fromFile, request);
     const known = resolutionKeys.get(key);
     if (known !== undefined) {
+      known.importers.add(fromFile);
       // Resolution strings are cached, but symlink targets can change without
       // changing the candidate path. Recheck the physical target before the
       // cached answer can re-enter the coverage graph.
@@ -1123,15 +1284,19 @@ export function createProjectSession(config) {
         !isSafeResolutionCandidate(known.resolved)
       ) {
         known.resolved = phase('session_resolve_ms', () =>
-          probeResolution(fromFile, request),
+          probeResolution(known.base),
         );
       }
       return known.resolved;
     }
-    const resolved = phase('session_resolve_ms', () =>
-      probeResolution(fromFile, request),
-    );
-    const entry = { fromFile, request, resolved, candidatesIndexed: false };
+    const base = path.resolve(path.dirname(fromFile), request);
+    const resolved = phase('session_resolve_ms', () => probeResolution(base));
+    const entry = {
+      base,
+      importers: new Set([fromFile]),
+      resolved,
+      candidatesIndexed: false,
+    };
     resolutionKeys.set(key, entry);
     // Positive resolution also depends on candidate existence/order. Keep the
     // existing candidate index for every answer, so a new earlier candidate or
@@ -1159,9 +1324,10 @@ export function createProjectSession(config) {
    *   always done and the only thing that can be correct without a complete
    *   mutation set. A set of keys re-probes only those, which is what an
    *   explicit mutation set can justify.
+   * @returns every file that asked a question whose answer changed.
    */
   function revalidateResolution(scope) {
-    const repaired = [];
+    const repaired = new Set();
     const keys =
       scope === null
         ? [...resolutionKeys.keys()]
@@ -1172,15 +1338,15 @@ export function createProjectSession(config) {
       if (entry == null) continue;
       const before = entry.resolved;
       const after = phase('session_resolve_ms', () =>
-        probeResolution(entry.fromFile, entry.request),
+        probeResolution(entry.base),
       );
       // A removed winner is a resolution change just like a negative answer
       // becoming positive. Keep the answer aligned with the current revision
       // so the coverage graph can retire the stale edge and report the missing
-      // request at its importer. Unreadable stubs are retained only while a
+      // request at each importer. Unreadable stubs are retained only while a
       // current edge still names them.
       if (before !== after) {
-        repaired.push(entry.fromFile);
+        for (const importer of entry.importers) repaired.add(importer);
         if (before === null) count('negative_resolution_keys_rechecked', 1);
       }
       entry.resolved = after;
@@ -1205,6 +1371,7 @@ export function createProjectSession(config) {
         validity: null,
         validityInputs: null,
         contribution: null,
+        resolvedDesignSystemModule: null,
         semanticUnits: [],
         // The coverage record of the last revision in which this file FAILED to
         // compile. Kept beside the contribution rather than inside it, because
@@ -2075,6 +2242,7 @@ export function createProjectSession(config) {
     tally.clear();
     const active = {
       revisionId: ++state.revisionId,
+      babelTargets: isolatedInputs?.babelTargets ?? resolveBabelTargets(),
       scan: new Map(),
       dirty: new Set(),
       invalid: new Set(),
@@ -2115,6 +2283,11 @@ export function createProjectSession(config) {
       auditRequested: false,
       audit: null,
       agentResult: null,
+      // AG-01.2: how far this revision's own coverage analysis got, and the
+      // array it built, kept even when the revision fails. Both belong to this
+      // revision object, so a value never describes another revision.
+      coverageStage: 'none',
+      analysisCoverage: null,
     };
     state.active = active;
     bump('session_revisions');
@@ -2140,6 +2313,8 @@ export function createProjectSession(config) {
       throw new Error('pandamstyle: the project session is closed.');
     }
     const active = beginRevision();
+    active.inheritsPendingInputs = state.inputsPending;
+    state.inputsPending = true;
     const previousConfig = state.config;
     let sourceOverlayChanged = false;
     const hostMutation = changes.mutation ?? null;
@@ -2160,43 +2335,30 @@ export function createProjectSession(config) {
     // ---- global fallback decision, before anything is read ---------------
     let nextConfig = previousConfig;
     let fallbackReason = null;
-    let definitionChanged = false;
     if (changes.config != null) {
       const merged = normalizeConfig({ ...previousConfig, ...changes.config });
-      for (const key of SEMANTIC_CONFIG_KEYS) {
-        if (digestOf(merged[key]) !== digestOf(previousConfig[key])) {
-          fallbackReason = fallbackReason ?? 'compiler-configuration';
-        }
-      }
-      if (stableJson(merged.roots) !== stableJson(previousConfig.roots)) {
-        fallbackReason = fallbackReason ?? 'roots';
-      }
-      if (merged.outDir !== previousConfig.outDir) {
-        fallbackReason = fallbackReason ?? 'output-directory';
-      }
+      fallbackReason = configFallbackReason(previousConfig, merged);
       nextConfig = merged;
     }
     if (changes.definition != null) {
       nextConfig = { ...nextConfig, definition: changes.definition };
     }
-    const nextDefinitionDigest = definitionDigest(nextConfig.definition);
-    definitionChanged =
-      changes.definition != null &&
-      (nextDefinitionDigest == null
-        ? changes.definition !== previousConfig.definition
-        : nextDefinitionDigest !== state.definitionDigest);
+    const fingerprints = definitionFingerprints(nextConfig.definition);
+    const definitionChanged =
+      fingerprints.version == null ||
+      fingerprints.version !== state.designSystem?.version;
     if (typeof changes.fullFallback === 'string') {
       // An input the session cannot observe - a lockfile, a package resolution
       // context, a policy resolved from outside the config. The caller says so
       // explicitly rather than the session guessing.
       fallbackReason = changes.fullFallback;
+      requestedCssFallback = fallbackReason;
     }
     if (fallbackReason != null) {
       state.semanticEpoch += 1;
       bump('full_fallback');
     }
     state.config = nextConfig;
-    state.definitionDigest = nextDefinitionDigest;
     state.lastFallbackReason = fallbackReason;
     active.fallbackReason = fallbackReason;
     active.designSystemDefinitionChanged = definitionChanged;
@@ -2212,7 +2374,14 @@ export function createProjectSession(config) {
         fallbackReason != null ||
         definitionChanged
       ) {
-        const rebuilt = rebuildDesignSystem();
+        const previous =
+          state.designSystemCurrent &&
+          fallbackReason == null &&
+          fingerprints.compilation != null &&
+          fingerprints.compilation === state.designSystem?.compilation
+            ? state.designSystem
+            : null;
+        const rebuilt = rebuildDesignSystem(fingerprints, previous);
         if ((definitionChanged || retryFailedBuild) && fallbackReason == null) {
           invalidateSemanticConsumers(rebuilt.changedFileInputs);
         }
@@ -2295,11 +2464,13 @@ export function createProjectSession(config) {
     for (const file of state.fileStates.keys()) known.add(file);
 
     const declared = changes.mutation;
-    // Three independent reasons to stop trusting the declared set, and all three
+    // Four independent reasons to stop trusting the declared set, and all four
     // land in the same place: re-derive everything and say so.
     const forcedFullDiscovery =
       declared != null &&
-      (declared.forceFullDiscovery === true || state.auditDue === true);
+      (declared.forceFullDiscovery === true ||
+        state.auditDue === true ||
+        active.inheritsPendingInputs);
     const trustDeclared =
       declared != null &&
       declared.mode !== 'full-discovery' &&
@@ -2385,6 +2556,13 @@ export function createProjectSession(config) {
       state.auditDue = false;
       bump('full_discovery_fallback');
       active.fullDiscoveryReason = 'mutation-set-audit-interval';
+    } else if (
+      declared != null &&
+      declared.mode !== 'full-discovery' &&
+      active.inheritsPendingInputs
+    ) {
+      bump('full_discovery_fallback');
+      active.fullDiscoveryReason = 'superseded-inputs';
     }
     active.dirtyInputMode = 'full-discovery';
     active.rootDelta = null;
@@ -2510,6 +2688,8 @@ export function createProjectSession(config) {
 
       const closure = refreshClosure(active);
       state.covered = closure;
+      active.coverageStage =
+        closure.unresolved.length > 0 ? 'closure-partial' : 'closure';
       // The SIZE of the covered set, recorded as soon as the closure is known
       // and BEFORE the analysis can fail.
       //
@@ -2549,15 +2729,19 @@ export function createProjectSession(config) {
         if (fileState.contribution == null) active.invalid.add(file);
       }
       refreshDesignSystemViews(closure.covered, store);
+      state.inputsPending = false;
 
       if (closure.unresolved.length > 0) {
+        // A message is a public field too: it holds no absolute path.
+        const projectPath = (file) =>
+          path.relative(state.config.rootDir, file).split(path.sep).join('/');
         throw new PmsError(
           closure.unresolved.map((u) =>
             u.form === 'syntax'
               ? diagnostic({
                   code: Codes.COVERAGE_GAP,
                   phase: 'coverage',
-                  message: `Syntax error in covered file ${u.from}. Fix the parse error before compiling this revision.`,
+                  message: `Syntax error in covered file ${projectPath(u.from)}. Fix the parse error before compiling this revision.`,
                   source: {
                     file: u.from,
                     line: u.line ?? null,
@@ -2577,9 +2761,9 @@ export function createProjectSession(config) {
                   phase: 'coverage',
                   message:
                     `Unresolved local ${u.form ?? 'import'} "${u.request}" from ` +
-                    `covered file ${u.from}. P0 requires a static module graph, so ` +
+                    `covered file ${projectPath(u.from)}. P0 requires a static module graph, so ` +
                     'an unresolved edge is a coverage gap, not a skipped file.',
-                  source: u.from,
+                  source: { file: u.from, line: u.line ?? null },
                   rule: 'coverage.local-imports',
                   context: {
                     request: u.request,
@@ -2595,6 +2779,12 @@ export function createProjectSession(config) {
       const analysis = phase('session_compile_files_ms', () =>
         analyseCoveredFiles(closure, active),
       );
+      active.analysisCoverage = analysis.coverage;
+      active.usageCoverage = {
+        covered: analysis.coveredFiles,
+        clean: analysis.outputs.map(({ file }) => file),
+      };
+      active.coverageStage = 'analysed';
       if (analysis.failures.length > 0) throw new PmsError(analysis.failures);
       if (!analysis.consistency.ok) {
         throw new PmsError(
@@ -2644,11 +2834,10 @@ export function createProjectSession(config) {
       active.ruleCount = analysis.ruleCount;
       active.consistency = analysis.consistency;
       active.designSystemRuleCount = analysis.designSystemRuleCount;
-      // The three inputs the incremental CSS state consumes. They are properties
-      // of THIS revision and are recomputed with it.
+      // What the incremental CSS state consumes. It is the WHOLE contribution
+      // set of this revision and not what this revision recompiled: revisions
+      // that were validated and never published recompiled files too.
       active.designSystemRules = analysis.designSystemRules;
-      active.recompiledRules = analysis.recompiledRules;
-      active.liveRuleOwners = analysis.liveRuleOwners;
       active.coveredFiles = analysis.coveredFiles;
       active.ok = true;
     } catch (err) {
@@ -2668,7 +2857,7 @@ export function createProjectSession(config) {
     bump('session_file_states', state.fileStates.size);
     count('session_resolution_keys', resolutionKeys.size);
     count('session_resolution_dirs', dirListings.size);
-    pruneResolution();
+    pruneResolution(active);
     active.counters = buildReportCounters(active);
     // The verdict for THIS revision now exists, and it is stamped before the
     // agent result is built, so `diagnosticsMs` reports the compilation and not
@@ -2696,13 +2885,40 @@ export function createProjectSession(config) {
     };
   }
 
-  /** Drops resolution keys for files that are no longer part of the project. */
-  function pruneResolution() {
+  /**
+   * Forgets the importers that are no longer part of the project, and a key
+   * once nobody asks for it. Only a revision that removed a file can have any.
+   */
+  function pruneResolution(active) {
+    if (active.removedFiles.size === 0) return;
     for (const [key, entry] of [...resolutionKeys]) {
-      if (state.fileStates.has(entry.fromFile)) continue;
+      for (const importer of entry.importers) {
+        if (!state.fileStates.has(importer)) entry.importers.delete(importer);
+      }
+      if (entry.importers.size > 0) continue;
       unindexResolutionKey(key);
       resolutionKeys.delete(key);
     }
+  }
+
+  /**
+   * The covered files in the order the analysis visits them: the closure, with
+   * the generated design-system module relabelled in place or appended (see
+   * `analyseCoveredFiles`). The AG-01.2 audit list reuses it for the files a
+   * revision did not analyse, so both lists share one order.
+   */
+  function analysisOrderOf(closure) {
+    const designSystemPath = state.generatedModulePath;
+    const coveredEntries = [...closure.covered];
+    const generatedIndex = coveredEntries.findIndex(
+      ([file]) => file === designSystemPath,
+    );
+    if (generatedIndex === -1) {
+      coveredEntries.push([designSystemPath, 'generated']);
+    } else {
+      coveredEntries[generatedIndex] = [designSystemPath, 'generated'];
+    }
+    return coveredEntries;
   }
 
   function analyseCoveredFiles(closure, active) {
@@ -2731,15 +2947,6 @@ export function createProjectSession(config) {
     const failures = [];
     const outputs = [];
     const analysed = [];
-    // The two sets the incremental CSS state consumes: the files whose rule
-    // contribution this revision replaced, and the files that left. Everything
-    // else keeps the contribution it already had, which is what makes a CSS
-    // update a function of the changed set rather than of the project size.
-    // An EMPTY map means "no file was recompiled", which is the case
-    // incremental CSS exists for. `null` means "this caller did not supply a
-    // delta", which is a different statement entirely and the only one that
-    // forces a rebuild - so the two must not be the same value.
-    const recompiledRules = new Map();
 
     // The generated design-system module is the generator's own output, not a
     // page: it is staged as-is and never re-analysed. Relabelling it here,
@@ -2759,15 +2966,7 @@ export function createProjectSession(config) {
     // already, and the pre-Phase-D `Map.set` overwrote that entry's origin IN
     // PLACE rather than adding a second one. Appending unconditionally
     // therefore added a file the full build has no entry for.
-    const coveredEntries = [...closure.covered];
-    const generatedIndex = coveredEntries.findIndex(
-      ([file]) => file === designSystemPath,
-    );
-    if (generatedIndex === -1) {
-      coveredEntries.push([designSystemPath, 'generated']);
-    } else {
-      coveredEntries[generatedIndex] = [designSystemPath, 'generated'];
-    }
+    const coveredEntries = analysisOrderOf(closure);
     const coveredFileNames = coveredEntries.map(([file]) => file);
 
     // ---------------------------------------------------------------
@@ -2846,6 +3045,7 @@ export function createProjectSession(config) {
             state.designSystem,
             cfg.engineOptions,
             cfg.rootDir,
+            active.babelTargets,
           );
         } catch (err) {
           if (err != null && Array.isArray(err.diagnostics)) {
@@ -2884,6 +3084,8 @@ export function createProjectSession(config) {
           code: result.code,
           sourceMap: result.sourceMap,
           ruleOrigins: result.metadata.pandamstyleRuleOrigins ?? [],
+          semanticUseSites: result.metadata.pandamstyleSemanticUseSites,
+          unresolvedKinds: result.metadata.pandamstyleUnresolvedKinds ?? [],
           // The CONTENT identity of this file's published output, taken here -
           // once, when the file is compiled, which is O(changed) work - rather
           // than at publication time, which would be O(project size). The
@@ -2906,6 +3108,10 @@ export function createProjectSession(config) {
           diagnostics: [],
         };
         fileState.failureCoverage = null;
+        // Keep the transform's authenticated answer alongside the validity
+        // state so a reused compilation carries the same import fact.
+        fileState.resolvedDesignSystemModule =
+          coverageEntry.designSystemModule ?? null;
         fileState.compiledRevision = active.revisionId;
         replaceSemanticUnits(
           fileState,
@@ -2931,9 +3137,6 @@ export function createProjectSession(config) {
       const entryStart = timing ? perfNow() : 0;
       for (const rule of fileState.contribution.rules) allRules.push(rule);
       coverage.push(fileState.contribution.coverage);
-      if (fileState.compiledRevision === active.revisionId) {
-        recompiledRules.set(file, fileState.contribution.rules);
-      }
       analysed.push(file);
       outputs.push({
         file,
@@ -2969,18 +3172,6 @@ export function createProjectSession(config) {
       phase: 'cli',
     });
 
-    // Every file that currently owns a rule contribution. A file stops owning
-    // one by being deleted, by leaving the covered set, or by failing to compile
-    // - three different paths that all end in the same place here, and that a
-    // list of "files that were removed" would only catch one of.
-    const liveRuleOwners = new Set();
-    for (const file of coveredFileNames) {
-      if (file === designSystemPath) continue;
-      const fileState = state.fileStates.get(file);
-      if (fileState?.contribution == null) continue;
-      liveRuleOwners.add(file);
-    }
-
     return {
       allRules,
       // What the CSS aggregation actually consumed, for the report. Kept as a
@@ -2990,8 +3181,6 @@ export function createProjectSession(config) {
       ruleCount: allRules.length,
       designSystemRuleCount,
       designSystemRules: designSystemRulesForRevision,
-      recompiledRules,
-      liveRuleOwners,
       coveredFiles: coveredFileNames,
       coverage,
       failures,
@@ -3099,6 +3288,10 @@ export function createProjectSession(config) {
    * "which files own which rule, and in what order do they cascade" - is a
    * question about the project, not about a revision.
    *
+   * It is brought forward only here, when a revision is published. The state
+   * itself works out what changed since it was last brought forward, because the
+   * revisions in between were never published and left no trace in this one.
+   *
    * The full route is still the default and is still what the two publication
    * variants use: Phase A measured publication with CSS held constant, and
    * holding it constant is the only way that measurement means anything.
@@ -3113,22 +3306,23 @@ export function createProjectSession(config) {
     // reusing it would emit a stylesheet shaped by the previous configuration.
     // A config change is already a full fallback, so the cost of starting again
     // is paid exactly when everything else is being paid for.
-    const cssConfigKey = `${cfg.useCSSLayers}`;
-    if (cssState == null || cssStateKey !== cssConfigKey) {
-      cssState = createCssState({ useLayers: cfg.useCSSLayers });
-      cssStateKey = cssConfigKey;
-      cssStateLastCss = null;
-    }
+    const key = `${cfg.useCSSLayers}`;
+    const previous = publishedCss?.key === key ? publishedCss : null;
+    const cssState =
+      previous?.state ?? createCssState({ useLayers: cfg.useCSSLayers });
 
     // A change the session cannot reason about locally is a global CSS rebuild.
     // It is counted and NAMED, so a run that leans on it says so rather than
-    // looking incremental.
+    // looking incremental. What counts is what changed since the PUBLISHED
+    // stylesheet: the revision that changed it may have been skipped.
     const outcome = cssState.apply({
       fileRules: ruleContributionsOf(active),
       designSystemRules: active.designSystemRules,
-      changedFiles: active.recompiledRules,
-      liveOwners: active.liveRuleOwners,
-      fallback: active.fallbackReason,
+      fallback:
+        requestedCssFallback ??
+        (publishedCss == null
+          ? active.fallbackReason
+          : configFallbackReason(publishedCss.config, cfg)),
     });
 
     const result = cssState.serialize();
@@ -3149,8 +3343,13 @@ export function createProjectSession(config) {
     count('css_order_maintenance_ms', result.orderNs / 1e6);
     count('css_final_serialize_ms', result.serializeNs / 1e6);
     count('css_bytes_written', Buffer.byteLength(result.css, 'utf8'));
-    count('css_generation_reused', result.css === cssStateLastCss ? 1 : 0);
-    cssStateLastCss = result.css;
+    count('css_generation_reused', result.css === previous?.css ? 1 : 0);
+    active.cssPublication = {
+      state: cssState,
+      key,
+      css: result.css,
+      config: cfg,
+    };
     return result.css;
   }
 
@@ -3158,7 +3357,7 @@ export function createProjectSession(config) {
     return Math.max(0, result.ruleCount - stats.rulesAdded);
   }
 
-  /** Every covered file's rule contribution, for a full CSS rebuild. */
+  /** Every covered file's current rule contribution. */
   function ruleContributionsOf(active) {
     const out = new Map();
     for (const file of active.coveredFiles) {
@@ -3217,7 +3416,7 @@ export function createProjectSession(config) {
     const outputRelFor = (file) => {
       count('publication_output_paths');
       const rel = path.relative(sourceBase, file);
-      const safe = rel.startsWith('..') ? path.basename(file) : rel;
+      const safe = leavesBase(rel) ? path.basename(file) : rel;
       return path.posix.join('js', safe.split(path.sep).join('/'));
     };
 
@@ -3574,11 +3773,17 @@ export function createProjectSession(config) {
       ? committed.generationId
       : state.generationId + (generationReused ? 0 : 1);
     active.published = true;
+    if (active.cssPublication != null) {
+      publishedCss = active.cssPublication;
+      publishedCss.state.commit();
+      requestedCssFallback = null;
+    }
     state.published = {
       revisionId: active.revisionId,
       generationId: state.generationId,
       registryDigest: result.registryDigest,
     };
+    pinAuditParent();
 
     const delta = committed?.delta ?? {
       added: 0,
@@ -3941,6 +4146,41 @@ export function createProjectSession(config) {
   // ------------------------------------------------------------ full audit ----
 
   /**
+   * The identity fields of a coverage document for the active design system.
+   * `generationId` is the published generation, or null before publication.
+   */
+  function auditContractOf(active) {
+    const designSystem = state.designSystem;
+    return {
+      contractVersion: designSystem.manifest.compilerContractVersion,
+      systemId: designSystem.registry.systemId,
+      registryDigest: designSystem.registry.registryDigest,
+      generationId: active.published ? state.generationId : null,
+      coveredRoots: state.config.roots,
+    };
+  }
+
+  /** The coverage document over `entries`: pure, no counter (AG-01.2 §3.3). */
+  function coverageDocumentOf(
+    active,
+    entries,
+    { contractVersion, systemId, registryDigest, generationId, coveredRoots },
+  ) {
+    return buildCoverageReport({
+      contractVersion,
+      systemId,
+      registryDigest,
+      revisionId: active.revisionId,
+      generationId:
+        generationId ?? (active.published ? state.generationId : null),
+      coveredRoots,
+      entries,
+    });
+  }
+
+  const coverageTextOf = (doc) => JSON.stringify(doc, null, 2) + '\n';
+
+  /**
    * Builds the project-wide coverage document for a revision.
    *
    * `active.coverage` is the array the analysis already produced this revision.
@@ -3949,25 +4189,13 @@ export function createProjectSession(config) {
    * inline, and the audit oracle compares them directly rather than through a
    * semantic translation.
    */
-  function materializeCoverageReport(
-    active,
-    { contractVersion, systemId, registryDigest, generationId, coveredRoots },
-  ) {
+  function materializeCoverageReport(active, contract) {
     const buildStart = perfNow();
-    const doc = buildCoverageReport({
-      contractVersion,
-      systemId,
-      registryDigest,
-      revisionId: active.revisionId,
-      generationId:
-        generationId ?? (active.published ? state.generationId : null),
-      coveredRoots,
-      entries: active.coverage,
-    });
+    const doc = coverageDocumentOf(active, active.coverage, contract);
     count('coverage_report_build_ms', (perfNow() - buildStart) / 1e6);
 
     const serializeStart = perfNow();
-    const text = JSON.stringify(doc, null, 2) + '\n';
+    const text = coverageTextOf(doc);
     const bytes = Buffer.byteLength(text, 'utf8');
     count('coverage_report_serialize_ms', (perfNow() - serializeStart) / 1e6);
     count('coverage_report_bytes', bytes);
@@ -3988,32 +4216,487 @@ export function createProjectSession(config) {
   }
 
   /**
-   * The directory audit documents are written to.
-   *
-   * A SIBLING of the output directory, derived the same way `generation.js`
-   * derives its staging and state paths, and for the same reason: the output
-   * directory is replaced by a rename on every publication, so anything written
-   * inside it either travels with the generation or is destroyed by the swap.
-   * An audit document that must outlive the generation it describes cannot live
-   * there.
+   * The canonical coverage document of a valid revision (AG-01.2 §3.3): the
+   * bytes `requestFullAudit` writes for it now, built without a counter. It is
+   * the only definition of "fresh": an artifact is fresh exactly when its bytes
+   * equal these. Null for a revision that is not validated and valid.
    */
-  function auditDir() {
-    const absOut = path.resolve(state.config.outDir);
-    return path.join(
-      path.dirname(absOut),
-      `.${path.basename(absOut)}.pms-audit`,
+  function canonicalAuditOf(active) {
+    if (active == null || active.validated !== true || active.ok !== true)
+      return null;
+    const document = coverageDocumentOf(
+      active,
+      active.analysisCoverage,
+      auditContractOf(active),
     );
+    const buffer = Buffer.from(coverageTextOf(document), 'utf8');
+    return {
+      buffer,
+      documentKind: document.documentKind,
+      schemaVersion: document.schemaVersion,
+      generationId: document.generationId,
+      entryCount: document.entryCount,
+      bytes: buffer.length,
+      sha256: sha256(buffer),
+    };
   }
 
-  function writeCoverageStandalone(active, text) {
-    const dir = auditDir();
-    const file = path.join(dir, `coverage-rev-${active.revisionId}.json`);
-    const writeStart = perfNow();
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, text, 'utf8');
-    count('coverage_report_write_ms', (perfNow() - writeStart) / 1e6);
-    count('full_report_write_ms', (perfNow() - writeStart) / 1e6);
-    return file;
+  const canonicalAuditMeta = (canonical) =>
+    canonical == null
+      ? null
+      : {
+          documentKind: canonical.documentKind,
+          schemaVersion: canonical.schemaVersion,
+          generationId: canonical.generationId,
+          bytes: canonical.bytes,
+          sha256: canonical.sha256,
+        };
+
+  function publicAuditMeta(active) {
+    if (active == null || active.validated !== true || active.ok !== true)
+      return null;
+    return {
+      documentKind: COVERAGE_REPORT_KIND,
+      schemaVersion: COVERAGE_REPORT_SCHEMA_VERSION,
+      generationId: active.published ? state.generationId : null,
+      bytes: null,
+      sha256: null,
+    };
+  }
+
+  /**
+   * The audit list of a revision (AG-01.2 §3.3): its own analysis entries,
+   * then an `unknown` record for every covered file without one, in analysis
+   * order. It reads only the revision's own fields, the closure and the
+   * generated module's path; never a file state, which may hold an earlier
+   * revision's contribution.
+   */
+  function auditListOf(active) {
+    const stage = active?.coverageStage ?? 'none';
+    if (stage === 'none' || state.covered == null)
+      return { stage: 'none', coveredFiles: null, known: [], unknown: [] };
+    const order = analysisOrderOf(state.covered).filter(
+      ([file]) => file != null,
+    );
+    const known = stage === 'analysed' ? active.analysisCoverage : [];
+    const unknown = [];
+    if (known.length !== order.length) {
+      const reason = stage === 'analysed' ? 'not-analysed' : 'analysis-not-run';
+      const seen = new Set(known.map((entry) => entry.file));
+      for (const [file, origin] of order) {
+        const name = relativeToCwd(file);
+        if (!seen.has(name))
+          unknown.push({ file: name, origin, analysed: false, reason });
+      }
+    }
+    return { stage, coveredFiles: order.length, known, unknown };
+  }
+
+  // The audit directory is a SIBLING of the output directory, derived the same
+  // way `generation.js` derives its staging and state paths, and for the same
+  // reason: the output directory is replaced by a rename on every publication,
+  // so anything written inside it either travels with the generation or is
+  // destroyed by the swap. An audit document that must outlive the generation
+  // it describes cannot live there.
+  function auditNames() {
+    const absOut = path.resolve(state.config.outDir);
+    return {
+      parent: path.dirname(absOut),
+      out: path.basename(absOut),
+      audit: `.${path.basename(absOut)}.pms-audit`,
+    };
+  }
+
+  const auditFileName = (revisionId) => `coverage-rev-${revisionId}.json`;
+
+  // ------------------------------------------- anchored audit filesystem ----
+  //
+  // AG-01.2 §3.8. Every audit read and write is a single name under a
+  // directory descriptor: `/proc/self/fd/<fd>/<name>` makes the kernel resolve
+  // the descriptor's directory object, wherever it now is, then one component
+  // in it. `auditParent` is the parent of `outDir`, opened once when the host
+  // starts the session (or after the first commit creates it) and closed with
+  // the session. Where that anchoring is unavailable, audit filesystem access
+  // fails closed.
+  let auditParent = null;
+
+  function pinAuditParent() {
+    if (auditParent != null) return;
+    try {
+      auditParent = fs.openSync(
+        auditNames().parent,
+        fs.constants.O_RDONLY | fs.constants.O_DIRECTORY,
+      );
+    } catch {
+      auditParent = null;
+    }
+  }
+
+  function releaseAuditParent() {
+    const fd = auditParent;
+    auditParent = null;
+    if (fd == null) return;
+    try {
+      fs.closeSync(fd);
+    } catch {
+      /* already closed */
+    }
+  }
+
+  /** The pinned parent, if `/proc/self/fd` resolves it to the same directory. */
+  function auditAnchor() {
+    const fd = auditParent;
+    if (fd == null) return null;
+    try {
+      auditStep('anchor', { fd });
+      const held = fs.fstatSync(fd);
+      const named = fs.statSync(`/proc/self/fd/${fd}`);
+      return held.isDirectory() &&
+        named.isDirectory() &&
+        held.dev === named.dev &&
+        held.ino === named.ino
+        ? fd
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Writes the canonical document to `<auditDir>/coverage-rev-<N>.json`
+   * through the anchored sequence of AG-01.2 §3.5, and returns the nominal
+   * path. It succeeds only after reading the installed file back through the
+   * directory descriptor and matching the canonical length and digest. A
+   * failure leaves no file this call created.
+   */
+  function writeAuditAnchored(revisionId, buffer, digest) {
+    const names = auditNames();
+    const finalName = auditFileName(revisionId);
+    const P = auditAnchor();
+    if (P == null) throw unsafeAuditPath('anchoring-unavailable');
+    const C = fs.constants;
+    let D = null;
+    let T = null;
+    let tmpName = null;
+    let identity = null;
+    let created = false;
+    let renamed = false;
+    let ok = false;
+    const isOurs = (stat) =>
+      stat != null &&
+      stat.isFile() &&
+      stat.dev === identity.dev &&
+      stat.ino === identity.ino &&
+      stat.size === buffer.length;
+    const lstatOrNull = (name) => {
+      try {
+        return fs.lstatSync(anchoredPath(D, name));
+      } catch (error) {
+        if (MISSING_ENTRY.has(error?.code)) return null;
+        throw error;
+      }
+    };
+    try {
+      auditStep('mkdir', { fd: P, name: names.audit });
+      try {
+        fs.mkdirSync(anchoredPath(P, names.audit));
+      } catch (error) {
+        if (error?.code !== 'EEXIST') throw error;
+      }
+      auditStep('open-dir', { fd: P, name: names.audit });
+      try {
+        D = fs.openSync(
+          anchoredPath(P, names.audit),
+          C.O_RDONLY | C.O_DIRECTORY | C.O_NOFOLLOW,
+        );
+      } catch (error) {
+        if (NOT_A_DIRECTORY.has(error?.code))
+          throw unsafeAuditPath('audit-directory-not-directory');
+        throw error;
+      }
+      tmpName = `${finalName}.${process.pid}.${crypto.randomUUID()}.tmp`;
+      const at = { fd: D, tmp: tmpName, final: finalName };
+      auditStep('create', at);
+      try {
+        T = fs.openSync(
+          anchoredPath(D, tmpName),
+          C.O_WRONLY | C.O_CREAT | C.O_EXCL | C.O_NOFOLLOW,
+          0o644,
+        );
+      } catch (error) {
+        if (error?.code === 'EEXIST' || error?.code === 'ELOOP')
+          throw unsafeAuditPath('audit-temp-exists');
+        throw error;
+      }
+      created = true;
+      // The identity is captured before any other step that can fail, so
+      // every later failure path can remove exactly this file.
+      auditStep('identity', at);
+      identity = fs.fstatSync(T);
+      let offset = 0;
+      while (offset < buffer.length) {
+        const cap = auditStep('write', at);
+        const length =
+          Number.isSafeInteger(cap) && cap > 0
+            ? Math.min(cap, buffer.length - offset)
+            : buffer.length - offset;
+        offset += fs.writeSync(T, buffer, offset, length, offset);
+      }
+      auditStep('fsync', at);
+      fs.fsyncSync(T);
+      auditStep('close', at);
+      const written = T;
+      T = null;
+      fs.closeSync(written);
+      auditStep('rename', at);
+      try {
+        fs.renameSync(anchoredPath(D, tmpName), anchoredPath(D, finalName));
+        renamed = true;
+      } catch (error) {
+        if (RENAME_ONTO_DIRECTORY.has(error?.code))
+          throw unsafeAuditPath('audit-file-not-file');
+        throw error;
+      }
+
+      // Nominal check (metadata only): the reported path names this file in
+      // the directory this call opened. It runs after the rename and again as
+      // the final step, so a relocation before success is never reported as
+      // a receipt for a path that no longer names the written file.
+      const nominalDir = path.join(names.parent, names.audit);
+      const nominalFile = path.join(nominalDir, finalName);
+      const nominalCheck = () => {
+        let sameDirectory = false;
+        let nominalEntry = null;
+        try {
+          const held = fs.fstatSync(D);
+          const dir = fs.lstatSync(nominalDir);
+          sameDirectory =
+            dir.isDirectory() && dir.dev === held.dev && dir.ino === held.ino;
+          if (sameDirectory) nominalEntry = fs.lstatSync(nominalFile);
+        } catch (error) {
+          if (!MISSING_ENTRY.has(error?.code)) throw error;
+        }
+        if (!sameDirectory) throw unsafeAuditPath('audit-directory-moved');
+        // The directory is the one written: a different file at the name was
+        // substituted after the temporary file was created.
+        if (!isOurs(nominalEntry) || !isOurs(lstatOrNull(finalName)))
+          throw unsafeAuditPath('audit-file-replaced');
+      };
+      auditStep('nominal-check', at);
+      nominalCheck();
+
+      // Publication point, the last step before success: the entry names the
+      // file this call created, and its content is the canonical document.
+      auditStep('verify-lstat', at);
+      if (!isOurs(lstatOrNull(finalName)))
+        throw unsafeAuditPath('audit-file-replaced');
+      auditStep('verify-open', at);
+      let R;
+      try {
+        R = fs.openSync(
+          anchoredPath(D, finalName),
+          C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK,
+        );
+      } catch (error) {
+        if (MISSING_ENTRY.has(error?.code) || NOT_A_FILE.has(error?.code))
+          throw unsafeAuditPath('audit-file-replaced');
+        throw error;
+      }
+      try {
+        auditStep('verify-fstat', at);
+        if (!isOurs(fs.fstatSync(R)))
+          throw unsafeAuditPath('audit-file-replaced');
+        // One byte past the canonical size, so an append is seen.
+        const read = Buffer.alloc(buffer.length + 1);
+        let got = 0;
+        while (got <= buffer.length) {
+          auditStep('verify-read', at);
+          const n = fs.readSync(R, read, got, read.length - got, got);
+          if (n === 0) break;
+          got += n;
+        }
+        if (got !== buffer.length || sha256(read.subarray(0, got)) !== digest)
+          throw unsafeAuditPath('audit-content-mismatch');
+        auditStep('verify-after', at);
+        if (!isOurs(fs.fstatSync(R)))
+          throw unsafeAuditPath('audit-content-mismatch');
+      } finally {
+        fs.closeSync(R);
+      }
+      auditStep('nominal-final', at);
+      nominalCheck();
+      ok = true;
+      return nominalFile;
+    } catch (error) {
+      if (error instanceof PmsError) throw error;
+      throw unsafeAuditPath('audit-write-failed', error?.code);
+    } finally {
+      if (T != null) {
+        try {
+          fs.closeSync(T);
+        } catch {
+          /* the descriptor is released either way */
+        }
+      }
+      if (!ok && created) {
+        // Only this call's entry, identified by inode, and only inside `D`.
+        // Without a recorded identity, the random temporary name is ours.
+        const name = renamed ? finalName : tmpName;
+        try {
+          const entry = fs.lstatSync(anchoredPath(D, name));
+          if (
+            identity == null ||
+            (entry.dev === identity.dev && entry.ino === identity.ino)
+          )
+            fs.unlinkSync(anchoredPath(D, name));
+        } catch {
+          /* nothing of ours is left at that name */
+        }
+      }
+      if (D != null) {
+        try {
+          fs.closeSync(D);
+        } catch {
+          /* the descriptor is released either way */
+        }
+      }
+    }
+  }
+
+  function auditArtifactResult(status, reason, bytes = null, sha256 = null) {
+    return {
+      status,
+      reason,
+      bytes,
+      sha256,
+    };
+  }
+
+  /** Resolve one of the two names under the pinned parent without opening it. */
+  function inspectAuditAnchored(dirName, name, regularFile) {
+    const result = auditArtifactResult;
+    const P = auditAnchor();
+    if (P == null) return result('unreadable', 'anchoring-unavailable');
+    const C = fs.constants;
+    let O = null;
+    try {
+      try {
+        auditStep('read-open-dir', { fd: P, name: dirName });
+        O = fs.openSync(
+          anchoredPath(P, dirName),
+          C.O_RDONLY | C.O_DIRECTORY | C.O_NOFOLLOW,
+        );
+      } catch (error) {
+        if (error?.code === 'ENOENT') return result('missing', null);
+        if (NOT_A_DIRECTORY.has(error?.code))
+          return result('unreadable', 'directory-not-directory');
+        return result('unreadable', 'read-failed');
+      }
+      const at = { fd: O, final: name };
+      let entry;
+      try {
+        auditStep('read-lstat', at);
+        entry = fs.lstatSync(anchoredPath(O, name));
+      } catch (error) {
+        if (MISSING_ENTRY.has(error?.code)) return result('missing', null);
+        return result('unreadable', 'read-failed');
+      }
+      if (!entry.isFile()) return result('unreadable', 'not-regular-file');
+      return regularFile(O, at, entry);
+    } finally {
+      if (O != null) fs.closeSync(O);
+    }
+  }
+
+  /** Exact host verification (AG-01.2 §3.4), including size-gated file I/O. */
+  function readAuditAnchored(dirName, name, canonical) {
+    const result = auditArtifactResult;
+    const C = fs.constants;
+    return inspectAuditAnchored(dirName, name, (O, at, entry) => {
+      const bytes = entry.size;
+      if (canonical == null) return result('stale', 'revision-invalid', bytes);
+      if (bytes !== canonical.bytes)
+        return result('stale', 'size-differs', bytes);
+      let F;
+      try {
+        auditStep('read-open', at);
+        F = fs.openSync(
+          anchoredPath(O, at.final),
+          C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK,
+        );
+      } catch (error) {
+        if (MISSING_ENTRY.has(error?.code)) return result('missing', null);
+        if (NOT_A_FILE.has(error?.code))
+          return result('unreadable', 'not-regular-file', bytes);
+        return result('unreadable', 'read-failed', bytes);
+      }
+      try {
+        const held = fs.fstatSync(F);
+        if (
+          !held.isFile() ||
+          held.dev !== entry.dev ||
+          held.ino !== entry.ino ||
+          held.size !== bytes
+        )
+          return result('unreadable', 'not-regular-file', bytes);
+        // To end of file, at most one byte past the expected size, so growth
+        // during the read is seen, as in the writer's verification.
+        const data = Buffer.alloc(bytes + 1);
+        let got = 0;
+        while (got <= bytes) {
+          auditStep('read', at);
+          const n = fs.readSync(F, data, got, data.length - got, got);
+          if (n === 0) break;
+          got += n;
+        }
+        if (got !== bytes) return result('stale', 'size-differs', bytes);
+        // The file read is still the entry, of the same size: a change of
+        // length or identity around the read is never fresh.
+        auditStep('read-after', at);
+        const after = fs.fstatSync(F);
+        let named = null;
+        try {
+          named = fs.lstatSync(anchoredPath(O, at.final));
+        } catch (error) {
+          if (!MISSING_ENTRY.has(error?.code)) throw error;
+        }
+        if (named == null) return result('missing', null);
+        if (after.size !== bytes || named.size !== bytes)
+          return result('stale', 'size-differs', bytes);
+        if (
+          !named.isFile() ||
+          after.dev !== entry.dev ||
+          after.ino !== entry.ino ||
+          named.dev !== entry.dev ||
+          named.ino !== entry.ino
+        )
+          return result('stale', 'content-differs', bytes);
+        return sha256(data.subarray(0, bytes)) === canonical.sha256
+          ? result('fresh', null, bytes, canonical.sha256)
+          : result('stale', 'content-differs', bytes);
+      } catch {
+        return result('unreadable', 'read-failed', bytes);
+      } finally {
+        fs.closeSync(F);
+      }
+    });
+  }
+
+  function auditLocationsOf(active, inspect) {
+    const names = auditNames();
+    const fileName = auditFileName(active.revisionId);
+    return [
+      {
+        location: 'generation',
+        path: path.join(names.parent, names.out, COVERAGE_REPORT_FILE),
+        ...inspect(names.out, COVERAGE_REPORT_FILE),
+      },
+      {
+        location: 'audit-directory',
+        path: path.join(names.parent, names.audit, fileName),
+        ...inspect(names.audit, fileName),
+      },
+    ];
   }
 
   // ----------------------------------------------------------------- API ----
@@ -4028,6 +4711,10 @@ export function createProjectSession(config) {
      * that had been running for a while would be in.
      */
     initialize() {
+      // AG-01.2 §3.8: the audit anchor is pinned when the host starts the
+      // session. A parent that does not exist yet is pinned after the first
+      // commit creates it.
+      pinAuditParent();
       return api.applyChanges({ initial: true });
     },
 
@@ -4212,14 +4899,7 @@ export function createProjectSession(config) {
         );
       }
 
-      const designSystem = state.designSystem;
-      const contract = {
-        contractVersion: designSystem.manifest.compilerContractVersion,
-        systemId: designSystem.registry.systemId,
-        registryDigest: designSystem.registry.registryDigest,
-        generationId: active.published ? state.generationId : null,
-        coveredRoots: state.config.roots,
-      };
+      const contract = auditContractOf(active);
 
       if (!active.published) {
         // Requested before publication: stage it. The write happens inside the
@@ -4240,7 +4920,15 @@ export function createProjectSession(config) {
       }
 
       const doc = materializeCoverageReport(active, contract);
-      const file = writeCoverageStandalone(active, doc.text);
+      // AG-01.2 §3.5: the anchored writer, shared with `audit.materialize`.
+      const writeStart = perfNow();
+      const file = writeAuditAnchored(
+        active.revisionId,
+        Buffer.from(doc.text, 'utf8'),
+        sha256(doc.text),
+      );
+      count('coverage_report_write_ms', (perfNow() - writeStart) / 1e6);
+      count('full_report_write_ms', (perfNow() - writeStart) / 1e6);
       doc.receipt.path = file;
       doc.receipt.materialized = true;
       doc.receipt.inGeneration = false;
@@ -4323,6 +5011,120 @@ export function createProjectSession(config) {
           });
     },
 
+    _currentDesignSystemSnapshot() {
+      return state.designSystemCurrent ? state.designSystem.snapshot : null;
+    },
+
+    /**
+     * Target facts of the CSS that the whole revision emits, or null before
+     * target evaluation. `check`, the build report and the manifest read the
+     * same evaluation, so an answer that left a definition out would name it
+     * by comparison.
+     */
+    _targetFacts() {
+      return state.active?.targetFacts ?? null;
+    },
+
+    _currentCompilationFingerprint() {
+      return state.designSystemCurrent ? state.designSystem.compilation : null;
+    },
+
+    /** Covered page paths from the current revision's closure, before analysis. */
+    _contextPageFiles() {
+      if (
+        state.active == null ||
+        state.active.coverageStage === 'none' ||
+        state.covered == null
+      )
+        return [];
+      const { rootDir } = state.config;
+      return [...state.covered.covered.keys()].filter(
+        (file) =>
+          file !== state.generatedModulePath &&
+          isWithinProjectRoot(rootDir, file),
+      );
+    },
+
+    /** Every local module that `files` import, directly or not. */
+    _importedBy(files) {
+      const reached = new Set();
+      const pending = [...files];
+      while (pending.length > 0) {
+        const node = state.coverageGraph.nodes.get(pending.pop());
+        for (const { resolved } of node?.edges ?? []) {
+          if (resolved == null || reached.has(resolved)) continue;
+          reached.add(resolved);
+          pending.push(resolved);
+        }
+      }
+      return reached;
+    },
+
+    /** File facts joined to this revision's analysis, without reading source. */
+    _contextImportFacts(pageFiles) {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const clean = new Set(active.usageCoverage.clean);
+      return pageFiles.map((file) => {
+        const { sourceHash, resolvedDesignSystemModule } =
+          state.fileStates.get(file);
+        const fact = { file, sourceDigest: sourceHash };
+        if (!clean.has(file)) return fact;
+        const edges = state.coverageGraph.nodes.get(file).edges;
+        return {
+          ...fact,
+          module: resolvedDesignSystemModule,
+          edges: {
+            total: edges.length,
+            local: edges.filter((edge) => edge.local).length,
+            // An unresolved edge stops validation before analysis.
+            unresolved: 0,
+          },
+        };
+      });
+    },
+
+    _candidateInputs() {
+      const {
+        rootDir,
+        rootDirBoundary,
+        roots,
+        outDir,
+        designSystemFile,
+        useCSSLayers,
+        engineOptions,
+        targets,
+      } = state.config;
+      return {
+        config: {
+          rootDir,
+          rootDirBoundary,
+          roots,
+          outDir,
+          designSystemFile,
+          useCSSLayers,
+          engineOptions,
+          targets,
+        },
+        definition: state.config.definition,
+        definitionVersion: state.designSystem.version,
+        targetsDigest: state.targetResolution.record.digest,
+        targetResolution: state.targetResolution,
+        babelTargets: state.active.babelTargets,
+        sourceHashes: (function* () {
+          for (const [file, entry] of state.fileStates) {
+            if (
+              entry.sourceHash != null &&
+              !isWithinProjectRoot(outDir, file)
+            ) {
+              yield [file, entry.sourceHash];
+            }
+          }
+        })(),
+        hostSourceOverlays: state.hostSourceOverlays,
+      };
+    },
+
     /**
      * One page of the current revision's affected list, recomputed (AG-01.1).
      *
@@ -4337,6 +5139,140 @@ export function createProjectSession(config) {
       return {
         total: entries.length,
         entries: entries.slice(offset, offset + limit),
+      };
+    },
+
+    /**
+     * One page of the current revision's audit list, with its stage and totals
+     * (AG-01.2 §3.3). It reads the revision and assigns nothing: no counter,
+     * no validation, no file state. `summary` and `canonical` are computed
+     * only when asked for (offset 0).
+     */
+    _auditCoverage({
+      offset = 0,
+      limit = 0,
+      summary = false,
+      canonical = false,
+    } = {}) {
+      const active = state.active;
+      const list = auditListOf(active);
+      const total = list.known.length + list.unknown.length;
+      const end = Math.min(total, offset + limit);
+      const entries = [];
+      for (let index = offset; index < end; index += 1)
+        entries.push(
+          index < list.known.length
+            ? list.known[index]
+            : list.unknown[index - list.known.length],
+        );
+      return {
+        stage: list.stage,
+        ok: active?.ok === true,
+        // The design-system build runs before discovery: a scan error with no
+        // current design system is that build's failure, not the scan's.
+        scanFailed:
+          active?.scanError != null && state.designSystemCurrent === true,
+        coveredFiles: list.coveredFiles,
+        knownEntries: list.known.length,
+        unknownEntries: list.unknown.length,
+        total,
+        entries,
+        summary: summary ? coverageSummary(list.known) : null,
+        canonical: canonical ? publicAuditMeta(active) : null,
+      };
+    },
+
+    /** Read only units confirmed by the active revision's analysis. */
+    _usageFacts() {
+      const active = state.active;
+      if (active?.coverageStage !== 'analysed') return null;
+      const { covered, clean } = active.usageCoverage;
+      const cleanKeys = new Set(clean);
+      return covered
+        .filter((file) => file !== state.generatedModulePath)
+        .map((file) => ({
+          file,
+          units: cleanKeys.has(file)
+            ? state.fileStates.get(file).semanticUnits
+            : null,
+        }));
+    },
+
+    /**
+     * Both audit locations of the current revision, each verified against the
+     * canonical document (AG-01.2 §3.4).
+     */
+    _auditArtifacts() {
+      const active = state.active;
+      const canonical = canonicalAuditOf(active);
+      return {
+        canonical: canonicalAuditMeta(canonical),
+        artifacts: auditLocationsOf(active, (dir, name) =>
+          readAuditAnchored(dir, name, canonical),
+        ),
+      };
+    },
+
+    /** Consult the two public locations without inspecting a report's bytes. */
+    _auditReadEvidence() {
+      const active = state.active;
+      const canonical = publicAuditMeta(active);
+      const regularFile = () =>
+        canonical == null
+          ? auditArtifactResult('stale', 'revision-invalid')
+          : auditArtifactResult('indeterminate', 'private-evidence');
+      return {
+        canonical,
+        artifacts: auditLocationsOf(active, (dir, name) =>
+          inspectAuditAnchored(dir, name, regularFile),
+        ),
+      };
+    },
+
+    /** The generation a document of the current revision names now. */
+    _auditGenerationId() {
+      return state.active?.published === true ? state.generationId : null;
+    },
+
+    /**
+     * Writes the canonical document of the current valid revision to the audit
+     * directory and records it on the revision, as the post-publication branch
+     * of `requestFullAudit` does, without staging anything (AG-01.2 §3.5).
+     */
+    _materializeAudit() {
+      const active = state.active;
+      const canonical = canonicalAuditOf(active);
+      if (canonical == null) {
+        throw new Error(
+          'pandamstyle: _materializeAudit() requires a validated, valid revision.',
+        );
+      }
+      const file = writeAuditAnchored(
+        active.revisionId,
+        canonical.buffer,
+        canonical.sha256,
+      );
+      active.audit = {
+        revisionId: active.revisionId,
+        bytes: canonical.bytes,
+        path: file,
+        documentKind: canonical.documentKind,
+        schemaVersion: canonical.schemaVersion,
+        entryCount: canonical.entryCount,
+        materialized: true,
+        inGeneration: false,
+        materializedAt: 'audit-directory',
+      };
+      active.auditReportReadyNs = perfNow();
+      active.agentResult = buildResultFor(active);
+      return {
+        path: file,
+        bytes: canonical.bytes,
+        sha256: canonical.sha256,
+        entryCount: canonical.entryCount,
+        generationId: canonical.generationId,
+        documentKind: canonical.documentKind,
+        schemaVersion: canonical.schemaVersion,
       };
     },
 
@@ -4362,6 +5298,169 @@ export function createProjectSession(config) {
     _repairDomain(query = {}) {
       const snapshot = state.designSystem?.snapshot;
       return snapshot == null ? null : repairDomainOf(snapshot, query);
+    },
+
+    _sourceDigest(file) {
+      return state.fileStates.get(file)?.sourceHash ?? null;
+    },
+
+    _consumerSourceDigest(file) {
+      const entry = state.fileStates.get(file);
+      return entry?.role === 'page' ? entry.sourceHash : null;
+    },
+
+    _consumerComparisonCoverage() {
+      const { active } = state;
+      const analysed = new Set(
+        (active?.analysisCoverage ?? [])
+          .filter((entry) => entry.analysed === true && entry.role === 'page')
+          .map((entry) => path.resolve(entry.file)),
+      );
+      return { analysed, removed: active?.removedFiles ?? new Set() };
+    },
+
+    /**
+     * Compiler sites of `unit`. `publicEntities` (unit -> public identity)
+     * selects the shared-definition scope, which adds the definitions reached
+     * from the unit and their sites.
+     */
+    _semanticUsagePage(
+      unit,
+      consumerUnits,
+      { offset, limit, publicEntities = null },
+    ) {
+      const { active } = state;
+      const { stage, known, unknown } = auditListOf(active);
+      const entries = [];
+      const limitations = [];
+      let total = 0;
+      if (unit == null) limitations.push('untracked-entity-kind');
+      if (stage !== 'analysed') limitations.push('analysis-not-run');
+      if (stage === 'closure-partial' || active.scanError != null)
+        limitations.push('closure-incomplete');
+      if (stage === 'analysed' && unknown.length > 0)
+        limitations.push('files-not-analysed');
+
+      const affected = new Map(unit == null ? [] : [[unit, null]]);
+      if (publicEntities != null) {
+        if (unit != null) {
+          const { dependents, themed } = consumerViewOf(
+            state.designSystem,
+            state.config.engineOptions,
+          );
+          // Map iteration also visits the units added below.
+          for (const input of affected.keys()) {
+            // The token reads of a theme are resolved in that theme. Following
+            // inheritance from it would restore a remap its child shadows.
+            if (unit.startsWith('token:') && input.startsWith('theme:'))
+              continue;
+            for (const dependent of dependents.get(input) ?? []) {
+              if (!affected.has(dependent)) affected.set(dependent, input);
+            }
+          }
+          // A token that a theme resolves to a reached one changes under that
+          // theme: its recipes and call sites follow, its base readers do not.
+          const under = new Map();
+          for (const input of affected.keys()) {
+            for (const token of themed.get(input) ?? []) {
+              if (!affected.has(token) && !under.has(token))
+                under.set(token, input);
+            }
+          }
+          for (const [token, input] of under) affected.set(token, input);
+          for (const token of under.keys()) {
+            for (const dependent of dependents.get(token) ?? []) {
+              if (dependent.startsWith('recipe:') && !affected.has(dependent))
+                affected.set(dependent, token);
+            }
+          }
+        }
+        for (const [dependent, from] of affected) {
+          if (dependent === unit) continue;
+          if (total >= offset && entries.length < limit) {
+            entries.push({
+              kind: 'definition',
+              via: publicEntities.get(dependent),
+              from: publicEntities.get(from),
+            });
+          }
+          total++;
+        }
+      }
+
+      const kinds = new Set(
+        [...affected.keys()].map((used) => used.slice(0, used.indexOf(':'))),
+      );
+      let unresolved = false;
+      let unmapped = false;
+      let failed = known.some((entry) => entry.failed);
+      const clean = stage === 'analysed' ? active.usageCoverage.clean : [];
+      for (const absolute of clean) {
+        const owner = state.fileStates.get(absolute);
+        // As in `query.usages`, a reference outside the consumer projection
+        // has the same externally visible state as a failed analysis.
+        if (
+          owner?.semanticUnits.some(
+            (used) =>
+              /^(?:token|recipe|theme|pattern):/.test(used) &&
+              !consumerUnits.has(used),
+          )
+        ) {
+          failed = true;
+          continue;
+        }
+        // Any entity of these kinds may be the one behind such a reference.
+        if (
+          owner?.contribution?.unresolvedKinds.some((kind) => kinds.has(kind))
+        )
+          unresolved = true;
+        const file = path.relative(state.config.rootDir, absolute);
+        for (const used of owner?.semanticUnits ?? []) {
+          if (!affected.has(used)) continue;
+          const sites = owner.contribution?.semanticUseSites?.get(used);
+          if (
+            owner.sourceHash == null ||
+            sites == null ||
+            path.isAbsolute(file) ||
+            file.split(path.sep)[0] === '..' ||
+            file.includes('\\')
+          ) {
+            unmapped = true;
+            continue;
+          }
+          const first = Math.max(offset - total, 0);
+          const count = limit - entries.length;
+          if (first < sites.size && count > 0) {
+            const ordered = [...sites.values()].sort(
+              (a, b) => a.start - b.start,
+            );
+            for (const region of ordered.slice(first, first + count)) {
+              entries.push({
+                ...(publicEntities == null
+                  ? {}
+                  : { kind: 'usage-site', via: publicEntities.get(used) }),
+                file: file.split(path.sep).join('/'),
+                sourceDigest: owner.sourceHash,
+                region: { ...region },
+              });
+            }
+          }
+          total += sites.size;
+        }
+      }
+      if (failed) limitations.push('failed-files');
+      if (unmapped) limitations.push('unmapped-sites');
+      if (unresolved) limitations.push('unresolved-references');
+      // Constant for the scope: none depends on whether the project has such a
+      // dependency, so the answer does not reveal a non-consumer definition.
+      if (publicEntities != null) limitations.push(...UNFOLLOWED_DEPENDENCIES);
+      const completeness =
+        unit == null || stage !== 'analysed'
+          ? 'unknown'
+          : limitations.length > 0
+            ? 'partial'
+            : 'complete';
+      return { entries, total, completeness, limitations };
     },
 
     _artifactFor(file) {
@@ -4686,7 +5785,8 @@ export function createProjectSession(config) {
      * state to report.
      */
     cssState() {
-      if (cssState == null) return null;
+      if (publishedCss == null) return null;
+      const cssState = publishedCss.state;
       return {
         stats: cssState.stats(),
         ownership: cssState.ownership(),
@@ -4830,6 +5930,7 @@ export function createProjectSession(config) {
 
     close() {
       state.closed = true;
+      releaseAuditParent();
       setRelayAnswerStore(null);
       clearModuleOverlay();
       clearModuleCache();
@@ -4852,6 +5953,8 @@ export function createProjectSession(config) {
       state.designSystem = null;
       state.designSystemSource = null;
       state.designDeclarationsSource = null;
+      state.enforcedDeclarationsSource = null;
+      state.semanticsDeclarations = null;
       state.designDeclarationsFile = null;
       state.generatedModulePath = null;
       state.coverageGraph = createCoverageGraph();
@@ -4863,9 +5966,8 @@ export function createProjectSession(config) {
         roots: [],
         engineOptions: {},
       };
-      cssState = null;
-      cssStateKey = null;
-      cssStateLastCss = null;
+      publishedCss = null;
+      requestedCssFallback = null;
       tally.clear();
     },
   };

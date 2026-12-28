@@ -20,13 +20,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { compiler, openAgentProject } = require('./agent-helpers');
+const {
+  compiler,
+  mutationsOf,
+  openAgentProject,
+  sampleOf,
+} = require('./agent-helpers');
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
-const GENERATED = path.resolve(
-  __dirname,
-  '../../src/agent/generated/operations.d.ts',
-);
+const GENERATED = path.resolve(__dirname, '../../types/agent-operations.d.ts');
 
 const {
   createRegistry,
@@ -39,6 +41,7 @@ const {
   GRANT_EFFECTS,
   PRECONDITIONS,
   universalErrors,
+  WORKSPACE_OPERATIONS,
 } = compiler;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -62,9 +65,13 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
       'context',
       'check',
       'repair.propose',
+      'repair.simulate',
       'repair.apply',
+      'extend.request',
       'extend.propose',
+      'extend.check',
       'extend.apply',
+      'extend.result',
       'impact',
       'publish',
       'session.open',
@@ -74,7 +81,9 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
       'session.apply-changes',
       'install.plan',
       'install.apply',
+      'audit.plan',
       'audit.read',
+      'audit.read.evidence',
       'audit.compute',
       'audit.materialize',
       'migration.plan',
@@ -88,6 +97,24 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
         .map((entry) => entry.name)
         .sort(),
     ).toEqual(Object.keys(AGENT_HANDLERS).sort());
+  });
+
+  test('a continuation schema cannot introduce selectors or widen input bounds', () => {
+    for (const mutate of [
+      (reference) => {
+        reference.properties.task.properties.entities.maxItems++;
+      },
+      (reference) => {
+        reference.properties.task.properties.entities.items.oneOf[1].properties.kind.const =
+          'unknown-selector';
+      },
+    ]) {
+      expect(() =>
+        createRegistry(
+          entriesWith('context', ({ reference }) => mutate(reference)),
+        ),
+      ).toThrow('reference must be a subset of input');
+    }
   });
 
   // One mutation per rule of §3.2.3, applied to a planned and to an
@@ -139,6 +166,17 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
     },
     'rule 3: empty effects': (entry) => {
       entry.effects = [];
+    },
+    'rule 3: an effect names a grant that is not in the vocabulary': (
+      entry,
+    ) => {
+      entry.effects[0].grant = 'admin';
+    },
+    "rule 3: an effect names the entry's own grant": (entry) => {
+      entry.effects[0].grant = entry.requires.grant;
+    },
+    'rule 3: closed effect field': (entry) => {
+      entry.effects[0].when = 'replacing';
     },
     'rule 4: open input object': (entry) => {
       entry.input.additionalProperties = true;
@@ -209,6 +247,66 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
     ).toThrow(/writes-generated has no error contract/);
   });
 
+  test('rule 3: a conditional effect is checked against the grant it names, not the grant of its entry', () => {
+    // `session.open` (load-config) and `session.attach` (consult) close a
+    // standalone owner they replace: an effect of manage-session alone.
+    for (const name of ['session.open', 'session.attach']) {
+      const own = REGISTRY.byName[name].requires.grant;
+      const conditional = REGISTRY.byName[name].effects.filter(
+        (effect) => effect.grant !== undefined,
+      );
+      expect(conditional).toEqual([
+        {
+          kind: 'session-lifecycle',
+          detail: 'closes-session',
+          grant: 'manage-session',
+        },
+        {
+          kind: 'session-lifecycle',
+          detail: 'releases-output-lease',
+          grant: 'manage-session',
+        },
+      ]);
+      const load = (mutate) => () =>
+        createRegistry(
+          entriesWith(name, (entry) => {
+            for (const effect of entry.effects)
+              if (effect.grant !== undefined) mutate(effect);
+          }),
+        );
+      expect(load(() => {})).not.toThrow();
+      // Unconditional, the effect is outside the entry's own grant.
+      expect(
+        load((effect) => {
+          delete effect.grant;
+        }),
+      ).toThrow(
+        new RegExp(`session-lifecycle:closes-session is outside grant ${own}`),
+      );
+      // A named grant must allow the effect itself.
+      expect(
+        load((effect) => {
+          effect.grant = 'publish';
+        }),
+      ).toThrow(/session-lifecycle:closes-session is outside grant publish/);
+      expect(
+        load((effect) => {
+          effect.grant = 'admin';
+        }),
+      ).toThrow(/session-lifecycle:closes-session grant is closed/);
+      expect(
+        load((effect) => {
+          effect.grant = own;
+        }),
+      ).toThrow(/session-lifecycle:closes-session grant is closed/);
+      expect(
+        load((effect) => {
+          effect.when = 'replacing';
+        }),
+      ).toThrow(/effect field when is closed/);
+    }
+  });
+
   test('rule 6: a write, execution or lifecycle effect is never retried blindly', () => {
     for (const name of [
       'publish',
@@ -250,6 +348,17 @@ describe('AG-01.1 registry load-time rules (AC1, I12)', () => {
     expect(() => createRegistry([...entries, clone(entries[2])])).toThrow(
       /duplicate name/,
     );
+    // `audit.plan` could name such a step, and its own output would refuse it.
+    const later = {
+      ...clone(entries.find(({ name }) => name === 'audit.compute')),
+      name: 'audit.later',
+    };
+    expect(() =>
+      createRegistry([...entries, later], {
+        ...AGENT_HANDLERS,
+        'audit.later': async () => ({}),
+      }),
+    ).toThrow(/an audit step belongs to AUDIT_OPERATIONS/);
   });
 });
 
@@ -267,10 +376,12 @@ describe('AG-01.1 every registered entry (table, AC1)', () => {
           entry.input.required.includes('rev') ||
             entry.input.required.includes('baseRevision'),
         ).toBe(true);
-      const allowed = GRANT_EFFECTS[entry.requires.grant ?? 'none'];
       expect(entry.effects.length).toBeGreaterThan(0);
+      // A conditional effect belongs to the grant it names (rule 3).
       for (const effect of entry.effects)
-        expect(allowed).toContain(effectKey(effect));
+        expect(
+          GRANT_EFFECTS[effect.grant ?? entry.requires.grant ?? 'none'],
+        ).toContain(effectKey(effect));
       for (const required of universalErrors(entry))
         expect(
           entry.errors.some(
@@ -300,9 +411,11 @@ describe('AG-01.1 every registered entry (table, AC1)', () => {
           expect(covered).toContain(`effect:${effect.kind}`);
       }
       // I3: a consultation declares no write, execution, scheduling or
-      // ticket effect.
+      // ticket effect. A conditional effect is not the consultation's: it
+      // happens only under the other grant it names (rule 3).
       if (entry.requires.grant == null || entry.requires.grant === 'consult') {
         for (const effect of entry.effects) {
+          if (effect.grant !== undefined) continue;
           expect([
             'writes-generated',
             'writes-audit',
@@ -323,142 +436,6 @@ describe('AG-01.1 every registered entry (table, AC1)', () => {
 });
 
 // --------------------------------------------------------- the subset ----
-
-function formatSample(format) {
-  switch (format) {
-    case 'request-id':
-      return 'r-1';
-    case 'project-relative-path':
-      return 'src/page.js';
-    case 'sha256':
-      return 'a'.repeat(64);
-    case 'hex-digest':
-      return 'ac409b6b43e77a38';
-    case 'uuid':
-      return '00000000-0000-4000-8000-000000000000';
-    case 'chunk':
-      return '{"a":1}';
-    default:
-      throw new Error(format);
-  }
-}
-
-/** A valid sample of `schema`: every declared property present. */
-function sampleOf(schema) {
-  if (schema.oneOf != null) return sampleOf(schema.oneOf[0]);
-  if ('const' in schema) return schema.const;
-  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-  const type = types.find((candidate) => candidate !== 'null') ?? 'null';
-  switch (type) {
-    case 'object':
-      return Object.fromEntries(
-        Object.entries(schema.properties ?? {}).map(([name, child]) => [
-          name,
-          sampleOf(child),
-        ]),
-      );
-    case 'array':
-      return schema.maxItems > 0 ? [sampleOf(schema.items)] : [];
-    case 'string':
-      if (schema.enum != null) return schema.enum[0];
-      if (schema.format != null) return formatSample(schema.format);
-      return 'a'.repeat(Math.max(schema.minLength ?? 0, 1));
-    case 'integer':
-      return schema.minimum ?? 0;
-    case 'boolean':
-      return true;
-    default:
-      return null;
-  }
-}
-
-/** One mutated sample per keyword at every node: each must fail. */
-function mutationsOf(schema) {
-  const out = [];
-  const sample = sampleOf(schema);
-  if (schema.oneOf != null) {
-    const branch = schema.oneOf[0];
-    const discriminator = Object.keys(branch.properties).find(
-      (name) => 'const' in branch.properties[name],
-    );
-    out.push({
-      keyword: 'oneOf',
-      value: { ...sample, [discriminator]: '~none~' },
-    });
-    for (const mutation of mutationsOf(branch))
-      if (mutation.keyword !== 'const' || mutation.path?.[0] !== discriminator)
-        out.push(mutation);
-    return out;
-  }
-  if ('const' in schema) {
-    out.push({
-      keyword: 'const',
-      value:
-        typeof schema.const === 'number'
-          ? schema.const + 1
-          : `${schema.const}~`,
-    });
-    return out;
-  }
-  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-  const wrong = types.includes('boolean')
-    ? 'not-a-boolean'
-    : types.includes('string')
-      ? 42
-      : true;
-  out.push({ keyword: 'type', value: wrong });
-  if (types.includes('object') && schema.format !== 'record') {
-    out.push({
-      keyword: 'additionalProperties',
-      value: { ...sample, zzUnknown: 1 },
-    });
-    for (const name of schema.required ?? []) {
-      const { [name]: _dropped, ...rest } = sample;
-      void _dropped;
-      out.push({ keyword: 'required', value: rest });
-    }
-    for (const [name, child] of Object.entries(schema.properties ?? {})) {
-      for (const mutation of mutationsOf(child))
-        out.push({
-          keyword: mutation.keyword,
-          path: [name, ...(mutation.path ?? [])],
-          value: { ...sample, [name]: mutation.value },
-        });
-    }
-  }
-  if (types.includes('array')) {
-    out.push({
-      keyword: 'maxItems',
-      value: Array.from({ length: schema.maxItems + 1 }, () =>
-        sampleOf(schema.items),
-      ),
-    });
-    if (schema.maxItems > 0)
-      for (const mutation of mutationsOf(schema.items))
-        out.push({ keyword: mutation.keyword, value: [mutation.value] });
-  }
-  if (types.includes('string')) {
-    if (schema.enum != null)
-      out.push({ keyword: 'enum', value: '~not-in-enum~' });
-    if (schema.format != null)
-      out.push({ keyword: 'format', value: 'NOT VALID/../' });
-    if (schema.maxLength != null)
-      out.push({
-        keyword: 'maxLength',
-        value: 'a'.repeat(schema.maxLength + 1),
-      });
-    if (schema.minLength != null && schema.minLength > 0)
-      out.push({ keyword: 'minLength', value: '' });
-  }
-  if (types.includes('integer')) {
-    if (schema.minimum != null)
-      out.push({ keyword: 'minimum', value: schema.minimum - 1 });
-    if (schema.maximum != null && schema.maximum < Number.MAX_SAFE_INTEGER)
-      out.push({ keyword: 'maximum', value: schema.maximum + 1 });
-    out.push({ keyword: 'type', value: 1.5 });
-  }
-  return out;
-}
 
 describe('AG-01.1 schema subset (D2)', () => {
   for (const entry of REGISTRY_ENTRIES) {
@@ -572,10 +549,15 @@ describe('AG-01.1 schema-generation parity', () => {
             entry.name,
             entry.status === 'planned'
               ? 'planned'
-              : entry.requires.grant == null ||
-                  entry.requires.grant === 'consult'
-                ? 'available'
-                : 'denied',
+              : // AG-02.1: a host binding serves no workspace operation, and
+                // no operation of a standalone session.
+                WORKSPACE_OPERATIONS.includes(entry.name) ||
+                  entry.name === 'publish'
+                ? 'unsupported'
+                : entry.requires.grant == null ||
+                    entry.requires.grant === 'consult'
+                  ? 'available'
+                  : 'denied',
           ]),
         ),
       );

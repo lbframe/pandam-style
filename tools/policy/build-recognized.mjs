@@ -25,6 +25,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isMain } from '../pms/is-main.mjs';
 
 const REPO = path.resolve(new URL('../..', import.meta.url).pathname);
 export const OUT = path.join(
@@ -81,7 +82,7 @@ export function serializeRecognized(data) {
   return JSON.stringify(data) + '\n';
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMain(import.meta.url)) {
   const text = serializeRecognized(buildRecognized());
   if (process.argv.includes('--check')) {
     const committed = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';

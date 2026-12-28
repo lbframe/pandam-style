@@ -9,9 +9,9 @@
 /**
  * Collects the regression-case table for the consolidation batch.
  *
- * Every row is produced by SPAWNING the real build CLI, and every column is
- * read back from what that process actually did: its real exit status, the
- * diagnostic codes it printed, and the digest of the artifacts left on disk.
+ * Every row is produced by SPAWNING `pandamstyle-agent`, and every column is
+ * read back from what the processes actually did: the exit status and the
+ * diagnostic codes of `check`, then what `publish` left on disk.
  * Nothing here is asserted from a fixture's name or from this file's own
  * expectations, so the table cannot drift from reality.
  *
@@ -29,7 +29,10 @@ const { spawnSync } = require('child_process');
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const TESTS = path.join(REPO_ROOT, 'packages/compiler/__tests__/pandamstyle');
 const FIXTURES = path.join(TESTS, 'fixtures');
-const BUILD_BIN = path.join(REPO_ROOT, 'packages/compiler/bin/pms-build.js');
+const AGENT_BIN = path.join(
+  REPO_ROOT,
+  'packages/agent/bin/pandamstyle-agent.js',
+);
 
 /** criterion -> fixture, grouped by the batch criterion it demonstrates. */
 const CASES = [
@@ -149,7 +152,7 @@ const CASES = [
   [
     'AC-020',
     'neg-private-token',
-    'PMS_TOKEN_NOT_PUBLIC',
+    'PMS_UNKNOWN_TOKEN',
     'private primitive from a consumer page',
   ],
   [
@@ -214,28 +217,45 @@ function freshCopyOf(projectName) {
   return path.join(tmp, projectName);
 }
 
-function runBuild(projectDir) {
-  const result = spawnSync(
+function runAgent(projectDir, operation, args = []) {
+  const runtime = path.join(path.dirname(projectDir), 'runtime');
+  fs.mkdirSync(runtime, { recursive: true, mode: 0o700 });
+  const { status, stdout, stderr } = spawnSync(
     process.execPath,
-    [BUILD_BIN, '--config', './pandamstyle.config.js'],
-    { cwd: projectDir, encoding: 'utf8', env: { ...process.env } },
+    [
+      AGENT_BIN,
+      operation,
+      '--owner',
+      'standalone',
+      '--rev',
+      'session',
+      '--session-input',
+      '{"config":"pandamstyle.config.js","mode":"standalone"}',
+      ...args,
+    ],
+    {
+      cwd: projectDir,
+      encoding: 'utf8',
+      env: { ...process.env, XDG_RUNTIME_DIR: runtime },
+    },
   );
-  const stderr = result.stderr ?? '';
-  let diagnostics = [];
-  for (const line of stderr.split('\n')) {
-    if (!line.startsWith('PMS_JSON:')) continue;
-    try {
-      diagnostics =
-        JSON.parse(line.slice('PMS_JSON:'.length)).diagnostics ?? [];
-    } catch {
-      diagnostics = [];
-    }
-  }
+  return { status, stderr, envelope: JSON.parse(stdout) };
+}
+
+/** Checks and publishes a project; reads the output before it is removed. */
+function runBuild(projectDir) {
+  const checked = runAgent(projectDir, 'check');
+  const published = runAgent(projectDir, 'publish', ['--grant', 'publish']);
+  const output = path.join(projectDir, 'generated');
+  const { diagnostics } = checked.envelope.result?.document ?? {};
   return {
-    status: result.status,
-    stdout: result.stdout ?? '',
-    stderr,
-    codes: [...new Set(diagnostics.map((d) => d.code))],
+    status: checked.status,
+    outcome: checked.envelope.outcome,
+    publishStatus: published.status,
+    publishOutcome: published.envelope.outcome,
+    codes: [...new Set((diagnostics ?? []).map((d) => d.code))],
+    publishedManifest: fs.existsSync(path.join(output, 'manifest.json')),
+    generation: digestTree(output),
   };
 }
 
@@ -271,20 +291,20 @@ for (const [criterion, fixture, expectedCode, what] of CASES) {
   } finally {
     fs.rmSync(path.dirname(project), { recursive: true, force: true });
   }
-  const generation = digestTree(path.join(project, 'generated'));
   rows.push({
     criterion,
     fixture,
     what,
     observedExitCode: result.status,
     observedCodes: result.codes,
+    publishExitCode: result.publishStatus,
     expectedCode,
     expectedCodeObserved: result.codes.includes(expectedCode),
-    publishedManifest: fs.existsSync(
-      path.join(project, 'generated/manifest.json'),
-    ),
-    internalError: result.stderr.includes('unexpected build error'),
-    publishedFileCount: generation.fileCount,
+    publishedManifest: result.publishedManifest,
+    internalError:
+      result.outcome === 'internal-error' ||
+      result.publishOutcome === 'internal-error',
+    publishedFileCount: result.generation.fileCount,
   });
   process.stderr.write(
     `${fixture}: exit=${result.status} codes=${result.codes.join(',')}\n`,
@@ -304,8 +324,9 @@ for (const fixture of POSITIVE) {
     fixture,
     observedExitCode: result.status,
     observedCodes: result.codes,
-    stderrHasDiagnostic: result.stderr.includes('PMS_JSON:'),
-    stdout: result.stdout.trim(),
+    publishExitCode: result.publishStatus,
+    publishedManifest: result.publishedManifest,
+    publishedFileCount: result.generation.fileCount,
   });
   process.stderr.write(`${fixture}: exit=${result.status}\n`);
 }
@@ -317,8 +338,9 @@ fs.writeFileSync(
     {
       documentKind: 'pandamstyle-regression-cases',
       note:
-        'Every row was produced by spawning the real build CLI. ' +
-        'observedExitCode and observedCodes are read back from the process.',
+        'Every row was produced by spawning pandamstyle-agent. ' +
+        'observedExitCode and observedCodes are those of check, and ' +
+        'publishExitCode is that of publish.',
       negatives: rows,
       positives,
     },

@@ -62,6 +62,7 @@ import {
   loadPolicy,
   prune,
 } from './derive-ce-corpus.mjs';
+import { isMain } from '../pms/is-main.mjs';
 
 const BENCH_DIR = path.relative(REPO, BENCH);
 const README = `${BENCH_DIR}/README.md`;
@@ -762,7 +763,7 @@ async function main() {
   if (groups.some((g) => !g.ok)) process.exitCode = 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`)
+if (isMain(import.meta.url))
   main().catch((error) => {
     process.stderr.write(`${error.stack}\n`);
     process.exitCode = 1;

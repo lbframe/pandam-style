@@ -111,17 +111,17 @@ add(
   'tokens',
   'A page cannot select a private token',
   page("color: token('colors.ink')"),
-  no('PMS_TOKEN_NOT_PUBLIC', [
+  no('PMS_UNKNOWN_TOKEN', [
     c(
       'diagnostics/0',
       {
         severity: 'error',
-        rule: 'visibility.consumer',
+        rule: 'registry.tokens',
         location: { file: 'src/page.js', line: 2, column: 38, role: 'page' },
         context: {
           tokenId: 'colors.ink',
           category: 'colors',
-          visibility: 'private',
+          visibility: null,
           candidates: ['colors.text', 'colors.surface'],
         },
         autofix: null,

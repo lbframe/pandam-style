@@ -9,12 +9,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
-import { createProjectSession, PmsError } from '@pandamstyle/compiler';
+import { Codes, createProjectSession, PmsError } from '@pandamstyle/compiler';
 import { createHostBridge } from '@pandamstyle/compiler/host';
+import {
+  hostError,
+  hostFailure,
+  isSuperseded,
+  publicCode,
+  unsupported,
+} from './host-error.js';
 
 // Service handle routing, not a graph or semantic cache. Unsupported worker
 // topology is rejected at configuration; all access uses public SDK methods.
 const owners = new Map();
+let stopRequested = false;
+const fencedSignals = new Set();
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const same = (a, b) =>
   a != null &&
@@ -32,12 +41,6 @@ const within = (parent, file) => {
   );
 };
 
-export function unsupported(message) {
-  const error = new Error(message);
-  error.code = 'PMS_UNSUPPORTED_FEATURE';
-  return error;
-}
-
 function event(owner, type, details = {}) {
   owner.options.onEvent?.(
     Object.freeze({
@@ -48,6 +51,37 @@ function event(owner, type, details = {}) {
       ...details,
     }),
   );
+}
+
+function withdrawDevOwners() {
+  stopRequested = true;
+  for (const owner of owners.values()) {
+    if (!owner.dev) continue;
+    try {
+      owner.registration?.withdraw();
+    } catch {
+      // Next's own handler still runs even if withdrawal faults.
+    }
+  }
+}
+
+export function armDevStopFence() {
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    if (fencedSignals.has(signal) || process.listenerCount(signal) === 0)
+      continue;
+    fencedSignals.add(signal);
+    // Next already handles this signal. The synchronous withdrawal runs
+    // before its cleanup, which can wait for an open HTTP connection.
+    process.prependListener(signal, withdrawDevOwners);
+  }
+}
+
+function bridgeEvent(owner, details) {
+  if (details.started === false || details.closed === false)
+    process.stderr.write(
+      JSON.stringify({ pandamstyle: 'agent-bridge', ...details }) + '\n',
+    );
+  event(owner, 'agent-bridge', details);
 }
 
 function enqueue(owner, operation) {
@@ -70,13 +104,73 @@ async function loadDefinition(owner) {
   return definition;
 }
 
+// The errors that only repeat the diagnostics of an invalid revision.
+const invalidRevisions = new WeakSet();
+
+// What a development owner did not serve. An attached agent reads it in
+// `session.status`. The owner itself starts the compilation that settles a
+// superseded one, and `check` gives the diagnostics of an invalid revision.
+function refused(owner, reason, error) {
+  if (!owner.dev || owner.closeRequested) return;
+  if (isSuperseded(error) || invalidRevisions.has(error)) return;
+  owner.failure = hostFailure(reason, error);
+}
+
+// webpack tells a compiler of a change some milliseconds after another one.
+const MIXED_DELAY_MS = 1000;
+
+// Every compiler has ended without an error, on different revisions, and none
+// was told to start again: no compiler settles the current revision.
+function isMixed(owner) {
+  const records = [...owner.compilers.values()];
+  return (
+    records.every((item) => item.done && !item.errors && !item.awaited) &&
+    records.some((item) => !same(item.revision, owner.revision))
+  );
+}
+
+function observeMixed(owner) {
+  clearTimeout(owner.mixedTimer);
+  if (!isMixed(owner)) return;
+  owner.mixedTimer = setTimeout(() => {
+    if (owner.failure == null && isMixed(owner))
+      refused(owner, 'mixed-host-revisions');
+  }, MIXED_DELAY_MS);
+  owner.mixedTimer.unref();
+}
+
+// webpack counts a save as seen by each compilation that started after it, but
+// the watcher of the service can report the save later. The compilers that have
+// ended then started on an older revision, or before the watcher refused a
+// change, and nothing tells them to start again. Each one is started once for a
+// revision and once for a refusal, so this cannot loop.
+async function restartStale(owner) {
+  if (!owner.dev || owner.closeRequested || owner.state !== 'committed') return;
+  const records = [...owner.compilers.values()];
+  if (!records.every((item) => item.done && !item.awaited)) return;
+  const { revision } = await owner.project.current();
+  const refusal = owner.watchFailure;
+  for (const [compiler, record] of owner.compilers) {
+    const moved =
+      !same(record.revision, revision) && !same(record.restartedFor, revision);
+    const lost = refusal != null && record.recoveredFrom !== refusal;
+    if (!moved && !lost) continue;
+    record.restartedFor = revision;
+    record.recoveredFrom = refusal;
+    compiler.watching?.invalidate();
+  }
+}
+
+function settleLater(owner) {
+  void enqueue(owner, () => restartStale(owner)).catch(() => {});
+}
+
 async function validate(owner) {
   const current = await owner.project.current();
   owner.revision = current.revision;
   if (same(owner.validatedRevision, current.revision)) return;
   const result = await owner.project.validate(current.revision);
   const protocol = await owner.project.agentResult(result.revision);
-  owner.options.onDiagnostics?.(protocol);
   event(owner, 'diagnostics', {
     result: protocol,
     counters: result.counters,
@@ -84,15 +178,28 @@ async function validate(owner) {
     fullFallbackReason: result.fullFallbackReason,
   });
   owner.generated = null;
-  if (!result.ok) throw new PmsError(protocol.diagnostics);
+  if (!result.ok) {
+    const error = new PmsError(protocol.diagnostics);
+    invalidRevisions.add(error);
+    throw error;
+  }
   owner.validatedRevision = current.revision;
 }
 
-async function initialize(owner) {
-  if (owner.project != null) return;
+function assertOpen(owner) {
+  if (owner.closeRequested || owner.state === 'closed')
+    throw unsupported(
+      'PandamStyle Next owner is closed. Restart the Next command.',
+    );
+}
+
+async function acquire(owner) {
   const definition = await loadDefinition(owner);
+  assertOpen(owner);
+  const projectOptions = { ...owner.options };
+  delete projectOptions.agent;
   owner.project = createProjectSession({
-    ...owner.options,
+    ...projectOptions,
     rootDir: owner.root,
     definition,
     outDir: owner.outDir,
@@ -100,25 +207,128 @@ async function initialize(owner) {
   });
   owner.host = createHostBridge(owner.project);
   const initial = await owner.project.initialize();
+  assertOpen(owner);
   owner.revision = initial.revision;
   // Watcher journals are compiler-owned. Backend hooks flush before reads or
   // settlement; callbacks never compile or publish a separate semantic model.
   owner.watcher = await owner.project.watch({
     debounceMs: 30,
+    onRevision: () => settleLater(owner),
     onError(error) {
+      if (owner.dev) owner.watchFailure = hostFailure('refresh-failed', error);
       event(owner, 'watcher-error', { code: error.code ?? null });
+      settleLater(owner);
     },
   });
-  event(owner, 'initialized', { sessionId: owner.project.sessionId });
+}
+
+async function startAgent(owner) {
+  if (stopRequested) return { started: false, reason: 'host-stopping' };
+  try {
+    const { startOwnerBridge } = await import('@pandamstyle/compiler/agent');
+    assertOpen(owner);
+    if (stopRequested) return { started: false, reason: 'host-stopping' };
+    owner.registration = startOwnerBridge({
+      session: owner.project,
+      host: 'next-webpack',
+      grants: owner.options.agent.grants,
+      hostFailure: () => owner.failure ?? owner.watchFailure,
+      watchRoots: [
+        owner.distDir,
+        owner.outDir,
+        ...(owner.definitionPath == null
+          ? []
+          : [path.dirname(owner.definitionPath)]),
+      ],
+    });
+    const bridge = await owner.registration;
+    if (bridge.started) owner.bridge = bridge;
+    if (stopRequested) return { started: false, reason: 'host-stopping' };
+    return bridge.started
+      ? { started: true, name: bridge.name }
+      : { started: false, reason: bridge.reason };
+  } catch {
+    return {
+      started: false,
+      reason: stopRequested ? 'host-stopping' : 'bridge-fault',
+    };
+  }
+}
+
+// Both acquisition and release run on the owner's queue. The watchClose hook
+// sets closeRequested synchronously so an acquisition can unwind in place.
+async function initialize(owner) {
+  assertOpen(owner);
+  if (owner.state === 'committed') return;
+  owner.state = 'committing';
+  owner.primaries = new Set(owner.compilers.keys());
+  try {
+    await acquire(owner);
+    assertOpen(owner);
+    if (owner.options.agent !== false) {
+      const details = await startAgent(owner);
+      assertOpen(owner);
+      bridgeEvent(owner, details);
+      assertOpen(owner);
+    }
+    event(owner, 'initialized', { sessionId: owner.project.sessionId });
+    assertOpen(owner);
+    owner.state = 'committed';
+  } catch (error) {
+    await close(owner).catch(() => {});
+    throw error;
+  }
+}
+
+// Either this flush or the window of the watcher submits a transaction first. A
+// refused one is in `watchFailure` for both, and a full discovery answers for
+// it, so a development compilation does not fail for the order.
+async function flushWatcher(owner) {
+  try {
+    await owner.watcher.flush();
+  } catch (error) {
+    if (owner.watchFailure == null) throw error;
+  }
+}
+
+// The service drops a transaction of its watcher that it cannot apply. If the
+// full discovery fails too, the failure stays and the host goes on as before.
+async function resynchronize(owner) {
+  if (owner.watchFailure == null) return;
+  try {
+    const current = await owner.project.current();
+    await owner.project.applyChanges({
+      baseRevision: current.revision,
+      mode: 'full-discovery',
+      forceFullDiscovery: true,
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+    });
+    // The next publication serves the files that were lost.
+    owner.failure ??= owner.watchFailure;
+    owner.watchFailure = null;
+  } catch {
+    // The recorded failure stays.
+  }
 }
 
 async function refresh(owner) {
-  if (owner.closed)
-    throw unsupported(
-      'PandamStyle Next owner is closed. Restart the Next command.',
-    );
   await initialize(owner);
-  await owner.watcher.flush();
+  try {
+    await refreshInputs(owner);
+    owner.refreshFailed = false;
+  } catch (error) {
+    owner.refreshFailed = !invalidRevisions.has(error);
+    refused(owner, 'refresh-failed', error);
+    throw error;
+  }
+}
+
+async function refreshInputs(owner) {
+  await flushWatcher(owner);
+  await resynchronize(owner);
   if (owner.definitionPath != null) {
     const hash = digest(fs.readFileSync(owner.definitionPath));
     if (hash !== owner.definitionDigest) {
@@ -189,7 +399,7 @@ async function publish(owner) {
   event(owner, 'prepared', { ticket: owner.ticket });
   // Any accepted source change while a ticket is prepared revokes it through
   // the service, even when backend compilation has already finished.
-  await owner.watcher.flush();
+  await flushWatcher(owner);
   const current = await owner.project.current();
   if (!same(current.revision, owner.revision)) {
     const ticket = owner.ticket;
@@ -210,16 +420,39 @@ async function publish(owner) {
 }
 
 async function close(owner) {
-  if (owner.closed) return;
-  owner.closed = true;
-  try {
-    await abort(owner);
-  } finally {
-    owner.watcher?.close();
-    await owner.project?.close();
-    owners.delete(owner.id);
-    event(owner, 'closed');
+  if (owner.state === 'closed') return;
+  owner.state = 'closing';
+  clearTimeout(owner.mixedTimer);
+  const errors = [];
+  for (const release of [
+    () => abort(owner),
+    async () => {
+      if (owner.bridge == null) return;
+      let details = { closed: true };
+      try {
+        await owner.bridge.close();
+      } catch {
+        details = { closed: false, reason: 'bridge-close-fault' };
+      }
+      bridgeEvent(owner, details);
+    },
+    () => owner.watcher?.close(),
+    () => owner.project?.close(),
+  ]) {
+    try {
+      await release();
+    } catch (error) {
+      errors.push(error);
+    }
   }
+  owners.delete(owner.id);
+  owner.state = 'closed';
+  try {
+    event(owner, 'closed');
+  } catch (error) {
+    errors.push(error);
+  }
+  if (errors.length > 0) throw errors[0];
 }
 
 export function createOwner(root, options, dev, distDir) {
@@ -261,6 +494,7 @@ export function createOwner(root, options, dev, distDir) {
     root,
     roots,
     outDir,
+    distDir: path.resolve(root, distDir),
     hostDir,
     options,
     dev,
@@ -274,21 +508,52 @@ export function createOwner(root, options, dev, distDir) {
     project: null,
     host: null,
     watcher: null,
+    registration: null,
+    bridge: null,
     ticket: null,
     revision: null,
     validatedRevision: null,
     publishedRevision: null,
     generated: null,
-    closed: false,
+    failure: null,
+    watchFailure: null,
+    refreshFailed: false,
+    mixedTimer: null,
+    state: 'pending',
+    closeRequested: false,
+    primaries: null,
     compilers: new Map(),
   };
   owners.set(id, owner);
   return owner;
 }
 
+// webpack wraps what a loader threw.
+function compilationRefused(owner, errors) {
+  const causes = errors.map((item) => item?.error ?? item);
+  if (
+    owner.refreshFailed ||
+    causes.some((error) => invalidRevisions.has(error) || isSuperseded(error))
+  )
+    return;
+  const cause = causes.find((error) => publicCode(error) != null);
+  refused(owner, 'host-compilation', cause);
+}
+
 export function wireCompiler(owner, compiler) {
-  const record = { revision: null, done: false, errors: false };
+  const record = {
+    revision: null,
+    done: false,
+    errors: false,
+    awaited: false,
+    // The revision and the refusal that `restartStale` started it for.
+    restartedFor: null,
+    recoveredFrom: null,
+  };
   owner.compilers.set(compiler, record);
+  compiler.hooks.invalid.tap('PandamStyle', () => {
+    record.awaited = true;
+  });
   compiler.hooks.beforeCompile.tapPromise('PandamStyle', () =>
     enqueue(owner, async () => {
       record.done = false;
@@ -315,13 +580,16 @@ export function wireCompiler(owner, compiler) {
   });
   compiler.hooks.done.tapPromise('PandamStyle', (stats) =>
     enqueue(owner, async () => {
+      if (owner.closeRequested || owner.state === 'closed') return;
       record.done = true;
+      record.awaited = false;
       record.errors = stats.hasErrors();
       event(owner, 'compilation-done', {
         compiler: compiler.name,
         errors: record.errors,
       });
       if (record.errors) {
+        compilationRefused(owner, stats.compilation.errors);
         await abort(owner);
         return;
       }
@@ -333,10 +601,13 @@ export function wireCompiler(owner, compiler) {
         (item) =>
           item.done && !item.errors && same(item.revision, owner.revision),
       );
+      observeMixed(owner);
       if (settled) {
         try {
           await publish(owner);
+          owner.failure = null;
         } catch (error) {
+          refused(owner, 'publication', error);
           // A publication failure is a recoverable dev compilation error. A
           // rejected done hook would close Next's multi-compiler watcher.
           record.errors = true;
@@ -355,6 +626,8 @@ export function wireCompiler(owner, compiler) {
       }
     }),
   );
+  // Not in `done`: webpack arms its watcher and closes its cache after it.
+  compiler.hooks.afterDone.tap('PandamStyle', () => settleLater(owner));
   compiler.hooks.failed.tap('PandamStyle', () => {
     record.done = true;
     record.errors = true;
@@ -362,8 +635,13 @@ export function wireCompiler(owner, compiler) {
   });
   compiler.hooks.watchClose.tap('PandamStyle', () => {
     owner.compilers.delete(compiler);
-    if (owner.compilers.size === 0)
-      void enqueue(owner, () => close(owner)).catch(() => {});
+    const lastPrimary =
+      owner.primaries == null
+        ? owner.compilers.size === 0
+        : owner.primaries.delete(compiler) && owner.primaries.size === 0;
+    if (!lastPrimary || !owner.dev || owner.closeRequested) return;
+    owner.closeRequested = true;
+    void enqueue(owner, () => close(owner)).catch(() => {});
   });
 }
 
@@ -402,11 +680,12 @@ export async function transportSource({
       ) {
         for (const compiler of owner.compilers.keys())
           compiler.watching?.invalidate();
-        const error = new Error(
-          'PMS_STALE_REVISION: generated webpack resource belongs to another artifact set.',
+        throw hostError(
+          Codes.STALE_REVISION,
+          'next.source-revision',
+          'The generated webpack resource belongs to another artifact set.',
+          { reason: 'artifact-set-replaced', kind },
         );
-        error.code = 'PMS_STALE_REVISION';
-        throw error;
       }
       event(owner, 'generated-transport', {
         kind,
@@ -431,8 +710,11 @@ export async function transportSource({
     let artifact = await owner.host.readArtifact(owner.revision, relative);
     if (artifact.sourceDigest !== digest(source)) {
       if (!owner.dev)
-        throw new Error(
-          `PMS_COVERAGE_GAP: Next source differs from the validated artifact: ${relative}. Put PandamStyle before other source transforms.`,
+        throw hostError(
+          Codes.COVERAGE_GAP,
+          'next.source-provenance',
+          `Next source differs from the validated artifact: ${relative}. Put PandamStyle before other source transforms.`,
+          { reason: 'source-transformed', file: relative },
         );
       // A queued webpack module may still contain pre-edit text. It is not
       // evidence for a newer service revision and must never become an overlay.
@@ -440,11 +722,12 @@ export async function transportSource({
       if (digest(diskSource) !== digest(source)) {
         for (const compiler of owner.compilers.keys())
           compiler.watching?.invalidate();
-        const error = new Error(
-          `PMS_STALE_REVISION: webpack input is superseded on disk: ${relative}.`,
+        throw hostError(
+          Codes.STALE_REVISION,
+          'next.source-revision',
+          `The webpack input is superseded on disk: ${relative}.`,
+          { reason: 'source-superseded', file: relative },
         );
-        error.code = 'PMS_STALE_REVISION';
-        throw error;
       }
       const changed = await owner.project.applyChanges({
         baseRevision: owner.revision,
@@ -499,11 +782,15 @@ export async function finishProduction(root) {
     );
   return enqueue(owner, async () => {
     try {
+      assertOpen(owner);
       await owner.watcher.flush();
       const current = await owner.project.current();
       if (!same(current.revision, owner.revision))
-        throw new Error(
-          'PMS_STALE_REVISION: source changed during the Next production build.',
+        throw hostError(
+          Codes.STALE_REVISION,
+          'next.production-settlement',
+          'A source changed during the Next production build.',
+          { reason: 'source-changed' },
         );
       if (
         ![...owner.compilers.values()].every(
@@ -511,8 +798,11 @@ export async function finishProduction(root) {
             item.done && !item.errors && same(item.revision, owner.revision),
         )
       ) {
-        throw new Error(
-          'PMS_INVALID_REVISION: Next compilers did not settle on one service revision.',
+        throw hostError(
+          Codes.INVALID_REVISION,
+          'next.production-settlement',
+          'The Next compilers did not settle on one service revision.',
+          { reason: 'compilers-not-settled' },
         );
       }
       await publish(owner);

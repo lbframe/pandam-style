@@ -8,7 +8,8 @@ existing ADRs and references routed by `agentdoc query <path>`.
 Design product surfaces exclusively for AI/LLM agents, as required by
 [PRODUCT](PRODUCT.md#audience-and-purpose). This prevents new work from extending
 the known human-oriented Alpha 1 deviations. Check proposed API/CLI/workflow
-changes against that policy; AG-13 removal remains planned, not verified here.
+changes against that policy; the
+[removal gate](../tools/README.md#removal-gate) compares the packed archives with it.
 
 ## Semantic authority
 
@@ -16,7 +17,7 @@ Preserve compiler enforcement of finite vocabulary and the separation between
 consumer composition and authorized design-system authoring. This prevents a
 repair from granting new design authority. Review policy, role, provenance and
 negative-fixture changes together; relevant sources are the
-[design-system reference](reference/design-system.md) and
+[definition format](reference/definition-format.md) and
 [ADR 0003](architecture/adr/0003-authoring-api.md).
 
 ## Generated artifacts and execution

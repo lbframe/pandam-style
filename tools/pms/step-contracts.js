@@ -126,6 +126,7 @@ const STEP_CONTRACTS = {
   install: { kind: 'command' },
   build: { kind: 'command' },
   pandamstyle: { kind: 'test' },
+  'pandamstyle-in-band': { kind: 'test' },
   'pandamstyle-core': { kind: 'test' },
   'semantic-oracle': { kind: 'test' },
   'tooling-tests': { kind: 'test' },
@@ -139,6 +140,28 @@ const STEP_CONTRACTS = {
     kind: 'artifact-check',
     artifact: 'package-qualification/report.json',
   },
+  'next-webpack-owner': {
+    kind: 'artifact-check',
+    artifact: 'next-webpack-owner/report.json',
+  },
+  'next-webpack': {
+    kind: 'artifact-check',
+    artifact: 'next-webpack/report.json',
+  },
+  'next-turbopack-node22': {
+    kind: 'artifact-check',
+    artifact: 'next-turbopack-node22/report.json',
+  },
+  'next-turbopack-node24': {
+    kind: 'artifact-check',
+    artifact: 'next-turbopack-node24/report.json',
+  },
+  // Experimental: this step passes when the lane ran and is recorded.
+  'next-turbopack-node26': {
+    kind: 'artifact-check',
+    artifact: 'next-turbopack-node26/report.json',
+  },
+  // Joins the parts above: it reads their reports and runs no application.
   'next-qualification': {
     kind: 'artifact-check',
     artifact: 'next-qualification/report.json',

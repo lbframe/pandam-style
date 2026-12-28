@@ -450,16 +450,27 @@ describe('lazily parsed compat data', () => {
       .update(shipped)
       .digest('hex')}`;
     expect(digest).toBe(targets.compatData().digest);
-    const bundles = fs
+    let shippedReaders = 0;
+    for (const file of fs
       .readdirSync(lib)
-      .filter((file) => file.endsWith('.mjs'))
-      .map((file) => fs.readFileSync(path.join(lib, file), 'utf8'))
-      .filter((source) => source.includes('compatDataDigest ='));
-    expect(bundles.length).toBeGreaterThan(0);
-    for (const source of bundles) {
-      expect(
-        source.match(/compatDataDigest = "(sha256:[0-9a-f]{64})"/)[1],
-      ).toBe(digest);
+      .filter((file) => file.endsWith('.mjs'))) {
+      const source = fs.readFileSync(path.join(lib, file), 'utf8');
+      // Identify readers independently of the declaration so a missing digest
+      // fails too. Bundles with inlined data can compute the digest at runtime.
+      const readsShippedData = source.includes(
+        "new URL('./compat-data.v1.json', import.meta.url)",
+      );
+      if (readsShippedData) shippedReaders++;
+      const initializer = source.match(
+        /^const compatDataDigest = (.+);$/m,
+      )?.[1];
+      if (readsShippedData || (initializer != null && initializer !== 'null')) {
+        expect({ file, initializer }).toEqual({
+          file,
+          initializer: JSON.stringify(digest),
+        });
+      }
     }
+    expect(shippedReaders).toBeGreaterThan(0);
   });
 });

@@ -34,9 +34,9 @@ permission to widen a peer range.
 | Supported and compatibility-qualified for production build (separate strict mode) | Next.js `16.3.8` with Turbopack | `@pandamstyle/next` | Set `publicationMode: 'strict'`; run `pandamstyle-next build --turbopack`. |
 | Supported and compatibility-qualified | Rsbuild `2.2.11` / Rspack `2.2.8` | `@pandamstyle/rsbuild` | Register `pandamstyle({ definition, roots })` in Rsbuild plugins. |
 
-This table is the Alpha 1 compatibility contract. The [package architecture](architecture/package-architecture-v1.md),
-[public API](architecture/public-api-v0.1.md), and [diagnostics protocol](architecture/diagnostics-protocol-v1.md)
-describe the package boundaries and behavior. Package manifests declare peer
+This table is the Alpha 1 compatibility contract. The
+[API reference](reference/compiler-api.md) describes the packages and the
+diagnostics. Package manifests declare peer
 ranges for installation; they do not qualify additional host versions or modes.
 
 Check the installed Node version against each package's declared `engines`
@@ -59,6 +59,11 @@ edits and report the mismatch.
    as direct dependencies. `core` is imported by generated runtime output;
    `compiler/config` is imported by a design-system definition. Add them
    directly so Plug'n'Play and non-hoisting package managers can resolve them.
+   Also add `@pandamstyle/agent` as a direct dev dependency at the exact
+   installed version of `@pandamstyle/compiler`. It has the `pandamstyle-agent`
+   binary for [machine-readable validation](#expected-checks), and these guides
+   at the installed version. If the matching package is unavailable, report
+   that check as unavailable and continue the host checks.
 3. Add the host package integration to the existing config without replacing
    unrelated plugins or config callbacks. Create a design-system definition
    only if none exists; use the project's vocabulary and never invent a visual
@@ -77,19 +82,21 @@ edits and report the mismatch.
 For npm, the direct dependency form is:
 
 ```sh
-npm install @pandamstyle/core@alpha
-npm install --save-dev @pandamstyle/compiler@alpha @pandamstyle/vite@alpha
+npm install --save-exact @pandamstyle/core@0.1.0-alpha.1
+npm install --save-dev --save-exact @pandamstyle/compiler@0.1.0-alpha.1 \
+  @pandamstyle/vite@0.1.0-alpha.1 @pandamstyle/agent@0.1.0-alpha.1
 ```
 
-Keep `@alpha` on every direct PandamStyle package during Alpha 1, or pin all
-packages to the exact version `0.1.0-alpha.1`. Do not rely on bare package
+The versions are exact, because `install.plan` accepts no range. The tag `@alpha`
+gives the current Alpha release: with it, keep `--save-exact`, and give the four
+packages one version. Keep them on one version whenever the lockfile changes. Do not rely on bare package
 requests or treat npm's `latest` tag as the stable PandamStyle channel. The
 first stable PandamStyle release will make `latest` authoritative for stable
 installation.
 
 Replace `@pandamstyle/vite` with `@pandamstyle/next` or
 `@pandamstyle/rsbuild` for the detected host. Use the equivalent `pnpm add`,
-`yarn add`, or `bun add` operation while preserving the repository's package
+`yarn add`, or `bun add` operation, with its option for exact versions, while preserving the repository's package
 manager and lockfile. If the Alpha tag is not available, stop and report the
 registry/version mismatch; do not silently install a stable or local workspace
 copy.
@@ -156,9 +163,24 @@ export default defineConfig({
 
 The definition imports author helpers from `@pandamstyle/compiler/config`;
 generated application modules import from the configured generated file.
-Consult [design-system reference](reference/design-system.md) and
-[authoring reference](reference/authoring.md) only when defining a new system
-is required.
+Consult the [definition format](reference/definition-format.md) only when defining
+a new system is required.
+
+## Instruction file of the project
+
+Agents that work on the project later need two paths. If the project already has an
+instruction file for agents, such as `AGENTS.md`, ask the user whether you can write
+to it, and add only these lines, with the paths that exist in this project:
+
+```text
+The interface uses PandamStyle. To build or change a component, read
+node_modules/@pandamstyle/agent/docs/agent-use.md first.
+The vocabulary is in design.pandamstyle.config.js.
+```
+
+Keep the rest of the file. Without that permission, change nothing and give the lines
+in the report. Create no instruction file unless the user agrees to it. No script of
+a package makes this write.
 
 ## Forbidden behavior
 
@@ -183,8 +205,109 @@ PandamStyle-covered file, verify the host observes it, then restore that edit.
 For Next Turbopack, use the qualified wrapper command. Do not run a command for
 an unsupported backend just to see whether it happens to work.
 
+For a machine-readable validation result, use the project's local
+`pandamstyle-agent` binary when the selected release includes
+`@pandamstyle/agent` with the matching compiler version. With the development
+server running, check its current revision from the project root. This needs Linux
+and the grant `consult`, which is the default.
+
+```sh
+node_modules/.bin/pandamstyle-agent check --owner attach --rev session
+```
+
+Read `operation` and `outcome` from the JSON envelope on stdout. If
+`session.attach` fails, report the refusal and stop that check. Do not start a
+second owner. For a `check` response, keep the revision and diagnostics with
+the result. A project without a host is
+[built with `publish`](reference/agent-cli.md#build-without-a-host).
+Keep the host build and dev checks above. Validation alone proves neither
+publication nor application behavior. See the
+[CLI reference](reference/agent-cli.md) for exit
+statuses and owner selection.
+
 If the project has no safe dev smoke path, report that as unverified. Do not
 claim a passing build or dev behavior without running it.
+
+## Machine workflow for a declared Vite build
+
+`install.plan` accepts `{ "host": "vite", "mode": "build" }` on a workspace
+binding with `consult`. It discovers the project from files without executing
+configuration or package scripts. This path requires Linux with procfs,
+a compatible Node release, Vite 8.3.1, and direct, exact PandamStyle
+dependencies on the compiler's Alpha version. The project needs an npm
+`package-lock.json` (version 2 or 3) with matching root declarations and package
+versions, the matching project-local installed manifests, and its existing
+`build` script set to `vite build`. It also needs an existing
+`design.pandamstyle.config.mjs` and an app-local `src/pandamstyle` directory.
+Keep existing styling outside those covered roots until adoption.
+
+In `result.plan`, a `ready` plan names the final write (`vite.config.mjs`), its temporary sibling
+(`stagingFile`), the declared `buildScript`, and the plan ID and digest. An
+`unconfigured` result identifies a missing prerequisite. Other host/mode
+combinations and existing Vite configs that would need composition return
+`unsupported-capability`. An `integrated` result identifies a byte-for-byte
+match of the proposed config and has no planned writes.
+
+After inspecting the plan, invoke `install.apply` with its `planId`,
+`planDigest`, and a `scope` of exactly two project-relative paths, the planned
+write and the staging file. A missing or an additional path is refused with
+`out-of-scope`. The workspace
+requires explicit `mutate-sources` authority. With the CLI, run these as
+separate commands.
+
+```sh
+node_modules/.bin/pandamstyle-agent install.plan \
+  --input '{"host":"vite","mode":"build"}'
+node_modules/.bin/pandamstyle-agent install.apply --grant mutate-sources \
+  --input '{"planId":"<from install.plan>","planDigest":"<from install.plan>","scope":["vite.config.mjs","<staging file from install.plan>"]}'
+```
+
+Apply rechecks the installation inputs and publishes the complete config
+without replacing an existing file. The receipt gives the written path,
+content SHA-256, and plan digest. A stale plan, missing scope, or occupied
+staging path requires inspection. On interruption, plan again to observe
+current state. An explicitly repeated, still-current request whose final bytes
+already match returns `already-integrated` with an empty write receipt. When an
+input changed since the plan, the repeated request is stale.
+
+A failure of the file system has its own reason: `project-unreadable`,
+`project-read-only`, `storage-full` or `hard-links-unavailable`. Any other one is
+`install-io-failed`.
+
+The config is a new file, so this write uses neither the source journal nor
+the exclusive source writer lease of the compiler. Its guarantees are:
+
+- **Staging file.** Apply reads the staging file again just before it gets its
+  final name. Other bytes, or another file under that name, answer
+  `staging-changed`. The file stays, and no config is published.
+- **Forced termination.** `vite.config.mjs` is either absent or complete. A
+  process killed before publication can leave the plan's staging file. Nothing
+  proves who wrote that file, so it stays for inspection, the same plan answers
+  `staging-occupied`, and a fresh plan uses another staging path. A process
+  killed right after publication can leave the staging path as a second name of
+  the config. Repeating the same request removes that name. No journal records
+  the interruption. Neither this write nor the journal promises durability
+  after a power loss.
+- **Second writer.** Two applies can run together. One publishes. The other
+  answers `stale-revision`, `staging-occupied`, `staging-changed` or `already-integrated`, and
+  replaces nothing. There is no busy answer.
+- **Changes during the call.** Apply repeats the inspection after writing the
+  staging file. A change that another program makes to `package.json`, the
+  lockfile or the definition, or a config it creates under another name,
+  between that inspection and the publication is not detected. The journal
+  excludes this only because its host declares every writer. Stop other writers
+  of the project first, and plan again afterwards to confirm `integrated`.
+- **Live owner.** Apply does not look for a live Project Service owner and does
+  not advance its revision. Restart the host to load the new config.
+
+Dependency provisioning and build execution require separate authorization.
+Run the reported build script only after authorizing execution of the project's
+config. The Vite adapter then uses the existing Project Service to validate
+the definition and publish artifacts. The install receipt records a config
+write. Build output and compiler artifacts provide separate evidence. The
+workspace SDK, CLI and [MCP server](reference/compiler-api.md#agent-mcp-server)
+share the registry schema. The server offers `install.apply` only when it was
+launched with `--grant mutate-sources`.
 
 ## Stop conditions
 
@@ -198,6 +321,6 @@ pass.
 ## Completion report
 
 Report host and exact versions, package manager, direct packages added,
-config/scripts/files changed, styling system preserved, commands and results,
-unverified checks, and any stop condition. Distinguish install success from
-migration status.
+config/scripts/files changed, the lines added to the instruction file or proposed for
+it, styling system preserved, commands and results, unverified checks, and any stop
+condition. Distinguish install success from migration status.

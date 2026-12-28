@@ -507,7 +507,7 @@ describe('non-finite JS numbers as token values', () => {
       ['PMS_FORBIDDEN_VALUE', 'value-safety.non-finite', 'registry'],
     ]);
     expect(error.diagnostics[0].context).toMatchObject({
-      tokenId: 'lineHeights.x',
+      entity: { token: 'lineHeights.x' },
       reason: 'non-finite',
     });
   });
@@ -607,7 +607,7 @@ describe('ce022-negative-spacing through the Project Service', () => {
       validation.diagnostics.map((d) => [d.code, d.rule, d.context?.reason]),
     ).toContainEqual([
       'PMS_FORBIDDEN_VALUE',
-      'category-strict',
+      'definition.recipes.css.category-strict',
       'token-value-out-of-domain',
     ]);
   });

@@ -7,6 +7,10 @@
 
 import { runtimeProjectionOf } from '../../design-system/registry/snapshot';
 import { literalTypeValues } from '../../design-system/policy/domains';
+import {
+  renderSemanticsDeclarations,
+  semanticsManifestOf,
+} from '../../design-system/semantics/projections';
 
 const BANNER = [
   '/**',
@@ -329,6 +333,13 @@ function manifestConditionsType(snapshot) {
 
 /** Generate the application-facing declarations from the same snapshot as JS. */
 export function generateDesignSystemDeclarations(snapshot) {
+  return (
+    generateEnforcedDeclarations(snapshot) +
+    renderSemanticsDeclarations(semanticsManifestOf(snapshot))
+  );
+}
+
+export function generateEnforcedDeclarations(snapshot) {
   const runtime = runtimeProjectionOf(snapshot);
   const identity = runtime.identity;
   const capabilities = snapshot.capabilities ?? {};

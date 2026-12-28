@@ -1,0 +1,42 @@
+{
+  "name": "@pandamstyle/agent",
+  "version": "0.1.0-alpha.1",
+  "private": false,
+  "description": "Machine-only command line client and MCP server for the PandamStyle compiler.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lbframe/pandam-style.git",
+    "directory": "packages/agent"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || ^26.0.0"
+  },
+  "bin": {
+    "pandamstyle-agent": "./bin/pandamstyle-agent.js",
+    "pandamstyle-agent-mcp": "./bin/pandamstyle-agent-mcp.js"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "lib/mcp-sdk.LICENSES.txt",
+    "lib/mcp-sdk.js",
+    "lib/transport-fallback.js",
+    "src",
+    "docs",
+    "reference",
+    "skills",
+    "LICENSE",
+    "README.md"
+  ],
+  "dependencies": {
+    "@pandamstyle/compiler": "0.1.0-alpha.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}

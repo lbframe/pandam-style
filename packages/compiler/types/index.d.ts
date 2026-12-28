@@ -17,7 +17,7 @@ export interface ProjectConfig {
   readonly outDir?: string;
   readonly designSystemFile?: string;
   readonly useCSSLayers?: boolean;
-  readonly engineOptions?: Readonly<Record<string, unknown>>;
+  readonly engineOptions?: EngineOptions;
   readonly auditPolicy?: 'reference' | 'inline';
   /** Opt in to bounded compiler-owned accepted byte snapshots. */
   readonly acceptedSnapshotRetention?: AcceptedSnapshotRetentionOptions;
@@ -27,6 +27,32 @@ export interface ProjectConfig {
    * incompatible or unknown capability is an error (enforced).
    */
   readonly targets?: TargetConfig | null;
+}
+
+/**
+ * The engine options that change the emitted code. Any other name is refused
+ * with `PMS_UNSUPPORTED_FEATURE`, rule `project.engine-options`.
+ */
+export interface EngineOptions {
+  /**
+   * Prefix of the atomic class names: a letter or `_`, then letters, digits,
+   * `_` or `-`. Default: `x`.
+   */
+  readonly classNamePrefix?: string;
+  readonly enableFontSizePxToRem?: boolean;
+  readonly enableLegacyValueFlipping?: boolean;
+  readonly enableLogicalStylesPolyfill?: boolean;
+  /** Default: true. */
+  readonly enableMediaQueryOrder?: boolean;
+  /** How many re-exporting modules an import may cross: an integer, 0 or more. */
+  readonly maxRelayDepth?: number;
+  /** A shorthand that the engine cannot expand: refused, or dropped (default). */
+  readonly propertyValidationMode?: 'throw' | 'silent';
+  /** Default: `property-specificity`. */
+  readonly styleResolution?:
+    | 'application-order'
+    | 'property-specificity'
+    | 'legacy-expand-shorthands';
 }
 
 /** Browser target configuration: named profiles, all of which must pass. */
@@ -53,7 +79,7 @@ export interface TargetProfileDefinition {
 }
 
 /**
- * One `propertyDomains` entry: at least one member, nothing else. Every
+ * One `propertyDomains` entry: at least one domain member. Every
  * domain is finite (CE-02.2): `values` lists each approved literal in its one
  * canonical spelling (numbers as numbers, `'18px'`, the CSS zero `'0'`); a
  * literal is approvable when it is a reviewed standard value, a keyword or a
@@ -63,6 +89,144 @@ export interface TargetProfileDefinition {
 export interface PropertyDomainDefinition {
   readonly values?: readonly (string | number)[];
   readonly tokens?: readonly string[];
+  /** AG-03.1 descriptive metadata; never part of the domain. */
+  readonly meta?: EntityMetadata;
+}
+
+/**
+ * AG-03.1: the address of a design-system entity, or of an application
+ * component (a relation target only; declared, never checked).
+ */
+export type EntityAddress =
+  | { readonly token: string }
+  | { readonly theme: string }
+  | { readonly condition: string }
+  | { readonly recipe: string }
+  | { readonly recipe: string; readonly slot: string }
+  | { readonly recipe: string; readonly variant: string }
+  | {
+      readonly recipe: string;
+      readonly variant: string;
+      readonly value: string;
+    }
+  | { readonly pattern: string }
+  | { readonly property: string }
+  | {
+      readonly component: { readonly module: string; readonly export: string };
+    };
+
+/** A JSON scalar, or a token reference written as data. */
+export type MetadataExampleValue =
+  | string
+  | number
+  | boolean
+  | { readonly token: string };
+
+/** An example, compiled by the compiler; its shape depends on the entity kind. */
+export type MetadataExample =
+  | { readonly property: string; readonly condition?: string }
+  | { readonly property: string; readonly value: MetadataExampleValue }
+  | { readonly value: MetadataExampleValue }
+  | {
+      readonly parameters: Readonly<
+        Record<
+          string,
+          MetadataExampleValue | Readonly<Record<string, MetadataExampleValue>>
+        >
+      >;
+    }
+  | {
+      readonly select?: Readonly<Record<string, string | number | boolean>>;
+      readonly slot?: string;
+    };
+
+/**
+ * AG-03.1: declared, descriptive metadata of one entity. Untrusted data: it
+ * never grants a property, value, token, selection or capability, and the
+ * compiler validates it against a closed schema (unknown fields are refused).
+ */
+export interface EntityMetadata {
+  readonly semanticRole?: string;
+  readonly description?: string;
+  readonly usage?: readonly string[];
+  /** Declared guidance, never enforced. */
+  readonly restrictions?: readonly string[];
+  readonly terms?: readonly string[];
+  readonly relations?: readonly {
+    readonly relation:
+      | 'related'
+      | 'pairs-with'
+      | 'alternative'
+      | 'implemented-by';
+    readonly target: EntityAddress;
+  }[];
+  readonly examples?: readonly MetadataExample[];
+  /** Presence means deprecated; descriptive only. */
+  readonly deprecated?: {
+    readonly reason?: string;
+    readonly replacement?: EntityAddress;
+  };
+}
+
+/** Address of a canonical consumer record. Component targets are relations. */
+export type DiscoveryEntityAddress =
+  | { readonly system: true }
+  | Exclude<EntityAddress, { readonly component: object }>;
+
+export interface DiscoveryIdentity {
+  readonly schemaVersion: 1;
+  readonly digest: string;
+}
+
+export interface ConsumerSemanticEntry {
+  readonly entity: DiscoveryEntityAddress;
+  readonly visibility: 'public';
+  readonly origin: {
+    readonly entity: 'definition' | 'compiler';
+    readonly meta: 'definition';
+  };
+  readonly meta?: EntityMetadata;
+}
+
+export interface ConsumerSemanticRecord
+  extends ConsumerSemanticEntry,
+    DiscoveryIdentity {
+  readonly kind: 'pandamstyle-entity';
+  readonly enforced: Readonly<Record<string, unknown>>;
+}
+
+/** Optional `semantics` member of the generated manifest file. */
+export interface ConsumerSemanticsManifest {
+  readonly schemaVersion: 1;
+  readonly audience: 'consumer';
+  readonly discoveryDigest: string;
+  readonly componentTargets: 'declared-unverified';
+  readonly entities: readonly (ConsumerSemanticEntry & {
+    readonly meta: EntityMetadata;
+  })[];
+}
+
+/** A recipe's metadata, with its slots, axes and values. */
+export interface RecipeMetadata extends EntityMetadata {
+  readonly slots?: Readonly<Record<string, EntityMetadata>>;
+  readonly variants?: Readonly<
+    Record<
+      string,
+      {
+        readonly meta?: EntityMetadata;
+        readonly values?: Readonly<Record<string, EntityMetadata>>;
+      }
+    >
+  >;
+}
+
+/** The design system's own metadata, with the compiler patterns it describes. */
+export interface SystemMetadata {
+  readonly description?: string;
+  readonly usage?: readonly string[];
+  readonly restrictions?: readonly string[];
+  readonly terms?: readonly string[];
+  readonly patterns?: Readonly<Record<string, EntityMetadata>>;
 }
 
 /** A design-system author's optional progressive enhancement. */
@@ -82,6 +246,8 @@ export interface Definition {
    * authoring keys (`width`); they are validated by the compiler.
    */
   readonly propertyDomains?: Readonly<Record<string, PropertyDomainDefinition>>;
+  /** AG-03.1: the design system's own metadata (see `SystemMetadata`). */
+  readonly meta?: SystemMetadata;
   readonly [key: string]: unknown;
 }
 
@@ -114,7 +280,7 @@ export interface ProjectConfigChanges {
   readonly roots?: readonly string[];
   readonly definition?: Definition;
   readonly designSystemFile?: string;
-  readonly engineOptions?: Readonly<Record<string, unknown>>;
+  readonly engineOptions?: EngineOptions;
   readonly useCSSLayers?: boolean;
   readonly auditPolicy?: 'reference' | 'inline';
   readonly targets?: TargetConfig | null;
@@ -178,6 +344,57 @@ export interface DiagnosticSource {
   readonly label: string | null;
 }
 
+export interface DiagnosticIdentity {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly site: string;
+  readonly group: string | null;
+  readonly anchor: 'structural' | 'position' | 'entity' | 'private-entity';
+  readonly scope: Readonly<
+    | { kind: 'file'; file: string }
+    | { kind: 'definition' }
+    | { kind: 'configuration' }
+  >;
+  readonly sourceDigest: string | null;
+}
+
+export interface DiagnosticDomain {
+  readonly domain: Readonly<{
+    kind: 'from-diagnostic';
+    index: number;
+    list: 'fix' | 'expected';
+  }>;
+  readonly kind:
+    | 'value'
+    | 'condition'
+    | 'pattern'
+    | 'pattern-parameter'
+    | 'pattern-value'
+    | 'property'
+    | 'recipe'
+    | 'slot'
+    | 'variant-axis'
+    | 'variant-value'
+    | 'token';
+  readonly scope: 'consumer-visible';
+  readonly complete: boolean;
+  readonly total: number;
+  readonly truncated: boolean;
+}
+
+export interface DiagnosticFix {
+  readonly kind: string;
+  readonly applicability:
+    | 'equivalent'
+    | 'valid-choice'
+    | 'placeholder'
+    | 'not-applicable';
+  readonly target: Readonly<Record<string, unknown>>;
+  readonly candidates?: DiagnosticDomain;
+  readonly prerequisites: readonly string[];
+  readonly unavailable: string | null;
+}
+
 export interface Diagnostic {
   readonly schemaVersion: 1;
   readonly code: string;
@@ -194,6 +411,17 @@ export interface Diagnostic {
   readonly candidatesTruncated: boolean;
   readonly candidatesQuery: Readonly<Record<string, unknown>>;
   readonly repair: Readonly<Record<string, unknown>>;
+  readonly identity?: DiagnosticIdentity | null;
+  readonly cause?: Readonly<{
+    class: string | null;
+    confidence: 'established' | 'ambiguous' | 'unknown';
+    alternatives: readonly string[];
+    reason: string;
+    exhaustive: boolean;
+  }>;
+  readonly fixes?: readonly DiagnosticFix[];
+  readonly next?: readonly Readonly<{ step: string }>[];
+  readonly relations?: readonly never[];
   readonly autofix: null;
   readonly affectedRegion: Readonly<Record<string, unknown>>;
   readonly coverage: Readonly<Record<string, unknown>>;
@@ -468,9 +696,6 @@ export class PmsError extends Error {
 }
 
 export const Codes: Readonly<Record<string, string>>;
-export function formatDiagnostic(
-  diagnostic: Readonly<Record<string, unknown>>,
-): string;
 export const COMPILER_ABI_VERSION: 1;
 export const DIAGNOSTICS_RESULT_KIND: 'pandamstyle-diagnostics-result';
 export const DIAGNOSTICS_RESULT_SCHEMA_VERSION: 1;

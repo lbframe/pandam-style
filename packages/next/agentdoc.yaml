@@ -27,14 +27,14 @@ spec:
       source:
         path: docs/agent-install.md
         section: qualified-hosts
-        sha256: a957989db3fe729fd9f27758218cf4271d89f97d7e964aa6fb015c8e995befcc
+        sha256: fe0b0de14d66cdbc1001c01209d7a8cb98fccdf27ae770819f8353cd2272452f
     - id: agent-install-allowed-actions
       key: requirement.agent-install-allowed-actions
       value: implemented
       source:
         path: docs/agent-install.md
         section: allowed-actions
-        sha256: bf9647e3d8baf88bf317929fa135a52019d4e9b762a1a3c974efb079f78afde2
+        sha256: 22c874e43ea51f2515644c7b432bc0707af8950b59a92a4ee59c7dfac75199f2
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -83,21 +83,21 @@ spec:
       source:
         path: docs/reference/compiler-api.md
         section: public-package-exports
-        sha256: e578854409a3b75e0c2718a52e610bc0304f3468dc7193a708b0e65172cfffd8
+        sha256: 1ea7d10502198ef19c739a7284a221441efe39de4e1a7bb42c5d25d4a2929e3f
     - id: compiler-api-host-option-types
       key: requirement.compiler-api-host-option-types
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: host-option-types
-        sha256: 41af94a78f4341b1c80b60e3891eb9524ecc97fc17f530cc96f727cbbe67ffe4
+        sha256: 822bfaf64053c0ef52babdf0563862c7f2a397da972226289fc7e9a3978a8c2e
     - id: compiler-api-compiler-project-service
       key: requirement.compiler-api-compiler-project-service
       value: implemented
       source:
         path: docs/reference/compiler-api.md
         section: compiler-project-service
-        sha256: bfa325eacdaa669a5a3e544127a320e1f766606b9e54e8d0d31961f5069d7b5a
+        sha256: 804af654a7028212362fdc741b07b196f3a9dcec016983503c5dffa745bd4d1c
     - id: alpha1-qualified-hosts
       key: requirement.alpha1-qualified-hosts
       value: implemented
@@ -108,5 +108,6 @@ spec:
   context:
     docs:
       - docs/agent-install.md
+      - docs/architecture/ag-02.3-next-webpack-owner.md
       - docs/architecture/adr/0010-host-adapter-isolation.md
       - packages/next/ATTRIBUTIONS.md

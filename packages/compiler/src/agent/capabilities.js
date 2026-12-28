@@ -23,6 +23,8 @@ export const GRANTS = Object.freeze([
   'materialize-audit',
   'load-config',
   'manage-session',
+  'simulate',
+  'run-checks',
 ]);
 
 export const DENIAL_REASONS = Object.freeze([
@@ -40,8 +42,7 @@ export function mintCapability(binding, grants) {
     throw new TypeError('mintCapability() requires a non-empty grants list.');
   }
   for (const grant of grants) {
-    // The set is closed. Only `consult` unlocks an implemented operation in
-    // this build; every other grant guards a planned one.
+    // The set is closed and granted exclusively by the server.
     if (!GRANTS.includes(grant)) {
       throw new TypeError('mintCapability() received an unknown grant.');
     }
@@ -68,6 +69,29 @@ export function capabilityDenial(capability, binding, grant) {
   if (binding.revoked()) return 'revoked';
   if (!authority.grants.includes(grant)) return 'missing-grant';
   return null;
+}
+
+/**
+ * The grant that `entry` needs now and `grants` lacks, or `null`: the one
+ * authority check of an operation. An entry needs its own grant and, for each
+ * conditional effect that `happens` in the binding's present state, the grant
+ * which that effect names (§3.2.3, rule 3). A binding with no such state
+ * counts every conditional effect.
+ *
+ * A binding refuses a request with this function and `protocol.operations`
+ * reports `availability` with it, so the two cannot disagree.
+ */
+export function missingGrant(entry, grants, happens = () => true) {
+  const needed = [
+    entry.requires.grant,
+    ...entry.effects
+      .filter((effect) => effect.grant !== undefined && happens(effect))
+      .map((effect) => effect.grant),
+  ];
+  return (
+    needed.find((grant) => grant != null && grants?.includes(grant) !== true) ??
+    null
+  );
 }
 
 export function grantsOf(capability, binding) {

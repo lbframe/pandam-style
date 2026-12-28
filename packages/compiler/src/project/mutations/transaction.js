@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { requestRefusal } from '../../protocol/diagnostics';
+
 /**
  * PandamStyle - WHERE A REVISION'S MUTATIONS COME FROM (Spike 4, Phase A/B).
  *
@@ -105,6 +107,7 @@ export function normalizeMutationTransaction(input) {
     };
   }
   if (typeof input !== 'object') {
+    // Internal: the Project Service refused such a transaction before.
     throw new Error(
       'pandamstyle: a mutation transaction must be an object with changed/added/removed/renamed arrays.',
     );
@@ -120,7 +123,7 @@ export function normalizeMutationTransaction(input) {
   const paths = (value, field) => {
     if (value === undefined) return [];
     const list = Array.isArray(value) ? value : [value];
-    return list.map((entry) => {
+    return list.map((entry, index) => {
       if (typeof entry === 'string') return entry;
       // A host that already has a record may pass it; only its path is read.
       if (
@@ -130,23 +133,31 @@ export function normalizeMutationTransaction(input) {
       ) {
         return entry.path;
       }
-      throw new Error(
-        `pandamstyle: mutation.${field} must contain paths, or records with a "path". Received ${JSON.stringify(entry)}.`,
+      throw requestRefusal(
+        'applyChanges',
+        field,
+        'malformed',
+        `mutation.${field} must contain paths, or records with a "path".`,
+        { index },
       );
     });
   };
 
   const renamedRaw = pick('renamed') ?? [];
   const renamed = (Array.isArray(renamedRaw) ? renamedRaw : [renamedRaw]).map(
-    (entry) => {
+    (entry, index) => {
       if (
         entry == null ||
         typeof entry !== 'object' ||
         typeof entry.from !== 'string' ||
         typeof entry.to !== 'string'
       ) {
-        throw new Error(
-          'pandamstyle: mutation.renamed entries must be { from, to }.',
+        throw requestRefusal(
+          'applyChanges',
+          'renamed',
+          'malformed',
+          'mutation.renamed entries must be { from, to }.',
+          { index },
         );
       }
       return { from: entry.from, to: entry.to };
@@ -156,8 +167,12 @@ export function normalizeMutationTransaction(input) {
   const mode =
     pick('mode') ?? pick('dirtyInputMode') ?? DEFAULT_DIRTY_INPUT_MODE;
   if (!DIRTY_INPUT_MODES.includes(mode)) {
-    throw new Error(
-      `pandamstyle: unknown dirty input mode ${JSON.stringify(mode)}; expected one of ${DIRTY_INPUT_MODES.join(', ')}.`,
+    throw requestRefusal(
+      'applyChanges',
+      'mode',
+      'unknown-value',
+      `unknown dirty input mode; expected one of ${DIRTY_INPUT_MODES.join(', ')}.`,
+      { admitted: [...DIRTY_INPUT_MODES] },
     );
   }
 

@@ -309,8 +309,81 @@ export const layout = patterns.grid({columns: 9});`);
       patternId: 'grid',
       parameter: 'columns',
     });
-    expect(diag.expected.domain).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(diag.expected.domain).toBeNull();
+    expect(diag.fixes).toMatchObject([
+      {
+        kind: 'use-pattern-parameter-domain',
+        applicability: 'valid-choice',
+        candidates: { kind: 'pattern-value', total: 6 },
+      },
+    ]);
+    expect(diag.candidates.map(({ value }) => value)).toEqual([
+      1, 2, 3, 4, 5, 6,
+    ]);
   });
+
+  test.each([
+    ['opaqueName', {}, 'unknown-pattern', 'PMS_UNKNOWN_PATTERN'],
+    ['stack', null, 'parameter-object', 'PMS_INVALID_PATTERN_PARAMETER'],
+    [
+      'stack',
+      { opaqueName: 1 },
+      'unknown-parameter',
+      'PMS_INVALID_PATTERN_PARAMETER',
+    ],
+    [
+      'stack',
+      { gap: '19px' },
+      'spacing-reference',
+      'PMS_INVALID_PATTERN_PARAMETER',
+    ],
+    [
+      'grid',
+      { columns: 7 },
+      'parameter-value',
+      'PMS_INVALID_PATTERN_PARAMETER',
+    ],
+    [
+      'center',
+      { inline: {} },
+      'parameter-value',
+      'PMS_INVALID_PATTERN_PARAMETER',
+    ],
+    [
+      'inline',
+      { justify: 'bad' },
+      'parameter-value',
+      'PMS_INVALID_PATTERN_PARAMETER',
+    ],
+    [
+      'stack',
+      { align: {} },
+      'empty-condition-map',
+      'PMS_INVALID_PATTERN_PARAMETER',
+    ],
+    [
+      'stack',
+      { align: { base: 'start', default: 'center' } },
+      'conflicting-base-entries',
+      'PMS_INVALID_PATTERN_PARAMETER',
+    ],
+  ])(
+    'the author pattern IR gives %s a bounded machine reason (%j)',
+    (id, args, problem, code) => {
+      const { patternStyles } = loadCompiler();
+      let diagnostics;
+      try {
+        patternStyles(id, args);
+      } catch (error) {
+        diagnostics = error.diagnostics;
+      }
+      expect(diagnostics).toMatchObject([
+        { code, phase: 'patterns', context: { problem }, autofix: null },
+      ]);
+      expect(JSON.stringify(diagnostics)).not.toContain('opaqueName');
+      expect(diagnostics[0].validatedValues).toBeUndefined();
+    },
+  );
 
   test('private spacing tokens are rejected in consumer patterns', () => {
     const h = openProject('valid');
@@ -332,7 +405,7 @@ export const layout = patterns.grid({columns: 9});`);
       expect(validation.ok).toBe(false);
       expect(validation.diagnostics).toContainEqual(
         expect.objectContaining({
-          code: 'PMS_TOKEN_NOT_PUBLIC',
+          code: 'PMS_UNKNOWN_TOKEN',
           context: expect.objectContaining({ tokenId: 'spacing.md' }),
         }),
       );

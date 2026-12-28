@@ -334,12 +334,27 @@ describe('AG-01.1 capabilities (AC3, T1, T2)', () => {
       // A planned operation is unsupported whatever is presented.
       for (const presented of [undefined, capability, other.capability]) {
         const response = await project.binding.dispatch(
-          request('publish', { role: 'host' }),
+          request('session.apply-changes', { role: 'host' }),
           { capability: presented },
         );
         expectFailure(response, 'unsupported-capability', 'planned');
-        expect(response.failure.capability).toBe('op:publish');
+        expect(response.failure.capability).toBe('op:session.apply-changes');
       }
+
+      // The host of this session publishes: no capability changes that.
+      for (const presented of [
+        undefined,
+        capability,
+        project.binding.mintCapability({ grants: ['publish'] }),
+      ]) {
+        const response = await project.binding.dispatch(
+          request('publish', { rev }),
+          { capability: presented },
+        );
+        expectFailure(response, 'unsupported-capability', 'host-session');
+        expect(response.failure.capability).toBe('binding:standalone');
+      }
+      expect((await project.session.current()).generation).toBeNull();
 
       // Closing the session revokes every capability of its binding.
       await project.close();
@@ -393,7 +408,9 @@ describe('AG-01.1 capabilities (AC3, T1, T2)', () => {
       expect(() =>
         project.binding.mintCapability({ grants: ['root'] }),
       ).toThrow(/unknown grant/);
-      expect(() => project.binding.mintCapability({ grants: [] })).toThrow();
+      expect(() => project.binding.mintCapability({ grants: [] })).toThrow(
+        /non-empty grants list/,
+      );
       expect(Object.keys(project.capability)).toEqual([]);
       expect(Object.isFrozen(project.capability)).toBe(true);
       expect(JSON.stringify(project.capability)).toBe('{}');
@@ -631,12 +648,19 @@ describe('AG-01.1 outcomes (§3.6)', () => {
       await session.close();
     }
 
-    // A definition the registry cannot walk: the session reports
+    // A step of the build that throws: the session reports
     // PMS_SESSION_INTERNAL, which stays a compiler fault.
-    const faulty = await openAgentProject('valid', {
-      definition: { systemId: 'faulty@1', tokens: { spacing: null } },
+    const teardown = compiler.installPerfCollector({
+      addDuration(name) {
+        if (name === 'ds_build_registry_ms') throw new Error('injected fault');
+      },
+      addCount() {},
+      addParse() {},
+      sampleMemory() {},
     });
+    let faulty = null;
     try {
+      faulty = await openAgentProject('valid');
       const response = await faulty.dispatch('check', {
         rev: await faulty.revision(),
       });
@@ -647,7 +671,8 @@ describe('AG-01.1 outcomes (§3.6)', () => {
         'PMS_SESSION_INTERNAL',
       );
     } finally {
-      await faulty.close();
+      teardown();
+      await faulty?.close();
     }
   });
 
@@ -751,6 +776,8 @@ describe('AG-01.1 outcomes (§3.6)', () => {
       'revision-mismatch',
       'session-closed',
       'ticket-stale',
+      // AG-01.2: `audit.materialize` against another generation.
+      'generation-changed',
     ];
     for (const site of sites) {
       const call = site.slice(0, site.indexOf(');'));
@@ -988,15 +1015,71 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
           entry.requires.grant == null || entry.requires.grant === 'consult',
       );
       expect(consultations.length).toBeGreaterThan(10);
+      // An answer that `extend.result` can read, kept by the owner in memory.
+      const request = {
+        intent: 'Clarify the intended spacing.',
+        missingConcept: 'The spacing level for a status.',
+        affectedUsages: ['src/page.js'],
+        alternatives: ['The existing spacing values were considered.'],
+        gapType: 'ambiguous',
+        proposal: null,
+        expectedVerification: ['Review the spacing at narrow widths.'],
+      };
+      const asked = await project.dispatch('extend.request', { rev, request });
+      const { requestDigest } = asked.result;
+      await project.dispatch(
+        'extend.propose',
+        { rev, request, requestDigest, unresolvedReason: null },
+        {},
+        {
+          capability: project.binding.mintCapability({
+            grants: ['extend-design-system'],
+          }),
+        },
+      );
       const inputs = {
         'protocol.operations': {},
         'session.status': {},
         check: { rev },
+        query: {
+          rev,
+          filter: { usage: { state: 'used', file: 'src/page.js' } },
+        },
+        'query.usages': {
+          rev,
+          entity: { kind: 'address', address: { token: 'spacing.sm' } },
+        },
+        'measurement.collect': {
+          rev,
+          metrics: [
+            'compiler-cost',
+            'tool-cost',
+            'artifact-size',
+            'diagnostics',
+            'gaps',
+          ],
+        },
+        describe: { rev, entity: { kind: 'index', index: 0 } },
+        impact: {
+          rev,
+          entity: { kind: 'address', address: { token: 'spacing.md' } },
+          scope: 'shared-definition',
+        },
+        context: {
+          rev,
+          task: { entities: [{ kind: 'index', index: 0 }] },
+          budget: { bytes: 1024 },
+        },
         'diagnostics.candidates': {
           rev,
           domain: { kind: 'category-index', index: 0 },
         },
         'diagnostics.affected': { rev },
+        // A valid revision has nothing to repair, and the answer says so.
+        'repair.propose': { rev, diagnostics: [] },
+        'diagnostics.compare': { rev, baseline: { origin: rev, entries: [] } },
+        'extend.request': { rev, request },
+        'extend.result': { requestDigest },
         'records.read': {
           rev,
           address: { kind: 'affected', index: 0 },
@@ -1010,10 +1093,19 @@ describe('AG-01.1 consultations have no effect (AC4, I3, F1)', () => {
             inputs[entry.name] ?? { rev },
             { view },
           );
+          // AG-02.1: a host binding serves no workspace operation; the
+          // workspace's own no-effect tests cover `session.attach`.
           expect([entry.name, response.outcome]).toEqual([
             entry.name,
-            entry.status === 'planned' ? 'unsupported-capability' : 'success',
+            entry.status === 'planned' ||
+            compiler.WORKSPACE_OPERATIONS.includes(entry.name)
+              ? 'unsupported-capability'
+              : entry.name === 'repair.propose'
+                ? 'constraint-violation'
+                : 'success',
           ]);
+          if (entry.name === 'query' || entry.name === 'query.usages')
+            expect(response.result.page.total).toBeGreaterThan(0);
         }
       }
       expect(hashTree(fixture.project)).toEqual(before.project);

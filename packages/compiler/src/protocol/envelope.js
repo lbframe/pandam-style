@@ -5,7 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { createHash } from 'node:crypto';
+import { recordInfo } from './canonical-json.js';
+export { canonicalJson, recordInfo } from './canonical-json.js';
 import { Codes, diagnostic } from './diagnostics.js';
 import { protocolDiagnostic } from './diagnostics-result-v1.js';
 
@@ -49,6 +50,9 @@ export const OUTCOMES = Object.freeze([
   'stale-revision',
   'cancelled',
   'internal-error',
+  // AG-02.1 §3.12: no owner can serve this live operation now.
+  'owner-required',
+  'limit-exceeded',
 ]);
 
 export const STAGES = Object.freeze(['request', 'bootstrap', 'execution']);
@@ -66,6 +70,12 @@ export const AgentCodes = Object.freeze({
   ACCESS_DENIED: 'PMS_ACCESS_DENIED',
   CANCELLED: 'PMS_CANCELLED',
   INTERNAL: 'PMS_INTERNAL',
+  OWNER_REQUIRED: 'PMS_OWNER_REQUIRED',
+  LIMIT_EXCEEDED: 'PMS_LIMIT_EXCEEDED',
+  CANDIDATE_REJECTED: 'PMS_CANDIDATE_REJECTED',
+  CHECK_NOT_PASSED: 'PMS_CHECK_NOT_PASSED',
+  // AG-02.1 §3.10: the standalone configuration could not be loaded.
+  CONFIG_LOAD: 'PMS_CONFIG_LOAD',
 });
 
 /** `PMS_INVALID_REVISION` reasons and the outcome each one means (§1.3). */
@@ -102,6 +112,8 @@ const RETRY_OF_OUTCOME = Object.freeze({
   'stale-revision': 'after-refresh',
   cancelled: 'same-request',
   'internal-error': 'never',
+  'owner-required': 'after-refresh',
+  'limit-exceeded': 'never',
 });
 
 const COMPILER_FAULT_CODES = new Set([
@@ -123,7 +135,8 @@ const STANDARD_ERROR_NAMES = new Set([
 
 /**
  * A failure decided by the agent layer itself. `reason` is a closed id; no
- * field ever carries request text.
+ * field ever carries request text. `advice` is the message of a failure that
+ * its reason and code alone do not describe.
  */
 export class AgentError extends Error {
   constructor({
@@ -134,6 +147,7 @@ export class AgentError extends Error {
     capability = null,
     precondition = null,
     context = {},
+    advice = null,
   }) {
     super(`${code}: ${reason}`);
     this.name = 'AgentError';
@@ -144,6 +158,7 @@ export class AgentError extends Error {
     this.capability = capability;
     this.precondition = precondition;
     this.context = context;
+    this.advice = advice;
   }
 }
 
@@ -155,8 +170,27 @@ const AGENT_ERROR_MESSAGES = Object.freeze({
     'The operation, view, protocol version or feature is not available.',
   [AgentCodes.ACCESS_DENIED]:
     'The presented capability does not authorize this operation.',
-  [AgentCodes.CANCELLED]: 'The request was cancelled before it started.',
+  [AgentCodes.CANCELLED]: 'The request was cancelled.',
+  [AgentCodes.LIMIT_EXCEEDED]:
+    'The candidate operation exceeded a server limit.',
+  [AgentCodes.CANDIDATE_REJECTED]:
+    'The candidate compiler rejected the proposed changes.',
   [AgentCodes.INTERNAL]: 'Internal compiler error.',
+  [AgentCodes.OWNER_REQUIRED]:
+    'No owner of this project can serve the operation now; attach to its owner or start one.',
+  [AgentCodes.CONFIG_LOAD]:
+    'The standalone configuration could not be loaded as a session configuration.',
+});
+
+const SESSION_INPUT =
+  'pass --session-input \'{"config":"<module>","mode":"standalone"}\', where <module> is a file of the project that exports { definition, roots, outDir } with paths relative to itself.';
+
+/** The refusals that have an exact next step. */
+const AGENT_REASON_MESSAGES = Object.freeze({
+  'config-is-definition': `The config file is a design-system definition, not a session module. Leave --session-input out to use the host configuration, or ${SESSION_INPUT}`,
+  'host-config-absent': `No Vite, Rsbuild or Next configuration in the project directory uses PandamStyle. Name the directory of the host configuration with --project, or ${SESSION_INPUT}`,
+  'host-config-ambiguous': `The host configuration names several PandamStyle projects. To choose one, ${SESSION_INPUT}`,
+  'host-config-unusable': `The host configuration could not be read, or its definition, roots or root directory cannot be used. Correct it, or ${SESSION_INPUT}`,
 });
 
 function agentDiagnostic(error) {
@@ -164,7 +198,10 @@ function agentDiagnostic(error) {
     code: error.code,
     phase: 'agent',
     rule: `agent.${error.outcome}`,
-    message: own(AGENT_ERROR_MESSAGES, error.code),
+    message:
+      error.advice ??
+      own(AGENT_REASON_MESSAGES, error.reason) ??
+      own(AGENT_ERROR_MESSAGES, error.code),
     context: { reason: error.reason, ...error.context },
   });
 }
@@ -229,6 +266,26 @@ export function classifyError(error, { stage = 'execution' } = {}) {
         };
       case Codes.SESSION_CLOSED:
         return { ...base, outcome: 'stale-revision', reason: 'session-closed' };
+      case Codes.INVALID_REQUEST:
+        // The SDK refused an argument that the agent layer built itself. No
+        // request can correct it.
+        break;
+      case Codes.UNSAFE_AUDIT_PATH:
+        // AG-01.2 §3.5: the specific reason stays in the diagnostic context.
+        if (reason === 'anchoring-unavailable')
+          return {
+            ...base,
+            outcome: 'unsupported-capability',
+            reason,
+            capability: 'feature:anchored-audit-io',
+          };
+        if (reason === 'audit-write-failed')
+          return { ...base, outcome: 'internal-error', reason };
+        return {
+          ...base,
+          outcome: 'constraint-violation',
+          reason: 'unsafe-audit-path',
+        };
       default:
         if (COMPILER_FAULT_CODES.has(first?.code)) {
           return {
@@ -295,28 +352,14 @@ export function failureOf(classified) {
     reason: classified.reason,
     precondition: classified.precondition ?? null,
     capability: classified.capability ?? null,
-    retry: own(RETRY_OF_OUTCOME, classified.outcome),
-  };
-}
-
-/**
- * The canonical serialization of a record: JSON with every non-ASCII character
- * escaped. Byte and character offsets coincide, so a chunk never splits a
- * character, and parsing it gives the record back.
- */
-export function canonicalJson(value) {
-  return JSON.stringify(value).replace(
-    /[\u007f-￿]/g,
-    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-}
-
-export function recordInfo(value) {
-  const text = canonicalJson(value);
-  return {
-    text,
-    bytes: text.length,
-    sha256: createHash('sha256').update(text).digest('hex'),
+    retry:
+      classified.reason === 'candidate-capacity' ||
+      classified.reason === 'check-concurrency'
+        ? 'same-request'
+        : classified.reason === 'candidate-invalid' ||
+            classified.reason === 'candidate-incomplete'
+          ? 'never'
+          : own(RETRY_OF_OUTCOME, classified.outcome),
   };
 }
 
@@ -382,6 +425,7 @@ function presentIdentities(identities) {
     'sessionId',
     'revision',
     'designSystem',
+    'discovery',
     'lastValidDesignSystem',
   ]) {
     if (identities[key] != null) out[key] = identities[key];

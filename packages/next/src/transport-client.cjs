@@ -15,8 +15,11 @@ const { encode, decode } = require('./transport-codec.cjs');
 const PROTOCOL_VERSION = 1;
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 
-function transportError(code, message) {
-  return Object.assign(new Error(`${code}: ${message}`), { code });
+function transportError(code, message, details) {
+  return Object.assign(
+    new Error(`${code}: ${message}`),
+    details === undefined ? { code } : { code, details },
+  );
 }
 
 function readConnection(file) {

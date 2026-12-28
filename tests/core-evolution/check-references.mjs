@@ -1156,7 +1156,7 @@ async function main() {
   const playwrightVersion = requireFrom('playwright-core/package.json').version;
   const postcss = createRequire(import.meta.url)('postcss');
   const corpus = JSON.parse(fs.readFileSync(path.join(repo, CORPUS), 'utf8'));
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ chromiumSandbox: true });
   const engine = {
     browser: 'chromium',
     version: browser.version(),

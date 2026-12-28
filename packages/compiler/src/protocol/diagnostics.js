@@ -45,6 +45,43 @@ function renderLocation(diag) {
   return ` (${file}:${line}:${column})`;
 }
 
+// An author can write a name or a value of any length, and a message repeats
+// it. The context keeps the whole name: the compiler finds the site with it.
+const TEXT_LIMIT = 1024;
+
+export function clip(text) {
+  return typeof text === 'string' && text.length > TEXT_LIMIT
+    ? `${text.slice(0, TEXT_LIMIT)}...`
+    : text;
+}
+
+/**
+ * @typedef {{
+ *   file?: string | null,
+ *   line?: number | null,
+ *   column?: number | null,
+ *   role?: string | null,
+ * }} SourceLocation
+ */
+
+/**
+ * `rule` names what the author has to satisfy, so an agent can act on it.
+ *
+ * @param {{
+ *   code: (typeof Codes)[keyof typeof Codes],
+ *   severity?: string,
+ *   phase: string,
+ *   message: string,
+ *   source?: SourceLocation | string | null,
+ *   location?: SourceLocation | null,
+ *   rule: string,
+ *   context?: { [key: string]: unknown },
+ *   anchorPath?: unknown,
+ *   validatedValues?: unknown,
+ *   valueKeys?: unknown,
+ *   site?: unknown,
+ * }} fields
+ */
 export function diagnostic({
   code,
   severity = 'error',
@@ -54,6 +91,10 @@ export function diagnostic({
   location = null,
   rule = null,
   context = {},
+  anchorPath,
+  validatedValues,
+  valueKeys,
+  site,
 }) {
   // An explicit `location` wins over a `source` object.
   const normalizedSource = normalizeLocation(source);
@@ -69,11 +110,17 @@ export function diagnostic({
     code,
     severity,
     phase,
-    message,
+    message: clip(message),
     source: normalizedLabel,
     location: normalizedLocation,
     rule,
     context,
+    ...(anchorPath == null ? {} : { anchorPath }),
+    ...(validatedValues == null ? {} : { validatedValues }),
+    // Internal: the evaluated key path, then the authored node that a repair
+    // can edit. The agent projection drops both.
+    ...(valueKeys == null ? {} : { valueKeys }),
+    ...(site == null ? {} : { site }),
     autofix: null,
   };
 }
@@ -90,7 +137,8 @@ export class PmsError extends Error {
   }
 }
 
-export const Codes = {
+// Frozen, so that a type can name each code.
+export const Codes = Object.freeze({
   UNKNOWN_PATTERN: 'PMS_UNKNOWN_PATTERN',
   INVALID_PATTERN_PARAMETER: 'PMS_INVALID_PATTERN_PARAMETER',
   UNKNOWN_TOKEN: 'PMS_UNKNOWN_TOKEN',
@@ -146,11 +194,56 @@ export const Codes = {
   INVALID_DEFINITION: 'PMS_INVALID_DEFINITION',
   // CE-02.1: a design-system `propertyDomains` entry the compiler refuses.
   INVALID_PROPERTY_DOMAIN: 'PMS_INVALID_PROPERTY_DOMAIN',
-};
+  // AG-03.1: design-system `meta` the compiler refuses (rules `metadata.*`).
+  INVALID_METADATA: 'PMS_INVALID_METADATA',
+  // AG-13.2: expected failures of the raw SDK. `context.reason` is closed.
+  // A session configuration the compiler refuses.
+  INVALID_CONFIG: 'PMS_INVALID_CONFIG',
+  // An argument outside the form of its method. The agent boundary uses the
+  // same code for a request that does not match its schema.
+  INVALID_REQUEST: 'PMS_INVALID_REQUEST',
+  // The output directory or its publication state cannot be used.
+  INVALID_OUTPUT: 'PMS_INVALID_OUTPUT',
+  // A development host did not take a change, or did not serve it. It is no
+  // failure of a call: `session.status` reports it. The Next coordinator refuses with it.
+  WATCHER_UNAVAILABLE: 'PMS_WATCHER_UNAVAILABLE',
+  // AG-01.2: an audit document was not written, because its directory or file
+  // is not the one the session pinned, or the write failed.
+  UNSAFE_AUDIT_PATH: 'PMS_UNSAFE_AUDIT_PATH',
+});
 
-/** Stable single-line rendering of a diagnostic (used by the build report). */
-export function formatDiagnostic(diag) {
-  const loc = renderLocation(diag);
-  const rule = diag.rule ? ` [${diag.rule}]` : '';
-  return `${diag.code}${rule}: ${diag.message}${loc}`;
-}
+const refusal = (code, rule, message, context) =>
+  new PmsError([
+    diagnostic({ code, phase: 'lifecycle', rule, message, context }),
+  ]);
+
+/**
+ * Expected refusals of the raw SDK (AG-13.2). They name the field, and its
+ * index in a list, but never repeat the refused value: it can be a path.
+ */
+export const configRefusal = (field, reason, message, context = {}) =>
+  refusal(Codes.INVALID_CONFIG, 'sdk.configuration', message, {
+    reason,
+    field,
+    ...context,
+  });
+
+export const requestRefusal = (
+  operation,
+  field,
+  reason,
+  message,
+  context = {},
+) =>
+  refusal(Codes.INVALID_REQUEST, 'sdk.request', message, {
+    reason,
+    operation,
+    field,
+    ...context,
+  });
+
+export const outputRefusal = (reason, message, context = {}) =>
+  refusal(Codes.INVALID_OUTPUT, 'publication.output', message, {
+    reason,
+    ...context,
+  });

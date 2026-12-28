@@ -256,7 +256,7 @@ describe('S1 at every entry point', () => {
         code: 'PMS_FORBIDDEN_VALUE',
         phase: 'registry',
         rule: 'value-safety.important',
-        context: expect.objectContaining({ tokenId: 'colors.a', theme: null }),
+        context: expect.objectContaining({ entity: { token: 'colors.a' } }),
       },
     ]);
   });
@@ -274,9 +274,9 @@ describe('S1 at every entry point', () => {
         code: 'PMS_FORBIDDEN_VALUE',
         rule: 'value-safety.function-not-approved',
         context: expect.objectContaining({
-          tokenId: 'colors.a',
-          theme: 'dark',
-          function: 'var(',
+          entity: { theme: 'dark' },
+          token: { token: 'colors.a' },
+          reason: 'function-not-approved',
         }),
       }),
     ]);
@@ -290,7 +290,7 @@ describe('S1 at every entry point', () => {
         code: 'PMS_UNKNOWN_CONDITION',
         phase: 'registry',
         rule: 'value-safety.breakout',
-        context: expect.objectContaining({ condition: 'evil' }),
+        context: expect.objectContaining({ entity: { condition: 'evil' } }),
       }),
     ]);
   });
@@ -369,7 +369,7 @@ describe('S1 at every entry point', () => {
       diagnostics.some(
         (d) =>
           d.code === 'PMS_UNKNOWN_CONDITION' &&
-          d.rule === 'value-safety.breakout',
+          d.rule === 'definition.recipes.css.value-safety.breakout',
       ),
     ).toBe(true);
   });
@@ -556,8 +556,8 @@ describe('the S1 call sites', () => {
       // memoising inspector.
       ['design-system/policy/value-safety.js', 7],
       // The registry's inspector (token, theme and condition texts, kept
-      // across a session's rebuilds) and flattenTokens' default.
-      ['design-system/registry/index.js', 2],
+      // across a session's rebuilds).
+      ['design-system/registry/index.js', 1],
       // Condition-block keys of style objects (consumers, recipes).
       ['engine/lowering/styles.js', 1],
     ]);
@@ -568,9 +568,10 @@ describe('the S1 call sites', () => {
       path.join(SRC, 'design-system/registry/index.js'),
       'utf8',
     );
-    const destructured = /const \{([\s\S]*?)\n {2}\} = definition;/.exec(
-      registry,
-    )[1];
+    const destructured =
+      /const \{\n(    systemId,[\s\S]*?)\n {2}\} = definition;/.exec(
+        registry,
+      )[1];
     expect(
       destructured
         .split(',')

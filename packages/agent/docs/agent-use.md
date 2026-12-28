@@ -1,0 +1,69 @@
+# Build or change a component
+
+This page is enough for that task.
+
+## Vocabulary
+
+The host configuration (Vite, Next or Rsbuild) names the definition: the tokens,
+`conditions`, themes and recipes of the project. Read it, then the components near
+your change, and keep their conventions, accessibility included. Above about 7 kB,
+ask [`context`](reference/agent-cli.md#read-the-vocabulary) instead.
+
+## Example
+
+Import the generated module of the project. The names here are examples.
+
+```jsx
+import { create, token, props, recipes, patterns, themes } from '../.pandamstyle/design.pandamstyle.js';
+
+const styles = create({
+  panel: {
+    color: token('colors.text.primary'),
+    padding: { base: token('spacing.sm'), wide: token('spacing.md') },
+    _hover: { opacity: 0.8 },
+  },
+});
+const layout = patterns.stack({ gap: token('spacing.md') });
+const card = recipes.card({ size: 'md' });
+
+export const Account = ({ dark, tone }) => (
+  <section {...props(dark && themes.dark, styles.panel, layout)}>
+    <h2 {...props(card.label)}>Account</h2>
+    <button {...props(recipes.button({ tone }))}>Close</button>
+  </section>
+);
+```
+
+## Rules
+
+- Prefer a recipe to a new style, a pattern (`stack`, `inline`, `grid`, `center`,
+  `box`) to layout CSS, a theme to color overrides.
+- A style value is a token, a literal that the property admits, or a local constant.
+  Only a recipe selection can come from a prop, like `tone`: a declared value, or
+  `undefined` for the default.
+- `wide` and `_hover` are `conditions` of the definition; only `base` is built in.
+  A selector or an at-rule as a key is forbidden, though `check` accepts it.
+- A `private` token is not for components: `check` calls it unknown.
+- `props()` takes one slot (`card.label`), never `card`. The later argument wins.
+- Do not edit generated files, cast a refusal away, or change what was not asked.
+- If the definition lacks a word, stop and report it. Do not invent it, write a raw
+  value, or edit the definition without authorization.
+
+## Proof
+
+Where the host configuration is, run this, then the build of the project:
+
+```sh
+node_modules/.bin/pandamstyle-agent check --owner standalone
+```
+
+Repair what a diagnostic names. A typecheck proves neither. When both exit with 0,
+report the files, the results and any gap, and stop.
+
+## Another page, only for
+
+- a diagnostic that does not settle the repair: [agent-repair](agent-repair.md)
+- a request for a missing word: [agent-extend](agent-extend.md)
+- an authorized edit of the definition:
+  [definition-format](reference/definition-format.md)
+- a project without PandamStyle: [agent-install](agent-install.md)

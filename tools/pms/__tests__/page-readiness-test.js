@@ -252,58 +252,61 @@ test('a valid document on the first navigation records no re-navigation', async 
   expect(page.gotos).toBe(1);
 });
 
+// A real 20 ms timer can wake with 1 ms left on Date.now(). That permits
+// another navigation. Drive both clocks together and observe the boundary.
+async function navigationFailureAt(page, timeout, elapsed = timeout) {
+  jest.useFakeTimers();
+  try {
+    let failure;
+    const navigation = gotoQualified(
+      page,
+      trackDocumentResponses(page),
+      'http://localhost:3000/',
+      timeout,
+    ).catch((error) => {
+      failure = error;
+    });
+    await jest.advanceTimersByTimeAsync(elapsed - 1);
+    expect(failure).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(failure).toMatchObject({
+      code: 'PMS_QUALIFIED_DOCUMENT_UNAVAILABLE',
+    });
+    await navigation;
+    return failure;
+  } finally {
+    jest.useRealTimers();
+  }
+}
+
 test('a 500 that persists until the bound fails with URL, status and body excerpt', async () => {
   const page = fakePage({
     body: 'Internal Server Error: Unexpected end of JSON input',
   });
-  const documents = trackDocumentResponses(page);
   page.plan = [500];
-  const started = Date.now();
-  const error = await gotoQualified(
-    page,
-    documents,
-    'http://localhost:3000/',
-    RENAVIGATION_INTERVAL_MS + 100,
-  ).catch((value) => value);
-  expect(Date.now() - started).toBeGreaterThanOrEqual(RENAVIGATION_INTERVAL_MS);
-  expect(error.code).toBe('PMS_QUALIFIED_DOCUMENT_UNAVAILABLE');
+  const timeout = RENAVIGATION_INTERVAL_MS + 100;
+  const error = await navigationFailureAt(page, timeout);
   expect(error.message).toContain('last status 500');
   expect(error.message).toContain('url http://localhost:3000/');
   expect(error.message).toContain('HTTP status 500');
   expect(error.message).toContain('Unexpected end of JSON input');
-  expect(page.gotos).toBeGreaterThan(1);
+  expect(page.gotoTimeouts).toEqual([timeout, 100]);
 });
 
 test('each navigation is bounded by the time left before the deadline', async () => {
   const page = fakePage();
   page.plan = [{ status: 200, ms: 80 }];
-  const started = Date.now();
-  const error = await gotoQualified(
-    page,
-    trackDocumentResponses(page),
-    'http://localhost:3000/',
-    20,
-  ).catch((value) => value);
-  expect(error.code).toBe('PMS_QUALIFIED_DOCUMENT_UNAVAILABLE');
+  const error = await navigationFailureAt(page, 20);
   expect(error.message).toContain('not served within 20 ms');
   expect(error.cause.name).toBe('TimeoutError');
-  expect(page.gotoTimeouts).toHaveLength(1);
-  expect(page.gotoTimeouts[0]).toBeGreaterThan(0);
-  expect(page.gotoTimeouts[0]).toBeLessThanOrEqual(20);
-  expect(Date.now() - started).toBeLessThan(80);
+  expect(page.gotoTimeouts).toEqual([20]);
 });
 
 test('a 200 document observed after the deadline is rejected', async () => {
   const page = fakePage();
   page.ignoresTimeout = true;
   page.plan = [{ status: 200, ms: 80 }];
-  const error = await gotoQualified(
-    page,
-    trackDocumentResponses(page),
-    'http://localhost:3000/',
-    20,
-  ).catch((value) => value);
-  expect(error.code).toBe('PMS_QUALIFIED_DOCUMENT_UNAVAILABLE');
+  const error = await navigationFailureAt(page, 20, 80);
   expect(error.message).toContain('not served within 20 ms');
   expect(error.message).toContain('last status 200');
 });
@@ -311,36 +314,46 @@ test('a 200 document observed after the deadline is rejected', async () => {
 test('the pause between navigations ends at the deadline', async () => {
   const page = fakePage();
   page.plan = [500, 200];
-  const started = Date.now();
-  const error = await gotoQualified(
-    page,
-    trackDocumentResponses(page),
-    'http://localhost:3000/',
-    20,
-  ).catch((value) => value);
-  expect(error.code).toBe('PMS_QUALIFIED_DOCUMENT_UNAVAILABLE');
+  const error = await navigationFailureAt(page, 20);
   expect(error.message).toContain('last status 500 after 1 re-navigation(s)');
   expect(page.gotos).toBe(1);
-  expect(Date.now() - started).toBeLessThan(RENAVIGATION_INTERVAL_MS);
+});
+
+test('a retry can use the last millisecond before the deadline', async () => {
+  jest.useFakeTimers();
+  try {
+    const page = fakePage();
+    page.plan = [500, 200];
+    const timeout = RENAVIGATION_INTERVAL_MS + 1;
+    const navigation = gotoQualified(
+      page,
+      trackDocumentResponses(page),
+      'http://localhost:3000/',
+      timeout,
+    );
+    await jest.advanceTimersByTimeAsync(RENAVIGATION_INTERVAL_MS - 1);
+    expect(page.gotos).toBe(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(page.gotoTimeouts).toEqual([timeout, 1]);
+    await expect(navigation).resolves.toMatchObject({ renavigations: 1 });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('a deadline failure is reported even while the navigation is still in flight', async () => {
   const page = fakePage();
   page.plan = [{ status: 200, ms: 60000 }];
   page.evaluateHangs = true;
-  const started = Date.now();
-  const error = await gotoQualified(
+  const error = await navigationFailureAt(
     page,
-    trackDocumentResponses(page),
-    'http://localhost:3000/',
     20,
-  ).catch((value) => value);
-  expect(error.code).toBe('PMS_QUALIFIED_DOCUMENT_UNAVAILABLE');
+    20 + DOCUMENT_READ_TIMEOUT_MS,
+  );
   expect(error.message).toContain('not served within 20 ms');
   expect(error.message).toContain(
     `document unreadable: not readable within ${DOCUMENT_READ_TIMEOUT_MS} ms`,
   );
-  expect(Date.now() - started).toBeLessThan(DOCUMENT_READ_TIMEOUT_MS + 500);
 });
 
 const UNIX_PATH = '/home/someone/project/app/shared.jsx:2:110';

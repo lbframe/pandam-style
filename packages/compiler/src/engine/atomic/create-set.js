@@ -85,14 +85,8 @@ export default function lowerAtomicStyles(
     const compiledNamespaceTuples: $ReadOnlyArray<TPropTuple> =
       flattenedNamespace.map(([key, value]) => {
         // Skip variables-as-keys to avoid regression to dynamic styles output
-        if (options.enableMinifiedKeys === true && !key.startsWith('--')) {
-          // Minified keys are off by default, so this branch is not on the hot
-          // path of this corpus; it stays uninstrumented rather than carrying a
-          // timer that would only ever measure itself.
-          const hashedKey = createShortHash('<>' + key);
-          const displayKey =
-            options.debug === true ? `${key}-k${hashedKey}` : `k${hashedKey}`;
-          return [displayKey, value.compiled(options)];
+        if (!key.startsWith('--')) {
+          return [`k${createShortHash('<>' + key)}`, value.compiled(options)];
         } else {
           return [key, value.compiled(options)];
         }

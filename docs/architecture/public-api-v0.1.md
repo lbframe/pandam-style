@@ -2,8 +2,8 @@
 
 This document summarizes the Alpha 1 API boundaries. Detailed authoring
 examples and configuration shapes live in the
-[design-system reference](../reference/design-system.md) and
-[authoring reference](../reference/authoring.md). Exact host versions and
+[component guide](../agent-use.md) and the
+[definition format](../reference/definition-format.md). Exact host versions and
 commands are listed in the [agent installation contract](../agent-install.md).
 
 ## Application authoring
@@ -59,6 +59,10 @@ configuration changes, validates the current revision, and publishes a
 complete generated artifact set. Compilation stages output and commits it
 atomically. A failed or invalid revision preserves the last committed output.
 Sessions are closed to release watchers and other resources.
+
+Repeating validation of the current valid revision preserves its prepared
+publication ticket. Committing still requires the exact prepared candidate and
+consumes the ticket.
 
 Compiler diagnostics carry stable codes and structured context. See the
 [diagnostics protocol](diagnostics-protocol-v1.md) and the public package API

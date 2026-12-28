@@ -86,20 +86,27 @@ async function assertFreshness(project, rev, expected) {
     expect(document.ok).toBe(false);
     expect(document.diagnostics.map((d) => d.code)).toContain(expected.failure);
     // Publication is refused while the declared input is invalid.
-    await expect(project.session.compile(rev)).rejects.toThrow();
+    await expect(project.session.compile(rev)).rejects.toThrow(
+      `${expected.failure}: `,
+    );
     await expect(project.session.preparePublication(rev)).rejects.toThrow(
       /Invalid revisions cannot prepare publication/,
     );
   } else {
     expect(check.outcome).toBe('success');
-    expect(check.identities.designSystem).toEqual(expected.current);
-    expect(document.designSystem).toEqual(expected.current);
+    const publicIdentity = {
+      systemId: expected.current.systemId,
+      registryDigest: null,
+    };
+    expect(check.identities.designSystem).toEqual(publicIdentity);
+    expect(document.designSystem).toEqual(publicIdentity);
   }
   if (expected.lastValid == null) {
     expect(check.identities.lastValidDesignSystem).toBeUndefined();
   } else {
     expect(check.identities.lastValidDesignSystem).toEqual({
       ...expected.lastValid,
+      registryDigest: null,
       derivedFromRevision: expect.objectContaining({
         sessionId: rev.sessionId,
       }),
@@ -136,6 +143,14 @@ async function assertVocabulary(project, rev, expected) {
       precondition: 'design-system-current',
     });
     expect(agent.result).toBeNull();
+    expect(agent.diagnostics[0].context.lastValidDesignSystem).toEqual(
+      expected.lastValid == null
+        ? null
+        : expect.objectContaining({
+            ...expected.lastValid,
+            registryDigest: null,
+          }),
+    );
     expect(sdk).toBeInstanceOf(Error);
     expect(sdk.diagnostics[0]).toMatchObject({
       code: 'PMS_INVALID_REVISION',
@@ -152,7 +167,10 @@ async function assertVocabulary(project, rev, expected) {
   } else {
     expect(agent.outcome).toBe('success');
     expect(agent.identities.revision).toEqual(rev);
-    expect(agent.identities.designSystem).toEqual(expected.current);
+    expect(agent.identities.designSystem).toEqual({
+      systemId: expected.current.systemId,
+      registryDigest: null,
+    });
     const tokenIds = agent.result.page.records.map((record) => record.tokenId);
     expect(sdk.revision).toEqual(rev);
     expect(sdk.candidates.map((entry) => entry.tokenId)).toEqual(tokenIds);
@@ -164,8 +182,9 @@ async function assertVocabulary(project, rev, expected) {
 }
 
 async function identityOf(project) {
-  const status = await project.dispatch('session.status', {});
-  return status.identities.designSystem;
+  const rev = await project.revision();
+  await project.session.validate(rev);
+  return (await project.session.agentResult(rev)).designSystem;
 }
 
 describe('AG-01.1 identities are never invented (AC2, I4)', () => {
@@ -180,7 +199,11 @@ describe('AG-01.1 identities are never invented (AC2, I4)', () => {
         revision: rev,
         designSystem: {
           systemId: 'conformance@0.1',
-          registryDigest: expect.stringMatching(/^[a-f0-9]{16}$/),
+          registryDigest: null,
+        },
+        discovery: {
+          schemaVersion: 1,
+          digest: expect.stringMatching(/^[a-f0-9]{64}$/),
         },
       });
       expect(response.result.document.designSystem).toEqual(
@@ -340,7 +363,7 @@ describe('AG-01.1 design-system freshness (I9)', () => {
       const original = await identityOf(project);
       await step(
         project,
-        { config: { engineOptions: { dev: false } } },
+        { config: { engineOptions: { enableFontSizePxToRem: true } } },
         {
           current: {
             systemId: original.systemId,
@@ -392,12 +415,15 @@ describe('AG-01.1 design-system freshness (I9)', () => {
           rev: applied.revision,
         });
         expect(check.identities.designSystem).toBeUndefined();
-        expect(check.identities.lastValidDesignSystem).toMatchObject(original);
+        expect(check.identities.lastValidDesignSystem).toMatchObject({
+          ...original,
+          registryDigest: null,
+        });
         expect(check.outcome).toBe('internal-error');
         expect(check.failure.stage).toBe('bootstrap');
         await expect(
           project.session.preparePublication(applied.revision),
-        ).rejects.toThrow();
+        ).rejects.toThrow(/Invalid revisions cannot prepare publication/);
         const retried = await project.session.applyChanges(
           emptyMutation(applied.revision),
         );

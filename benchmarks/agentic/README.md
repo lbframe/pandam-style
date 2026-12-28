@@ -9,7 +9,7 @@ no product behavior depends on it.
 
 Status:
 
-- **Present:** corpus `1.4.5`, reference epoch `alpha1`. It has 47 development
+- **Present:** corpus `1.4.6`, reference epoch `alpha1`. It has 47 development
   tasks and 16 held-out tasks (encrypted in the repository; see
   [held-out policy](heldout/ACCESS-POLICY.md)), 8 project shapes on 5 hosts, the
   oracles, and 201 development oracle fixtures (known-good and known-bad
@@ -21,6 +21,8 @@ Status:
   repetitions, published records in [`baseline/2026-10-21/`](baseline/2026-10-21/))
   and its qualification gates [`baseline/gates.v1.json`](baseline/gates.v1.json),
   under the [baseline and gate policy](baseline/POLICY.md).
+- **Accepted (#35), amended for corpus 1.4.6:** [version 2 of that policy](baseline/POLICY.v2.md), where
+  the reference is an Alpha 1 control that runs interleaved with the candidate.
 
 ## Layout
 
@@ -42,6 +44,7 @@ Status:
 | `__tests__/` | `node:test` suites. |
 | [`TRACE.md`](TRACE.md) | One task per workflow traced to its expected evidence. |
 | [`baseline/`](baseline/POLICY.md) | AG-00.3 baseline and qualification gate policy (frozen v1), its statistics method, the `gates derive` / `gates check` tool (POLICY.md section 6.2), the published baseline records and the frozen `gates.v1.json`. |
+| [`qualification/`](qualification/GUIDE.md) | Runs a candidate against the Alpha 1 control in counterbalanced pairs under [POLICY.v2.md](baseline/POLICY.v2.md): product binding, closures, pairs, stop and resume, verdict. Start with its operator guide. |
 
 ## Task model
 

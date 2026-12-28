@@ -44,21 +44,19 @@ generation are distinct outcomes.
 
 ## Current status and planned change
 
-The repository implements Alpha 1 (`0.1.0-alpha.1` in the five package
+The repository implements Alpha 1 (`0.1.0-alpha.1` in the six package
 manifests). Its [installation contract](agent-install.md) is the source for
 qualified host versions and modes; broader compatibility cannot be inferred
 from dependency ranges. The release is not a production-stability claim.
 
-Alpha 1 still includes formatted diagnostic output, CLI usage/configuration
-messages and a browser diagnostic display overlay; examples include
-[`api/cli.js`](../packages/compiler/src/api/cli.js) and
-[`vite/src/index.js`](../packages/vite/src/index.js). These presentation paths
-are known deviations from
-the exclusive agent audience. [AG-13 in the accepted plan](architecture/agentic-optimizations-plan.md)
-requires removing surfaces reserved for human use. The
+Alpha 1 shipped formatted diagnostic output, CLI usage/configuration messages
+and a PandamStyle diagnostic overlay in Vite. The Unreleased Vite adapter
+removes that overlay and its diagnostics event. The compiler no longer ships a
+command.
+[AG-13 in the accepted plan](architecture/agentic-optimizations-plan.md)
+requires removing surfaces reserved for human use, and the
+[removal gate](../tools/README.md#removal-gate) checks the packed archives. The
 [accepted review](architecture/agentic-optimizations-review.md) records the plan's
-review, not completion of its implementation. The wider agentic optimization
-roadmap is future work; this documentation migration implements none of it.
+review. See the [changelog](../CHANGELOG.md) for implemented changes.
 
-Source review supports the current architecture documented here. This migration
-does not establish new runtime, performance, browser or host qualifications.
+The [installation contract](agent-install.md) defines current host qualifications.

@@ -85,6 +85,7 @@ export function generationScratchPaths(outDir) {
     path.join(parent, `.${base}.pms-backup`),
     path.join(parent, `.${base}.pms-state.json`),
     path.join(parent, `.${base}.pms-state.pending.json`),
+    path.join(parent, `.${base}.pms-source`),
   ];
 }
 

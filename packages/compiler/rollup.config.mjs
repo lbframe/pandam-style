@@ -18,6 +18,12 @@ import { babel } from '@rollup/plugin-babel';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'node:child_process';
+import {
+  BROWSERSLIST_FILE,
+  PACKAGES_FILE,
+  pinnedPackageFiles,
+} from '../../tools/targets/pinned-packages.mjs';
 
 const __dirname = new URL('.', import.meta.url).pathname;
 const rootDir = path.resolve(__dirname, '../..');
@@ -30,22 +36,18 @@ const external = [
   '@babel/types',
   '@babel/core',
   '@babel/parser',
-  '@babel/helper-module-imports',
   '@babel/preset-react',
   '@babel/preset-typescript',
   '@pandamstyle/core',
   '@csstools/css-tokenizer',
   'postcss-value-parser',
-  // CE-01.1: exact-pinned target data, loaded from the installed packages.
-  'baseline-browser-mapping',
-  'browserslist',
-  'caniuse-lite',
-  'electron-to-chromium',
   'node:crypto',
+  'node:events',
   'node:fs',
   'node:module',
   'node:path',
   'node:url',
+  'node:worker_threads',
   'assert',
   'crypto',
   'fs',
@@ -163,12 +165,114 @@ function recognizedProperties({ inline }) {
   });
 }
 
+// Browserslist and its data, as files next to every bundle that resolves
+// targets. No bundle, the private test bundle included, reads the packages of
+// an installation (#425).
+const TARGET_PACKAGES_ID = 'pandamstyle:target-packages';
+let targetPackageFiles = null;
+
+function targetPackages() {
+  return {
+    name: 'pandamstyle-target-packages',
+    resolveId(request) {
+      return request === TARGET_PACKAGES_ID ? `\0${TARGET_PACKAGES_ID}` : null;
+    },
+    load(request) {
+      if (request !== `\0${TARGET_PACKAGES_ID}`) return null;
+      targetPackageFiles ??= pinnedPackageFiles(__dirname);
+      for (const [fileName, source] of Object.entries(targetPackageFiles))
+        this.emitFile({ type: 'asset', fileName, source });
+      return [
+        "import { readFileSync } from 'node:fs';",
+        "import { createRequire } from 'node:module';",
+        'export function readTargetPackages() {',
+        `  return JSON.parse(readFileSync(new URL('./${PACKAGES_FILE}', import.meta.url), 'utf8'));`,
+        '}',
+        'export function loadTargetPackage(name) {',
+        `  return createRequire(import.meta.url)('./${BROWSERSLIST_FILE}')(name);`,
+        '}',
+      ].join('\n');
+    },
+  };
+}
+
+function agentTransportFallback() {
+  return {
+    name: 'pandamstyle-agent-transport-fallback',
+    writeBundle() {
+      const directory = path.resolve(rootDir, 'packages/agent/lib');
+      fs.mkdirSync(directory, { recursive: true });
+      // Read the freshly written public SDK in a new process on every build.
+      execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '--eval',
+          `import { writeFileSync } from 'node:fs';
+           import { internalTransportError } from '@pandamstyle/compiler/agent/client';
+           const line = JSON.stringify(internalTransportError());
+           writeFileSync(process.argv[1], 'export default ' + JSON.stringify(line) + ';\\n');`,
+          path.join(directory, 'transport-fallback.js'),
+        ],
+        { cwd: __dirname },
+      );
+    },
+  };
+}
+
+// The MCP SDK declares ranges, so an exact pin would leave its closure to the
+// date of an installation. The bundle holds the versions of yarn.lock, and the
+// modules that the adapter does not reach, an HTTP server among them, stay out.
+function agentMcpSdk() {
+  return {
+    name: 'pandamstyle-agent-mcp-sdk',
+    renderChunk: (code) => ({
+      // Only string and regular expression literals hold such characters.
+      code: code.replace(
+        /[^\0-\x7f]/g,
+        (unit) => '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0'),
+      ),
+      map: null,
+    }),
+    generateBundle(_options, bundle) {
+      const packages = new Map();
+      for (const id of Object.values(bundle).flatMap((chunk) =>
+        Object.entries(chunk.modules)
+          .filter(([, { renderedLength }]) => renderedLength > 0)
+          .map(([module]) => module),
+      )) {
+        const [, directory] =
+          /^\0?(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//.exec(id) ?? [];
+        if (directory == null || packages.has(directory)) continue;
+        const { name, version, license } = JSON.parse(
+          fs.readFileSync(path.join(directory, 'package.json'), 'utf8'),
+        );
+        const file = fs
+          .readdirSync(directory)
+          .find((entry) => /^licen[cs]e(?:\.|$)/i.test(entry));
+        if (file == null) this.error(`${name} ships no licence text.`);
+        const text = fs.readFileSync(path.join(directory, file), 'utf8');
+        packages.set(
+          directory,
+          `${name} ${version} (${license})\n\n${text.trim()}\n`,
+        );
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: 'mcp-sdk.LICENSES.txt',
+        source: [...packages.values()].sort().join(`\n${'-'.repeat(72)}\n\n`),
+      });
+    },
+  };
+}
+
 function plugins({ inlineCompatData = false } = {}) {
   return [
     // The private test bundle inlines the compat data text, which is UTF-8.
     ...(inlineCompatData ? [] : [oneByteSource()]),
     compatData({ inline: inlineCompatData }),
     recognizedProperties({ inline: inlineCompatData }),
+    targetPackages(),
     babel({
       babelHelpers: 'bundled',
       extensions,
@@ -195,16 +299,36 @@ function plugins({ inlineCompatData = false } = {}) {
 
 export default [
   {
-    input: './src/api/cli.js',
+    // Both entries must share the Project Service's private session identity.
+    // The dependency runs from the agent entry to the service, never back.
+    input: {
+      index: './src/api/index.js',
+      agent: './src/api/agent.js',
+      'agent-client': './src/api/agent-client.js',
+    },
     external,
-    output: [{ file: './lib/cli.mjs', format: 'es' }],
-    plugins: plugins(),
+    output: [
+      {
+        dir: './lib',
+        format: 'es',
+        hoistTransitiveImports: false,
+        entryFileNames: '[name].mjs',
+        chunkFileNames: '[name]-[hash].mjs',
+      },
+    ],
+    plugins: [...plugins(), agentTransportFallback()],
   },
   {
-    input: './src/api/index.js',
-    external,
-    output: [{ file: './lib/index.mjs', format: 'es' }],
-    plugins: plugins(),
+    input: { 'mcp-sdk': '../agent/bundle/mcp-sdk.js' },
+    external: /^node:/,
+    output: [{ dir: '../agent/lib', format: 'es' }],
+    plugins: [
+      agentMcpSdk(),
+      oneByteSource(),
+      nodeResolve({ preferBuiltins: true, exportConditions: ['node'] }),
+      commonjs(),
+      json({ preferConst: true }),
+    ],
   },
   {
     input: './src/api/config.js',
@@ -217,6 +341,43 @@ export default [
     external,
     output: [{ file: './lib/host.mjs', format: 'es' }],
     plugins: plugins(),
+  },
+  {
+    // Private evidence worker. Its dependency graph has no Project Service
+    // or publication path.
+    input: './src/project/candidate/evidence-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-evidence-worker.mjs',
+        format: 'es',
+      },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
+    input: './src/project/candidate/compiler-load-worker.js',
+    external: [...external, 'node:worker_threads'],
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-compiler-load-worker.mjs',
+        format: 'es',
+      },
+      { file: './lib/candidate-compiler-load-worker.mjs', format: 'es' },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
+  },
+  {
+    input: './src/project/candidate/target-data-entry.js',
+    external,
+    output: [
+      {
+        file: '../../.pms-test-support/candidate-target-data-entry.mjs',
+        format: 'es',
+      },
+      { file: './lib/candidate-target-data-entry.mjs', format: 'es' },
+    ],
+    plugins: plugins({ inlineCompatData: true }),
   },
   {
     // Tests use this private bundle instead of expanding the stable SDK root.

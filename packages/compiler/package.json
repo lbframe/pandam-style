@@ -15,9 +15,6 @@
   },
   "module": "./lib/index.mjs",
   "types": "./types/index.d.ts",
-  "bin": {
-    "pms-build": "./bin/pms-build.js"
-  },
   "exports": {
     ".": {
       "types": "./types/index.d.ts",
@@ -31,11 +28,18 @@
       "types": "./types/host.d.ts",
       "import": "./lib/host.mjs"
     },
+    "./agent": {
+      "types": "./types/agent.d.ts",
+      "import": "./lib/agent.mjs"
+    },
+    "./agent/client": {
+      "types": "./types/agent-client.d.ts",
+      "import": "./lib/agent-client.mjs"
+    },
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
-    "bin",
     "types",
     "LICENSE",
     "ATTRIBUTIONS.md",
@@ -51,17 +55,12 @@
   "dependencies": {
     "@pandamstyle/core": "0.1.0-alpha.1",
     "@babel/core": "^7.26.8",
-    "@babel/helper-module-imports": "^7.25.9",
     "@babel/parser": "^7.28.5",
     "@babel/preset-react": "^7.27.1",
     "@babel/preset-typescript": "^7.26.0",
     "@babel/traverse": "^7.26.8",
     "@babel/types": "^7.26.8",
     "@csstools/css-tokenizer": "^3.0.3",
-    "baseline-browser-mapping": "2.11.23",
-    "browserslist": "4.28.0",
-    "caniuse-lite": "1.0.30001799",
-    "electron-to-chromium": "1.5.459",
     "postcss-value-parser": "^4.1.0"
   },
   "devDependencies": {
@@ -72,6 +71,11 @@
     "@rollup/plugin-json": "^6.1.0",
     "@rollup/plugin-node-resolve": "^15.3.0",
     "babel-plugin-syntax-hermes-parser": "^0.36.1",
+    "baseline-browser-mapping": "2.11.23",
+    "browserslist": "4.28.0",
+    "caniuse-lite": "1.0.30001799",
+    "electron-to-chromium": "1.5.459",
+    "node-releases": "2.0.27",
     "rollup": "^4.59.0"
   }
 }

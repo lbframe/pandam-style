@@ -20,6 +20,7 @@
 'use strict';
 
 const {
+  countSkippedUnder,
   assessRun,
   assessSuiteIntegrity,
   parseCountLine,
@@ -277,4 +278,23 @@ describe('test-counts: the run verdict does not collapse failed and incomplete',
     expect(run.suitesFailed).toBe(0);
     expect(run.suitesSkipped).toBe(1);
   });
+});
+
+test('counts the skipped tests of the named study only', () => {
+  const log = [
+    'PASS packages/next/test/webpack-owner.test.js',
+    '  direct Next webpack',
+    '    ✓ publishes once (12 ms)',
+    '    ○ skipped C6b',
+    '    T3.8(a) idle stops',
+    '      ○ skipped SIGINT',
+    '      ○ skipped SIGTERM',
+    '    ○ skipped C7',
+    '  T3.8(a,e) dev stops',
+    '    ○ skipped SIGINT',
+    '',
+    'Tests:       5 skipped, 1 passed, 6 total',
+  ].join('\n');
+  expect(countSkippedUnder(log, 'T3.8(')).toBe(3);
+  expect(countSkippedUnder(log, 'T3.9(')).toBe(0);
 });

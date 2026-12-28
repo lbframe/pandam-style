@@ -18,18 +18,29 @@ import {
 } from 'node:crypto';
 import codec from './transport-codec.cjs';
 import transport from './transport-client.cjs';
+import { validateTurbopackAgent } from './agent-options.js';
 
 const { encode, decode } = codec;
 const { PROTOCOL_VERSION, MAX_MESSAGE_BYTES, transportError } = transport;
 
 export async function resolveInstalledNext(root) {
   const consumerRequire = createRequire(path.join(root, 'package.json'));
-  const manifestFile = consumerRequire.resolve('next/package.json');
+  let manifestFile;
+  try {
+    manifestFile = consumerRequire.resolve('next/package.json');
+  } catch {
+    throw transportError(
+      'PMS_UNSUPPORTED_FEATURE',
+      'Next is not installed for this project.',
+      { package: 'next', found: null, expected: '16.3.8' },
+    );
+  }
   const manifest = JSON.parse(await fs.readFile(manifestFile, 'utf8'));
   if (manifest.version !== '16.3.8')
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       `Next ${manifest.version} is outside the exact qualified target 16.3.8.`,
+      { package: 'next', found: manifest.version, expected: '16.3.8' },
     );
   const entry =
     typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.next;
@@ -40,7 +51,11 @@ export async function resolveInstalledNext(root) {
     );
   const binary = path.resolve(path.dirname(manifestFile), entry);
   const relative = path.relative(path.dirname(manifestFile), binary);
-  if (relative.startsWith('..') || path.isAbsolute(relative))
+  if (
+    relative === '..' ||
+    relative.startsWith('..' + path.sep) ||
+    path.isAbsolute(relative)
+  )
     throw transportError(
       'PMS_UNSUPPORTED_FEATURE',
       'Installed Next executable escapes its package.',
@@ -87,10 +102,13 @@ export async function createSupervisor(
   };
   let owner;
   let optionsDigest;
+  let phase = 'listening';
+  let stopping = false;
+  let registrationError;
   let registerTail = Promise.resolve();
+  let closePromise;
   let productionBoundaryObserved = false;
   let productionCompleted = false;
-  let closed = false;
   const sockets = new Set();
   const subscribers = new Map();
 
@@ -140,7 +158,7 @@ export async function createSupervisor(
         : Buffer.alloc(0);
     const expected = Buffer.from(authToken);
     if (
-      closed ||
+      closePromise != null ||
       request.protocolVersion !== PROTOCOL_VERSION ||
       request.supervisorId !== supervisorId ||
       typeof request.requestId !== 'string' ||
@@ -162,13 +180,17 @@ export async function createSupervisor(
         'Coordinator request belongs to another project or session; reload after owner restart.',
       );
   };
+  const stopRegistration = () => {
+    stopping = true;
+  };
   const register = (payload) => {
     const queued = registerTail.then(async () => {
-      if (closed)
+      if (stopping)
         throw transportError(
           'PMS_COORDINATOR_UNAVAILABLE',
           'Supervisor is closing.',
         );
+      if (phase === 'failed') throw registrationError;
       if (payload.root !== root || payload.command !== command)
         throw transportError(
           'PMS_TRANSPORT_IDENTITY',
@@ -183,6 +205,7 @@ export async function createSupervisor(
           'PMS_UNSUPPORTED_FEATURE',
           `The public ${command} command requires Turbopack publicationMode ${expectedMode}.`,
         );
+      validateTurbopackAgent(payload.options.agent);
       const digest = createHash('sha256')
         .update(
           JSON.stringify(
@@ -195,16 +218,25 @@ export async function createSupervisor(
           'PMS_UNSUPPORTED_FEATURE',
           'Config options changed within one supervisor session; restart to accept a new host configuration.',
         );
-      if (owner == null) {
-        const factory =
-          createOwner ?? (await import('./coordinator.js')).createCoordinator;
-        owner = await factory(root, payload.options, {
-          command,
-          distDir: payload.distDir,
-          credentialFile,
-          onEvent: event,
-        });
-        optionsDigest = digest;
+      if (phase === 'listening') {
+        phase = 'committing';
+        try {
+          const factory =
+            createOwner ?? (await import('./coordinator.js')).createCoordinator;
+          owner = await factory(root, payload.options, {
+            command,
+            distDir: payload.distDir,
+            credentialFile,
+            onEvent: event,
+            isStopping: () => stopping,
+          });
+          optionsDigest = digest;
+          phase = owner.agentAdvertised ? 'advertised' : 'owned';
+        } catch (error) {
+          registrationError = error;
+          phase = 'failed';
+          throw error;
+        }
       }
       return owner.registerDescription();
     });
@@ -252,6 +284,11 @@ export async function createSupervisor(
     if (request.method === 'snapshot-stats') return owner.snapshotStats();
     if (request.method === 'status') return owner.registerDescription();
     if (request.method === 'production-complete') {
+      if (stopping)
+        throw transportError(
+          'PMS_COORDINATOR_UNAVAILABLE',
+          'Supervisor is closing.',
+        );
       if (
         command !== 'build' ||
         typeof payload.projectDir !== 'string' ||
@@ -359,8 +396,17 @@ export async function createSupervisor(
     get productionBoundaryObserved() {
       return productionBoundaryObserved;
     },
+    stopRegistration,
+    async recordNextProcessExit(outcome) {
+      stopRegistration();
+      await registerTail;
+      if (owner == null || closePromise != null) return;
+      phase = 'finishing';
+      await owner.recordNextProcessExit?.(outcome);
+    },
     async finishSuccessfulProduction({ exitCode, signal = null }) {
       if (
+        closePromise != null ||
         command !== 'build' ||
         exitCode !== 0 ||
         signal !== null ||
@@ -376,18 +422,31 @@ export async function createSupervisor(
       productionCompleted = true;
       return receipt;
     },
-    async close() {
-      if (closed) return;
-      closed = true;
+    close() {
+      stopRegistration();
+      if (phase === 'closed') return Promise.resolve();
+      if (closePromise != null) return closePromise;
       for (const socket of sockets) socket.destroy();
-      await new Promise((resolve) => server.close(resolve));
-      await registerTail;
-      try {
-        await owner?.close();
-      } finally {
-        await fs.rm(bootstrapDirectory, { recursive: true, force: true });
-        await fs.rm(socketDirectory, { recursive: true, force: true });
-      }
+      closePromise = (async () => {
+        await new Promise((resolve) => server.close(resolve));
+        await registerTail;
+        phase = 'closing';
+        let firstError;
+        for (const release of [
+          () => owner?.close(),
+          () => fs.rm(bootstrapDirectory, { recursive: true, force: true }),
+          () => fs.rm(socketDirectory, { recursive: true, force: true }),
+        ]) {
+          try {
+            await release();
+          } catch (error) {
+            firstError ??= error;
+          }
+        }
+        phase = 'closed';
+        if (firstError != null) throw firstError;
+      })();
+      return closePromise;
     },
   };
 }

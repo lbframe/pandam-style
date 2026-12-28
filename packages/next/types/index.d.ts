@@ -1,8 +1,4 @@
-import type {
-  Definition,
-  DiagnosticsResult,
-  ProjectConfig,
-} from '@pandamstyle/compiler';
+import type { Definition, ProjectConfig } from '@pandamstyle/compiler';
 import type { NextConfig } from 'next';
 
 export interface PandamStyleNextEvent {
@@ -21,18 +17,25 @@ type PandamStyleNextBaseOptions = Omit<
    * 16.3.8 with React/ReactDOM 19.3.0 and `reactCompiler: true`.
    */
   readonly reactCompilerQualification?: 'next-16.3.8-react-19.3.0';
-  /** Structured Diagnostics Protocol v1 observations. */
-  readonly onDiagnostics?: (result: DiagnosticsResult) => void;
   /** Host lifecycle/counter observations; does not authorize publication. */
   readonly onEvent?: (event: PandamStyleNextEvent) => void;
 };
 
 export type PandamStyleNextOptions = PandamStyleNextBaseOptions &
   (
-    | { readonly backend: 'webpack'; readonly publicationMode?: 'strict' }
+    | {
+        readonly backend: 'webpack';
+        readonly publicationMode?: 'strict';
+        /** Enable local owner attachment with consult by default, or disable it. */
+        readonly agent?:
+          | false
+          | { readonly grants: readonly ('consult' | 'materialize-audit')[] };
+      }
     | {
         readonly backend: 'turbopack';
         readonly publicationMode: 'semantic-dev' | 'strict';
+        /** The supervised owner grants consult by default. Set false to disable agent access. */
+        readonly agent?: false | { readonly grants: readonly ['consult'] };
       }
   );
 

@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { requestRefusal } from '../protocol/diagnostics.js';
+
 const HOST_OPERATIONS = Object.freeze([
   'readArtifact',
   'readGeneratedArtifacts',
@@ -24,7 +26,10 @@ export function createHostBridge(project) {
       (name) => typeof project[name] !== 'function',
     )
   ) {
-    throw new TypeError(
+    throw requestRefusal(
+      'createHostBridge',
+      'project',
+      'malformed',
       'createHostBridge() requires a PandamStyle project session.',
     );
   }

@@ -6,7 +6,10 @@
  */
 
 import { recordInfo } from '../../protocol/envelope.js';
+import { readContextItem } from '../context/handler.js';
+import { readMatch, readUsage } from '../discovery/handler.js';
 import { continuation, rejectRequest } from './pages.js';
+import { candidateReferences } from './lists.js';
 
 async function recordAt(ctx) {
   const { input, hooks, binding } = ctx;
@@ -24,6 +27,43 @@ async function recordAt(ctx) {
     };
   }
   if (input.rev == null) throw rejectRequest('missing-revision');
+  if (address.kind === 'match') return readMatch(ctx, address);
+  if (address.kind === 'usage') return readUsage(ctx, address);
+  if (address.kind === 'context-item' || address.kind === 'context-change')
+    return readContextItem(ctx, address);
+  if (address.kind === 'entity') {
+    const { identities, value } = await hooks.entityRecord(
+      input.rev,
+      address.index,
+      ctx.beforeStart,
+    );
+    if (value == null) throw rejectRequest('index-out-of-range');
+    return { identities, record: value };
+  }
+  if (address.kind === 'usage-site' || address.kind === 'impact-record') {
+    const { identities, value } = await hooks.impact(
+      input.rev,
+      {
+        selector: { kind: 'index', index: address.entityIndex },
+        scope:
+          address.kind === 'impact-record' ? 'shared-definition' : undefined,
+        offset: address.index,
+        limit: 1,
+      },
+      ctx.beforeStart,
+    );
+    if (!value.entries?.length) throw rejectRequest('index-out-of-range');
+    return { identities, record: value.entries[0] };
+  }
+  if (address.kind === 'css-capability') {
+    const { identities, value } = await hooks.cssCapabilities(
+      input.rev,
+      { offset: address.index, limit: 1 },
+      ctx.beforeStart,
+    );
+    if (value.entries.length === 0) throw rejectRequest('index-out-of-range');
+    return { identities, record: value.entries[0] };
+  }
   if (address.kind === 'diagnostic') {
     const { identities, value } = await hooks.document(
       input.rev,
@@ -46,6 +86,17 @@ async function recordAt(ctx) {
       ctx.beforeStart,
     );
     if (value.rejected != null) throw rejectRequest(value.rejected);
+    if (value.entries.length === 0) throw rejectRequest('index-out-of-range');
+    return { identities, record: value.entries[0] };
+  }
+  if (address.kind === 'audit-entry') {
+    // The current revision's audit list (AG-01.2 §3.2), as `audit.compute`
+    // pages it.
+    const { identities, value } = await hooks.auditCompute(
+      input.rev,
+      { offset: address.index, limit: 1 },
+      ctx.beforeStart,
+    );
     if (value.entries.length === 0) throw rejectRequest('index-out-of-range');
     return { identities, record: value.entries[0] };
   }
@@ -107,7 +158,12 @@ export async function recordsRead(ctx) {
     references:
       nextOffset != null
         ? [continuation(ctx, 'records.read', nextOffset, ctx.input.page.limit)]
-        : nextBootstrapRecord(ctx),
+        : [
+            ...nextBootstrapRecord(ctx),
+            ...(ctx.input.address.kind === 'diagnostic'
+              ? candidateReferences(ctx, identities.revision, record)
+              : []),
+          ],
     result: {
       chunk: info.text.slice(start, stop),
       offset: start,

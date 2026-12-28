@@ -23,11 +23,9 @@ const path = require('path');
 const FIXTURES = path.resolve(__dirname, 'fixtures');
 // __dirname is packages/compiler/__tests__/pandamstyle
 const COMPILER_PKG = path.resolve(__dirname, '../..');
-const BUILD_BIN = path.join(COMPILER_PKG, 'bin', 'pms-build.js');
-const TEST_FAILURE_BIN = path.join(
-  path.resolve(COMPILER_PKG, '../..'),
-  'tests/support/pms-build-injected-failure.mjs',
-);
+const REPO = path.resolve(COMPILER_PKG, '../..');
+const BUILD_PROJECT = path.join(REPO, 'tests/support/build-project.mjs');
+const AGENT_BIN = path.join(REPO, 'packages/agent/bin/pandamstyle-agent.js');
 
 /**
  * The temp root for this PROCESS, created on first use and removed when the
@@ -82,40 +80,62 @@ function freshCopyOf(projectName) {
   return path.join(tmp, projectName);
 }
 
-function runBuild(projectDir, extraArgs = []) {
-  const injectFailure = extraArgs.includes('--inject-failure=after-compile');
+/**
+ * Builds a project through the public SDK, in a process of its own. Status 0 is
+ * a published generation, 1 a refusal with its record, 2 an internal error.
+ * `failPublication` stops the write of the generation half way.
+ */
+function runBuild(projectDir, { failPublication = false } = {}) {
   const result = spawnSync(
     process.execPath,
-    injectFailure
-      ? [TEST_FAILURE_BIN, './pandamstyle.config.js']
-      : [BUILD_BIN, '--config', './pandamstyle.config.js', ...extraArgs],
+    [BUILD_PROJECT, ...(failPublication ? ['--fail-publication'] : [])],
     { cwd: projectDir, encoding: 'utf8', env: { ...process.env } },
   );
+  const record = result.stdout === '' ? {} : JSON.parse(result.stdout);
+  const diagnostics = record.diagnostics ?? [];
   return {
     status: result.status,
     signal: result.signal,
-    stdout: result.stdout ?? '',
-    stderr: result.stderr ?? '',
-    diagnostics: parseDiagnostics(result.stderr ?? ''),
-    codes: [
-      ...new Set(
-        (parseDiagnostics(result.stderr ?? '') ?? []).map((d) => d.code),
-      ),
-    ],
+    stdout: result.stdout,
+    stderr: result.stderr,
+    generationId: record.generationId ?? null,
+    code: record.code ?? null,
+    diagnostics,
+    codes: [...new Set(diagnostics.map((d) => d.code))],
   };
 }
 
-/** Extracts the JSON document the CLI writes on its last stderr line. */
-function parseDiagnostics(stderr) {
-  for (const line of stderr.split('\n')) {
-    if (!line.startsWith('PMS_JSON:')) continue;
-    try {
-      return JSON.parse(line.slice('PMS_JSON:'.length)).diagnostics ?? [];
-    } catch {
-      return null;
-    }
-  }
-  return [];
+/**
+ * Runs one operation of the command `pandamstyle-agent` on a project
+ * without a host, and returns its streams, its status and its envelope.
+ */
+function runAgent(projectDir, operation, args = []) {
+  const runtime = fs.mkdtempSync(path.join(tempRoot(), 'runtime-'));
+  const result = spawnSync(
+    process.execPath,
+    [
+      AGENT_BIN,
+      operation,
+      '--owner',
+      'standalone',
+      '--rev',
+      'session',
+      '--session-input',
+      '{"config":"pandamstyle.config.js","mode":"standalone"}',
+      ...args,
+    ],
+    {
+      cwd: projectDir,
+      encoding: 'utf8',
+      env: { ...process.env, XDG_RUNTIME_DIR: runtime },
+    },
+  );
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+    envelope: JSON.parse(result.stdout),
+  };
 }
 
 function readJson(file) {
@@ -169,9 +189,10 @@ module.exports = {
   FIXTURES,
   sharedDefinitionOf,
   evaluateDefinitionText,
+  BUILD_PROJECT,
   COMPILER_PKG,
-  BUILD_BIN,
   freshCopyOf,
+  runAgent,
   runBuild,
   readJson,
 };

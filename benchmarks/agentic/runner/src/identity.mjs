@@ -95,6 +95,9 @@ export function startLoadSampler(intervalMs = 5000) {
   const take = () => samples.push(os.loadavg()[0]);
   take();
   const timer = setInterval(take, intervalMs);
+  // A sampler nobody stopped (a refused task) must not keep the runner alive
+  // after its last output (POLICY.md section 12).
+  timer.unref();
   return {
     stop() {
       if (stopped != null) return stopped;

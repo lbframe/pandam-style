@@ -27,7 +27,12 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { validateArtifactSet } from '../metadata/artifact-set';
-import { Codes, PmsError, diagnostic } from '../../protocol/diagnostics';
+import {
+  Codes,
+  PmsError,
+  diagnostic,
+  outputRefusal,
+} from '../../protocol/diagnostics';
 import { sameRevisionIdentity } from '../../protocol/identities';
 import * as path from 'path';
 // Optional performance instrumentation hooks.
@@ -102,6 +107,18 @@ function byteLengthOf(content) {
   return content.length;
 }
 
+const invalidJournal = () =>
+  outputRefusal('invalid-journal', 'invalid publication transaction journal');
+
+function readJournal(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw invalidJournal();
+  }
+}
+
 function readJsonIfPresent(file) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -132,7 +149,7 @@ function artifactDigestOf(records = {}) {
 }
 
 /** Written-and-renamed, so a reader never sees a half-written control file. */
-function writeJsonAtomic(target, value) {
+export function writeJsonAtomic(target, value) {
   const tmp = `${target}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
   fs.renameSync(tmp, target);
@@ -201,9 +218,7 @@ function assertSafeTransactionPath(
     } catch (error) {
       if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') {
         if (requireLeaf) {
-          throw new Error(
-            'pandamstyle: invalid publication transaction journal',
-          );
+          throw invalidJournal();
         }
         return;
       }
@@ -214,7 +229,7 @@ function assertSafeTransactionPath(
       (index < parts.length - 1 && !stat.isDirectory()) ||
       (includeLeaf && index === parts.length - 1 && !stat.isFile())
     ) {
-      throw new Error('pandamstyle: invalid publication transaction journal');
+      throw invalidJournal();
     }
   }
 }
@@ -231,7 +246,7 @@ function assertSafeUndoTransaction(absOut, paths, transaction) {
       ...transaction.backupFiles,
     ].some((relative) => !safeRelativeTransactionPath(relative))
   ) {
-    throw new Error('pandamstyle: invalid publication transaction journal');
+    throw invalidJournal();
   }
 
   if (transaction.hadOutDir) {
@@ -246,7 +261,7 @@ function assertSafeUndoTransaction(absOut, paths, transaction) {
       outputStat.isSymbolicLink() ||
       !outputStat.isDirectory()
     ) {
-      throw new Error('pandamstyle: invalid publication transaction journal');
+      throw invalidJournal();
     }
   }
 
@@ -268,7 +283,7 @@ function assertSafeUndoTransaction(absOut, paths, transaction) {
       backupStat != null &&
       (backupStat.isSymbolicLink() || !backupStat.isDirectory())
     ) {
-      throw new Error('pandamstyle: invalid publication transaction journal');
+      throw invalidJournal();
     }
   }
   for (const relative of transaction.backupFiles) {
@@ -393,7 +408,7 @@ function reconcileInterruptedGeneration(absOut, paths = scratchPaths(absOut)) {
   // An unreadable/malformed intent must stop recovery, never masquerade as no
   // intent and cause a partial backup to replace the live generation.
   const pending = fs.existsSync(paths.pendingStatePath)
-    ? JSON.parse(fs.readFileSync(paths.pendingStatePath, 'utf8'))
+    ? readJournal(paths.pendingStatePath)
     : null;
   const hasOut = isDir(absOut);
   const hasBackup = isDir(paths.backupDir);
@@ -408,7 +423,7 @@ function reconcileInterruptedGeneration(absOut, paths = scratchPaths(absOut)) {
         transaction.phase,
       )
     )
-      throw new Error('pandamstyle: invalid publication transaction journal');
+      throw invalidJournal();
     if (transaction.phase === 'ready') {
       restoreFullTransaction(absOut, paths, transaction);
       writeJsonAtomic(paths.pendingStatePath, {
@@ -505,6 +520,7 @@ export function recoverPublishedGeneration(outDir) {
  * Read-only accepted-byte handoff owned by the canonical publisher. Bind every
  * requested member, including metadata bytes, to the actual durable receipt.
  * This performs no crash recovery, publication, or semantic reconstruction.
+ * Without `memberFiles` it reads every member of the generation.
  */
 export function readPublishedGenerationMembers(outDir, receipt, memberFiles) {
   const absOut = path.resolve(outDir);
@@ -545,7 +561,7 @@ export function readPublishedGenerationMembers(outDir, receipt, memberFiles) {
   ) {
     mismatch('receipt differs from durable publication records');
   }
-  const members = memberFiles.map((file) => {
+  const members = (memberFiles ?? Object.keys(state.files)).map((file) => {
     if (
       typeof file !== 'string' ||
       file === '' ||
@@ -732,7 +748,10 @@ export function beginGeneration(outDir, options = {}) {
       if (err.code !== 'ENOENT') throw err;
     }
     if (existingRoot != null) {
-      throw new Error('pandamstyle: output path exists and is not a directory');
+      throw outputRefusal(
+        'not-a-directory',
+        'output path exists and is not a directory',
+      );
     }
   }
   // A state sidecar describes the output tree beside it. If that tree has been
@@ -1195,8 +1214,9 @@ export function beginGeneration(outDir, options = {}) {
           sha256Of(fs.readFileSync(staged.get('artifacts.json'), 'utf8')) !==
           records['artifacts.json'].digest
         ) {
-          throw new Error(
-            'pandamstyle: staged artifact metadata changed after preparation',
+          throw outputRefusal(
+            'staged-output-changed',
+            'staged artifact metadata changed after preparation',
           );
         }
       }
@@ -1413,7 +1433,10 @@ export function beginGeneration(outDir, options = {}) {
     // that unsupported replacement before removing any of its old children;
     // the live tree then stays whole without needing undo of directory shape.
     if (dirty.some((rel) => shape.directories.has(rel))) {
-      throw new Error('pandamstyle: artifact replaces an output directory');
+      throw outputRefusal(
+        'artifact-replaces-directory',
+        'artifact replaces an output directory',
+      );
     }
     const backupFiles = [
       ...new Set([...dirty.filter((rel) => previousSet.has(rel)), ...removed]),

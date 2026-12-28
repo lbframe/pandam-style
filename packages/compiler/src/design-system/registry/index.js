@@ -22,9 +22,17 @@ import {
 } from '../policy/domains';
 import { createHash } from 'crypto';
 import { diagnostic, PmsError, Codes } from '../../protocol/diagnostics';
-import { validateRecipeDefinition } from '../recipes/validate';
 import { recordNumericFacts } from '../policy/numeric-facts';
 import { authorTextInspector } from '../policy/value-safety';
+import {
+  recipeVisibility,
+  validateRecipeDefinition,
+} from '../recipes/validate';
+import { PATTERN_IDS } from '../patterns/compile';
+import { buildSemantics } from '../semantics/build';
+import { vocabularyShapeOf } from '../semantics/references';
+import { definitionDiagnostic, definitionReferences } from './diagnostics';
+import { assertCollections } from './ingress';
 
 const lexicalCompare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -50,19 +58,14 @@ export function registryDigest(registryPayload) {
 
 // CE-02.2 S1: an author text that fails the safety predicate never reaches
 // the emitted CSS (policy/value-safety.js).
-function valueSafetyDiagnostic(code, unsafe, message, context, source) {
-  return diagnostic({
+function valueSafetyDiagnostic(code, unsafe, message, site) {
+  return definitionDiagnostic({
     code,
-    phase: 'registry',
     message,
-    source,
     rule: `value-safety.${unsafe.reason}`,
-    context: {
-      ...context,
-      reason: unsafe.reason,
-      offset: unsafe.offset,
-      ...(unsafe.function === undefined ? {} : { function: unsafe.function }),
-    },
+    reason: unsafe.reason,
+    offset: unsafe.offset,
+    ...site,
   });
 }
 
@@ -72,19 +75,23 @@ function flattenTokens(
   prefix,
   out,
   diagnostics,
-  source,
-  theme = null,
-  inspect = authorTextInspector(),
+  duplicates,
+  safety,
+  entity = null,
 ) {
+  const report = (code, rule, message) =>
+    diagnostics.push(
+      definitionDiagnostic({ code, rule, message, field: 'tokens', entity }),
+    );
   for (const key of Object.keys(node)) {
+    // AG-03.1: a `meta` key in a token group is never a path segment; it is
+    // reported as `metadata.unsupported-position` (semantics/build.js).
+    if (key === 'meta') continue;
     if (key === '') {
-      diagnostics.push(
-        diagnostic({
-          code: Codes.UNKNOWN_TOKEN,
-          phase: 'registry',
-          message: `Segment de chemin de token vide dans ${category}.`,
-          source,
-        }),
+      report(
+        Codes.UNKNOWN_TOKEN,
+        'definition.tokens.empty-segment',
+        'A token path contains an empty segment.',
       );
       continue;
     }
@@ -98,30 +105,29 @@ function flattenTokens(
         typeof entry.ref === 'string')
     ) {
       const tokenId = `${category}.${path}`;
-      // S1 tokenizes the value once; its numeric facts reuse the tokens.
-      const unsafe =
-        entry.value == null ? null : inspect(entry.value, 'value').unsafe;
-      if (unsafe != null) {
-        diagnostics.push(
-          valueSafetyDiagnostic(
-            Codes.FORBIDDEN_VALUE,
-            unsafe,
-            `The value of ${theme == null ? '' : `${theme}/`}${tokenId} is not safe CSS (${unsafe.reason}${unsafe.function === undefined ? '' : `: ${unsafe.function}`}).`,
-            { tokenId, theme },
-            source,
-          ),
+      if (
+        entry.value != null &&
+        typeof entry.value !== 'string' &&
+        typeof entry.value !== 'number'
+      ) {
+        report(
+          Codes.FORBIDDEN_VALUE,
+          'definition.tokens.shape',
+          'A token declaration must contain a supported value or reference.',
         );
         continue;
       }
+      // S1 tokenizes the value once; its numeric facts reuse the tokens.
+      if (entry.value != null) {
+        const { unsafe } = safety.inspect(entry.value, 'value');
+        if (unsafe != null) safety.refusals.set(tokenId, unsafe);
+      }
       if (out[tokenId] != null) {
-        diagnostics.push(
-          diagnostic({
-            code: Codes.DUPLICATE_TOKEN,
-            phase: 'registry',
-            message: `Duplicate token identifier: ${tokenId}.`,
-            source,
-            context: { tokenId },
-          }),
+        duplicates.add(tokenId);
+        report(
+          Codes.DUPLICATE_TOKEN,
+          'definition.tokens.duplicate',
+          'Several declarations use the same token address.',
         );
         continue;
       }
@@ -140,19 +146,15 @@ function flattenTokens(
         path,
         out,
         diagnostics,
-        source,
-        theme,
-        inspect,
+        duplicates,
+        safety,
+        entity,
       );
     } else {
-      diagnostics.push(
-        diagnostic({
-          code: Codes.FORBIDDEN_VALUE,
-          phase: 'registry',
-          message: `Invalid token definition at ${category}.${path}.`,
-          source,
-          context: { tokenId: `${category}.${path}` },
-        }),
+      report(
+        Codes.FORBIDDEN_VALUE,
+        'definition.tokens.shape',
+        'A token declaration must contain a supported value or reference.',
       );
     }
   }
@@ -183,13 +185,14 @@ function assertSystemId(definition) {
 }
 
 /**
- * `options.authorTexts` is a holder the caller keeps across builds of one
+ * `authorTexts` is a holder the caller keeps across builds of one
  * definition (a session): S1 results and numeric facts of the token texts
  * that did not change are reused (policy/value-safety.js
  * `authorTextInspector`, policy/numeric-facts.js `recordNumericFacts`).
  */
-export function buildRegistry(definition, options = {}) {
+export function buildRegistry(definition, metadataInputs, authorTexts = null) {
   assertSystemId(definition);
+  assertCollections(definition);
   const diagnostics = [];
   const {
     systemId,
@@ -201,22 +204,56 @@ export function buildRegistry(definition, options = {}) {
   const tokensOut = {};
   // S1 for the token, theme and condition texts; the numeric facts reuse
   // its tokens.
-  const authorTexts = options.authorTexts ?? null;
   const inspect = authorTextInspector(authorTexts);
+  const safety = { inspect, refusals: new Map() };
+  const duplicateTokenIds = new Set();
 
   for (const category of Object.keys(tokens)) {
+    if (category === 'meta') continue; // AG-03.1: unsupported position
     flattenTokens(
       category,
       tokens[category],
       '',
       tokensOut,
       diagnostics,
-      definition.__source ?? 'design-system',
-      null,
-      inspect,
+      duplicateTokenIds,
+      safety,
     );
   }
 
+  const tokenReference = definitionReferences(
+    'token',
+    tokensOut,
+    (entry) => entry.visibility,
+    duplicateTokenIds,
+  );
+  const assertSafeTokens = (entity) => {
+    for (const [tokenId, unsafe] of safety.refusals) {
+      const token = tokenReference(tokenId);
+      diagnostics.push(
+        valueSafetyDiagnostic(
+          Codes.FORBIDDEN_VALUE,
+          unsafe,
+          'A token value cannot be serialized as safe CSS.',
+          { field: 'tokens', entity: entity ?? token, token },
+        ),
+      );
+    }
+    if (safety.refusals.size > 0) throw new PmsError(diagnostics);
+  };
+  assertSafeTokens(null);
+  const failToken = (code, rule, message, tokenId, facts = {}) => {
+    throw new PmsError([
+      definitionDiagnostic({
+        code,
+        rule,
+        message,
+        field: 'ref',
+        entity: tokenReference(tokenId),
+        ...facts,
+      }),
+    ]);
+  };
   // Reference and cycle resolution (ARC-08). No silent fallback.
   const resolved = {};
   const visiting = [];
@@ -224,56 +261,49 @@ export function buildRegistry(definition, options = {}) {
     if (resolved[tokenId]) return resolved[tokenId];
     const t = tokensOut[tokenId];
     if (t == null) {
-      throw new PmsError([
-        diagnostic({
-          code: Codes.UNKNOWN_TOKEN,
-          phase: 'registry',
-          message: `Unknown token reference: ${tokenId}.`,
-          context: { tokenId, visiting: [...visiting] },
-        }),
-      ]);
+      failToken(
+        Codes.UNKNOWN_TOKEN,
+        'definition.tokens.reference',
+        'A token references an undeclared token.',
+        tokenId,
+        { reference: null },
+      );
     }
     if (visiting.includes(tokenId)) {
-      throw new PmsError([
-        diagnostic({
-          code: Codes.TOKEN_CYCLE,
-          phase: 'registry',
-          message: `Token reference cycle: ${[
-            ...visiting.slice(visiting.indexOf(tokenId)),
-            tokenId,
-          ].join(' -> ')}.`,
-          context: { cycle: [...visiting, tokenId] },
-        }),
-      ]);
+      failToken(
+        Codes.TOKEN_CYCLE,
+        'definition.tokens.cycle',
+        'Token references form a cycle.',
+        tokenId,
+        {
+          cycle: {
+            names: [...visiting.slice(visiting.indexOf(tokenId)), tokenId],
+            referenceOf: tokenReference,
+          },
+        },
+      );
     }
     visiting.push(tokenId);
     let value = t.value;
     if (t.ref != null) {
-      const target = tokensOut[t.ref];
+      const target = Object.hasOwn(tokensOut, t.ref) ? tokensOut[t.ref] : null;
       if (target == null) {
-        throw new PmsError([
-          diagnostic({
-            code: Codes.UNKNOWN_TOKEN,
-            phase: 'registry',
-            message: `Token ${tokenId} references ${t.ref}, which is absent from the registry.`,
-            context: { tokenId, missingRef: t.ref },
-          }),
-        ]);
+        failToken(
+          Codes.UNKNOWN_TOKEN,
+          'definition.tokens.reference',
+          'A token references an undeclared token.',
+          tokenId,
+          { reference: null },
+        );
       }
       if (target.category !== t.category) {
-        throw new PmsError([
-          diagnostic({
-            code: Codes.INVALID_TOKEN_CATEGORY,
-            phase: 'registry',
-            message: `Token ${tokenId} (${t.category}) references ${t.ref} (${target.category}).`,
-            context: {
-              tokenId,
-              ref: t.ref,
-              expected: t.category,
-              actual: target.category,
-            },
-          }),
-        ]);
+        failToken(
+          Codes.INVALID_TOKEN_CATEGORY,
+          'definition.tokens.category',
+          'A token references a different token category.',
+          tokenId,
+          { reference: tokenReference(t.ref) },
+        );
       }
       value = resolveToken(t.ref);
     }
@@ -291,19 +321,17 @@ export function buildRegistry(definition, options = {}) {
   const themeNames = Object.keys(themes).sort(lexicalCompare);
   const themeParents = {};
   const themeOverrides = {};
-  const themeSource = (themeName) =>
-    definition.__source == null
-      ? `themes.${themeName}`
-      : `${definition.__source}#themes.${themeName}`;
-  const failTheme = (code, themeName, message, context = {}) => {
+  const renderTheme = definitionReferences('theme', themes, () => 'public');
+  const themeReference = (name) => (name === 'base' ? null : renderTheme(name));
+  const failTheme = (code, themeName, rule, field, message, facts = {}) => {
     throw new PmsError([
-      diagnostic({
+      definitionDiagnostic({
         code,
-        phase: 'registry',
+        rule,
         message,
-        source: themeSource(themeName),
-        rule: 'theme.validation',
-        context: { themeName, ...context },
+        field,
+        entity: themeReference(themeName),
+        ...facts,
       }),
     ]);
   };
@@ -319,8 +347,9 @@ export function buildRegistry(definition, options = {}) {
       failTheme(
         Codes.INVALID_THEME,
         themeName,
-        `Theme ${themeName} must be an object and "base" is reserved.`,
-        { reservedName: themeName === 'base' },
+        'definition.themes.shape',
+        'themes',
+        'A theme must be an object and "base" is reserved.',
       );
     }
     const parent =
@@ -329,8 +358,9 @@ export function buildRegistry(definition, options = {}) {
       failTheme(
         Codes.INVALID_THEME,
         themeName,
-        `Theme ${themeName} must extend "base" or another named theme.`,
-        { parent },
+        'definition.themes.parent-type',
+        'extends',
+        'A theme must extend "base" or another named theme.',
       );
     }
     themeParents[themeName] = parent;
@@ -344,23 +374,27 @@ export function buildRegistry(definition, options = {}) {
       failTheme(
         Codes.INVALID_THEME,
         themeName,
-        `Theme ${themeName}.tokens must be an object of token overrides.`,
-        { field: 'tokens' },
+        'definition.themes.overrides-shape',
+        'tokens',
+        'Theme token overrides must form an object.',
       );
     }
     const flat = {};
+    const duplicates = new Set();
     for (const category of Object.keys(overrides)) {
+      if (category === 'meta') continue; // AG-03.1: unsupported position
       flattenTokens(
         category,
         overrides[category],
         '',
         flat,
         diagnostics,
-        themeSource(themeName),
-        themeName,
-        inspect,
+        duplicates,
+        safety,
+        themeReference(themeName),
       );
     }
+    assertSafeTokens(themeReference(themeName));
     themeOverrides[themeName] = flat;
     for (const tokenId of Object.keys(flat)) {
       const base = tokensOut[tokenId];
@@ -368,31 +402,37 @@ export function buildRegistry(definition, options = {}) {
         failTheme(
           Codes.UNKNOWN_TOKEN,
           themeName,
-          `The ${themeName}/${tokenId} override matches no token.`,
-          { tokenId },
+          'definition.themes.unknown-override',
+          'tokens',
+          'A theme override matches no declared token.',
+          { token: null },
         );
       }
       const override = flat[tokenId];
       if (override.ref != null) {
-        const target = tokensOut[override.ref];
+        const target = Object.hasOwn(tokensOut, override.ref)
+          ? tokensOut[override.ref]
+          : null;
         if (target == null) {
           failTheme(
             Codes.UNKNOWN_TOKEN,
             themeName,
-            `The ${themeName}/${tokenId} override references ${override.ref}, which is absent.`,
-            { tokenId, missingRef: override.ref },
+            'definition.themes.reference',
+            'tokens',
+            'A theme override references an undeclared token.',
+            { token: tokenReference(tokenId), reference: null },
           );
         }
         if (target.category !== base.category) {
           failTheme(
             Codes.INVALID_TOKEN_CATEGORY,
             themeName,
-            `The ${themeName}/${tokenId} override references ${override.ref} from a different token category.`,
+            'definition.themes.category',
+            'tokens',
+            'A theme override references a different token category.',
             {
-              tokenId,
-              ref: override.ref,
-              expected: base.category,
-              actual: target.category,
+              token: tokenReference(tokenId),
+              reference: tokenReference(override.ref),
             },
           );
         }
@@ -411,8 +451,10 @@ export function buildRegistry(definition, options = {}) {
       failTheme(
         Codes.THEME_CYCLE,
         themeName,
-        `Theme inheritance cycle: ${cycle.join(' -> ')}.`,
-        { cycle },
+        'definition.themes.inheritance-cycle',
+        'extends',
+        'Theme inheritance forms a cycle.',
+        { cycle: { names: cycle, referenceOf: themeReference } },
       );
     }
     themeVisit.set(themeName, 'visiting');
@@ -422,8 +464,10 @@ export function buildRegistry(definition, options = {}) {
         failTheme(
           Codes.UNKNOWN_THEME,
           themeName,
-          `Theme ${themeName} extends unknown theme ${parent}.`,
-          { parent, admitted: ['base', ...themeNames] },
+          'definition.themes.unknown-parent',
+          'extends',
+          'A theme extends an undeclared theme.',
+          { reference: null },
         );
       }
       visitTheme(parent, [...stack, themeName]);
@@ -453,19 +497,23 @@ export function buildRegistry(definition, options = {}) {
     return resolved[tokenId];
   };
   const resolveThemeToken = (themeName, tokenId, visiting = []) => {
-    const marker = `${themeName}/${tokenId}`;
-    if (visiting.includes(marker)) {
-      const cycle = [...visiting.slice(visiting.indexOf(marker)), marker];
+    if (visiting.includes(tokenId)) {
+      const cycle = [...visiting.slice(visiting.indexOf(tokenId)), tokenId];
       failTheme(
         Codes.THEME_TOKEN_CYCLE,
         themeName,
-        `Theme token reference cycle: ${cycle.join(' -> ')}.`,
-        { tokenId, cycle },
+        'definition.themes.token-cycle',
+        'tokens',
+        'Theme token references form a cycle.',
+        {
+          token: tokenReference(tokenId),
+          cycle: { names: cycle, referenceOf: tokenReference },
+        },
       );
     }
     return resolveThemeOverride(themeName, themeName, tokenId, [
       ...visiting,
-      marker,
+      tokenId,
     ]);
   };
 
@@ -511,16 +559,22 @@ export function buildRegistry(definition, options = {}) {
   // Conditions: name -> canonical definition, P0 subset (D-14).
   const conds = {};
   const conditionOrder = [];
+  const conditionReference = definitionReferences(
+    'condition',
+    conditions,
+    () => 'public',
+  );
   for (const name of Object.keys(conditions)) {
     const c = conditions[name];
     const def = typeof c === 'string' ? c : (c?.selector ?? c?.atRule);
     if (typeof def !== 'string' || def === '') {
       diagnostics.push(
-        diagnostic({
+        definitionDiagnostic({
           code: Codes.UNKNOWN_CONDITION,
-          phase: 'registry',
-          message: `Condition ${name} has no definition.`,
-          context: { condition: name },
+          rule: 'definition.conditions.shape',
+          message: 'A condition requires a selector or at-rule.',
+          field: 'conditions',
+          entity: conditionReference(name),
         }),
       );
       continue;
@@ -540,9 +594,8 @@ export function buildRegistry(definition, options = {}) {
         valueSafetyDiagnostic(
           Codes.UNKNOWN_CONDITION,
           unsafe,
-          `Condition ${name} is not safe CSS (${unsafe.reason}${unsafe.function === undefined ? '' : `: ${unsafe.function}`}).`,
-          { condition: name },
-          null,
+          'A condition cannot be serialized as safe CSS.',
+          { field: 'conditions', entity: conditionReference(name) },
         ),
       );
       continue;
@@ -553,8 +606,17 @@ export function buildRegistry(definition, options = {}) {
 
   // Recipes: base + axes + defaults; axisOrder = declaration order (ARC-10).
   const recs = {};
+  const recipeReference = definitionReferences(
+    'recipe',
+    recipes,
+    recipeVisibility,
+  );
   for (const recipeId of Object.keys(recipes)) {
-    recs[recipeId] = validateRecipeDefinition(recipeId, recipes[recipeId]);
+    recs[recipeId] = validateRecipeDefinition(
+      recipeId,
+      recipes[recipeId],
+      recipeReference,
+    );
   }
 
   // CE-01.1: optional progressive enhancements, declared by the
@@ -577,6 +639,25 @@ export function buildRegistry(definition, options = {}) {
       ...patternConflicts(effectivePropertiesOf({ propertyDomains })),
     );
   }
+
+  // AG-03.1: the canonical metadata side table. It is built from the
+  // definition's `meta` values against the declared vocabulary and is NOT in
+  // the digest payload below: no compiled record holds metadata (design note
+  // §3.1, I2).
+  const semanticPolicy = buildSemantics(
+    definition,
+    () =>
+      vocabularyShapeOf({
+        tokens: tokensOut,
+        themeNames,
+        conditionNames: conditionOrder,
+        recipes: recs,
+        patternIds: PATTERN_IDS,
+        propertyKeys: Object.keys(propertyDomains),
+      }),
+    metadataInputs,
+  );
+  diagnostics.push(...semanticPolicy.diagnostics);
 
   const payload = {
     systemId,
@@ -635,6 +716,7 @@ export function buildRegistry(definition, options = {}) {
     recipes: recs,
     enhancements,
     propertyDomains,
+    semantics: semanticPolicy.semantics,
     vocabularyDomains,
     diagnostics,
     registryDigest: registryDigest(payload),

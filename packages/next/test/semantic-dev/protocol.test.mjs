@@ -7,6 +7,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -46,6 +47,8 @@ async function fixture(
   {
     command = 'dev',
     constructionGate,
+    constructionError,
+    exitGate,
     transformResponse,
     transformError,
     closeError,
@@ -53,7 +56,7 @@ async function fixture(
   } = {},
 ) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pms-protocol-unit-'));
-  await fs.writeFile(
+  writeFileSync(
     path.join(root, 'package.json'),
     '{"name":"protocol-unit","private":true}\n',
   );
@@ -69,6 +72,7 @@ async function fixture(
     sessionId: randomUUID(),
   };
   const started = deferred();
+  const exits = [];
   const supervisor = await createSupervisor(root, {
     command,
     async createOwner(ownerRoot, options, context) {
@@ -78,6 +82,7 @@ async function fixture(
       assert.equal(ownerRoot, root);
       started.resolve();
       if (constructionGate != null) await constructionGate.promise;
+      if (constructionError != null) throw constructionError;
       return {
         ...identity,
         events,
@@ -116,6 +121,10 @@ async function fixture(
         async recordProductionBoundary(observation) {
           productionBoundaries.push(observation);
         },
+        async recordNextProcessExit(outcome) {
+          exits.push(outcome);
+          await exitGate?.promise;
+        },
         async close() {
           closes += 1;
           if (closeError != null) throw closeError;
@@ -149,6 +158,7 @@ async function fixture(
     registration,
     register,
     started,
+    exits,
     transformed,
     productionBoundaries,
     get constructions() {
@@ -307,7 +317,7 @@ async function responsePeer(t, f, reply) {
     server.once('error', reject);
     server.listen(socketPath, resolve);
   });
-  await fs.writeFile(credentialFile, JSON.stringify(connection), {
+  writeFileSync(credentialFile, JSON.stringify(connection), {
     mode: 0o600,
   });
   t.after(async () => {
@@ -362,6 +372,35 @@ test('changed configuration rejects without creating another semantic owner', as
   );
 });
 
+test('Turbopack accepts only consult or disabled agent options at registration', async (t) => {
+  const f = await fixture(t);
+  const registerAgent = (agent) =>
+    f.register({
+      ...f.registration,
+      options: { ...f.registration.options, agent },
+    });
+  for (const agent of [
+    null,
+    true,
+    {},
+    { grants: [] },
+    { grants: ['consult', 'materialize-audit'] },
+    { grants: ['consult', 'publish'] },
+    { grants: ['consult'], runtimeDir: '/outside' },
+  ]) {
+    await assert.rejects(registerAgent(agent), {
+      code: 'PMS_UNSUPPORTED_FEATURE',
+    });
+  }
+  assert.equal(f.constructions, 0);
+  const first = await registerAgent({ grants: ['consult'] });
+  assert.deepEqual(await registerAgent({ grants: ['consult'] }), first);
+  await assert.rejects(registerAgent(false), {
+    code: 'PMS_UNSUPPORTED_FEATURE',
+  });
+  assert.equal(f.constructions, 1);
+});
+
 test('CLI/config disagreement and mode restrictions reject before owner construction and preserve the registration queue', async (t) => {
   const f = await fixture(t);
   for (const invalid of [
@@ -376,7 +415,9 @@ test('CLI/config disagreement and mode restrictions reject before owner construc
       options: { ...f.registration.options, publicationMode: 'strict' },
     },
   ])
-    await assert.rejects(f.register(invalid));
+    await assert.rejects(f.register(invalid), (error) =>
+      /^PMS_(?:TRANSPORT_IDENTITY|UNSUPPORTED_FEATURE)$/.test(error.code),
+    );
   assert.equal(f.constructions, 0);
   await f.register();
   assert.equal(f.constructions, 1);
@@ -709,6 +750,9 @@ test('unknown methods and malformed envelopes/payloads never reach the owner', a
   const connection = readConnection(f.supervisor.credentialFile);
   for (const method of [
     'unknown-operation',
+    'session.attach',
+    'check',
+    'audit.materialize',
     'close',
     'finishProduction',
     'finishSuccessfulProduction',
@@ -818,10 +862,90 @@ test('shutdown waits for an in-flight registration and releases its eventual own
   });
   await f.started.promise;
   const closed = f.supervisor.close();
+  assert.equal(f.supervisor.close(), closed);
+  assert.equal(f.context.isStopping(), true);
   gate.resolve();
   await Promise.all([closed, rejected]);
   assert.equal(f.constructions, 1);
   assert.equal(f.closes, 1);
+});
+
+test('a failed owner commit rejects queued and later registrations with the original error', async (t) => {
+  const gate = deferred();
+  const f = await fixture(t, {
+    constructionGate: gate,
+    constructionError: transport.transportError(
+      'PMS_OUTPUT_OWNED',
+      'Lease unavailable.',
+    ),
+  });
+  const original = assert.rejects(f.register(), {
+    code: 'PMS_OUTPUT_OWNED',
+    message: /Lease unavailable\.$/,
+  });
+  await f.started.promise;
+  const queued = assert.rejects(f.register(), { code: 'PMS_OUTPUT_OWNED' });
+  gate.resolve();
+  await Promise.all([original, queued]);
+  await assert.rejects(f.register(), { code: 'PMS_OUTPUT_OWNED' });
+  assert.equal(f.constructions, 1);
+});
+
+test('an installed Next exit waits for an in-flight registration and fences later ones', async (t) => {
+  const gate = deferred();
+  const f = await fixture(t, { constructionGate: gate });
+  const registration = f.register();
+  await f.started.promise;
+  const outcome = { exitCode: 0, signal: null, childPid: 123 };
+  const recording = f.supervisor.recordNextProcessExit(outcome);
+  const rejected = assert.rejects(f.register(), {
+    code: 'PMS_COORDINATOR_UNAVAILABLE',
+  });
+  gate.resolve();
+  await Promise.all([registration, recording, rejected]);
+  assert.deepEqual(f.exits, [outcome]);
+  assert.equal(f.context.isStopping(), true);
+  await f.supervisor.close();
+  assert.equal(f.constructions, 1);
+  assert.equal(f.closes, 1);
+});
+
+test('a stopped strict host cannot register or supply a late production boundary while exit recording is pending', async (t) => {
+  const gate = deferred();
+  const f = await fixture(t, { command: 'build', exitGate: gate });
+  await f.register();
+  const recording = f.supervisor.recordNextProcessExit({ exitCode: 0 });
+  try {
+    await assert.rejects(f.register(), { code: 'PMS_COORDINATOR_UNAVAILABLE' });
+    await assert.rejects(
+      request(
+        f.supervisor.credentialFile,
+        'production-complete',
+        { projectDir: f.root },
+        f.identity,
+      ),
+      { code: 'PMS_COORDINATOR_UNAVAILABLE' },
+    );
+    await assert.rejects(
+      f.supervisor.finishSuccessfulProduction({ exitCode: 0 }),
+      { code: 'PMS_INVALID_REVISION' },
+    );
+    assert.equal(f.finishes, 0);
+    assert.deepEqual(f.productionBoundaries, []);
+  } finally {
+    gate.resolve();
+    await recording;
+  }
+});
+
+test('a child that stops before any registration acquires no owner', async (t) => {
+  const f = await fixture(t);
+  const recording = f.supervisor.recordNextProcessExit({ exitCode: 0 });
+  await assert.rejects(f.register(), { code: 'PMS_COORDINATOR_UNAVAILABLE' });
+  await recording;
+  await f.supervisor.close();
+  assert.equal(f.constructions, 0);
+  assert.deepEqual(f.exits, []);
 });
 
 test('shutdown removes credentials and the socket directory when owner close rejects', async (t) => {
@@ -960,7 +1084,7 @@ test('installed Next resolution uses the consumer public package bin and exact v
   const directory = path.join(f.root, 'node_modules', 'next');
   await fs.mkdir(path.join(directory, 'public-bin'), { recursive: true });
   const binary = path.join(directory, 'public-bin', 'next.mjs');
-  await fs.writeFile(binary, '// UNIT fixture public executable\n');
+  writeFileSync(binary, '// UNIT fixture public executable\n');
   const manifest = {
     name: 'next',
     version: '16.3.8',
@@ -968,32 +1092,32 @@ test('installed Next resolution uses the consumer public package bin and exact v
     exports: { './package.json': './package.json' },
   };
   const manifestFile = path.join(directory, 'package.json');
-  await fs.writeFile(manifestFile, JSON.stringify(manifest));
+  writeFileSync(manifestFile, JSON.stringify(manifest));
   assert.deepEqual(await resolveInstalledNext(f.root), {
     binary,
     version: '16.3.8',
     packageDirectory: await fs.realpath(directory),
   });
-  await fs.writeFile(
+  writeFileSync(
     manifestFile,
     JSON.stringify({ ...manifest, bin: './public-bin/next.mjs' }),
   );
   assert.equal((await resolveInstalledNext(f.root)).binary, binary);
-  await fs.writeFile(
+  writeFileSync(
     manifestFile,
     JSON.stringify({ ...manifest, version: '16.3.9' }),
   );
   await assert.rejects(resolveInstalledNext(f.root), {
     code: 'PMS_UNSUPPORTED_FEATURE',
   });
-  await fs.writeFile(
+  writeFileSync(
     manifestFile,
     JSON.stringify({ ...manifest, bin: { next: '../other-global-next.mjs' } }),
   );
   await assert.rejects(resolveInstalledNext(f.root), {
     code: 'PMS_UNSUPPORTED_FEATURE',
   });
-  await fs.writeFile(manifestFile, JSON.stringify({ ...manifest, bin: {} }));
+  writeFileSync(manifestFile, JSON.stringify({ ...manifest, bin: {} }));
   await assert.rejects(resolveInstalledNext(f.root), {
     code: 'PMS_UNSUPPORTED_FEATURE',
   });
@@ -1017,8 +1141,8 @@ test('CLI refuses unsupported command/flag shapes before resolving Next or creat
     await assert.rejects(
       execute(process.execPath, [cli, ...args], { cwd: root, timeout: 5000 }),
       (error) => {
-        assert.equal(error.code, 1);
-        assert.match(error.stderr, /PMS_UNSUPPORTED_FEATURE/);
+        assert.equal(error.code, 40);
+        assert.equal(JSON.parse(error.stderr).code, 'PMS_UNSUPPORTED_FEATURE');
         assert.doesNotMatch(
           error.stderr,
           /Cannot find module|ERR_MODULE_NOT_FOUND/,

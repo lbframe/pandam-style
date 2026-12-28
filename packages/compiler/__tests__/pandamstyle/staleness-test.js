@@ -73,7 +73,7 @@ describe('removing a token invalidates its stale usages', () => {
 
     test('the second build fails with a non-zero status', () => {
       expect(second.status).toBe(1);
-      expect(second.stdout).not.toContain('build ok');
+      expect(second.generationId).toBeNull();
     });
 
     test('the stale usage is detected as an unknown token', () => {

@@ -10,7 +10,14 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import providerGuard from './provider-guard.js';
+import testResults from './test-results.js';
+
+const { DX_SUITES, writeTests } = testResults;
 const root = fileURLToPath(new URL('../../', import.meta.url));
+const [evidenceDir] = process.argv.slice(2);
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-dx-results-'));
+const results = path.join(scratch, 'tests.jsonl');
 for (const args of [
   [
     'node_modules/jest/bin/jest.js',
@@ -24,15 +31,18 @@ for (const args of [
     'packages/compiler/__tests__/pandamstyle/vite-build-test.js',
   ],
   [
+    ...providerGuard.PROVIDER_GUARD,
     '--test',
-    'packages/next/test/semantic-dev/coordinator.test.mjs',
-    'packages/next/test/semantic-dev/transport.test.mjs',
-    'packages/next/test/semantic-dev/protocol.test.mjs',
-    'packages/next/test/semantic-dev/loader.test.mjs',
-    'packages/next/test/semantic-dev/source-map.test.mjs',
-    'packages/next/test/phase-13-react-compiler-qualification.test.mjs',
-    'packages/vite/test/dx-runtime.test.mjs',
-    'packages/rsbuild/test/dx-runtime.test.mjs',
+    // The proof matrix names these tests, so their results are recorded.
+    ...(evidenceDir == null
+      ? []
+      : [
+          '--test-reporter=tap',
+          '--test-reporter-destination=stdout',
+          '--test-reporter=./tools/pms/node-test-results.mjs',
+          `--test-reporter-destination=${results}`,
+        ]),
+    ...DX_SUITES,
   ],
 ]) {
   const result = spawnSync(process.execPath, args, {
@@ -40,8 +50,19 @@ for (const args of [
     stdio: 'inherit',
   });
   if (result.error) throw result.error;
+  if (evidenceDir != null && fs.existsSync(results))
+    writeTests(
+      path.resolve(root, evidenceDir),
+      'dx-runtime',
+      fs
+        .readFileSync(results, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line)),
+    );
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
+fs.rmSync(scratch, { recursive: true, force: true });
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pms-dx-types-'));
 try {
   const file = path.join(directory, 'maps.mts');

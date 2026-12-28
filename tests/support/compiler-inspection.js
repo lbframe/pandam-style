@@ -7,6 +7,16 @@
 
 // Private oracle/test access. This module is bundled to a CJS file by the
 // compiler build, outside the published package and its export map.
+export { compareRepair } from '../../packages/compiler/src/project/candidate/target-data-entry.js';
+export { prepareDiagnosticRepairProposals } from '../../packages/compiler/src/agent/repair/diagnostic-proposals.js';
+export {
+  checkedRepairSource,
+  retainCheckedRepair,
+} from '../../packages/compiler/src/agent/binding.js';
+export {
+  prepareRepairProposal,
+  simulateRepairProposal,
+} from '../../packages/compiler/src/agent/repair/simulation.js';
 export {
   assertCoverageConsistency,
   buildProject,
@@ -18,6 +28,11 @@ export {
 } from '../../packages/compiler/src/project/session/fresh.js';
 export { compileFile } from '../../packages/compiler/src/frontend/babel/compile-file.js';
 export {
+  captureTargetDataPackages,
+  dataPackages,
+  verifyTargetProjection,
+} from '../../packages/compiler/src/targets/resolve.js';
+export {
   createPatternIR,
   patternEmissions,
   patternStyles,
@@ -27,6 +42,7 @@ export {
 export {
   beginGeneration,
   digestOfTree,
+  readPublishedGenerationMembers,
   withGeneration,
 } from '../../packages/compiler/src/artifacts/publication/transaction.js';
 export { generateDesignSystemModule } from '../../packages/compiler/src/artifacts/javascript/design-module.js';
@@ -38,6 +54,9 @@ export {
   withDesignSystemCssIdentity,
 } from '../../packages/compiler/src/artifacts/metadata/artifact-set.js';
 export { buildDesignSystem } from '../../packages/compiler/src/design-system/registry/build-system.js';
+export { readDefinitionModule } from '../../packages/compiler/src/project/candidate/definition-module.js';
+export { publicVocabularyDelta } from '../../packages/compiler/src/design-system/semantics/vocabulary-delta.js';
+export { definitionFingerprints } from '../../packages/compiler/src/design-system/semantics/fingerprints.js';
 export {
   candidateDomainOf,
   createCanonicalDesignSystemSnapshot,
@@ -119,7 +138,6 @@ export {
   Codes,
   PmsError,
   diagnostic,
-  formatDiagnostic,
 } from '../../packages/compiler/src/protocol/diagnostics.js';
 export {
   buildAgentResult,
@@ -166,6 +184,11 @@ export { createProjectSession as createPublicProjectSession } from '../../packag
 export { projectServiceResourceStats } from '../../packages/compiler/src/api/project.js';
 export { createHostBridge } from '../../packages/compiler/src/api/host.js';
 export {
+  preflightMigrationApply,
+  prepareMigrationBatch,
+} from '../../packages/compiler/src/agent/migration/batch.js';
+export { mintCapability } from '../../packages/compiler/src/agent/capabilities.js';
+export {
   Provenance,
   isAdmitted,
   provenanceOf,
@@ -209,6 +232,20 @@ export * as targets from '../../packages/compiler/src/targets/index.js';
 // AG-01.1 agent layer: reachable from this private bundle only, never from a
 // published entry (design note §3.1, §5.3).
 export { createAgentBinding } from '../../packages/compiler/src/agent/binding.js';
+export { candidateScopeOf } from '../../packages/compiler/src/agent/binding.js';
+export {
+  applyCheckedCandidate,
+  applyRetainedRepair,
+} from '../../packages/compiler/src/agent/repair/apply.js';
+export { createSourceWriteAdapter } from '../../packages/compiler/src/agent/repair/source-write-adapter.js';
+export {
+  LEXICAL_VERSION,
+  tableOf,
+} from '../../packages/compiler/src/agent/discovery/index.js';
+export {
+  compareMatches,
+  queryVocabulary,
+} from '../../packages/compiler/src/agent/discovery/query.js';
 export {
   createRegistry,
   envelopeSchema,
@@ -240,6 +277,30 @@ export {
 export { HANDLERS as AGENT_HANDLERS } from '../../packages/compiler/src/agent/handlers/index.js';
 export { describeOperations } from '../../packages/compiler/src/agent/handlers/operations.js';
 export { generateOperationTypes } from '../../packages/compiler/src/agent/codegen.js';
+// AG-02.1 owner bridge and workspace binding: private bundle only (§3.1).
+export {
+  startOwnerBridge,
+  BRIDGE_GRANTS,
+  START_REFUSALS,
+} from '../../packages/compiler/src/agent/bridge/server.js';
+export {
+  advertisedOwners,
+  attachableOwner,
+  connectOwner,
+} from '../../packages/compiler/src/agent/bridge/client.js';
+// AG-02.1 standalone ownership. `workspace.js` reaches this module through a
+// dynamic `import()` only; exporting it here keeps this bundle one chunk.
+export * as standalone from '../../packages/compiler/src/agent/standalone.js';
+export { createWorkspaceBinding } from '../../packages/compiler/src/agent/workspace.js';
+export * as agentClientSdk from '../../packages/compiler/src/agent/client-sdk.js';
+export * as bridgeFrames from '../../packages/compiler/src/agent/bridge/frames.js';
+export * as bridgeDescriptor from '../../packages/compiler/src/agent/bridge/descriptor.js';
+export * as bridgeRuntimeDir from '../../packages/compiler/src/agent/bridge/runtime-dir.js';
+export * as bridgeHandshake from '../../packages/compiler/src/agent/bridge/handshake.js';
+export { WORKSPACE_OPERATIONS } from '../../packages/compiler/src/agent/registry.js';
+// AG-06.1: the contract table and the projection of one diagnostic.
+export { diagnosticContractKeys } from '../../packages/compiler/src/protocol/diagnostic-contracts.js';
+export { protocolDiagnostic } from '../../packages/compiler/src/protocol/diagnostics-result-v1.js';
 export {
   AgentCodes,
   canonicalJson,
@@ -249,4 +310,56 @@ export {
   INVALID_REVISION_OUTCOMES,
   OUTCOMES,
 } from '../../packages/compiler/src/protocol/envelope.js';
-export { AGENT_SESSION_HOOKS } from '../../packages/compiler/src/api/project.js';
+export {
+  AGENT_SESSION_HOOKS,
+  discoveryInputOf,
+} from '../../packages/compiler/src/api/project.js';
+export { contextIdentityOf } from '../../packages/compiler/src/agent/context/identity.js';
+export { createContextStore } from '../../packages/compiler/src/agent/context/store.js';
+export {
+  createApplicationCheckCollector,
+  declareApplicationChecks,
+  restoreInterruptedSource,
+} from '../../packages/compiler/src/api/agent.js';
+export { assessCheckEvidence } from '../../packages/compiler/src/agent/evidence.js';
+export { runProgram } from '../../packages/compiler/src/agent/application-checks/process.js';
+export { projectCheckResult } from '../../packages/compiler/src/agent/application-checks/projection.js';
+// AG-01.2 §5.2: the anchored audit step hook, for the injection matrix only.
+export { setAuditStepHook } from '../../packages/compiler/src/project/session/index.js';
+// AG-03.1 semantic vocabulary metadata.
+export {
+  ownDefinitionOf,
+  snapshotDefinition,
+} from '../../packages/compiler/src/design-system/registry/ingress.js';
+export {
+  META_CAPS,
+  canonicalSize,
+  collectMetaInputs,
+  plainJson,
+  readPlainData,
+  snapshotMetadata,
+} from '../../packages/compiler/src/design-system/semantics/snapshot.js';
+export {
+  FIELDS,
+  stringClassOf,
+  textReason,
+} from '../../packages/compiler/src/design-system/semantics/schema.js';
+export {
+  normalizeForNames,
+  replacementCycles,
+} from '../../packages/compiler/src/design-system/semantics/references.js';
+export {
+  privateEntityOrder,
+  resolvePrivateEntity,
+} from '../../packages/compiler/src/design-system/semantics/diagnostics.js';
+export {
+  declaresExamples,
+  isEmptySemantics,
+  semanticEntities,
+  ownFields,
+} from '../../packages/compiler/src/design-system/semantics/build.js';
+export { semanticsViewOf } from '../../packages/compiler/src/design-system/semantics/views.js';
+export {
+  addressKey,
+  canonicalAddress,
+} from '../../packages/compiler/src/design-system/semantics/schema.js';

@@ -41,6 +41,7 @@ const {
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const config = require(path.join(REPO_ROOT, 'jest.config.js'));
+const { DX_SUITES } = require('../test-results');
 const semanticConfig = require(
   path.join(REPO_ROOT, 'tools/semantic-oracle/jest.config.js'),
 );
@@ -199,6 +200,37 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/phase-15c-themes-types-test.js',
         'packages/compiler/__tests__/pandamstyle/global-incremental-test.js',
         'packages/compiler/__tests__/pandamstyle/local-publication-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-authority-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-classes-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-ingress-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-privacy-test.js',
+        'packages/compiler/__tests__/pandamstyle/metadata-roundtrip-test.js',
+        // AG-03.2 semantic projections and invalidation.
+        'packages/compiler/__tests__/pandamstyle/definition-fingerprints-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-invalidation-test.js',
+        'packages/compiler/__tests__/pandamstyle/semantic-projections-test.js',
+        // AG-06.1 actionable diagnostics.
+        'packages/compiler/__tests__/pandamstyle/actionable-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/diagnostic-contracts-test.js',
+        'packages/compiler/__tests__/pandamstyle/diagnostic-privacy-test.js',
+        'packages/compiler/__tests__/pandamstyle/published-fields-test.js',
+        'packages/compiler/__tests__/pandamstyle/definition-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/pattern-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/style-channel-diagnostics-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-babel-targets-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-compiler-graph-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-determinism-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-loader-proof-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-operations-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-target-data-test.js',
+        'packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js',
+        'packages/compiler/__tests__/pandamstyle/project-candidate-test.js',
+        // AG-07.2 verified repairs.
+        'packages/compiler/__tests__/pandamstyle/verified-repairs-test.js',
+        'packages/compiler/__tests__/pandamstyle/impact-limitations-test.js',
+        'packages/compiler/__tests__/pandamstyle/shared-definition-impact-test.js',
+        'packages/compiler/__tests__/pandamstyle/skipped-revision-test.js',
         'packages/compiler/__tests__/pandamstyle/transaction-backup-test.js',
         'packages/compiler/__tests__/pandamstyle/source-map-test.js',
         // CE-01.1 browser targets.
@@ -206,6 +238,7 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/targets-catalog-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-incremental-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-outcome-test.js',
+        'packages/compiler/__tests__/pandamstyle/targets-pinned-packages-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-policy-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-project-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-resolution-test.js',
@@ -216,6 +249,13 @@ describe('the root jest configuration is not a broad ignore', () => {
         'packages/compiler/__tests__/pandamstyle/agent-protocol-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-reachability-test.js',
         'packages/compiler/__tests__/pandamstyle/agent-registry-test.js',
+        // AG-12.1 refusals of every operation, static CSS and no provider.
+        'packages/compiler/__tests__/pandamstyle/agent-shared-refusals-test.js',
+        'packages/compiler/__tests__/pandamstyle/provider-isolation-test.js',
+        'packages/compiler/__tests__/pandamstyle/static-css-csp-test.js',
+        // Guardrails: generated wrong definitions and pages.
+        'packages/compiler/__tests__/pandamstyle/hostile-definitions-test.js',
+        'packages/compiler/__tests__/pandamstyle/hostile-pages-test.js',
         // CE-01.2 transformation stage.
         'packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js',
         'packages/compiler/__tests__/pandamstyle/targets-transform-browser-test.js',
@@ -235,6 +275,72 @@ describe('the root jest configuration is not a broad ignore', () => {
         // CE-02.2 PR B value safety and incremental validity.
         'packages/compiler/__tests__/pandamstyle/value-safety-test.js',
         'packages/compiler/__tests__/pandamstyle/ce022-invalidation-test.js',
+        // AG-01.2 audit read, compute and materialize.
+        'packages/compiler/__tests__/pandamstyle/agent-apply-refusals-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-audit-test.js',
+        // AG-02.1 owner bridge, attach and owner-required.
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-attack-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-bounds-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-flow-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-placement-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-process-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-candidate-refusals-test.js',
+        // AG-02.5 client SDK.
+        'packages/compiler/__tests__/pandamstyle/agent-client-sdk-test.js',
+        // AG-02.1 discover and standalone session.open.
+        'packages/compiler/__tests__/pandamstyle/agent-discover-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-standalone-test.js',
+        // AG-02.2 owner entry and bridge lifecycle.
+        'packages/compiler/__tests__/pandamstyle/agent-bridge-close-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-package-test.js',
+        // AG-02.5 machine CLI process contract.
+        'packages/compiler/__tests__/pandamstyle/agent-cli-test.js',
+        // AG-13.2 publication of a project without a host.
+        'packages/compiler/__tests__/pandamstyle/agent-publish-test.js',
+        // AG-02.6 MCP server and the conformance table of the three surfaces.
+        'packages/compiler/__tests__/pandamstyle/agent-mcp-test.js',
+        // AG-09.2 application check evidence and collection.
+        'packages/compiler/__tests__/pandamstyle/agent-evidence-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-checks-test.js',
+        'packages/compiler/__tests__/pandamstyle/declared-checks-test.js',
+        // AG-04.1 consumer vocabulary discovery.
+        'packages/compiler/__tests__/pandamstyle/agent-discovery-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-discovery-relevance-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-usage-test.js',
+        // AG-05.1 task context.
+        'packages/compiler/__tests__/pandamstyle/agent-context-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-context-violations-test.js',
+        // AG-05.2 private context retention.
+        'packages/compiler/__tests__/pandamstyle/agent-context-state-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-context-delta-test.js',
+        // AG-07.2 bounded AST repair preparation.
+        'packages/compiler/__tests__/pandamstyle/repair-edits-test.js',
+        // AG-07.3 bounded source journal and recovery.
+        'packages/compiler/__tests__/pandamstyle/repair-apply-operation-test.js',
+        // AG-08.1 definition extension: check, apply and result.
+        'packages/compiler/__tests__/pandamstyle/extend-apply-operation-test.js',
+        'packages/compiler/__tests__/pandamstyle/repair-apply-test.js',
+        'packages/compiler/__tests__/pandamstyle/repair-classes-test.js',
+        'packages/compiler/__tests__/pandamstyle/sdk-errors-test.js',
+        'packages/compiler/__tests__/pandamstyle/repair-operations-test.js',
+        'packages/compiler/__tests__/pandamstyle/source-disk-test.js',
+        'packages/compiler/__tests__/pandamstyle/source-journal-test.js',
+        // AG-08.1 extension requests and proposal handoff.
+        'packages/compiler/__tests__/pandamstyle/agent-extension-test.js',
+        // AG-10.1 long sessions: cancel, close, crash recovery and bounds.
+        'packages/compiler/__tests__/pandamstyle/agent-crash-recovery-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-long-run-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-long-session-test.js',
+        // AG-11.1 scoped installation and project-declared build.
+        'packages/compiler/__tests__/pandamstyle/agent-install-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-migration-test.js',
+        'packages/compiler/__tests__/pandamstyle/agent-operation-refusals-test.js',
+        // AG-13.2 removed surfaces.
+        'packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js',
+        // AG-11.1 migration and measurement operations.
+        'packages/compiler/__tests__/pandamstyle/migration-operation-test.js',
       ].sort(),
     );
   });
@@ -313,7 +419,7 @@ describe('the root jest configuration is not a broad ignore', () => {
 
 /**
  * Host suites run under `node --test`, outside Jest discovery: each must be
- * listed by `tools/pms/verify-dx-runtime.mjs`, and CI must run that script, or
+ * in the list that `tools/pms/verify-dx-runtime.mjs` runs, and CI must run it, or
  * a host suite (the Vite and Rsbuild `targets` forwarding) is never executed.
  */
 describe('host node:test suites are run by CI', () => {
@@ -340,21 +446,56 @@ describe('host node:test suites are run by CI', () => {
       'utf8',
     );
     expect(suites.length).toBeGreaterThan(0);
-    expect(suites.filter((suite) => !runner.includes(`'${suite}'`))).toEqual(
-      [],
-    );
+    // The list is beside the recorder of the results, and the runner takes it.
+    expect(runner).toContain('    ...DX_SUITES,\n');
+    expect(suites.filter((suite) => !DX_SUITES.includes(suite))).toEqual([]);
   });
 
-  test('the pandamstyle CI job runs verify-dx-runtime.mjs', () => {
+  test('a pandamstyle group job in CI runs verify-dx-runtime.mjs', () => {
     const workflow = fs.readFileSync(
       path.join(repo, '.github/workflows/tests.yml'),
       'utf8',
     );
-    const start = workflow.indexOf('\n  pandamstyle:\n');
-    const end = workflow.indexOf('\n  agentic-corpus:\n');
+    const start = workflow.indexOf('\n  pandamstyle-packages:\n');
+    const end = workflow.indexOf('\n  pandamstyle:\n');
     expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
     expect(workflow.slice(start, end)).toMatch(
-      /\n\s+- run: node tools\/pms\/verify-dx-runtime\.mjs\n/,
+      /\n\s+- run: node tools\/pms\/verify-dx-runtime\.mjs evidence\/native\n/,
     );
+  });
+});
+
+describe('the paths that need an independent review', () => {
+  const repo = path.resolve(__dirname, '../../..');
+  const lane = (...files) =>
+    execFileSync(
+      process.execPath,
+      [path.join(repo, 'tools/policy/delivery-lane.mjs'), '--files', ...files],
+      { encoding: 'utf8' },
+    ).split('\n')[0];
+
+  test('every guarded path names files of the repository', () => {
+    const { guarded } = JSON.parse(
+      fs.readFileSync(path.join(repo, '.github/guarded-paths.json'), 'utf8'),
+    );
+    const stale = Object.values(guarded)
+      .flat()
+      .filter((glob) => fs.globSync(glob, { cwd: repo }).length === 0);
+    expect(stale).toEqual([]);
+  });
+
+  test('one guarded file is enough, and a name that only resembles one is not', () => {
+    expect(lane('docs/ARCHITECTURE.md', 'packages/core/src/recipe.js')).toBe(
+      'fast',
+    );
+    expect(
+      lane(
+        'docs/ARCHITECTURE.md',
+        'packages/compiler/src/agent/bridge/server.js',
+      ),
+    ).toBe('guarded');
+    expect(lane('packages/next/test/fixtures/package.json')).toBe('fast');
+    expect(lane('packages/next/package.json')).toBe('guarded');
   });
 });

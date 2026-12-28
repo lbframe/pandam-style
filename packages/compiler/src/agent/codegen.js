@@ -6,12 +6,11 @@
  */
 
 import { envelopeSchema } from './registry.js';
-import { oneOfDiscriminator } from './schema.js';
 
 /**
  * AG-01.1 type generation. Renders the registry schemas, and nothing else, as
  * TypeScript: every keyword of the subset has one rendering (§3.3). The output
- * is committed as `generated/operations.d.ts` and byte-compared by the parity
+ * is committed as `types/agent-operations.d.ts` and byte-compared by the parity
  * test. Types never grant validity: the compiler validates every request.
  */
 
@@ -42,8 +41,6 @@ function indent(text, depth) {
 
 export function renderType(schema, depth = 0) {
   if (schema.oneOf != null) {
-    // The discriminator is the branch's own `const`; nothing else is implied.
-    oneOfDiscriminator(schema);
     return schema.oneOf.map((branch) => renderType(branch, depth)).join(' | ');
   }
   if ('const' in schema) return literal(schema.const);

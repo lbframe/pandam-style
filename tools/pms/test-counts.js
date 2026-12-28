@@ -305,9 +305,25 @@ function assessRun(integrity) {
   };
 }
 
+/** The tests that a verbose Jest log reports as skipped under a `describe`. */
+function countSkippedUnder(text, title) {
+  let depth = null;
+  let skipped = 0;
+  for (const line of text.split('\n')) {
+    const indent = line.search(/\S/);
+    if (depth != null && indent > depth) {
+      if (line.startsWith('○ skipped ', indent)) skipped += 1;
+      continue;
+    }
+    depth = indent > 0 && line.startsWith(title, indent) ? indent : null;
+  }
+  return skipped;
+}
+
 module.exports = {
   assessRun,
   assessSuiteIntegrity,
+  countSkippedUnder,
   parseCountLine,
   parseJestCounts,
 };

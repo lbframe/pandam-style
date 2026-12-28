@@ -6,7 +6,7 @@
  */
 
 export { createProjectSession } from './project.js';
-export { PmsError, Codes, formatDiagnostic } from '../protocol/diagnostics.js';
+export { PmsError, Codes } from '../protocol/diagnostics.js';
 export {
   COMPILER_ABI_VERSION,
   DIAGNOSTICS_RESULT_KIND,

@@ -397,14 +397,16 @@ describe('Spike 4 Phase D1: the persistent coverage graph', () => {
     expect(h.session.verifyCoverageGraph().ok).toBe(true);
 
     // Now the last parent goes, and `shared/x` leaves coverage with every index
-    // entry it owned.
+    // entry it owned: two nodes, on top of the page that left before. The graph
+    // agrees with its own traversal, or the counter would name the difference.
     fs.rmSync(second);
     expect(revise(h, { removed: [second] }).ok).toBe(true);
-    expect(counters(h).closure_nodes_leaving_coverage).toBe(1);
-    expect(counters(h).closure_nodes_pruned).toBe(1);
+    expect(counters(h).closure_nodes_leaving_coverage).toBe(2);
+    expect(counters(h).closure_nodes_pruned).toBe(2);
+    expect(counters(h).closure_set_divergence ?? 0).toBe(0);
     const after = h.session.coverageGraph();
-    expect(after.coveredNodes).toBe(covered - 2);
-    expect(after.nodes).toBe(covered - 2);
+    expect(after.coveredNodes).toBe(covered - 3);
+    expect(after.nodes).toBe(covered - 3);
     expect(
       h.session.coverageOrder().some(([file]) => file === h.src('shared/x.ts')),
     ).toBe(false);

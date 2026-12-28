@@ -21,12 +21,28 @@ import {
   renderCss,
 } from '../../engine/lowering/styles';
 import { defineRecipe } from '../recipes/compile';
+import { definitionReferences, recipeStyleDiagnostic } from './diagnostics';
 import { toRuntimeRefs, toThemeRefs } from '../../artifacts/javascript/refs';
 import { token } from '../tokens/ref';
 import { effectivePropertiesOf } from '../policy/domains';
+import { reuseNumericFacts } from '../policy/numeric-facts';
 import { designSystemTargetFacts, unitSummary } from '../../targets/evaluate';
 import { tokenGrammars } from '../../targets/catalog';
 import { PmsError } from '../../protocol/diagnostics';
+import { checkExamples } from '../semantics/examples';
+import {
+  buildSemantics,
+  declaresExamples,
+  isPrivateIn,
+  semanticEntities,
+} from '../semantics/build';
+import { vocabularyShapeOf } from '../semantics/references';
+import { PATTERN_IDS } from '../patterns/compile';
+import {
+  createMetadataReporter,
+  privateEntityOrder,
+} from '../semantics/diagnostics';
+import { snapshotVocabulary } from '../semantics/views';
 // Benchmark-only measurement hooks (Spike 1).
 import { count, phase as perfPhase } from '../../observability/metrics';
 
@@ -37,9 +53,12 @@ import { count, phase as perfPhase } from '../../observability/metrics';
  * keeps across rebuilds; see buildRegistry.
  */
 export function buildDesignSystem(definition, options = {}, context = {}) {
+  if (context.previous != null)
+    return refreshDesignSystemMetadata(definition, options, context);
+
   count('design_system_builds');
   const registry = perfPhase('ds_build_registry_ms', () =>
-    buildRegistry(definition, { authorTexts: context.authorTexts ?? null }),
+    buildRegistry(definition, context.inputs, context.authorTexts),
   );
   if (registry.diagnostics.some((d) => d.severity === 'error')) {
     throw new PmsError(registry.diagnostics);
@@ -58,20 +77,16 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
   const injected = { ...tokenStyles };
   const recipeInjected = {};
 
-  const compileStyleObject = (styleObj, nsName) => {
-    const { compiled, injected: rules } = compileStyles({
-      registry,
-      varsByToken,
-      namespaces: { [nsName]: styleObj },
-      role: 'system',
-      allowPrivateTokens: true,
-      source: `design-system:${nsName}`,
-      options,
-    });
-    Object.assign(recipeInjected, rules);
-    return compiled[nsName];
-  };
-
+  const recipeReference = definitionReferences(
+    'recipe',
+    registry.recipes,
+    (entry) => entry.visibility,
+  );
+  const tokenReference = definitionReferences(
+    'token',
+    registry.tokens,
+    (entry) => entry.visibility,
+  );
   const recipes = {};
   perfPhase('ds_recipe_compile_ms', () => {
     for (const recipeId of registry.vocabularyDomains.allRecipeIds) {
@@ -81,26 +96,49 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
           systemId: registry.systemId,
           ...registry.recipes[recipeId],
         },
-        compileStyleObject,
+        (style, namespace, field, compoundIndex) => {
+          count('ds_recipe_style_compilations');
+          const { compiled, injected: rules } = compileStyles({
+            registry,
+            varsByToken,
+            namespaces: { [namespace]: style },
+            role: 'system',
+            allowPrivateTokens: true,
+            diagnose: (code, rule, _details, tokenId, facts) =>
+              recipeStyleDiagnostic(
+                code,
+                rule,
+                {
+                  entity: recipeReference(recipeId),
+                  field,
+                  compoundIndex,
+                  ...(tokenId === undefined
+                    ? {}
+                    : { token: tokenReference(tokenId) }),
+                },
+                facts,
+              ),
+            options,
+          });
+          Object.assign(recipeInjected, rules);
+          return compiled[namespace];
+        },
       );
     }
   });
   Object.assign(injected, recipeInjected);
 
-  const create = (namespaces, callOptions = {}) => {
-    const result = compileStyles({
-      registry,
-      varsByToken,
-      namespaces,
-      role: 'consumer',
-      allowPrivateTokens: false,
-      source: callOptions.source ?? 'consumer',
-      options,
-    });
-    // Consumer rules join the same generation (ARC-14).
-    Object.assign(injected, result.injected);
-    return result;
-  };
+  // AG-03.1: metadata examples, compiled by the unchanged policy and then
+  // discarded (design note §3.6). Every failure is collected, then thrown
+  // together before any snapshot exists (I5).
+  const exampleDiagnostics = metadataExampleDiagnostics(
+    definition,
+    registry,
+    varsByToken,
+    recipes,
+    options,
+  );
+  if (exampleDiagnostics.length > 0) throw new PmsError(exampleDiagnostics);
 
   const themes = {};
   for (const name of Object.keys(themeClasses)) {
@@ -154,13 +192,111 @@ export function buildDesignSystem(definition, options = {}, context = {}) {
     themes: snapshot.compiled.themes,
     themeClasses: snapshot.compiled.themeClasses,
     recipes: snapshot.compiled.recipes,
-    create,
+    create: styleCreator(registry, varsByToken, options, injected),
     token,
     props,
     manifest,
     renderCss: () => renderCss(injected),
     injected,
   };
+}
+
+function styleCreator(registry, varsByToken, options, injected) {
+  return (namespaces, callOptions = {}) => {
+    const result = compileStyles({
+      registry,
+      varsByToken,
+      namespaces,
+      role: 'consumer',
+      allowPrivateTokens: false,
+      source: callOptions.source ?? 'consumer',
+      options,
+    });
+    // Consumer rules join the same generation (ARC-14).
+    Object.assign(injected, result.injected);
+    return result;
+  };
+}
+
+/** Revalidate data against the vocabulary of a fingerprint-matched build. */
+function refreshDesignSystemMetadata(
+  definition,
+  options,
+  { previous, inputs },
+) {
+  count('design_system_semantic_refreshes');
+  const { snapshot, varsByToken, recipes } = previous;
+  const policy = buildSemantics(
+    definition,
+    () =>
+      vocabularyShapeOf({
+        tokens: snapshot.registry.tokens,
+        themeNames: Object.keys(snapshot.registry.themes),
+        conditionNames: snapshot.registry.conditionOrder,
+        recipes: snapshot.registry.recipes,
+        patternIds: PATTERN_IDS,
+        propertyKeys: Object.keys(snapshot.registry.propertyDomains),
+      }),
+    inputs,
+  );
+  if (policy.diagnostics.length > 0)
+    throw new PmsError([
+      ...snapshot.registry.diagnostics,
+      ...policy.diagnostics,
+    ]);
+  const registry = Object.freeze({
+    ...snapshot.registry,
+    semantics: policy.semantics,
+  });
+  reuseNumericFacts(registry, snapshot.registry);
+  const exampleDiagnostics = metadataExampleDiagnostics(
+    definition,
+    registry,
+    varsByToken,
+    recipes,
+    options,
+  );
+  if (exampleDiagnostics.length > 0) throw new PmsError(exampleDiagnostics);
+  // The committed snapshot is immutable. A revision gets its own accumulator
+  // so previous consumer rules can never become new design-system rules.
+  const injected = { ...snapshot.compiled.cssRules };
+  return {
+    ...previous,
+    registry,
+    snapshot: Object.freeze({ ...snapshot, registry }),
+    injected,
+    create: styleCreator(registry, varsByToken, options, injected),
+    renderCss: () => renderCss(injected),
+  };
+}
+
+function metadataExampleDiagnostics(
+  definition,
+  registry,
+  varsByToken,
+  recipes,
+  options,
+) {
+  if (!declaresExamples(registry.semantics)) return [];
+  const vocabulary = snapshotVocabulary({ registry });
+  const entities = semanticEntities(registry.semantics, vocabulary);
+  const diagnose = createMetadataReporter({
+    order: privateEntityOrder(definition),
+    isPrivate: isPrivateIn(vocabulary),
+  });
+  const diagnostics = [];
+  checkExamples({
+    entities,
+    registry,
+    varsByToken,
+    recipes,
+    options,
+    report: (entity, field, cause) =>
+      diagnostics.push(
+        diagnose('metadata.invalid-example', entity.address, field, { cause }),
+      ),
+  });
+  return diagnostics;
 }
 
 /**

@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadCorpus, findTask } from '../../src/corpus.mjs';
-import { repetitionContested } from './contested.mjs';
+import { isQuotaRefusal, repetitionContested } from './contested.mjs';
 import { CORPUS_ROOT, median, readJson } from './util.mjs';
 
 export const REPORT_SCHEMA = 'pms-agentic-run-report/v1';
@@ -124,6 +124,8 @@ export function buildReport({
   const cellReports = [];
   const breaches = [];
   const infra = {};
+  // POLICY.v2.md section 5: a quota refusal counts as not run.
+  const quotaIsNotRun = matrix.purpose === 'qualification';
   for (const c of [...cells.values()].sort((a, b) =>
     key(a.taskId, a.modelKey).localeCompare(key(b.taskId, b.modelKey)),
   )) {
@@ -140,6 +142,7 @@ export function buildReport({
       // Section 5.3: the matrix's own derivation over the same history.
       const contested = repetitionContested({
         records: attempts,
+        quotaIsNotRun,
         crashed: crashed.filter(
           (x) =>
             x.taskId === c.taskId &&
@@ -179,6 +182,7 @@ export function buildReport({
           infra[p][a.outcome.code] =
             a.outcome.code in infra[p] ? infra[p][a.outcome.code] + 1 : 1;
         }
+        if (quotaIsNotRun && isQuotaRefusal(a)) continue;
         const anyBreach =
           a.outcome.breaches.length > 0 ||
           a.metrics.scopeViolations.realized.length > 0 ||

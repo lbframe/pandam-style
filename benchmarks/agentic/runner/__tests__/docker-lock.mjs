@@ -5,9 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Daemon-wide mutex of the Docker integration tests. Concurrent suites share
-// one Docker daemon (CI slots on the self-hosted runner run in separate
-// directories, so no file path is shared; the daemon is), and the runner
+// Daemon-wide mutex of the Docker integration tests. Concurrent suites on one
+// machine share one Docker daemon (separate checkouts share no file path; the
+// daemon is shared; a CI job has its own runner and daemon), and the runner
 // enumerates daemon-wide state: the self-test lists every network and then
 // inspects them, so a network another suite removes in between fails it.
 // The suite therefore holds this lock for all of its Docker work.
@@ -32,7 +32,7 @@ import { docker } from '../src/docker.mjs';
 import { BASE_IMAGE } from '../src/images.mjs';
 
 export const SUITE_LOCK = 'pms-agentic-docker-test-lock';
-// Bounded wait: 8 CI slots queued behind each other, then a clear failure.
+// Bounded wait: 8 suites queued behind each other, then a clear failure.
 export const LOCK_WAIT_MS = 45 * 60 * 1000;
 
 const CONFLICT = /is already in use|Conflict\./;

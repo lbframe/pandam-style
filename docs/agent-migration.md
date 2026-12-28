@@ -61,6 +61,93 @@ Keep each batch small enough to compile and review independently. Preserve
 classes, component props, stylesheet order, responsive behavior, interaction
 states and markup semantics unless the user explicitly authorizes a change.
 
+## Machine workflow
+
+On a Vite or Rsbuild development server, one batch goes through the operations
+of the agent protocol, with the SDK, the CLI or the MCP server. You write the
+edits and the gaps. The compiler checks them, and never proposes an edit, a
+mapping, a token or a command. The project names the grants in its host
+configuration:
+
+```js fragment:host
+pandamstyle({
+  agent: { grants: ['consult', 'simulate', 'mutate-sources'] },
+});
+```
+
+1. Run `check` for the revision and its diagnostics, and `measurement.collect`
+   for the values before the batch.
+2. Send `migration.plan` with `--input -`. It writes nothing:
+
+   ```json input:migration.plan
+   {
+     "rev": {
+       "projectId": "<from check>",
+       "sessionId": "<from check>",
+       "revisionId": 1
+     },
+     "fromVersion": "none",
+     "toVersion": "0.1.0-alpha.1",
+     "scope": ["src/filter.js", "src/legacy.css"],
+     "changes": [
+       {
+         "path": "src/filter.js",
+         "expectedSha256": "<sha256 of the text that you read>",
+         "edits": [{ "start": 0, "end": 40, "text": "<new text>" }]
+       }
+     ],
+     "gaps": [
+       {
+         "path": "src/legacy.css",
+         "declaration": "border-style: dashed",
+         "reason": "The vocabulary has no dashed border"
+       }
+     ]
+   }
+   ```
+
+   `start` and `end` are positions in the text of the file, in UTF-16 units, as
+   in JavaScript strings. One string of a request holds at most 4,096 bytes and
+   the whole request 65,536: use several edits for a longer text.
+3. Read the `state`. `checked` has a `planId` and a `planDigest`. `refused` has the
+   diagnostics of the batch: correct the edits and plan again. `no-edits` is a
+   batch of gaps alone.
+4. Send `migration.apply` with the `planId`, the `planDigest` and a `scope` that
+   holds every file that the plan edits. The server writes the files once, then
+   validates and publishes the new revision.
+5. Run the checks that the project declares, with `checks.run`, and
+   `measurement.collect` again.
+
+```sh
+node_modules/.bin/pandamstyle-agent migration.plan --input -
+node_modules/.bin/pandamstyle-agent migration.apply --input '{"planId":"<from migration.plan>","planDigest":"<from migration.plan>","scope":["src/filter.js"]}'
+node_modules/.bin/pandamstyle-agent checks.run --rev session \
+  --input '{"checkId":"<from checks.list>"}'
+```
+
+`toVersion` is the version of the installed compiler, and `none` means that the
+files do not use PandamStyle yet. This is the only pair that the package
+declares. Any other one is refused with `version-pair`: no migration between two
+versions of PandamStyle exists.
+
+A batch holds at most 32 files. Every file that it edits is a module inside the
+source roots. A file with a gap keeps its old styling: its edit in the same batch is
+refused with `unresolved-source`. `extend.request` can ask for the missing word.
+
+| Reason of `migration.apply`               | What to do                                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `plan-stale`, `base-diverged`, `conflict` | A file or the revision changed. That edit stayed. Read the files and plan again                  |
+| `unknown-plan`                            | The plan expired after ten minutes, or another server made it. Plan again |
+| `out-of-scope`                            | The plan edits a file outside the scope. Review it before you widen the scope                    |
+| `interrupted`, `recovery-required`        | Read `files` or `previous`. Nothing is completed or undone for you. Plan a batch for the rest     |
+| `source-apply-unavailable`                | This host cannot write. Edit the files yourself and follow the batch procedure below              |
+
+A repeated request returns the same receipt and writes nothing.
+[Applying a repair](reference/compiler-api.md#applying-a-repair) has the other
+reasons and the write, and [agent-recover](agent-recover.md) the recovery after a
+crash. On Next, in a build, or without the grants,
+use the batch procedure below.
+
 ## Review-required changes
 
 Stop for review before transforming when behavior depends on:
@@ -134,8 +221,7 @@ design question.
 ## CSS transformation stage (CE-01.2 behavior change)
 
 Since CE-01.2 the compiler applies one proven rewrite to every emitted rule
-before `styles.css`, its source map and the artifact digests are produced
-([design note](architecture/ce-01.2-transformation-stage.md)): a
+before `styles.css`, its source map and the artifact digests are produced: a
 `user-select` declaration is emitted as
 `-webkit-user-select:<value>;user-select:<value>`. The rewrite takes no target
 input, so the CSS bytes do not depend on `targets`. A design system that uses
@@ -162,6 +248,9 @@ the design module or its declarations changes.
   Rsbuild adapter therefore keeps the stylesheet out of Lightning CSS and
   PostCSS target transforms and out of the CSS minifier. Other CSS bundled in
   the same asset is no longer minified.
+  The Next adapter (webpack) keeps the stylesheet out of Next's PostCSS
+  stage, so an application's PostCSS plugins and browserslist do not apply to
+  it; Next still minifies it.
 
 During migration, record the new declaration as an expected CSS byte change.
 Do not add or remove `userSelect` to change a migration result.
@@ -169,9 +258,8 @@ Do not add or remove `userSelect` to change a migration result.
 ## Finite numeric domains (CE-02.2 behavior change)
 
 Since CE-02.2 every property domain is finite and numeric literals are checked
-against the property's grammar
-([design note](https://github.com/lbframe/pandam-style/blob/f1040b3/docs/research/ce-02.2-design-note.md),
-[definition reference](reference/design-system.md)). Byte-identical CSS is
+against the property's grammar. See the [definition reference](reference/definition-format.md).
+Byte-identical CSS is
 expected only where the migration preserves behavior; the expected output of
 each case is stated below. Each case is an executable fixture
 (`packages/compiler/__tests__/pandamstyle/fixtures/ce022-migrations/examples.json`,
@@ -192,8 +280,6 @@ run by `tools/policy/migration-examples.mjs`); byte equality compares
   with a raw `;`, `{`, `}` or `\`, a comment, `!important`, `url()`, `var()`,
   `env()` or another unapproved function is refused at registry build, and a
   raw condition-block key that is not safe is refused where it is written.
-  None of the CE-00.3 workloads, the compiler fixtures, the examples or the
-  agentic benchmark design systems hold such a text.
 - A `--*` key in a style object is `supported-properties.custom-property`,
   and an unrecognized vendor-prefixed key `supported-properties.vendor-extension`.
 - Numbers: an admitted literal has at most 4 fraction digits, so two distinct

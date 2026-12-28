@@ -199,9 +199,9 @@ describe('Phase 15 advanced theme graph and generated types', () => {
     expect(unknownError.diagnostics[0]).toMatchObject({
       code: 'PMS_UNKNOWN_THEME',
       phase: 'registry',
-      source: 'themes.future',
-      rule: 'theme.validation',
-      context: { themeName: 'future', parent: 'missing' },
+      source: 'design-system',
+      rule: 'definition.themes.unknown-parent',
+      context: { entity: { theme: 'future' }, reference: null },
     });
 
     const cycle = definition();
@@ -210,7 +210,11 @@ describe('Phase 15 advanced theme graph and generated types', () => {
     expect(cycleError.diagnostics[0]).toMatchObject({
       code: 'PMS_THEME_CYCLE',
       context: {
-        cycle: ['dark', 'highContrast', 'dark'],
+        cycle: [
+          { theme: 'dark' },
+          { theme: 'highContrast' },
+          { theme: 'dark' },
+        ],
       },
     });
 
@@ -227,11 +231,9 @@ describe('Phase 15 advanced theme graph and generated types', () => {
     expect(categoryError.diagnostics[0]).toMatchObject({
       code: 'PMS_INVALID_TOKEN_CATEGORY',
       context: {
-        themeName: 'dark',
-        tokenId: 'spacing.compact',
-        ref: 'colors.text',
-        expected: 'spacing',
-        actual: 'colors',
+        entity: { theme: 'dark' },
+        token: { token: 'spacing.compact' },
+        reference: { token: 'colors.text' },
       },
     });
 
@@ -245,12 +247,12 @@ describe('Phase 15 advanced theme graph and generated types', () => {
     );
     expect(missingRefError.diagnostics[0]).toMatchObject({
       code: 'PMS_UNKNOWN_TOKEN',
-      source: 'themes.dark',
-      rule: 'theme.validation',
+      source: 'design-system',
+      rule: 'definition.themes.reference',
       context: {
-        themeName: 'dark',
-        tokenId: 'colors.darkSurface',
-        missingRef: 'colors.absent',
+        entity: { theme: 'dark' },
+        token: { token: 'colors.darkSurface' },
+        reference: null,
       },
     });
 
@@ -268,13 +270,13 @@ describe('Phase 15 advanced theme graph and generated types', () => {
     );
     expect(tokenCycleError.diagnostics[0]).toMatchObject({
       code: 'PMS_THEME_TOKEN_CYCLE',
-      source: 'themes.dark',
-      rule: 'theme.validation',
+      source: 'design-system',
+      rule: 'definition.themes.token-cycle',
       context: {
-        themeName: 'dark',
-        tokenId: expect.stringMatching(/^colors\./),
+        entity: { theme: 'dark' },
+        token: { token: expect.stringMatching(/^colors\./) },
         cycle: expect.arrayContaining([
-          expect.stringMatching(/^dark\/colors\./),
+          { token: expect.stringMatching(/^colors\./) },
         ]),
       },
     });

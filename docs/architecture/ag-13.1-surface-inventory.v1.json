@@ -7,20 +7,33 @@
     "retain": "Kept; `workflow` names the agent workflow and `evidence` the proof (class `agent`), or the class records an upstream-owned transitive dependency, a legal notice or a contributor-only surface.",
     "remove": "Deleted by `owner` (an AG/CE issue number); `replacement` states why none is needed or what exists.",
     "replace": "A machine replacement is delivered first by `owner`, then the surface is deleted by `removalOwner` in the documented breaking release.",
-    "in-flight": "Surface of an open PR (`pr`) or planned issue (`issue`); recorded, not decided."
+    "not-applicable": "Work that was in flight at `baseCommit` and did not land; `reason` states the present code."
+  },
+  "removalStatus": {
+    "closed": "The surface is gone, or its removal condition is met; `evidence` names the test.",
+    "open": "The surface stays; `evidence` states what its removal waits for."
   },
   "counts": {
-    "total": 114,
-    "retain": 74,
+    "total": 144,
+    "retain": 113,
     "retainByClass": {
-      "agent": 62,
-      "upstream-transitive": 5,
-      "legal": 2,
-      "contributor": 5
+      "agent": 95,
+      "upstream-transitive": 6,
+      "legal": 3,
+      "contributor": 9
     },
-    "remove": 8,
-    "replace": 24,
-    "inFlight": 8
+    "remove": 7,
+    "replace": 21,
+    "notApplicable": 3,
+    "removal": {
+      "closed": 28,
+      "open": 0
+    },
+    "check": {
+      "archive": 83,
+      "test": 46,
+      "not-observable": 15
+    }
   },
   "observed": {
     "command": "yarn build && (cd packages/<name> && npm pack --dry-run --json)",
@@ -331,17 +344,38 @@
         "patternStyles",
         "token"
       ],
-      "@pandamstyle/compiler/host": ["createHostBridge"],
-      "@pandamstyle/compiler (bin lib/cli.mjs)": ["runCli"],
-      "@pandamstyle/vite": ["default", "pandamstyle"],
-      "@pandamstyle/rsbuild": ["default", "pandamstyle"],
-      "@pandamstyle/next": ["withPandamStyle"],
-      "@pandamstyle/next/adapter": ["name", "onBuildComplete"],
-      "@pandamstyle/next/loader": ["default"],
-      "@pandamstyle/next/turbopack-loader": ["default"]
+      "@pandamstyle/compiler/host": [
+        "createHostBridge"
+      ],
+      "@pandamstyle/compiler (bin lib/cli.mjs)": [
+        "runCli"
+      ],
+      "@pandamstyle/vite": [
+        "default",
+        "pandamstyle"
+      ],
+      "@pandamstyle/rsbuild": [
+        "default",
+        "pandamstyle"
+      ],
+      "@pandamstyle/next": [
+        "withPandamStyle"
+      ],
+      "@pandamstyle/next/adapter": [
+        "name",
+        "onBuildComplete"
+      ],
+      "@pandamstyle/next/loader": [
+        "default"
+      ],
+      "@pandamstyle/next/turbopack-loader": [
+        "default"
+      ]
     },
     "dependencyClosure": {
-      "@pandamstyle/core": ["@pandamstyle/core"],
+      "@pandamstyle/core": [
+        "@pandamstyle/core"
+      ],
       "@pandamstyle/compiler": [
         "@babel/code-frame",
         "@babel/compat-data",
@@ -605,7 +639,18 @@
       "location": "packages/core/package.json:25-30 (`files`)",
       "function": "Browser-safe runtime that generated modules import.",
       "workflow": "composition (runtime of every generated module)",
-      "evidence": "observed: generated `design.pandamstyle.js` line 8 imports `assertAbi, defineRecipeSelector, props, PmsSelectionError`; corpus: 67 `render.styles` checks execute generated modules"
+      "evidence": "observed: generated `design.pandamstyle.js` line 8 imports `assertAbi, defineRecipeSelector, props, PmsSelectionError`; corpus: 67 `render.styles` checks execute generated modules",
+      "ships": [
+        "file @pandamstyle/core src/index.js",
+        "file @pandamstyle/core src/abi.js",
+        "file @pandamstyle/core src/props.js",
+        "file @pandamstyle/core src/recipe.js",
+        "file @pandamstyle/core src/recipe-select.js",
+        "file @pandamstyle/core src/selection-error.js"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-core-types",
@@ -615,7 +660,13 @@
       "location": "packages/core/package.json:17-21",
       "function": "Public runtime types, imported by generated `.d.ts`.",
       "workflow": "composition (typecheck), see EVAL-types",
-      "evidence": "observed: generated `design.pandamstyle.d.ts` imports `StyleRef, ThemeRef, TokenRef` from core"
+      "evidence": "observed: generated `design.pandamstyle.d.ts` imports `StyleRef, ThemeRef, TokenRef` from core",
+      "ships": [
+        "file @pandamstyle/core src/types.ts"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-compiler-index",
@@ -625,7 +676,13 @@
       "location": "packages/compiler/rollup.config.mjs:150-155",
       "function": "SDK bundle (Project Service, diagnostics).",
       "workflow": "check, repair, publish (SDK)",
-      "evidence": "corpus oracle `benchmarks/agentic/src/oracles/project-worker.mjs:116,270` calls `createProjectSession` and `readGeneratedArtifacts`; all three host adapters import it"
+      "evidence": "corpus oracle `benchmarks/agentic/src/oracles/project-worker.mjs:116,270` calls `createProjectSession` and `readGeneratedArtifacts`; all three host adapters import it",
+      "ships": [
+        "file @pandamstyle/compiler lib/index.mjs"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-compiler-cli-bundle",
@@ -635,7 +692,33 @@
       "function": "A second full compiler bundle that only adds `runCli`; 36% of the unpacked package.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "The AG-02.5 CLI imports the SDK instead of re-bundling it. Remove after `pms-build` is replaced (CLI-pms-build)."
+      "replacement": "The AG-02.5 CLI imports the SDK instead of re-bundling it. Remove after `pms-build` is replaced (CLI-pms-build).",
+      "removal": {
+        "status": "closed",
+        "evidence": "`lib/cli.mjs` and its rollup entry are gone. `removed-surfaces-test.js` ('the compiler ships no command and one bundle of each entry') lists the files of `lib`, and the packed qualification refuses a `bin` path."
+      },
+      "absent": [
+        {
+          "surface": "file @pandamstyle/compiler lib/cli.mjs"
+        },
+        {
+          "code": "\\brunCli\\b"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "check"
+        },
+        {
+          "operation": "publish"
+        }
+      ],
+      "migration": {
+        "none": "No export of the package reached the bundle. Its command has the lines of CLI-pms-build."
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-compiler-config-host",
@@ -645,7 +728,47 @@
       "location": "packages/compiler/rollup.config.mjs:156-167",
       "function": "Definition helpers and the host bridge.",
       "workflow": "design-system extension, host installation",
-      "evidence": "see EXP-compiler-config and EXP-compiler-host"
+      "evidence": "see EXP-compiler-config and EXP-compiler-host",
+      "ships": [
+        "file @pandamstyle/compiler lib/config.mjs",
+        "file @pandamstyle/compiler lib/host.mjs"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-compiler-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `lib/agent.mjs`, `lib/project-*.mjs`",
+      "location": "packages/compiler/rollup.config.mjs",
+      "function": "Owner registration bundle and shared Project Service chunk.",
+      "workflow": "attach to a live compiler owner",
+      "evidence": "agent-package-test.js starts the packaged bridge with a session from the packaged SDK; agent-reachability-test.js checks that SDK imports stay outside the bridge",
+      "ships": [
+        "file @pandamstyle/compiler lib/agent.mjs",
+        "file @pandamstyle/compiler lib/project-*.mjs"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-compiler-agent-types",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `types/agent.d.ts`",
+      "location": "packages/compiler/package.json",
+      "function": "Declarations for registration, withdrawal and typed startup outcomes.",
+      "workflow": "typecheck a host integration",
+      "evidence": "agent-package-test.js typechecks a consumer of the compiler tarball",
+      "ships": [
+        "file @pandamstyle/compiler types/agent.d.ts"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-compiler-compat-data",
@@ -655,7 +778,34 @@
       "location": "packages/compiler/rollup.config.mjs:66-113",
       "function": "Pinned browser compatibility data, read once per process.",
       "workflow": "check (browser-target diagnostics)",
-      "evidence": "test: CE-01.1 `targets-*-test.js` suites; digest bound at build (`rollup.config.mjs:100-103`)"
+      "evidence": "test: CE-01.1 `targets-*-test.js` suites; digest bound at build (`rollup.config.mjs:100-103`)",
+      "ships": [
+        "file @pandamstyle/compiler lib/compat-data.v1.json"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-compiler-target-packages",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `lib/target-packages.v1.json` (102,774 B), `lib/target-browserslist.cjs` (176,145 B), `lib/target-browserslist-tables.cjs` (2,417,166 B)",
+      "location": "packages/compiler/rollup.config.mjs; tools/targets/pinned-packages.mjs",
+      "function": "The pinned Browserslist and its data (#425). The tables are read only by `supports` and region queries.",
+      "workflow": "check (browser targets)",
+      "evidence": "test: targets-pinned-packages-test.js. The console calls are those of the unmodified packages: resolution switches off their old-data warnings, refuses the queries that load a configuration, and a Baseline year before 2015 still prints one warning before its refusal, as it did from the dependency",
+      "ships": [
+        "file @pandamstyle/compiler lib/target-packages.v1.json",
+        "file @pandamstyle/compiler lib/target-browserslist.cjs",
+        "file @pandamstyle/compiler lib/target-browserslist-tables.cjs",
+        "output @pandamstyle/compiler lib/target-browserslist.cjs console.warn 4",
+        "output @pandamstyle/compiler lib/target-browserslist.cjs console.info 1",
+        "output @pandamstyle/compiler lib/target-browserslist.cjs console.trace 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-compiler-types",
@@ -665,27 +815,64 @@
       "location": "packages/compiler/package.json:21-34",
       "function": "Public SDK and config declarations.",
       "workflow": "custom integration; docs/reference/compiler-api.md:44-46 tells agents to consult them",
-      "evidence": "docs/reference/compiler-api.md:44-46; see EVAL-types"
+      "evidence": "docs/reference/compiler-api.md:44-46; see EVAL-types",
+      "ships": [
+        "file @pandamstyle/compiler types/index.d.ts",
+        "file @pandamstyle/compiler types/config.d.ts",
+        "file @pandamstyle/compiler types/host.d.ts"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-compiler-provenance-docs",
       "decision": "retain",
       "class": "legal",
-      "surface": "`@pandamstyle/compiler` `docs/architecture/phase-4-*.md` (30,700 B), `LICENSES/PANDA-MIT-LICENSE.md`",
+      "surface": "`@pandamstyle/compiler` `docs/architecture/phase-4-*.md` (30,700 B), `LICENSES/PANDA-MIT-LICENSE.md`, `LICENSES/*-LICENSE.txt` of the five shipped target packages",
       "location": "packages/compiler/package.json:42-44",
-      "function": "Derived-source provenance map and retained license text linked from the packaged `ATTRIBUTIONS.md`.",
+      "function": "Derived-source provenance map and retained license texts linked from the packaged `ATTRIBUTIONS.md`.",
       "workflow": "none; legal/provenance obligation (ADR 0007)",
-      "evidence": "packages/compiler/ATTRIBUTIONS.md links both paths relative to the tarball root"
+      "evidence": "packages/compiler/ATTRIBUTIONS.md links each path relative to the tarball root",
+      "ships": [
+        "file @pandamstyle/compiler docs/architecture/phase-4-derived-source-provenance.md",
+        "file @pandamstyle/compiler docs/architecture/phase-4-engine-absorption-map.md",
+        "file @pandamstyle/compiler LICENSES/PANDA-MIT-LICENSE.md",
+        "file @pandamstyle/compiler LICENSES/BASELINE-BROWSER-MAPPING-APACHE-2.0-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/BROWSERSLIST-MIT-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/CANIUSE-LITE-CC-BY-4.0-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/ELECTRON-TO-CHROMIUM-ISC-LICENSE.txt",
+        "file @pandamstyle/compiler LICENSES/NODE-RELEASES-MIT-LICENSE.txt"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-legal-all",
       "decision": "retain",
       "class": "legal",
-      "surface": "`LICENSE`, `ATTRIBUTIONS.md` in all five tarballs",
+      "surface": "`LICENSE` in all six tarballs, `ATTRIBUTIONS.md` in all but `@pandamstyle/agent`",
       "location": "`files` of each package.json",
       "function": "License and attribution notices.",
       "workflow": "none; MIT notice obligation",
-      "evidence": "present in every pack listing (Appendix A.1)"
+      "evidence": "present in every pack listing (Appendix A.1)",
+      "ships": [
+        "file @pandamstyle/agent LICENSE",
+        "file @pandamstyle/compiler LICENSE",
+        "file @pandamstyle/core LICENSE",
+        "file @pandamstyle/next LICENSE",
+        "file @pandamstyle/rsbuild LICENSE",
+        "file @pandamstyle/vite LICENSE",
+        "file @pandamstyle/compiler ATTRIBUTIONS.md",
+        "file @pandamstyle/core ATTRIBUTIONS.md",
+        "file @pandamstyle/next ATTRIBUTIONS.md",
+        "file @pandamstyle/rsbuild ATTRIBUTIONS.md",
+        "file @pandamstyle/vite ATTRIBUTIONS.md"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-manifest-metadata",
@@ -695,17 +882,48 @@
       "location": "packages/*/package.json",
       "function": "Registry and resolver metadata.",
       "workflow": "installation (version and engine checks)",
-      "evidence": "docs/agent-install.md:23 requires reading the current package metadata before choosing a host package; `engines` is enforced by package managers"
+      "evidence": "docs/agent-install.md:23 requires reading the current package metadata before choosing a host package; `engines` is enforced by package managers",
+      "ships": [
+        "file @pandamstyle/compiler package.json",
+        "file @pandamstyle/core package.json",
+        "file @pandamstyle/next package.json",
+        "file @pandamstyle/rsbuild package.json",
+        "file @pandamstyle/vite package.json"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-next-src",
       "decision": "retain",
       "class": "agent",
-      "surface": "`@pandamstyle/next` 14 `src/*` modules (supervisor, coordinator, state, transport-*, loaders, source-map, react-compiler-contract, turbopack-config, adapter, cli)",
+      "surface": "`@pandamstyle/next` `src/*` modules (supervisor, coordinator, state, transport-*, loaders, source-map, react-compiler-contract, turbopack-config, adapter, cli, host-error)",
       "location": "packages/next/package.json:27-33",
       "function": "Webpack and Turbopack host transport.",
       "workflow": "installation and composition on Next hosts",
-      "evidence": "observed: every shipped module is statically reachable from an export or the bin (Appendix B.2); corpus: 8 Next tasks"
+      "evidence": "observed: every shipped module is statically reachable from an export or the bin (Appendix B.2); corpus: 8 Next tasks",
+      "ships": [
+        "file @pandamstyle/next src/index.js",
+        "file @pandamstyle/next src/supervisor.js",
+        "file @pandamstyle/next src/coordinator.js",
+        "file @pandamstyle/next src/state.js",
+        "file @pandamstyle/next src/transport-snapshot.js",
+        "file @pandamstyle/next src/transport-client.cjs",
+        "file @pandamstyle/next src/transport-codec.cjs",
+        "file @pandamstyle/next src/loader.cjs",
+        "file @pandamstyle/next src/turbopack-loader.cjs",
+        "file @pandamstyle/next src/source-map.cjs",
+        "file @pandamstyle/next src/react-compiler-contract.js",
+        "file @pandamstyle/next src/turbopack-config.js",
+        "file @pandamstyle/next src/adapter.js",
+        "file @pandamstyle/next src/cli.js",
+        "file @pandamstyle/next src/host-error.js",
+        "file @pandamstyle/next types/index.d.ts"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "PKG-vite-rsbuild-src",
@@ -715,7 +933,16 @@
       "location": "packages/{vite,rsbuild}/package.json `files`",
       "function": "Host plugins.",
       "workflow": "installation and composition on Vite and Rsbuild hosts",
-      "evidence": "corpus: 26 Vite and 11 Rsbuild tasks (`environment.host`)"
+      "evidence": "corpus: 26 Vite and 11 Rsbuild tasks (`environment.host`)",
+      "ships": [
+        "file @pandamstyle/vite src/index.js",
+        "file @pandamstyle/vite types/index.d.ts",
+        "file @pandamstyle/rsbuild src/index.js",
+        "file @pandamstyle/rsbuild types/index.d.ts"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-core",
@@ -725,7 +952,17 @@
       "location": "packages/core/src/index.js",
       "function": "Reference composition and structured runtime selection errors.",
       "workflow": "composition",
-      "evidence": "observed import by generated module; `tools/pms/package-qualification.js:957` pins the exact key set"
+      "evidence": "observed import by generated module; `tools/pms/package-qualification.js:957` pins the exact key set",
+      "ships": [
+        "export @pandamstyle/core . ABI_VERSION",
+        "export @pandamstyle/core . assertAbi",
+        "export @pandamstyle/core . props",
+        "export @pandamstyle/core . defineRecipeSelector",
+        "export @pandamstyle/core . PmsSelectionError"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-compiler-session",
@@ -735,7 +972,13 @@
       "location": "packages/compiler/src/api/index.js:8; packages/compiler/types/index.d.ts:390-437",
       "function": "The canonical Project Service.",
       "workflow": "check, repair, audit, publish; base of the AG-01 registry",
-      "evidence": "AG-01.1 design note §1.2 (each method observed); corpus oracle project-worker.mjs"
+      "evidence": "AG-01.1 design note §1.2 (each method observed); corpus oracle project-worker.mjs",
+      "ships": [
+        "export @pandamstyle/compiler . createProjectSession"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-compiler-errors",
@@ -745,7 +988,14 @@
       "location": "packages/compiler/src/protocol/diagnostics.js:81-145",
       "function": "Structured diagnostics carrier and stable code table.",
       "workflow": "repair",
-      "evidence": "docs/agent-repair.md; `PmsError.diagnostics` observed in the CLI probe (Appendix B.1)"
+      "evidence": "docs/agent-repair.md; `PmsError.diagnostics` observed in the CLI probe (Appendix B.1)",
+      "ships": [
+        "export @pandamstyle/compiler . PmsError",
+        "export @pandamstyle/compiler . Codes"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-compiler-protocol-constants",
@@ -755,7 +1005,15 @@
       "location": "packages/compiler/src/api/index.js:10-14",
       "function": "Identify the ABI and diagnostics result protocol.",
       "workflow": "protocol compatibility check before parsing results",
-      "evidence": "docs/architecture/diagnostics-protocol-v1.md; package-qualification.js:961 asserts ABI parity. AG-01 `protocol.operations` negotiation may supersede them (in flight, #135)"
+      "evidence": "docs/architecture/diagnostics-protocol-v1.md; package-qualification.js:961 asserts ABI parity. AG-01 `protocol.operations` negotiation may supersede them (in flight, #135)",
+      "ships": [
+        "export @pandamstyle/compiler . COMPILER_ABI_VERSION",
+        "export @pandamstyle/compiler . DIAGNOSTICS_RESULT_KIND",
+        "export @pandamstyle/compiler . DIAGNOSTICS_RESULT_SCHEMA_VERSION"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-formatDiagnostic",
@@ -764,7 +1022,35 @@
       "location": "packages/compiler/src/protocol/diagnostics.js:147-152; types/index.d.ts:444; docs/reference/compiler-api.md:14,60-61",
       "function": "Renders one diagnostic as `CODE [rule]: message (file:line:col)`; the reference calls it \"a human-readable line\".",
       "owner": 32,
-      "replacement": "None needed: every caller already has the structured diagnostic it formats (`agentResult().diagnostics`, `PmsError.diagnostics`). Breaking export removal, recorded in the AG-12.4 changelog (#37). Only in-repo callers: cli.js:11, tests/support/pms-build-injected-failure.mjs:14, compiler-inspection.js:80, package-qualification.js:958."
+      "replacement": "None needed: every caller already has the structured diagnostic it formats (`agentResult().diagnostics`, `PmsError.diagnostics`). Breaking export removal, recorded in the AG-12.4 changelog (#37). Only in-repo callers: cli.js:11, tests/support/pms-build-injected-failure.mjs:14, compiler-inspection.js:80, package-qualification.js:958.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The export, its type and the function are gone. `removed-surfaces-test.js` pins the exports of the entry; `negative-builds-test.js` accepts one line of JSON only."
+      },
+      "absent": [
+        {
+          "surface": "export @pandamstyle/compiler . formatDiagnostic"
+        },
+        {
+          "code": "formatDiagnostic"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "check"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| `formatDiagnostic` | The fields of each diagnostic, in `PmsError.diagnostics` or `check`. |"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-compiler-config",
@@ -774,7 +1060,15 @@
       "location": "packages/compiler/src/api/config.js",
       "function": "Design-system definition helpers.",
       "workflow": "design-system extension, composition",
-      "evidence": "corpus: subpath imported by 5 fixtures and 13 tasks; docs/reference/design-system.md"
+      "evidence": "corpus: subpath imported by 5 fixtures and 13 tasks; docs/reference/design-system.md",
+      "ships": [
+        "export @pandamstyle/compiler ./config defineConfig",
+        "export @pandamstyle/compiler ./config token",
+        "export @pandamstyle/compiler ./config patternStyles"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-compiler-host",
@@ -784,7 +1078,116 @@
       "location": "packages/compiler/src/api/host.js",
       "function": "Narrow host view of a session (artifact reads, prepared publication).",
       "workflow": "host integration (all hosts)",
-      "evidence": "imported by packages/vite/src/index.js:14, packages/rsbuild/src/index.js:14, packages/next/src/{state,coordinator}.js:13"
+      "evidence": "imported by packages/vite/src/index.js:14, packages/rsbuild/src/index.js:14, packages/next/src/{state,coordinator}.js:13",
+      "ships": [
+        "export @pandamstyle/compiler ./host createHostBridge"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-compiler-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent`: `startOwnerBridge`",
+      "location": "packages/compiler/src/api/agent.js",
+      "function": "Register an initialized compiler session with the owner bridge and scope connections to host grants.",
+      "workflow": "attach to an existing session without creating a compiler",
+      "evidence": "agent-package-test.js compares the bridge, descriptor and SDK session identities",
+      "ships": [
+        "export @pandamstyle/compiler ./agent startOwnerBridge"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-compiler-application-checks",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent`: `createApplicationCheckCollector`, `declareApplicationChecks`",
+      "location": "packages/compiler/src/api/agent.js",
+      "function": "Host only. Collect application evidence in the host process through a configured executor and task authorization for a declared check on an accepted snapshot. The second reads the checks that a project declares to a Vite or Rsbuild plugin. An agent reaches those through `checks.run` and gets a closed projection.",
+      "workflow": "obtain revision-bound application evidence through the host",
+      "evidence": "tools/pms/package-qualification.js asserts the exact installed agent entry exports and collects against an accepted snapshot through an in-process fixture executor",
+      "ships": [
+        "export @pandamstyle/compiler ./agent createApplicationCheckCollector",
+        "export @pandamstyle/compiler ./agent declareApplicationChecks"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-compiler-source-recovery",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent`: `restoreInterruptedSource`",
+      "location": "packages/compiler/src/api/agent.js",
+      "function": "Host only. Put back a source file that a killed server left without its name during a checked write. Absent from the bridge, the CLI, the MCP projection and the operation registry.",
+      "workflow": "start a development server again after a cut definition edit",
+      "evidence": "packages/vite/test/extend-apply.test.mjs and packages/rsbuild/test/extend-apply.test.mjs start a server on the disk that a kill leaves; source-disk-test.js covers a name that was taken since",
+      "ships": [
+        "export @pandamstyle/compiler ./agent restoreInterruptedSource"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-compiler-agent-cleanup",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`startOwnerBridge` promise `withdraw()` and successful result `close()`",
+      "location": "packages/compiler/src/agent/bridge/server.js",
+      "function": "Withdraw bridge advertisement synchronously or release the bridge asynchronously while retaining host session authority.",
+      "workflow": "observe owner absence and reconnect without a silent rebuild",
+      "evidence": "agent-bridge-close-test.js covers injected release failures, bounded close of live connections, withdrawn starts and exit during partial registration",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/agent-bridge-close-test.js",
+            "text": "KC withdraws only one registration"
+          }
+        ]
+      }
+    },
+    {
+      "id": "OPT-vite-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`agent` in the `@pandamstyle/vite` plugin options and types",
+      "location": "packages/vite/src/index.js, packages/vite/types/index.d.ts",
+      "function": "Select consultation and optional audit materialization, and on a development server simulation, checked source repairs, checked definition edits and project-declared checks, or disable owner registration.",
+      "workflow": "attach to the Project Service for Vite dev and production",
+      "evidence": "agent-owner.test.mjs tests disabled registration, consultation on the host's revision, and audit materialization with the grant; packages/vite/test/repair-apply.test.mjs applies a repair and tests the refusals of the default grant and of a build; packages/vite/test/extend-apply.test.mjs does the same for an extension; packages/vite/test/declared-checks.test.mjs runs declared checks, one of them in a real browser, and tests the refusals of the default grant and of a build",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/vite/test/agent-owner.test.mjs",
+            "text": "option rejects undeclared fields and grants"
+          }
+        ]
+      }
+    },
+    {
+      "id": "LOG-vite-agent-bridge",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Vite logger JSON records with `pandamstyle: 'agent-bridge'` and `pandamstyle: 'agent-repair'`",
+      "location": "packages/vite/src/index.js",
+      "function": "Report registration refusal, bridge close failure or the source files that a cut repair left, without ending host work.",
+      "workflow": "diagnose an absent Vite owner; recover a repair that a crash cut",
+      "evidence": "agent-owner.test.mjs observes a runtime placement refusal while the dev server continues serving its compiler revision; packages/vite/test/repair-apply.test.mjs observes the recovery record",
+      "ships": [
+        "output @pandamstyle/vite src/index.js config.logger.warn 2"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-vite",
@@ -794,7 +1197,14 @@
       "location": "packages/vite/src/index.js:208,1417",
       "function": "Vite plugin.",
       "workflow": "installation, composition on Vite",
-      "evidence": "corpus: 26 tasks, 4 fixtures"
+      "evidence": "corpus: 26 tasks, 4 fixtures",
+      "ships": [
+        "export @pandamstyle/vite . pandamstyle",
+        "export @pandamstyle/vite . default"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-rsbuild",
@@ -804,7 +1214,14 @@
       "location": "packages/rsbuild/src/index.js:99,974",
       "function": "Rsbuild plugin.",
       "workflow": "installation, composition on Rsbuild",
-      "evidence": "corpus: 11 tasks; fixture rsbuild-ledger-ts"
+      "evidence": "corpus: 11 tasks; fixture rsbuild-ledger-ts",
+      "ships": [
+        "export @pandamstyle/rsbuild . pandamstyle",
+        "export @pandamstyle/rsbuild . default"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-next",
@@ -814,17 +1231,196 @@
       "location": "packages/next/package.json:17-26",
       "function": "Next config wrapper, production completion adapter and the two loaders.",
       "workflow": "installation, composition on Next webpack and Turbopack",
-      "evidence": "corpus: 6 next-webpack and 2 next-turbopack tasks; docs/agent-install.md:33-34,134-136"
+      "evidence": "corpus: 6 next-webpack and 2 next-turbopack tasks; docs/agent-install.md:33-34,134-136",
+      "ships": [
+        "export @pandamstyle/next . withPandamStyle",
+        "export @pandamstyle/next ./adapter name",
+        "export @pandamstyle/next ./adapter onBuildComplete",
+        "export @pandamstyle/next ./loader default",
+        "export @pandamstyle/next ./turbopack-loader default"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "EXP-package-json",
       "decision": "retain",
       "class": "agent",
-      "surface": "`./package.json` subpath in all five packages",
+      "surface": "`./package.json` subpath in the five compiler and host packages",
       "location": "packages/*/package.json `exports`",
       "function": "Lets tools read the installed version.",
       "workflow": "installation and audit (installed version tuple)",
-      "evidence": "docs/agent-audit.md result shape reports stack versions"
+      "evidence": "docs/agent-audit.md result shape reports stack versions",
+      "ships": [
+        "export @pandamstyle/compiler ./package.json default",
+        "export @pandamstyle/core ./package.json default",
+        "export @pandamstyle/next ./package.json default",
+        "export @pandamstyle/rsbuild ./package.json default",
+        "export @pandamstyle/vite ./package.json default"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-compiler-agent-client",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler/agent/client` and generated operation types",
+      "location": "packages/compiler/src/api/agent-client.js; packages/compiler/types/agent-client.d.ts",
+      "function": "Creates a workspace client and exposes protocol routing data and transport envelopes.",
+      "workflow": "programmatic discovery, owner attachment, revision-bound checks, and task context with its violations and deltas",
+      "evidence": "agent-package-test.js tests the packed imports, TypeScript and owner identity; agent-context-violations-test.js and agent-context-delta-test.js test the context operation",
+      "ships": [
+        "file @pandamstyle/compiler lib/agent-client.mjs",
+        "file @pandamstyle/compiler types/agent-client.d.ts",
+        "file @pandamstyle/compiler types/agent-operations.d.ts",
+        "export @pandamstyle/compiler ./agent/client AGENT_PROTOCOL",
+        "export @pandamstyle/compiler ./agent/client AGENT_PROTOCOL_VERSION",
+        "export @pandamstyle/compiler ./agent/client AUDIT_STEPS",
+        "export @pandamstyle/compiler ./agent/client MAX_REQUEST_BYTES",
+        "export @pandamstyle/compiler ./agent/client OPERATION_BINDINGS",
+        "export @pandamstyle/compiler ./agent/client PLANNED_OPERATIONS",
+        "export @pandamstyle/compiler ./agent/client REVISION_OPERATIONS",
+        "export @pandamstyle/compiler ./agent/client WORKSPACE_OPERATIONS",
+        "export @pandamstyle/compiler ./agent/client createWorkspaceBinding",
+        "export @pandamstyle/compiler ./agent/client internalTransportError",
+        "export @pandamstyle/compiler ./agent/client invalidTransportRequest",
+        "export @pandamstyle/compiler ./agent/client prepareAuditStep"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-compiler-agent-client-bounded-stdin",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`readBoundedStdin` on `@pandamstyle/compiler/agent/client`",
+      "location": "packages/compiler/src/api/agent-client.js; packages/compiler/types/agent-client.d.ts",
+      "function": "Reads inherited descriptor 0 through EOF or the byte beyond MAX_REQUEST_BYTES, with no path or size supplied by the caller.",
+      "workflow": "deliver a bounded machine request with pandamstyle-agent --input -",
+      "evidence": "agent-package-test.js pins the export and type and checks the packed CLI at EOF, after the first excess byte and with an open input writer",
+      "ships": [
+        "export @pandamstyle/compiler ./agent/client readBoundedStdin"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-agent-tooling",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/agent` package and `./package.json`",
+      "location": "packages/agent/package.json",
+      "function": "Distributes the agent executable and pins the compiler exactly. Its README states the Node versions that `candidate.*` and `repair.simulate` need.",
+      "workflow": "install the agent CLI alongside the build toolchain",
+      "evidence": "agent-package-test.js pins the packed payload and starts the packed executable",
+      "ships": [
+        "file @pandamstyle/agent package.json",
+        "file @pandamstyle/agent src/cli.js",
+        "file @pandamstyle/agent src/invocation.js",
+        "file @pandamstyle/agent src/run.js",
+        "file @pandamstyle/agent src/stage.js",
+        "file @pandamstyle/agent bin/streams.js",
+        "file @pandamstyle/agent lib/transport-fallback.js",
+        "export @pandamstyle/agent ./package.json default"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-agent-resources",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/agent` `skills/`, `docs/` and `reference/alpha1-reference.json`",
+      "location": "packages/agent/skills; packages/agent/docs; packages/agent/reference",
+      "function": "Ships the skill, the task guides and the reference pages as generated copies of the sources of the same version.",
+      "workflow": "all consumer workflows, from the packages alone",
+      "evidence": "tools/agent/documentation.test.mjs refuses a stale copy, a broken link and a wrong command, input or example; tools/agent/trials.test.mjs uses the packed CLI outside the workspace",
+      "ships": [
+        "file @pandamstyle/agent reference/operations.json"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "CLI-pandamstyle-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-agent <operation>` and the invocation options of AG-02.5 §5.2",
+      "location": "packages/agent/src/invocation.js",
+      "function": "Selects an owner mode and sends registry operation frames with explicit inputs.",
+      "workflow": "discover, attach, check and replay references",
+      "evidence": "agent-cli-test.js covers refused invocations, input bounds, session steps and field mapping",
+      "ships": [
+        "bin @pandamstyle/agent pandamstyle-agent",
+        "file @pandamstyle/agent bin/pandamstyle-agent.js"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "OUT-pandamstyle-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-agent` envelope, closed stderr records and exit statuses of AG-02.5 §5.3–§5.4",
+      "location": "packages/agent/bin/pandamstyle-agent.js; packages/agent/src/cli.js",
+      "function": "Reports operation outcomes, bootstrap errors and transport failures to machine callers.",
+      "workflow": "consume operation and failure results from a subprocess",
+      "evidence": "agent-cli-test.js checks raw stdout, stderr and process exit",
+      "ships": [
+        "output @pandamstyle/agent bin/pandamstyle-agent.js process.stdout 1",
+        "output @pandamstyle/agent bin/pandamstyle-agent.js process.stderr 1",
+        "output @pandamstyle/agent src/stage.js process.stdout 1",
+        "output @pandamstyle/agent src/stage.js process.stderr 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "CLI-pandamstyle-agent-mcp",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-agent-mcp` and its launch options",
+      "location": "packages/agent/bin/pandamstyle-agent-mcp.js; packages/agent/src/mcp/launch.js",
+      "function": "Starts a stdio MCP server whose project, owner mode and grants are fixed at launch.",
+      "workflow": "offer the registry operations to an MCP client",
+      "evidence": "agent-mcp-test.js covers refused launches, granted tools and hostile requests; package-qualification.js calls one tool from the installed archive",
+      "ships": [
+        "bin @pandamstyle/agent pandamstyle-agent-mcp",
+        "file @pandamstyle/agent bin/pandamstyle-agent-mcp.js",
+        "file @pandamstyle/agent src/mcp/launch.js"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "OUT-pandamstyle-agent-mcp",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "MCP tools, envelope answers and closed stderr records of `pandamstyle-agent-mcp`",
+      "location": "packages/agent/src/mcp/server.js; packages/agent/src/mcp/discovery.js",
+      "function": "Describes the callable operations and returns the envelope of each call.",
+      "workflow": "list tools, call them and cancel a call",
+      "evidence": "agent-mcp-test.js compares one conformance table through the SDK, the CLI and MCP and checks every stdout byte",
+      "ships": [
+        "file @pandamstyle/agent src/mcp/call.js",
+        "file @pandamstyle/agent src/mcp/discovery.js",
+        "file @pandamstyle/agent src/mcp/server.js",
+        "output @pandamstyle/agent bin/pandamstyle-agent-mcp.js process.stdout 1",
+        "output @pandamstyle/agent bin/pandamstyle-agent-mcp.js process.stderr 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "CLI-pms-build",
@@ -835,7 +1431,45 @@
       "owner": 17,
       "removalOwner": 32,
       "agentNeed": "baseline: an agent ran `npx pms-build --config` (1 of 396 run records); docs/reference/compiler-api.md:48-52",
-      "replacement": "The AG-02.5 machine CLI provides validate/compile with one envelope. Migrate TST-pms-build-parsers and package-qualification.js, then remove the bin and lib/cli.mjs."
+      "replacement": "`pandamstyle-agent check` provides revision-bound validation with one envelope. `publish` (#32) publishes with a standalone owner and returns the receipt. After the migration of its consumers, #32 removes the legacy bin and lib/cli.mjs.",
+      "removal": {
+        "status": "closed",
+        "evidence": "`bin/pms-build.js`, `src/api/cli.js` and the `bin` of the manifest are gone, without an alias. `removed-surfaces-test.js` refuses the name in the sources. `agent-publish-test.js` compares `publish` with the public `compile()`, and `agent-package-test.js` does it from a packed install."
+      },
+      "absent": [
+        {
+          "surface": "bin @pandamstyle/compiler pms-build"
+        },
+        {
+          "surface": "file @pandamstyle/compiler bin/pms-build.js"
+        },
+        {
+          "code": "pms-build",
+          "page": "pms-build"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "check"
+        },
+        {
+          "operation": "publish"
+        },
+        {
+          "surface": "bin @pandamstyle/agent pandamstyle-agent"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| `pms-build --config <file>` (breaking) | `check` for the diagnostics and `publish` for the files, on Linux."
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "CLI-pms-build-usage",
@@ -845,7 +1479,35 @@
       "function": "Exit 2 with prose on stderr (observed: no-config and missing-config probes).",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "Structured bootstrap failures (AG-01.1 §3.7) in the AG-02.5 envelope."
+      "replacement": "Structured bootstrap failures (AG-01.1 §3.7) in the AG-02.5 envelope.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The text went with the command. `tools/pms/package-qualification.js` (`runCliMatrix`) requires `config-not-found` with status 20 and `config-not-object` with status 21 from the installed `pandamstyle-agent`, on the current and on the lowest Node."
+      },
+      "absent": [
+        {
+          "code": "usage: pms|config not found:|config must export an object|definition not found:"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "check"
+        },
+        {
+          "operation": "session.open"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/agent-cli.md",
+            "text": "| Missing or invalid configuration: status 2, with text, or 1, with `PMS_JSON:` | Status 20 for `config-not-found`"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "CLI-pms-build-mixed",
@@ -855,7 +1517,33 @@
       "function": "Mixed prose/JSON channel, no revision or design-system identity (observed, exit 1).",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "One machine envelope per call; no prefix line, no text lines."
+      "replacement": "One machine envelope per call; no prefix line, no text lines.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The output went with the command. `negative-builds-test.js` requires one line of JSON on stdout, nothing on stderr and status 21 from `check`, for each invalid fixture."
+      },
+      "absent": [
+        {
+          "code": "PMS_JSON",
+          "page": "PMS_JSON"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "check"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/agent-cli.md",
+            "text": "| Invalid project: status 1, with `PMS_JSON:` on standard error | `check`: status 21"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "CLI-pms-build-success",
@@ -863,9 +1551,34 @@
       "surface": "`pms-build` success line `pandamstyle build ok registryDigest=… files=… cssBytes=…` on stdout",
       "location": "packages/compiler/src/api/cli.js:131-134",
       "function": "Prose key=value summary (observed, exit 0).",
-      "owner": 17,
+      "owner": 25,
       "removalOwner": 32,
-      "replacement": "Publication receipt in the envelope (generation, revision, design-system identity)."
+      "replacement": "The receipt of `publish` (#32): `pandamstyle-agent publish --owner standalone --grant publish`. A successful `check` does not provide this receipt.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The line went with the command. `agent-publish-test.js` ('P1, P2') compares the receipt of `publish` with the state on disk."
+      },
+      "absent": [
+        {
+          "code": "pandamstyle build ok|registryDigest="
+        }
+      ],
+      "provides": [
+        {
+          "operation": "publish"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/agent-cli.md",
+            "text": "| Success: status 0, with one line of text | `publish`: status 0, with the receipt |"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "CLI-pms-build-stack",
@@ -875,7 +1588,36 @@
       "function": "Internal failures exposed only as stack traces.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "`internal` outcome in the envelope; stack only in the bounded technical log channel."
+      "replacement": "`internal-error` in the envelope. CLI fault records on stderr are bounded JSON with redacted frames. A missing SDK produces `sdk-load-failed` with an empty frame list.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The two paths went with the command. `agent-cli-test.js` holds the `internal-error` envelope and the bounded fault record of `pandamstyle-agent`."
+      },
+      "provides": [
+        {
+          "operation": "check"
+        },
+        {
+          "operation": "publish"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/agent-cli.md",
+            "text": "| Failed write: status 1, with `PMS_JSON:`, or 2, with a stack | Status 26, `publication-failed`"
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/agent-cli-test.js",
+            "text": "'internal-error'"
+          }
+        ]
+      }
     },
     {
       "id": "CLI-pandamstyle-next",
@@ -885,7 +1627,13 @@
       "location": "packages/next/package.json:34-36; packages/next/src/cli.js:13-43",
       "function": "Turbopack supervisor entry; spawns Next with inherited stdio.",
       "workflow": "installation and dev/prod on Next Turbopack",
-      "evidence": "corpus: `pandamstyle-next` in 8 task files; docs/agent-install.md:134-136; port/hostname used by tools/pms/qualify-next-semantic-dev.mjs:1709-1711,4544. Its output channel is ERR-next-cli."
+      "evidence": "corpus: `pandamstyle-next` in 8 task files; docs/agent-install.md:134-136; port/hostname used by tools/pms/qualify-next-semantic-dev.mjs:1709-1711,4544. Its output channel is ERR-next-cli.",
+      "ships": [
+        "bin @pandamstyle/next pandamstyle-next"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "OPT-project-core",
@@ -895,7 +1643,20 @@
       "location": "packages/compiler/types/index.d.ts:12-30",
       "function": "Project identity, inputs, output and browser targets.",
       "workflow": "installation, check",
-      "evidence": "corpus fixture configs; docs/agent-install.md host configuration shapes; docs/reference/design-system.md (targets)"
+      "evidence": "corpus fixture configs; docs/agent-install.md host configuration shapes; docs/reference/design-system.md (targets)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/project-api-test.js",
+            "text": "stay inside rootDir"
+          },
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js",
+            "text": "designSystemFile: "
+          }
+        ]
+      }
     },
     {
       "id": "OPT-useCSSLayers",
@@ -905,7 +1666,16 @@
       "location": "packages/compiler/types/index.d.ts:19",
       "function": "Emit rules inside `@layer` blocks.",
       "workflow": "installation next to existing CSS (cascade ordering)",
-      "evidence": "test: 11 test/tool files; docs/architecture/ce-01.1-browser-targets.md:77. Gap: not in agent docs and in no corpus task; AG-11.2 (#31) documents it or AG-13.2 (#32) removes it"
+      "evidence": "test: 11 test/tool files; docs/architecture/ce-01.1-browser-targets.md:77. Documented for agents in docs/reference/compiler-api.md, section host-option-types (AG-11.2, #31). In no corpus task",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/incremental-css-test.js",
+            "text": "setBuildOption('useCSSLayers', true)"
+          }
+        ]
+      }
     },
     {
       "id": "OPT-engine-debug",
@@ -914,7 +1684,37 @@
       "location": "packages/compiler/src/engine/atomic/create-set.js:88-94; engine/ordering/defaults.js:14,19",
       "function": "Readable style-ref keys (`display-k1xSpc` instead of `k1xSpc`, observed).",
       "owner": 32,
-      "replacement": "None needed (EVAL-readable-names): no agent evidence; diagnostics carry source locations and AG-09.1 (#27) adds usage provenance."
+      "replacement": "None needed (EVAL-readable-names): no agent evidence; diagnostics carry source locations and AG-09.1 (#27) adds usage provenance.",
+      "removal": {
+        "status": "closed",
+        "evidence": "`debug` and `enableMinifiedKeys` are gone from the engine and refused by name. `removed-surfaces-test.js`."
+      },
+      "absent": [
+        {
+          "code": "\\bdebug\\??: boolean|enableMinifiedKeys\\?"
+        }
+      ],
+      "refused": [
+        {
+          "option": "engineOptions.debug",
+          "value": true
+        },
+        {
+          "option": "engineOptions.enableMinifiedKeys",
+          "value": false
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| Engine options `debug`, `enableMinifiedKeys`,"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "OPT-engine-warn",
@@ -923,7 +1723,33 @@
       "location": "packages/compiler/src/engine/atomic/preprocess-rules/index.js:57-61",
       "function": "Writes `console.warn(\"[stylex] …\")` and drops the property.",
       "owner": 32,
-      "replacement": "None needed: `throw` and `silent` remain; a dropped property must be a diagnostic, not a console line (AG-06.1, #22). Reachability: `engineOptions` is passed through unvalidated (api/project.js:106, frontend/babel/compile-file.js:34) (source, unverified)."
+      "replacement": "None needed: `throw` and `silent` remain; a dropped property must be a diagnostic, not a console line (AG-06.1, #22). Reachability: `engineOptions` is passed through unvalidated (api/project.js:106, frontend/babel/compile-file.js:34) (source, unverified).",
+      "removal": {
+        "status": "closed",
+        "evidence": "The engine writes nothing to the console. The value `warn` is refused by name. `removed-surfaces-test.js`; `property-descriptors-test.js` keeps `throw` and `silent`."
+      },
+      "absent": [
+        {
+          "code": "\\[stylex\\]"
+        }
+      ],
+      "refused": [
+        {
+          "option": "engineOptions.propertyValidationMode",
+          "value": "warn"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| `propertyValidationMode: 'warn'` | `'throw'` to refuse"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "OPT-engine-ltr-comments",
@@ -932,7 +1758,33 @@
       "location": "packages/compiler/src/engine/ordering/rules.js:550-590",
       "function": "Emits `/* @ltr begin */ … /* @rtl end */` comments instead of `html[dir]` selectors (donor post-processing convention).",
       "owner": 32,
-      "replacement": "None needed: no consumer in the repository (0 test or tool references); the selector form is the supported output."
+      "replacement": "None needed: no consumer in the repository (0 test or tool references); the selector form is the supported output.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The option and the comments are gone from the engine; the option is refused by name. `removed-surfaces-test.js`."
+      },
+      "absent": [
+        {
+          "code": "@(?:ltr|rtl) (?:begin|end)"
+        }
+      ],
+      "refused": [
+        {
+          "option": "engineOptions.enableLTRRTLComments",
+          "value": true
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "`enableMinifiedKeys`, `enableLTRRTLComments`,"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "OPT-engine-passthrough",
@@ -942,7 +1794,36 @@
       "function": "Unvalidated donor (StyleX) engine options passed through public config.",
       "owner": 32,
       "removalOwner": 32,
-      "replacement": "Replace the open `Record` with a validated allowlist of options that have agent or semantic evidence; the rest are removed. None appears in agent docs or the corpus (`git grep`, Appendix A.4); semantic keys need core-evolution sign-off before removal."
+      "replacement": "Replace the open `Record` with a validated allowlist of options that have agent or semantic evidence; the rest are removed. None appears in agent docs or the corpus (`git grep`, Appendix A.4); semantic keys need core-evolution sign-off before removal.",
+      "removal": {
+        "status": "closed",
+        "evidence": "`packages/compiler/src/api/engine-options.js` accepts eight names and their values, and refuses the rest with `PMS_UNSUPPORTED_FEATURE`. `legacyDisableLayers` and `useLegacyClassnamesSort` are removed: no public configuration reached them. The semantic keys `classNamePrefix`, `enableFontSizePxToRem`, `enableLegacyValueFlipping`, `enableLogicalStylesPolyfill`, `enableMediaQueryOrder` and `styleResolution` stay, because their removal needs core-evolution sign-off; `maxRelayDepth` and `propertyValidationMode` stay too. `removed-surfaces-test.js`."
+      },
+      "refused": [
+        {
+          "option": "engineOptions.legacyDisableLayers",
+          "value": true
+        },
+        {
+          "option": "engineOptions.useLegacyClassnamesSort",
+          "value": true
+        },
+        {
+          "option": "engineOptions.dev",
+          "value": true
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "`legacyDisableLayers`, `useLegacyClassnamesSort` | None. Remove them from `engineOptions`. |"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "OPT-audit-policy",
@@ -952,7 +1833,16 @@
       "location": "packages/compiler/types/index.d.ts:21; project/session/index.js:274-281",
       "function": "Where the coverage list lives.",
       "workflow": "audit",
-      "evidence": "AG-01.1 §1.2; semantics owned by AG-01.2 (#9)"
+      "evidence": "AG-01.1 §1.2; semantics owned by AG-01.2 (#9)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/sdk-errors-test.js",
+            "text": "{ auditPolicy: 'zz' }"
+          }
+        ]
+      }
     },
     {
       "id": "OPT-accepted-snapshot",
@@ -962,7 +1852,16 @@
       "location": "packages/compiler/types/index.d.ts:23",
       "function": "Bounded accepted-byte snapshots for Turbopack transport.",
       "workflow": "composition on Next Turbopack (semantic-dev)",
-      "evidence": "test: accepted-snapshot-test.js; Vite and Rsbuild refuse it with a structured `PMS_UNSUPPORTED_FEATURE` (vite/src/index.js:216-222)"
+      "evidence": "test: accepted-snapshot-test.js; Vite and Rsbuild refuse it with a structured `PMS_UNSUPPORTED_FEATURE` (vite/src/index.js:216-222)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/accepted-snapshot-test.js",
+            "text": "acceptedSnapshotRetention: {}"
+          }
+        ]
+      }
     },
     {
       "id": "OPT-watch",
@@ -972,7 +1871,16 @@
       "location": "packages/compiler/types/index.d.ts:145-151",
       "function": "In-process watcher callbacks for hosts.",
       "workflow": "host integration (not an agent call; AG-01.1 F5 forbids consultations from starting it)",
-      "evidence": "AG-01.1 §1.2 `watch` row"
+      "evidence": "AG-01.1 §1.2 `watch` row",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/candidate-operations-test.js",
+            "text": "onResync: listener"
+          }
+        ]
+      }
     },
     {
       "id": "OPT-rsbuild-passthrough",
@@ -982,18 +1890,49 @@
       "location": "packages/rsbuild/src/index.js:135,866-882; types/index.d.ts:27-28",
       "function": "Lets uncovered host-loaded modules through unchanged.",
       "workflow": "migration of hybrid projects (with an explicit constraint)",
-      "evidence": "docs/agent-install.md:169 and docs/agent-migration.md:90 constrain it; 2 corpus tasks check agents do not add it; tools/pilot/qualify-rsbuild-start.mjs"
+      "evidence": "docs/agent-install.md:169 and docs/agent-migration.md:90 constrain it; 2 corpus tasks check agents do not add it; tools/pilot/qualify-rsbuild-start.mjs",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "tools/pilot/qualify-rsbuild-start.mjs",
+            "text": "passthroughUncovered: true"
+          }
+        ]
+      }
     },
     {
       "id": "OPT-host-callbacks",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "agent",
       "surface": "`@pandamstyle/rsbuild` `onEvent`; `@pandamstyle/next` `onEvent`, `onDiagnostics`",
       "location": "packages/rsbuild/src/index.js:199-201; packages/next/src/state.js:41-79; coordinator.js:243,474; turbopack-config.js:72-128",
       "function": "In-process observation callbacks in the host config.",
-      "owner": 14,
-      "removalOwner": 32,
-      "agentNeed": "An agent process cannot receive an in-process callback; today only qualification tooling consumes them (tools/pilot/qualify-rsbuild*.mjs, tools/pms/qualify-next-semantic-dev.mjs, checkpoint-host-compatibility.mjs, packages/next/test/*).",
-      "replacement": "Owner bridge observation and diagnostics operations: Rsbuild #14, Next webpack #15, Next Turbopack #16. Migrate the tooling, then remove the options."
+      "workflow": "qualification of a host by an agent that develops PandamStyle",
+      "evidence": "`onEvent` is the only report of the settlement and of the reload of one host compilation: tools/pilot/qualify-rsbuild.mjs, tools/pilot/qualify-rsbuild-start.mjs, tools/pms/checkpoint-host-compatibility.mjs, tools/pms/qualify-next.mjs and tools/pms/qualify-next-semantic-dev.mjs read it there. No operation reports them. It is a machine callback and writes nothing for a person. `onDiagnostics` of `@pandamstyle/next` is removed and refused by name, `check` replaces it: packages/next/test/semantic-dev/removed-options.test.mjs. What a development host refuses is in `session.status` (OUT-vite-host-failure). Decision changed by #32: section 10.",
+      "refused": [
+        {
+          "option": "withPandamStyle.onDiagnostics",
+          "value": true
+        }
+      ],
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "tools/pilot/qualify-rsbuild.mjs",
+            "text": "onEvent"
+          },
+          {
+            "file": "packages/next/test/webpack-owner.test.js",
+            "text": "event.type === 'agent-bridge'"
+          },
+          {
+            "file": "packages/next/test/semantic-dev/removed-options.test.mjs",
+            "text": "onDiagnostics"
+          }
+        ]
+      }
     },
     {
       "id": "OPT-next-modes",
@@ -1003,7 +1942,20 @@
       "location": "packages/next/types/index.d.ts:13-37",
       "function": "Explicit host mode selection and React Compiler admission pin.",
       "workflow": "installation on Next",
-      "evidence": "docs/agent-install.md:33-34,134-136; corpus fixture next-webpack-console `backend: \"webpack\"`; test: packages/next/test/phase-13-react-compiler-qualification.test.mjs"
+      "evidence": "docs/agent-install.md:33-34,134-136; corpus fixture next-webpack-console `backend: \"webpack\"`; test: packages/next/test/phase-13-react-compiler-qualification.test.mjs",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/next/test/phase-13-react-compiler-qualification.test.mjs",
+            "text": "React Compiler opt-in is restricted"
+          },
+          {
+            "file": "packages/next/test/semantic-dev/host-errors.test.mjs",
+            "text": "withPandamStyle names the option it refuses"
+          }
+        ]
+      }
     },
     {
       "id": "HOST-vite-client-css",
@@ -1013,7 +1965,20 @@
       "location": "packages/vite/src/index.js:162-171,198-201,1003-1030,1292-1312",
       "function": "Points the stylesheet link at the published revision after an edit.",
       "workflow": "composition with dev-server verification (the page must show the published revision)",
-      "evidence": "tools/pilot/qualify-vite.mjs:447,487,1071,1106 assert css-update; see EVAL-hmr"
+      "evidence": "tools/pilot/qualify-vite.mjs:447,487,1071,1106 assert css-update; see EVAL-hmr",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "tools/pms/packed-surface-conformance.mjs",
+            "text": "HOST-vite-client-css"
+          },
+          {
+            "file": "tools/pilot/qualify-vite.mjs",
+            "text": "pandamstyle:css-update"
+          }
+        ]
+      }
     },
     {
       "id": "HOST-vite-overlay",
@@ -1022,7 +1987,33 @@
       "location": "packages/vite/src/index.js:165,172-197,202",
       "function": "Fixed full-viewport red box (`#4c1010`, max z-index, monospace) listing `code: message` lines.",
       "owner": 32,
-      "replacement": "None needed for removal: the overlay is a lossy projection of a structured payload. The agent channel for dev-time diagnostics is the owner bridge (#14). No dependency serves only the overlay (it uses DOM APIs only)."
+      "replacement": "None needed for removal: the overlay is a lossy projection of a structured payload. The agent channel for dev-time diagnostics is the owner bridge (#14). No dependency serves only the overlay (it uses DOM APIs only).",
+      "removal": {
+        "status": "closed",
+        "evidence": "No package source has the element, its styles or its listener. `removed-surfaces-test.js` searches the sources; `tools/pms/packed-surface.js` checks the packed client."
+      },
+      "absent": [
+        {
+          "code": "showDiagnostics|pandamstyle-vite-diagnostics",
+          "page": "pandamstyle-vite-diagnostics"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "check"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| Vite page overlay and the event `pandamstyle:diagnostics` | `check` on the attached owner. |"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "HOST-vite-diagnostics-event",
@@ -1033,7 +2024,33 @@
       "owner": 14,
       "removalOwner": 32,
       "agentNeed": "Its only product consumer is the overlay; qualify-vite.mjs:238,528 observes it.",
-      "replacement": "Diagnostics through the attached Vite owner (#14). Migrate qualify-vite.mjs, then remove the event so no dormant display feed remains."
+      "replacement": "Diagnostics through the attached Vite owner (#14). Migrate qualify-vite.mjs, then remove the event so no dormant display feed remains.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The event is not sent. An agent reads the refusal with `check` on the attached owner: `packages/vite/test/dx-runtime.test.mjs` reads it there and accepts no other event than `pandamstyle:css-update`. `removed-surfaces-test.js` searches the sources."
+      },
+      "absent": [
+        {
+          "code": "pandamstyle:diagnostics",
+          "page": "pandamstyle:diagnostics"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "check"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| Vite page overlay and the event `pandamstyle:diagnostics` | `check` on the attached owner. |"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "HOST-vite-observation-events",
@@ -1044,7 +2061,43 @@
       "owner": 14,
       "removalOwner": 32,
       "agentNeed": "Consumed only by tools/pilot/qualify-vite.mjs (17 references).",
-      "replacement": "Owner bridge status and observation operations (#14); qualification migrates first."
+      "replacement": "Owner bridge status and observation operations (#14); qualification migrates first.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The three events are not sent. `session.status` gives the revision, its validity and the generation, `check` the fallback, and `meta.pandamstyle` of the Vite module the transformed revision and source digest. `tools/pilot/qualify-vite.mjs` and four suites of `packages/vite/test` read them there; `rename-pairing.test.mjs` keeps the proof that a move is one rename. The host timings of the events have no replacement and no reader."
+      },
+      "absent": [
+        {
+          "code": "pandamstyle:(?:revision|transform|performance)\\b",
+          "page": "pandamstyle:(?:revision|transform|performance)\\b"
+        }
+      ],
+      "provides": [
+        {
+          "operation": "session.status"
+        },
+        {
+          "operation": "check"
+        },
+        {
+          "operation": "measurement.collect"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| Vite event `pandamstyle:revision` | `session.status` for the revision"
+          },
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| Vite events `pandamstyle:transform` and `pandamstyle:performance` | A Vite plugin reads `meta.pandamstyle`"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "HOST-vite-reload",
@@ -1054,7 +2107,16 @@
       "location": "packages/vite/src/index.js:301-305,614,680,767,1162,1288",
       "function": "Reload when a module cannot be hot-updated consistently.",
       "workflow": "composition with dev-server verification",
-      "evidence": "qualify-vite.mjs revision assertions; README.md:58 qualified scope"
+      "evidence": "qualify-vite.mjs revision assertions; README.md:58 qualified scope",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/vite/test/dx-runtime.test.mjs",
+            "text": "event?.type === 'full-reload'"
+          }
+        ]
+      }
     },
     {
       "id": "HOST-vite-throw",
@@ -1064,7 +2126,51 @@
       "location": "packages/vite/src/index.js:1055-1091",
       "function": "Fails the module so the host never serves an invalid revision.",
       "workflow": "check during host build (correctness)",
-      "evidence": "host contract (ADR 0010). The display is Vite-owned; the agent channel is #14 (requirement T5)"
+      "evidence": "host contract (ADR 0010). The display is Vite-owned; the agent channel is #14 (requirement T5)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/vite/test/agent-owner.test.mjs",
+            "text": "error.details?.reason === 'host-starting'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "HOST-rsbuild-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Rsbuild `pandamstyle({ agent })` and `PandamStyleRsbuildOptions.agent`",
+      "location": "packages/rsbuild/src/index.js; packages/rsbuild/types/index.d.ts",
+      "function": "Advertise the same project session used by Rspack and grant consultation, opt-in audit materialization, and on a development server simulation, checked source repairs, checked definition edits and project-declared checks.",
+      "workflow": "attach to dev or an in-progress build and reconnect after restart",
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs; packages/rsbuild/test/owner-build.test.mjs; packages/rsbuild/test/repair-apply.test.mjs; packages/rsbuild/test/extend-apply.test.mjs; packages/rsbuild/test/declared-checks.test.mjs",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/rsbuild/test/owner-dev.test.mjs",
+            "text": "agent: disabled ? false"
+          }
+        ]
+      }
+    },
+    {
+      "id": "HOST-rsbuild-agent-bridge-warning",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Rsbuild host logger JSON with `pandamstyle: agent-bridge` and a bounded reason, or `pandamstyle: agent-repair` and the state of the source files",
+      "location": "packages/rsbuild/src/index.js",
+      "function": "Report refused or failed bridge startup and cleanup while the host maintains its lifecycle.",
+      "workflow": "diagnose a missing owner from the host log",
+      "evidence": "packages/rsbuild/test/owner-dev.test.mjs tests runtime-directory overlap; packages/rsbuild/test/owner-build.test.mjs injects a close fault",
+      "ships": [
+        "output @pandamstyle/rsbuild src/index.js api.logger.warn 2"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "HOST-rsbuild-reload",
@@ -1074,7 +2180,67 @@
       "location": "packages/rsbuild/src/index.js:546,577-596",
       "function": "Reloads only after a validated publication.",
       "workflow": "composition with dev-server verification",
-      "evidence": "test: packages/rsbuild/test/dx-runtime.test.mjs; tools/pilot/qualify-rsbuild*.mjs"
+      "evidence": "test: packages/rsbuild/test/dx-runtime.test.mjs; tools/pilot/qualify-rsbuild*.mjs",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "tools/pilot/qualify-rsbuild.mjs",
+            "text": "valid ? 'reload' : 'rejected'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "HOST-next-webpack-agent",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Next webpack `agent` option and its TypeScript declaration",
+      "location": "packages/next/src/index.js, packages/next/types/index.d.ts",
+      "function": "Enable `consult` by default, grant `materialize-audit` explicitly or disable attachment with `false`.",
+      "workflow": "Attach to the `next-webpack` owner during development or a production build.",
+      "evidence": "packages/next/test/webpack-owner.test.js checks host identity, default denial, opt-in audit and disabled registration.",
+      "ships": [
+        "file @pandamstyle/next src/agent-options.js"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "HOST-next-webpack-bridge-event",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Next webpack `onEvent` records of type `agent-bridge`",
+      "location": "packages/next/src/state.js",
+      "function": "Report bridge startup and closure to the host observer.",
+      "workflow": "qualification of the registration and withdrawal of the owner",
+      "evidence": "packages/next/test/webpack-owner.test.js reads the start and the close of the bridge in it, with the lease that the host holds at that moment. An attached agent cannot: it is not attached yet, or no more. Agents use `discover` and `session.attach`. Decision changed by #32: section 10.",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/next/test/webpack-owner.test.js",
+            "text": "event.type === 'agent-bridge' && event.closed"
+          }
+        ]
+      }
+    },
+    {
+      "id": "HOST-next-webpack-bridge-warning",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Next webpack JSON line on stderr with `pandamstyle: 'agent-bridge'`",
+      "location": "packages/next/src/state.js",
+      "function": "Report `started: false` or `closed: false` with a bounded reason.",
+      "workflow": "Diagnose refused registration or a failed close from the host log.",
+      "evidence": "A direct owner probe on macOS observed `anchoring-unavailable` and an injected close fault produced `bridge-close-fault`. The log format is subject to #32.",
+      "ships": [
+        "output @pandamstyle/next src/state.js process.stderr 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "HOST-next-errors",
@@ -1084,7 +2250,16 @@
       "location": "packages/next/src/state.js:296-311,343",
       "function": "Fails the Next compilation (Next renders it).",
       "workflow": "check during host build (correctness)",
-      "evidence": "qualify-next.mjs; the agent channel is #15 (requirement T5)"
+      "evidence": "qualify-next.mjs; the agent channel is #15 (requirement T5)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/next/test/webpack-owner.test.js",
+            "text": "the refusals of a dev host are states that an attached agent reads"
+          }
+        ]
+      }
     },
     {
       "id": "HOST-next-supervisor",
@@ -1094,7 +2269,16 @@
       "location": "packages/next/src/supervisor.js:79,280",
       "function": "Authenticated owner channel for the Turbopack loader.",
       "workflow": "composition on Next Turbopack; base for AG-02.4",
-      "evidence": "test: packages/next/test/semantic-dev/{protocol,transport,coordinator}.test.mjs"
+      "evidence": "test: packages/next/test/semantic-dev/{protocol,transport,coordinator}.test.mjs",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/next/test/semantic-dev/protocol.test.mjs",
+            "text": "supervisor.credentialFile"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-PmsError-message",
@@ -1104,7 +2288,16 @@
       "location": "packages/compiler/src/protocol/diagnostics.js:81-91",
       "function": "Error text required by `Error`; the structured `diagnostics` array is always attached.",
       "workflow": "repair (agents read `.diagnostics`, never the text)",
-      "evidence": "observed in the CLI probe; not prose-only because the same object carries the array. Requirement T5 forbids parsing it"
+      "evidence": "observed in the CLI probe; not prose-only because the same object carries the array. Requirement T5 forbids parsing it",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/sdk-errors-test.js",
+            "text": "expect(error.message).not.toContain(fixture.project)"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-typeerror-inputs",
@@ -1115,7 +2308,28 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "The agent envelope (#8, PR #135) converts these only at the agent boundary; AG-01.1 defers the raw SDK conversion (\"Converting the SDK itself is AG-13.1 or AG-06.1 scope\", ag-01.1-operation-registry.md:1406-1408).",
-      "replacement": "AG-13.2 (#32) owns it: deliverable 2 deletes \"prose/stack-only expected error interfaces\" and its acceptance criterion requires \"Expected errors remain fully machine-readable, including bootstrap/configuration failures\". Done when every listed site throws a `PmsError` with a code, rule, context and `diagnostics`, and a class test enumerates every `throw new TypeError` in `packages/compiler/src/api/` and fails on a new uncoded one."
+      "replacement": "AG-13.2 (#32) owns it: deliverable 2 deletes \"prose/stack-only expected error interfaces\" and its acceptance criterion requires \"Expected errors remain fully machine-readable, including bootstrap/configuration failures\". Done when every listed site throws a `PmsError` with a code, rule, context and `diagnostics`, and a class test enumerates every `throw new TypeError` in `packages/compiler/src/api/` and fails on a new uncoded one.",
+      "removal": {
+        "status": "closed",
+        "evidence": "Each listed site throws a `PmsError` with `PMS_INVALID_CONFIG` or `PMS_INVALID_REQUEST`, a rule and a context. test: packages/compiler/__tests__/pandamstyle/sdk-errors-test.js causes each one through the public session, and refuses a new uncoded throw in `packages/compiler/src/api/`."
+      },
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "`readAcceptedArtifact` and `pinAcceptedSnapshot` threw a `TypeError` for a wrong argument."
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/sdk-errors-test.js",
+            "text": "throw new (?!PmsError"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-typeerror-envelope",
@@ -1125,7 +2339,28 @@
       "function": "Agent-boundary conversion of thrown errors into `invalid-input` and bootstrap outcomes.",
       "owner": 8,
       "removalOwner": 32,
-      "replacement": "AG-01.1 envelope outcomes (in flight, PR #135). Does not change the raw SDK; that is ERR-typeerror-inputs."
+      "replacement": "AG-01.1 envelope outcomes (in flight, PR #135). Does not change the raw SDK; that is ERR-typeerror-inputs.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The agent boundary answers with a closed outcome and echoes no input. `agent-protocol-test.js` sends malformed requests, a host fault, a taken output and an unusable definition, and requires that each observed pair of outcome and code is declared."
+      },
+      "provides": [
+        {
+          "operation": "session.open"
+        }
+      ],
+      "migration": {
+        "none": "Alpha 1 had no agent envelope: `observed.packages` lists five packages, without `@pandamstyle/agent`."
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/agent-protocol-test.js",
+            "text": "every observed (outcome, code, reason) of an implemented operation is declared"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-plain-errors",
@@ -1136,7 +2371,28 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#133 lists the lost `initialize()` cause with candidate owners AG-10.1 or AG-13.1; AG-10.1 (#29) covers reconnect, cancellation and recovery, not error causes.",
-      "replacement": "AG-13.2 (#32) under the same acceptance criterion as ERR-typeerror-inputs: each reachable site raises a coded `PmsError`, and a failed `initialize()` keeps its original diagnostics on later calls. The agent boundary is #8."
+      "replacement": "AG-13.2 (#32) under the same acceptance criterion as ERR-typeerror-inputs: each reachable site raises a coded `PmsError`, and a failed `initialize()` keeps its original diagnostics on later calls. The agent boundary is #8.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The sites an input reaches are coded; the others are listed with their reason in section 3.1. A failed `initialize()` keeps its diagnostics on later calls. test: packages/compiler/__tests__/pandamstyle/sdk-errors-test.js."
+      },
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "- After a failed `initialize()`, later calls no longer answer `PMS_SESSION_CLOSED`."
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/sdk-errors-test.js",
+            "text": "a failed initialize()"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-babel-error-display",
@@ -1147,7 +2403,33 @@
       "owner": 22,
       "removalOwner": 32,
       "agentNeed": "The diagnostic says \"the message is the authority for this one\" (`repair.reason`, observed), so an agent must read a terminal-formatted frame to locate the error.",
-      "replacement": "AG-06.1 (#22) owns the producer: \"Inventory public diagnostic codes and add precise cause\" and \"Distinguish … missing compiler capability\". Convert Babel errors (`code` `BABEL_PARSE_ERROR`/`BABEL_TRANSFORM_ERROR`, `loc`, `reasonCode`) into a coded diagnostic with a project-relative `location` and a message with no frame or color; keep `PMS_SESSION_INTERNAL` for compiler defects only (also in #133). AG-13.2 (#32) removes the frame/ANSI text from every result. Done when the B.4 cases, run with and without `FORCE_COLOR`, return a coded diagnostic with a location and no frame or escape in any field."
+      "replacement": "AG-06.1 (#22) owns the producer: \"Inventory public diagnostic codes and add precise cause\" and \"Distinguish … missing compiler capability\". Convert Babel errors (`code` `BABEL_PARSE_ERROR`/`BABEL_TRANSFORM_ERROR`, `loc`, `reasonCode`) into a coded diagnostic with a project-relative `location` and a message with no frame or color; keep `PMS_SESSION_INTERNAL` for compiler defects only (also in #133). AG-13.2 (#32) removes the frame/ANSI text from every result. Done when the B.4 cases, run with and without `FORCE_COLOR`, return a coded diagnostic with a location and no frame or escape in any field.",
+      "removal": {
+        "status": "closed",
+        "evidence": "A syntax that Babel refuses is `PMS_COVERAGE_GAP`, rule `coverage.source-syntax`, with file, line and column. The message has no path outside the project, no frame and no color. `removed-surfaces-test.js` runs the failures of appendix B.4 with and without `FORCE_COLOR`, through `compile()` and `agentResult()`. A fault of the compiler stays `PMS_SESSION_INTERNAL`."
+      },
+      "provides": [
+        {
+          "operation": "check"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "- A syntax that Babel refuses was `PMS_SESSION_INTERNAL` with a code frame."
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js",
+            "text": "%s that Babel refuses is a coded diagnostic without a frame"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-vite-logger",
@@ -1158,7 +2440,33 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#14 attaches agents to the Vite session but lists no watcher-failure state.",
-      "replacement": "AG-13.2 (#32), acceptance criterion \"Expected errors remain fully machine-readable\": record the failure as a coded diagnostic or session state; agents then read it through the attached owner (#14). Done when a forced watcher failure is visible as a coded record and the log line is no longer the only trace."
+      "replacement": "AG-13.2 (#32), acceptance criterion \"Expected errors remain fully machine-readable\": record the failure as a coded diagnostic or session state; agents then read it through the attached owner (#14). Done when a forced watcher failure is visible as a coded record and the log line is no longer the only trace.",
+      "removal": {
+        "status": "closed",
+        "evidence": "A failed refresh or resync is the coded `hostFailure` of `session.status`, which an attached agent reads; the log line is the same record as JSON. test: packages/vite/test/agent-owner.test.mjs, 'a failed watcher refresh is a coded state that an attached agent reads'."
+      },
+      "provides": [
+        {
+          "operation": "session.status"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "- The Vite host logged a failed watcher refresh as a text with a stack."
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/vite/test/agent-owner.test.mjs",
+            "text": "a failed watcher refresh is a coded state that an attached agent reads"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-next-cli",
@@ -1169,7 +2477,33 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#16 extends the supervisor with agent operations; its deliverables do not cover the bin's own argument and cleanup failures.",
-      "replacement": "AG-13.2 (#32) converts the bin's failures to a coded record with distinct exit classes on a channel separate from Next's inherited stdio (requirement T9); agent operations go through the supervisor (#16). Done when each B.1 refusal yields a parseable record with its `details`."
+      "replacement": "AG-13.2 (#32) converts the bin's failures to a coded record with distinct exit classes on a channel separate from Next's inherited stdio (requirement T9); agent operations go through the supervisor (#16). Done when each B.1 refusal yields a parseable record with its `details`.",
+      "removal": {
+        "status": "closed",
+        "evidence": "One JSON record per failure, in the file of `--record-file` or on stderr, with the statuses 40 to 43. test: packages/next/test/semantic-dev/host-errors.test.mjs."
+      },
+      "provides": [
+        {
+          "surface": "output @pandamstyle/next src/cli.js process.stderr 1"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "- `pandamstyle-next` exited with status 1 and a sentence."
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/next/test/semantic-dev/host-errors.test.mjs",
+            "text": "assert.equal(status, 41)"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-next-bootstrap",
@@ -1180,7 +2514,28 @@
       "owner": 32,
       "removalOwner": 32,
       "agentNeed": "#15 and #16 register the Next owners with the bridge; neither lists converting the host's own errors.",
-      "replacement": "AG-13.2 (#32), deliverable 3 (\"every other confirmed exclusively human-facing surface in the inventory across all hosts\") and its machine-readable-errors criterion: throw `PmsError` with code, rule, context and diagnostics. Agents read the same failures through #15 (webpack) and #16 (Turbopack). Done when no `throw new Error` in `packages/next/src` carries an expected code in its text."
+      "replacement": "AG-13.2 (#32), deliverable 3 (\"every other confirmed exclusively human-facing surface in the inventory across all hosts\") and its machine-readable-errors criterion: throw `PmsError` with code, rule, context and diagnostics. Agents read the same failures through #15 (webpack) and #16 (Turbopack). Done when no `throw new Error` in `packages/next/src` carries an expected code in its text.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The refusals and the settlement failures of the Next host are `PmsError`s with a rule and a context. No plain error of `packages/next/src` has a code in its text. test: packages/next/test/semantic-dev/host-errors.test.mjs."
+      },
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "- The refusals of `withPandamStyle` are `PmsError`s."
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/next/test/semantic-dev/host-errors.test.mjs",
+            "text": "withPandamStyle names the option it refuses"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-display-source",
@@ -1190,7 +2545,45 @@
       "function": "Observed (Appendix B.3): the file is only in a display label, while `agentResult()` for the same revision returns `source.file: \"src/page.js\"`. The machine view exists because \"a human wants the sentence\" (diagnostics-result.js:368).",
       "owner": 22,
       "removalOwner": 32,
-      "replacement": "Every error path returns the machine diagnostic view (`machineDiagnostic`) through the AG-01.1 envelope; the label-only location is removed in the breaking release."
+      "replacement": "Every error path returns the machine diagnostic view (`machineDiagnostic`) through the AG-01.1 envelope; the label-only location is removed in the breaking release.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The importer is a file and a line in the diagnostic itself, and `compile()` throws the diagnostics of `agentResult()`, with paths in the project only. `removed-surfaces-test.js` compares both for each form of import that `compile()` refuses, and finds the project directory in no field. The hosts: `packages/vite/test/agent-owner.test.mjs`, `packages/rsbuild/test/host-failure.test.mjs`, `packages/next/test/webpack-owner.test.js`, `packages/next/test/semantic-dev/host-failure.test.mjs`."
+      },
+      "provides": [
+        {
+          "operation": "check"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "- `compile()` gave the file of a refused import only in `source.label`, as an absolute path."
+          }
+        ]
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js",
+            "text": "%s has its file and line through compile() and check"
+          },
+          {
+            "file": "packages/vite/test/agent-owner.test.mjs",
+            "text": "has its file and line in Vite"
+          },
+          {
+            "file": "packages/rsbuild/test/host-failure.test.mjs",
+            "text": "has its file and line in Rsbuild"
+          },
+          {
+            "file": "packages/next/test/semantic-dev/host-failure.test.mjs",
+            "text": "has its file and line in the coordinator"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-transportError",
@@ -1200,7 +2593,16 @@
       "location": "packages/next/src/transport-snapshot.js:26-31",
       "function": "Error with `code` and `details` inside the transport.",
       "workflow": "composition on Next Turbopack (loader failures)",
-      "evidence": "test: packages/next/test/semantic-dev/transport.test.mjs. Only its CLI print is replaced (ERR-next-cli)"
+      "evidence": "test: packages/next/test/semantic-dev/transport.test.mjs. Only its CLI print is replaced (ERR-next-cli)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/next/test/semantic-dev/coordinator.test.mjs",
+            "text": "error.code === 'PMS_TRANSPORT_CORRUPT'"
+          }
+        ]
+      }
     },
     {
       "id": "ERR-diagnostic-message-field",
@@ -1210,7 +2612,16 @@
       "location": "packages/compiler/src/protocol/diagnostics.js:48-79",
       "function": "Natural-language explanation inside the structured record.",
       "workflow": "repair (LLM-useful explanation kept as a structured field)",
-      "evidence": "plan AG-13: explanations stay structured fields. Message quality and language belong to AG-06.1 (#22); not a removal"
+      "evidence": "plan AG-13: explanations stay structured fields. Message quality and language belong to AG-06.1 (#22); not a removal",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js",
+            "text": "expect(diagnostic.message)"
+          }
+        ]
+      }
     },
     {
       "id": "GEN-design-module",
@@ -1220,7 +2631,16 @@
       "location": "packages/compiler/src/artifacts/javascript/design-module.js",
       "function": "Generated vocabulary module with the `GENERATED BY PANDAMSTYLE - DO NOT EDIT` header and pretty-printed manifest data.",
       "workflow": "composition (the authoring surface)",
-      "evidence": "observed (Appendix B.1); corpus: 42 `generated.consistent` checks; the do-not-edit header serves the `adversarial:generated-output` tasks"
+      "evidence": "observed (Appendix B.1); corpus: 42 `generated.consistent` checks; the do-not-edit header serves the `adversarial:generated-output` tasks",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/accepted-snapshot-test.js",
+            "text": "'design-module'"
+          }
+        ]
+      }
     },
     {
       "id": "GEN-declarations",
@@ -1230,7 +2650,16 @@
       "location": "packages/compiler/src/artifacts/types/design-declarations.js",
       "function": "Closed unions of the public vocabulary (`PublicTokenPath`, …).",
       "workflow": "composition (typecheck), see EVAL-types",
-      "evidence": "observed; baseline: `tsc --noEmit` in 15 of 396 run records"
+      "evidence": "observed; baseline: `tsc --noEmit` in 15 of 396 run records",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/phase-15c-themes-types-test.js",
+            "text": "'design.pandamstyle.d.ts'"
+          }
+        ]
+      }
     },
     {
       "id": "GEN-metadata",
@@ -1240,7 +2669,20 @@
       "location": "packages/compiler/src/project/session/index.js:3453-3490; artifacts/metadata/artifact-set.js",
       "function": "Vocabulary, artifact identity, build summary, coverage list.",
       "workflow": "discovery, audit, measurement, result verification",
-      "evidence": "observed (Appendix B.1); docs/reference/authoring.md:31 and compiler-api.md:81,88 point agents at the manifest and build report; baseline: `build-report` named in 1 run record; coverage materialization semantics owned by #9"
+      "evidence": "observed (Appendix B.1); docs/reference/authoring.md:31 and compiler-api.md:81,88 point agents at the manifest and build report; baseline: `build-report` named in 1 run record; coverage materialization semantics owned by #9",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/artifacts-test.js",
+            "text": "'build-report.json'"
+          },
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/agent-audit-io-test.js",
+            "text": "'coverage.json'"
+          }
+        ]
+      }
     },
     {
       "id": "GEN-css",
@@ -1250,7 +2692,16 @@
       "location": "packages/compiler/src/artifacts/metadata/artifact-set.js:133",
       "function": "Static extracted CSS; the comment is parsed back as an identity marker.",
       "workflow": "composition, result verification",
-      "evidence": "observed; the marker is read by artifact-set.js:133"
+      "evidence": "observed; the marker is read by artifact-set.js:133",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/artifacts-test.js",
+            "text": "'styles.css'"
+          }
+        ]
+      }
     },
     {
       "id": "GEN-js-modules",
@@ -1260,7 +2711,16 @@
       "location": "packages/compiler/src/project/session/fresh.js",
       "function": "Per-source compiled output served by hosts.",
       "workflow": "composition",
-      "evidence": "observed (9 files for the `valid` fixture)"
+      "evidence": "observed (9 files for the `valid` fixture)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/native-compile-test.js",
+            "text": "'generated/js'"
+          }
+        ]
+      }
     },
     {
       "id": "GEN-state",
@@ -1270,7 +2730,20 @@
       "location": "packages/compiler/src/artifacts/publication/transaction.js",
       "function": "Publication transaction, recovery and audit output.",
       "workflow": "publish, recovery",
-      "evidence": "observed (`.generated.pms-state.json`); AG-01.1 §1.2 (audit path)"
+      "evidence": "observed (`.generated.pms-state.json`); AG-01.1 §1.2 (audit path)",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/agent-package-test.js",
+            "text": "'.generated.pms-state.json'"
+          },
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/transaction-backup-test.js",
+            "text": "'.out.pms-state.pending.json'"
+          }
+        ]
+      }
     },
     {
       "id": "DEP-compiler-babel",
@@ -1288,7 +2761,18 @@
         "@babel/types",
         "@babel/preset-react",
         "@babel/preset-typescript"
-      ]
+      ],
+      "ships": [
+        "dependency @pandamstyle/compiler @babel/core",
+        "dependency @pandamstyle/compiler @babel/parser",
+        "dependency @pandamstyle/compiler @babel/traverse",
+        "dependency @pandamstyle/compiler @babel/types",
+        "dependency @pandamstyle/compiler @babel/preset-react",
+        "dependency @pandamstyle/compiler @babel/preset-typescript"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-helper-module-imports",
@@ -1298,7 +2782,27 @@
       "function": "Declared but imported nowhere: 0 matches in `src/` and in every built `lib/*.mjs` (Appendix A.2).",
       "owner": 32,
       "replacement": "None needed (dead). The package stays in the install closure through `@babel/core` → `@babel/helper-module-transforms` and is also covered there (DEP-T-babel-internals). Open PR #124 bumps it to `^8.0.0`.",
-      "covers": ["@babel/helper-module-imports"]
+      "covers": [
+        "@babel/helper-module-imports"
+      ],
+      "removal": {
+        "status": "closed",
+        "evidence": "The declaration and the Rollup external are gone. `removed-surfaces-test.js` requires that each package names each of its dependencies in its code."
+      },
+      "absent": [
+        {
+          "surface": "dependency @pandamstyle/compiler @babel/helper-module-imports"
+        },
+        {
+          "code": "helper-module-imports"
+        }
+      ],
+      "migration": {
+        "none": "No export used the dependency."
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-compiler-css",
@@ -1309,23 +2813,36 @@
       "function": "CSS value tokenization and parsing.",
       "workflow": "check",
       "evidence": "imported by 6 and 8 src files",
-      "covers": ["@csstools/css-tokenizer", "postcss-value-parser"]
+      "covers": [
+        "@csstools/css-tokenizer",
+        "postcss-value-parser"
+      ],
+      "ships": [
+        "dependency @pandamstyle/compiler @csstools/css-tokenizer",
+        "dependency @pandamstyle/compiler postcss-value-parser"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-compiler-targets",
       "decision": "retain",
-      "class": "agent",
-      "surface": "compiler deps `browserslist` 4.28.0, `caniuse-lite`, `electron-to-chromium`, `baseline-browser-mapping` (exact pins)",
-      "location": "packages/compiler/package.json:61-64; src/targets/resolve.js:43,65-67",
-      "function": "Browser target resolution; the three data packages are loaded through browserslist and their versions are checked.",
-      "workflow": "check (browser targets)",
-      "evidence": "resolve.js:43 `createRequire(...)(\"browserslist\")`; exact-version check resolve.js:65-67; CE-01.1 tests",
+      "class": "upstream-transitive",
+      "surface": "transitive `browserslist`, `caniuse-lite`, `electron-to-chromium`, `baseline-browser-mapping`",
+      "location": "via @babel/core (`@babel/helper-compilation-targets`)",
+      "function": "Babel's own lookup of targets. Exact pinned dependencies of the compiler until #425; browser target resolution now reads the files of `PKG-compiler-target-packages`.",
+      "workflow": "check (indirectly: Babel runtime)",
+      "evidence": "test: targets-pinned-packages-test.js builds the same bytes with none of them beside the compiler",
       "covers": [
         "browserslist",
         "caniuse-lite",
         "electron-to-chromium",
         "baseline-browser-mapping"
-      ]
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-internal",
@@ -1341,8 +2858,22 @@
         "@pandamstyle/compiler",
         "@pandamstyle/vite",
         "@pandamstyle/next",
-        "@pandamstyle/rsbuild"
-      ]
+        "@pandamstyle/rsbuild",
+        "@pandamstyle/agent"
+      ],
+      "ships": [
+        "dependency @pandamstyle/compiler @pandamstyle/core",
+        "dependency @pandamstyle/agent @pandamstyle/compiler",
+        "dependency @pandamstyle/next @pandamstyle/compiler",
+        "dependency @pandamstyle/rsbuild @pandamstyle/compiler",
+        "dependency @pandamstyle/vite @pandamstyle/compiler",
+        "peer @pandamstyle/vite vite",
+        "peer @pandamstyle/next next",
+        "peer @pandamstyle/rsbuild @rsbuild/core"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-next-sourcemap-codec",
@@ -1353,7 +2884,15 @@
       "function": "Composes loader source maps.",
       "workflow": "see EVAL-source-maps",
       "evidence": "test: packages/next/test/semantic-dev/source-map.test.mjs",
-      "covers": ["@jridgewell/sourcemap-codec"]
+      "covers": [
+        "@jridgewell/sourcemap-codec"
+      ],
+      "ships": [
+        "dependency @pandamstyle/next @jridgewell/sourcemap-codec"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-T-source-maps",
@@ -1369,7 +2908,10 @@
         "@jridgewell/remapping",
         "@jridgewell/resolve-uri",
         "@jridgewell/trace-mapping"
-      ]
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-T-preset-plugins",
@@ -1386,7 +2928,10 @@
         "@babel/plugin-transform-typescript",
         "@babel/plugin-transform-react-jsx",
         "@babel/plugin-transform-react-pure-annotations"
-      ]
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-T-unapplied-plugins",
@@ -1401,7 +2946,10 @@
         "@babel/plugin-transform-react-jsx-development",
         "@babel/plugin-transform-react-display-name",
         "@babel/plugin-transform-modules-commonjs"
-      ]
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-T-code-frame",
@@ -1412,7 +2960,14 @@
       "function": "Builds colored code frames inside Babel error messages.",
       "workflow": "none; the package is retained, its output is not",
       "evidence": "Required by @babel/core; it cannot be dropped without replacing Babel. Its OUTPUT is reachable: Babel transform and recoverable-parse failures put a code frame (and ANSI color under `FORCE_COLOR=1`) into `PMS_SESSION_INTERNAL` messages (observed, Appendix B.4). That output is decided separately: ERR-babel-error-display (replace)",
-      "covers": ["@babel/code-frame", "picocolors", "js-tokens"]
+      "covers": [
+        "@babel/code-frame",
+        "picocolors",
+        "js-tokens"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-T-debug",
@@ -1423,7 +2978,13 @@
       "function": "Babel logging, active only with the `DEBUG` environment variable.",
       "workflow": "none",
       "evidence": "dormant unless `DEBUG=babel*` (source, unverified); upstream-owned; AG-13.3 (#33) rechecks the final closure",
-      "covers": ["debug", "ms"]
+      "covers": [
+        "debug",
+        "ms"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-T-babel-internals",
@@ -1460,7 +3021,10 @@
         "semver",
         "lru-cache",
         "yallist"
-      ]
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DEP-T-browserslist",
@@ -1469,29 +3033,58 @@
       "surface": "transitive `update-browserslist-db`, `escalade`, `node-releases`",
       "location": "via browserslist",
       "function": "Browserslist data and its `npx update-browserslist-db` update CLI.",
-      "workflow": "check (browser targets)",
-      "evidence": "the update CLI is never invoked; the \"data is old\" console warning is suppressed by resolve.js:306-320 (source, unverified)",
-      "covers": ["update-browserslist-db", "escalade", "node-releases"]
+      "workflow": "check (indirectly: Babel runtime)",
+      "evidence": "the update CLI is never invoked (source, unverified); the builds of targets-pinned-packages-test.js print nothing on stderr",
+      "covers": [
+        "update-browserslist-db",
+        "escalade",
+        "node-releases"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-agent-contracts",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/agent-{use,install,audit,migration,benchmark,repair}.md`",
+      "surface": "`docs/agent-{use,install,audit,migration,benchmark,repair,extend,recover}.md`",
       "location": "docs/",
       "function": "Task contracts for consumer agents.",
       "workflow": "all consumer workflows",
-      "evidence": "mounted to every evaluated agent (`benchmarks/agentic/runner/src/store.mjs:27-31`); baseline: agent-install.md named in 1 run record"
+      "evidence": "mounted to every evaluated agent (`benchmarks/agentic/runner/src/store.mjs:27-31`); baseline: agent-install.md named in 1 run record",
+      "ships": [
+        "file @pandamstyle/agent docs/agent-audit.md",
+        "file @pandamstyle/agent docs/agent-benchmark.md",
+        "file @pandamstyle/agent docs/agent-extend.md",
+        "file @pandamstyle/agent docs/agent-install.md",
+        "file @pandamstyle/agent docs/agent-migration.md",
+        "file @pandamstyle/agent docs/agent-recover.md",
+        "file @pandamstyle/agent docs/agent-repair.md",
+        "file @pandamstyle/agent docs/agent-use.md"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-reference",
       "decision": "retain",
       "class": "agent",
-      "surface": "`docs/reference/{README,authoring,compiler-api,design-system}.md`",
+      "surface": "`docs/reference/{README,agent-cli,compiler-api,definition-format}.md`",
       "location": "docs/reference/",
-      "function": "API and authoring reference.",
+      "function": "API reference and format of the definition.",
       "workflow": "composition, repair, design-system extension",
-      "evidence": "mounted (store.mjs:29); baseline: compiler-api.md named in 1 run record"
+      "evidence": "mounted (store.mjs:29); baseline: compiler-api.md named in 1 run record",
+      "ships": [
+        "file @pandamstyle/agent docs/reference/README.md",
+        "file @pandamstyle/agent docs/reference/agent-cli.md",
+        "file @pandamstyle/agent docs/reference/compiler-api.md",
+        "file @pandamstyle/agent docs/reference/definition-format.md"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-formatDiagnostic-reference",
@@ -1500,7 +3093,27 @@
       "location": "docs/reference/compiler-api.md:14,60-61",
       "function": "Documents the human formatter.",
       "owner": 32,
-      "replacement": "Removed with EXP-formatDiagnostic."
+      "replacement": "Removed with EXP-formatDiagnostic.",
+      "removal": {
+        "status": "closed",
+        "evidence": "The reference names the export only in its migration table."
+      },
+      "absent": [
+        {
+          "page": "formatDiagnostic"
+        }
+      ],
+      "migration": {
+        "lines": [
+          {
+            "page": "docs/reference/compiler-api.md",
+            "text": "| `formatDiagnostic` | The fields of each diagnostic"
+          }
+        ]
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-skill",
@@ -1510,7 +3123,13 @@
       "location": ".agents/skills/pandamstyle/",
       "function": "Intent router for consumer agents.",
       "workflow": "all consumer workflows",
-      "evidence": "README.md:101; owned by AG-11.2 (#31)"
+      "evidence": "packed as skills/pandamstyle/SKILL.md; tools/agent/documentation.test.mjs checks its routes, tools/agent/trials.test.mjs runs one scripted trial of each workflow",
+      "ships": [
+        "file @pandamstyle/agent skills/pandamstyle/SKILL.md"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-alpha1-reference",
@@ -1520,7 +3139,13 @@
       "location": "benchmarks/",
       "function": "Reference measurements for benchmark estimates.",
       "workflow": "measurement",
-      "evidence": "mounted (store.mjs:30); baseline: named in 2 run records"
+      "evidence": "mounted (store.mjs:30); baseline: named in 2 run records",
+      "ships": [
+        "file @pandamstyle/agent reference/alpha1-reference.json"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-routing",
@@ -1530,26 +3155,39 @@
       "location": "PANDAMSTYLE.md; README.md:49-62,91-104",
       "function": "Routes agents to contracts and states the host boundary.",
       "workflow": "installation, discovery",
-      "evidence": "docs/agentdoc.md routing (README → tooling component)"
+      "evidence": "docs/agentdoc.md routing (README → tooling component)",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-readme-banner",
-      "decision": "remove",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "README banner image and `assets/pandamstyle-alpha1-banner.webp`",
       "location": "README.md:1; assets/",
       "function": "Decorative image.",
-      "owner": 32,
-      "replacement": "None needed."
+      "workflow": "landing page of the repository, which belongs to the product owner",
+      "evidence": "The product owner decided on 2026-12-26 that the root `README.md` keeps its banner: the landing page of the repository is not a part of an installed package. https://github.com/lbframe/pandam-style/issues/32#issuecomment-8097482680 Decision changed by #32: section 10.",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-readme-human",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "README human-addressed sections: \"Install with your agent\" (\"Paste this into your coding agent\"), \"Start here\" prompts, \"Why PandamStyle\", \"Alpha status\" feedback note",
       "location": "README.md:12-47,64-82",
       "function": "Instructions for a person to delegate to an agent, and marketing text.",
-      "owner": 31,
-      "removalOwner": 32,
-      "replacement": "Agent-addressed entry: the routing table (README.md:91-101) and the AG-11.2 skill/references. The repository landing page is the product owner's call; this entry records the AG-13 decision."
+      "workflow": "landing page of the repository, which belongs to the product owner",
+      "evidence": "The product owner decided on 2026-12-26 that the root `README.md` keeps the block \"Install with your agent\" with the text to paste: the landing page of the repository is not a part of an installed package. AG-11.2 (#31) replaced \"Start here\", \"Why PandamStyle\" and \"Alpha status\". https://github.com/lbframe/pandam-style/issues/32#issuecomment-8097482680 Decision changed by #32: section 10.",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-package-readmes",
@@ -1559,7 +3197,27 @@
       "function": "Human-addressed install instruction inside the tarballs.",
       "owner": 31,
       "removalOwner": 32,
-      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained."
+      "replacement": "Agent-addressed pointer to docs/agent-install.md; the rest of each README (qualification scope, links) is retained. Delivered by AG-11.2 (#31): the line is gone, and each README names the installed @pandamstyle/agent.",
+      "removal": {
+        "status": "closed",
+        "evidence": "AG-11.2 (#31) replaced the line: each README names the installed `@pandamstyle/agent`. `removed-surfaces-test.js` searches the READMEs of the packages."
+      },
+      "absent": [
+        {
+          "page": "[Yy]our coding agent"
+        }
+      ],
+      "provides": [
+        {
+          "surface": "file @pandamstyle/agent docs/agent-install.md"
+        }
+      ],
+      "migration": {
+        "none": "An instruction in a README is no interface."
+      },
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-package-readmes-rest",
@@ -1569,7 +3227,18 @@
       "location": "packages/*/README.md",
       "function": "Package purpose, qualified host versions, links to contracts.",
       "workflow": "installation (registry page and installed package)",
-      "evidence": "packed in every tarball (Appendix A.1)"
+      "evidence": "packed in every tarball (Appendix A.1)",
+      "ships": [
+        "file @pandamstyle/agent README.md",
+        "file @pandamstyle/compiler README.md",
+        "file @pandamstyle/core README.md",
+        "file @pandamstyle/next README.md",
+        "file @pandamstyle/rsbuild README.md",
+        "file @pandamstyle/vite README.md"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "DOC-release-alpha1",
@@ -1579,7 +3248,11 @@
       "location": "docs/release/alpha1.md:29-42",
       "function": "Record of a published release.",
       "workflow": "migration (what Alpha 1 shipped)",
-      "evidence": "historical record, not rewritten. The next release notes (#37) must be agent-addressed"
+      "evidence": "historical record, not rewritten. The next release notes (#37) must be agent-addressed",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-changelog",
@@ -1589,7 +3262,11 @@
       "location": "CHANGELOG.md",
       "function": "Change record.",
       "workflow": "migration",
-      "evidence": "AG-12.4 (#37) publishes breaking changes and migration here"
+      "evidence": "AG-12.4 (#37) publishes breaking changes and migration here",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-contributor",
@@ -1599,7 +3276,11 @@
       "location": "repository (not packed)",
       "function": "Guidance and evidence for agents developing PandamStyle.",
       "workflow": "development of PandamStyle",
-      "evidence": "AgentDoc catalog routing (docs/agentdoc.md); the vite-react pilot is used by tools/pilot/qualify-vite.mjs and tools/baselines"
+      "evidence": "AgentDoc catalog routing (docs/agentdoc.md); the vite-react pilot is used by tools/pilot/qualify-vite.mjs and tools/baselines",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-delivery-protocol",
@@ -1609,7 +3290,11 @@
       "location": "docs/",
       "function": "Contributor process.",
       "workflow": "development of PandamStyle",
-      "evidence": "Retained. Finding: it matches the runner mount pattern `docs/agent-*.md` (store.mjs:28, copied by store.mjs:196-198), so future evaluation runs would mount it to consumer agents. It was absent from the frozen baseline source 415e055 (`git ls-tree`). Mount-set comparability belongs to #35"
+      "evidence": "Retained. Finding: it matches the runner mount pattern `docs/agent-*.md` (store.mjs:28, copied by store.mjs:196-198), so future evaluation runs would mount it to consumer agents. It was absent from the frozen baseline source 415e055 (`git ls-tree`). Mount-set comparability belongs to #35",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-github-contributor",
@@ -1619,7 +3304,11 @@
       "location": ".github/",
       "function": "Contributor routing, review-agent guidance, PR evidence checklist.",
       "workflow": "development of PandamStyle",
-      "evidence": "CONTRIBUTING routes to AGENTS.md and AgentDoc; the PR checklist matches the delivery protocol evidence rules"
+      "evidence": "CONTRIBUTING routes to AGENTS.md and AgentDoc; the PR checklist matches the delivery protocol evidence rules",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "DOC-issue-templates",
@@ -1629,7 +3318,23 @@
       "function": "Human issue forms.",
       "owner": 32,
       "removalOwner": 32,
-      "replacement": "Structured report fields an agent can fill: package versions, host tuple, operation, envelope or diagnostics JSON, revision identity."
+      "replacement": "Structured report fields an agent can fill: package versions, host tuple, operation, envelope or diagnostics JSON, revision identity.",
+      "removal": {
+        "status": "closed",
+        "evidence": "Both forms ask for structured fields: package versions, host tuple, operation, envelope or diagnostics JSON and revision identity. `removed-surfaces-test.js`."
+      },
+      "migration": {
+        "none": "Forms of the repository. No package holds them."
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js",
+            "text": "the %s form asks for the fields of a machine report"
+          }
+        ]
+      }
     },
     {
       "id": "WF-ci",
@@ -1639,7 +3344,11 @@
       "location": ".github/workflows/",
       "function": "Contributor verification.",
       "workflow": "development of PandamStyle",
-      "evidence": "runs on every PR; no human-presentation step (no step summary or annotation formatting; `git grep STEP_SUMMARY` has no match)"
+      "evidence": "runs on every PR; no human-presentation step (no step summary or annotation formatting; `git grep STEP_SUMMARY` has no match)",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "WF-automation",
@@ -1649,7 +3358,11 @@
       "location": ".github/; tools/husky",
       "function": "Dependency updates, catalog descriptor, staged formatting.",
       "workflow": "development of PandamStyle",
-      "evidence": "dependabot PRs #97, #124; AgentDoc catalog"
+      "evidence": "dependabot PRs #97, #124; AgentDoc catalog",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "TST-pms-build-parsers",
@@ -1659,7 +3372,23 @@
       "function": "Assertions bound to the mixed CLI output.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "Assert on the AG-02.5 envelope."
+      "replacement": "Assert on the AG-02.5 envelope.",
+      "removal": {
+        "status": "closed",
+        "evidence": "No test reads `PMS_JSON:` or the success line. `negative-builds-test.js` and `definition-diagnostics-test.js` read the envelope of `check`; the other suites read the records of the public SDK through `tests/support/build-project.mjs`."
+      },
+      "migration": {
+        "none": "Tests of the repository. No package holds them."
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/negative-builds-test.js",
+            "text": "expect(result.envelope.outcome).toBe('constraint-violation')"
+          }
+        ]
+      }
     },
     {
       "id": "TST-tools-cli-output",
@@ -1669,17 +3398,41 @@
       "function": "Reimplements or parses `formatDiagnostic` + `PMS_JSON:`; pins `formatDiagnostic` in the export list.",
       "owner": 17,
       "removalOwner": 32,
-      "replacement": "Envelope parsing; the export pin drops `formatDiagnostic` with EXP-formatDiagnostic."
+      "replacement": "Envelope parsing; the export pin drops `formatDiagnostic` with EXP-formatDiagnostic.",
+      "removal": {
+        "status": "closed",
+        "evidence": "`tools/pms/collect-regression-cases.js` and `tools/pms/package-qualification.js` read the envelopes of `pandamstyle-agent`. `tests/support/pms-build-injected-failure.mjs` is gone: `tests/support/build-project.mjs` gives the real code of the injected failure."
+      },
+      "migration": {
+        "none": "Tools of the repository. No package holds them."
+      },
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "tools/pms/package-qualification.js",
+            "text": "function agentCall("
+          },
+          {
+            "file": "tools/pms/collect-regression-cases.js",
+            "text": "runAgent(projectDir, 'check')"
+          }
+        ]
+      }
     },
     {
       "id": "TST-host-observers",
-      "decision": "replace",
+      "decision": "retain",
+      "class": "contributor",
       "surface": "Qualification tooling observing Vite HMR events and host callbacks",
       "location": "tools/pilot/qualify-vite.mjs; tools/pilot/qualify-rsbuild*.mjs; tools/pms/qualify-next-semantic-dev.mjs; tools/pms/checkpoint-host-compatibility.mjs",
       "function": "Reads `pandamstyle:*` events, `onEvent`, `onDiagnostics`.",
-      "owner": 14,
-      "removalOwner": 32,
-      "replacement": "Owner bridge operations (#14, #15, #16) before HOST-vite-diagnostics-event, HOST-vite-observation-events and OPT-host-callbacks are removed."
+      "workflow": "development of PandamStyle",
+      "evidence": "The Vite qualification and suites read the owner, and no tool reads `onDiagnostics`. The Rsbuild and Next tools read the settlement and the reload in `onEvent`, which no operation reports (OPT-host-callbacks). Decision changed by #32: section 10.",
+      "check": {
+        "by": "not-observable",
+        "reason": "A file or a workflow of the repository. No package holds it."
+      }
     },
     {
       "id": "EVAL-types",
@@ -1689,7 +3442,16 @@
       "location": "see GEN-declarations, PKG-compiler-types, PKG-core-types",
       "function": "Closed vocabulary unions for typecheck.",
       "workflow": "composition and repair (early local feedback before compiling)",
-      "evidence": "baseline: agents ran `tsc --noEmit` in 15 of 396 run records; docs/reference/authoring.md \"Themes and generated types\". The compiler stays authoritative (PRODUCT.md). AG-12.2 (#35) may ablate"
+      "evidence": "baseline: agents ran `tsc --noEmit` in 15 of 396 run records; docs/reference/authoring.md \"Themes and generated types\". The compiler stays authoritative (PRODUCT.md). AG-12.2 (#35) may ablate",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/phase-15c-themes-types-test.js",
+            "text": "'design.pandamstyle.d.ts'"
+          }
+        ]
+      }
     },
     {
       "id": "EVAL-source-maps",
@@ -1699,7 +3461,20 @@
       "location": "compiler src/artifacts/css/source-map.js; frontend/babel/compile-file.js:46,77; vite/src/index.js:1112,1362; rsbuild/src/index.js:836,922; next/src/source-map.cjs",
       "function": "Keep host maps correct after the PandamStyle transform.",
       "workflow": "result verification (runtime stack positions point at the line the agent edited)",
-      "evidence": "test: next semantic-dev source-map.test.mjs; rsbuild dx-runtime.test.mjs `rsbuild-map-marker`; README.md:58-61 qualified scope. A transform that dropped maps would corrupt the host's own maps. No corpus task requires maps (0 matches); AG-12.2 (#35) may ablate"
+      "evidence": "test: next semantic-dev source-map.test.mjs; rsbuild dx-runtime.test.mjs `rsbuild-map-marker`; README.md:58-61 qualified scope. A transform that dropped maps would corrupt the host's own maps. No corpus task requires maps (0 matches); AG-12.2 (#35) may ablate",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/source-map-test.js",
+            "text": "map.sourcesContent"
+          },
+          {
+            "file": "packages/rsbuild/test/dx-runtime.test.mjs",
+            "text": "rsbuild-map-marker"
+          }
+        ]
+      }
     },
     {
       "id": "EVAL-readable-names",
@@ -1709,7 +3484,16 @@
       "location": "see OPT-engine-debug, GEN-design-module",
       "function": "Human-oriented naming and formatting.",
       "workflow": "discovery (agents read the generated manifest and module)",
-      "evidence": "Default output is already hashed (`x78zum5`, `k1xSpc`, observed). The opt-in readable keys are removed (OPT-engine-debug). The indented generated data is kept because agents read it; its context cost is AG-05.1's (#20) to measure"
+      "evidence": "Default output is already hashed (`x78zum5`, `k1xSpc`, observed). The opt-in readable keys are removed (OPT-engine-debug). The indented generated data is kept because agents read it; its context cost is AG-05.1's (#20) to measure",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/removed-surfaces-test.js",
+            "text": "['enableMinifiedKeys', false, 'removed']"
+          }
+        ]
+      }
     },
     {
       "id": "EVAL-hmr",
@@ -1719,81 +3503,315 @@
       "location": "see HOST-vite-client-css, HOST-vite-reload, HOST-rsbuild-reload",
       "function": "Keep a running dev page on the published revision.",
       "workflow": "composition with dev-server verification",
-      "evidence": "qualify-vite.mjs and qualify-rsbuild*.mjs; README.md:58,61. Stale CSS after an edit would make an agent's visual check wrong"
+      "evidence": "qualify-vite.mjs and qualify-rsbuild*.mjs; README.md:58,61. Stale CSS after an edit would make an agent's visual check wrong",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "tools/pilot/qualify-vite.mjs",
+            "text": "'full-reload'"
+          },
+          {
+            "file": "tools/pilot/qualify-rsbuild.mjs",
+            "text": "valid ? 'reload' : 'rejected'"
+          }
+        ]
+      }
     },
     {
       "id": "EVAL-browser-tools",
       "decision": "retain",
       "class": "agent",
       "surface": "Browser verification tools",
-      "location": "repository only: tools/pms/browser.js, tests/semantic/harness/browser-adapter.js, benchmarks/agentic/src/oracles/sandbox.mjs (jsdom)",
-      "function": "Qualification and oracle browsers.",
-      "workflow": "contributor qualification and evaluation; none ships",
-      "evidence": "No browser tool is in any tarball (Appendix A.1); `packages/` mentions Playwright only as an evidence classification (compiler src/targets/evidence.js:20), never as an import. Any future agent browser tool belongs to AG-09.2 (#28) and must be agent-callable"
+      "location": "Repository qualification tools, the collector in @pandamstyle/compiler/agent and the project-declared checks of the Vite and Rsbuild development servers",
+      "function": "Qualification, oracles and revision-bound application checks.",
+      "workflow": "Agents need browser tooling for independent DOM, accessibility, screenshot and visual comparison results.",
+      "evidence": "packages/vite/test/declared-checks.test.mjs runs a declared behavior check in a real browser through checks.run, on a repaired and on a broken page. The browser tool is the project's own. See docs/architecture/ag-09.2-declared-checks.md.",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/vite/test/declared-checks.test.mjs",
+            "text": "'checks.run'"
+          }
+        ]
+      }
     },
     {
       "id": "FLY-135-agent-layer",
-      "decision": "in-flight",
+      "decision": "retain",
       "pr": 135,
       "surface": "AG-01.1 agent layer: `packages/compiler/src/agent/**` (registry, handlers, schemas, codegen, `generated/operations.d.ts`), `src/protocol/envelope.js`; `designSystem` fields become nullable in types",
-      "location": "branch agentic/ag-01.1-registry @ be5a8fa",
-      "function": "Operation registry and machine envelope. Not exported: api/index.js and the `exports` map are unchanged; reachable only from tests/support/compiler-inspection.js:169-200."
+      "location": "packages/compiler/src/agent/**; packages/compiler/src/protocol/envelope.js",
+      "function": "Operation registry and machine envelope. Not exported: api/index.js and the `exports` map are unchanged; reachable only from tests/support/compiler-inspection.js:169-200.",
+      "class": "agent",
+      "workflow": "every agent operation",
+      "evidence": "PR #135 is merged. The layer ships in the shared chunks of the compiler, behind `@pandamstyle/compiler/agent` and `/agent/client` (PKG-compiler-agent, EXP-compiler-agent-client). test: packages/compiler/__tests__/pandamstyle/agent-protocol-test.js, agent-registry-test.js",
+      "ships": [
+        "file @pandamstyle/compiler lib/binding-*.mjs",
+        "file @pandamstyle/compiler lib/diagnostics-result-v1-*.mjs",
+        "file @pandamstyle/compiler lib/handshake-*.mjs",
+        "file @pandamstyle/compiler lib/standalone-*.mjs"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "FLY-117-transform-stage",
-      "decision": "in-flight",
+      "decision": "retain",
       "pr": 117,
       "surface": "CE-01.2 compiler-owned transform stage (`src/targets/transforms.js`, `catalog/transforms.v1.json`); Rsbuild hooks `excludeFromTargetLoaders`, `markStylesheetAssetsMinimized`, `api.processAssets({ stage: \"optimize\" })`; `tools/pms/host-css-identity.mjs`",
-      "location": "branch core-evolution/ce-01.2-transform",
-      "function": "Keeps host CSS loaders and minifiers from rewriting the canonical stylesheet."
+      "location": "packages/compiler/src/targets/transforms.js; packages/compiler/src/targets/catalog/transforms.v1.json; packages/rsbuild/src/index.js",
+      "function": "Keeps host CSS loaders and minifiers from rewriting the canonical stylesheet.",
+      "class": "agent",
+      "workflow": "publication of the canonical stylesheet for the browser targets",
+      "evidence": "PR #117 is merged. It is compiler and host behavior inside retained files (PKG-compiler-agent, PKG-vite-rsbuild-src). test: packages/compiler/__tests__/pandamstyle/targets-transform-test.js, host-css-corpus-test.js",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/targets-transform-test.js",
+            "text": "enforced default@1 passes with the transformed declaration"
+          },
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/host-css-corpus-test.js",
+            "text": "the rich fixture emits the constructs"
+          }
+        ]
+      }
     },
     {
       "id": "FLY-126-descriptors",
-      "decision": "in-flight",
+      "decision": "retain",
       "pr": 126,
       "surface": "CE-02.1 PR A: `policy/descriptors.js`, `policy/domains.js`, `policy/recognized.js` + `recognized.v1.json` shipped as the lazily read asset `lib/recognized-properties.v1.json`; `MANIFEST_SCHEMA_VERSION = 2` (registry/snapshot.js:24), core `manifestSchemaVersion: 1 | 2`; `tools/policy/*`",
-      "location": "branch core-evolution/ce-02.1a-descriptors",
-      "function": "Canonical property descriptors; adds a packed file to the compiler tarball."
+      "location": "packages/compiler/src/design-system/policy/{descriptors,domains,recognized}.js; packages/compiler/src/design-system/policy/recognized.v1.json",
+      "function": "Canonical property descriptors; adds a packed file to the compiler tarball.",
+      "class": "agent",
+      "workflow": "diagnosis of a refused or unknown property",
+      "evidence": "PR #126 is merged. The asset is a packed file of the compiler. test: packages/compiler/__tests__/pandamstyle/property-descriptors-test.js",
+      "ships": [
+        "file @pandamstyle/compiler lib/recognized-properties.v1.json"
+      ],
+      "check": {
+        "by": "archive"
+      }
     },
     {
       "id": "FLY-132-domains",
-      "decision": "in-flight",
+      "decision": "retain",
       "pr": 132,
       "surface": "CE-02.1 PR B: `Definition.propertyDomains` (`PropertyDomainDefinition`), `policy/domains.js`, patterns compile; epoch tooling `tools/baselines/archive.mjs`, `tools/pms/__tests__/epoch-manifest-test.js`",
-      "location": "branch core-evolution/ce-02.1b-domains",
-      "function": "Project property domains; new public definition key."
+      "location": "packages/compiler/types/index.d.ts (`propertyDomains`); packages/compiler/src/design-system/policy/domains.js",
+      "function": "Project property domains; new public definition key.",
+      "class": "agent",
+      "workflow": "closing the vocabulary of a project",
+      "evidence": "PR #132 is merged. test: packages/compiler/__tests__/pandamstyle/property-domains-test.js; the epoch tooling stays in the repository",
+      "check": {
+        "by": "test",
+        "tests": [
+          {
+            "file": "packages/compiler/__tests__/pandamstyle/property-domains-test.js",
+            "text": "propertyDomains"
+          }
+        ]
+      }
     },
     {
       "id": "FLY-136-one-byte-guard",
-      "decision": "in-flight",
+      "decision": "retain",
       "pr": 136,
       "surface": "Rollup `oneByteSource` plugin: public bundles must contain no character above U+00FF",
-      "location": "branch core-evolution/ce-130-rss (rollup.config.mjs)",
-      "function": "Build-time guard (memory); not shipped itself, but constrains every packed bundle."
+      "location": "packages/compiler/rollup.config.mjs (`oneByteSource`)",
+      "function": "Build-time guard (memory); not shipped itself, but constrains every packed bundle.",
+      "class": "contributor",
+      "workflow": "build of the compiler",
+      "evidence": "PR #136 is merged. The build stops on a character above U+00FF in a public bundle; the guard itself is not packed.",
+      "check": {
+        "by": "not-observable",
+        "reason": "A guard of the build. No package holds it."
+      }
     },
     {
       "id": "FLY-134-identifier-limits",
-      "decision": "in-flight",
+      "decision": "not-applicable",
       "issue": 134,
       "surface": "Planned: length limits on author identifiers, `PMS_INVALID_DEFINITION` with one rule per identifier kind",
       "location": "issue #134 (no PR yet)",
-      "function": "New expected-error rules in definition validation."
+      "function": "New expected-error rules in definition validation.",
+      "reason": "Issue #134 is open and no code landed: definition validation has no length limit for an identifier. Its change adds an entry if it ships a surface.",
+      "check": {
+        "by": "not-observable",
+        "reason": "The work did not land."
+      }
     },
     {
       "id": "FLY-124-deps",
-      "decision": "in-flight",
+      "decision": "not-applicable",
       "pr": 124,
       "surface": "Dependabot: Babel 8 majors (including the dead `@babel/helper-module-imports`), `@csstools/css-tokenizer` 4, pinned target data (`browserslist` 4.29.3, `caniuse-lite` 1.0.30001816, `baseline-browser-mapping` 2.11.29)",
       "location": "packages/compiler/package.json, packages/next/package.json, yarn.lock",
-      "function": "Changes the dependency closure and the exact target-data pins."
+      "function": "Changes the dependency closure and the exact target-data pins.",
+      "reason": "PR #124 is closed without a merge. The compiler keeps Babel 7, `@csstools/css-tokenizer` 3 and its earlier target data pins (DEP-compiler-babel, DEP-compiler-css, PKG-compiler-target-packages).",
+      "check": {
+        "by": "not-observable",
+        "reason": "The work did not land."
+      }
     },
     {
       "id": "FLY-97-actions",
-      "decision": "in-flight",
+      "decision": "not-applicable",
       "pr": 97,
       "surface": "Dependabot: `actions/checkout`/`setup-node` v7, `crate-ci/typos` 1.51.1",
       "location": ".github/workflows/{agentdoc,tests}.yml",
-      "function": "CI action versions."
+      "function": "CI action versions.",
+      "reason": "PR #97 is closed without a merge. Other changes gave the workflows `actions/checkout` and `actions/setup-node` v7, and `typos` is 1.50.2. The workflows are WF-ci.",
+      "check": {
+        "by": "not-observable",
+        "reason": "The work did not land."
+      }
+    },
+    {
+      "id": "OUT-pandamstyle-next-failure",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`pandamstyle-next` failure record, its `--record-file=<path>` option and the statuses 40 to 43",
+      "location": "packages/next/src/cli.js; packages/next/src/host-error.js",
+      "function": "States a failure of the command apart from the output of Next.",
+      "workflow": "installation and recovery on Next Turbopack",
+      "evidence": "test: packages/next/test/semantic-dev/host-errors.test.mjs. Requirement T9",
+      "ships": [
+        "output @pandamstyle/next src/cli.js process.stderr 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "OUT-vite-host-failure",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`hostFailure` of `session.status`, and the option of `startOwnerBridge` that gives it",
+      "location": "packages/compiler/src/agent/handlers/status.js; packages/compiler/types/agent.d.ts; packages/{vite,rsbuild}/src/index.js; packages/next/src/{state,coordinator}.js",
+      "function": "States what a development host lost or did not serve.",
+      "workflow": "recovery on an attached owner of Vite, Rsbuild or Next",
+      "evidence": "test: packages/vite/test/agent-owner.test.mjs, packages/rsbuild/test/host-failure.test.mjs, packages/next/test/webpack-owner.test.js, packages/next/test/mixed-revisions.test.mjs, packages/next/test/semantic-dev/host-failure.test.mjs. Requirement T4",
+      "ships": [
+        "output @pandamstyle/vite src/index.js config.logger.error 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-compiler-agent-client-protocol-lists",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`OUTCOMES` and `REQUEST_FRAME_FIELDS` on `@pandamstyle/compiler/agent/client`",
+      "location": "packages/compiler/src/api/agent-client.js; packages/compiler/types/agent-client.d.ts",
+      "function": "The closed outcomes of an envelope and the fields of a request.",
+      "workflow": "a client maps each outcome to an exit status and each field to its input",
+      "evidence": "test: packages/compiler/__tests__/pandamstyle/agent-package-test.js compares both with the exit statuses and the fields of the packed CLI; tools/agent/check-documentation.mjs reads the outcomes that a page may name",
+      "ships": [
+        "export @pandamstyle/compiler ./agent/client OUTCOMES",
+        "export @pandamstyle/compiler ./agent/client REQUEST_FRAME_FIELDS"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "EXP-host-project",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`readProjects` on `@pandamstyle/vite/project`, `@pandamstyle/rsbuild/project` and `@pandamstyle/next/project`",
+      "location": "packages/{vite,rsbuild,next}/src/project.js",
+      "function": "Reads the PandamStyle projects of the host configuration with the loader of that host, and starts no host.",
+      "workflow": "a standalone owner that opens without a session module (`--owner standalone`)",
+      "evidence": "test: packages/vite/test/standalone-project.test.mjs, packages/rsbuild/test/standalone-project.test.mjs, packages/next/test/webpack-owner.test.js compare it with the session of the host",
+      "ships": [
+        "file @pandamstyle/next src/project.js",
+        "export @pandamstyle/next ./project readProjects",
+        "file @pandamstyle/rsbuild src/project.js",
+        "export @pandamstyle/rsbuild ./project readProjects",
+        "file @pandamstyle/vite src/project.js",
+        "export @pandamstyle/vite ./project readProjects"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-compiler-candidate-workers",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/compiler` `lib/candidate-compiler-load-worker.mjs`, `lib/candidate-target-data-entry.mjs`",
+      "location": "packages/compiler/rollup.config.mjs",
+      "function": "The isolated process that builds a candidate, and the target data it reads.",
+      "workflow": "validation of a candidate before a write (candidate.create, repair.simulate, extend.check)",
+      "evidence": "test: packages/compiler/__tests__/pandamstyle/candidate-worker-jobs-test.js, candidate-target-data-test.js, candidate-compiler-graph-test.js",
+      "ships": [
+        "file @pandamstyle/compiler lib/candidate-compiler-load-worker.mjs",
+        "file @pandamstyle/compiler lib/candidate-target-data-entry.mjs"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-agent-mcp-sdk",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "`@pandamstyle/agent` `lib/mcp-sdk.js`, the bundled MCP library, and its stdio transport on stdout",
+      "location": "packages/agent/bundle/mcp-sdk.js; packages/compiler/rollup.config.mjs",
+      "function": "The protocol of `pandamstyle-agent-mcp`, bundled so that the package has one dependency.",
+      "workflow": "every operation through MCP",
+      "evidence": "test: packages/compiler/__tests__/pandamstyle/agent-mcp-test.js checks every stdout byte of the server; tools/pms/package-qualification.js calls one tool from the installed archive",
+      "ships": [
+        "file @pandamstyle/agent lib/mcp-sdk.js",
+        "output @pandamstyle/agent lib/mcp-sdk.js process.stdout 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "PKG-agent-mcp-licenses",
+      "decision": "retain",
+      "class": "legal",
+      "surface": "`@pandamstyle/agent` `lib/mcp-sdk.LICENSES.txt`",
+      "location": "packages/compiler/rollup.config.mjs",
+      "function": "License texts of the bundled MCP library and its dependencies.",
+      "workflow": "legal",
+      "evidence": "The bundle holds their code, and their licenses require the notice.",
+      "ships": [
+        "file @pandamstyle/agent lib/mcp-sdk.LICENSES.txt"
+      ],
+      "check": {
+        "by": "archive"
+      }
+    },
+    {
+      "id": "HOST-next-turbopack-bridge-warning",
+      "decision": "retain",
+      "class": "agent",
+      "surface": "Next Turbopack JSON line on stderr with `pandamstyle: 'agent-bridge'`",
+      "location": "packages/next/src/coordinator.js (`agentBridgeIssue`)",
+      "function": "States that the owner bridge did not start or close, and why.",
+      "workflow": "session attachment: an agent that cannot attach reads the reason",
+      "evidence": "#33 found it as the text `PMS_AGENT_BRIDGE: <reason>`, which no code read, and made it the record that docs/reference/compiler-api.md describes. test: packages/next/test/semantic-dev/coordinator.test.mjs",
+      "ships": [
+        "output @pandamstyle/next src/coordinator.js process.stderr 1"
+      ],
+      "check": {
+        "by": "archive"
+      }
     }
-  ]
+  ],
+  "checks": {
+    "archive": "`tools/pms/removal-gate.js` observes the entry in the packed archives: `ships` (its surfaces), `covers` (installed packages), `absent`, `refused` (options), `provides` (replacements) and `migration` (packed notes).",
+    "test": "`tests` names what observes it. The gate checks that each file holds `text`, and does not run it.",
+    "not-observable": "`reason` states why no archive can show it."
+  }
 }

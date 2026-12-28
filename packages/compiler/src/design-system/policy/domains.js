@@ -36,7 +36,7 @@ import {
   digestOfRows,
   grammarOf,
 } from './descriptors';
-import { Codes, diagnostic } from '../../protocol/diagnostics';
+import { clip, Codes, diagnostic } from '../../protocol/diagnostics';
 import { patternEmissions } from '../patterns/compile';
 import { unsafeValueClass } from './value-safety';
 import {
@@ -192,6 +192,11 @@ export function effectivePropertiesOf(registry) {
 const MEMBERS = new Set(['values', 'tokens']);
 // CE-02.1's continuous `range` member; CE-02.2 removes it (enumerate values).
 const REMOVED_MEMBERS = new Set(['range']);
+// AG-03.1: an entry may also hold `meta`. It is validated and stored by the
+// metadata side table (`registry.semantics.propertyDomains`), never in the
+// normalized entry, the effective table or `snapshot.properties` (design note
+// §3.1.1, agreed with the CE owner, CE note amended by #138).
+const META_MEMBER = 'meta';
 
 function isPlainRecord(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -205,21 +210,24 @@ function isPlainRecord(value) {
 }
 
 function domainError(rule, message, context) {
+  const error = diagnostic({
+    code: Codes.INVALID_PROPERTY_DOMAIN,
+    severity: 'error',
+    phase: 'registry',
+    message,
+    source: null,
+    rule: `property-domains.${rule}`,
+    context: Object.fromEntries(
+      Object.entries(context).map(([name, fact]) => [name, clip(fact)]),
+    ),
+  });
   return {
-    ...diagnostic({
-      code: Codes.INVALID_PROPERTY_DOMAIN,
-      severity: 'error',
-      phase: 'registry',
-      message,
-      source: null,
-      rule: `property-domains.${rule}`,
-      context,
-    }),
+    ...error,
     // Author data: no page-role repair edits the design-system definition.
     repair: {
       kind: 'edit-design-system-definition',
       applicable: false,
-      target: { property: context.property ?? null },
+      target: { property: error.context.property ?? null },
       expected: null,
       reason: 'property domains are design-system author data',
     },
@@ -410,7 +418,7 @@ export function normalizePropertyDomains(input, tokens = {}) {
       );
       continue;
     }
-    const members = Object.keys(entry);
+    const members = Object.keys(entry).filter((m) => m !== META_MEMBER);
     const removed = members.filter((m) => REMOVED_MEMBERS.has(m));
     if (removed.length > 0) {
       fail(

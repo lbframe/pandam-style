@@ -1,0 +1,82 @@
+apiVersion: agentdoc.dev/v1
+kind: Component
+metadata:
+  name: agent
+  description: Machine-only CLI and stdio MCP server for the compiler agent protocol.
+spec:
+  type: cli
+  system: pandamstyle
+  requirements:
+    - id: migration-workflow
+      key: requirement.migration-workflow
+      value: implemented
+      source:
+        path: docs/agent-migration.md
+        section: machine-workflow
+        sha256: 6c5fa3b537c58b16801caed5dc65d8284862d3c1828efc639e90880f2f537f77
+    - id: install-vite-workflow
+      key: requirement.install-vite-workflow
+      value: implemented
+      source:
+        path: docs/agent-install.md
+        section: machine-workflow-for-a-declared-vite-build
+        sha256: e976906028268ef004ce01edae38432806c6036b8cfcaefd408b89cc860e137d
+    - id: compiler-coverage-audit-plan
+      key: requirement.compiler-coverage-audit-plan
+      value: implemented
+      source:
+        path: docs/architecture/ag-11.1-audit-plan.md
+        section: plan-and-dispatch-a-coverage-audit
+        sha256: bf4e5cf56548fb717e2debb7bbed04b2b72f4304cae9a741af72b12e2e8a363c
+    - id: compiler-api-agent-cli-exit-status
+      key: requirement.compiler-api-agent-cli-exit-status
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: exit-status
+        sha256: b5b67bf702fe64c9328d186a28e83db6a5d7cdfb02ce44c25ad369c27d2bc441
+    - id: compiler-api-agent-mcp-server
+      key: requirement.compiler-api-agent-mcp-server
+      value: implemented
+      source:
+        path: docs/reference/compiler-api.md
+        section: agent-mcp-server
+        sha256: 4622fc59c9839b7922a38d5633d84ce6b3325e5a456dfa956c163910ed3d2239
+    - id: agent-cli-options
+      key: requirement.agent-cli-options
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: options
+        sha256: 1e186a2c5314a2637b237802307dbb07256398fe08b538c583b0024a1e2e2ad3
+    - id: agent-cli-owner-modes
+      key: requirement.agent-cli-owner-modes
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: owner-modes
+        sha256: 727a942fea08dad1e87221ead107e8048c01646e97e43e82975ac8ca3159c345
+    - id: agent-cli-build-without-a-host
+      key: requirement.agent-cli-build-without-a-host
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: build-without-a-host
+        sha256: 1d901f613736cea0ef4a0bf40e8352d221d034bbb6e7280a7e5d8c7a621b2d77
+    - id: agent-cli-envelope
+      key: requirement.agent-cli-envelope
+      value: implemented
+      source:
+        path: docs/reference/agent-cli.md
+        section: envelope
+        sha256: 48217428fec3be3f91e47cbde8d8f81143e5476afb3e9c5893e431aacf7f3817
+  context:
+    docs:
+      - packages/agent/README.md
+      - docs/architecture/ag-11.2-packed-agent-resources.md
+      - docs/agent-install.md
+      - packages/agent/reference/operations.json
+      - docs/architecture/ag-11.1-audit-plan.md
+      - docs/architecture/adr/0011-agent-tooling-package.md
+      - docs/architecture/ag-02.5-sdk-cli.md
+      - docs/architecture/package-architecture-v1.md

@@ -26,6 +26,63 @@ const CSS_ASSET_FILE = 'pandamstyle/styles.css';
 const CLIENT_ID = 'virtual:pandamstyle/client';
 const RESOLVED_CLIENT_ID = '\0pandamstyle:client';
 const RESOLVED_DESIGN_ID = '\0pandamstyle:generated-design-system';
+// Shared with `./project.js`, which this module does not load.
+const PROJECT = Symbol.for('pandamstyle.project');
+let definitionLoadId = 0;
+
+const BUILD_GRANTS = ['consult', 'materialize-audit'];
+const DEV_GRANTS = [
+  ...BUILD_GRANTS,
+  'simulate',
+  'mutate-sources',
+  'extend-design-system',
+  'run-checks',
+];
+const AGENT_OPTIONS = ['grants', 'checks', 'onCheckEvidence'];
+// Open events that name no source file: a save of the definition, and whatever
+// the watcher lost with an error of its own.
+const DEFINITION_EVENT = Symbol('definition');
+const WATCHER_EVENTS = Symbol('watcher');
+// Directories that the compiler does not walk or that Vite does not watch.
+const UNSCANNED_DIRECTORIES = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'build',
+  'coverage',
+  'test-results',
+]);
+// A declared check reads the accepted publication of the current revision only.
+const CHECK_SNAPSHOTS = { maxSnapshots: 2, maxPins: 1 };
+
+// How long a difference on the disk can wait for its event. The watcher holds an
+// `unlink` back for 100 ms by itself.
+const EVENT_GRACE_MS = 1000;
+
+function agentGrants(option) {
+  if (option === undefined) return ['consult'];
+  if (option === false) return null;
+  if (
+    option == null ||
+    typeof option !== 'object' ||
+    Reflect.ownKeys(option).some((key) => !AGENT_OPTIONS.includes(key)) ||
+    !Object.hasOwn(option, 'grants') ||
+    !Array.isArray(option.grants) ||
+    !option.grants.includes('consult') ||
+    [...option.grants].some((grant) => !DEV_GRANTS.includes(grant)) ||
+    (option.grants.includes('mutate-sources') &&
+      !option.grants.includes('simulate')) ||
+    (option.grants.includes('extend-design-system') &&
+      !option.grants.includes('mutate-sources')) ||
+    !['undefined', 'function'].includes(typeof option.onCheckEvidence)
+  ) {
+    throw unsupportedConfig(
+      'agent must be false or contain grants with consult and optionally materialize-audit, simulate, mutate-sources with simulate, extend-design-system with both, or run-checks, and optionally checks and an onCheckEvidence function.',
+      { option: 'agent' },
+    );
+  }
+  return [...option.grants];
+}
 
 function sha256(value) {
   return createHash('sha256').update(value, 'utf8').digest('hex');
@@ -76,11 +133,25 @@ function canonicalFile(value) {
   }
 }
 
+// Changes with every write, rename or replacement of a file. No byte is read.
+function fileStamp(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat?.isFile()
+    ? [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+    : null;
+}
+
 function firstDiagnosticCode(error) {
   return Array.isArray(error?.diagnostics)
     ? error.diagnostics.find((item) => typeof item?.code === 'string')?.code
     : error?.code;
 }
+
+/** The code of an expected failure, or `null` for a fault. */
+const publicCode = (error) => {
+  const code = firstDiagnosticCode(error);
+  return typeof code === 'string' && code.startsWith('PMS_') ? code : null;
+};
 
 function adapterError(code, message, rule, context = {}, source = null) {
   const diagnostic = {
@@ -130,6 +201,20 @@ function findGeneratedFile(set, kind) {
   return set?.files?.find((entry) => entry.kind === kind) ?? null;
 }
 
+// An earlier server can have died while it replaced this file for extend.apply.
+async function readDefinition(file, paths) {
+  try {
+    return await fsp.readFile(file);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    const { restoreInterruptedSource } = await import(
+      '@pandamstyle/compiler/agent'
+    );
+    await restoreInterruptedSource(paths);
+    return fsp.readFile(file);
+  }
+}
+
 async function loadDefinition(option, root, server = null) {
   if (option != null && typeof option === 'object') return option;
   if (typeof option !== 'string' || option === '') {
@@ -145,7 +230,7 @@ async function loadDefinition(option, root, server = null) {
     loaded = await ssrRunner.import(file);
   } else {
     const url = pathToFileURL(file);
-    url.searchParams.set('pandamstyle-reload', String(Date.now()));
+    url.searchParams.set('pandamstyle-reload', String(++definitionLoadId));
     loaded = await import(url.href);
   }
   let definition = loaded?.default ?? loaded;
@@ -162,44 +247,15 @@ async function loadDefinition(option, root, server = null) {
 function clientModuleSource(cssUrl) {
   return `
 const cssUrl = ${JSON.stringify(cssUrl)};
-const diagnosticsId = 'pandamstyle-vite-diagnostics';
 function applyCss(revision) {
   const link = document.querySelector('link[data-pandamstyle]');
   if (!link || revision == null) return;
   const version = encodeURIComponent(revision.sessionId + '-' + revision.revisionId);
   link.href = cssUrl + (cssUrl.includes('?') ? '&' : '?') + 'pms=' + version;
 }
-function showDiagnostics(result) {
-  let overlay = document.getElementById(diagnosticsId);
-  if (result?.ok === true) {
-    overlay?.remove();
-    return;
-  }
-  if (!overlay) {
-    overlay = document.createElement('pre');
-    overlay.id = diagnosticsId;
-    Object.assign(overlay.style, {
-      position: 'fixed',
-      inset: '1rem',
-      zIndex: '2147483647',
-      overflow: 'auto',
-      margin: '0',
-      padding: '1rem',
-      color: '#fff',
-      background: '#4c1010',
-      whiteSpace: 'pre-wrap',
-      font: '13px/1.5 ui-monospace, monospace',
-    });
-    document.body.appendChild(overlay);
-  }
-  overlay.textContent = (result?.diagnostics ?? [])
-    .map((item) => item.code + ': ' + item.message)
-    .join('\\n');
-}
 if (import.meta.hot) {
   import.meta.hot.accept();
   import.meta.hot.on('pandamstyle:css-update', (event) => applyCss(event?.revision));
-  import.meta.hot.on('pandamstyle:diagnostics', showDiagnostics);
 }
 `;
 }
@@ -221,6 +277,8 @@ export function pandamstyle(options = {}) {
     );
   }
   const userOptions = { ...options };
+  const grants = agentGrants(userOptions.agent);
+  let declaredChecks = null;
   let config = null;
   let root = process.cwd();
   let compilerOutDir = null;
@@ -232,6 +290,8 @@ export function pandamstyle(options = {}) {
           'pms-backup',
           'pms-state.json',
           'pms-state.pending.json',
+          'pms-audit',
+          'pms-source',
         ].map((suffix) =>
           path.join(
             path.dirname(compilerOutDir),
@@ -247,12 +307,9 @@ export function pandamstyle(options = {}) {
   let rootPaths = [];
   let cssUrl = `/${CSS_ROUTE}`;
   let cssRoutePath = `/${CSS_ROUTE}`;
-  let project = null;
-  let host = null;
+  let owner = null;
   let revision = null;
   let server = null;
-  let closeWatcher = null;
-  let watcherReady = false;
   let pendingTimer = null;
   let pendingFilesystemOperation = Promise.resolve();
   let pendingAdded = new Set();
@@ -266,23 +323,19 @@ export function pandamstyle(options = {}) {
   const cssArtifactCache = new Map();
   const cssRevisionIndex = new Map();
   let operationTail = Promise.resolve();
-  let closePromise = null;
-  let closing = false;
-  let closed = false;
   let buildError = null;
-  let firstTransformMs = null;
   const transformedArtifacts = new Map();
-  const configuredAt = performance.now();
+  // The files that repair.apply wrote, each with the owner's comparison.
+  // So are the files that a full discovery took while the watcher still scanned.
+  const appliedSources = new Map();
+  // The bytes of the definition that extend.apply wrote.
+  let appliedDefinition = null;
 
   function enqueue(operation) {
+    const record = owner;
     const result = operationTail.then(() => {
-      if (closing || closed) {
-        throw adapterError(
-          Codes.SESSION_CLOSED,
-          'The PandamStyle Vite project is closing or closed.',
-          'vite.session-lifecycle',
-        );
-      }
+      if (record !== owner || record?.state !== 'committed')
+        throw sessionClosed();
       return operation();
     });
     operationTail = result.then(
@@ -302,16 +355,6 @@ export function pandamstyle(options = {}) {
     const clientHot = server?.environments?.client?.hot;
     if (clientHot == null) return;
     clientHot.send({ type: 'full-reload' });
-  }
-
-  function publishDiagnostics(result) {
-    emitCustom('pandamstyle:diagnostics', result);
-  }
-
-  async function publishDiagnosticsForRevision(result) {
-    const diagnostics = await project.agentResult(result.revision);
-    publishDiagnostics(diagnostics ?? result);
-    return diagnostics ?? result;
   }
 
   function revisionUrl(target) {
@@ -344,7 +387,7 @@ export function pandamstyle(options = {}) {
   }
 
   async function currentState() {
-    const value = await project.current();
+    const value = await owner.session.current();
     if (value.revision == null) {
       throw adapterError(
         Codes.INVALID_REVISION,
@@ -359,7 +402,7 @@ export function pandamstyle(options = {}) {
     if (sameRevision(generatedArtifacts?.revision, targetRevision)) {
       return generatedArtifacts;
     }
-    const set = await host.readGeneratedArtifacts(targetRevision);
+    const set = await owner.host.readGeneratedArtifacts(targetRevision);
     if (!sameRevision(set.revision, targetRevision)) {
       throw adapterError(
         Codes.STALE_REVISION,
@@ -390,16 +433,15 @@ export function pandamstyle(options = {}) {
     return cssArtifact;
   }
 
-  function sendRevisionObservation(observation) {
-    emitCustom('pandamstyle:revision', observation);
-  }
-
-  async function processMutation(transaction, optionsForUpdate = {}) {
-    const started = performance.now();
-    const before = await currentState();
-    const beforeRevision = before.revision;
-    const beforeGeneration = before.generation?.generationId ?? null;
-    const accepted = await project.applyChanges({
+  async function processMutation(transaction) {
+    const { revision: beforeRevision } = await currentState();
+    sourcesTaken([
+      ...(transaction.changed ?? []),
+      ...(transaction.added ?? []),
+      ...(transaction.removed ?? []),
+      ...(transaction.renamed ?? []).flatMap(({ from, to }) => [from, to]),
+    ]);
+    const accepted = await owner.session.applyChanges({
       baseRevision: beforeRevision,
       mode: 'watcher',
       changed: transaction.changed ?? [],
@@ -415,48 +457,26 @@ export function pandamstyle(options = {}) {
     });
     revision = accepted.revision;
     generatedArtifacts = null;
+    eventsTaken([
+      ...(transaction.changed ?? []),
+      ...(transaction.added ?? []),
+      ...(transaction.removed ?? []),
+      ...(transaction.renamed ?? []).flatMap(({ from, to }) => [from, to]),
+      ...(transaction.definition === undefined ? [] : [DEFINITION_EVENT]),
+    ]);
 
-    const validationStarted = performance.now();
-    const result = await project.validate(accepted.revision);
-    const hostValidationMs = performance.now() - validationStarted;
+    const result = await owner.session.validate(accepted.revision);
     if (!result.ok) {
       invalidateFiles([...transformedArtifacts.keys()]);
-      await publishDiagnosticsForRevision(result);
-      const current = await project.current();
-      sendRevisionObservation({
-        revisionBefore: beforeRevision,
-        revisionAfter: result.revision,
-        generationBefore: beforeGeneration,
-        generationAfter: current.generation?.generationId ?? null,
-        hostQueueWaitMs: Math.max(0, validationStarted - started),
-        hostValidationMs,
-        projectDiagnosticsMs:
-          result.milestones?.agent_edit_to_diagnostics_ms ??
-          result.milestones?.diagnosticsReadyMs ??
-          null,
-        counters: result.counters ?? accepted.counters ?? {},
-        fullFallback: result.fullFallback === true,
-        fullFallbackReason:
-          result.fullFallbackReason ?? accepted.fullFallbackReason ?? null,
-        mutation: {
-          changed: transaction.changed ?? [],
-          added: transaction.added ?? [],
-          removed: transaction.removed ?? [],
-          renamed: transaction.renamed ?? [],
-        },
-        invalidatedModules: optionsForUpdate.invalidatedModules ?? [],
-        outcome: 'diagnostic',
-      });
+      refreshSucceeded();
       return { result, ok: false, revision: result.revision };
     }
 
-    const compileStarted = performance.now();
-    const receipt = await project.compile(result.revision);
-    const hostCompileMs = performance.now() - compileStarted;
+    const receipt = await owner.session.compile(result.revision);
     const changedModules = [];
     for (const [file, previous] of transformedArtifacts) {
       try {
-        const artifact = await host.readArtifact(
+        const artifact = await owner.host.readArtifact(
           result.revision,
           path.relative(root, file).split(path.sep).join('/'),
         );
@@ -480,35 +500,7 @@ export function pandamstyle(options = {}) {
       }
     }
     await publishCssForRevision(result.revision);
-    await publishDiagnosticsForRevision(result);
-    const current = await project.current();
-    const serviceDiagnosticsMs =
-      result.milestones?.agent_edit_to_diagnostics_ms ??
-      result.milestones?.diagnosticsReadyMs ??
-      null;
-    sendRevisionObservation({
-      revisionBefore: beforeRevision,
-      revisionAfter: result.revision,
-      generationBefore: beforeGeneration,
-      generationAfter: current.generation?.generationId ?? receipt.generationId,
-      hostQueueWaitMs: Math.max(0, validationStarted - started),
-      hostValidationMs,
-      hostCompileMs,
-      projectDiagnosticsMs: serviceDiagnosticsMs,
-      hostCssSettledMs: performance.now() - started,
-      counters: result.counters ?? accepted.counters ?? {},
-      fullFallback: result.fullFallback === true,
-      fullFallbackReason:
-        result.fullFallbackReason ?? accepted.fullFallbackReason ?? null,
-      mutation: {
-        changed: transaction.changed ?? [],
-        added: transaction.added ?? [],
-        removed: transaction.removed ?? [],
-        renamed: transaction.renamed ?? [],
-      },
-      invalidatedModules: optionsForUpdate.invalidatedModules ?? [],
-      outcome: optionsForUpdate.outcome ?? 'hmr',
-    });
+    refreshSucceeded();
     return {
       result,
       ok: true,
@@ -518,12 +510,85 @@ export function pandamstyle(options = {}) {
     };
   }
 
+  // The write of a repair reaches the watcher too. Its revision exists already,
+  // unless the file changed again since.
+  async function alreadyApplied(file) {
+    const holds = appliedSources.get(file);
+    if (holds == null) return false;
+    if (await holds(file)) return true;
+    appliedSources.delete(file);
+    return false;
+  }
+
+  // The definition is loaded again, as after a save. Vite has not seen the write
+  // yet, so its own copy of the module goes first. The bytes are read before the
+  // load: a save that comes in between keeps its watcher event.
+  async function editedDefinition() {
+    definitionTaken();
+    appliedDefinition = await fsp.readFile(definitionPath);
+    server?.environments?.ssr?.moduleGraph.onFileChange(definitionPath);
+    return loadDefinition(userOptions.definition, root, server);
+  }
+
+  async function definitionAlreadyApplied() {
+    if (appliedDefinition == null) return false;
+    const bytes = await fsp.readFile(definitionPath).catch(() => null);
+    if (bytes?.equals(appliedDefinition)) return true;
+    appliedDefinition = null;
+    return false;
+  }
+
+  // The host step of repair.apply and extend.apply. The queue is held from the write to the
+  // publication, so a watcher event of that write waits, then finds it done.
+  async function applySources(write) {
+    await settlePendingFilesystemChanges();
+    return enqueue(async () => {
+      const { files, holds } = await write();
+      if (files.length === 0) return null;
+      const isDefinition = (file) =>
+        path.resolve(root, file) === definitionPath;
+      const extended = files.some(isDefinition);
+      let outcome;
+      try {
+        outcome = await processMutation({
+          // The definition is a source too only when a source root holds it.
+          changed: files.filter(
+            (file) =>
+              !isDefinition(file) ||
+              rootPaths.some((entry) => within(entry, definitionPath)),
+          ),
+          added: [],
+          removed: [],
+          renamed: [],
+          ...(extended ? { definition: await editedDefinition() } : {}),
+        });
+      } catch (error) {
+        // A fault can quote a source, so the log names it and no more. The
+        // watcher event of the write is not skipped: it takes the file again.
+        repairNotice({ published: false, reason: 'host-fault' });
+        throw error;
+      }
+      for (const file of files)
+        if (!isDefinition(file)) appliedSources.set(file, holds);
+      if (outcome.ok) {
+        if (extended) invalidateGeneratedDesignSystem();
+        invalidateFiles(outcome.changedModules);
+        emitReload();
+      }
+      return {
+        revision: outcome.revision,
+        ok: outcome.ok,
+        publication: outcome.ok ? 'published' : 'not-published',
+        generationId: outcome.receipt?.generationId ?? null,
+      };
+    });
+  }
+
   async function validateCurrent() {
     const current = await currentState();
-    const result = await project.validate(current.revision);
+    const result = await owner.session.validate(current.revision);
     revision = result.revision;
     if (!result.ok) {
-      await publishDiagnosticsForRevision(result);
       throw diagnosticsError(result);
     }
     return result;
@@ -534,7 +599,10 @@ export function pandamstyle(options = {}) {
       const current = await currentState();
       let artifact;
       try {
-        artifact = await host.readArtifact(current.revision, fileRelative);
+        artifact = await owner.host.readArtifact(
+          current.revision,
+          fileRelative,
+        );
       } catch (error) {
         if (
           attempt === 0 &&
@@ -551,6 +619,8 @@ export function pandamstyle(options = {}) {
         revision = artifact.revision;
         return artifact;
       }
+      const stamp =
+        owner.firstScan != null && isScanned(file) ? fileStamp(file) : null;
       if (config.command !== 'serve') {
         throw adapterError(
           Codes.COVERAGE_GAP,
@@ -564,8 +634,7 @@ export function pandamstyle(options = {}) {
           fileRelative,
         );
       }
-      const mutationStarted = performance.now();
-      const mutation = await project.applyChanges({
+      const mutation = await owner.session.applyChanges({
         baseRevision: current.revision,
         mode: 'watcher',
         changed: [fileRelative],
@@ -576,41 +645,20 @@ export function pandamstyle(options = {}) {
       });
       revision = mutation.revision;
       generatedArtifacts = null;
-      const validationStarted = performance.now();
-      const result = await project.validate(mutation.revision);
-      const hostValidationMs = performance.now() - validationStarted;
+      if (
+        stamp != null &&
+        sha256(await fsp.readFile(file, 'utf8').catch(() => '')) ===
+          incomingDigest
+      ) {
+        owner.firstScan?.files.set(file, stamp);
+        recoveredSource(file, stamp);
+      }
+      const result = await owner.session.validate(mutation.revision);
       if (!result.ok) {
-        await publishDiagnosticsForRevision(result);
         throw diagnosticsError(result);
       }
-      const compileStarted = performance.now();
-      const receipt = await project.compile(result.revision);
-      const hostCompileMs = performance.now() - compileStarted;
+      await owner.session.compile(result.revision);
       await publishCssForRevision(result.revision);
-      await publishDiagnosticsForRevision(result);
-      const currentGeneration = await project.current();
-      const hostCssSettledMs = performance.now() - mutationStarted;
-      sendRevisionObservation({
-        revisionBefore: current.revision,
-        revisionAfter: result.revision,
-        generationBefore: current.generation?.generationId ?? null,
-        generationAfter:
-          currentGeneration.generation?.generationId ?? receipt.generationId,
-        hostQueueWaitMs: Math.max(0, validationStarted - mutationStarted),
-        hostValidationMs,
-        hostCompileMs,
-        projectDiagnosticsMs:
-          result.milestones?.agent_edit_to_diagnostics_ms ??
-          result.milestones?.diagnosticsReadyMs ??
-          null,
-        hostCssSettledMs,
-        counters: result.counters ?? mutation.counters ?? {},
-        fullFallback: result.fullFallback === true,
-        fullFallbackReason:
-          result.fullFallbackReason ?? mutation.fullFallbackReason ?? null,
-        invalidatedModules: [file],
-        outcome: 'full-reload',
-      });
       emitReload();
     }
     throw adapterError(
@@ -632,7 +680,21 @@ export function pandamstyle(options = {}) {
     const removed = [...pendingRemoved];
     pendingAdded = new Set();
     pendingRemoved = new Set();
+    eventsReceived([...added, ...removed]);
     const outcome = await enqueue(async () => {
+      for (const file of [...added]) {
+        if (await alreadyApplied(file)) {
+          added.splice(added.indexOf(file), 1);
+          eventsTaken([file]);
+        }
+      }
+      for (const file of [...removed]) {
+        if (await alreadyApplied(file)) {
+          removed.splice(removed.indexOf(file), 1);
+          eventsTaken([file]);
+        }
+      }
+      if (added.length === 0 && removed.length === 0) return null;
       const current = await currentState();
       const addedByDigest = new Map();
       const removedByDigest = new Map();
@@ -647,7 +709,10 @@ export function pandamstyle(options = {}) {
       }
       for (const file of removed) {
         try {
-          const artifact = await host.readArtifact(current.revision, file);
+          const artifact = await owner.host.readArtifact(
+            current.revision,
+            file,
+          );
           const matches = removedByDigest.get(artifact.sourceDigest) ?? [];
           matches.push(file);
           removedByDigest.set(artifact.sourceDigest, matches);
@@ -665,17 +730,14 @@ export function pandamstyle(options = {}) {
         pairedRemoved.add(oldFiles[0]);
         pairedAdded.add(newFiles[0]);
       }
-      return processMutation(
-        {
-          changed: [],
-          added: added.filter((file) => !pairedAdded.has(file)),
-          removed: removed.filter((file) => !pairedRemoved.has(file)),
-          renamed,
-        },
-        { outcome: 'full-reload' },
-      );
+      return processMutation({
+        changed: [],
+        added: added.filter((file) => !pairedAdded.has(file)),
+        removed: removed.filter((file) => !pairedRemoved.has(file)),
+        renamed,
+      });
     });
-    if (outcome.ok) {
+    if (outcome?.ok) {
       invalidateFiles(outcome.changedModules);
       emitReload();
     }
@@ -708,7 +770,17 @@ export function pandamstyle(options = {}) {
   }
 
   function queueFilesystemEvent(kind, inputPath) {
-    if (!watcherReady || closing || closed) return;
+    const record = owner;
+    if (record?.state === 'committing') {
+      void record.commit.then(
+        () => {
+          if (owner === record) queueFilesystemEvent(kind, inputPath);
+        },
+        () => {},
+      );
+      return;
+    }
+    if (record?.state !== 'committed') return;
     const file = canonicalFile(path.resolve(inputPath));
     if (
       !within(root, file) ||
@@ -732,32 +804,23 @@ export function pandamstyle(options = {}) {
     pendingTimer = setTimeout(() => {
       pendingTimer = null;
       pendingFilesystemOperation = applyPendingFilesystemChanges().catch(
-        (error) => {
-          server?.config?.logger?.error(error?.stack ?? String(error));
-        },
+        (error) => refreshFailed(record, 'refresh-failed', error),
       );
     }, 300);
   }
 
-  async function applyDefinitionChange(ctx) {
-    const definition = await loadDefinition(
-      userOptions.definition,
-      root,
-      server,
-    );
-    const outcome = await processMutation(
-      {
-        changed: [],
-        added: [],
-        removed: [],
-        renamed: [],
-        definition,
-      },
-      {
-        outcome: 'full-reload',
-        invalidatedModules: ctx.modules.map((module) => module.id),
-      },
-    );
+  async function applyDefinitionChange(
+    load = () => loadDefinition(userOptions.definition, root, server),
+  ) {
+    definitionTaken();
+    const definition = await load();
+    const outcome = await processMutation({
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+      definition,
+    });
     if (outcome.ok) {
       // A design-system revision changes the compiler-owned runtime module and
       // possibly a small set of transformed sources. Invalidating the whole
@@ -767,6 +830,287 @@ export function pandamstyle(options = {}) {
       emitReload();
     }
     return outcome;
+  }
+
+  // Every file is read again. The caller holds the queue.
+  async function discoverSources(record) {
+    const current = await currentState();
+    const accepted = await record.session.applyChanges({
+      baseRevision: current.revision,
+      mode: 'full-discovery',
+      changed: [],
+      added: [],
+      removed: [],
+      renamed: [],
+      forceFullDiscovery: true,
+    });
+    revision = accepted.revision;
+    const result = await record.session.validate(accepted.revision);
+    // Every file was read again, whatever the verdict on them. Only a
+    // save of the definition loads the definition.
+    for (const event of record.openEvents)
+      if (typeof event === 'string') record.openEvents.delete(event);
+    if (!result.ok) {
+      eventsTaken([WATCHER_EVENTS]);
+      refreshSucceeded();
+      return false;
+    }
+    await record.session.compile(result.revision);
+    await publishCssForRevision(result.revision);
+    eventsTaken([WATCHER_EVENTS]);
+    refreshSucceeded();
+    invalidateGeneratedDesignSystem();
+    invalidateFiles([...transformedArtifacts.keys()]);
+    emitReload();
+    return true;
+  }
+
+  // The watcher reads the project in silence when the server starts. A change
+  // before it has reached a file or its directory gives no event, and `ready`
+  // can come before that. Until every path is watched, `firstScan` holds what
+  // the session has read, to compare with the disk.
+  function sourcesOnDisk() {
+    const files = new Map();
+    const directories = new Set();
+    const take = (file) => {
+      if (!isSourceId(file) || file === definitionPath) return;
+      const stamp = fileStamp(file);
+      if (stamp != null) files.set(file, stamp);
+    };
+    const visit = (directory) => {
+      if (isCompilerOutput(directory) || within(viteOutDir, directory)) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(directory, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      directories.add(directory);
+      for (const entry of entries) {
+        const target = path.join(directory, entry.name);
+        if (entry.isFile()) take(target);
+        else if (entry.isDirectory() && !UNSCANNED_DIRECTORIES.has(entry.name))
+          visit(target);
+      }
+    };
+    for (const sourceRoot of rootPaths) {
+      const stat = fs.statSync(sourceRoot, { throwIfNoEntry: false });
+      if (stat?.isDirectory()) visit(sourceRoot);
+      else if (stat != null) take(sourceRoot);
+    }
+    return {
+      files,
+      directories,
+      definition: definitionPath == null ? null : fileStamp(definitionPath),
+    };
+  }
+
+  const isScanned = (file) =>
+    file !== definitionPath &&
+    !isCompilerOutput(file) &&
+    !within(viteOutDir, file) &&
+    rootPaths.some(
+      (sourceRoot) =>
+        within(sourceRoot, file) &&
+        !path
+          .relative(sourceRoot, file)
+          .split(path.sep)
+          .some((part) => UNSCANNED_DIRECTORIES.has(part)),
+    );
+
+  function sourcesTaken(files) {
+    const known = owner.firstScan?.files;
+    if (known == null) return;
+    for (const relative of files) {
+      const file = path.resolve(root, relative);
+      if (!isScanned(file)) continue;
+      const stamp = fileStamp(file);
+      if (stamp == null) known.delete(file);
+      else known.set(file, stamp);
+    }
+  }
+
+  function definitionTaken() {
+    if (owner.firstScan != null && definitionPath != null)
+      owner.firstScan.definition = fileStamp(definitionPath);
+  }
+
+  // A late event of a change that the session has already is then dropped.
+  function recoveredSource(file, stamp) {
+    appliedSources.set(
+      path.relative(root, file).split(path.sep).join('/'),
+      async () => fileStamp(file) === stamp,
+    );
+  }
+
+  const sourceName = (file) =>
+    path.relative(root, file).split(path.sep).join('/');
+
+  // The other half of a move can still be on its way.
+  const eventsPending = () => pendingAdded.size > 0 || pendingRemoved.size > 0;
+
+  // An open event takes its own file.
+  function changesWithoutEvent(record) {
+    const known = record.firstScan;
+    const present = sourcesOnDisk();
+    const files = [
+      ...[...present.files.keys()].filter(
+        (file) => known.files.get(file) !== present.files.get(file),
+      ),
+      ...[...known.files.keys()].filter((file) => !present.files.has(file)),
+    ].filter((file) => !record.openEvents.has(sourceName(file)));
+    const definition =
+      present.definition !== known.definition &&
+      !record.openEvents.has(DEFINITION_EVENT);
+    return { present, files, definition };
+  }
+
+  // The times of a file can change without its bytes, and the first validation
+  // reads a file that came just before it.
+  async function sessionHolds(current, file) {
+    const bytes = await fsp.readFile(file, 'utf8').catch(() => null);
+    try {
+      const { sourceDigest } = await owner.host.readArtifact(
+        current,
+        sourceName(file),
+      );
+      return bytes != null && sha256(bytes) === sourceDigest;
+    } catch (error) {
+      return (
+        bytes == null &&
+        error?.diagnostics?.some((item) => item.context?.covered === false)
+      );
+    }
+  }
+
+  // The caller holds the queue. Gives whether the session took anything.
+  async function takeChangesWithoutEvent(record) {
+    if (record.firstScan == null || eventsPending()) return false;
+    const {
+      present,
+      files: different,
+      definition,
+    } = changesWithoutEvent(record);
+    const { revision: current } = await currentState();
+    const files = [];
+    for (const file of different) {
+      const stamp = present.files.get(file) ?? null;
+      if (!(await sessionHolds(current, file))) files.push(file);
+      recoveredSource(file, stamp);
+      if (stamp == null) record.firstScan.files.delete(file);
+      else record.firstScan.files.set(file, stamp);
+    }
+    if (files.length === 0 && !definition) return false;
+    try {
+      if (files.length > 0) {
+        eventsReceived(files.map(sourceName));
+        if (!(await discoverSources(record)))
+          invalidateFiles([...transformedArtifacts.keys()]);
+      }
+      if (definition) {
+        eventsReceived([DEFINITION_EVENT]);
+        await applyDefinitionChange(editedDefinition);
+      }
+    } catch (error) {
+      refreshFailed(record, 'refresh-failed', error);
+      return false;
+    }
+    return true;
+  }
+
+  // A request looks at its own file only. The sources are compared when that
+  // file differs, so once for a change and not once for a request.
+  async function takeRequested(record, file) {
+    const known = record.firstScan?.files;
+    if (
+      known == null ||
+      !isScanned(file) ||
+      record.openEvents.has(sourceName(file)) ||
+      (known.get(file) ?? null) === fileStamp(file)
+    )
+      return false;
+    return takeChangesWithoutEvent(record);
+  }
+
+  // The watcher names a path from the root as Vite spells it.
+  const watcherPath = (file) =>
+    file === definitionPath
+      ? file
+      : path.resolve(config.root, path.relative(root, file));
+
+  const someParent = (file, holds) =>
+    holds(file) ||
+    (path.dirname(file) !== file && someParent(path.dirname(file), holds));
+
+  // The closers of the watcher are its only record of what it watches:
+  // `getWatched()` lists a directory before it is read. On macOS one watcher
+  // holds a whole tree.
+  function isWatched(source) {
+    const { _closers: closers, options } = server.watcher;
+    const file = watcherPath(source);
+    return options.useFsEvents
+      ? someParent(file, (parent) => closers.has(parent))
+      : closers.has(file);
+  }
+
+  // A path that is gone, or that the project told Vite to ignore, never is.
+  const awaitsWatcher = (source) =>
+    !isWatched(source) &&
+    fs.existsSync(source) &&
+    !someParent(watcherPath(source), (file) => server.watcher._isIgnored(file));
+
+  const scannedPaths = ({ files, directories }) => [
+    ...directories,
+    ...files.keys(),
+    ...(definitionPath == null ? [] : [definitionPath]),
+  ];
+
+  // Asks the watcher, not the disk, until its scan has ended. Then compares
+  // the disk once, and again only while a difference or a new path is open.
+  function followFirstScan(record, waiting) {
+    let wait = 20;
+    let seen = null;
+    const next = (delay = wait) => {
+      record.scanTimer = setTimeout(
+        () => void step().catch(() => next()),
+        delay,
+      );
+      record.scanTimer.unref();
+      wait = Math.min(wait * 1.5, 100);
+    };
+    const step = async () => {
+      if (record !== owner || record.closeRequested) return;
+      while (waiting.length > 0) {
+        if (awaitsWatcher(waiting.at(-1))) return next();
+        waiting.pop();
+      }
+      const { present, files, definition } = changesWithoutEvent(record);
+      if (files.length > 0 || definition) {
+        // An event on its way keeps its own path, with the rename pairing: only
+        // a difference that stays is taken.
+        const difference = JSON.stringify([
+          files.map((file) => [file, present.files.get(file)]),
+          present.definition,
+        ]);
+        if (seen !== difference || eventsPending()) {
+          seen = difference;
+          return next(EVENT_GRACE_MS);
+        }
+        await enqueue(() => takeChangesWithoutEvent(record));
+        return next();
+      }
+      waiting = scannedPaths(present).filter(awaitsWatcher);
+      if (waiting.length === 0) {
+        record.firstScan = null;
+        return;
+      }
+      // The watcher can have listed a directory before a file came, and have
+      // started to watch it after. A path added here gives no event of its own,
+      // so the session has it first.
+      server.watcher.add(waiting.map(watcherPath));
+      next();
+    };
+    next();
   }
 
   function invalidateFiles(files) {
@@ -791,39 +1135,306 @@ export function pandamstyle(options = {}) {
     }
   }
 
-  async function closeProject() {
-    if (closePromise != null) return closePromise;
-    if (closed) return;
-    closing = true;
-    closePromise = (async () => {
+  function sessionClosed() {
+    return adapterError(
+      Codes.SESSION_CLOSED,
+      'The PandamStyle Vite project is closing or closed.',
+      'vite.session-lifecycle',
+    );
+  }
+
+  /** What the options say of a session, for this host and `readProjects`. */
+  const sessionConfig = (rootDir) => ({
+    projectId: userOptions.projectId ?? rootDir,
+    rootDir,
+    definition: userOptions.definition,
+    roots: userOptions.roots,
+    outDir: userOptions.outDir ?? '.pandamstyle',
+    designSystemFile: userOptions.designSystemFile ?? 'design.pandamstyle.js',
+    useCSSLayers: userOptions.useCSSLayers,
+    engineOptions: userOptions.engineOptions,
+    auditPolicy: userOptions.auditPolicy,
+    targets: userOptions.targets,
+  });
+
+  function newSession(definition) {
+    return createProjectSession({
+      ...sessionConfig(root),
+      definition,
+      ...(servesChecks() ? { acceptedSnapshotRetention: CHECK_SNAPSHOTS } : {}),
+    });
+  }
+
+  // Builds never start a check: only a development server does.
+  function servesChecks() {
+    return declaredChecks != null && bridgeGrants().includes('run-checks');
+  }
+
+  function watchRoots() {
+    return [
+      ...new Set(
+        [
+          config.envDir,
+          config.publicDir,
+          config.cacheDir,
+          viteOutDir,
+          ...owner.outputRoots,
+          ...Object.values(config.environments ?? {}).map(
+            (environment) => environment.build?.outDir,
+          ),
+          definitionPath && path.dirname(definitionPath),
+          ...(config.configFileDependencies ?? []).map((file) =>
+            path.dirname(path.resolve(root, file)),
+          ),
+        ]
+          .filter(Boolean)
+          .map((directory) => path.resolve(root, directory)),
+      ),
+    ];
+  }
+
+  // The file events that no revision holds yet. A failed refresh leaves its own
+  // here until the file is taken, by a later event or by a full resync.
+  function eventsReceived(files) {
+    for (const file of files) owner?.openEvents.add(file);
+  }
+
+  function eventsTaken(files) {
+    for (const file of files) owner?.openEvents.delete(file);
+  }
+
+  function refreshSucceeded() {
+    if (owner?.openEvents.size === 0) owner.hostFailure = null;
+  }
+
+  // A refresh that failed outside a request has no caller to throw to. An
+  // attached agent reads the record in `session.status`. It stays until a
+  // refresh succeeds with no file event left open.
+  function refreshFailed(record, reason, error) {
+    if (record == null || record !== owner || record.closeRequested) return;
+    // Only a full resync answers for the events that the watcher lost.
+    if (record.openEvents.has(WATCHER_EVENTS)) reason = 'resync-failed';
+    const { code } = (record.hostFailure = Object.freeze({
+      code: Codes.WATCHER_UNAVAILABLE,
+      rule: 'vite.watcher-refresh',
+      reason,
+      causeCode: publicCode(error),
+    }));
+    config.logger.error(
+      JSON.stringify({
+        pandamstyle: 'watcher',
+        code,
+        reason,
+        causeCode: record.hostFailure.causeCode,
+      }),
+    );
+  }
+
+  function repairNotice(detail) {
+    config.logger.warn(
+      JSON.stringify({ pandamstyle: 'agent-repair', ...detail }),
+    );
+  }
+
+  // Builds keep to reading: only a development server applies a repair.
+  const bridgeGrants = () =>
+    config.command === 'serve'
+      ? grants
+      : grants.filter((grant) => BUILD_GRANTS.includes(grant));
+
+  function bridgeWarning(reason, phase = 'start') {
+    config.logger.warn(
+      JSON.stringify({
+        pandamstyle: 'agent-bridge',
+        ...(phase === 'start' ? { started: false } : { closed: false }),
+        reason,
+      }),
+    );
+  }
+
+  async function release(record) {
+    record.state = 'closing';
+    clearTimeout(record.scanTimer);
+    record.firstScan = null;
+    try {
+      if (record.bridge != null) {
+        try {
+          await record.bridge.close();
+        } catch {
+          bridgeWarning('bridge-close-fault', 'close');
+        }
+      }
+    } finally {
       if (pendingTimer != null) {
         clearTimeout(pendingTimer);
         pendingTimer = null;
       }
       await operationTail;
-      if (preparedTicket != null && host != null) {
+      if (preparedTicket != null) {
         try {
-          await host.abortPrepared(preparedTicket);
+          await record.host.abortPrepared(preparedTicket);
         } catch {
           // close() still releases the service's ticket and resources.
         }
         preparedTicket = null;
       }
-      closeWatcher?.();
-      closeWatcher = null;
       try {
-        await project?.close();
+        try {
+          record.closeWatcher?.();
+        } finally {
+          await record.session.close();
+        }
       } finally {
         generatedArtifacts = null;
         cssArtifact = null;
         cssArtifactCache.clear();
         cssRevisionIndex.clear();
         transformedArtifacts.clear();
-        closed = true;
-        closing = false;
+        appliedSources.clear();
+        appliedDefinition = null;
+        pendingAdded.clear();
+        pendingRemoved.clear();
+        revision = null;
+        server = null;
+        buildError = null;
+        closedSharedBuildEnvironments.clear();
+        record.state = 'closed';
+        if (owner === record) owner = null;
+      }
+    }
+  }
+
+  function closeProject() {
+    const record = owner;
+    if (record == null) return;
+    if (record.closePromise != null) return record.closePromise;
+    record.closeRequested = true;
+    record.closePromise = (async () => {
+      if (record.state === 'committing') await record.commit.catch(() => {});
+      if (record.state !== 'closed') await release(record);
+    })();
+    return record.closePromise;
+  }
+
+  function commitOwner(record) {
+    if (record.state === 'committed') return;
+    if (record.state === 'committing') return record.commit;
+    if (record.state !== 'pending') throw sessionClosed();
+    const checkClose = () => {
+      if (record.closeRequested) throw sessionClosed();
+    };
+    record.state = 'committing';
+    record.commit = (async () => {
+      let waiting = [];
+      try {
+        // Without a watcher of Vite's own kind there is no scan to follow.
+        if (config.command === 'serve' && server.watcher._closers != null) {
+          const scan = sourcesOnDisk();
+          waiting = scannedPaths(scan);
+          if (!waiting.every(isWatched)) record.firstScan = scan;
+        }
+        if (definitionPath != null) {
+          const bytes = await fsp.readFile(definitionPath);
+          checkClose();
+          if (!bytes.equals(record.definitionBytes)) {
+            const definition = await loadDefinition(
+              userOptions.definition,
+              root,
+            );
+            checkClose();
+            await record.session.close();
+            checkClose();
+            record.session = newSession(definition);
+            record.host = createHostBridge(record.session);
+          }
+        }
+        revision = (await record.session.initialize()).revision;
+        checkClose();
+        if (grants != null) {
+          try {
+            const { startOwnerBridge } = await import(
+              '@pandamstyle/compiler/agent'
+            );
+            if (!record.closeRequested) {
+              const bridge = await startOwnerBridge({
+                session: record.session,
+                host: 'vite',
+                grants: bridgeGrants(),
+                watchRoots: watchRoots(),
+                hostFailure: () => record.hostFailure,
+                ...(bridgeGrants().includes('mutate-sources')
+                  ? { applySources }
+                  : {}),
+                ...(definitionPath != null &&
+                bridgeGrants().includes('extend-design-system')
+                  ? { definitionFile: definitionPath }
+                  : {}),
+                ...(servesChecks()
+                  ? {
+                      checks: declaredChecks,
+                      onCheckEvidence: userOptions.agent.onCheckEvidence,
+                    }
+                  : {}),
+              });
+              if (bridge.started) {
+                record.bridge = bridge;
+                if (bridge.sourceRecovery != null)
+                  repairNotice({ recovered: bridge.sourceRecovery });
+              } else bridgeWarning(bridge.reason);
+            }
+          } catch {
+            bridgeWarning('bridge-fault');
+          }
+        }
+        checkClose();
+        record.state = 'committed';
+        if (record.firstScan != null) followFirstScan(record, waiting);
+      } catch (error) {
+        await release(record).catch(() => {});
+        throw error;
       }
     })();
-    return closePromise;
+    void record.commit.catch(() => {});
+    return record.commit;
+  }
+
+  async function readyForRequest() {
+    const record = owner;
+    if (record == null || record.closeRequested) throw sessionClosed();
+    if (config.command === 'serve' && !record.startupOpen) {
+      const error = adapterError(
+        Codes.UNSUPPORTED_FEATURE,
+        'The PandamStyle Vite server is still starting.',
+        'vite.host-starting',
+        { reason: 'host-starting' },
+      );
+      error.stage = 'vite.host-starting';
+      error.details = { reason: 'host-starting' };
+      throw error;
+    }
+    await commitOwner(record);
+    if (record !== owner || record.closeRequested) throw sessionClosed();
+    if (config.command === 'serve') {
+      record.devStart ??= enqueue(async () => {
+        const validation = await validateCurrent();
+        await record.session.compile(validation.revision);
+        await publishCssForRevision(validation.revision);
+      });
+      await record.devStart;
+    }
+  }
+
+  function waitForClientStart(record) {
+    if (!record.postConfigure || record.startCheck != null) return;
+    const container = server.environments.client.pluginContainer;
+    record.startCheck = Promise.resolve().then(() => container.buildStart());
+    void record.startCheck.then(
+      () => {
+        if (owner === record && !record.closeRequested)
+          record.startupOpen = true;
+      },
+      () => {},
+    );
   }
 
   function sharedBuildEnvironmentIsFinal(name) {
@@ -844,46 +1455,123 @@ export function pandamstyle(options = {}) {
     );
   }
 
+  async function afterCommit(record, action) {
+    if (record?.state === 'committing') await record.commit.catch(() => {});
+    if (
+      record === owner &&
+      record?.state === 'committed' &&
+      !record.closeRequested
+    )
+      return action();
+  }
+
+  async function handleUpdate(ctx) {
+    const file = canonicalFile(path.resolve(ctx.file));
+    if (definitionPath != null && file === definitionPath) {
+      eventsReceived([DEFINITION_EVENT]);
+      await enqueue(async () => {
+        if (await definitionAlreadyApplied()) eventsTaken([DEFINITION_EVENT]);
+        else await applyDefinitionChange();
+      });
+      return [];
+    }
+    if (
+      !within(root, file) ||
+      isCompilerOutput(file) ||
+      within(viteOutDir, file) ||
+      isNodeModules(file) ||
+      !isSourceId(file)
+    ) {
+      return undefined;
+    }
+    const fileRelative = path.relative(root, file).split(path.sep).join('/');
+    eventsReceived([fileRelative]);
+    await settlePendingFilesystemChanges();
+    const source = await ctx.read();
+    const filesystemSource = await fsp.readFile(file, 'utf8').catch(() => null);
+    const sourceOverlays =
+      filesystemSource === source
+        ? undefined
+        : [{ file: fileRelative, source }];
+    const outcome = await enqueue(async () =>
+      sourceOverlays === undefined && (await alreadyApplied(fileRelative))
+        ? null
+        : processMutation({
+            changed: [fileRelative],
+            added: [],
+            removed: [],
+            renamed: [],
+            sourceOverlays,
+          }),
+    );
+    // repair.apply invalidated its modules and reloaded the page.
+    if (outcome == null) {
+      eventsTaken([fileRelative]);
+      return [];
+    }
+    if (!outcome.ok) {
+      // No current artifact exists for a rejected semantic revision. Clear
+      // cached transforms so a subsequent host read must cross that barrier.
+      return [];
+    }
+    const modules = new Set([
+      ...ctx.modules,
+      ...invalidateFiles(outcome.changedModules),
+    ]);
+    if (modules.size === 0 && outcome.changedModules.length > 0) emitReload();
+    return [...modules];
+  }
+
   return {
     name: 'pandamstyle',
     enforce: 'pre',
+    [PROJECT]: sessionConfig,
 
     async configResolved(resolvedConfig) {
       if (
-        project != null &&
+        owner != null &&
         config?.command === 'build' &&
         sharedPluginBuild &&
         resolvedConfig.command === 'build' &&
         resolvedConfig.builder?.sharedPlugins === true &&
         canonicalFile(path.resolve(resolvedConfig.root)) === root
       ) {
-        const output = resolvedConfig.build?.rolldownOptions?.output;
-        if (Array.isArray(output) && output.length > 1) {
-          throw unsupportedConfig(
-            'PandamStyle supports one Vite/Rollup output per build.',
-            { outputCount: output.length },
+        if (owner.state !== 'pending') throw sessionClosed();
+        try {
+          const output = resolvedConfig.build?.rolldownOptions?.output;
+          if (Array.isArray(output) && output.length > 1) {
+            throw unsupportedConfig(
+              'PandamStyle supports one Vite/Rollup output per build.',
+              { outputCount: output.length },
+            );
+          }
+          if (resolvedConfig.build?.write === false) {
+            throw unsupportedConfig(
+              'PandamStyle publication requires Vite to write its output. build.write: false is unsupported.',
+              { buildWrite: false },
+            );
+          }
+          const environmentOutDir = canonicalFile(
+            path.resolve(root, resolvedConfig.build?.outDir ?? 'dist'),
           );
+          if (
+            within(compilerOutDir, environmentOutDir) ||
+            within(environmentOutDir, compilerOutDir)
+          ) {
+            throw unsupportedConfig(
+              'The PandamStyle output directory and Vite build.outDir must not overlap.',
+              { compilerOutDir, viteOutDir: environmentOutDir },
+            );
+          }
+          owner.outputRoots.add(environmentOutDir);
+          return;
+        } catch (error) {
+          await closeProject().catch(() => {});
+          throw error;
         }
-        if (resolvedConfig.build?.write === false) {
-          throw unsupportedConfig(
-            'PandamStyle publication requires Vite to write its output. build.write: false is unsupported.',
-            { buildWrite: false },
-          );
-        }
-        const environmentOutDir = canonicalFile(
-          path.resolve(root, resolvedConfig.build?.outDir ?? 'dist'),
-        );
-        if (
-          within(compilerOutDir, environmentOutDir) ||
-          within(environmentOutDir, compilerOutDir)
-        ) {
-          throw unsupportedConfig(
-            'The PandamStyle output directory and Vite build.outDir must not overlap.',
-            { compilerOutDir, viteOutDir: environmentOutDir },
-          );
-        }
-        return;
       }
+      if (owner != null && owner.state !== 'pending') throw sessionClosed();
+      if (owner != null) await closeProject();
       config = resolvedConfig;
       sharedPluginBuild =
         resolvedConfig.command === 'build' &&
@@ -966,37 +1654,63 @@ export function pandamstyle(options = {}) {
       cssUrl = asBaseUrl(base, CSS_ROUTE);
       cssRoutePath = new URL(cssUrl, 'http://pandamstyle.invalid').pathname;
 
-      const definition = await loadDefinition(userOptions.definition, root);
-      project = createProjectSession({
-        projectId: userOptions.projectId ?? root,
-        rootDir: root,
-        definition,
-        roots: userOptions.roots,
-        outDir: userOptions.outDir ?? '.pandamstyle',
-        designSystemFile,
-        useCSSLayers: userOptions.useCSSLayers,
-        engineOptions: userOptions.engineOptions,
-        auditPolicy: userOptions.auditPolicy,
-        targets: userOptions.targets,
-      });
-      host = createHostBridge(project);
-      const initialized = await project.initialize();
-      revision = initialized.revision;
+      if (grants != null && userOptions.agent?.checks !== undefined) {
+        const { declareApplicationChecks } = await import(
+          '@pandamstyle/compiler/agent'
+        );
+        try {
+          declaredChecks = declareApplicationChecks(userOptions.agent.checks);
+        } catch (error) {
+          throw unsupportedConfig(error.message, { option: 'agent.checks' });
+        }
+      }
+
+      const definitionBytes =
+        definitionPath == null
+          ? null
+          : await readDefinition(definitionPath, {
+              rootDir: root,
+              outDir: compilerOutDir,
+            });
+      const session = newSession(
+        await loadDefinition(userOptions.definition, root),
+      );
+      owner = {
+        session,
+        host: createHostBridge(session),
+        definitionBytes,
+        outputRoots: new Set(),
+        state: 'pending',
+        commit: null,
+        bridge: null,
+        closeRequested: false,
+        closePromise: null,
+        closeWatcher: null,
+        openEvents: new Set(),
+        hostFailure: null,
+        firstScan: null,
+        scanTimer: null,
+        postConfigure: false,
+        clientStarted: false,
+        startCheck: null,
+        startupOpen: false,
+        devStart: null,
+      };
     },
 
     async buildStart() {
-      if (project == null) {
-        throw unsupportedConfig(
-          'PandamStyle must be initialized through Vite config resolution before a build starts.',
-          { hook: 'buildStart' },
-        );
-      }
-      const validation = await validateCurrent();
       if (config.command === 'serve') {
-        await project.compile(validation.revision);
-        await publishCssForRevision(validation.revision);
-        await publishDiagnosticsForRevision(validation);
+        if (this.environment?.name !== 'client') return;
+        if (!owner?.startupOpen) {
+          if (owner != null) {
+            owner.clientStarted = true;
+            waitForClientStart(owner);
+          }
+          return;
+        }
       }
+      await readyForRequest();
+      if (config.command === 'build') await validateCurrent();
     },
 
     resolveId(source, importer) {
@@ -1023,9 +1737,11 @@ export function pandamstyle(options = {}) {
     async load(id) {
       if (id === RESOLVED_CLIENT_ID) {
         if (config?.command !== 'serve') return 'export {};';
+        await readyForRequest();
         return clientModuleSource(cssUrl);
       }
       if (id !== RESOLVED_DESIGN_ID) return null;
+      await readyForRequest();
       const current = await currentState();
       const set = await readGeneratedArtifacts(current.revision);
       const designModule = findGeneratedFile(set, 'design-module');
@@ -1062,12 +1778,17 @@ export function pandamstyle(options = {}) {
         );
       }
       if (!isSourceId(file)) return null;
+      await readyForRequest();
       const fileRelative = path.relative(root, file).split(path.sep).join('/');
-      const transformStarted = performance.now();
       return enqueue(async () => {
         let artifact;
         try {
-          artifact = await sourceArtifact(code, file, fileRelative);
+          artifact = await sourceArtifact(code, file, fileRelative).catch(
+            async (error) => {
+              if (!(await takeRequested(owner, file))) throw error;
+              return sourceArtifact(code, file, fileRelative);
+            },
+          );
         } catch (error) {
           if (
             !rootPaths.some((sourceRoot) => within(sourceRoot, file)) &&
@@ -1091,22 +1812,6 @@ export function pandamstyle(options = {}) {
             fileRelative,
           );
         }
-        if (firstTransformMs == null) {
-          firstTransformMs = performance.now() - transformStarted;
-          emitCustom('pandamstyle:performance', {
-            metric: 'first-transform',
-            hostMs: firstTransformMs,
-            revision: artifact.revision,
-            file: fileRelative,
-          });
-        }
-        if (config.command === 'serve') {
-          emitCustom('pandamstyle:transform', {
-            file: fileRelative,
-            revision: artifact.revision,
-            sourceDigest: artifact.sourceDigest,
-          });
-        }
         return {
           code: artifact.javascript,
           map:
@@ -1129,56 +1834,26 @@ export function pandamstyle(options = {}) {
     },
 
     configureServer(devServer) {
+      const record = owner;
       server = devServer;
       devServer.watcher.unwatch([compilerOutDir, ...compilerScratchPaths()]);
       if (definitionPath != null) devServer.watcher.add(definitionPath);
 
-      const onReady = () => {
-        watcherReady = true;
-      };
       const onAdd = (file) => queueFilesystemEvent('add', file);
       const onUnlink = (file) => queueFilesystemEvent('unlink', file);
-      const onWatcherError = (error) => {
-        void enqueue(async () => {
-          const current = await currentState();
-          const accepted = await project.applyChanges({
-            baseRevision: current.revision,
-            mode: 'full-discovery',
-            changed: [],
-            added: [],
-            removed: [],
-            renamed: [],
-            forceFullDiscovery: true,
-          });
-          const result = await project.validate(accepted.revision);
-          if (!result.ok) {
-            await publishDiagnosticsForRevision(result);
-            return;
-          }
-          await project.compile(result.revision);
-          await publishCssForRevision(result.revision);
-          await publishDiagnosticsForRevision(result);
-          invalidateProjectModules();
-          emitReload();
-        }).catch((failure) => {
-          devServer.config.logger.error(
-            `PandamStyle watcher resync failed after ${String(error)}: ${failure?.stack ?? String(failure)}`,
-          );
-        });
+      const onWatcherError = () => {
+        record.openEvents.add(WATCHER_EVENTS);
+        void afterCommit(record, () =>
+          enqueue(async () => {
+            // An earlier resync may have ended since this error.
+            record.openEvents.add(WATCHER_EVENTS);
+            await discoverSources(record);
+          }),
+        ).catch((error) => refreshFailed(record, 'resync-failed', error));
       };
-      devServer.watcher.on('ready', onReady);
       devServer.watcher.on('add', onAdd);
       devServer.watcher.on('unlink', onUnlink);
       devServer.watcher.on('error', onWatcherError);
-      watcherReady = true;
-      devServer.httpServer?.once('listening', () => {
-        emitCustom('pandamstyle:performance', {
-          metric: 'cold-dev-server-ready',
-          hostMs: performance.now() - configuredAt,
-          revision,
-        });
-      });
-
       const middleware = (request, response, next) => {
         const requestUrl = new URL(
           request.url ?? '/',
@@ -1186,6 +1861,18 @@ export function pandamstyle(options = {}) {
         );
         const wantsMap = requestUrl.pathname === cssRoutePath + '.map';
         if (requestUrl.pathname !== cssRoutePath && !wantsMap) return next();
+        if (
+          owner === record &&
+          record.startupOpen &&
+          !record.closeRequested &&
+          (record.state === 'pending' || record.state === 'committing')
+        ) {
+          void readyForRequest().then(
+            () => middleware(request, response, next),
+            next,
+          );
+          return;
+        }
         const version = requestUrl.searchParams.get('pms');
         const identity = version == null ? null : cssRevisionIndex.get(version);
         const artifact =
@@ -1227,72 +1914,35 @@ export function pandamstyle(options = {}) {
       };
       devServer.middlewares.use(middleware);
 
-      closeWatcher = () => {
-        devServer.watcher.off('ready', onReady);
+      record.closeWatcher = () => {
         devServer.watcher.off('add', onAdd);
         devServer.watcher.off('unlink', onUnlink);
         devServer.watcher.off('error', onWatcherError);
       };
+      return () => {
+        record.postConfigure = true;
+        if (record.clientStarted) waitForClientStart(record);
+        else if (!devServer.config.server.middlewareMode)
+          record.startupOpen = true;
+      };
     },
 
     async handleHotUpdate(ctx) {
-      const file = canonicalFile(path.resolve(ctx.file));
-      if (definitionPath != null && file === definitionPath) {
-        await enqueue(() => applyDefinitionChange(ctx));
-        return [];
+      const record = owner;
+      try {
+        return await afterCommit(record, () => handleUpdate(ctx));
+      } catch (error) {
+        // Vite shows the error to the page only.
+        refreshFailed(record, 'refresh-failed', error);
+        throw error;
       }
-      if (
-        !within(root, file) ||
-        isCompilerOutput(file) ||
-        within(viteOutDir, file) ||
-        isNodeModules(file) ||
-        !isSourceId(file)
-      ) {
-        return undefined;
-      }
-      await settlePendingFilesystemChanges();
-      const fileRelative = path.relative(root, file).split(path.sep).join('/');
-      const source = await ctx.read();
-      const filesystemSource = await fsp
-        .readFile(file, 'utf8')
-        .catch(() => null);
-      const sourceOverlays =
-        filesystemSource === source
-          ? undefined
-          : [{ file: fileRelative, source }];
-      const invalidatedModules = ctx.modules.map((module) => module.id);
-      const outcome = await enqueue(() =>
-        processMutation(
-          {
-            changed: [fileRelative],
-            added: [],
-            removed: [],
-            renamed: [],
-            sourceOverlays,
-          },
-          {
-            invalidatedModules,
-            outcome: invalidatedModules.length > 0 ? 'hmr' : 'full-reload',
-          },
-        ),
-      );
-      if (!outcome.ok) {
-        // No current artifact exists for a rejected semantic revision. Clear
-        // cached transforms so a subsequent host read must cross that barrier.
-        return [];
-      }
-      const modules = new Set([
-        ...ctx.modules,
-        ...invalidateFiles(outcome.changedModules),
-      ]);
-      if (modules.size === 0 && outcome.changedModules.length > 0) emitReload();
-      return [...modules];
     },
 
     transformIndexHtml: {
       order: 'pre',
-      handler() {
+      async handler() {
         if (config.command === 'serve') {
+          await readyForRequest();
           return {
             tags: [
               {
@@ -1331,9 +1981,8 @@ export function pandamstyle(options = {}) {
     async generateBundle(_outputOptions, bundle) {
       if (config.command !== 'build') return;
       const current = await currentState();
-      const validation = await project.validate(current.revision);
+      const validation = await owner.session.validate(current.revision);
       if (!validation.ok) {
-        await publishDiagnosticsForRevision(validation);
         throw diagnosticsError(validation);
       }
       revision = validation.revision;
@@ -1370,7 +2019,9 @@ export function pandamstyle(options = {}) {
         preparedTicket == null &&
         sharedBuildEnvironmentIsFinal(this.environment?.name)
       ) {
-        preparedTicket = await host.preparePublication(validation.revision);
+        preparedTicket = await owner.host.preparePublication(
+          validation.revision,
+        );
       }
     },
 
@@ -1383,14 +2034,14 @@ export function pandamstyle(options = {}) {
       async handler() {
         if (config.command !== 'build' || preparedTicket == null) return;
         if (buildError != null) {
-          await host.abortPrepared(preparedTicket);
+          await owner.host.abortPrepared(preparedTicket);
           preparedTicket = null;
           return;
         }
         if (!sharedBuildEnvironmentIsFinal(this.environment?.name)) return;
         const ticket = preparedTicket;
         preparedTicket = null;
-        await host.commitPrepared(ticket);
+        await owner.host.commitPrepared(ticket);
       },
     },
 

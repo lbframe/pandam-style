@@ -161,7 +161,9 @@ describe('the propertyDomains schema', () => {
     ['malformed-entry', 'a list entry', { width: ['auto'] }],
     ['malformed-entry', 'a null entry', { width: null }],
     ['malformed-entry', 'a function entry', { width: () => 'auto' }],
-    ['unknown-member', 'meta', { width: { values: ['auto'], meta: {} } }],
+    // AG-03.1: `meta` is accepted beside the domain members (see
+    // metadata-roundtrip-test.js); alone it is still an empty entry.
+    ['empty', 'meta alone', { width: { meta: {} } }],
     [
       'unknown-member',
       'resources',
@@ -939,15 +941,21 @@ describe('ce021-narrowed-domain', () => {
   });
 
   test('a recipe outside the narrowed domain refuses the design system', () => {
+    const recipes = "    badge: { base: { position: 'absolute' } },";
+    expect(openWith({ domains: '', recipes }).session.validate().ok).toBe(true);
     const h = openWith({
       domains: NARROWED,
-      recipes: "    badge: { base: { position: 'absolute' } },",
+      recipes,
     });
     const validation = h.session.validate();
     expect(validation.ok).toBe(false);
-    expect(
-      validation.diagnostics.map((d) => [d.code, d.rule, d.context?.origin]),
-    ).toContainEqual(['PMS_FORBIDDEN_VALUE', 'structural-domain', 'narrowed']);
+    expect(validation.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: 'PMS_FORBIDDEN_VALUE',
+        rule: 'definition.recipes.css.structural-domain',
+        context: { entity: { recipe: 'badge' }, field: 'base' },
+      }),
+    );
   });
 
   test('narrowing below a pattern refuses the design system', () => {
@@ -999,12 +1007,14 @@ describe('ce021-unauthorized consumer', () => {
       // An object value under a key is read as a condition map, as in Alpha
       // 1 (CE-00.2 negative CE-NEG-UNKNOWN-SELECTOR-01 records it): the
       // `propertyDomains` key and the object imitating a token reference
-      // are refused as unknown conditions, which carry no source line
-      // (existing behavior), asserted below.
-      [],
+      // are refused as unknown conditions at their respective calls.
+      [['PMS_UNKNOWN_CONDITION', 'conditions.named-only']],
       [['PMS_UNSUPPORTED_PROPERTY', 'supported-properties.unrecognized']],
-      [['PMS_TOKEN_NOT_PUBLIC', 'visibility.consumer']],
-      [],
+      [['PMS_UNKNOWN_TOKEN', 'registry.tokens']],
+      [
+        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
+        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
+      ],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
     ]);
     expect(
@@ -1274,8 +1284,13 @@ describe('freshness across an invalid propertyDomains', () => {
           'PMS_INVALID_PROPERTY_DOMAIN',
         );
         expect(check.identities.designSystem).toBeUndefined();
-        expect(check.identities.lastValidDesignSystem).toMatchObject(original);
-        await expect(project.session.compile(rev)).rejects.toThrow();
+        expect(check.identities.lastValidDesignSystem).toMatchObject({
+          ...original,
+          registryDigest: null,
+        });
+        await expect(project.session.compile(rev)).rejects.toThrow(
+          /^PMS_INVALID_PROPERTY_DOMAIN: /,
+        );
         await expect(project.session.preparePublication(rev)).rejects.toThrow(
           /Invalid revisions cannot prepare publication/,
         );
@@ -1289,8 +1304,8 @@ describe('freshness across an invalid propertyDomains', () => {
       // checked against the new table, not the last good one.
       const r5 = await advance({ definition: withDomains(base, NARROW) });
       const narrowed = await project.dispatch('check', { rev: r5 });
-      expect(narrowed.identities.designSystem.registryDigest).not.toBe(
-        original.registryDigest,
+      expect(narrowed.identities.discovery.digest).not.toBe(
+        valid.identities.discovery.digest,
       );
       expect(narrowed.result.document.ok).toBe(false);
       expect(
@@ -1299,7 +1314,9 @@ describe('freshness across an invalid propertyDomains', () => {
           d.location?.file,
         ]),
       ).toEqual([['PMS_FORBIDDEN_VALUE', 'src/ce021.js']]);
-      await expect(project.session.compile(r5)).rejects.toThrow();
+      await expect(project.session.compile(r5)).rejects.toThrow(
+        /^PMS_FORBIDDEN_VALUE: /,
+      );
       expect(project.fixture.published()).toEqual(published);
 
       // 6. Back to the wide domain: current and publishable again.

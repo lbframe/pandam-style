@@ -182,7 +182,15 @@ export function classify(input) {
       return result('agent', 'cli-max-turns');
     if (t.subtype === 'error_max_budget_usd')
       return result('harness', 'config-integrity');
-    if (t.errorEnum != null && CLAUDE_ERROR_ENUM[t.errorEnum] != null) {
+    // A quota refusal the CLI does not name (error `unknown`, or none): the
+    // provider's own signals say it.
+    const quota =
+      input.rateLimit?.status === 'rejected' || t.apiErrorStatus === 429;
+    if (
+      t.errorEnum != null &&
+      CLAUDE_ERROR_ENUM[t.errorEnum] != null &&
+      !(quota && t.errorEnum === 'unknown')
+    ) {
       const [cls, code] = CLAUDE_ERROR_ENUM[t.errorEnum];
       return result(cls, code);
     }
@@ -190,8 +198,7 @@ export function classify(input) {
       const [cls, code] = CLAUDE_TERMINAL_REASON[t.terminalReason];
       return result(cls, code);
     }
-    if (input.rateLimit?.status === 'rejected')
-      return result('infrastructure', 'rate-limit');
+    if (quota) return result('infrastructure', 'rate-limit');
     return result('unclassified', 'claude-unclassified-error', {
       detail: `${t.terminalReason ?? 'no terminal_reason'}`,
     });

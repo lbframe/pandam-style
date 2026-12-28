@@ -6,12 +6,14 @@
  */
 
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import inspection from '../../../.pms-test-support/compiler-inspection.cjs';
 import { pandamstyle } from '../src/index.js';
 
 test('real Vite graph transforms and updates imported sources outside roots and serves exact CSS maps', async (t) => {
@@ -23,8 +25,8 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   );
   await fs.mkdir(path.join(root, 'semantic'));
   await fs.mkdir(path.join(root, 'shared'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'semantic/page.js'),
     "export { box } from '../shared/styles.js';\n",
   );
@@ -36,7 +38,15 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     '',
   ].join('\n');
   const file = path.join(root, 'shared/styles.js');
-  await fs.writeFile(file, source);
+  writeFileSync(file, source);
+  const runtime = await fs.mkdtemp(path.join(os.tmpdir(), 'pms15d-run-'));
+  const previousRuntime = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = runtime;
+  t.after(async () => {
+    if (previousRuntime === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = previousRuntime;
+    await fs.rm(runtime, { recursive: true, force: true });
+  });
   const plugin = pandamstyle({
     definition: {
       systemId: 'dx@1',
@@ -89,6 +99,13 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     await server.close();
     await fs.rm(root, { recursive: true, force: true });
   });
+  const events = [];
+  const hot = server.environments.client.hot;
+  const send = hot.send.bind(hot);
+  hot.send = (event, ...args) => {
+    events.push({ event, data: args[0] });
+    return send(event, ...args);
+  };
   await server.listen();
   await server.transformRequest('/semantic/page.js');
   const transformed = await server.transformRequest('/shared/styles.js');
@@ -100,6 +117,15 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   );
   const address = server.httpServer.address();
   const base = `http://localhost:${address.port}`;
+  const client = await fetch(base + '/@id/__x00__pandamstyle:client');
+  assert.equal(client.status, 200);
+  const clientSource = await client.text();
+  assert.doesNotMatch(
+    clientSource,
+    /pandamstyle-vite-diagnostics|showDiagnostics|pandamstyle:diagnostics/,
+  );
+  assert.match(clientSource, /pandamstyle:css-update/);
+  assert.match(clientSource, /link\[data-pandamstyle\]/);
   const css = await fetch(base + '/__pandamstyle.css');
   assert.equal(css.status, 200);
   const mapAddress = css.headers.get('SourceMap');
@@ -114,7 +140,7 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   ];
   const changed = source;
   const updateSource = async (nextSource, previousTransform) => {
-    await fs.writeFile(file, nextSource);
+    writeFileSync(file, nextSource);
     const updated = await plugin.handleHotUpdate({
       file,
       modules,
@@ -144,8 +170,32 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   const themeTransform = await updateSource(themeEdit, recipeTransform);
   const tokenEdit = themeEdit.replace('colors.ink', 'colors.accent');
   await updateSource(tokenEdit, themeTransform);
+  const cssUpdate = events.findLast(
+    ({ event }) => event === 'pandamstyle:css-update',
+  ).data;
+  const validCssResponse = await fetch(new URL(cssUpdate.href, base));
+  assert.equal(validCssResponse.status, 200);
+  assert.equal(
+    validCssResponse.headers.get('X-PandamStyle-Revision'),
+    `${cssUpdate.revision.sessionId}-${cssUpdate.revision.revisionId}`,
+  );
+  const validCss = await validCssResponse.text();
+  const workspace = inspection.createWorkspaceBinding({
+    projectDir: root,
+    runtimeDir: path.join(runtime, 'pandamstyle'),
+  });
+  t.after(() => workspace.dispose());
+  const capability = workspace.mintCapability({ grants: ['consult'] });
+  const dispatch = (operation, input) =>
+    workspace.dispatch(
+      { protocolVersion: 1, operation, input },
+      { capability },
+    );
+  await dispatch('session.attach', { protocolVersions: [1] });
+  const beforeInvalid = await dispatch('session.status', {});
+  const invalidCursor = events.length;
   const invalid = tokenEdit.replace('colors.accent', 'colors.missing');
-  await fs.writeFile(file, invalid);
+  writeFileSync(file, invalid);
   assert.deepEqual(
     await plugin.handleHotUpdate({
       file,
@@ -156,11 +206,46 @@ test('real Vite graph transforms and updates imported sources outside roots and 
     }),
     [],
   );
-  await assert.rejects(
-    server.transformRequest('/shared/styles.js'),
-    /requires a valid current revision/,
+  const invalidEvents = events.slice(invalidCursor);
+  // The agent reads the refusal from the owner; the page receives nothing.
+  const afterInvalid = await dispatch('session.status', {});
+  const checked = await dispatch('check', {
+    rev: afterInvalid.identities.revision,
+  });
+  const diagnostics = checked.result.document;
+  assert.equal(diagnostics.documentKind, 'pandamstyle-diagnostics-result');
+  assert.equal(diagnostics.schemaVersion, 1);
+  assert.equal(diagnostics.ok, false);
+  assert.ok(
+    diagnostics.diagnostics.some(({ code }) => code === 'PMS_UNKNOWN_TOKEN'),
   );
-  await fs.writeFile(file, tokenEdit);
+  assert.equal(afterInvalid.result.validity, 'invalid');
+  assert.deepEqual(diagnostics.revision, afterInvalid.identities.revision);
+  assert.equal(
+    afterInvalid.identities.revision.revisionId,
+    beforeInvalid.identities.revision.revisionId + 1,
+  );
+  assert.equal(
+    afterInvalid.result.generationId,
+    beforeInvalid.result.generationId,
+  );
+  assert.deepEqual(invalidEvents, []);
+  assert.equal(
+    invalidEvents.some(({ event }) => event === 'pandamstyle:css-update'),
+    false,
+  );
+  assert.equal(
+    await (await fetch(new URL(cssUpdate.href, base))).text(),
+    validCss,
+  );
+  await assert.rejects(server.transformRequest('/shared/styles.js'), (error) =>
+    error.diagnostics?.some(
+      ({ code, context }) =>
+        code === 'PMS_INVALID_REVISION' &&
+        context?.reason === 'revision-invalid',
+    ),
+  );
+  writeFileSync(file, tokenEdit);
   await plugin.handleHotUpdate({
     file,
     modules,
@@ -171,6 +256,18 @@ test('real Vite graph transforms and updates imported sources outside roots and 
   assert.match(
     (await server.transformRequest('/shared/styles.js')).code,
     /__pmsProps/,
+  );
+  // The page gets the CSS revision and Vite's own messages, and no feed of
+  // diagnostics or observations.
+  assert.deepEqual(
+    [
+      ...new Set(
+        events
+          .filter(({ event }) => typeof event === 'string')
+          .map(({ event }) => event),
+      ),
+    ],
+    ['pandamstyle:css-update'],
   );
   const output = path.join(root, '.generated.pms-staging/fake.js');
   assert.equal(
@@ -191,12 +288,12 @@ test('a global token edit updates CSS and reloads without clearing the Vite grap
     'dir',
   );
   await fs.mkdir(path.join(root, 'semantic'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
   const definitionFile = path.join(root, 'design.mjs');
   const definition = (value) =>
     `export default { systemId: 'vite16b', tokens: { colors: { ink: { value: '${value}', visibility: 'public' } } } };\n`;
-  await fs.writeFile(definitionFile, definition('#111111'));
-  await fs.writeFile(
+  writeFileSync(definitionFile, definition('#111111'));
+  writeFileSync(
     path.join(root, 'semantic/page.js'),
     [
       "import { create, token, props } from '../generated/design.js';",
@@ -205,7 +302,7 @@ test('a global token edit updates CSS and reloads without clearing the Vite grap
       '',
     ].join('\n'),
   );
-  await fs.writeFile(
+  writeFileSync(
     path.join(root, 'semantic/unrelated.js'),
     'export const unrelated = 1;\n',
   );
@@ -259,7 +356,7 @@ test('a global token edit updates CSS and reloads without clearing the Vite grap
     return originalSend(event, ...args);
   };
 
-  await fs.writeFile(definitionFile, definition('#222222'));
+  writeFileSync(definitionFile, definition('#222222'));
   const outcome = await plugin.handleHotUpdate({
     file: definitionFile,
     modules: [],
@@ -288,8 +385,8 @@ test('the plugin forwards `targets` to the Project Service (CE-01.1)', async (t)
     'dir',
   );
   await fs.mkdir(path.join(root, 'semantic'));
-  await fs.writeFile(path.join(root, 'package.json'), '{"type":"module"}');
-  await fs.writeFile(
+  writeFileSync(path.join(root, 'package.json'), '{"type":"module"}');
+  writeFileSync(
     path.join(root, 'semantic/page.js'),
     [
       "import { create, token, props } from '../generated/design.js';",

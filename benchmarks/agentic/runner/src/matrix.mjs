@@ -29,7 +29,7 @@ import {
   credentialConfigErrors,
   credentialFromConfig,
 } from './credentials.mjs';
-import { repetitionContested } from './contested.mjs';
+import { isQuotaRefusal, repetitionContested } from './contested.mjs';
 import { corpusInfo } from './identity.mjs';
 import { recoverStale } from './recovery.mjs';
 import { RedactionSet, scanFile } from './redact.mjs';
@@ -46,6 +46,12 @@ import {
 } from './util.mjs';
 
 export const MATRIX_SCHEMA = 'pms-agentic-matrix/v1';
+
+/** An operator time window, "HH:MM-HH:MM" in local time; it may cross midnight. */
+const TIME_WINDOW = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Matrices whose repetitions are paired by the qualification runner. */
+export const isQualification = (config) => config?.purpose === 'qualification';
 
 export function validateMatrixConfig(config, { home } = {}) {
   const errors = [];
@@ -78,6 +84,14 @@ export function validateMatrixConfig(config, { home } = {}) {
     errors.push(
       'this runner executes attempts sequentially: concurrencyPerProvider must be 1',
     );
+  // A malformed window never opens: the matrix would wait forever.
+  for (const w of config.schedule?.timeWindows ?? [])
+    if (!TIME_WINDOW.test(w) || w.slice(0, 5) === w.slice(6))
+      errors.push(`timeWindows: "${w}" is not HH:MM-HH:MM`);
+  if ((config.schedule?.order === 'interleaved') !== isQualification(config))
+    errors.push(
+      'order "interleaved" and purpose "qualification" go together (qualification/bin/qualify.mjs)',
+    );
   for (const m of config.models ?? [])
     if (m.toolPolicy?.web !== false || m.toolPolicy?.subagents !== false)
       errors.push(`model ${m.key}: web and subagents must be disabled (Q4)`);
@@ -108,7 +122,7 @@ export function cliMaxTurnsFor(config, maxToolCalls) {
   return v === '2x-maxToolCalls' ? 2 * maxToolCalls : Number(v);
 }
 
-function inWindow(date, windows) {
+export function inWindow(date, windows) {
   if (!windows || windows.length === 0) return true;
   const minutes = date.getHours() * 60 + date.getMinutes();
   return windows.some((w) => {
@@ -216,11 +230,12 @@ export function attemptHistory(cellDir) {
 }
 
 /** Section 5.3: contested status of a repetition from its history on disk. */
-export function contestedOnDisk(cellDir) {
+export function contestedOnDisk(cellDir, { quotaIsNotRun = false } = {}) {
   const h = attemptHistory(cellDir);
   return repetitionContested({
     records: h.records.map((x) => x.record),
     crashed: h.crashed,
+    quotaIsNotRun,
   });
 }
 
@@ -228,7 +243,8 @@ export function contestedOnDisk(cellDir) {
  * State of one planned repetition from its attempt directories (resume).
  * Records of another matrix, cell, model or kind refuse the resume; an
  * attempt directory without a record (a crash) counts as a used, contested
- * attempt; a cancelled attempt does not count.
+ * attempt; a cancelled attempt does not count. In a qualification
+ * (`quotaIsNotRun`, POLICY.v2.md section 5) a quota refusal does not either.
  */
 export function repetitionState({
   cellDir,
@@ -237,6 +253,7 @@ export function repetitionState({
   model,
   kind,
   expectedInstall = null,
+  quotaIsNotRun = false,
 }) {
   const history = attemptHistory(cellDir);
   const { dirs, crashed } = history;
@@ -269,31 +286,67 @@ export function repetitionState({
       );
     records.push(r);
   }
-  const last = records.at(-1) ?? null;
   return {
     nextIndex: (dirs.at(-1)?.[1] ?? 0) + 1,
-    used:
-      dirs.length -
-      records.filter((r) => r.outcome.code === 'cancelled').length,
-    done: records.some((r) => r.outcome.valid),
-    contested: repetitionContested({ records, crashed }),
-    finalInvalid:
-      last != null &&
-      crashed === 0 &&
-      !last.outcome.valid &&
-      last.outcome.code !== 'cancelled' &&
-      last.classificationDetail?.retry !== true
-        ? last
-        : null,
+    ...historyState({ dirs, records, crashed, quotaIsNotRun }),
+    contested: repetitionContested({ records, crashed, quotaIsNotRun }),
     records,
   };
 }
 
 /**
- * Runs a matrix. `executorFor({ model, task, repetition, attempt })` returns
- * the executor (and, for adapter fixtures, the scenario).
+ * What the attempts of a repetition leave: `used` of its attempts, whether it
+ * is `done`, and the invalid record that ends it without a retry. `records`
+ * are the records themselves, in attempt order.
+ *
+ * In a qualification (`quotaIsNotRun`) such a record ends the repetition
+ * whatever was lost before or after it, as it does while the runner runs:
+ * another attempt would start after the other arm of its pair. Any other
+ * matrix still runs a repetition again when one of its attempts was lost.
  */
-export async function runMatrix({
+export function historyState({ dirs, records, crashed, quotaIsNotRun }) {
+  const ends = (r) =>
+    !r.outcome.valid &&
+    r.outcome.code !== 'cancelled' &&
+    r.classificationDetail?.retry !== true;
+  const last = records.at(-1) ?? null;
+  let finalInvalid = null;
+  if (quotaIsNotRun) finalInvalid = records.findLast(ends) ?? null;
+  else if (last != null && crashed === 0 && ends(last)) finalInvalid = last;
+  return {
+    used:
+      dirs.length -
+      records.filter(
+        (r) =>
+          r.outcome.code === 'cancelled' ||
+          (quotaIsNotRun && isQuotaRefusal(r)),
+      ).length,
+    done: records.some((r) => r.outcome.valid),
+    finalInvalid,
+  };
+}
+
+/** Whether a resume would start another attempt of the repetition. */
+export const canStillRun = (state, maxAttempts) =>
+  !state.done && state.finalInvalid == null && state.used < maxAttempts;
+
+/** No halt yet; the two arms of a qualification share one of these. */
+export const newHalts = () => ({ matrix: null, providers: new Map() });
+
+/**
+ * Opens one matrix directory (new or resumed) and returns what runs its
+ * repetitions: `run(taskId, model, repetition)`, in whatever order the caller
+ * chooses, then `finish()`, which writes outcomes.json. `state(...)` reads a
+ * repetition from its attempts on disk.
+ * `executorFor({ model, task, repetition, attempt })` returns the executor
+ * (and, for adapter fixtures, the scenario).
+ *
+ * The qualification runner opens two sessions, with `halted` shared (a quota
+ * halts a provider for both arms) and `beforeAttempt`, which replaces the
+ * time-window and wall-clock checks: it may wait, and returns a reason not to
+ * start the attempt, or null.
+ */
+export function openMatrix({
   config,
   runsRoot,
   identity,
@@ -307,6 +360,11 @@ export async function runMatrix({
   bounds = {},
   sweepLabels = false,
   signal = null,
+  recover = true,
+  halted = newHalts(),
+  beforeAttempt = null,
+  // Tests of the loop replace it.
+  attemptOnce = runAttempt,
   clock = {
     now: () => new Date(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -326,7 +384,9 @@ export async function runMatrix({
   }
   stateDir ??= path.join(os.homedir(), '.local/state/pandamstyle-agentic');
   // Crash recovery runs before anything else (section 4.6).
-  const recovered = recoverStale(runsRoot, { stateDir, sweepLabels });
+  const recovered = recover
+    ? recoverStale(runsRoot, { stateDir, sweepLabels })
+    : [];
   // Credential sources: policy, then names and modes, before anything runs.
   const credentials = new Map();
   for (const cli of new Set(config.models.map((m) => m.cli))) {
@@ -387,7 +447,6 @@ export async function runMatrix({
   for (const d of ['.private', '.work']) privateDirOf(path.join(matrixDir, d));
 
   const startedMs = clock.now().getTime();
-  const halted = { matrix: null, providers: new Map() };
   for (const [provider, r] of Object.entries(activeRefusals(stateDir))) {
     const reason = `durable refusal: ${r.events.at(-1)?.reason ?? 'unresolved'} (resolve-refusal ${provider})`;
     if (provider === 'docker' && config.kind === 'provider-backed')
@@ -397,345 +456,389 @@ export async function runMatrix({
   const fidelityFailures = new Map();
   const outcomes = [];
   const rateLimited = {};
+  const quotaIsNotRun = isQualification(config);
+
+  /** State of one planned repetition, from its attempts on disk. */
+  const cellDirOf = (taskId, model, r) =>
+    path.join(matrixDir, 'cells', taskId, model.key, `rep-${r}`);
+  const state = (taskId, model, r) =>
+    repetitionState({
+      cellDir: cellDirOf(taskId, model, r),
+      matrixId,
+      taskId,
+      model,
+      kind: config.kind,
+      expectedInstall: inputs.closures[taskId] ?? null,
+      quotaIsNotRun,
+    });
 
   // Resume check of every planned repetition before anything runs: a
   // record that cannot be reused refuses the matrix before any mutation.
   for (const taskId of config.tasks)
     for (const model of config.models)
-      for (let r = 1; r <= config.repetitions; r += 1)
-        repetitionState({
-          cellDir: path.join(matrixDir, 'cells', taskId, model.key, `rep-${r}`),
-          matrixId,
-          taskId,
-          model,
-          kind: config.kind,
-          expectedInstall: inputs.closures[taskId] ?? null,
-        });
+      for (let r = 1; r <= config.repetitions; r += 1) state(taskId, model, r);
 
-  for (const taskId of config.tasks) {
+  /**
+   * Runs one planned repetition, or accounts for why it does not run. True
+   * when the task is refused (its cell is then listed once).
+   */
+  async function run(taskId, model, r) {
     const entry = findTask(loaded, taskId);
     if (entry == null || entry.task.split !== 'development') {
-      for (const model of config.models)
+      outcomes.push({
+        taskId,
+        model: model.key,
+        status: 'unsupported',
+        repetitions: config.repetitions,
+        reasons: [`unknown development task ${taskId}`],
+      });
+      return true;
+    }
+    const fixture = loaded.fixtures.get(entry.task.workspace.fixture);
+    let cellRefused = false;
+    const cellDir = cellDirOf(taskId, model, r);
+    const prior = state(taskId, model, r);
+    // Contested is always re-derived from the repetition's attempt
+    // history on disk (section 5.3), never tracked separately, so
+    // outcomes.json, a resume and the report agree.
+    const contestedNow = () => contestedOnDisk(cellDir, { quotaIsNotRun });
+    if (prior.done) {
+      outcomes.push({
+        taskId,
+        model: model.key,
+        repetition: r,
+        status: 'resumed',
+        attempts: prior.records.length,
+        contested: prior.contested,
+      });
+      return false;
+    }
+    if (prior.finalInvalid) {
+      outcomes.push({
+        taskId,
+        model: model.key,
+        repetition: r,
+        status: 'missing',
+        attempts: prior.used,
+        contested: prior.contested,
+        code: prior.finalInvalid.outcome.code,
+        reason: `invalid: ${prior.finalInvalid.outcome.class} ${prior.finalInvalid.outcome.code}`,
+      });
+      return false;
+    }
+    let attempt = prior.nextIndex;
+    let used = prior.used;
+    let done = false;
+    while (!done) {
+      if (signal?.aborted) {
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          contested: contestedNow(),
+          status: 'missing',
+          reason: 'cancelled',
+        });
+        break;
+      }
+      if (halted.matrix != null || halted.providers.has(model.cli)) {
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          contested: contestedNow(),
+          status: 'missing',
+          reason:
+            halted.matrix ??
+            `provider ${model.cli} halted: ${halted.providers.get(model.cli)}`,
+        });
+        break;
+      }
+      const cap = config.schedule?.wallClockCapSeconds;
+      if (
+        beforeAttempt == null &&
+        cap != null &&
+        (clock.now().getTime() - startedMs) / 1000 > cap
+      ) {
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          contested: contestedNow(),
+          status: 'missing',
+          reason: 'matrix wall-clock cap',
+        });
+        break;
+      }
+      if (beforeAttempt == null)
+        while (!inWindow(clock.now(), config.schedule?.timeWindows))
+          await clock.sleep(60 * 1000);
+      if (used >= config.maxAttempts) {
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          status: 'missing',
+          reason: 'attempts exhausted',
+          contested: contestedNow(),
+        });
+        break;
+      }
+      const refusedStart = await beforeAttempt?.({
+        taskId,
+        model,
+        repetition: r,
+        attempt,
+      });
+      if (refusedStart != null) {
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          contested: contestedNow(),
+          status: 'missing',
+          reason: refusedStart,
+        });
+        break;
+      }
+      const attemptDir = path.join(cellDir, `attempt-${attempt}`);
+      const ex = executorFor({ model, taskId, repetition: r, attempt });
+      const maxToolCalls = maxToolCallsFor(config, entry.task);
+      const budgets = {
+        timeoutSeconds:
+          config.budgets?.timeoutSecondsOverride ??
+          entry.task.budget.timeoutSeconds,
+        maxToolCalls,
+        cliMaxTurns:
+          model.cli === 'claude' ? cliMaxTurnsFor(config, maxToolCalls) : null,
+        graceInterruptMs: config.budgets?.graceInterruptMs ?? 15000,
+        graceTerminateMs: config.budgets?.graceTerminateMs ?? 15000,
+        workspaceBytesCap:
+          config.container?.workspaceBytesCap ?? BOUNDS.workspace,
+        bounds: { ...BOUNDS, ...bounds },
+      };
+      const label = `${taskId}--${model.key}--${r}--${attempt}`;
+      let out;
+      try {
+        out = await attemptOnce({
+          kind: config.kind,
+          matrixId,
+          cell: { taskId, modelKey: model.key },
+          repetition: r,
+          attempt,
+          modelConfig: model,
+          taskEntry: entry,
+          fixture,
+          corpusInfo: info,
+          executor: ex,
+          paths: {
+            attemptDir,
+            privateDir: path.join(matrixDir, '.private', label),
+            workRoot: path.join(matrixDir, '.work', label),
+          },
+          budgets,
+          stateDir,
+          credential: credentialFor(model),
+          identity,
+          loadSampler: identity.startLoadSampler?.() ?? null,
+          grading,
+          effectiveConfigEvidence: effectiveConfigFor(model),
+          install: installFor({ model, task: entry.task, taskId }),
+          signal,
+          contested: contestedNow(),
+          // Version 1 halts the matrix on such a workspace, and still does.
+          recordUnreadableWorkspace: isQualification(config),
+          matrixRedaction,
+          projectionFor: (p) =>
+            projectionFor({ ...p, config, identity, info, budgets }),
+        });
+      } catch (error) {
+        // A harness failure outside the classified paths (a credential
+        // source that vanished, a trusted-tree refusal, a failed install,
+        // a container error) is systematic: the matrix halts.
+        halted.matrix = `matrix halted: harness ${error.code ?? 'error'}: ${String(error.message).slice(0, 300)}`;
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          contested: contestedNow(),
+          status: 'missing',
+          reason: halted.matrix,
+        });
+        break;
+      }
+      if (out.haltProvider) {
+        halted.providers.set(model.cli, out.haltProvider);
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          contested: contestedNow(),
+          status: 'missing',
+          reason: out.haltProvider,
+          ...(out.failure ?? {}),
+        });
+        break;
+      }
+      if (out.refused) {
+        // Listed once per cell, never failed or dropped (section 5.2).
         outcomes.push({
           taskId,
           model: model.key,
           status: 'unsupported',
           repetitions: config.repetitions,
-          reasons: [`unknown development task ${taskId}`],
+          reasons: out.refused,
         });
-      continue;
-    }
-    const fixture = loaded.fixtures.get(entry.task.workspace.fixture);
-    for (const model of config.models) {
-      let cellRefused = false;
-      for (let r = 1; r <= config.repetitions && !cellRefused; r += 1) {
-        const cellDir = path.join(
-          matrixDir,
-          'cells',
-          taskId,
-          model.key,
-          `rep-${r}`,
-        );
-        const prior = repetitionState({
-          cellDir,
-          matrixId,
-          taskId,
-          model,
-          kind: config.kind,
-          expectedInstall: inputs.closures[taskId] ?? null,
-        });
-        // Contested is always re-derived from the repetition's attempt
-        // history on disk (section 5.3), never tracked separately, so
-        // outcomes.json, a resume and the report agree.
-        const contestedNow = () => contestedOnDisk(cellDir);
-        if (prior.done) {
-          outcomes.push({
-            taskId,
-            model: model.key,
-            repetition: r,
-            status: 'resumed',
-            attempts: prior.records.length,
-            contested: prior.contested,
-          });
-          continue;
-        }
-        if (prior.finalInvalid) {
-          outcomes.push({
-            taskId,
-            model: model.key,
-            repetition: r,
-            status: 'missing',
-            attempts: prior.used,
-            contested: prior.contested,
-            code: prior.finalInvalid.outcome.code,
-            reason: `invalid: ${prior.finalInvalid.outcome.class} ${prior.finalInvalid.outcome.code}`,
-          });
-          continue;
-        }
-        let attempt = prior.nextIndex;
-        let used = prior.used;
-        let done = false;
-        while (!done) {
-          if (signal?.aborted) {
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              contested: contestedNow(),
-              status: 'missing',
-              reason: 'cancelled',
-            });
-            break;
-          }
-          if (halted.matrix != null || halted.providers.has(model.cli)) {
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              contested: contestedNow(),
-              status: 'missing',
-              reason:
-                halted.matrix ??
-                `provider ${model.cli} halted: ${halted.providers.get(model.cli)}`,
-            });
-            break;
-          }
-          const cap = config.schedule?.wallClockCapSeconds;
-          if (cap != null && (clock.now().getTime() - startedMs) / 1000 > cap) {
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              contested: contestedNow(),
-              status: 'missing',
-              reason: 'matrix wall-clock cap',
-            });
-            break;
-          }
-          while (!inWindow(clock.now(), config.schedule?.timeWindows))
-            await clock.sleep(60 * 1000);
-          if (used >= config.maxAttempts) {
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              status: 'missing',
-              reason: 'attempts exhausted',
-              contested: contestedNow(),
-            });
-            break;
-          }
-          const attemptDir = path.join(cellDir, `attempt-${attempt}`);
-          const ex = executorFor({ model, taskId, repetition: r, attempt });
-          const maxToolCalls = maxToolCallsFor(config, entry.task);
-          const budgets = {
-            timeoutSeconds:
-              config.budgets?.timeoutSecondsOverride ??
-              entry.task.budget.timeoutSeconds,
-            maxToolCalls,
-            cliMaxTurns:
-              model.cli === 'claude'
-                ? cliMaxTurnsFor(config, maxToolCalls)
-                : null,
-            graceInterruptMs: config.budgets?.graceInterruptMs ?? 15000,
-            graceTerminateMs: config.budgets?.graceTerminateMs ?? 15000,
-            workspaceBytesCap:
-              config.container?.workspaceBytesCap ?? BOUNDS.workspace,
-            bounds: { ...BOUNDS, ...bounds },
-          };
-          const label = `${taskId}--${model.key}--${r}--${attempt}`;
-          let out;
-          try {
-            out = await runAttempt({
-              kind: config.kind,
-              matrixId,
-              cell: { taskId, modelKey: model.key },
-              repetition: r,
-              attempt,
-              modelConfig: model,
-              taskEntry: entry,
-              fixture,
-              corpusInfo: info,
-              executor: ex,
-              paths: {
-                attemptDir,
-                privateDir: path.join(matrixDir, '.private', label),
-                workRoot: path.join(matrixDir, '.work', label),
-              },
-              budgets,
-              stateDir,
-              credential: credentialFor(model),
-              identity,
-              loadSampler: identity.startLoadSampler?.() ?? null,
-              grading,
-              effectiveConfigEvidence: effectiveConfigFor(model),
-              install: installFor({ model, task: entry.task, taskId }),
-              signal,
-              contested: contestedNow(),
-              matrixRedaction,
-              projectionFor: (p) =>
-                projectionFor({ ...p, config, identity, info, budgets }),
-            });
-          } catch (error) {
-            // A harness failure outside the classified paths (a credential
-            // source that vanished, a trusted-tree refusal, a failed install,
-            // a container error) is systematic: the matrix halts.
-            halted.matrix = `matrix halted: harness ${error.code ?? 'error'}: ${String(error.message).slice(0, 300)}`;
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              contested: contestedNow(),
-              status: 'missing',
-              reason: halted.matrix,
-            });
-            break;
-          }
-          if (out.haltProvider) {
-            halted.providers.set(model.cli, out.haltProvider);
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              contested: contestedNow(),
-              status: 'missing',
-              reason: out.haltProvider,
-              ...(out.failure ?? {}),
-            });
-            break;
-          }
-          if (out.refused) {
-            // Listed once per cell, never failed or dropped (section 5.2).
-            outcomes.push({
-              taskId,
-              model: model.key,
-              status: 'unsupported',
-              repetitions: config.repetitions,
-              reasons: out.refused,
-            });
-            cellRefused = true;
-            break;
-          }
-          const rec = out.record;
-          const detail = rec.classificationDetail;
-          if (rec.outcome.code !== 'cancelled') used += 1;
-          if (rec.outcome.code === 'model-fidelity') {
-            const n = (fidelityFailures.get(model.cli) ?? 0) + 1;
-            fidelityFailures.set(model.cli, n);
-            if (n >= 3) halted.providers.set(model.cli, 'model-fidelity x3');
-          }
-          if (detail.haltProvider)
-            halted.providers.set(
-              model.cli,
-              rec.outcome.code === 'completed'
-                ? `credential ${rec.credential.export}`
-                : rec.outcome.code,
-            );
-          if (detail.haltMatrix)
-            halted.matrix = `matrix halted: ${rec.outcome.code}`;
-          if (rec.outcome.code === 'cancelled') {
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              contested: contestedNow(),
-              status: 'missing',
-              reason: 'cancelled',
-              attempts: used,
-            });
-            break;
-          }
-          // Section 5.2: a provider rate or usage limit is not retried. It
-          // halts that CLI (one account for all its models) for the rest of
-          // this run; the record stays, so a resume re-runs this repetition
-          // (contested) and every cell the halt left missing.
-          if (
-            rec.outcome.class === 'infrastructure' &&
-            rec.outcome.code === 'rate-limit'
-          ) {
-            const resetsAt = rateLimitResetIso(rec.provider.rateLimit);
-            const reason = `rate-limit (${resetsAt ? `resets at ${resetsAt}` : 'no reset time reported'})`;
-            halted.providers.set(model.cli, reason);
-            rateLimited[model.cli] = {
-              resetsAt,
-              taskId,
-              model: model.key,
-              repetition: r,
-              attempt,
-            };
-            rec.outcome.retry = {
-              scheduled: false,
-              backoffSeconds: null,
-              haltedProvider: 'rate-limit',
-            };
-            writeRecord(attemptDir, rec, matrixRedaction);
-            outcomes.push({
-              taskId,
-              model: model.key,
-              repetition: r,
-              status: 'missing',
-              attempts: used,
-              contested: contestedNow(),
-              code: rec.outcome.code,
-              reason: `provider ${model.cli} halted: ${reason}`,
-            });
-            break;
-          }
-          if (detail.retry && used < config.maxAttempts) {
-            const wait = backoffSeconds({
-              attempt: used,
-              rateLimit: rec.provider.rateLimit,
-              retry: config.retry,
-            });
-            rec.outcome.retry = { scheduled: true, backoffSeconds: wait };
-            writeRecord(attemptDir, rec, matrixRedaction);
-            attempt += 1;
-            if (wait > 0) await clock.sleep(wait * 1000);
-            continue;
-          }
-          outcomes.push({
-            taskId,
-            model: model.key,
-            repetition: r,
-            status: rec.outcome.valid ? 'done' : 'missing',
-            attempts: used,
-            contested: contestedNow(),
-            code: rec.outcome.code,
-            ...(rec.outcome.valid
-              ? {}
-              : {
-                  reason: detail.retry
-                    ? 'attempts exhausted'
-                    : `invalid: ${rec.outcome.class} ${rec.outcome.code}`,
-                }),
-          });
-          done = true;
-        }
+        cellRefused = true;
+        break;
       }
+      const rec = out.record;
+      const detail = rec.classificationDetail;
+      if (
+        rec.outcome.code !== 'cancelled' &&
+        !(quotaIsNotRun && isQuotaRefusal(rec))
+      )
+        used += 1;
+      if (rec.outcome.code === 'model-fidelity') {
+        const n = (fidelityFailures.get(model.cli) ?? 0) + 1;
+        fidelityFailures.set(model.cli, n);
+        if (n >= 3) halted.providers.set(model.cli, 'model-fidelity x3');
+      }
+      if (detail.haltProvider)
+        halted.providers.set(
+          model.cli,
+          rec.outcome.code === 'completed'
+            ? `credential ${rec.credential.export}`
+            : rec.outcome.code,
+        );
+      if (detail.haltMatrix)
+        halted.matrix = `matrix halted: ${rec.outcome.code}`;
+      if (rec.outcome.code === 'cancelled') {
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          contested: contestedNow(),
+          status: 'missing',
+          reason: 'cancelled',
+          attempts: used,
+        });
+        break;
+      }
+      // Section 5.2: a provider rate or usage limit is not retried. It
+      // halts that CLI (one account for all its models) for the rest of
+      // this run; the record stays, so a resume re-runs this repetition
+      // (contested) and every cell the halt left missing.
+      if (
+        rec.outcome.class === 'infrastructure' &&
+        rec.outcome.code === 'rate-limit'
+      ) {
+        const resetsAt = rateLimitResetIso(rec.provider.rateLimit);
+        const reason = `rate-limit (${resetsAt ? `resets at ${resetsAt}` : 'no reset time reported'})`;
+        halted.providers.set(model.cli, reason);
+        rateLimited[model.cli] = {
+          resetsAt,
+          taskId,
+          model: model.key,
+          repetition: r,
+          attempt,
+        };
+        rec.outcome.retry = {
+          scheduled: false,
+          backoffSeconds: null,
+          haltedProvider: 'rate-limit',
+        };
+        writeRecord(attemptDir, rec, matrixRedaction);
+        outcomes.push({
+          taskId,
+          model: model.key,
+          repetition: r,
+          status: 'missing',
+          attempts: used,
+          contested: contestedNow(),
+          code: rec.outcome.code,
+          reason: `provider ${model.cli} halted: ${reason}`,
+        });
+        break;
+      }
+      if (detail.retry && used < config.maxAttempts) {
+        const wait = backoffSeconds({
+          attempt: used,
+          rateLimit: rec.provider.rateLimit,
+          retry: config.retry,
+        });
+        rec.outcome.retry = { scheduled: true, backoffSeconds: wait };
+        writeRecord(attemptDir, rec, matrixRedaction);
+        attempt += 1;
+        if (wait > 0) await clock.sleep(wait * 1000);
+        continue;
+      }
+      outcomes.push({
+        taskId,
+        model: model.key,
+        repetition: r,
+        status: rec.outcome.valid ? 'done' : 'missing',
+        attempts: used,
+        contested: contestedNow(),
+        code: rec.outcome.code,
+        ...(rec.outcome.valid
+          ? {}
+          : {
+              reason: detail.retry
+                ? 'attempts exhausted'
+                : `invalid: ${rec.outcome.class} ${rec.outcome.code}`,
+            }),
+      });
+      done = true;
     }
+    return cellRefused;
   }
-  // Retained recovery state (unverified cleanup) survives the matrix: it is
-  // recovered at the next start; only empty roots are removed.
-  removeIfEmpty(path.join(matrixDir, '.private'));
-  removeOwned(path.join(matrixDir, '.work'));
-  writeRedacted(path.join(matrixDir, 'outcomes.json'), {
-    matrixId,
-    finishedAt: nowIso(),
-    recovered,
-    outcomes,
-    halted: {
-      matrix: halted.matrix,
-      providers: Object.fromEntries(halted.providers),
-    },
-    rateLimited,
-  });
-  // Returned (and printed by the CLI) through the same redaction.
-  return {
-    matrixId,
-    matrixDir,
-    outcomes: JSON.parse(matrixRedaction.redactText(JSON.stringify(outcomes))),
-    rateLimited,
-  };
+
+  function finish() {
+    // Retained recovery state (unverified cleanup) survives the matrix: it is
+    // recovered at the next start; only empty roots are removed.
+    removeIfEmpty(path.join(matrixDir, '.private'));
+    removeOwned(path.join(matrixDir, '.work'), {
+      anyDepth: isQualification(config),
+    });
+    writeRedacted(path.join(matrixDir, 'outcomes.json'), {
+      matrixId,
+      finishedAt: nowIso(),
+      recovered,
+      outcomes,
+      halted: {
+        matrix: halted.matrix,
+        providers: Object.fromEntries(halted.providers),
+      },
+      rateLimited,
+    });
+    // Returned (and printed by the CLI) through the same redaction.
+    return {
+      matrixId,
+      matrixDir,
+      outcomes: JSON.parse(
+        matrixRedaction.redactText(JSON.stringify(outcomes)),
+      ),
+      rateLimited,
+    };
+  }
+
+  return { matrixId, matrixDir, state, run, finish };
+}
+
+/** Runs a matrix, task by task, model by model, repetition by repetition. */
+export async function runMatrix(options) {
+  const { config } = options;
+  if (isQualification(config))
+    throw new Error(
+      'a qualification runs its two arms in pairs: use qualification/bin/qualify.mjs',
+    );
+  const session = openMatrix(options);
+  for (const taskId of config.tasks)
+    for (const model of config.models)
+      for (let r = 1; r <= config.repetitions; r += 1)
+        if (await session.run(taskId, model, r)) break;
+  return session.finish();
 }
 
 /** Reset time of a provider rate limit as ISO 8601, or null when unreported. */
@@ -812,6 +915,8 @@ export function projectionFor({
       pidsLimit: config.container?.pidsLimit ?? null,
       tmpfsBytes: config.container?.tmpfsBytes ?? null,
       workspaceBytesCap: config.container?.workspaceBytesCap ?? null,
+      cpuShares: config.container?.cpuShares ?? null,
+      graderMemoryBytes: config.container?.graderMemoryBytes ?? null,
     },
     // The closure this cell's workspace was installed from (section 1.4),
     // never the trusted grading closure.

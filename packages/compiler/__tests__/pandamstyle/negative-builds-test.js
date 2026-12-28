@@ -8,13 +8,14 @@
 /**
  * PandamStyle: negative builds, proven through a real process boundary.
  *
- * Every case spawns the build CLI and asserts BOTH:
- *  - the observed exit status is non-zero, and
- *  - the expected PMS code is among the reported diagnostics.
+ * Every case spawns `pandamstyle-agent` twice and asserts:
+ *  - `check` exits with the status of an invalid project, and
+ *  - the expected PMS code is among the diagnostics of its envelope, and
+ *  - `publish` refuses the same project and writes nothing.
  *
  * A missing package, a syntax error or an install crash is NOT a policy
- * rejection: each case also asserts the process failed with a policy
- * diagnostic (exit 1 with PMS_JSON), never with an internal error (exit 2).
+ * rejection: each case also asserts the coded outcome of an invalid project
+ * (status 21), never an internal error (status 26).
  *
  * Positive and negative fixtures live in separate projects, so the valid build
  * is never obtained by deleting or excluding the errors from its own inputs.
@@ -24,9 +25,28 @@
 
 jest.autoMockOff();
 
-const fs = require('fs');
-const path = require('path');
-const { freshCopyOf, runBuild } = require('./pms-helpers');
+const { hashTree } = require('./agent-helpers');
+const { freshCopyOf, runAgent } = require('./pms-helpers');
+
+/** What `check` answers for an invalid fixture, with all its diagnostics. */
+function checkFixture(fixture) {
+  const project = freshCopyOf(fixture);
+  const sources = hashTree(project);
+  const { status, stdout, stderr, envelope } = runAgent(project, 'check');
+  const { diagnostics, diagnosticsTotal } = envelope.result.document;
+  // The answer is the whole list, not its first page.
+  expect(diagnostics).toHaveLength(diagnosticsTotal);
+  return {
+    project,
+    sources,
+    status,
+    stdout,
+    stderr,
+    envelope,
+    diagnostics,
+    codes: [...new Set(diagnostics.map((d) => d.code))],
+  };
+}
 
 /**
  * Each entry: [fixture, expected code, acceptance cases, what it proves].
@@ -52,7 +72,7 @@ const CASES = [
   ],
   [
     'neg-private-token',
-    'PMS_TOKEN_NOT_PUBLIC',
+    'PMS_UNKNOWN_TOKEN',
     ['AC-020'],
     'private primitive selected from a consumer page',
   ],
@@ -206,35 +226,39 @@ describe.each(CASES)(
   '%s fails with %s',
   (fixture, expectedCode, cases, what) => {
     let result;
-    let project;
 
     beforeAll(() => {
-      project = freshCopyOf(fixture);
-      result = runBuild(project);
+      result = checkFixture(fixture);
     });
 
-    test(`build process exits non-zero (AC ${cases.join(', ')}: ${what})`, () => {
-      expect(result.status).not.toBe(0);
-      // A policy rejection is exit 1. Exit 2 would mean a usage or
-      // environment error, which does not count as a rejection.
-      expect(result.status).toBe(1);
+    test(`the process exits non-zero (AC ${cases.join(', ')}: ${what})`, () => {
+      // The status of a project that breaks a constraint. A usage error is 20
+      // and an internal error 26: neither counts as a rejection.
+      expect(result.status).toBe(21);
+      expect(result.envelope.outcome).toBe('constraint-violation');
     });
 
     test('the failure is the expected policy code, not a crash', () => {
       expect(result.codes).toContain(expectedCode);
-      expect(result.stderr).toContain('PMS_JSON:');
-      expect(result.stderr).not.toContain('unexpected build error');
+      // One document, and no text rendering of its diagnostics.
+      expect(result.stdout).toMatch(/^[^\n]*\n$/);
+      expect(result.stderr).toBe('');
     });
 
     test('no artifact is published as current', () => {
-      const styles = path.join(project, 'generated/styles.css');
-      if (fs.existsSync(styles)) {
-        // Any stylesheet present must be from an earlier successful build, and
-        // the failing build must not have rewritten it in place.
-        expect(fs.statSync(styles).isFile()).toBe(true);
-      }
-      // The CSS is only written on success.
-      expect(result.stdout).not.toContain('build ok');
+      const refused = runAgent(result.project, 'publish', [
+        '--grant',
+        'publish',
+      ]);
+      expect(refused.status).toBe(21);
+      expect(refused.stderr).toBe('');
+      expect(refused.envelope).toMatchObject({
+        outcome: 'constraint-violation',
+        failure: { reason: 'revision-invalid' },
+        result: null,
+      });
+      // Neither command wrote a file.
+      expect(hashTree(result.project)).toEqual(result.sources);
     });
   },
 );
@@ -243,11 +267,11 @@ describe('role violation is reported on its own code', () => {
   let result;
 
   beforeAll(() => {
-    result = runBuild(freshCopyOf('neg-role-violation'));
+    result = checkFixture('neg-role-violation');
   });
 
   test('a page cannot self-declare authority', () => {
-    expect(result.status).toBe(1);
+    expect(result.status).toBe(21);
     expect(result.codes).toContain('PMS_ROLE_VIOLATION');
     expect(result.codes).not.toContain('PMS_OK');
   });
@@ -261,7 +285,7 @@ describe('PMS_FORBIDDEN_VALUE diagnostic content', () => {
   let diag;
 
   beforeAll(() => {
-    const result = runBuild(freshCopyOf('neg-forbidden-value'));
+    const result = checkFixture('neg-forbidden-value');
     const d = result.diagnostics.find((x) => x.code === 'PMS_FORBIDDEN_VALUE');
     diag = d;
   });
@@ -285,13 +309,14 @@ describe('PMS_FORBIDDEN_VALUE diagnostic content', () => {
   });
 
   test('lists only admissible public candidates', () => {
-    expect(diag.candidates.map((candidate) => candidate.tokenId)).toEqual(
+    const listed = diag.expected.domain.entries.map(({ value }) => value);
+    expect(listed).toEqual(
       expect.arrayContaining(['spacing.md', 'spacing.lg']),
     );
-    // No private primitive may be offered as a candidate.
-    expect(diag.candidates.map((candidate) => candidate.tokenId)).not.toContain(
-      'colors.blue.500',
-    );
+    // No private primitive may be offered, and nothing checked the listed
+    // tokens at the site, so none is a validated candidate.
+    expect(listed).not.toContain('colors.blue.500');
+    expect(diag.candidates).toEqual([]);
   });
 
   test('keeps autofix null: 17px is not a proven visual equivalent of 16px', () => {
@@ -307,7 +332,7 @@ describe('PMS_FORBIDDEN_VALUE diagnostic content', () => {
 
 describe('every forbidden-value route is refused, none silently', () => {
   test('all six routes report PMS_FORBIDDEN_VALUE', () => {
-    const result = runBuild(freshCopyOf('neg-forbidden-value'));
+    const result = checkFixture('neg-forbidden-value');
     const forbidden = result.diagnostics.filter(
       (d) => d.code === 'PMS_FORBIDDEN_VALUE',
     );
@@ -321,7 +346,7 @@ describe('every forbidden-value route is refused, none silently', () => {
       }
     });
     expect(new Set(values).size).toBeGreaterThan(1);
-    expect(result.status).toBe(1);
+    expect(result.status).toBe(21);
   });
 });
 
@@ -329,15 +354,15 @@ describe('a global runner may pass only when the negative builds really failed',
   test('the runner fails if a negative build unexpectedly succeeds', () => {
     // Guard against a fixture silently becoming valid: the positive project and
     // the negative projects are distinct, and a green negative is a red flag.
-    const result = runBuild(freshCopyOf('neg-forbidden-value'));
-    expect(result.status).toBe(1);
-    expect(result.stdout).not.toContain('build ok');
+    const result = checkFixture('neg-forbidden-value');
+    expect(result.status).toBe(21);
+    expect(result.envelope.outcome).not.toBe('success');
   });
 
   test('the runner fails if a negative build fails for another reason', () => {
-    const result = runBuild(freshCopyOf('neg-forbidden-value'));
-    expect(result.stderr).not.toContain('unexpected build error');
-    expect(result.status).not.toBe(2);
+    const result = checkFixture('neg-forbidden-value');
+    expect(result.stderr).toBe('');
+    expect(result.status).not.toBe(26);
     expect(result.codes.length).toBeGreaterThan(0);
   });
 });
