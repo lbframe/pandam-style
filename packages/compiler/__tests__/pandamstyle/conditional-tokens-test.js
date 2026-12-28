@@ -492,16 +492,24 @@ test('a target with a deeper condition does not outrank a later arm of its alias
   ).toBe('#000002');
 });
 
-test('more than four conditions in a base branch stay below a theme', () => {
-  const deep = {
-    w200: { w500: { m700: { grid: { rem: { tall: '#000002' } } } } },
+test('the last of many base branches stays below a theme', () => {
+  const many = {
+    w200: '#000002',
+    w500: '#000003',
+    rem: '#000004',
+    dark: '#000005',
+    tall: { grid: '#000006' },
+    dynamic: '#000007',
   };
   const built = build(
-    { a: open({ default: '#000001', ...deep }) },
-    { flat: themed({ a: { value: '#000003' } }) },
+    { a: open({ default: '#000001', ...many }) },
+    { flat: themed({ a: { value: '#000008' } }) },
+    {
+      conditions: { ...conditions, dynamic: '@media (dynamic-range: high)' },
+    },
   );
-  expect(cascade(built, 'base', 'a', () => true)).toBe('#000002');
-  expect(cascade(built, 'flat', 'a', () => true)).toBe('#000003');
+  expect(cascade(built, 'base', 'a', () => true)).toBe('#000006');
+  expect(cascade(built, 'flat', 'a', () => true)).toBe('#000008');
 });
 
 test('a dynamic range arm is not dropped as a contradiction', () => {
