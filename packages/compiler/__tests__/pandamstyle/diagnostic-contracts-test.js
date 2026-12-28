@@ -605,6 +605,31 @@ describe('the contract of each page rule', () => {
     expect(summary(record)).toMatchObject(wanted);
   });
 
+  test.each([
+    [box("':hover': { opacity: 1 }"), 'conditions.raw-key', [':hover']],
+    [
+      box('_hover: { _hover: { opacity: 1 } }'),
+      'conditions.intersection',
+      ['hover', 'hover'],
+    ],
+    [
+      `${HEADER}export const p = patterns.grid({ columns: { ':hover': 2 } });`,
+      'patterns.raw-condition-key',
+      null,
+    ],
+  ])(
+    'the compiler records the condition authority verdict in %s',
+    async (source, rule, conditionPath) => {
+      const { document } = await check(project, source);
+      see(document.diagnostics);
+      const [record] = document.diagnostics;
+      expectRecord(record);
+      expect(record).toMatchObject({ code: 'PMS_UNKNOWN_CONDITION', rule });
+      if (conditionPath != null)
+        expect(record.context.conditionPath).toEqual(conditionPath);
+    },
+  );
+
   test('a mixed property names both fixes and only the public categories', async () => {
     const { document } = await check(project, box("margin: '3px'"));
     expect(document.diagnostics[0].fixes[1]).toEqual({
@@ -744,6 +769,38 @@ test('a vocabulary without a public token states the gap and offers nothing', as
   }
 });
 
+test('composite mode has page and recipe contracts', async () => {
+  const options = { styleResolution: 'application-order' };
+  const project = await openAgentProject('valid', {
+    prepare: (fixture) => fixture.setBuildOption('engineOptions', options),
+  });
+  const rule = 'supported-properties.composite-mode';
+  try {
+    const { document } = await check(project, box("flex: [1,1,'0%']"));
+    const record = document.diagnostics.find((d) => d.rule === rule);
+    expect(record).toBeDefined();
+    see([record]);
+    expect(causeOf(record)).toBe('composition');
+    expect(record.fixes[0].kind).toBe('use-longhand');
+  } finally {
+    await project.close();
+  }
+  let error;
+  try {
+    compiler.buildDesignSystem(
+      { systemId: 'mode', recipes: { demo: { base: { flex: [1, 1, '0%'] } } } },
+      options,
+    );
+  } catch (failure) {
+    error = failure;
+  }
+  expect(error).toBeInstanceOf(compiler.PmsError);
+  const record = compiler.protocolDiagnostic(error.diagnostics[0], null);
+  see([record]);
+  expect(record.rule).toBe('definition.recipes.css.' + rule);
+  expect(causeOf(record)).toBe('definition');
+});
+
 const recipe = (config) => (def) => {
   def.recipes.probe = config;
 };
@@ -860,6 +917,13 @@ const DEFINITIONS = {
   'PMS_UNKNOWN_CONDITION/definition.recipes.css.conditions.named-only': recipe({
     base: { _absent: { display: 'flex' } },
   }),
+  'PMS_UNKNOWN_CONDITION/definition.recipes.css.conditions.raw-key': recipe({
+    base: { ':hover': { display: 'flex' } },
+  }),
+  'PMS_UNKNOWN_CONDITION/definition.recipes.css.conditions.intersection':
+    recipe({
+      base: { _hover: { _hover: { display: 'flex' } } },
+    }),
   'PMS_INVALID_RECIPE/definition.recipes.shape': recipe([]),
   'PMS_INVALID_RECIPE/definition.recipes.compounds-shape': recipe({
     compoundVariants: {},

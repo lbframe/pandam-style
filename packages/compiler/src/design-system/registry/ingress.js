@@ -43,7 +43,7 @@ const NAMED = {
   ],
   leaf: ['value', 'ref', 'visibility', 'meta'],
   theme: ['extends', 'tokens', 'meta'],
-  condition: ['selector', 'atRule', 'meta'],
+  condition: ['selector', 'atRule', 'all', 'meta'],
   recipe: [
     'base',
     'variants',

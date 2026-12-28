@@ -14,6 +14,7 @@
  * generated artifact.
  */
 
+import { count } from '../../observability/metrics';
 import { PATTERN_CATALOG, PATTERN_IDS } from '../patterns/compile';
 import { propertyDomainsOf, propertyManifestOf } from '../policy/domains';
 import { tokenValueRefusal } from '../policy/numeric-facts';
@@ -160,6 +161,7 @@ export function createCanonicalDesignSystemSnapshot({
     name,
     definition: registry.conditions[name].definition,
     kind: registry.conditions[name].kind,
+    tree: registry.conditions[name].tree,
   }));
   const themeIds = [
     'base',
@@ -272,6 +274,7 @@ export function createCanonicalDesignSystemSnapshot({
     properties,
     manifest.properties,
     propertyDomains,
+    propertyDomains.byProperty,
   ]) {
     if (member != null && Object.isFrozen(member)) frozenMembers.add(member);
   }
@@ -325,6 +328,25 @@ export function createCanonicalDesignSystemSnapshot({
       },
     },
     frozenMembers,
+  );
+}
+
+// Match JSON.stringify(document, null, 2) exactly. Only the top-level
+// properties member is substituted. JSON escapes newlines inside strings.
+const propertyDocuments = new WeakMap();
+export function serializeManifest(document) {
+  const properties = document.properties;
+  let member = propertyDocuments.get(properties);
+  if (member == null) {
+    count('property_document_serializations');
+    member = JSON.stringify(properties, null, 2).replaceAll('\n', '\n  ');
+    propertyDocuments.set(properties, member);
+  }
+  return (
+    JSON.stringify({ ...document, properties: null }, null, 2).replace(
+      '\n  "properties": null',
+      () => '\n  "properties": ' + member,
+    ) + '\n'
   );
 }
 

@@ -443,17 +443,9 @@ const shorthands: $ReadOnly<{ [key: string]: (TStyleValue) => TReturn }> = {
 };
 
 const aliases = {
-  insetBlockStart: (val: TStyleValue): TReturn => [['top', val]],
   insetBlockEnd: (val: TStyleValue): TReturn => [['bottom', val]],
   insetInlineStart: shorthands.start,
   insetInlineEnd: shorthands.end,
-
-  blockSize: (val: TStyleValue): TReturn => [['height', val]],
-  inlineSize: (val: TStyleValue): TReturn => [['width', val]],
-  minBlockSize: (val: TStyleValue): TReturn => [['minHeight', val]],
-  minInlineSize: (val: TStyleValue): TReturn => [['minWidth', val]],
-  maxBlockSize: (val: TStyleValue): TReturn => [['maxHeight', val]],
-  maxInlineSize: (val: TStyleValue): TReturn => [['maxWidth', val]],
 
   borderStart: (val: TStyleValue): TReturn => [['borderInlineStart', val]],
   borderEnd: (val: TStyleValue): TReturn => [['borderInlineEnd', val]],
@@ -461,24 +453,6 @@ const aliases = {
   borderBlockWidth: shorthands.borderVerticalWidth,
   borderBlockStyle: shorthands.borderVerticalStyle,
   borderBlockColor: shorthands.borderVerticalColor,
-  borderBlockStartWidth: (val: TStyleValue): TReturn => [
-    ['borderTopWidth', val],
-  ],
-  borderBlockStartStyle: (val: TStyleValue): TReturn => [
-    ['borderTopStyle', val],
-  ],
-  borderBlockStartColor: (val: TStyleValue): TReturn => [
-    ['borderTopColor', val],
-  ],
-  borderBlockEndWidth: (val: TStyleValue): TReturn => [
-    ['borderBottomWidth', val],
-  ],
-  borderBlockEndStyle: (val: TStyleValue): TReturn => [
-    ['borderBottomStyle', val],
-  ],
-  borderBlockEndColor: (val: TStyleValue): TReturn => [
-    ['borderBottomColor', val],
-  ],
   borderInlineWidth: shorthands.borderHorizontalWidth,
   borderInlineStyle: shorthands.borderHorizontalStyle,
   borderInlineColor: shorthands.borderHorizontalColor,
@@ -501,7 +475,6 @@ const aliases = {
   gridColumnGap: (value: TStyleValue): TReturn => [['columnGap', value]],
 
   marginBlock: shorthands.marginVertical,
-  marginBlockStart: (val: TStyleValue): TReturn => [['marginTop', val]],
   marginBlockEnd: (val: TStyleValue): TReturn => [['marginBottom', val]],
   marginInline: shorthands.marginHorizontal,
 
@@ -509,7 +482,6 @@ const aliases = {
   overflowInline: (value: TStyleValue): TReturn => [['overflowX', value]],
 
   paddingBlock: shorthands.paddingVertical,
-  paddingBlockStart: (val: TStyleValue): TReturn => [['paddingTop', val]],
   paddingBlockEnd: (val: TStyleValue): TReturn => [['paddingBottom', val]],
   paddingInline: shorthands.paddingHorizontal,
 

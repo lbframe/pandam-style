@@ -56,12 +56,23 @@ const CATEGORIES = [
   'durations',
   'easings',
   'sizes',
+  'opacities',
+  'zIndices',
+  'borderWidths',
+  'ratios',
+  'transforms',
+  'filters',
 ];
 // Token values valid for their category's properties (CE-02.2 checks a
 // token's numeric value at use): a number for weights, a time for durations.
 const TOKEN_VALUES = {
   fontWeights: ['400', '700'],
   durations: ['100ms', '200ms'],
+  opacities: ['0.4', '0.8'],
+  zIndices: ['1', '2'],
+  ratios: ['1 / 1', '2 / 1'],
+  transforms: ['translateX(1px)', 'translateX(2px)'],
+  filters: ['blur(1px)', 'blur(2px)'],
 };
 const TOKENS = Object.fromEntries(
   CATEGORIES.map((category) => {
@@ -120,13 +131,12 @@ function declarationMember(declarations, member) {
   const start = declarations.indexOf('type PropertyDomains = {');
   const text = declarations.slice(start);
   const open = text.indexOf(`  ${member}: `);
-  let depth = 0;
-  for (let i = text.indexOf('{', open); i < text.length; i++) {
-    if (text[i] === '{') depth += 1;
-    if (text[i] === '}') depth -= 1;
-    if (depth === 0) return text.slice(open, i + 1);
-  }
-  throw new Error(`no ${member} record`);
+  const end =
+    member === 'tokens'
+      ? text.indexOf('  values: ', open)
+      : text.indexOf('\n};\ntype ', open);
+  if (open < 0 || end < 0) throw new Error('Missing property domain');
+  return text.slice(open, end);
 }
 
 // ---------------------------------------------------------------------------
@@ -462,8 +472,8 @@ describe('an override disables every branch it does not restate', () => {
   }
 
   test('the matrix covers every admitted row', () => {
-    expect(new Set(cases.map(([key]) => key)).size).toBe(102);
-    expect(cases.length).toBeGreaterThan(102);
+    expect(new Set(cases.map(([key]) => key)).size).toBe(135);
+    expect(cases.length).toBeGreaterThan(135);
   });
 
   test.each(cases)('%s restating %s', (key, _, descriptor, restated) => {
@@ -534,7 +544,7 @@ describe('an override disables every branch it does not restate', () => {
         expect(manifest).not.toHaveProperty('tokens');
         expect(repair.tokens).toEqual([]);
         expect(declarationMember(declarations, 'tokens')).not.toContain(
-          quotedKey,
+          JSON.stringify(key),
         );
       }
     }
@@ -571,7 +581,9 @@ describe('the four former ranges under an override (CE-02.2)', () => {
         ['PMS_FORBIDDEN_VALUE', 'structural-domain'],
       ]);
     }
-    expect(ds.snapshot.tooling.manifest.properties.byProperty[key]).toEqual({
+    expect(
+      ds.snapshot.tooling.manifest.properties.byProperty[key],
+    ).toMatchObject({
       values,
       origin,
     });
@@ -629,7 +641,7 @@ describe('the CSS zero', () => {
   test('the class: every row whose standard domain lists the CSS zero', () => {
     // 46 rows: margin and padding forms, physical and logical insets, row and
     // column gaps, border radii, borderWidth, minWidth, textUnderlineOffset.
-    expect(ZERO_ROWS.length).toBe(46);
+    expect(ZERO_ROWS.length).toBe(55);
     expect(ZERO_ROWS.map((d) => d.key)).toEqual(
       expect.arrayContaining([
         'margin',
@@ -1006,19 +1018,14 @@ describe('ce021-unauthorized consumer', () => {
       list.map(([code, rule]) => [code, rule]),
     );
     expect(codes).toEqual([
-      [['PMS_FORBIDDEN_VALUE', 'structural-domain']],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
-      // An object value under a key is read as a condition map, as in Alpha
-      // 1 (CE-00.2 negative CE-NEG-UNKNOWN-SELECTOR-01 records it): the
-      // `propertyDomains` key and the object imitating a token reference
-      // are refused as unknown conditions at their respective calls.
+      [['PMS_FORBIDDEN_VALUE', 'property-domain']],
+      // The unknown name in the propertyDomains map is still a condition.
+      // An imitation token is a single untrusted value.
       [['PMS_UNKNOWN_CONDITION', 'conditions.named-only']],
       [['PMS_UNSUPPORTED_PROPERTY', 'supported-properties.unrecognized']],
       [['PMS_UNKNOWN_TOKEN', 'registry.tokens']],
-      [
-        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
-        ['PMS_UNKNOWN_CONDITION', 'conditions.named-only'],
-      ],
+      [['PMS_FORBIDDEN_VALUE', 'property-domain']],
       [['PMS_FORBIDDEN_VALUE', 'property-domain']],
     ]);
     expect(
@@ -1026,11 +1033,7 @@ describe('ce021-unauthorized consumer', () => {
         .filter((d) => d.code === 'PMS_UNKNOWN_CONDITION')
         .map((d) => [d.context.property, d.context.condition])
         .sort(),
-    ).toEqual([
-      ['propertyDomains', 'width'],
-      ['width', 'kind'],
-      ['width', 'path'],
-    ]);
+    ).toEqual([['propertyDomains', 'width']]);
     expect(validation.ok).toBe(false);
   });
 

@@ -93,6 +93,7 @@ const patternParameters = {
     step: 'discover',
   },
   'empty-condition-map': { kind: 'supply-pattern-parameter-value' },
+  'condition-depth': { kind: 'supply-pattern-parameter-value' },
   'conflicting-base-entries': { kind: 'choose-pattern-base-entry' },
 };
 
@@ -649,6 +650,17 @@ const contracts = new Map([
     },
   ],
   [
+    'PMS_UNSUPPORTED_PROPERTY_FORM/supported-properties.composite-mode',
+    {
+      subject: ['property'],
+      reason: 'composite-property-refused',
+      cause: established('composition'),
+      kind: 'use-longhand',
+      target: ['property'],
+      step: 'edit-source',
+    },
+  ],
+  [
     'PMS_UNSUPPORTED_PROPERTY/supported-properties.not-admitted',
     {
       subject: ['property'],
@@ -720,6 +732,44 @@ const contracts = new Map([
       target: ['namespace', 'property', 'condition'],
       step: 'discover',
       validate: true,
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/conditions.raw-key',
+    {
+      phases: ['policy'],
+      subject: ['namespace', 'property', 'condition'],
+      positionIncludesSubject: true,
+      vocabulary: 'condition',
+      kind: 'use-declared-condition',
+      list: 'condition',
+      target: ['namespace', 'property', 'condition'],
+      step: 'discover',
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/conditions.intersection',
+    {
+      phases: ['policy'],
+      subject: ['namespace', 'property', 'condition'],
+      positionIncludesSubject: true,
+      reason: 'condition-intersection',
+      kind: 'use-declared-condition',
+      target: ['namespace', 'property', 'condition'],
+      step: 'edit-source',
+    },
+  ],
+  [
+    'PMS_UNKNOWN_CONDITION/patterns.raw-condition-key',
+    {
+      phases: ['patterns'],
+      subject: ['patternId', 'parameter', 'condition'],
+      positionIncludesSubject: true,
+      vocabulary: 'condition',
+      kind: 'use-declared-condition',
+      list: 'condition',
+      target: ['patternId', 'parameter', 'condition'],
+      step: 'discover',
     },
   ],
   [
@@ -812,6 +862,8 @@ const definitionRules = {
   PMS_UNKNOWN_CONDITION: [
     'definition.conditions.shape',
     'definition.recipes.css.conditions.named-only',
+    'definition.recipes.css.conditions.raw-key',
+    'definition.recipes.css.conditions.intersection',
     ...CONDITION_SAFETY_RULES,
     ...CONDITION_SAFETY_RULES.map((rule) => `definition.recipes.css.${rule}`),
   ],
@@ -840,6 +892,7 @@ const definitionRules = {
   PMS_UNSUPPORTED_FEATURE: ['definition.recipes.jsx'],
   PMS_UNSUPPORTED_PROPERTY_FORM: [
     'definition.recipes.css.supported-properties.composite-forms',
+    'definition.recipes.css.supported-properties.composite-mode',
   ],
   PMS_UNSUPPORTED_PROPERTY: [
     'definition.recipes.css.supported-properties.not-admitted',

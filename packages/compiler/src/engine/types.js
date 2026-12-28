@@ -9,20 +9,27 @@
  * @flow strict
  */
 
+import type { CompositeValue } from './atomic/preprocess-rules/CompositeValue';
+
 export type RawValue = number | string | $ReadOnlyArray<number | string>;
 export type StyleValue = null | RawValue;
 // These names are retained at the internal type boundary for migrated rule
 // tables. Their definitions and ownership are PandamStyle's.
 export type TStyleValue = StyleValue;
 export type TRawValue = RawValue;
-export type NestedStyleValue = StyleValue | PrimitiveStyles;
+export type NestedStyleValue = StyleValue | PrimitiveStyles | CompositeValue;
 export type RawStyles = $ReadOnly<{ [string]: NestedStyleValue }>;
 export type PrimitiveStyles = $ReadOnly<{ [string]: NestedStyleValue }>;
 
+export type SelectorGroups = $ReadOnlyArray<$ReadOnlyArray<string>>;
 export type InjectableStyle = {
+  +additionalRules?: $ReadOnlyArray<InjectableStyle>,
+  +selectorGroups?: SelectorGroups,
+  +selectorConditions?: $ReadOnlyArray<string>,
   +priority: number,
   +ltr: string,
   +rtl: null | string,
+  +generatedResets?: $ReadOnlyArray<string>,
 };
 
 export type StyleRule = [string, string, InjectableStyle];

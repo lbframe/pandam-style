@@ -11,6 +11,14 @@
 const longHandPhysical = new Set<string>();
 // Logical properties *and* all other long hand properties:
 const longHandLogical = new Set<string>();
+// Border block width/style/color keep their inherited native priority. A
+// block-side longhand can override a constituent at that priority, while a
+// physical longhand still wins where the two coordinate systems overlap.
+const blockBorderLonghands = new Set(
+  ['start', 'end'].flatMap((side) =>
+    ['color', 'style', 'width'].map((part) => `border-block-${side}-${part}`),
+  ),
+);
 // Shorthand properties that override longhand properties:
 const shorthandsOfLonghands = new Set<string>();
 // Shorthand properties that override other shorthand properties:
@@ -830,6 +838,7 @@ export function getDefaultPriority(key: string): number | void {
 }
 
 export default function getPriority(key: string): number {
+  if (blockBorderLonghands.has(key)) return 3001;
   const atRulePriority = getAtRulePriority(key);
   if (atRulePriority) return atRulePriority;
 

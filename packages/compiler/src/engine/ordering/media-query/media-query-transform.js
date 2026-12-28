@@ -10,6 +10,7 @@
 import type { MediaQueryRule } from './media-query';
 
 import { MediaQuery } from './media-query.js';
+import { CompositeValue } from '../../atomic/preprocess-rules/CompositeValue';
 
 export function lastMediaQueryWinsTransform(styles: Object): Object {
   return dfsProcessQueries(styles, 0);
@@ -62,7 +63,11 @@ function dfsProcessQueries(
   const result: { [key: string]: any } = {};
 
   Object.entries(obj).forEach(([key, value]) => {
-    if (typeof value === 'object' && value !== null) {
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      !(value instanceof CompositeValue)
+    ) {
       result[key] = dfsProcessQueries(value, depth + 1);
     } else {
       result[key] = value;

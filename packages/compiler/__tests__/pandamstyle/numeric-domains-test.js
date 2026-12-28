@@ -129,7 +129,7 @@ describe('the same outcome and reason in every context and role', () => {
     ['condition map', { n: { [property]: { base: value } } }],
     ['condition map entry', { n: { [property]: { hover: value } } }],
     ['named block', { n: { _hover: { [property]: value } } }],
-    ['engine block', { n: { ':hover': { [property]: value } } }],
+    ['nested blocks', { n: { _wide: { _hover: { [property]: value } } } }],
     ['at-rule entry', { n: { [property]: { wide: value } } }],
   ];
   const ROWS = [

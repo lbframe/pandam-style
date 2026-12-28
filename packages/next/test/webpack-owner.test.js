@@ -380,6 +380,67 @@ async function withinBuildClose(host, released, pending) {
   return { bridgeClosed, closed, response: answer.response, publicationMs };
 }
 
+qualification('Next client minification', () => {
+  test('Terser and SWC remove unused manifest helpers from a props-only webpack page', async () => {
+    const project = prepare();
+    try {
+      const {
+        loadCompiler,
+      } = require('../../compiler/__tests__/pandamstyle/session-helpers');
+      const compiler = loadCompiler();
+      const designSystem = compiler.buildDesignSystem({
+        systemId: 'client-bundle',
+      });
+      const source = compiler.generateDesignSystemModule({ designSystem });
+      project.write('design.js', source);
+      project.write(
+        'entry.js',
+        "import { props } from './design.js'; globalThis.pageProps = props;",
+      );
+      const dist = path.join(installed, 'next/dist');
+      const { webpack } = require(path.join(dist, 'compiled/webpack/webpack'));
+      const output = path.join(project.root, 'dist');
+      // Hand the same production bundle to both minifiers shipped by Next.
+      const stats = await new Promise((resolve, reject) =>
+        webpack(
+          {
+            context: project.root,
+            mode: 'production',
+            entry: './entry.js',
+            output: { path: output, filename: 'client.js' },
+            optimization: { minimize: false },
+          },
+          (error, result) => (error ? reject(error) : resolve(result)),
+        ),
+      );
+      expect(stats.toJson({ all: false, errors: true }).errors).toEqual([]);
+      const bundle = fs.readFileSync(path.join(output, 'client.js'), 'utf8');
+      const terser = require(path.join(dist, 'compiled/terser'));
+      const swc = require(path.join(dist, 'build/swc'));
+      await swc.loadBindings();
+      const markers = [
+        designSystem.snapshot.properties.digest,
+        'borderTopLeftRadius',
+      ];
+      for (const marker of markers) expect(source).toContain(marker);
+      const retained = async (minifier) => {
+        const { code } = await minifier.minify(bundle, {
+          compress: true,
+          mangle: true,
+        });
+        expect(code).toContain('pageProps');
+        return markers.filter((marker) => code.includes(marker));
+      };
+      expect({
+        terser: await retained(terser),
+        swc: await retained(swc),
+      }).toEqual({ terser: [], swc: [] });
+    } finally {
+      fs.rmSync(project.tmp, { recursive: true, force: true });
+    }
+  });
+});
+
 qualification('direct Next webpack owner', () => {
   // Loaded while the suite is defined, because `agent-helpers.js` registers a
   // hook. A skipped suite needs neither these nor the inspection bundle.

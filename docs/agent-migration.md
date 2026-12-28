@@ -278,8 +278,20 @@ run by `tools/policy/migration-examples.mjs`); byte equality compares
 
 - Author text must be safe CSS (S1): a token value, theme value or condition
   with a raw `;`, `{`, `}` or `\`, a comment, `!important`, `url()`, `var()`,
-  `env()` or another unapproved function is refused at registry build, and a
-  raw condition-block key that is not safe is refused where it is written.
+  `env()` or another unapproved function is refused at registry build.
+- Move selector and query text to `conditions`. For example, replace the page
+  key `':hover': { opacity: 1 }` with `_hover: { opacity: 1 }` after the author
+  declares `hover: ':hover'`. Move `'@media (min-width: 40rem)'` to
+  `wide: '@media (min-width: 40rem)'` in the definition and use `_wide` in
+  the page. Put an overlapping hover rule under `_wide` and then `_hover`.
+- Attach the generated class to the element being styled. Replace a descendant
+  rule such as `[data-open] [data-part]` with the condition `[data-open] &`
+  on the part itself. Keep other combinators in the existing stylesheet.
+  Quote numeric attribute values, for example `[data-step="2"]`.
+- Declare `:popover-open`, `::-webkit-scrollbar` and
+  `@container card not (width < 40rem)` as named conditions. Check the
+  browser targets for these features. Put each pseudo-element last in its
+  selector and use separate declarations for incompatible pseudo-elements.
 - A `--*` key in a style object is `supported-properties.custom-property`,
   and an unrecognized vendor-prefixed key `supported-properties.vendor-extension`.
 - Numeric properties refuse token components with more than 4 fraction
@@ -306,6 +318,32 @@ run by `tools/policy/migration-examples.mjs`); byte equality compares
 During migration, do not widen `propertyDomains` to make page code compile:
 report the refused value and its reason, and change a domain only under
 design-system authorization.
+
+## Composite declarations and logical sides (CE-02.3)
+
+Tuples, records and the `none` presets for flex, animation and transition
+require `engineOptions.styleResolution: 'property-specificity'` (the default).
+In `application-order` and `legacy-expand-shorthands` use the existing native
+value or write the admitted longhands. For example, replace `flex: 'none'`
+with `flexGrow: 0, flexShrink: 0, flexBasis: 'auto'` where the domain permits.
+The compiler checks this even when the generated types accept the form.
+
+- Keep `flex: 1` for the existing native declaration. Use `flex: 'none'` for
+  grow and shrink of zero with an automatic basis, or `flex: [1, 1, '0%']`
+  for three explicit components.
+- Replace a refused border string with a finite record, for example
+  `border: [{ borderWidth: '1px', borderStyle: 'solid' }]`. The whole border
+  resets any border image. Use explicit side properties if the image should
+  stay in effect.
+- `marginBlockStart`, `paddingBlockStart` and `insetBlockStart` now emit
+  native logical properties in all three modes.
+  For a physical top edge in every writing mode, use `marginTop`,
+  `paddingTop` or `top`, respectively.
+- Replace `gridGap`, `marginStart` and `paddingHorizontal` with `gap`,
+  `marginInlineStart` and `paddingInline`. The old spellings remain refused.
+
+Regenerate the design artifacts as a set. Use the existing longhand domain
+when a diagnostic points at a component.
 
 ## Rollback expectations
 

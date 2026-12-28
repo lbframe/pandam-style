@@ -34,7 +34,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
+        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
     - id: agent-use-composition-contract
       key: requirement.agent-use-composition-contract
       value: implemented
@@ -48,7 +48,7 @@ spec:
       source:
         path: docs/agent-use.md
         section: rules
-        sha256: 990f9794f65cc04e1a258925e9b96e492e4c6411616d9af2384a982d1fc3e770
+        sha256: ba4575c17db418546c0c3c4a8e1fca295fdef56c758220484ffd9805acdc17c7
     - id: adr0001-decision
       key: requirement.adr0001-decision
       value: implemented
@@ -111,7 +111,7 @@ spec:
       source:
         path: docs/architecture/diagnostics-protocol-v1.md
         section: stable-code-families-and-repairs
-        sha256: 26f6b204163bd25091161f217accc6082d8e6d7c9d9cb6e1c7de76a66b93f4fd
+        sha256: e880c759b1f6b21d45c2314d03be2b8f355924dd6e86eb9693430b5f2e0b63c6
     - id: generated-design-system-abi-v1-runtime-references
       key: requirement.generated-design-system-abi-v1-runtime-references
       value: implemented
@@ -125,7 +125,7 @@ spec:
       source:
         path: docs/architecture/generated-design-system-abi-v1.md
         section: identity-and-consistency
-        sha256: aaef7d353d6139111aca00898c59906b2f9f0c17bfdff3953853911466e31596
+        sha256: 2724f084356ae11a3784e1aca4c500fb6fb52024d480ffed7fa3977b14226f8d
     - id: package-architecture-v1-dependency-boundaries
       key: requirement.package-architecture-v1-dependency-boundaries
       value: implemented

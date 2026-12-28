@@ -69,7 +69,7 @@ beforeAll(() => {
     'utf8',
   );
   spec = JSON.parse(
-    generated.match(/defineRecipeSelector\((\{[\s\S]*?\n\})\);/)[1],
+    generated.match(/defineRecipeSelector\((\{[^\n]*\})\);/)[1],
   );
   selector = runtime.defineRecipeSelector(spec);
 });

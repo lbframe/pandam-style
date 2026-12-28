@@ -178,9 +178,12 @@ const SOURCES = {
   'src/ce022-opacity.js': 'opacity: 0.5',
 };
 
-function project() {
+function project(extraSources = {}, editDefinition = () => {}) {
   const h = openProject('valid');
-  for (const [file, declaration] of Object.entries(SOURCES)) {
+  for (const [file, declaration] of Object.entries({
+    ...SOURCES,
+    ...extraSources,
+  })) {
     fs.writeFileSync(
       h.src(file),
       [
@@ -190,7 +193,7 @@ function project() {
       ].join('\n'),
     );
   }
-  const definition = h.reloadDefinition();
+  const definition = edited(h.reloadDefinition(), editDefinition);
   const first = step(
     h,
     { definition, mutation: { ...VERIFIED, mode: 'full-discovery' } },
@@ -222,6 +225,38 @@ const REFUSED = {
 };
 
 describe('CE-02.2 incremental validity equals a full rebuild', () => {
+  test('a typed dimension expression flips its verdict and recovers', () => {
+    const { h, definition } = project(
+      {
+        'src/ce031.js': "inlineSize: token('sizes.ce031')",
+      },
+      (d) => {
+        d.tokens.sizes = {
+          ce031: { value: 'calc(22px + 10%)', visibility: 'public' },
+        };
+      },
+    );
+    const bad = edited(definition, (d) => {
+      d.tokens.sizes.ce031.value = 'calc(22px + 1s)';
+    });
+    expect(flips(h, [bad, definition])).toEqual([REFUSED, OK]);
+  });
+  test('a token used only in a CE-02.3 composite invalidates and recovers', () => {
+    const { h, definition } = project(
+      {
+        'src/ce023.js':
+          "paddingBlock: [token('spacing.ce023'), token('spacing.ce023')]",
+      },
+      (d) => {
+        d.tokens.spacing.ce023 = { value: '12px', visibility: 'public' };
+      },
+    );
+    const negative = edited(definition, (d) => {
+      d.tokens.spacing.ce023.value = '-32px';
+    });
+    expect(flips(h, [negative, definition])).toEqual([REFUSED, OK]);
+  });
+
   test('a token value flips its use-site verdict, both ways', () => {
     const { h, definition } = project();
     const negative = edited(definition, (d) => {
@@ -349,7 +384,7 @@ describe('CE-02.2 incremental validity equals a full rebuild', () => {
     ]);
   });
 
-  test('S1 on a raw condition key depends on the source alone', () => {
+  test('a raw condition stays refused until the source uses its approved name', () => {
     const { h, definition } = project();
     const file = h.src('src/ce022-raw.js');
     const write = (key) =>
@@ -365,6 +400,7 @@ describe('CE-02.2 incremental validity equals a full rebuild', () => {
     for (const [key, change] of [
       [':hover}body{display:none}/*', 'added'],
       ['[dir=rtl] &', 'changed'],
+      ['_hover', 'changed'],
       [':hover}body{display:none}/*', 'changed'],
     ]) {
       write(key);
@@ -379,6 +415,7 @@ describe('CE-02.2 incremental validity equals a full rebuild', () => {
       results.push([result.ok, result.mismatches]);
     }
     expect(results).toEqual([
+      [false, []],
       [false, []],
       [true, []],
       [false, []],

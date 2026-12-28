@@ -390,11 +390,31 @@ CE-02.2 value and ownership refusals retain the protocol version.
   `unsafe-text`.
 - Unsafe token or theme values are `PMS_FORBIDDEN_VALUE`; unsafe conditions
   are `PMS_UNKNOWN_CONDITION`. The `value-safety.*` rule carries the class, and
-  its context includes the reason and offset. A recipe condition uses the
+  its context includes the reason and offset. An otherwise safe raw key gets
+  `conditions.raw-key` or `patterns.raw-condition-key`. The message names a
+  matching declared condition when available. `conditions.intersection`
+  reports an invalid nested path. A recipe condition uses the
   `definition.recipes.css.` prefix and the safe definition reference.
 - A `--*` key uses `supported-properties.custom-property`. An unrecognized
   vendor key uses `supported-properties.vendor-extension`, with a replacement
   when the standard property is admitted.
+
+CE-02.3 uses `PMS_UNSUPPORTED_PROPERTY_FORM` and
+`supported-properties.composite-forms` for a malformed composite shape or
+an unsupported shorthand string. For a refused constituent the ordinary
+longhand code and rule apply, with the canonical longhand in `context.property`,
+its enclosing shorthand in `context.shorthand` and the tuple index or
+component path in `context.componentPath`. Location identifies the authored
+value when statically available. Each constituent is validated before
+conflict resolution. Historical spellings use `supported-properties.alias`
+and show the canonical authoring key in `context.replacement`.
+
+CE-03.1 typed token grammar failures use the existing `PMS_FORBIDDEN_VALUE`
+and `category-strict` rule. The reason is `token-value-out-of-domain` with
+`context.cause` such as `grammar`, `unit-not-applicable`, `non-integer` or
+`out-of-bounds`. A non-finite value uses the existing `non-finite` reason.
+`context.theme` identifies the resolved value that fails, or is null for
+the base value.
 
 Lifecycle and ABI codes use the same structured format, with an empty `fixes`
 list and a null identity. Unknown repairs return

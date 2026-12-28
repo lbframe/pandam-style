@@ -12,11 +12,12 @@
  * cannot take: a `-4px` spacing token is a valid margin and an invalid
  * padding. At registry build, each base value and each theme's resolved value
  * is tokenized once (CSS Syntax 3, `@csstools/css-tokenizer`) into its numeric
- * facts: null when the value is not a whitespace-separated list of numeric
- * tokens (`calc()`, colors and mixed lists are unchecked until CE-03 typed
- * category grammar), else the list of `{ value, unit }` components with the
+ * facts: null when an untyped value is not a whitespace-separated list of
+ * numeric tokens, else the list of `{ value, unit }` components with the
  * decoded number, so magnitude, bounds and precision are checkable. A single
- * `nan`/`infinity`/`-infinity` identifier is the non-finite fact.
+ * `nan`/`infinity`/`-infinity` identifier is the non-finite fact. CE-03.1 values
+ * that need category grammar carry shape facts in the same memo. Their extra
+ * cache key is the resolved category.
  *
  * At use, every component, in the base and in every theme, must satisfy the
  * row's `scalar` (policy/descriptors.js): its component count, units, bounds,
@@ -28,11 +29,14 @@
 import { tokenize } from '@csstools/css-tokenizer';
 import { descriptorOf } from './descriptors';
 import { componentReason } from './literals';
+import { SCALAR_TOKEN_CATEGORIES } from './scalar-token-bindings';
+import { scalarShapeFacts } from './scalar-token-grammar';
 import { count } from '../../observability/metrics';
 
 /** The fact of a single non-finite identifier (`NaN`, `Infinity`). */
 export const NON_FINITE = Object.freeze({ nonFinite: true });
 const NON_FINITE_NAMES = new Set(['nan', 'infinity', '-infinity']);
+const TYPED_CATEGORIES = new Set(SCALAR_TOKEN_CATEGORIES);
 
 /** The numeric facts of one value text, or null (an unchecked shape). */
 export function numericFactsOfValue(text, tokens = null) {
@@ -87,13 +91,16 @@ export function recordNumericFacts(registry, inspect = null, holder = null) {
   const record = {
     inspect,
     previousFacts: holder?.facts ?? null,
+    previousTypedFacts: holder?.typedFacts ?? null,
     previousEntries: holder?.entries ?? null,
     facts: new Map(),
+    typedFacts: new Map(),
     entries: new Map(),
     themeNames: Object.keys(registry.themes ?? {}).sort(),
   };
   if (holder != null) {
     holder.facts = record.facts;
+    holder.typedFacts = record.typedFacts;
     holder.entries = record.entries;
   }
   factsByRegistry.set(registry, record);
@@ -122,6 +129,31 @@ function factsOfText(record, text) {
   return facts;
 }
 
+function factsForCategory(record, text, category) {
+  if (!TYPED_CATEGORIES.has(category)) return factsOfText(record, text);
+  let factsByText = record.typedFacts.get(category);
+  if (factsByText == null) {
+    factsByText = new Map();
+    record.typedFacts.set(category, factsByText);
+  }
+  let facts = factsByText.get(text);
+  if (facts !== undefined) return facts;
+  facts = record.previousTypedFacts?.get(category)?.get(text);
+  if (facts === undefined) {
+    const inspected = record.inspect?.(text, 'value');
+    const tokens =
+      inspected?.tokens ??
+      (typeof text === 'string' ? tokenize({ css: text }) : []);
+    const numeric = numericFactsOfValue(text, tokens);
+    facts =
+      numeric === NON_FINITE
+        ? numeric
+        : Object.freeze(scalarShapeFacts(category, tokens, numeric));
+  }
+  factsByText.set(text, facts);
+  return facts;
+}
+
 const NO_FACTS = Object.freeze([]);
 
 /** The numeric facts of one token: `[{ theme, facts }]`, possibly empty. */
@@ -132,12 +164,17 @@ export function numericFactsOf(registry, tokenId) {
   if (kept !== undefined) return kept;
   if (!Object.hasOwn(registry.tokens ?? {}, tokenId)) return NO_FACTS;
   const entries = [];
-  const base = factsOfText(record, registry.resolvedValues?.[tokenId]);
+  const { category } = registry.tokens[tokenId];
+  const base = factsForCategory(
+    record,
+    registry.resolvedValues?.[tokenId],
+    category,
+  );
   if (base != null) entries.push({ theme: null, facts: base });
   const themes = registry.themes ?? {};
   for (const theme of record.themeNames) {
     if (!Object.hasOwn(themes[theme], tokenId)) continue;
-    const facts = factsOfText(record, themes[theme][tokenId]);
+    const facts = factsForCategory(record, themes[theme][tokenId], category);
     if (facts != null) entries.push({ theme, facts });
   }
   const prior = record.previousEntries?.get(tokenId);
@@ -170,6 +207,20 @@ function checkFacts(scalar, entries) {
   for (const { theme, facts } of entries) {
     if (facts === NON_FINITE) {
       return { reason: 'non-finite', theme, component: 0 };
+    }
+    if (facts.shape === true) {
+      const cause =
+        facts.keyword != null && !scalar.keywords?.includes(facts.keyword)
+          ? 'grammar'
+          : facts.cause;
+      if (cause != null)
+        return {
+          reason:
+            cause === 'non-finite' ? 'non-finite' : 'token-value-out-of-domain',
+          theme,
+          cause,
+        };
+      continue;
     }
     const [min, max] = scalar.count;
     if (facts.length < min || facts.length > max) {

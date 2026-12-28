@@ -179,6 +179,45 @@ describe('helper resolution follows binding and module', () => {
 });
 
 describe('generated design system module', () => {
+  test.each(['esbuild', 'Rollup'])(
+    '%s drops the unused manifest from a props-only page',
+    async (bundler) => {
+      const input = path.join(project, 'props-only.js');
+      fs.writeFileSync(
+        input,
+        "import { props } from './generated/design.pandamstyle.js';\nglobalThis.pageProps = props;",
+      );
+      const external = ['@pandamstyle/core'];
+      let code;
+      if (bundler === 'esbuild') {
+        code = require('esbuild').buildSync({
+          entryPoints: [input],
+          bundle: true,
+          minify: true,
+          format: 'esm',
+          external,
+          write: false,
+        }).outputFiles[0].text;
+      } else {
+        const bundle = await require('rollup').rollup({ input, external });
+        try {
+          code = (await bundle.generate({ format: 'es' })).output[0].code;
+        } finally {
+          await bundle.close();
+        }
+      }
+      expect(code).toContain('pageProps');
+      // A minifier can drop the outer object but keep its initializer calls.
+      const markers = [
+        artifacts.manifest.properties.digest,
+        'borderTopLeftRadius',
+      ];
+      for (const marker of markers)
+        expect(artifacts.designSystem).toContain(marker);
+      expect(markers.filter((marker) => code.includes(marker))).toEqual([]);
+    },
+  );
+
   test('carries the generation marker and the same digest as the manifest', () => {
     expect(artifacts.designSystem).toContain('__pandamstyle');
     const marker = JSON.parse(
@@ -205,9 +244,7 @@ describe('generated design system module', () => {
 
   test('recipe selectors carry finite data, not a cartesian product', () => {
     const spec = JSON.parse(
-      artifacts.designSystem.match(
-        /defineRecipeSelector\((\{[\s\S]*?\n\})\);/,
-      )[1],
+      artifacts.designSystem.match(/defineRecipeSelector\((\{[^\n]*\})\);/)[1],
     );
     expect(spec.axisOrder).toEqual(['variant', 'size']);
     expect(Object.keys(spec.branches.variant)).toEqual([

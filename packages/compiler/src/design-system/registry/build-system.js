@@ -308,7 +308,7 @@ export function designSystemTargetSources(injected, varsByToken = null) {
   const grammars = tokenGrammars(varsByToken);
   const sources = [];
   for (const key of Object.keys(injected)) {
-    const { ltr, rtl } = injected[key];
+    const { ltr, rtl, generatedResets, selectorConditions } = injected[key];
     const owner = {
       role: 'design-system',
       file: null,
@@ -316,21 +316,33 @@ export function designSystemTargetSources(injected, varsByToken = null) {
       column: null,
       label: 'design-system',
     };
-    if (typeof ltr === 'string') sources.push({ owner, css: ltr, grammars });
-    if (typeof rtl === 'string') sources.push({ owner, css: rtl, grammars });
+    if (typeof ltr === 'string')
+      sources.push({
+        owner,
+        css: ltr,
+        grammars,
+        generatedResets,
+        selectorConditions,
+      });
+    if (typeof rtl === 'string')
+      sources.push({
+        owner,
+        css: rtl,
+        grammars,
+        generatedResets,
+        selectorConditions,
+      });
   }
   return sources;
 }
 
 /**
- * Registry conditions as `{ name, definition }` (the registry stores
- * `{ name, definition, kind }`), for diagnostics context.
+ * The condition catalog used by target evaluation and diagnostics.
  */
 export function conditionDefinitions(registry) {
-  return (registry.conditionOrder ?? []).map((name) => ({
-    name,
-    definition: registry.conditions[name]?.definition ?? null,
-  }));
+  return (registry.conditionOrder ?? []).map(
+    (name) => registry.conditions[name],
+  );
 }
 
 const designSystemFactsCache = new WeakMap();

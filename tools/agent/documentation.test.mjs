@@ -28,6 +28,7 @@ const SKILL = 'skills/pandamstyle/SKILL.md';
 const CLI = 'docs/reference/agent-cli.md';
 const CARD = 'docs/agent-use.md';
 const DEFINITION = 'docs/reference/definition-format.md';
+const PROPERTY_VALUES = 'docs/reference/property-values.md';
 
 let files;
 let readmes;
@@ -183,7 +184,7 @@ const WRONG = {
     refusal: /the compiler answers no error/,
   },
   'a definition that does not compile': {
-    file: DEFINITION,
+    file: PROPERTY_VALUES,
     from: 'opacity: { values: [0, 0.8, 1] }',
     to: "opacity: { values: ['some'] }",
     refusal: /the compiler answers PMS_INVALID_PROPERTY_DOMAIN/,
@@ -195,7 +196,7 @@ const WRONG = {
     refusal: /fragment:host\)/,
   },
   'a fragment without its mark': {
-    file: DEFINITION,
+    file: PROPERTY_VALUES,
     from: '```js fragment:definition',
     to: '```js',
     refusal: /it is not complete and has no mark/,
@@ -334,6 +335,10 @@ test('the copies are byte-stable, and --check refuses a changed, missing or addi
     /leaves the packed resources/,
   );
   await assert.rejects(linked('agent-repair.md#absent'), /no heading/);
+  await assert.rejects(
+    linked('reference/property-values.md#absent'),
+    /no heading for reference\/property-values.md#absent/,
+  );
 });
 
 /**

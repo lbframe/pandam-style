@@ -9,6 +9,7 @@
 
 import * as messages from '../messages';
 import { isPlainObject } from '../utils/object-utils';
+import { CompositeValue } from './CompositeValue';
 
 export function validateNamespace(
   namespace: mixed,
@@ -20,7 +21,12 @@ export function validateNamespace(
   const ns: { +[string]: mixed } = namespace;
   for (const key in ns) {
     const val = ns[key];
-    if (val === null || typeof val === 'string' || typeof val === 'number') {
+    if (
+      val === null ||
+      typeof val === 'string' ||
+      typeof val === 'number' ||
+      val instanceof CompositeValue
+    ) {
       continue;
     }
     if (Array.isArray(val)) {

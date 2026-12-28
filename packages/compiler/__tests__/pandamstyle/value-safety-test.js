@@ -355,12 +355,17 @@ describe('S1 at every entry point', () => {
     }
   });
 
-  test('a safe raw key still compiles, as Alpha 1 records (SF-02, CE-07.1)', () => {
+  test('a raw key that passes S1 still requires a declared condition', () => {
     const result = compile({
       n: { '[dir=rtl] &': { color: compiler.token('colors.a') } },
     });
-    expect(result.diagnostics).toEqual([]);
-    expect(result.css).toContain('[dir=rtl]');
+    expect(result.diagnostics).toEqual([
+      expect.objectContaining({
+        code: 'PMS_UNKNOWN_CONDITION',
+        rule: 'conditions.raw-key',
+      }),
+    ]);
+    expect(result.css).toBe(null);
   });
 
   const recipeWith = (key) => ({
@@ -393,14 +398,26 @@ describe('S1 at every entry point', () => {
     const designSystem = compiler.buildDesignSystem({
       ...BASE,
       conditions: { plain: key, wrapped: { atRule: key } },
-      recipes: { box: recipeWith(key) },
+      recipes: { box: recipeWith('_plain') },
     });
     expect(designSystem.registry.conditions.plain.definition).toBe(key);
     expect(designSystem.registry.conditions.wrapped.definition).toBe(key);
     expect(compiler.renderCss(designSystem.injected)).toContain(key);
     for (const role of ['consumer', 'system']) {
+      const raw = compile(
+        { n: { [key]: { opacity: 0.5 } } },
+        role,
+        designSystem,
+      );
+      expect(raw.css).toBe(null);
+      expect(raw.diagnostics).toEqual([
+        expect.objectContaining({
+          code: 'PMS_UNKNOWN_CONDITION',
+          rule: 'conditions.raw-key',
+        }),
+      ]);
       for (const styles of [
-        { [key]: { opacity: 0.5 } },
+        { _plain: { opacity: 0.5 } },
         { opacity: { plain: 0.5 } },
         { opacity: { wrapped: 0.5 } },
       ]) {
@@ -676,7 +693,7 @@ describe('custom-property and vendor keys', () => {
     for (const namespaces of [
       { n: { '--x': 'red' } },
       { n: { _hover: { '--x': 'red' } } },
-      { n: { ':hover': { '--x': 'red' } } },
+      { n: { _hover: { '--x': 'red' } } },
     ]) {
       let error;
       try {
@@ -721,6 +738,8 @@ describe('the S1 call sites', () => {
 
   test('are exactly the enumerated entry points', () => {
     expect(callers()).toEqual([
+      // Definition and raw-key checks share the condition parser.
+      ['design-system/policy/conditions.js', 1],
       // propertyDomains literals; a refused consumer literal's reason.
       ['design-system/policy/domains.js', 2],
       // The three definitions, their documentation comment, the call of
@@ -731,7 +750,6 @@ describe('the S1 call sites', () => {
       // across a session's rebuilds).
       ['design-system/registry/index.js', 1],
       // Condition-block keys of style objects (consumers, recipes).
-      ['engine/lowering/styles.js', 1],
     ]);
   });
 
@@ -1024,7 +1042,7 @@ describe('S1 tokenizes every author text exactly once', () => {
         role: 'consumer',
       }),
     );
-    expect(result).not.toBeInstanceOf(Error);
+    expect(result).toBeInstanceOf(Error);
     expect(countIn(texts, key)).toBe(1);
   });
 });
@@ -1159,25 +1177,36 @@ const S2_TOKENS = {
     a: { value: 'cubic-bezier(0.4, 0, 0.2, 1)', visibility: 'public' },
   },
   spacing: { a: { value: 'calc(1rem + 2px)', visibility: 'public' } },
+  sizes: {
+    a: {
+      value: 'clamp(12rem, min(80dvw, 100cqi), calc(420px + 1em))',
+      visibility: 'public',
+    },
+  },
+  zIndices: { a: { value: -12, visibility: 'public' } },
+  opacities: { a: { value: '60%', visibility: 'public' } },
+  borderWidths: { a: { value: '2px', visibility: 'public' } },
+  ratios: { a: { value: '16 / 9', visibility: 'public' } },
+  transforms: {
+    a: { value: 'translateX(1px) scale(0.9)', visibility: 'public' },
+  },
+  filters: { a: { value: 'blur(1px) grayscale(0.2)', visibility: 'public' } },
 };
 const S2_DARK = { colors: { a: { value: 'light-dark(#fff, #000)' } } };
 const WIDE = '@media (min-width: 40rem)';
-// The engine's preprocess lowers the block-axis logical longhands to their
-// physical side (horizontal writing modes); the inline axis stays logical.
+// The remaining legacy block-end spellings emit physical sides. CE-02.3
+// corrected the three starts, which now emit their canonical logical names.
 const BLOCK_AXIS = {
-  'padding-block-start': 'padding-top',
   'padding-block-end': 'padding-bottom',
-  'margin-block-start': 'margin-top',
   'margin-block-end': 'margin-bottom',
-  'inset-block-start': 'top',
   'inset-block-end': 'bottom',
 };
-const RAW_KEY = '[dir=rtl] &';
+const DIRECTION_SELECTOR = '[dir=rtl]';
 
 describe('S2: every emitted rule re-reads as its source declares', () => {
   const ds = compiler.buildDesignSystem({
     systemId: 'ce022-s2',
-    conditions: { hover: ':hover', wide: WIDE },
+    conditions: { hover: ':hover', wide: WIDE, direction: DIRECTION_SELECTOR },
     tokens: S2_TOKENS,
     themes: { dark: { tokens: S2_DARK } },
   });
@@ -1191,7 +1220,7 @@ describe('S2: every emitted rule re-reads as its source declares', () => {
     base: (key, value) => ({ [key]: value }),
     hover: (key, value) => ({ [key]: { hover: value } }),
     wide: (key, value) => ({ [key]: { wide: value } }),
-    raw: (key, value) => ({ [RAW_KEY]: { [key]: value } }),
+    direction: (key, value) => ({ _direction: { [key]: value } }),
   };
   const preludeOf = (context, cls) =>
     ({
@@ -1199,7 +1228,7 @@ describe('S2: every emitted rule re-reads as its source declares', () => {
       hover: [`.${cls}:hover`],
       // An at-rule condition doubles the class (its specificity step).
       wide: [WIDE, `.${cls}.${cls}`],
-      raw: [`.${cls}${RAW_KEY}`],
+      direction: [`.${cls}${DIRECTION_SELECTOR}`],
     })[context];
 
   const namespaces = {};
@@ -1379,7 +1408,7 @@ describe('S2: every emitted rule re-reads as its source declares', () => {
 // Through the Project Service: source-located, with the raw-key fixture.
 
 describe('the breakout key through the Project Service', () => {
-  test('is refused at its line, and the safe raw key compiles', () => {
+  test('unsafe and unauthorized raw condition keys are refused at their lines', () => {
     const h = openProject('valid');
     const calls = [
       "create({ n: { ':hover}body{display:none}/*': { color: token('colors.text.primary') } } })",
@@ -1406,7 +1435,7 @@ describe('the breakout key through the Project Service', () => {
     );
     expect(byLine).toEqual([
       [['PMS_UNKNOWN_CONDITION', 'value-safety.breakout']],
-      [],
+      [['PMS_UNKNOWN_CONDITION', 'conditions.raw-key']],
     ]);
   });
 });

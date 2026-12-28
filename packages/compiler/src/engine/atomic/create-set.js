@@ -113,7 +113,19 @@ export default function lowerAtomicStyles(
 
       for (const [className, injectable] of classNameTuples) {
         if (injectedStyles[className] == null) {
-          injectedStyles[className] = injectable;
+          // A class still contributes one atom. Its priority groups need
+          // distinct collection keys so each can be sorted and retired.
+          if (injectable.additionalRules == null) {
+            injectedStyles[className] = injectable;
+          } else {
+            const { additionalRules, ...first } = injectable;
+            injectedStyles[className] = first;
+            for (const rule of additionalRules) {
+              const { generatedResets } = first;
+              injectedStyles[className + ':' + rule.priority] =
+                generatedResets == null ? rule : { ...rule, generatedResets };
+            }
+          }
           if (typeof pmsCount === 'function') pmsCount('atoms');
         }
         if (typeof pmsCount === 'function') pmsCount('atom_contributions');

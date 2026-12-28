@@ -13,6 +13,7 @@
 
 import { MediaQuery } from './media-query/media-query';
 import { applyTransforms } from '../../targets/transforms';
+import type { SelectorGroups } from '../types';
 import type { MediaQueryRule } from './media-query/media-query';
 import {
   LOGICAL_FLOAT_END_VAR,
@@ -23,6 +24,7 @@ export type Rule = [
   string,
   {
     ltr: string,
+    selectorGroups?: SelectorGroups,
     rtl?: null | string,
     constKey?: string,
     constVal?: string | number,
@@ -354,7 +356,8 @@ function processStylexRulesInner(
     () =>
       nonConstantRules
         .map(([key, { ...styleObj }, priority]): Rule => {
-          Object.keys(styleObj).forEach((dir) => {
+          const directions: Array<'ltr' | 'rtl'> = ['ltr', 'rtl'];
+          directions.forEach((dir) => {
             let original = styleObj[dir];
             for (const [varRef, constValue] of constsMap.entries()) {
               if (typeof original !== 'string') continue;
@@ -523,6 +526,34 @@ function createRuleComparator(): (first: Rule, second: Rule) => number {
   };
 }
 
+// Use the original groups instead of parsing emitted CSS. A comma in a
+// functional selector or an attribute never becomes a branch boundary.
+function rewriteSelectors(
+  css: string,
+  groups: SelectorGroups,
+  index: number,
+  prefix: string,
+): string {
+  const ladder = ':not(#\\#)'.repeat(index);
+  let start = 0;
+  let result = '';
+  for (const group of groups) {
+    const original = group.join(', ');
+    const offset = css.indexOf(original + '{', start);
+    if (offset < 0) throw new Error('Missing emitted selector group');
+    result += css.slice(start, offset);
+    result += group
+      .map(
+        (selector) =>
+          prefix +
+          selector.replace(/(?:::[\w-]+)?$/, (element) => ladder + element),
+      )
+      .join(', ');
+    start = offset + original.length;
+  }
+  return result + css.slice(start);
+}
+
 /** One rule's final text for one layer group. The body of `collectRules`. */
 function transformRuleEntry(
   rule: Rule[1],
@@ -534,10 +565,23 @@ function transformRuleEntry(
   const useLayers = rawUseLayers !== false;
 
   // `rule` is the VALUE of `new Map(rules.map(([a, b]) => [a, b]))`, i.e. the
-  // InjectableStyle `{ltr, rtl}`, not the rule tuple. `a` is the class name the
-  // map was keyed by, which is where the deduplication happens.
+  // InjectableStyle, not the rule tuple. The key distinguishes priority
+  // groups for a class, so deduplication retains every group.
   // The CE-01.2 transformation stage: after ordering (which read the
   // untransformed text), before the final text and every digest over it.
+  const groups = rule.selectorGroups;
+  if (groups != null) {
+    const level = useLayers ? 0 : index;
+    const render = (text: string, prefix: string) =>
+      applyTransforms(rewriteSelectors(text, groups, level, prefix));
+    const rtlText = rule.rtl;
+    return rtlText
+      ? [
+          render(rule.ltr, "html:not([dir='rtl']) "),
+          render(rtlText, "html[dir='rtl'] "),
+        ]
+      : [render(rule.ltr, '')];
+  }
   const ltr = applyTransforms(rule.ltr);
   const rtl = rule.rtl == null ? rule.rtl : applyTransforms(rule.rtl);
   let ltrRule = ltr,
@@ -661,9 +705,14 @@ function addSpecificityLevel(selector: string, index: number): string {
     .map(() => ':not(#\\#)')
     .join('');
 
-  const lastOpenCurly = selector.includes('::')
-    ? selector.indexOf('::')
-    : selector.lastIndexOf('{');
+  // A pseudo-element in @supports selector(...) belongs to the query.
+  // Search for the specificity insertion point only inside the selector.
+  const brace = selector.lastIndexOf('{');
+  const start = selector.startsWith('@')
+    ? selector.lastIndexOf('{', brace - 1) + 1
+    : 0;
+  const element = selector.indexOf('::', start);
+  const lastOpenCurly = element >= 0 ? element : brace;
   const beforeCurly = selector.slice(0, lastOpenCurly);
   const afterCurly = selector.slice(lastOpenCurly);
 
