@@ -33,6 +33,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../pms/is-main.mjs';
+import { textPropertyNames } from '../../packages/compiler/src/design-system/policy/text-domains.js';
 import { compositePropertyNames } from '../../packages/compiler/src/design-system/policy/composite-forms.js';
 import { scalarTokenPropertyNames } from '../../packages/compiler/src/design-system/policy/scalar-token-bindings.js';
 import { layoutPropertyNames } from '../../packages/compiler/src/design-system/policy/layout-domains.js';
@@ -143,6 +144,8 @@ export function includedProperties(bcdProperties = null) {
       if (declaration.registry?.entry != null) add(declaration.registry.entry);
     }
   }
+  // CE-06.1: the opt-in text rows and what their bundles declare.
+  for (const name of textPropertyNames()) add(name);
   return [...names].sort();
 }
 

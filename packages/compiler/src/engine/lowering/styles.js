@@ -433,7 +433,8 @@ function checkDeclaration(input) {
   if (!Array.isArray(value) && value !== 'none') return checkValue(input);
   const row = propertyRow(effectivePropertiesOf(registry), property);
   const form = row?.composite;
-  if (form == null) return checkValue(input);
+  // A bundle (CE-06.1) is written as a plain value: `checkValue` lowers it.
+  if (form == null || form.kind === 'bundle') return checkValue(input);
   const preset = value === 'none' && Object.hasOwn(form.preset ?? {}, value);
   if (!Array.isArray(value) && !preset) return checkValue(input);
   if (preset && row.domain != null && row.origin !== 'default') {
@@ -575,6 +576,7 @@ function checkValue({
   diagnose,
   diagnostics,
   onToken,
+  styleResolution,
   namespace,
   blockKey = null,
   entryKey = null,
@@ -616,7 +618,45 @@ function checkValue({
   // imitating the internal shape is not proof.
   const tokenId = tokenPathOf(value, refKind);
   if (tokenId == null || literalOnly) {
-    if (tokenId == null && literalAllowed(domain, value)) return value;
+    if (tokenId == null && literalAllowed(domain, value)) {
+      const form = row.composite;
+      if (form?.kind !== 'bundle') return value;
+      // CE-06.1: the other declarations this value needs, in one class.
+      const sets = form.sets[typeof value === 'number' ? '<integer>' : value];
+      if (sets == null) return value;
+      const message = compositeModeMessage(styleResolution);
+      // An entry of `revert` only gives back what another value set, and a
+      // mode without bundles set nothing.
+      if (
+        message != null &&
+        Object.values(sets).every((own) => own === 'revert')
+      ) {
+        return value;
+      }
+      if (message == null) {
+        const own = form.property ?? property;
+        return new CompositeValue(
+          Object.entries(
+            Object.hasOwn(sets, own) ? sets : { ...sets, [own]: value },
+          ),
+        );
+      }
+      const facts = { property, styleResolution };
+      diagnostics.push(
+        diagnose(
+          Codes.UNSUPPORTED_PROPERTY_FORM,
+          'supported-properties.composite-mode',
+          () => ({
+            message,
+            source: where,
+            context: { ...facts, conditionPath },
+          }),
+          undefined,
+          facts,
+        ),
+      );
+      return null;
+    }
     // CE-02.2: why the literal is refused, computed on this path only, and
     // the in-domain spelling of a value written differently, first.
     const refusal = tokenId == null ? refusalReason(row, value) : null;

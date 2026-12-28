@@ -133,6 +133,10 @@ function effectiveRow(descriptor, override = null) {
           : domainWithin(domain, descriptor.default)
             ? 'narrowed'
             : 'approved';
+    } else if (field === 'composite' && domain == null) {
+      // CE-06.1: a bundle is vocabulary only where its row is approved.
+      const form = descriptor.composite;
+      out.composite = form?.kind === 'bundle' ? null : form;
     } else out[field] = descriptor[field];
   }
   return Object.freeze(out);
@@ -274,6 +278,17 @@ function approvableValue(descriptor, value) {
         reason: unsafe.reason,
       };
     }
+  }
+  // CE-06.1: a value of a bundle row undoes what another value sets, and a
+  // CSS-wide keyword would undo nothing.
+  if (
+    descriptor.composite?.kind === 'bundle' &&
+    CSS_WIDE_KEYWORDS.includes(String(value).trim().toLowerCase())
+  ) {
+    return {
+      rule: 'grammar-mismatch',
+      message: `${shown} is not a value of ${property} (${descriptor.grammar}).`,
+    };
   }
   // A reviewed standard value, exactly; the CSS zero in both spellings only
   // where the standard domain lists the CSS zero (a numeric row's 0 is a

@@ -91,6 +91,47 @@ A value that the browser targets of the project lack is refused by the target
 diagnostic. On the default targets this includes `stretch`,
 `contentVisibility` and `last baseline` on `alignContent`.
 
+### Text flow, ellipsis and clamp
+
+`textAlign` and `whiteSpace` have a default domain. The properties below have
+none: a project has one only when `propertyDomains` approves a member.
+`verticalAlign`, `textIndent` (also with `spacing` tokens), `wordBreak`,
+`overflowWrap`, `hyphens`, `textOverflow`, `lineClamp`, `textWrap`,
+`textWrapStyle`, `textWrapMode` and `whiteSpaceCollapse`.
+
+```js fragment:definition
+propertyDomains: {
+  lineClamp: { values: [2, 3, 'none'] },
+  textOverflow: { values: ['ellipsis', 'clip'] },
+  overflowWrap: { values: ['anywhere', 'break-word'] },
+  textIndent: { values: ['2em'], tokens: ['spacing'] },
+},
+```
+
+`verticalAlign` acts on inline and table-cell elements. `hyphens: 'auto'` needs
+the element's language in the markup.
+
+`textOverflow` and `lineClamp` set what their values need, whatever those
+properties' domains, and take no CSS-wide keyword.
+
+| Page value | Declarations |
+| --- | --- |
+| `textOverflow: 'ellipsis'` | `overflow: hidden`, `white-space: nowrap`, `text-overflow: ellipsis` |
+| `textOverflow: 'clip'` | `overflow: revert`, `white-space: revert`, `text-overflow: clip` |
+| `lineClamp: 3` | `display: -webkit-box`, `-webkit-box-orient: vertical`, `overflow: hidden`, `-webkit-line-clamp: 3` |
+| `lineClamp: 'none'` | `display: block`, `overflow: visible`, `-webkit-line-clamp: initial` |
+
+- `'clip'` undoes `'ellipsis'`, also under a condition.
+- A page's own `display`, `overflow` or `whiteSpace` wins over these. Beside
+  `lineClamp`, declare no `textOverflow`, and no `display` but `'none'`.
+- Neither breaks words: add `overflowWrap: 'anywhere'` for long ones.
+- Both need `property-specificity`; elsewhere only `'clip'` compiles, alone.
+- The default browser targets refuse `textWrapStyle`, `textWrapMode`,
+  `whiteSpaceCollapse`, and `textWrap` other than `'balance'`. Write
+  `textWrap: 'balance'` to balance lines and `whiteSpace` to control wrapping
+  and spaces. `'pretty'` has no equivalent.
+- An explicit `whiteSpace` decides whether text wraps, over `textWrap`.
+
 ## Composite declarations
 
 Pages and recipes use finite tuples or component records for the composite forms

@@ -14,6 +14,9 @@ export function tupleComponentIndex(index, length) {
 }
 
 export function compositeMembers(form) {
+  if (form.kind === 'bundle') {
+    return [...new Set(Object.values(form.sets).flatMap(Object.keys))];
+  }
   return form.kind === 'tuple'
     ? form.slots
     : [...Object.values(form.fields).flat(), ...form.resets];

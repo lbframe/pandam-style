@@ -431,7 +431,8 @@ function propertyTypes(snapshot) {
   }
   const composites = groupedRecord(
     Object.values(snapshot.properties.descriptors)
-      .filter((row) => row.composite != null)
+      // A bundle (CE-06.1) adds no authoring form: its values are scalars.
+      .filter((row) => row.composite != null && row.composite.kind !== 'bundle')
       .map((row) => [
         row.key,
         compositeType(
@@ -448,7 +449,19 @@ function propertyTypes(snapshot) {
     aliases.values(),
     ({ name, key }) => `type ${name}=ScalarValue<${literal(key)}>;`,
   ).join('\n');
-  const types = { propertyDomains, refusedForms, composites, scalarTypes };
+  // The manifest shows a bundle only where its row is approved (CE-06.1).
+  const bundleShape = Object.values(snapshot.properties.descriptors).some(
+    (row) => row.composite?.kind === 'bundle',
+  )
+    ? " | { kind: 'bundle'; property?: string; sets: Readonly<Record<string, Readonly<Record<string, string>>>> }"
+    : '';
+  const types = {
+    propertyDomains,
+    refusedForms,
+    composites,
+    scalarTypes,
+    bundleShape,
+  };
   typesByTable.set(snapshot.properties, types);
   return types;
 }
@@ -495,8 +508,13 @@ export function generateEnforcedDeclarations(snapshot) {
     ]),
     (paths) => union(paths),
   );
-  const { propertyDomains, refusedForms, composites, scalarTypes } =
-    propertyTypes(snapshot);
+  const {
+    propertyDomains,
+    refusedForms,
+    composites,
+    scalarTypes,
+    bundleShape,
+  } = propertyTypes(snapshot);
   const recipeMap = typeRecord(
     recipeIds.map((recipeId, index) => [recipeId, index]),
     (index) => `RecipeRef_${index}`,
@@ -596,7 +614,7 @@ export function generateEnforcedDeclarations(snapshot) {
     'type ConditionBlock = `_${PmsConditionName}`;',
     'type PmsConditionMap<Value> = Readonly<{ [Key in ConditionKey]?: Value | PmsConditionMap<Value> }>;',
     `type ManifestProperty = StyleProperty | ${union(refusedForms)};`,
-    "type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed'; aliases?: readonly string[]; composite?: Readonly<{ kind: 'tuple'; slots: readonly string[]; min: number; preset?: Readonly<Record<string, unknown>> } | { kind: 'record'; fields: Readonly<Record<string, readonly string[]>>; resets: readonly string[]; required: readonly string[]; preset?: Readonly<Record<string, unknown>> }> } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;",
+    `type ManifestPropertyEntry<Property extends string> = Readonly<{ css?: string; form?: 'rejected-composite'; origin?: 'approved' | 'narrowed'; aliases?: readonly string[]; composite?: Readonly<{ kind: 'tuple'; slots: readonly string[]; min: number; preset?: Readonly<Record<string, unknown>> } | { kind: 'record'; fields: Readonly<Record<string, readonly string[]>>; resets: readonly string[]; required: readonly string[]; preset?: Readonly<Record<string, unknown>> }${bundleShape}> } & (Property extends keyof PropertyDomains['tokens'] ? { tokens: readonly PropertyDomains['tokens'][Property][] } : {}) & (Property extends keyof PropertyDomains['values'] ? { values: readonly PropertyDomains['values'][Property][] } : {})>;`,
     'export type PmsStyleRule = { [Property in StyleProperty]?: PropertyValue<Property> | PmsConditionMap<PropertyValue<Property>> } & { [Key in ConditionBlock]?: PmsStyleRule };',
     'export type PmsStyleSheet = Readonly<Record<string, PmsStyleRule>>;',
     'type CheckedConditionMap<Value, Branch> = { [Key in keyof Branch]: Key extends ConditionKey ? Branch[Key] extends Value ? Branch[Key] : CheckedConditionMap<Value, Branch[Key]> : never };',
